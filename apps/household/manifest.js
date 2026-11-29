@@ -90,6 +90,7 @@ export const householdManifest = {
     'import-recovery-file': 'write',
     'restore-status': 'write',
     'restore-source': 'write',
+    'pod-session-ready': 'write',
     'restore-intent': 'write',
     'grant-surface': 'write',
     'revoke-surface': 'write',
@@ -513,6 +514,15 @@ export const householdManifest = {
       surfaces: {},
     },
     {
+      id:   'podSessionReady', visibility: 'private', group: 'device',
+      verb: 'pod-session-ready',
+      writes: { scope: 'device', what: 'control' },
+      // THE REGISTRY'S POD MIRROR, attached when the pod session is ready (not only at boot): the sign-in op calls it on a
+      // sign-in in place; a pod copy this device has not read is merged in, and the circles it brings open in this start
+      params: [],
+      surfaces: {},
+    },
+    {
       id:   'restoreIntent', visibility: 'private', group: 'device',
       verb: 'restore-intent',
       writes: { scope: 'device', what: 'keys' },
@@ -594,6 +604,8 @@ export const householdManifest = {
       // enrollDevice, which also writes a delegation blob for a device joining an existing account.
       params: [
         { name: 'mnemonic', kind: 'secret', required: true },
+        // a check restores nothing: it says whether the phrase is the one this device already is (`alreadyYou`)
+        { name: 'checkOnly', kind: 'boolean', required: false },
       ],
       surfaces: {},
     },

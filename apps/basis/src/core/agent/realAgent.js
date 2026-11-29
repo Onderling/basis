@@ -1120,7 +1120,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   // pod the rest of a user's data does — settings stop being a device-local island. Attached BEFORE hydrate so
   // the boot read falls through to the pod (settings paths are deterministic → read-through needs no catch-up).
   // Absent/no-pod/failure → stays local (honest degrade), never a broken boot.
-  if (typeof opts.provisionSettingsMedium === 'function' && typeof settingsDataSource?.attachInner === 'function') {
+  // the settings mirror's attach: at boot, and again when the pod session becomes ready later (`podSessionReady`)
+  const attachSettingsMedium = async () => {
+    if (typeof opts.provisionSettingsMedium !== 'function' || typeof settingsDataSource?.attachInner !== 'function') return false;
+    if (settingsRestoreCtx.attached) return false;
     try {
       // Sealed to the person's RECOVERY SEAL (derived from the root, handed at every phrase ceremony), so it is
       // identical on every device of the user whichever personas it holds → settings sealed here open on the user's
@@ -1172,7 +1175,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         }
       }
     } catch (err) { if (typeof console !== 'undefined') console.warn('[settings-medium] provision failed — local only', err?.message ?? err); }
-  }
+    return settingsRestoreCtx.attached === true;
+  };
+  await attachSettingsMedium();
   const paramsService = createParamsService({
     register:   basisParamRegistry(),
     dataSource: settingsDataSource,
@@ -1726,10 +1731,14 @@ export async function createRealHouseholdAgent(opts = {}) {
   // settings medium's sibling). `attach()` runs the probe gate BEFORE the self-registration below, which
   // is a write: a fresh install must never overwrite the owner's pod copy with a one-device list.
   let registryCarrierStatus = () => ({ mode: 'local', probe: null });
+  // THE MIRROR ATTACHES WHEN THE POD SESSION IS READY, not only at boot: a sign-in in place (the phone) or a session that
+  // becomes ready after a cold start calls `podSessionReady` (the sign-in op does), which provisions and attaches it
+  let attachRegistryLater = async () => ({ mode: 'local', probe: null });
   const registryPseudoPod = await (async () => {
     try {
       const strategy = typeof opts.provisionRegistryMedium === 'function' ? recoverySealStrategy() : null;
       const medium   = strategy ? await opts.provisionRegistryMedium(strategy) : null;
+      if (strategy && !medium && typeof console !== 'undefined') console.info('[registry-carrier] no pod session at this start: the registry stays local until a sign-in attaches its pod mirror');
       const carrier  = createRegistryCarrier({
         // Sealed at rest: the registry holds who this device belongs to — the person's curated
         // properties, their circle memberships, their device names — and it held all of it in the clear.
@@ -1745,6 +1754,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       });
       await carrier.attach();
       registryCarrierStatus = carrier.status;
+      attachRegistryLater = async () => {
+        if (carrier.status().mode === 'cache' || !strategy) return carrier.status();
+        const later = await opts.provisionRegistryMedium(strategy);
+        return later ? carrier.attachMedium(later, registryPodName(recoverySealIdentity)) : carrier.status();
+      };
       return carrier.pseudoPod;
     } catch (err) {
       if (typeof console !== 'undefined') console.warn('[registry-carrier] unavailable — registry stays on the local substrate', err?.message ?? err);
@@ -5604,8 +5618,20 @@ export async function createRealHouseholdAgent(opts = {}) {
       const ticked = Array.isArray(parts?.[0]?.data?.rosters) ? new Set(parts[0].data.rosters) : null;
       const rosters = {};
       const carried = {};
+      // the circles' RULES rows (a circle's name is their text): for EVERY circle in the file, ticked for its roster or not
+      let allRules = [];
+      try {
+        const got = await callSkill('pinboard', 'listOpenRequests', { type: 'group-rules' });
+        allRules = Array.isArray(got?.items) ? got.items : (Array.isArray(got) ? got : []);
+      } catch { allRules = []; }
+      const rulesOf = (circleId) => allRules.filter((it) => it?.source?.groupId === circleId);
       for (const circleId of circleIds) {
-        if (ticked && !ticked.has(circleId)) { carried[circleId] = null; continue; }
+        if (ticked && !ticked.has(circleId)) {
+          carried[circleId] = null;
+          const named = rosterSnapshot({ rows: [], members: [], rules: rulesOf(circleId) });
+          if (named) rosters[circleId] = named;
+          continue;
+        }
         let rows = [];
         let members = [];
         try {
@@ -5615,7 +5641,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         } catch { rows = []; }
         try { members = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { members = []; }
         const snap = rosterSnapshot({
-          rows, members,
+          rows, members, rules: rulesOf(circleId),
           // This device's proven address in the circle — the same announcement the seed serve introduces
           // itself back with (`rosterSeed`), minted while this device still holds the key.
           ownAnnouncement: ownCircleAddressAnnouncement({
@@ -5637,9 +5663,11 @@ export async function createRealHouseholdAgent(opts = {}) {
   hostAgent.register('listRecoveryCircles', async () => {
     try {
       const memberships = await readSelfCircleMemberships().catch(() => ({}));
-      let rows = [];
-      try { rows = (await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []; } catch { rows = []; }
-      const nameOf = new Map(rows.map((c) => [typeof c === 'string' ? c : (c?.groupId ?? c?.id), typeof c === 'string' ? null : (c?.name ?? null)]));
+      // a circle's NAME from the one name read (listMyCircles' `names`: circleNamesFromRules), never its key: the
+      // circles list holds bare ids, and reading a name off them named every circle by its key on the file screen
+      let names = {};
+      try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
+      const nameOf = new Map(Object.entries(names && typeof names === 'object' ? names : {}));
       const circles = Object.keys(memberships)
         .filter((id) => id && id !== tasksPrimaryCircleId && id !== 'household')
         .map((id) => ({ id, name: nameOf.get(id) ?? null }));
@@ -5668,7 +5696,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       let landed = 0;
       for (const [circleId, snap] of Object.entries(rostersOf(body))) {
         try {
-          const r = await callSkill('pinboard', 'recordRosterSeed', { groupId: circleId, rows: snap.rows, members: snap.members });
+          const r = await callSkill('pinboard', 'recordRosterSeed', { groupId: circleId, rows: snap.rows, members: snap.members, ...(Array.isArray(snap.rules) ? { rules: snap.rules } : {}) });
           if (r && !r.error) landed += 1;
           // The owner's own proven address from before the wipe — through the announce's receive door,
           // proof re-verified, so what the owner said with it binds on this device too.
@@ -5731,6 +5759,23 @@ export async function createRealHouseholdAgent(opts = {}) {
       circles: circles.length, circleIds: circles, otherDevices, otherDeviceCount: otherDevices.length,
       carrier: carrier?.mode === 'cache' ? 'pod' : 'local', probe: carrier?.probe ?? null,
     })];
+  }, { visibility: 'private' });
+
+  // THE POD SESSION IS READY (a sign-in in place, a session restored after a cold boot): the ONE door for every mirror
+  // that is pod-backed "when you are signed in" and was attached only at boot. The registry (its probe gate as at boot,
+  // a pod copy this device has not read merged in), the settings (the same gate, then the register read again from the
+  // pod), and the history mirror (its own sync, kicked as a switch change kicks it). Each is a no-op once attached.
+  hostAgent.register('podSessionReady', async () => {
+    try {
+      let settings = false;
+      try { settings = await attachSettingsMedium(); if (settings) await paramsService.hydrate(); } catch { settings = false; }
+      try { await historyMirrorSync?.(); } catch { /* the history mirror retries at its next kick */ }
+      const st = await attachRegistryLater();
+      // circles the pod brought in open now, in this start (as the boot's re-open loop does for a boot-time pull)
+      let reopened = [];
+      if (st?.merged || st?.pulled) { try { reopened = (await reopenMemberCircles())?.reopened ?? []; } catch { reopened = []; } }
+      return [DataPart({ ok: true, settings, reopened, mode: st?.mode ?? 'local', probe: st?.probe ?? null, merged: Boolean(st?.merged), pulled: Boolean(st?.pulled) })];
+    } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'attach-failed' })]; }
   }, { visibility: 'private' });
 
   hostAgent.register('restoreSource', async ({ parts }) => {
@@ -6016,6 +6061,14 @@ export async function createRealHouseholdAgent(opts = {}) {
     let root;
     try { root = Bootstrap.fromMnemonic(mnemonic); }
     catch { return [DataPart({ ok: false, error: 'invalid-phrase' })]; }
+    // THE PHRASE THIS DEVICE ALREADY IS changes nothing: it derives the authority this device speaks as, so a restore
+    // would only forget the running self (the phone walk: the person's circle and name were gone). Said, not done.
+    let alreadyYou = false;
+    try { alreadyYou = Boolean(persona.authorityPubKeyB64) && authorityPubKeyB64Of(root.deriveProfileAuthority(primaryId)) === persona.authorityPubKeyB64; }
+    catch { alreadyYou = false; }
+    if (alreadyYou) return [DataPart({ ok: true, alreadyYou: true })];
+    // a CHECK (the wizard, before its confirm step) restores nothing: it only says whether this phrase is already you
+    if (parts?.[0]?.data?.checkOnly === true) return [DataPart({ ok: true, alreadyYou: false, checked: true })];
     try {
       // ONE implementation, shared with the first-run door (`ownerRootRestore.js`) — which used to have
       // its own, and restored nothing. The live chatAgent keeps its current identity until an app RELOAD

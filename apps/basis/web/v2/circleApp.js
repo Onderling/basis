@@ -77,7 +77,7 @@ import { DEFAULT_PERSONA } from '../../src/v2/contactPersona.js';
 import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
-import { restoreFinishOutcome } from '../../src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom } from '../../src/v2/restoreFinishView.js';
 import { createHistoryPodMedium } from '../../src/v2/historyMirror.js';
 import { createRegistryPodMedium } from '../../src/v2/registryCarrier.js';
 import { createPseudoPod } from '@onderling/pseudo-pod';
@@ -6970,7 +6970,7 @@ function showRestoreFinishFlow() {
       }
       if (view.form.step === 'intent') {
         card.appendChild(para(t('circle.restore_finish.status_ready')));
-        card.appendChild(para(t(status.carrier === 'pod' ? 'circle.restore_finish.status_pod' : 'circle.restore_finish.status_local'), 'muted'));
+        card.appendChild(para(t(restoreFinishCameFrom(inst)), 'muted'));
         card.appendChild(para(t('circle.restore_finish.intent_question')));
         for (const intent of ['broken', 'lost', 'adding']) {
           card.appendChild(button(t(`circle.restore_finish.intent_${intent}`), () => submit({ intent })));
@@ -10122,6 +10122,10 @@ async function boot() {
     });
     agent._circleGroupsIndex = circleGroupsIndex;   // the roster feed fills it (householdRosterPairing)
     circleHouseholdAgent = agent;   // OBJ-2 — expose to showSettings (sibling fn) for the paired-devices panel
+    // THE POD SESSION IS READY (phone twin: App.js, when its pod writer is ready): the web restores its session BEFORE
+    // the agent boots (handleRedirect above), so the boot attached every mirror and this call finds them attached; it
+    // is the same moment, said through the same op, so a session that ever comes after the boot still attaches them
+    if (podSession) Promise.resolve(agent.callSkill?.('household', 'podSessionReady', {})).catch(() => {});
     // Reconcile the three boot-cached device prefs FROM the register (the authority; the caches
     // only exist because the pre-paint hook, i18n init, and the transport connect all run before
     // this line). Register wins; each apply routes through the pref's own live door, whose

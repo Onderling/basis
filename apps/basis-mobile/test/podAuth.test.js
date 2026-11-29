@@ -11,7 +11,7 @@ import { buildMobilePodAuth } from '../src/core/podAuth.js';
 function fakeSession({ webid = null, authed = false, accessToken = null } = {}) {
   let cleared = false;
   return {
-    isAuthenticated: () => authed && !cleared,
+    canAuthenticate: () => authed && !cleared,
     get webid()        { return cleared ? null : webid; },
     get accessToken()  { return cleared ? null : accessToken; },
     get clientId()     { return null; },

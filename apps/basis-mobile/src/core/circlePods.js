@@ -206,7 +206,7 @@ function makeCircleKeyEventLog(circleId) {
 export function getCirclePodFetch() {
   const s = podSessionRef?.current ?? podSessionRef;
   try {
-    if (s && typeof s.isAuthenticated === 'function' && s.isAuthenticated()
+    if (s && typeof s.canAuthenticate === 'function' && s.canAuthenticate()
         && typeof s.getAuthenticatedFetch === 'function') {
       return s.getAuthenticatedFetch();
     }
@@ -220,7 +220,7 @@ export function getCirclePodFetch() {
 export function getCircleActorWebId() {
   const s = podSessionRef?.current ?? podSessionRef;
   try {
-    if (s && typeof s.isAuthenticated === 'function' && s.isAuthenticated() && s.webid) return s.webid;
+    if (s && typeof s.canAuthenticate === 'function' && s.canAuthenticate() && s.webid) return s.webid;
   } catch { /* best-effort */ }
   return null;
 }
@@ -228,7 +228,7 @@ export function getCircleActorWebId() {
 /** Adapt an OidcSessionRN → the {webid, isLoggedIn, fetch} shape realPodRouting expects. */
 function sessionShape() {
   const s = podSessionRef?.current ?? podSessionRef;
-  if (!s || typeof s.isAuthenticated !== 'function' || !s.isAuthenticated() || !s.webid) return null;
+  if (!s || typeof s.canAuthenticate !== 'function' || !s.canAuthenticate() || !s.webid) return null;
   let fetch;
   try { fetch = s.getAuthenticatedFetch(); } catch { return null; }
   return { webid: s.webid, isLoggedIn: true, fetch };

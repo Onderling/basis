@@ -76,7 +76,7 @@ import { createAsBackend } from '@onderling/react-native/pseudo-pod-adapter';
 import { sealedLocalBackend, sealedKeyValue } from '../basis/src/v2/localStoreSeal.js';   // every local store seals at rest — one shared call, web ≡ mobile
 import { backendSnapshotIo } from '../basis/src/v2/eventLogPersistence.js';
 import { OidcSessionRN } from '@onderling/oidc-session-rn';
-import { circlePodWriterFor } from './src/core/phonePodSession.js';
+import { circlePodWriterFor, openPodSessionDoor } from './src/core/phonePodSession.js';
 // γ-next.recipe — per-circle pending-recipe cache (AsyncStorage-backed).
 // One store per app; shared between ChatScreen (receiver) and
 // CircleLauncherScreen (editor pull + send-side clear).
@@ -345,8 +345,9 @@ export default function App() {
     circlePodWriterRef.current = w;
     if (w) dlog.boot('circle pod writer ready @', w.podRoot);
     // the pod session is ready (a cold start's session restored after the agent booted, or a sign-in in place): the
-    // registry's pod mirror attaches now, through the same op the sign-in calls (a no-op when it is already attached)
-    if (w) Promise.resolve(bundleRef.current?.callSkill?.('household', 'podSessionReady', {})).catch(() => {});
+    // registry's pod mirror attaches now, through the same op the sign-in calls (a no-op when it is already attached).
+    // When the bundle is not up yet, its boot opens the door instead (below, after `bundleRef.current = b`).
+    openPodSessionDoor({ bundle: bundleRef.current, writer: w });
   }, []);
   const getCirclePodWriter = useCallback(() => circlePodWriterRef.current, []);
 
@@ -634,6 +635,8 @@ export default function App() {
         // closure built above.  Must happen BEFORE the rehydrator
         // fires (next block) so the first ingest call sees callSkill.
         bundleRef.current = b;
+        // the pod session may have been restored before this boot: open its door now ('podSessionReady', idempotent)
+        openPodSessionDoor({ bundle: b, writer: circlePodWriterRef.current });
         // The Nearby room confirms landed asks/cards/chat/invites with the SAME receipt chat uses, and
         // counts receipts on the SAME delivery map — no second receipt path (nearbyRoomBinding.js).
         try {

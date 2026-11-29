@@ -46,7 +46,7 @@ function mockAsyncStorage() {
 }
 
 function signedInSession() {
-  return { current: { isAuthenticated: () => true, webid: WEBID, getAuthenticatedFetch: () => () => {} } };
+  return { current: { canAuthenticate: () => true, webid: WEBID, getAuthenticatedFetch: () => () => {} } };
 }
 
 describe('mobile share path threads live posture + signed-in identity (objective L)', () => {

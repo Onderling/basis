@@ -9,7 +9,7 @@
  * @inrupt browser fetch.
  *
  * Test style: same as podAuth.test.js — fake the OidcSessionRN with
- * the minimal surface our wrappers touch (`isAuthenticated`, `webid`,
+ * the minimal surface our wrappers touch (`canAuthenticate`, `webid`,
  * `getAuthenticatedFetch`).
  */
 import { describe, it, expect } from 'vitest';
@@ -26,7 +26,7 @@ import {
  */
 function fakeSession({ webid = null, authed = false, routes = new Map() } = {}) {
   return {
-    isAuthenticated: () => authed,
+    canAuthenticate: () => authed,
     get webid() { return webid; },
     getAuthenticatedFetch() {
       return async (input, _init = {}) => {

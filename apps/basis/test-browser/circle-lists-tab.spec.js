@@ -48,5 +48,20 @@ test('lists on: a Lists tab after Tasks, where a list is made and an entry added
   await page.locator('.cc-lists-panel__add-input').fill('melk');
   await page.locator('.cc-lists-panel__add-form button[type="submit"]').click();
   await expect(page.locator('.circle-container-card__label', { hasText: 'melk' })).toBeVisible({ timeout: 10_000 });
+
+  // A LIST MADE ELSEWHERE PAINTS IN THE OPEN TAB (the two-phone walk: "Nothing yet" stayed until the tab was left).
+  // Back on the index, a list is made through the waist, not by this panel (as the conversation or a member's device
+  // does); the open tab follows the circle's change feed and paints it without being left and opened again.
+  await page.locator('.cc-lists-panel__back').click();
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  const circleId = await page.evaluate(async () => {
+    const ids = (await window.onderlingCall('pinboard', 'listMyCircles', {}))?.circles ?? [];
+    const names = (await window.onderlingCall('pinboard', 'listMyCircles', {}))?.names ?? {};
+    return ids.map((c) => (typeof c === 'string' ? c : c?.id)).find((id) => names[id] === 'Lijst Kring') ?? null;
+  });
+  expect(circleId, 'the circle made above is listed').toBeTruthy();
+  const made = await page.evaluate(async (cid) => window.onderlingCall('lists', 'createList', { circleId: cid, text: 'Klusjes' }), circleId);
+  expect(made?.ok !== false, `createList answered ${JSON.stringify(made)}`).toBe(true);
+  await expect(page.locator('.cc-lists-panel__list', { hasText: 'Klusjes' }), 'the open tab painted a list it did not make itself').toBeVisible({ timeout: 10_000 });
   expect(errs).toEqual([]);
 });

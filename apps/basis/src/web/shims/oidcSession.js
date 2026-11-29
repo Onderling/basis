@@ -26,10 +26,8 @@ function notImplemented(name) {
 
 export const SolidVault         = notImplemented('SolidVault');
 export const _setSessionFactory = notImplemented('_setSessionFactory');
-export const KNOWN_ISSUERS      = {};
-export const DEFAULT_ISSUER_ID  = null;
-export const DEFAULT_ISSUER     = null;
-export const resolveIssuer      = notImplemented('resolveIssuer');
+// the provider list is pure data, so the browser gets the package's real one (no stand-in list)
+export { KNOWN_ISSUERS, DEFAULT_ISSUER_ID, DEFAULT_ISSUER, resolveIssuer } from '@onderling/oidc-session/issuers';
 
 // Phase 52.15.2 substrate (createSolidAuthNode + helpers).  Added to
 // the shim 2026-05-23 because pinboard's `src/lib/podSignIn.js`

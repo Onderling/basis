@@ -29,6 +29,7 @@
  * The per-silo / per-circle selection (which channels THIS device holds) is the next step: today every
  * device carries and receives everything, which is the policy's default.
  */
+import { sendWentOut } from './deliveryState.js';
 
 /**
  * @param {object} a
@@ -70,7 +71,7 @@ export function makeSiblingCarry({ siblings, sendToPeer, onWarn = null } = {}) {
     const outcomes = await Promise.all(targets.map(async (to) => {
       try {
         const r = await sendToPeer(to, payload, sendOpts);
-        return { to, delivered: r?.delivered === true || (r?.held !== true && r?.delivered !== false), held: r?.held === true, error: null };
+        return { to, delivered: sendWentOut(r), held: r?.held === true, error: null };
       } catch (err) {
         if (!quiet) warn(`[sibling-carry] ${payload.subtype}${payload.circleId ? ` for ${payload.circleId}` : ''} did not reach own device ${String(to).slice(0, 12)}… — it follows by catch-up: ${err?.message ?? err}`);
         return { to, delivered: false, held: false, error: err?.message ?? String(err) };

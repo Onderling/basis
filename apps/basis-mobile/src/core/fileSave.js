@@ -19,6 +19,7 @@
  * lands (caller stays the same).
  */
 import * as FileSystem from 'expo-file-system';
+import { localFileStamp } from '../../../basis/src/v2/localFileStamp.js';   // the person's own clock, shared with every shell
 
 /**
  * Sanitise + stamp a filename so saves don't collide.  Replaces
@@ -27,7 +28,7 @@ import * as FileSystem from 'expo-file-system';
  */
 function stampedName(originalName) {
   const name = String(originalName ?? 'file').replace(/[^A-Za-z0-9._-]/g, '_');
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const stamp = localFileStamp();
   const dot = name.lastIndexOf('.');
   if (dot <= 0) return `${name}-${stamp}`;
   return `${name.slice(0, dot)}-${stamp}${name.slice(dot)}`;

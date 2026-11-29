@@ -6,6 +6,7 @@
  * key — the phrase is the only secret). Import: `household.importRecoveryFile({file})` → the circles
  * that came back. Saving and picking the file is the platform layer's job.
  */
+import { localFileStamp } from '../../v2/localFileStamp.js';
 
 export function initialExportState() {
   return {
@@ -47,10 +48,9 @@ export function initialImportState() {
   return { fileText: '', filename: null, submitting: false, submitError: null, result: null };
 }
 
-/** `onderling-herstel-2026-09-04T16-30-00.json` — a name a person recognises in a folder. */
+/** `onderling-herstel-2026-09-04T16-30-00.json` — a name a person recognises in a folder, by their own clock. */
 export function recoveryFilename(now = new Date()) {
-  const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  return `onderling-herstel-${stamp}.json`;
+  return `onderling-herstel-${localFileStamp(now)}.json`;
 }
 
 export const canImport = (state) => typeof state?.fileText === 'string' && state.fileText.trim().length > 0 && !state.submitting;

@@ -93,6 +93,21 @@ describe('the name filter', () => {
     host.remove();
   });
 
+  it('leaving the tab clears it: another screen painted into the same root, then Circles again, starts empty; and Contacts never takes Circles\' text', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    renderCircleLauncher(root, { circles, t });
+    typeInto(root, 'huis');
+    renderContactsRoster(root, { contacts, t });            // the Contacts tab, painted into the same root
+    expect(root.querySelector('.cc-list-head__filter').value).toBe('');
+    expect(visibleNames(root)).toEqual(['Ann', 'Bob']);
+    root.innerHTML = '<div class="circle-vandaag">today</div>';   // any other tab
+    renderCircleLauncher(root, { circles, t });
+    expect(root.querySelector('.cc-list-head__filter').value).toBe('');
+    expect(visibleNames(root)).toHaveLength(3);
+    root.remove();
+  });
+
   it('kind sections: a section left with no match is hidden', () => {
     const el = renderCircleLauncher(document.createElement('div'), {
       circles: [{ id: 'a', name: 'Huis', kind: 'household' }, { id: 'b', name: 'Vrienden', kind: 'friends' }], t,

@@ -70,7 +70,7 @@ export function renderCircleLauncher(container, {
   removedCircles = [],
 } = {}) {
   const tr = translatorOr(t, 'circleLauncher.js');
-  const carried = carryFilter(container);
+  const carried = carryFilter(container, 'circles');
   container.innerHTML = '';
   container.classList.add('circle-launcher');
 
@@ -84,7 +84,7 @@ export function renderCircleLauncher(container, {
       ? [{ label: tr('circle.vandaag.onboarding_begin_join'), className: 'circle-launcher__join', role: 'join', onClick: () => onJoinCircle() }]
       : []),
   ];
-  container.appendChild(paintListHeader({
+  container.appendChild(paintListHeader({ list: 'circles',
     title: tr('circle.title'),
     titleClass: 'circle-launcher__title',
     filterHint: !loading && anyRow ? tr('circle.launcher.filter_hint') : null,

@@ -17,14 +17,14 @@ import { paintListRow, paintListHeader, applyNameFilter, carryFilter } from './l
 export function renderContactsRoster(container, { contacts = [], unread = {}, t, onOpen, onAdd, resolvePictureFor = null, onBlocked = null, requests = [], onAccept = null, onIgnore = null, onBlock = null } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'contactsRoster.js');
-  const carried = carryFilter(container);
+  const carried = carryFilter(container, 'contacts');
   container.innerHTML = '';
   container.className = 'cc-contacts';
 
   // THE HEADER, the same as Circles' (one row, one header): the title, the name filter, the add button. ONE way in
   // (Frits 2026-11-20): a person's card, an invite or a bot's address — the pasted text says which
   const noneText = (query) => tr('circle.contacts.filter_none', { query });
-  container.appendChild(paintListHeader({
+  container.appendChild(paintListHeader({ list: 'contacts',
     title: tr('circle.contacts.title'),
     titleClass: 'cc-contacts__title',
     filterHint: contacts.length ? tr('circle.contacts.filter_hint') : null,

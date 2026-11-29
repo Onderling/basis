@@ -68,7 +68,7 @@ export function paintListRow(el, row, { hooks = {}, paintFace = null, unreadLabe
  * @param {(q: string) => void} opts.onQuery
  * @param {Array<{label: string, className?: string, role?: string, onClick: Function}>} [opts.actions]
  */
-export function paintListHeader({ title, titleClass = '', filterHint, query = '', onQuery, actions = [] }) {
+export function paintListHeader({ list, title, titleClass = '', filterHint, query = '', onQuery, actions = [] }) {
   const head = document.createElement('div');
   head.className = 'cc-list-head';
   const top = document.createElement('div');
@@ -97,6 +97,7 @@ export function paintListHeader({ title, titleClass = '', filterHint, query = ''
   const field = document.createElement('input');
   field.type = 'search';
   field.className = 'cc-list-head__filter';
+  field.dataset.list = list;   // whose filter this is: a repaint of THIS list carries it (`carryFilter`)
   field.placeholder = filterHint;
   field.setAttribute('aria-label', filterHint);
   field.autocomplete = 'off';
@@ -111,7 +112,6 @@ export function paintListHeader({ title, titleClass = '', filterHint, query = ''
  * nothing is left. A row is any `[data-row-name]`; a group is any `[data-row-group]`.
  */
 export function applyNameFilter(container, query, { noneText }) {
-  container.dataset.nameFilter = query ?? '';
   let shown = 0;
   for (const row of container.querySelectorAll('[data-row-name]')) {
     const keep = nameMatches(row.dataset.rowName, query);
@@ -142,9 +142,11 @@ export function applyNameFilter(container, query, { noneText }) {
  * Before a list repaints itself: what was typed in its filter and whether the field had the focus, so the new
  * paint can put both back (`restore`). A repaint arrives whenever a line lands; typing must survive it.
  */
-export function carryFilter(container) {
-  const old = container.querySelector('.cc-list-head__filter');
-  const query = old ? old.value : (container.dataset.nameFilter ?? '');
+export function carryFilter(container, list) {
+  // Only the SAME list's field, still on the page, carries over: every tab paints into one root, so leaving the tab
+  // removes the field and the filter is gone when the person comes back (a filter is a moment's tool, not a setting).
+  const old = [...container.querySelectorAll('.cc-list-head__filter')].find((f) => f.dataset.list === list) ?? null;
+  const query = old ? old.value : '';
   const focused = Boolean(old && old.ownerDocument?.activeElement === old);
   return {
     query,

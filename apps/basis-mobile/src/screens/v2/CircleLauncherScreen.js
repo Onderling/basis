@@ -2026,6 +2026,9 @@ export default function CircleLauncherScreen({
   const lastTabRef = useRef('screens');
   const onTab = (id) => {
     if (!isAlphaTab(id, { hasMesh: HAS_MESH })) id = 'circles';   // a hidden surface lands on the circles list (alphaSurface.js)
+    // a filter is a moment's tool, not a setting: a tab tap clears the Circles one (web parity: carryFilter keeps it only
+    // while the same list repaints). Contacts' own filter goes with its screen, which unmounts when its tab is left.
+    setNameQuery('');
     if (id === 'screens') setView('screens');
     else if (id === 'circles') { setActiveCircle(null); setSelected(null); setView('list'); }
     else if (id === 'nearby') { setActiveCircle(null); setSelected(null); setView('nearby'); }

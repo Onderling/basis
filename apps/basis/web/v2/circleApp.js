@@ -3886,17 +3886,22 @@ function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageI
 // The circles' seen-marks (`basis.circleSeenAt`), held by the shared `createCircleSeenMarks`: sealed at rest, loaded when
 // the content key arrives, `null` ("not known yet": no unread counts) until then; an open before the load is applied to
 // the loaded map, never written over it (ledger L1085). The synchronous readers below read the in-memory copy.
+// The circles list repaints where it is showing (no open circle, the circles tab), and is painted at its next visit
+// otherwise: one line for every change the list shows (a seen mark, a landed line, a store it cannot read, a name).
+function repaintLauncherIfShown() {
+  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+}
 const circleSeenMarks = createCircleSeenMarks(circleSeenMarksIo(globalThis.localStorage));
 const readSeenAt = () => circleSeenMarks.current();
 circleSeenMarks.subscribe(() => {
   _vandaagHead?.invalidate();   // Vandaag's "circles with news" counts what is not yet seen
   _mijHead?.invalidate();       // …and Mij's unread reading
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+  repaintLauncherIfShown();
 });
 // …and a LINE THAT LANDS while the circles list is on screen (shared rule: subscribeTileChanges, mobile alike): the tile
 // shows it and its count at once. `onCircleStored` repaints only an OPEN circle; with the list showing nothing did.
 subscribeTileChanges(eventLog, () => {
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+  repaintLauncherIfShown();
 });
 onShellContentSeal(() => {
   circleSeenMarks.load().catch(() => {});
@@ -4007,13 +4012,13 @@ let _storedRefusalSaid = false;   // said once a session: dismissed, it does not
 // DATA THIS DEVICE KEEPS BUT CANNOT READ: a store that could not read what it holds keeps it and refuses every save
 // over it; the launcher says so (the one shared notice), repainted whenever the register changes.
 onNotReadableChange(() => {
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* painted at the next visit */ } }
+  repaintLauncherIfShown();
 });
 
 onStoredValueRefused(() => {
   if (_storedRefusal || _storedRefusalSaid) return;
   _storedRefusal = true;
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* painted at the next visit */ } }
+  repaintLauncherIfShown();
 });
 
 /**
@@ -4597,7 +4602,7 @@ function vandaagHead() {
     subscribe: [watchCircleChanges({
       onCircleChanged: (fn) => circleHouseholdAgent.onCircleChanged(fn),
       knows: (cid) => knowsNamedCircle(circlesCache, cid),   // held AND named: a name that lands re-reads the list
-      refresh: async () => { circlesCache = await loadLauncherCircles(); },
+      refresh: async () => { circlesCache = await loadLauncherCircles(); repaintLauncherIfShown(); },   // a name that landed paints on the list too
     }), (fn) => eventLog.subscribe(fn)],
   });
   _vandaagHead.onUpdate((blocks) => { if (_activeTab === 'screens' && getActiveCircle() == null) paintVandaagBlocks(blocks); });

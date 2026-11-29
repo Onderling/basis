@@ -71,7 +71,7 @@ import ThemedTextInput from './ThemedTextInput.js';   // every text input's colo
 
 const CHAT_AI_KEY = { on: 'chat_ai_on', 'circle-off': 'chat_ai_circle_off', 'no-llm': 'chat_ai_no_llm', 'no-provider': 'chat_ai_no_provider' };
 
-export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTaken = null, selvesOn = null, showBotActions = false, callSkill, onBack, chatAi, userLlm, onSaveUserLlm, validateUserLlm, onSetRelay, onReconnectPeer, agent = null,
+export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTaken = null, selvesOn = null, showBotActions = false, callSkill, resolveSkill = null, onBack, chatAi, userLlm, onSaveUserLlm, validateUserLlm, onSetRelay, onReconnectPeer, agent = null,
   eventLog = null,
   // what this person used most, per circle, ON THIS DEVICE (`usageRows`) — never synced; `onClearFrequent` forgets it
   frequent = [], onClearFrequent = null,
@@ -376,12 +376,16 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
     // uses, not a hand-rolled skill call. (`pinboard.listGroups` looks like the op for this and is
     // not one: the only listGroups is a core GroupManager method, so calling it would have left
     // this list silently empty forever — the exact `screens/**` trap the gotchas file names.)
+    // The sources call the 2-argument RESOLVING waist (`resolveSkill`, op → its app); this screen's `callSkill` is the
+    // targeted 3-argument one, which took the op name for an app and left the list empty ("No circles yet." beside a
+    // circle). test/fitness/circleSourcesGetTheResolver.test.js holds every reader to the resolver.
     try {
-      const cs = await loadCircles(circleSourcesFromAgent({ callSkill, unnamedCircleName: () => t('circle.launcher.unnamed') }));
-      setCirclesForConnections((Array.isArray(cs) ? cs : [])
-        .map((c) => ({ id: c.id, name: c.name ?? c.label ?? c.id })).filter((c) => c.id));
+      const cs = typeof resolveSkill === 'function'
+        ? await loadCircles(circleSourcesFromAgent({ callSkill: resolveSkill, unnamedCircleName: () => t('circle.launcher.unnamed') }))
+        : null;
+      if (Array.isArray(cs)) setCirclesForConnections(cs.map((c) => ({ id: c.id, name: c.name ?? c.label ?? c.id })).filter((c) => c.id));
     } catch { /* leave the previous list rather than blanking it on a transient */ }
-  }, [callSkill]);
+  }, [callSkill, resolveSkill]);
 
   useEffect(() => { load(); }, [load]);
 

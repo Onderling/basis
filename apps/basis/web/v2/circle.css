@@ -1567,6 +1567,13 @@
 .circle-screen__list-add button { flex: 0 0 auto; }
 
 /* The shared overlay sheet (the "+" sheet, restore, …): the theme's card, so it follows dark mode. */
+/* THE ASSISTANT PANEL: a floating card above the tab bar (the backdrop ends where the bar starts), tall, inset */
+.cc-assistant-backdrop { bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; align-items: flex-end !important; }
+.cc-overlay-card.cc-assistant-panel { max-width: 34rem; width: calc(100% - 24px); max-height: calc(100% - 24px); margin: 0 auto 12px; border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+@media (max-width: 640px) { .cc-overlay-card.cc-assistant-panel { height: calc(100% - 24px); } }
+.circle-vandaag-plus__tabs { display: flex; gap: 4px; margin: 2px 0 8px; border-bottom: 1px solid var(--line); }
+.circle-vandaag-plus__tab { border-radius: 0; border-bottom: 2px solid transparent; }
+.circle-vandaag-plus__tab[aria-selected="true"] { border-bottom-color: var(--accent-ink); color: var(--accent-ink); font-weight: 600; }
 .cc-overlay-card { background: var(--card); color: var(--ink); border: 1px solid var(--line); max-width: 26rem; width: 92%; padding: 1.25rem; border-radius: var(--radius); max-height: 80vh; overflow: auto; }
 /* the "+" sheet's fields: the theme's paper and ink, so they follow dark mode (the browser default is a light box) */
 .circle-vandaag-plus input, .circle-vandaag-plus textarea, .circle-vandaag-plus select { font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; }
@@ -1595,7 +1602,8 @@
 .cc-fab.circle-tabbar__plus { position: relative; z-index: 2; flex: 0 0 auto; width: 56px; height: 56px; margin: -18px 6px 0; border-radius: 50%; border: 0; background: var(--accent-ink); color: var(--accent-contrast); font: inherit; font-size: 28px; line-height: 1; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
 .cc-fab.circle-tabbar__plus:hover { filter: brightness(1.08); }
 /* open, the "+"'s own spot carries the middle button's word (a picture alone is a guess) */
-.cc-fab.circle-tabbar__plus.is-middle { font-size: 13px; font-weight: 700; }
+/* holding a word ("Assistant"), the round "+" widens into a pill so the word stays on one line */
+.cc-fab.circle-tabbar__plus.is-middle { font-size: 13px; font-weight: 700; width: auto; min-width: 56px; padding: 0 14px; border-radius: 28px; white-space: nowrap; }
 /* open: the screen and the tabs dimmed; a touch on either only folds the buttons back */
 .circle-plusdial__backdrop { position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, .35); }
 .circle-tabbar.is-dial-open .circle-tabbar__tab { opacity: .45; }

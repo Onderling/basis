@@ -2804,6 +2804,7 @@ export default function CircleLauncherScreen({
       <CircleListsScreen
         circleId={selected.id}
         storeFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
+        onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         callSkill={bundle?.callSkill}
         onBack={() => setView('detail')}
       />
@@ -3007,6 +3008,7 @@ export default function CircleLauncherScreen({
       <CircleDetail
         noRelay={!relayKnown}
         circleStoreFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
+        onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         onCloseRemoved={async () => {
           const id = selected?.id;
           if (!id) return;
@@ -3537,7 +3539,7 @@ function CircleDetail({
   unreachableMembersOf = null,
   eventLog,
   circles = [],
-  recipeStore = null, circleStoreFor = null, onPinboardEvent, emitMemberProps, disclosureShareMemo = null, resealMediaForCircle = null, profilePicture = null, coreIdentity = null,
+  recipeStore = null, circleStoreFor = null, onCircleChanged = null, onPinboardEvent, emitMemberProps, disclosureShareMemo = null, resealMediaForCircle = null, profilePicture = null, coreIdentity = null,
   onCircleControl = null, circleTransport = null,
   // Task #13 — onboarding first-run flags (shared store) + the create-flow handoff.
   onboardingFlags = null, onCreateCircle = null,
@@ -5228,7 +5230,7 @@ function CircleDetail({
         ) : activeTab === 'lists' ? (
           // Lists tab: the circle's lists screen itself (make a list, add an entry, tick one off), the one its menu opened
           <View testID="circle-detail-lists" style={{ flex: 1 }}>
-            <CircleListsScreen embedded circleId={circle?.id} storeFor={circleStoreFor} callSkill={rawCallSkill} onRefusal={tellRefusal} />
+            <CircleListsScreen embedded circleId={circle?.id} storeFor={circleStoreFor} onCircleChanged={onCircleChanged} callSkill={rawCallSkill} onRefusal={tellRefusal} />
           </View>
         ) : activeTab === 'tasks' ? (
           // Taken (tasks) tab — list the circle's tasks with their lifecycle chips + the

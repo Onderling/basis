@@ -13,8 +13,9 @@ const src = readFileSync(resolve(__dirname, '../src/screens/v2/CircleLauncherScr
 describe('Circles and Nearby on the phone', () => {
   it('no Nearby row on Circles; the pair in Vandaag\'s words, one style', () => {
     expect(src).not.toMatch(/testID="circle-nearby"/);
-    expect(src).toMatch(/variant="primary" testID="launcher-new" label=\{t\('circle\.vandaag\.onboarding_begin_create'\)\}/);
-    expect(src).toMatch(/variant="primary" testID="launcher-join" label=\{t\('circle\.vandaag\.onboarding_begin_join'\)\}/);
+    // the pair sits in the list header now (one header with Contacts), in Vandaag's words
+    expect(src).toMatch(/\{ label: t\('circle\.vandaag\.onboarding_begin_create'\), testID: 'launcher-new'/);
+    expect(src).toMatch(/\{ label: t\('circle\.vandaag\.onboarding_begin_join'\), testID: 'launcher-join'/);
   });
   it('Nearby: no back link, Ask the room a button, the room names you by your handle', () => {
     expect(src).not.toMatch(/testID="circle-nearby-back"/);

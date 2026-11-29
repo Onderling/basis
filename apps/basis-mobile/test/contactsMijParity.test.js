@@ -22,7 +22,8 @@ describe('Contacts and Me on the phone', () => {
     expect(launcher).toMatch(/onRouted=\{onScan\}/);
   });
   it('the row line is the shared one', () => {
-    expect(contacts).toMatch(/contactRowMeta\(c, t\)/);
+    // the row (name, the contactRowMeta line, unread) comes from the shared contactRowView
+    expect(contacts).toMatch(/contactRowView\(c, \{ unread \}, t\)/);
     expect(contacts).not.toMatch(/function rosterMeta/);
   });
   it('Me: "Nog geen naam"; agents rows plain; this device by the phone\'s name', () => {

@@ -39,7 +39,7 @@ export default function CircleTabBar({ active, onSelect, badges = {}, hasMesh = 
           return (
             <Pressable key="plus" onPress={() => press('plus')} accessibilityRole="button" accessibilityLabel={name}
               accessibilityState={{ expanded: open }} testID={middle ? `plus-dial-${middle.id}` : 'vandaag-plus-open'}
-              style={middle ? [styles.plus, styles.plusPill] : styles.plus}>
+              style={middle ? [styles.plus, styles.plusWide] : styles.plus}>
               {/* holding a word ("Assistant") the round "+" widens into a pill: the word stays on one line (web twin: .is-middle) */}
               <Text style={middle ? styles.plusWord : styles.plusSign} numberOfLines={1}>{middle ? name : (open ? '×' : '+')}</Text>
             </Pressable>
@@ -110,7 +110,7 @@ const makeStyles = (theme) => StyleSheet.create({
   // THE "+" in the bar: the one accent (web twin: .cc-fab.circle-tabbar__plus); not raised above the bar, since a part
   // outside the bar's bounds would not take a touch on Android
   plus: { width: 48, height: 48, borderRadius: 24, marginHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.color.accentInk, elevation: 4 },
-  plusPill: { width: 'auto', minWidth: 48, paddingHorizontal: 12 },
+  plusWide: { width: 'auto', minWidth: 48, paddingHorizontal: 12 },
   plusSign: { color: theme.color.accentContrast, fontSize: 26, lineHeight: 28 },
   plusWord: { color: theme.color.accentContrast, fontSize: 12, fontWeight: '700' },
   dialRow: { position: 'absolute', left: 0, right: 0, bottom: FAB.bottom, flexDirection: 'row', justifyContent: 'center', gap: 28 },

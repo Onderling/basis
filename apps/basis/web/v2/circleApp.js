@@ -441,7 +441,7 @@ import { materializeRecipe, materializeBlock } from '../../src/v2/circleRecipeBl
 import { localUserScreenStore, getActiveScreen } from '../../src/v2/userScreens.js';
 import { ensureVandaagBook, expandedPage, customiseModel, customiseOp, vandaagLandingKey } from '../../src/v2/vandaag.js';
 import { createScreenHead } from '../../src/v2/screenHead.js';
-import { watchCircleChanges } from '../../src/v2/headCircleWatch.js';
+import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise } from './vandaagCustomise.js';
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
@@ -4596,7 +4596,7 @@ function vandaagHead() {
     // a change in a circle the list does not hold yet (joined elsewhere, through an offer, by an op) re-reads the list first
     subscribe: [watchCircleChanges({
       onCircleChanged: (fn) => circleHouseholdAgent.onCircleChanged(fn),
-      knows: (cid) => (circlesCache ?? []).some((c) => c?.id === cid),
+      knows: (cid) => knowsNamedCircle(circlesCache, cid),   // held AND named: a name that lands re-reads the list
       refresh: async () => { circlesCache = await loadLauncherCircles(); },
     }), (fn) => eventLog.subscribe(fn)],
   });

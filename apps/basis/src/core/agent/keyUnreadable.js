@@ -31,3 +31,28 @@ export function isKeyUnreadable(err) {
   }
   return false;
 }
+
+/**
+ * DATA WITHOUT ITS KEY: the device holds the app's data but the key that opens it is not there at all (not "could not
+ * be read"). Seen after a reinstall that brought Android's copy of the data back without the KeyStore keys. Never mint a
+ * new key over it: the way back is the recovery phrase. The shells read its code (`isKeyMissing`) and offer that way.
+ */
+export const KEY_MISSING = 'key-missing';
+export class KeyMissing extends Error {
+  constructor(what) {
+    super(`This device holds data but not the key that opens it (${what})`);
+    this.name = 'KeyMissing';
+    this.code = KEY_MISSING;
+    this.what = what;
+  }
+}
+
+/** True for a missing key at the start, also through a wrapping error's `cause`. */
+export function isKeyMissing(err) {
+  let e = err;
+  for (let i = 0; e && i < 6; i += 1) {
+    if (e instanceof KeyMissing || e?.code === KEY_MISSING) return true;
+    e = e?.cause;
+  }
+  return false;
+}

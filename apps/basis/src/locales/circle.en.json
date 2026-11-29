@@ -7362,7 +7362,7 @@
       "doc": "Relay saved + reconnected."
     },
     "relay_cleared": {
-      "text": "No connection point: messages wait until there is one.",
+      "text": "No connection point: only direct connections.",
       "doc": "The Connection field after it was emptied and saved, with no address left to connect to (relaySavedLine)."
     },
     "relay_error": {

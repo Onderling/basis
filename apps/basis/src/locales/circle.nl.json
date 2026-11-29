@@ -7364,7 +7364,7 @@
       "doc": "Relay saved + reconnected."
     },
     "relay_cleared": {
-      "text": "Geen verbindingspunt: berichten wachten tot er een is.",
+      "text": "Geen verbindingspunt: alleen directe verbindingen.",
       "doc": "The Connection field after it was emptied and saved, with no address left to connect to (relaySavedLine)."
     },
     "relay_error": {

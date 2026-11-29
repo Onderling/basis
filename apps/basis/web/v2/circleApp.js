@@ -877,7 +877,7 @@ import { renderCircleViewAs } from './circleViewAs.js';
 // §2 — the MEMBERS-tab card views + their shared reveal projections (member-persona / self-view).
 import { renderMemberPersonaCard, renderSelfViewCard } from './circleMemberCard.js';
 import { memberPersonaView, selfViewSplit } from '../../src/v2/memberCards.js';
-import { renderCircleLauncher } from './circleLauncher.js';
+import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
 import { renderCircleSettings } from './circleSettings.js';
 import { renderCircleOverride } from './circleOverride.js';
@@ -3889,7 +3889,10 @@ function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageI
 // The circles list repaints where it is showing (no open circle, the circles tab), and is painted at its next visit
 // otherwise: one line for every change the list shows (a seen mark, a landed line, a store it cannot read, a name).
 function repaintLauncherIfShown() {
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+  // SHOWING means the list is what the root holds now, not only "circles tab, no circle open": a screen opened from
+  // the circles tab (share my contact) paints into the same root (`launcherIsShowing`, the share walk 2026-11-29)
+  if (!launcherIsShowing(rootEl, { activeCircle: getActiveCircle(), activeTab: _activeTab })) return;
+  try { paintLauncher(); } catch { /* the next visit paints it */ }
 }
 const circleSeenMarks = createCircleSeenMarks(circleSeenMarksIo(globalThis.localStorage));
 const readSeenAt = () => circleSeenMarks.current();

@@ -433,3 +433,14 @@ function openTileMenu(tile, circle, { pinnedMap, mutedMap, sights = {}, tr, hand
     document.addEventListener('keydown', onKey, true);
   }, 0);
 }
+
+/**
+ * Is the circles list what the root shows right now? A repaint of the list (a line, a mark, a name that landed) goes
+ * only there. "No circle open and the circles tab" is not enough: a screen opened FROM the circles tab (share my
+ * contact, a settings page) paints into the same root while the tab stays "circles", and repainting the list there
+ * throws that screen away under the person. Every other screen replaces the list's title, so the title is the sign.
+ */
+export function launcherIsShowing(root, { activeCircle = null, activeTab = null } = {}) {
+  if (activeCircle != null || activeTab !== 'circles') return false;
+  return Boolean(root?.querySelector?.('.circle-launcher__title'));
+}

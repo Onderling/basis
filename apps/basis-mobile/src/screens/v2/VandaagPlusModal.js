@@ -61,7 +61,12 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
     return () => { on.remove(); off.remove(); };
   }, []);
   const aboveBar = keyboardOpen ? 8 : 76;   // the tab bar (6 + 48 + 10) and a gap
-  const panelHeight = Math.min(sheetCap.maxHeight, winH - aboveBar - 24);
+  // the room the card really has is the backdrop's measured height, not the window's: on Android the window keeps its
+  // full height while the keyboard is open, and a card sized from it ran ~800 px above the screen, so only its last
+  // line ("Klaar") showed and the card read as empty until the keyboard closed
+  const [roomH, setRoomH] = useState(null);
+  const onRoom = (e) => { const h = e?.nativeEvent?.layout?.height; if (typeof h === 'number' && h > 0) setRoomH(h); };
+  const panelHeight = Math.min(sheetCap.maxHeight, (roomH ?? winH) - aboveBar - 24);
   const [actId, setActId] = useState(null);
   // the sheet scrolls (a long thread, the "/" list): the line is brought into view whenever its place changes, so on
   // open and after each turn the person sees the line, not old turns (web twin: scrollIntoView on the line)
@@ -147,7 +152,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   return (
     <Modal visible transparent animationType="fade" onRequestClose={closeSheet}>
       {/* a touch outside the card leaves as "Klaar" does (closeSheet: an unsaved form the line opened is settled) */}
-      <Pressable style={[styles.backdrop, { paddingBottom: aboveBar }]} onPress={closeSheet} testID="vandaag-plus-backdrop" accessible={false}>
+      <Pressable style={[styles.backdrop, { paddingBottom: aboveBar }]} onPress={closeSheet} onLayout={onRoom} testID="vandaag-plus-backdrop" accessible={false}>
         <Pressable style={[styles.card, { height: panelHeight, maxHeight: panelHeight }]} onPress={() => {}} testID="vandaag-plus" accessible={false}>
           {/* the sheet scrolls: a long thread or the "/" list must never push the line and the first lines off the screen */}
           <ScrollView ref={scrollRef} style={SHEET_SCROLL} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cardBody} testID="vandaag-plus-scroll">

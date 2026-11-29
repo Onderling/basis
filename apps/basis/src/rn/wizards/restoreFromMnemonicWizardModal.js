@@ -47,7 +47,7 @@ export default function RestoreFromMnemonicWizardModal({
           {state.successResult ? (
             <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
               <Body title={t('circle.wizard.restore.done_title')} intro={t('circle.wizard.restore.done_intro')}>
-                <Text style={styles.count}>{t('circle.wizard.recovery.after_restore_hint')}</Text>
+                <Text style={styles.count}>{t('circle.restore_finish.circles_come_back')}</Text>
               </Body>
               <Actions buttons={[{ label: t('common.done'), onPress: onClose, kind: 'primary' }]} />
             </ScrollView>

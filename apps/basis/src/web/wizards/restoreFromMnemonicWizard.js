@@ -116,7 +116,7 @@ function renderSuccessStep(container, doc, state, onClose) {
   // The circle list does not ride the phrase: after the reload, My data → "Load a recovery file" (or the pod
   // sign-in) brings it back. Said here, where the person is looking.
   const hint = doc.createElement('p'); hint.className = 'cc-wizard-blurb';
-  hint.textContent = t('circle.wizard.recovery.after_restore_hint');
+  hint.textContent = t('circle.restore_finish.circles_come_back');
   body.appendChild(hint);
   container.appendChild(body);
   mkActions(container, doc, [

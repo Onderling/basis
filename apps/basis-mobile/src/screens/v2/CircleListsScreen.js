@@ -62,17 +62,22 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
   typingRef.current = !!(newName || addText);
   const openListRef = useRef(null);
   openListRef.current = openList;
+  // the host hands a fresh arrow each render: kept in a ref so the follow is made once per circle, not per render
+  // (the effect's return is the stop, so a follower never outlives the screen or its circle)
+  const feedRef = useRef(onCircleChanged);
+  feedRef.current = onCircleChanged;
+  const hasFeed = typeof onCircleChanged === 'function';
   useEffect(() => {
-    if (!ready) return undefined;
+    if (!ready || !hasFeed) return undefined;
     return followCircleChanges({
-      onCircleChanged, circleId,
+      onCircleChanged: (fn) => feedRef.current?.(fn) ?? (() => {}), circleId,
       onChange: () => {
         if (typingRef.current) return;
         reloadContainers();
         if (openListRef.current?.id) reloadTree(openListRef.current.id);
       },
     });
-  }, [ready, onCircleChanged, circleId, reloadContainers, reloadTree]);
+  }, [ready, hasFeed, circleId, reloadContainers, reloadTree]);
 
   const createContainer = useCallback(async (kind) => {
     const v = newName.trim();

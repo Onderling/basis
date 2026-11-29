@@ -32,6 +32,18 @@ describe('followCircleChanges', () => {
     stop();
     expect(f.size()).toBe(0);
   });
+  it('ONE follower per owner: a view rendered twice into the same element draws once per change', () => {
+    const f = feed();
+    const owner = {};
+    const first = vi.fn();
+    const second = vi.fn();
+    followCircleChanges({ onCircleChanged: f.onCircleChanged, circleId: 'c1', onChange: first, owner });
+    followCircleChanges({ onCircleChanged: f.onCircleChanged, circleId: 'c1', onChange: second, owner });
+    f.fire('c1', 'landed');
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(f.size()).toBe(1);
+  });
   it('a host without the feed follows nothing, and says so by a no-op stop', () => {
     expect(typeof followCircleChanges({ onCircleChanged: null, circleId: 'c1', onChange: () => {} })).toBe('function');
   });

@@ -6387,7 +6387,7 @@ function renderListsInto(body, circleId) {
   // same one) — not while the person is typing in this view, and no longer once the view is gone
   const typing = () => body.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
   const stopFollowing = followCircleChanges({
-    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId,
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId, owner: body,   // one follower per body
     onChange: () => {
       if (!body.isConnected) { stopFollowing(); return; }
       if (!typing() && !pendingPick) draw();

@@ -42,7 +42,7 @@ import {
 
 // The ONE provider list: the package's pure `issuers.js` (no Node dependency, so the browser reads it as is; a copy
 // here had drifted). Entries are `{ id, url, label, capabilities }`. test/fitness/oneProviderList.test.js keeps it one.
-import { KNOWN_ISSUERS } from '@onderling/oidc-session/issuers';
+import { KNOWN_ISSUERS, resolveIssuer as resolveKnownOrUrl } from '@onderling/oidc-session/issuers';
 export { KNOWN_ISSUERS };
 
 // Default issuer is env-overridable so a deployment (or local test against a
@@ -53,18 +53,12 @@ export const DEFAULT_ISSUER_ID =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_POD_DEFAULT_ISSUER)
   || 'inrupt';
 
-/** Resolve an issuer by short id, URL, or undefined → default (which may itself be an id OR a full URL). */
+/**
+ * Resolve an issuer by short id, URL, or undefined → this deployment's default (which may itself be an id OR a full
+ * URL). The resolving is the package's one resolver; only the default is the web's own.
+ */
 export function resolveIssuer(idOrUrl) {
-  const target = idOrUrl || DEFAULT_ISSUER_ID;   // fall back to the (possibly-URL) default
-  const known = KNOWN_ISSUERS.find((i) => i.id === target || i.url === target);
-  if (known) return known;
-  // Custom URL (e.g. a self-hosted CSS) — treat as a one-off.
-  try {
-    const url = new URL(target);
-    return { id: 'custom', label: url.host, url: url.origin };
-  } catch {
-    return null;
-  }
+  return resolveKnownOrUrl(idOrUrl || DEFAULT_ISSUER_ID);
 }
 
 let authImpl = { login, handleIncomingRedirect, getDefaultSession, logout };

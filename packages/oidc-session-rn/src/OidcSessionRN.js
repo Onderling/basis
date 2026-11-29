@@ -10,7 +10,11 @@
  *      transparent refresh on 401 + pro-active refresh on expiry)
  *   - `webid` (string or null)
  *   - `logout()` (clears tokens)
- *   - `restoreFromVault({ onWarning? }) → Promise<boolean>`
+ *   - `restoreFromVault({ onWarning? }) → Promise<boolean>` (refreshes an
+ *      expired access token when a refresh token is held; resolves
+ *      `canAuthenticate()`)
+ *   - `canAuthenticate() → boolean`: the one answer to "can this session
+ *      reach the pod" (a valid access token, or a usable refresh token)
  *
  * **Why no Inrupt Node lib:** `@inrupt/solid-client-authn-node` pulls
  * in dozens of Node built-ins that don't exist on RN. The mobile flow
@@ -167,7 +171,34 @@ export class OidcSessionRN {
       return false;
     }
     if (!this.#accessToken && !this.#refreshToken) return false;
-    return this.isAuthenticated();
+    if (!this.isAuthenticated() && this.canAuthenticate()) {
+      // The access token has run out and a refresh token is held: refresh now, so the session is live for the rest
+      // of the start. A provider that refuses the refresh token ends the sign-in (drop it: canAuthenticate turns
+      // false and the screens say the sign-in has expired). Any other failure (offline, the provider unreachable)
+      // keeps it: the authenticated fetch refreshes before the first request that goes out.
+      try {
+        await this.refresh();
+      } catch (err) {
+        // a refusal is a 4xx (invalid_grant and kin); a 5xx is a provider that is down, kept like offline
+        if (err?.code === 'REFRESH_REJECTED' && err.status >= 400 && err.status < 500) {
+          this.#refreshToken = null;
+          try { await this.#store.deleteItemAsync(this.#keys.REFRESH_TOKEN); } catch { /* the memory copy is gone */ }
+        } else {
+          onWarning?.(`OidcSessionRN.restoreFromVault: refresh deferred: ${err?.message ?? err}`);
+        }
+      }
+    }
+    return this.canAuthenticate();
+  }
+
+  /**
+   * The one answer to "can this session reach the pod": the access token is still valid, or a refresh token is held
+   * together with the issuer and client it was issued for (the authenticated fetch refreshes before it sends). The
+   * pod writer, the status a screen paints and the mirror's start all read this, never the stored webid alone.
+   */
+  canAuthenticate() {
+    if (this.isAuthenticated()) return true;
+    return !!(this.#refreshToken && this.#issuer && this.#clientId);
   }
 
   /**

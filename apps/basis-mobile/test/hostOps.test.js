@@ -171,7 +171,7 @@ describe('Bundle G3 (#265) — /lookup-peer + /publish-peer with sessionRef wire
     // Fake OidcSessionRN — minimum surface podPeerAddr touches.
     const sessionRef = {
       current: {
-        isAuthenticated: () => true,
+        canAuthenticate: () => true,
         get webid() { return 'https://alice.example/profile/card#me'; },
         getAuthenticatedFetch() {
           return async (url) => {

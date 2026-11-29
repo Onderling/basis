@@ -5747,6 +5747,9 @@ async function showMyData(opts) {
     if (circleRealPodRouting?.podRoot) dataLocation = { ...dataLocation, podRoot: circleRealPodRouting.podRoot };
   } else if (sess?.signInError) {
     podStatus = { ...podStatus, signedIn: false, signInError: sess.signInError };   // the last sign-in came back failed
+  } else if (sess && sess.ok !== false) {
+    // not signed in by the session's own answer: a webid it still holds is a sign-in that has EXPIRED (podStatusLine)
+    podStatus = { ...podStatus, signedIn: false, webid: sess.webid ?? null };
   }
   privacy = Array.isArray(priv?.sections) ? priv.sections : [];
   metrics = (met?.snapshot && typeof met.snapshot === 'object') ? met.snapshot : {};

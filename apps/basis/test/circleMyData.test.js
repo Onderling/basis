@@ -35,6 +35,20 @@ describe('renderCircleMyData', () => {
     expect(plain.querySelector('.cc-mydata__signin-failed')).toBeNull();
   });
 
+  it('a webid without a live session: the sign-in has EXPIRED, "Sign in again", the sign-out stays, and the history line says so too', () => {
+    const el = renderCircleMyData(document.createElement('div'), {
+      only: ['storage', 'history-mirror'], t, podStatus: { signedIn: false, webid: 'https://me.pod/profile' },
+      onSignIn: () => {}, onSignOut: () => {},
+      historyMirror: { enabled: true, status: null }, onToggleHistoryMirror: () => {},
+    });
+    const kvs = [...el.querySelectorAll('.cc-mydata__v')].map((v) => v.textContent);
+    expect(kvs).toContain('circle.mydata.pod_expired');
+    expect(kvs).not.toContain('circle.mydata.pod_local');
+    expect(el.querySelector('.cc-mydata__signin')?.textContent).toBe('circle.mydata.pod_sign_in_again');
+    expect(el.querySelector('.cc-mydata__signout')).toBeTruthy();
+    expect(el.querySelector('[data-role="history-status"]')?.textContent).toBe('circle.mydata.pod_expired');
+  });
+
   it('shows a sign-in button when local-only + wires it to onSignIn', () => {
     const onSignIn = vi.fn();
     const el = renderCircleMyData(document.createElement('div'), { only: DEVICES_KEYS, t, podStatus: { signedIn: false }, onSignIn });

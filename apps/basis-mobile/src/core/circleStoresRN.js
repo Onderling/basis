@@ -123,8 +123,8 @@ export function makeSharedWithMeStoreRN(storage, { getPodWriter } = {}) {
  * discovered root, `buildCirclePodWriter` (async) is the fuller path.
  */
 export function sessionToPodWriterRN(session) {
-  if (!session || typeof session.isAuthenticated !== 'function') return null;
-  if (!session.isAuthenticated() || !session.webid) return null;
+  if (!session || typeof session.canAuthenticate !== 'function') return null;
+  if (!session.canAuthenticate() || !session.webid) return null;
   let fetchFn;
   try { fetchFn = session.getAuthenticatedFetch(); }
   catch { return null; }
@@ -171,15 +171,15 @@ export function makeCirclePinStoreRN(storage) {
  * `discoverPodRoot`/`createPodWriter` from `apps/basis/src/web/
  * podStorage.js`.
  *
- * @param {{ isAuthenticated: () => boolean, webid?: string|null, getAuthenticatedFetch: () => Function } | null} session
+ * @param {{ canAuthenticate: () => boolean, webid?: string|null, getAuthenticatedFetch: () => Function } | null} session
  * @param {{ discoverPodRoot?: Function, createPodWriter?: Function }} [deps]
  * @returns {Promise<object|null>}
  */
 export async function buildCirclePodWriter(session, deps = {}) {
   const discoverPodRootFn = deps.discoverPodRoot ?? _discoverPodRoot;
   const createPodWriterFn = deps.createPodWriter ?? _createPodWriter;
-  if (!session || typeof session.isAuthenticated !== 'function') return null;
-  if (!session.isAuthenticated() || !session.webid) return null;
+  if (!session || typeof session.canAuthenticate !== 'function') return null;
+  if (!session.canAuthenticate() || !session.webid) return null;
   let fetchFn;
   try { fetchFn = session.getAuthenticatedFetch(); }
   catch { return null; }

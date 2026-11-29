@@ -962,3 +962,9 @@ from both `<cloud-backup>` and `<device-transfer>` (Android 12+ still transfers 
 `allowBackup` is off); `app.json` says `allowBackup: false` for a prebuild. Guarded by
 `apps/basis-mobile/test/noAndroidBackup.test.js`. A person's way back is the recovery phrase; the launcher says so
 (`KeyMissing`, `circle.boot_key_missing`).
+
+How the fresh install happened that day: `adb install -r` streams the APK incrementally (IncrementalService) on a
+recent phone. The USB link dropped mid-stream, that session failed with `INSTALL_FAILED_INVALID_APK` ("Failed to
+extract native libraries") and Android REMOVED the installed package with it (`ACTION_PACKAGE_REMOVED`); the next
+`install -r` was then a fresh install. Over a USB link that may drop, install with `adb install --no-incremental -r`,
+and read `firstInstallTime` before and after (`dumpsys package <id>`): a changed value means the app was removed.

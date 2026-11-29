@@ -14,7 +14,7 @@ describe('the pod provider field on web', () => {
     const onSignIn = vi.fn();
     const el = renderCircleMyData(document.createElement('div'), {
       t, only: ['storage'], podStatus: { signedIn: false }, onSignIn,
-      podIssuerDefault: 'https://login.inrupt.com', podIssuers: [{ url: 'https://solidcommunity.net', name: 'SolidCommunity.net' }],
+      podIssuerDefault: 'https://login.inrupt.com', podIssuers: [{ url: 'https://solidcommunity.net', label: 'SolidCommunity.net' }],
     });
     const field = el.querySelector('[data-role="pod-issuer"]');
     expect(field, 'no provider field: sign-in goes to one provider only').not.toBeNull();

@@ -19,7 +19,8 @@
   ],
   "main": "index.js",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./issuers": "./src/issuers.js"
   },
   "scripts": {
     "test": "vitest run",

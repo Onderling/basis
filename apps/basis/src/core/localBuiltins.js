@@ -302,7 +302,7 @@ async function signinFlow(args, { podAuth, externalFlow, t, callSkill = null }) 
       if (resolved === null) {
         return { ok: false, error: t('signin.unknown_issuer', { issuer }) };
       }
-      const name = resolved?.name ?? issuer ?? 'default';
+      const name = resolved?.label ?? issuer ?? 'default';   // the one provider list names it `label` (both shells)
       // A podAuth that COMPLETES IN PLACE (the phone: the system browser comes back to the app) is waited for, so a
       // provider that could not start reaches the person as one line in their words (the raw reason stays in the log).
       if (podAuth.completesInPlace === true) {

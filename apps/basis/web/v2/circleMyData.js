@@ -1227,7 +1227,7 @@ export function renderCircleMyData(container, {
         if (Array.isArray(podIssuers) && podIssuers.length) {
           const list = document.createElement('datalist');
           list.id = 'cc-pod-issuers';
-          for (const i of podIssuers) { const o = document.createElement('option'); o.value = i.url; o.label = i.name ?? i.url; list.appendChild(o); }
+          for (const i of podIssuers) { const o = document.createElement('option'); o.value = i.url; o.label = i.label ?? i.url; list.appendChild(o); }
           storage.appendChild(list);
           issuer.setAttribute('list', list.id);
         }

@@ -14,7 +14,7 @@ describe('signin, completing in place', () => {
   it('a provider that is not ready is refused in the person\'s words, naming the address', async () => {
     const podAuth = {
       completesInPlace: true,
-      resolveIssuer: (i) => ({ id: 'custom', url: i, name: i }),
+      resolveIssuer: (i) => ({ id: 'custom', url: i, label: i }),
       startSignIn: async ({ issuer }) => { throw Object.assign(new Error('raw: the provider did not answer'), { code: 'ISSUER_NOT_READY', issuer }); },
     };
     const r = await builtinsWith(podAuth).signin({ issuer: 'https://pod.typo.example' });
@@ -26,7 +26,7 @@ describe('signin, completing in place', () => {
     // said the provider "did not answer"
     const podAuth = {
       completesInPlace: true,
-      resolveIssuer: (i) => ({ id: 'custom', url: i, name: i }),
+      resolveIssuer: (i) => ({ id: 'custom', url: i, label: i }),
       startSignIn: async ({ issuer }) => { throw Object.assign(new Error('raw: registerClient: 400'), { code: 'ISSUER_REFUSED', issuer }); },
     };
     const r = await builtinsWith(podAuth).signin({ issuer: 'http://localhost:3000' });
@@ -38,7 +38,7 @@ describe('signin, completing in place', () => {
     const callSkill = async (app, op, args) => { asked.push(`${app}.${op}`); return { ok: true }; };
     const podAuth = {
       completesInPlace: true,
-      resolveIssuer: (i) => ({ id: 'custom', url: i, name: i }),
+      resolveIssuer: (i) => ({ id: 'custom', url: i, label: i }),
       startSignIn: async () => ({ webid: 'https://pod.example/me#me' }),
     };
     const r = await createLocalBuiltins({ catalogue: { ops: [] }, t, podAuth, callSkill }).signin({ issuer: 'https://pod.example' });
@@ -49,7 +49,7 @@ describe('signin, completing in place', () => {
   it('a person who closed the sign-in page hears that, in words, not the raw "prompt did not succeed (dismiss)"', async () => {
     const podAuth = {
       completesInPlace: true,
-      resolveIssuer: (i) => ({ id: 'custom', url: i, name: i }),
+      resolveIssuer: (i) => ({ id: 'custom', url: i, label: i }),
       startSignIn: async () => { throw Object.assign(new Error('completeSignIn: prompt did not succeed (dismiss)'), { code: 'AUTH_DISMISSED', resultType: 'dismiss' }); },
     };
     const r = await builtinsWith(podAuth).signin({ issuer: 'http://localhost:3000' });
@@ -60,7 +60,7 @@ describe('signin, completing in place', () => {
     let done = false;
     const podAuth = {
       completesInPlace: true,
-      resolveIssuer: (i) => ({ id: 'custom', url: i, name: i }),
+      resolveIssuer: (i) => ({ id: 'custom', url: i, label: i }),
       startSignIn: async () => { await new Promise((r) => setTimeout(r, 20)); done = true; return { accessToken: 'A' }; },
     };
     const r = await builtinsWith(podAuth).signin({ issuer: 'https://pod.example' });
@@ -70,7 +70,7 @@ describe('signin, completing in place', () => {
 
   it('the web (navigates away) still fires and says "opening"', async () => {
     let started = false;
-    const podAuth = { resolveIssuer: (i) => ({ id: 'x', url: i, name: 'X' }), startSignIn: () => { started = true; return new Promise(() => {}); } };
+    const podAuth = { resolveIssuer: (i) => ({ id: 'x', url: i, label: 'X' }), startSignIn: () => { started = true; return new Promise(() => {}); } };
     const r = await builtinsWith(podAuth).signin({ issuer: 'https://pod.example' });
     expect(started).toBe(true);
     expect(r).toMatchObject({ ok: true, message: 'signin.opening:X' });

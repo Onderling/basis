@@ -8,7 +8,7 @@ import { renderContactsRoster } from '../web/v2/contactsRoster.js';
 const ctx = (over = {}) => ({ doc: document, t: (k, v) => (v ? `${k}:${JSON.stringify(v)}` : k), ...over });
 
 describe('renderContactsRoster', () => {
-  it('renders a bot row with the 🤖 icon + skill count + an open button', () => {
+  it('renders a bot row with the 🤖 icon + skill count; a tap on the row opens it (no separate Open button)', () => {
     const onOpen = vi.fn();
     const el = renderContactsRoster(document.createElement('div'), {
       contacts: [{ contactId: 'https://bot.example', name: 'Feedback bot', isBot: true, skillCount: 2, reachable: true }],
@@ -21,7 +21,8 @@ describe('renderContactsRoster', () => {
     expect(row.querySelector('.cc-contacts__name').textContent).toBe('Feedback bot');
     expect(row.querySelector('.cc-contacts__meta').textContent).toContain('circle.contacts.skills:2');
 
-    row.querySelector('.cc-contacts__open').click();
+    expect(row.querySelector('.cc-contacts__open')).toBeNull();
+    row.click();
     expect(onOpen).toHaveBeenCalledWith('https://bot.example');
   });
 

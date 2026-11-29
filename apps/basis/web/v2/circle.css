@@ -265,28 +265,55 @@
 .circle-launcher__section { margin-top: 14px; }
 .circle-launcher__section:first-of-type { margin-top: 6px; }
 .circle-launcher__list { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
-.circle-tile {
+/* THE ONE LIST ROW (Circles and Contacts): face, name, one quiet line, the unread count. listRow.js draws it. */
+.cc-row {
   display: flex; align-items: center; gap: 12px;
-  width: 100%; text-align: left; cursor: pointer; font: inherit;
+  width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit;
   padding: 12px 14px; background: var(--card);
   border: 1px solid var(--line); border-radius: var(--radius);
   transition: border-color .12s ease;
 }
-.circle-tile:hover { border-color: var(--accent); }
+.cc-row:hover, .cc-row:focus-visible { border-color: var(--accent); }
+.cc-row[hidden] { display: none; }
+.cc-row .cc-row__face {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-content: center; overflow: hidden;
+  font-family: var(--font-sans); font-weight: 600; font-size: 17px; line-height: 1;
+  color: var(--on-tint); background: var(--paper-2);
+}
+.cc-row .cc-row__face.has-face { font-size: 0; display: block; }
+.cc-row__body { min-width: 0; flex: 1 1 auto; }
+.cc-row__name { font-family: var(--font-sans); font-size: 16px; font-weight: 600; color: var(--ink); }
+.cc-row.is-unread .cc-row__name { font-weight: 800; }
+.cc-row__line { font-size: 12px; color: var(--ink-soft); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-row__unread {
+  flex: 0 0 auto; min-width: 22px; height: 22px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 11px; background: var(--accent); color: var(--accent-contrast);
+  font-family: var(--font-sans); font-size: 12px; font-weight: 600; line-height: 1;
+}
+/* THE ONE LIST HEADER: title and add buttons on one line, the name filter under them */
+.cc-list-head { display: flex; flex-direction: column; gap: 10px; margin: 6px 2px 12px; }
+.cc-list-head__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 44px; }   /* clear the fixed persona button (top-right) */
+.cc-list-head__title { font-size: 18px; font-weight: 700; margin: 0; color: var(--ink); }
+.cc-list-head__acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.cc-list-head__add {
+  cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap;
+  padding: 7px 12px; border-radius: var(--radius);
+  background: transparent; border: 1px solid var(--accent); color: var(--accent-ink);
+}
+.cc-list-head__add:hover { background: var(--accent); color: var(--accent-contrast); }
+.cc-list-head__filter {
+  font: inherit; font-size: 14px; padding: 8px 12px; width: 100%; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink);
+}
+.cc-list-none { color: var(--ink-soft); font-size: 14px; padding: 4px 4px 12px; margin: 0; }
+[data-row-group][hidden] { display: none; }
 /* the customise sheet: a block's name, its controls beside it with room between, wrapping as a row */
 .vandaag-customise__block { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
 .vandaag-customise__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .vandaag-customise__control-title { flex-basis: 100%; font-size: 12px; color: var(--ink-soft); }
-.circle-tile__avatar {
-  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
-  display: grid; place-content: center;
-  font-family: var(--font-sans); font-weight: 600; font-size: 17px;
-  color: var(--on-tint); background: var(--paper-2);
-}
 .circle-tile { position: relative; }
-.circle-tile__body { min-width: 0; flex: 1; }
-.circle-tile__name { font-family: var(--font-sans); font-size: 16px; font-weight: 600; color: var(--ink); }
-.circle-tile__meta { font-size: 12px; color: var(--ink-soft); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* P6.3 — unread badge (board 5A): small red circle with the count. */
 /* a circle an admin removed you from: kept, quieter, marked, until you close it */
 .circle-tile.is-removed { opacity: 0.75; }
@@ -296,21 +323,6 @@
   font-family: var(--font-sans); font-size: 12px; line-height: 1.4;
 }
 .circle-view__close-removed { margin-left: 8px; }
-.circle-tile__unread {
-  flex: 0 0 auto; min-width: 22px; height: 22px; padding: 0 6px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 11px; background: var(--accent); color: var(--paper);
-  font-family: var(--font-sans); font-size: 12px; font-weight: 600;
-  line-height: 1;
-}
-.circle-launcher__new,
-.circle-launcher__join {
-  margin-top: 10px; width: 100%; cursor: pointer; font: inherit; font-size: 14px; font-weight: 700;
-  padding: 12px; border: 1.5px dashed var(--ink-soft); border-radius: var(--radius-sm);
-  background: transparent; color: var(--ink);
-}
-.circle-launcher__new:hover,
-.circle-launcher__join:hover { color: var(--accent-ink); border-color: var(--accent-ink); }
 
 /* screens picker — these five were native browser buttons until 2026-07-17 */
 .circle-screens-picker__add-btn {
@@ -814,15 +826,6 @@
 
 /* ── P5 — Contacten roster + 1:1 DM thread ──────────────────────────────── */
 .cc-contacts { padding: 4px 2px 80px; }
-.cc-contacts__head { display: flex; align-items: center; justify-content: space-between; margin: 6px 2px 12px; gap: 12px; padding-right: 44px; }   /* clear the fixed persona button (top-right) */
-.cc-contacts__title { font-size: 18px; font-weight: 700; margin: 0; color: var(--ink); }
-.cc-contacts__add {
-  cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap;
-  padding: 7px 12px; border-radius: var(--radius);
-  background: transparent; border: 1px solid var(--accent); color: var(--accent-ink);
-}
-.cc-contacts__add:hover { background: var(--accent); color: var(--accent-contrast); }
-.cc-contacts__acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .cc-contacts__empty { color: var(--ink-soft); font-size: 14px; padding: 12px 4px; }
 
 /* OBJ-2 — paired devices (no-pod sync) panel inside circle settings. */
@@ -864,15 +867,7 @@
 .cc-share__label { white-space: nowrap; font-size: 13px; color: var(--ink-soft); }
 .cc-share__value { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
 .cc-contacts__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.cc-contacts__row {
-  display: flex; align-items: center; gap: 12px; cursor: pointer;
-  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--paper);
-}
-.cc-contacts__row:hover { border-color: var(--accent); }
 .cc-contacts__row.is-offline { opacity: 0.6; }
-/* Unread on a row (2026-09-21): the count, and the name in bold. */
-.cc-contacts__row.is-unread .cc-contacts__name { font-weight: 800; }
 .cc-contacts__lookalike {
   /* who this one is, when two rows read the same — quiet, beside the name, never instead of it */
   margin-left: .4em;
@@ -885,11 +880,6 @@
   font-size: .82em;
   opacity: .6;
   font-style: italic;
-}
-.cc-contacts__unread {
-  flex: 0 0 auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700; background: var(--accent); color: var(--accent-contrast);
 }
 /* Hidden contacts (L106): folded away at the bottom of Contacten, greyed when unfolded. */
 .cc-contacts__row.is-hidden { opacity: 0.5; }
@@ -912,14 +902,6 @@
   object-fit: cover;          /* fill the circle; never distort a face to fit it */
   display: block;
   background: var(--line);   /* the ground while it decodes, so the row does not flash */
-}
-.cc-contacts__body { flex: 1 1 auto; min-width: 0; }
-.cc-contacts__name { font-weight: 600; color: var(--ink); }
-.cc-contacts__meta { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
-.cc-contacts__open {
-  cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
-  padding: 6px 12px; border-radius: var(--radius);
-  background: var(--accent); border: 1px solid var(--accent); color: var(--accent-contrast);
 }
 
 .cc-cthread { display: flex; flex-direction: column; height: 100%; padding-bottom: 12px; }

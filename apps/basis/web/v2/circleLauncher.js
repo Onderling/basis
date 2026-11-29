@@ -11,6 +11,8 @@ import { circleTint } from '../../src/v2/theme.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { splitBySight, SIGHT } from '../../src/v2/circleSight.js';
 import { bootFailureNotice, storedValueRefusedNotice } from '../../src/v2/bootFailure.js';
+import { circleRowView } from '../../src/v2/listRows.js';
+import { paintListRow, paintListHeader, applyNameFilter, carryFilter } from './listRow.js';
 
 // β.3 — fixed display order for circle-kind section headers; anything not in
 // this list is bucketed under 'other' (last).  Mirrors the values produced by
@@ -68,13 +70,28 @@ export function renderCircleLauncher(container, {
   removedCircles = [],
 } = {}) {
   const tr = translatorOr(t, 'circleLauncher.js');
+  const carried = carryFilter(container, 'circles');
   container.innerHTML = '';
   container.classList.add('circle-launcher');
 
-  const heading = document.createElement('h2');
-  heading.className = 'circle-launcher__title';
-  heading.textContent = tr('circle.title');
-  container.appendChild(heading);
+  // THE HEADER, the same as Contacts' (one row, one header): the title, the name filter, and "Make a circle" and
+  // "I have an invitation" in the same place whatever the number of circles (Frits 2026-11-27). Not while loading.
+  const anyRow = circles.length + removedCircles.length > 0;
+  const noneText = (query) => tr('circle.launcher.filter_none', { query });
+  const actions = loading ? [] : [
+    { label: tr('circle.vandaag.onboarding_begin_create'), className: 'circle-launcher__new', role: 'new', onClick: () => { if (typeof onNewCircle === 'function') onNewCircle(); } },
+    ...(typeof onJoinCircle === 'function'
+      ? [{ label: tr('circle.vandaag.onboarding_begin_join'), className: 'circle-launcher__join', role: 'join', onClick: () => onJoinCircle() }]
+      : []),
+  ];
+  container.appendChild(paintListHeader({ list: 'circles',
+    title: tr('circle.title'),
+    titleClass: 'circle-launcher__title',
+    filterHint: !loading && anyRow ? tr('circle.launcher.filter_hint') : null,
+    query: carried.query,
+    onQuery: (q) => applyNameFilter(container, q, { noneText }),
+    actions,
+  }));
 
   // β.1 — top-row Stream/Availability/Hop/Nearby/My-things buttons removed;
   // those surfaces are now reachable via the Screens + Mij tabs.
@@ -181,6 +198,7 @@ export function renderCircleLauncher(container, {
       const section = document.createElement('section');
       section.className = 'circle-launcher__section';
       section.dataset.kind = kind;
+      section.dataset.rowGroup = kind;
       const title = document.createElement('h3');
       title.className = 'circle-launcher__section-title';
       title.textContent = tr(`circle.kind.${kind}`);
@@ -209,14 +227,12 @@ export function renderCircleLauncher(container, {
   if (removedCircles.length > 0) {
     const list = document.createElement('div');
     list.className = 'circle-launcher__list circle-launcher__list--removed';
+    list.dataset.rowGroup = 'removed';
     for (const c of removedCircles) {
-      const tile = renderTile({ ...c, memberCount: null }, { previews: null, proposals: null, pinnedMap: {}, mutedMap: {}, sights: {}, tr, handlers: { onOpenCircle } });
+      // the shared row says the removal on its line (`circleRowView`)
+      const tile = renderTile({ ...c, removed: true, memberCount: null }, { previews: null, proposals: null, pinnedMap: {}, mutedMap: {}, sights: {}, tr, handlers: { onOpenCircle } });
       tile.classList.add('is-removed');
       tile.dataset.removed = 'true';
-      const meta = document.createElement('div');
-      meta.className = 'circle-tile__meta';
-      meta.textContent = tr('circle.membership.removed_note');
-      tile.querySelector('.circle-tile__body')?.appendChild(meta);
       const mark = document.createElement('span');
       mark.className = 'circle-tile__removed';
       mark.textContent = tr('circle.membership.removed_mark');
@@ -230,6 +246,7 @@ export function renderCircleLauncher(container, {
   if (folded.length > 0) {
     const fold = document.createElement('details');
     fold.className = 'circle-launcher__fold';
+    fold.dataset.rowGroup = 'folded';
     const sum = document.createElement('summary');
     sum.className = 'circle-launcher__fold-title';
     sum.textContent = tr('circle.launcher.fold', { count: folded.length });
@@ -249,25 +266,8 @@ export function renderCircleLauncher(container, {
     container.appendChild(fold);
   }
 
-  const newBtn = document.createElement('button');
-  newBtn.type = 'button';
-  newBtn.className = 'cc-btn cc-btn--primary circle-launcher__new';   // one wording pair, one style, everywhere
-  newBtn.textContent = tr('circle.vandaag.onboarding_begin_create');
-  newBtn.addEventListener('click', () => {
-    if (typeof onNewCircle === 'function') onNewCircle();
-  });
-  container.appendChild(newBtn);
-
-  // OBJ-2 — join an existing circle from an invite (scan/paste). Sibling of "+ new circle".
-  if (typeof onJoinCircle === 'function') {
-    const joinBtn = document.createElement('button');
-    joinBtn.type = 'button';
-    joinBtn.className = 'cc-btn cc-btn--primary circle-launcher__join';
-    joinBtn.textContent = tr('circle.vandaag.onboarding_begin_join');
-    joinBtn.addEventListener('click', () => onJoinCircle());
-    container.appendChild(joinBtn);
-  }
-
+  applyNameFilter(container, carried.query, { noneText });
+  carried.restore();
   return container;
 }
 
@@ -281,54 +281,18 @@ function renderTile(c, { previews, proposals, pinnedMap, mutedMap, sights = {}, 
   const isPinned = Boolean(pinnedMap?.[c.id]);
   if (isPinned) tile.classList.add('is-pinned');
 
-  const avatar = document.createElement('div');
-  avatar.className = 'circle-tile__avatar';
-  avatar.setAttribute('aria-hidden', 'true');
-  avatar.style.background = circleTint(c.id);
-  avatar.textContent = circleInitial(c.name);
-  tile.appendChild(avatar);
-
-  const body = document.createElement('div');
-  body.className = 'circle-tile__body';
-  const name = document.createElement('div');
-  name.className = 'circle-tile__name';
-  name.textContent = c.name;
-  body.appendChild(name);
-
-  // activity subtitle replaces the member-count line when a
-  // recent event carries renderable text. Falls back to
-  // member-count when the preview map has no subtitle for this id.
-  const preview = previews ? previews[c.id] : null;
-  if (preview && typeof preview.subtitle === 'string' && preview.subtitle) {
-    const meta = document.createElement('div');
-    meta.className = 'circle-tile__meta';
-    meta.textContent = preview.subtitle;
-    body.appendChild(meta);
-  } else if (c.memberCount != null) {
-    const meta = document.createElement('div');
-    meta.className = 'circle-tile__meta';
-    meta.textContent = tr('circle.members', { count: c.memberCount });
-    body.appendChild(meta);
-  }
+  // THE SHARED ROW (Circles and Contacts are one kind of list): the initial on the circle's tint, the name, one line
+  // (the removal, the leave on its way, what was said last, the member count: `circleRowView`), the unread count
+  const row = circleRowView(c, { preview: previews ? previews[c.id] : null }, tr);
+  paintListRow(tile, row, {
+    hooks: { face: 'circle-tile__avatar', body: 'circle-tile__body', name: 'circle-tile__name', line: 'circle-tile__meta', unread: 'circle-tile__unread' },
+    paintFace: (slot) => { slot.style.background = circleTint(c.id); slot.textContent = row.initial; },
+    unreadLabel: tr('circle.tile_unread', { count: row.unread }),
+  });
   // left on this device, the leave handed to the main device to sign: the tile says so until the signed leave lands
   if (c.leaving) {
     tile.classList.add('is-leaving');
     tile.dataset.leaving = c.leaving.held ? 'held' : 'forwarded';
-    const meta = document.createElement('div');
-    meta.className = 'circle-tile__meta';
-    meta.textContent = tr(c.leaving.held ? 'circle.membership.leaving_note_held' : 'circle.membership.leaving_note');
-    body.appendChild(meta);
-  }
-  tile.appendChild(body);
-
-  // unread badge (red circle with the count). Surfaces only
-  // when the preview has unread > 0.
-  if (preview && preview.unread > 0) {
-    const badge = document.createElement('span');
-    badge.className = 'circle-tile__unread';
-    badge.setAttribute('aria-label', tr('circle.tile_unread', { count: preview.unread }));
-    badge.textContent = String(preview.unread);
-    tile.appendChild(badge);
   }
 
   // pending-voorstellen badge (yellow) when this circle
@@ -468,10 +432,4 @@ function openTileMenu(tile, circle, { pinnedMap, mutedMap, sights = {}, tr, hand
     document.addEventListener('click', onOutside, true);
     document.addEventListener('keydown', onKey, true);
   }, 0);
-}
-
-/** First letter of a circle name for the avatar tile. */
-function circleInitial(name) {
-  const s = String(name || '').trim();
-  return s ? s[0].toUpperCase() : '·';
 }

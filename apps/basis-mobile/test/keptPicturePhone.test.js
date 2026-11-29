@@ -32,7 +32,7 @@ describe('the circles list paints its kept picture until it is read', () => {
     expect(src).toMatch(/listPaint === 'kept' \?/);
     expect(src).toMatch(/testID="circle-launcher-kept"/);
     // painted through the live list's own grouping: one order rule, so the live list replaces it in place
-    expect(src).toMatch(/\{renderLauncherGroups\(keptCircles\.map\(/);
+    expect(src).toMatch(/\{renderLauncherGroups\(byName\(keptCircles\)\.map\(/);
   });
   it('the kept list is sealed, read once the key is there, and only a caught-up list is kept', () => {
     expect(src).toMatch(/createKeptCircles\(sealedKeyValue\(AsyncStorage, \{[^}]*strict: true, waitForKey: true \}\)\)/);

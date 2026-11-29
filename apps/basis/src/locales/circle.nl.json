@@ -543,6 +543,14 @@
     "unnamed": {
       "text": "Kring zonder naam",
       "doc": "A circle's tile, header and Today tag when nobody's name for it reached this device (joined through an invite that carried none): never its key."
+    },
+    "filter_hint": {
+      "text": "Zoek een kring op naam",
+      "doc": "The name filter in the Circles list's header: the field's placeholder and label. It filters by the name shown, nothing inside a circle."
+    },
+    "filter_none": {
+      "text": "Geen kring heet ‘{{query}}’.",
+      "doc": "The Circles list when the name filter leaves no circle: said instead of an empty list."
     }
   },
   "tile": {
@@ -6646,10 +6654,6 @@
       "text": "offline",
       "doc": "P5 — roster row badge when the contact is unreachable."
     },
-    "open": {
-      "text": "Open chat",
-      "doc": "P5 — open a contact's 1:1 DM thread."
-    },
     "thread_title": {
       "text": "Chat met {{name}}",
       "doc": "P5 — header of a contact DM thread."
@@ -6709,6 +6713,14 @@
     "unread_tab": {
       "text": "Contacten: {{count}} nieuw",
       "doc": "Accessible label of the count on the Contacten tab: every contact's unread, summed."
+    },
+    "filter_hint": {
+      "text": "Zoek een contact op naam",
+      "doc": "The name filter in the Contacts list's header: the field's placeholder and label. It filters by the name shown, not by what was said."
+    },
+    "filter_none": {
+      "text": "Geen contact heet ‘{{query}}’.",
+      "doc": "The Contacts list when the name filter leaves no contact: said instead of an empty list."
     },
     "lens": {
       "title": {

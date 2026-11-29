@@ -5,7 +5,7 @@
  * the head hears the change, so the new circle's items show without a reload.
  */
 import { describe, it, expect } from 'vitest';
-import { watchCircleChanges } from '../../src/v2/headCircleWatch.js';
+import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 
 const source = () => { const fns = new Set(); return { on: (fn) => { fns.add(fn); return () => fns.delete(fn); }, fire: (cid) => { for (const f of fns) f(cid, { origin: 'test' }); } }; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -31,5 +31,26 @@ describe('watchCircleChanges', () => {
     subscribe((cid) => order.push(`heard:${cid}`));
     src.fire('z'); await tick(); await tick();
     expect(order).toEqual(['heard:z']);
+  });
+});
+
+describe('a circle held WITHOUT its name yet', () => {
+  // The two-phone walk: one phone's list said "Circle without a name" for a circle whose own screen and the other phone
+  // had the name. The list held the circle before its name landed, so the head counted it as known and never re-read
+  // the list when the name arrived. A row marked `unnamed` (circleSources) is not known yet.
+  it('knowsNamedCircle: a held, named circle is known; a held, unnamed one is not; an absent one is not', () => {
+    const list = [{ id: 'a', name: 'Relaytest' }, { id: 'b', name: 'Circle without a name', unnamed: true }];
+    expect(knowsNamedCircle(list, 'a')).toBe(true);
+    expect(knowsNamedCircle(list, 'b')).toBe(false);
+    expect(knowsNamedCircle(list, 'c')).toBe(false);
+    expect(knowsNamedCircle(null, 'a')).toBe(false);
+  });
+  it('its change re-reads the list first, so the name that landed paints', async () => {
+    const src = source(); const order = [];
+    let list = [{ id: 'b', name: 'Circle without a name', unnamed: true }];
+    const subscribe = watchCircleChanges({ onCircleChanged: src.on, knows: (cid) => knowsNamedCircle(list, cid), refresh: async () => { order.push('refresh'); list = [{ id: 'b', name: 'Relaytest' }]; } });
+    subscribe((cid) => order.push(`heard:${cid}:${list[0].name}`));
+    src.fire('b'); await tick(); await tick();
+    expect(order).toEqual(['refresh', 'heard:b:Relaytest']);
   });
 });

@@ -20,3 +20,16 @@ export function watchCircleChanges({ onCircleChanged, knows, refresh }) {
     Promise.resolve().then(() => refresh()).catch(() => { /* the head hears it regardless */ }).then(() => fn(circleId, meta));
   });
 }
+
+/**
+ * Does the shell's circle list KNOW this circle, for `watchCircleChanges`' `knows`: held AND named. A row marked
+ * `unnamed` (circleSources: no name reached this device yet) is not known, so the change that brings its name (its
+ * rules item landing) re-reads the list and the tile, header and Today tag paint the name instead of "Circle without
+ * a name". Both shells hand this, never their own test.
+ * @param {Array<{id: string, unnamed?: boolean}>|null} list  the shell's circle list
+ * @param {string} circleId
+ * @returns {boolean}
+ */
+export function knowsNamedCircle(list, circleId) {
+  return (Array.isArray(list) ? list : []).some((c) => c?.id === circleId && c.unnamed !== true);
+}

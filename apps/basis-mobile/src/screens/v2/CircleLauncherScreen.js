@@ -22,7 +22,7 @@ import { dayHeader, dateLocaleOf } from '../../../../basis/src/v2/whenWords.js';
 import { ensureVandaagBook, expandedPage, customiseModel, customiseOp, vandaagLandingKey } from '../../../../basis/src/v2/vandaag.js';
 import { createScreenHead } from '../../../../basis/src/v2/screenHead.js';
 import { createReadMarks } from '../../../../basis/src/v2/readMarks.js';
-import { watchCircleChanges } from '../../../../basis/src/v2/headCircleWatch.js';
+import { watchCircleChanges, knowsNamedCircle } from '../../../../basis/src/v2/headCircleWatch.js';
 import { startTabFor, startScreenStillApplies, firstFrameTab, LAST_TAB_STORAGE_KEY } from '../../../../basis/src/v2/startScreen.js';
 import { meshCapable } from '@onderling/react-native/meshCapable';
 
@@ -1478,7 +1478,7 @@ export default function CircleLauncherScreen({
       // a change in a circle the list does not hold yet (joined elsewhere, through an offer, by an op) re-reads the list first
       subscribe: [watchCircleChanges({
         onCircleChanged: (fn) => agent.onCircleChanged(fn),
-        knows: (cid) => (circlesRef.current || []).some((c) => c?.id === cid),
+        knows: (cid) => knowsNamedCircle(circlesRef.current, cid),   // held AND named: a name that lands re-reads the list
         refresh: () => loadRef.current?.(),
       }), ...(typeof eventLog?.subscribe === 'function' ? [(fn) => eventLog.subscribe(fn)] : [])],
     });

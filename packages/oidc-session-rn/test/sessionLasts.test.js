@@ -86,6 +86,17 @@ describe('a restore with an expired access token and a refresh token', () => {
   });
 });
 
+describe('a provider that is down is not a provider that refuses', () => {
+  it('a 503 at the token endpoint keeps the refresh token (the restore resolves true, canAuthenticate holds)', async () => {
+    globalThis.fetch = idpFetch({ tokenStatus: 503 });
+    const s = buildStore(expiredWithRefresh);
+    const sess = new OidcSessionRN({ store: s, appId: 'basis' });
+    expect(await sess.restoreFromVault()).toBe(true);
+    expect(sess.canAuthenticate()).toBe(true);
+    expect(s._peek()['basis-oidc-refresh-token']).toBe('R1');
+  });
+});
+
 describe('canAuthenticate', () => {
   it('an expired access token and NO refresh token: false (the phone that was found)', async () => {
     const sess = new OidcSessionRN({ store: buildStore({

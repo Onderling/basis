@@ -179,7 +179,8 @@ export class OidcSessionRN {
       try {
         await this.refresh();
       } catch (err) {
-        if (err?.code === 'REFRESH_REJECTED') {
+        // a refusal is a 4xx (invalid_grant and kin); a 5xx is a provider that is down, kept like offline
+        if (err?.code === 'REFRESH_REJECTED' && err.status >= 400 && err.status < 500) {
           this.#refreshToken = null;
           try { await this.#store.deleteItemAsync(this.#keys.REFRESH_TOKEN); } catch { /* the memory copy is gone */ }
         } else {

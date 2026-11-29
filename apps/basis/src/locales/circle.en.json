@@ -7381,9 +7381,9 @@
       "text": "Connected via {{url}}",
       "doc": "Relay saved + reconnected."
     },
-    "relay_off": {
-      "text": "no connection point",
-      "doc": "Shown as {{url}} when the setting is cleared and there's no env fallback."
+    "relay_cleared": {
+      "text": "No connection point: only direct connections.",
+      "doc": "The Connection field after it was emptied and saved, with no address left to connect to (relaySavedLine)."
     },
     "relay_error": {
       "text": "Couldn’t connect: {{msg}}",

@@ -21,6 +21,7 @@
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { ASK_MAX_TEXT, ASK_MAX_TTL_MS, isAskLive } from './nearbyAsks.js';
+import { sendWentOut } from './deliveryState.js';
 
 /** Message kind on the wire. Namespaced so a room message cannot be confused with app traffic. */
 export const ASK_MESSAGE = 'nearby-ask';
@@ -80,7 +81,7 @@ export function createAskChannel({ listPeers = () => [], sendTo, now = () => Dat
           sent += 1;
           // `reached` is what the transport confirms it handed over (`delivered`), not what we attempted:
           // a send that is HELD for an unreachable peer is a send, not a room that heard.
-          if (r?.delivered === true) reached += 1;
+          if (sendWentOut(r)) reached += 1;
         } catch (err) { failed += 1; report(err, `broadcast:${subtype}`); }
       }));
       return { sent, failed, reached, peers: peers.length };

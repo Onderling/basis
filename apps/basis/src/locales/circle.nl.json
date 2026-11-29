@@ -7383,9 +7383,9 @@
       "text": "Verbonden via {{url}}",
       "doc": "Relay saved + reconnected."
     },
-    "relay_off": {
-      "text": "geen verbindingspunt",
-      "doc": "Shown as {{url}} when the setting is cleared and there's no env fallback."
+    "relay_cleared": {
+      "text": "Geen verbindingspunt: alleen directe verbindingen.",
+      "doc": "The Connection field after it was emptied and saved, with no address left to connect to (relaySavedLine)."
     },
     "relay_error": {
       "text": "Verbinden mislukt: {{msg}}",

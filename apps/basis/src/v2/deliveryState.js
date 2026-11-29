@@ -24,6 +24,22 @@ export {
   deliveryStates, isDeliveryState, advanceDelivery,
 } from '@onderling/kring-host/deliveryState';
 
+/**
+ * Did a send GO OUT, in the secure agent's own terms: anything but `delivered: false`, and not held. A route answers
+ * its own shape when it delivers (`{held: false, delivered: true}`, or the transport's raw answer with no `delivered`
+ * at all); `{held: true, delivered: false}` is held for later, `{delivered: false}` refused or not acked
+ * (createSecureAgent's `notDeliveredThrows`). Counting only `delivered === true` made the Nearby room say it reached
+ * nobody while its offer arrived. This is a fact about the wire, not the ladder: what a person is SHOWN about a message
+ * is the delivery state above (`deliveryAfterSend`), never this.
+ * @param {any} r  a send's answer
+ * @returns {boolean}
+ */
+export function sendWentOut(r) {
+  if (!r || typeof r !== 'object') return false;
+  if (r.delivered === true) return true;
+  return r.held !== true && r.delivered !== false;
+}
+
 /** Every state → its locale key. Shared, so web and mobile cannot word the same fact differently. */
 export const DELIVERY_LABELS = Object.freeze({
   [DELIVERY.PENDING]:       'circle.chat.delivery.pending',

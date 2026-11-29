@@ -17,7 +17,7 @@ import { FAB_CLEARANCE } from './fab.js';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { surfacePrefStore } from '../../core/surfacePrefStore.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createRelayPrefStore, asyncStorageRelayIo } from '../../../../basis/src/v2/relayPref.js';
+import { createRelayPrefStore, asyncStorageRelayIo, relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../../../basis/src/v2/relayPref.js';
 // The two delivery settings — one store, because they are two knobs on the same question (how much does
 // the network learn in exchange for the message arriving). web≡mobile via deliverySettings.js.
 import {
@@ -214,9 +214,8 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
         setRelayNote(t('circle.mydata.relay_saving'));
         const r = await onSetRelay(relayInput.trim() ? { url: relayInput.trim() } : { clear: true });
         if (typeof r?.effective === 'string') setRelayInput(r.effective);
-        setRelayNote(r && r.ok !== false && !r.error
-          ? t('circle.mydata.relay_saved', { url: r.effective || t('circle.mydata.relay_off') })
-          : t('circle.mydata.relay_error', { msg: r?.error || '' }));
+        const line = relaySavedLine(r);
+        setRelayNote(t(line.key, line.vars));
         return;
       }
       // Older hosts without the op seam: the legacy write path (cache + register echo), reload applies.
@@ -224,7 +223,8 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
       callSkill?.('params', 'set-param', { key: 'relay.url', value: saved ?? '' })
         ?.catch?.(() => { /* the cache stands */ });
       setRelayInput(saved);
-      setRelayNote(t('circle.mydata.relay_saved_reload', { url: saved || t('circle.mydata.relay_off') }));
+      const line = relaySavedLine({ ok: true, effective: saved, reload: true });
+      setRelayNote(t(line.key, line.vars));
     } catch (e) { setRelayNote(t('circle.mydata.relay_error', { msg: e?.message ?? '' })); }
   }, [callSkill, relayStore, relayInput, onSetRelay]);
   // The relay question (there is no default relay): an add-device offer asks when this device knows none, and the
@@ -692,7 +692,7 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
               style={styles.relayInput}
               value={relayInput}
               onChangeText={setRelayInput}
-              placeholder={process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL || 'ws://…:8787'}
+              placeholder={process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL || RELAY_URL_PLACEHOLDER}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"

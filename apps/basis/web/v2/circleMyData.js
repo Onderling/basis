@@ -17,6 +17,7 @@ import { RETENTION_CHOICES_DAYS } from '../../src/v2/retentionPref.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { historyStatusLine } from '../../src/v2/historyMirror.js';
 import { podStatusLine } from '../../src/v2/podStatusLine.js';
+import { relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../src/v2/relayPref.js';
 import { basisManifest } from '../../src/index.js';
 import { deviceListWords } from '../../src/v2/mijWords.js';
 
@@ -425,7 +426,7 @@ export function renderCircleMyData(container, {
         input.type = 'text';
         input.className = 'cc-mydata__relay-input';
         input.value = relayUrl || '';
-        input.placeholder = relayEnvUrl || 'ws://…:8787';
+        input.placeholder = relayEnvUrl || RELAY_URL_PLACEHOLDER;
         input.setAttribute('aria-label', tr('circle.mydata.relay_set'));
         const save = document.createElement('button');
         save.type = 'button';
@@ -437,9 +438,8 @@ export function renderCircleMyData(container, {
           save.disabled = true; note.textContent = tr('circle.mydata.relay_saving');
           try {
             const r = await onSaveRelay(input.value);
-            note.textContent = r && r.ok
-              ? tr('circle.mydata.relay_saved', { url: r.effective || tr('circle.mydata.relay_off') })
-              : tr('circle.mydata.relay_error', { msg: (r && r.error) || '' });
+            const line = relaySavedLine(r && r.ok ? r : { ...(r ?? {}), ok: false });
+            note.textContent = tr(line.key, line.vars);
           } catch (e) { note.textContent = tr('circle.mydata.relay_error', { msg: e?.message ?? '' }); }
           save.disabled = false;
         });

@@ -16,8 +16,8 @@ import { BASIS_USER_PARAMS, DEVELOPER_PARAM_KEY } from '../../basis/src/v2/param
 const read = (name) => readFileSync(fileURLToPath(new URL(`../src/screens/v2/${name}`, import.meta.url)), 'utf8');
 // where each one goes back to: Me, or My data (availability, shared with me and blocked sit behind My data since 2026-10-15)
 // (2026-11-20: Mij left the tab bar — share my card and shared with me go back to the tab they were opened from, named;
-// Advanced to the settings home)
-const SUBSCREENS = { 'ShareMyContactScreen.js': 'back_to', 'CircleAvailabilityScreen.js': 'back_mydata', 'SharedWithMeScreen.js': 'back_to', 'CircleBlockedScreen.js': 'back_mydata', 'CircleAdvancedScreen.js': 'settings_home\\.back' };
+// Advanced to the settings home; blocked opens from Contacts and names it, 2026-11-29)
+const SUBSCREENS = { 'ShareMyContactScreen.js': 'back_to', 'CircleAvailabilityScreen.js': 'back_mydata', 'SharedWithMeScreen.js': 'back_to', 'CircleBlockedScreen.js': 'back_to', 'CircleAdvancedScreen.js': 'settings_home\\.back' };
 
 describe('the screens under Me', () => {
   for (const [name, backKey] of Object.entries(SUBSCREENS)) {

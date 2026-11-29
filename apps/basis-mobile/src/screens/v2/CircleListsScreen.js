@@ -12,12 +12,13 @@ import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
+import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const typeLabel = (type) => t(`circle.container.type.${type}`);
 
 // `embedded`: painted inside the circle's Lists tab — no back row on its index (the tab bar is the way out)
-export default function CircleListsScreen({ circleId, storeFor, callSkill, onBack, embedded = false, onRefusal = null }) {
+export default function CircleListsScreen({ circleId, storeFor, callSkill, onBack, embedded = false, onRefusal = null, onCircleChanged = null }) {
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told by the launcher, as a typed line's
   const told = (r) => { if (r?.refusal?.layer === 'availability') onRefusal?.(r.refusal); return r; };
   const theme = useTheme();
@@ -55,6 +56,28 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
   }, [circleId]);
 
   useEffect(() => { if (ready) reloadContainers(); }, [ready, reloadContainers]);
+  // A list or entry a member made LANDS here without leaving the tab (the agent's change feed; web follows the same one
+  // through the same follower). Not while the person is typing: a re-read never takes a half-typed name away.
+  const typingRef = useRef(false);
+  typingRef.current = !!(newName || addText);
+  const openListRef = useRef(null);
+  openListRef.current = openList;
+  // the host hands a fresh arrow each render: kept in a ref so the follow is made once per circle, not per render
+  // (the effect's return is the stop, so a follower never outlives the screen or its circle)
+  const feedRef = useRef(onCircleChanged);
+  feedRef.current = onCircleChanged;
+  const hasFeed = typeof onCircleChanged === 'function';
+  useEffect(() => {
+    if (!ready || !hasFeed) return undefined;
+    return followCircleChanges({
+      onCircleChanged: (fn) => feedRef.current?.(fn) ?? (() => {}), circleId,
+      onChange: () => {
+        if (typingRef.current) return;
+        reloadContainers();
+        if (openListRef.current?.id) reloadTree(openListRef.current.id);
+      },
+    });
+  }, [ready, hasFeed, circleId, reloadContainers, reloadTree]);
 
   const createContainer = useCallback(async (kind) => {
     const v = newName.trim();

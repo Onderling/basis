@@ -99,6 +99,7 @@ import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
 import { DEVELOPER_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
+import { followCircleChanges } from '../../src/v2/followCircleChanges.js';
 import {
   normalizeRetentionDays, retentionFromDays, DEFAULT_RETENTION_DAYS, daysToMs,
 } from '../../src/v2/retentionPref.js';
@@ -6382,6 +6383,16 @@ function renderListsInto(body, circleId) {
     body.appendChild(form);
   }
   draw();
+  // a list or entry a member made LANDS here without leaving the tab (the agent's change feed; the phone follows the
+  // same one) — not while the person is typing in this view, and no longer once the view is gone
+  const typing = () => body.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
+  const stopFollowing = followCircleChanges({
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId, owner: body,   // one follower per body
+    onChange: () => {
+      if (!body.isConnected) { stopFollowing(); return; }
+      if (!typing() && !pendingPick) draw();
+    },
+  });
 }
 
 // S6.B — open a dedicated screen (tasks / agenda) as a dismissable panel, the

@@ -18,7 +18,8 @@ export function renderBlockedList(container, { rows = [], t, lang = 'nl', onBack
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet cc-blocked__back';
-  back.textContent = tr('circle.back_mydata');
+  // opened from Contacts and back to it (both shells), so the link names Contacts
+  back.textContent = tr('circle.back_to', { place: tr('circle.tab.contacten') });
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

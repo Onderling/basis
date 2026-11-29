@@ -7311,6 +7311,14 @@
       "text": "Alleen lokaal (geen pod)",
       "doc": "S5 — no pod attached."
     },
+    "pod_expired": {
+      "text": "Je aanmelding bij je pod is verlopen. Meld je opnieuw aan om je kopie bij te houden.",
+      "doc": "My data's pod line (and the history mirror's line) when a webid is held but the session can no longer reach the pod (no valid access token, no refresh token that can renew it)."
+    },
+    "pod_sign_in_again": {
+      "text": "Opnieuw aanmelden",
+      "doc": "My data: the button beside an expired pod sign-in."
+    },
     "pod_sign_in": {
       "text": "Inloggen op een pod",
       "doc": "S4 — start Solid sign-in so sealed circles store to your pod."

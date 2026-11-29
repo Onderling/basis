@@ -7309,6 +7309,14 @@
       "text": "Local only (no pod)",
       "doc": "S5 — no pod attached."
     },
+    "pod_expired": {
+      "text": "Your pod sign-in has expired. Sign in again to keep your copy up to date.",
+      "doc": "My data's pod line (and the history mirror's line) when a webid is held but the session can no longer reach the pod (no valid access token, no refresh token that can renew it)."
+    },
+    "pod_sign_in_again": {
+      "text": "Sign in again",
+      "doc": "My data: the button beside an expired pod sign-in."
+    },
     "pod_sign_in": {
       "text": "Sign in to a pod",
       "doc": "S4 — start Solid sign-in so sealed circles store to your pod."

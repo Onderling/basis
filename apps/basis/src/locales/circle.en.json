@@ -6649,10 +6649,6 @@
       "text": "offline",
       "doc": "P5 — roster row badge when the contact is unreachable."
     },
-    "open": {
-      "text": "Open chat",
-      "doc": "P5 — open a contact's 1:1 DM thread."
-    },
     "thread_title": {
       "text": "Chat with {{name}}",
       "doc": "P5 — header of a contact DM thread."

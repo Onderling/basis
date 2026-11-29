@@ -16,6 +16,8 @@ import path from 'node:path';
 
 const empty       = fileURLToPath(new URL('./src/web/shims/empty.js',       import.meta.url));
 const oidcSession = fileURLToPath(new URL('./src/web/shims/oidcSession.js', import.meta.url));
+// the pod provider list is pure data (no imports): the browser reads the package's ONE list, not a copy
+const oidcIssuers = fileURLToPath(new URL('../../packages/oidc-session/src/issuers.js', import.meta.url));
 // `node:*` shims with the NAMED exports the static-import call sites
 // reference (sync-engine fsNode/hashNode/PathMap/versions, pseudo-pod
 // NodeFsBackend, core PodExporter + A2ATransport + reference-manifest,
@@ -223,6 +225,8 @@ export default defineConfig({
       // than rollup about named-export resolution.  The other
       // entries point at the bare empty module because their
       // imports happen via dynamic-import (never executed).
+      // before the package's own alias: a bare key also catches its subpaths, which would land in the shim
+      '@onderling/oidc-session/issuers':         oidcIssuers,
       '@onderling/oidc-session':                 oidcSession,
       '@inrupt/solid-client-authn-node':      empty,
       // v0.7. — DON'T shim '@inrupt/solid-client-authn-core'. We

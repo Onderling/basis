@@ -14,6 +14,7 @@
       "onderling-enroll"
     ],
     "android": {
+      "allowBackup": false,
       "package": "org.onderling.basis",
       "permissions": [
         "android.permission.INTERNET",

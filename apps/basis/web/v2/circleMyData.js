@@ -16,6 +16,7 @@ import { renderThemeToggle } from './themeToggle.js';
 import { RETENTION_CHOICES_DAYS } from '../../src/v2/retentionPref.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { historyStatusLine } from '../../src/v2/historyMirror.js';
+import { podStatusLine } from '../../src/v2/podStatusLine.js';
 import { relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../src/v2/relayPref.js';
 import { basisManifest } from '../../src/index.js';
 import { deviceListWords } from '../../src/v2/mijWords.js';
@@ -512,7 +513,8 @@ export function renderCircleMyData(container, {
         const state = document.createElement('p');
         state.className = 'cc-mydata__history-status';
         state.dataset.role = 'history-status';
-        const line = historyStatusLine({ enabled: h.enabled, status: h.status });
+        const needsSignIn = podStatusLine({ signedIn: podStatus?.signedIn, webid: podStatus?.webid }).state === 'expired';
+        const line = historyStatusLine({ enabled: h.enabled, status: h.status, needsSignIn });
         state.textContent = tr(line.key, line.vars);
         sec2.appendChild(state);
         const what = document.createElement('p');
@@ -1192,10 +1194,11 @@ export function renderCircleMyData(container, {
     'storage': () => {
       // ── where your data lives ─────────────────────────────────────────────────
       const storage = section(tr('circle.mydata.storage'));
-      const status = podStatus.signedIn
-        ? tr('circle.mydata.pod_signed_in', { webid: podStatus.webid ?? '' })
-        : tr('circle.mydata.pod_local');
-      storage.appendChild(kv(tr('circle.mydata.pod'), status));
+      // signed in · the sign-in has expired · signed out: one choice both shells paint (src/v2/podStatusLine.js)
+      const podLine = podStatusLine({ signedIn: podStatus.signedIn, webid: podStatus.webid });
+      const statusKv = kv(tr('circle.mydata.pod'), tr(podLine.key, podLine.vars));
+      statusKv.dataset.podState = podLine.state;
+      storage.appendChild(statusKv);
       // a sign-in that came back failed says so here, where the person looks for it — with the reason it gave
       if (!podStatus.signedIn && podStatus.signInError) {
         const failed = document.createElement('p');
@@ -1206,7 +1209,7 @@ export function renderCircleMyData(container, {
       // With no pod, say what that COSTS — here, where the state is shown, not at the moment someone tries to
       // leave with their things. A wipe-and-restore walk (2026-08-02) proved the phrase brings back the
       // identity and no circles; learning that while switching devices is learning it too late to act on.
-      if (!podStatus.signedIn) {
+      if (podLine.state === 'signed-out') {
         const localNote = document.createElement('p');
         localNote.className = 'cc-mydata__hint';
         localNote.textContent = tr('circle.mydata.pod_local_consequence');
@@ -1217,31 +1220,17 @@ export function renderCircleMyData(container, {
       // any other pod (and the repo's own test pod) could not connect from the web. Pre-filled with the default, the
       // known providers offered as suggestions; what is typed is what sign-in uses.
       if (!podStatus.signedIn && typeof onSignIn === 'function') {
-        const issuer = document.createElement('input');
-        issuer.type = 'url';
-        issuer.className = 'cc-mydata__issuer';
-        issuer.value = podIssuerDefault ?? '';
-        issuer.placeholder = tr('circle.mydata.pod_issuer');
-        issuer.setAttribute('aria-label', tr('circle.mydata.pod_issuer'));
-        issuer.dataset.role = 'pod-issuer';
-        if (Array.isArray(podIssuers) && podIssuers.length) {
-          const list = document.createElement('datalist');
-          list.id = 'cc-pod-issuers';
-          for (const i of podIssuers) { const o = document.createElement('option'); o.value = i.url; o.label = i.name ?? i.url; list.appendChild(o); }
-          storage.appendChild(list);
-          issuer.setAttribute('list', list.id);
-        }
-        storage.appendChild(issuer);
+        const issuer = podIssuerField(storage, { tr, value: podIssuerDefault ?? '', issuers: podIssuers });
         const signIn = document.createElement('button');
         signIn.type = 'button';
         signIn.className = 'cc-mydata__signin';
-        signIn.textContent = tr('circle.mydata.pod_sign_in');
+        signIn.textContent = tr(podLine.action);
         signIn.addEventListener('click', () => onSignIn(issuer.value.trim() || null));
         storage.appendChild(signIn);
       }
       if (dataLocation.podRoot) storage.appendChild(kv(tr('circle.mydata.pod_root'), dataLocation.podRoot));
       // signed in: the way out again (the phone has had it since the pod moved under the gear)
-      if (podStatus.signedIn && typeof onSignOut === 'function') {
+      if (podLine.state !== 'signed-out' && typeof onSignOut === 'function') {
         const out = document.createElement('button');
         out.type = 'button';
         out.className = 'cc-btn cc-btn--quiet cc-mydata__signout';
@@ -1300,4 +1289,30 @@ export function renderCircleMyData(container, {
     row.appendChild(v);
     return row;
   }
+}
+
+/**
+ * WHICH POD PROVIDER, as a field: the known providers offered as suggestions, the address free for a provider of
+ * your own. My data and "Finishing your restore" share it (after a wipe the restore screen starts empty: nothing is
+ * guessed). Appends to `parent`; returns the input, whose trimmed value is what the sign-in uses.
+ * @param {HTMLElement} parent
+ * @param {{tr: Function, value?: string, issuers?: Array<{url: string, name?: string}>}} o
+ */
+export function podIssuerField(parent, { tr, value = '', issuers = [] } = {}) {
+  const issuer = document.createElement('input');
+  issuer.type = 'url';
+  issuer.className = 'cc-mydata__issuer';
+  issuer.value = value ?? '';
+  issuer.placeholder = tr('circle.mydata.pod_issuer');
+  issuer.setAttribute('aria-label', tr('circle.mydata.pod_issuer'));
+  issuer.dataset.role = 'pod-issuer';
+  if (Array.isArray(issuers) && issuers.length) {
+    const list = document.createElement('datalist');
+    list.id = 'cc-pod-issuers';
+    for (const i of issuers) { const o = document.createElement('option'); o.value = i.url; o.label = i.label ?? i.url; list.appendChild(o); }
+    parent.appendChild(list);
+    issuer.setAttribute('list', list.id);
+  }
+  parent.appendChild(issuer);
+  return issuer;
 }

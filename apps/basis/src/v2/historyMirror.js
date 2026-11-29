@@ -379,11 +379,15 @@ export function archiveSource(json, strategy) {
 
 /**
  * The my-data state line for the history mirror, as a translation key and its values — one choice both shells paint.
- * @param {{ enabled: boolean, status: object|null }} a  the switch, and the agent's `historyMirrorStatus()`
+ * `needsSignIn`: the pod sign-in has expired (`podStatusLine`'s 'expired'): the mirror cannot run, and the line says
+ * the same sentence as the pod line rather than "Turning on…" for ever.
+ * @param {{ enabled: boolean, status: object|null, needsSignIn?: boolean }} a  the switch, the agent's
+ *   `historyMirrorStatus()`, and whether the pod sign-in has expired
  * @returns {{ key: string, vars?: object }}
  */
-export function historyStatusLine({ enabled, status } = {}) {
+export function historyStatusLine({ enabled, status, needsSignIn } = {}) {
   if (!enabled) return { key: 'circle.mydata.history_off' };
+  if (needsSignIn) return { key: 'circle.mydata.pod_expired' };
   if (status?.needsPhrase) return { key: 'circle.mydata.history_needs_phrase' };
   if (status?.lastError) return { key: 'circle.mydata.history_error', vars: { error: status.lastError } };
   if (status) return { key: 'circle.mydata.history_on', vars: { count: (status.mirrored ?? 0) + (status.pending ?? 0) } };

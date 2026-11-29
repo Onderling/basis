@@ -352,6 +352,10 @@ import { resolveMobileRelayUrl } from '../../core/agentBundle.js';
 import { loadCircleStoragePod } from '../../../../basis/src/v2/circleStoragePolicy.js';
 // OPBERGEN (Frits 2026-09-24): out of sight — put away by the person, or not held on this device — one fact (web parity)
 import { splitBySight, SIGHT } from '../../../../basis/src/v2/circleSight.js';
+// Circles and Contacts are one kind of list: one row, one header, one name filter (web parity: web/v2/listRow.js)
+import { circleRowView, filterByName } from '../../../../basis/src/v2/listRows.js';
+import { circleTint } from '../../../../basis/src/v2/theme.js';
+import { ListRow, ListHeader } from './ListRow.js';
 import { makeSyncSelection } from '../../../../basis/src/v2/syncSelection.js';
 import CircleMijScreen from './CircleMijScreen.js';   // mij#personas — the "Mij → persona's" surface (replaces the single-persona About-me content, web parity with openAboutMePanel)
 import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven cards (web twin: web/v2/introDeck.js)
@@ -1238,6 +1242,8 @@ export default function CircleLauncherScreen({
   // OPBERGEN — the person's put-away marks (registry records, carried between devices) and the fold's open state
   const [sights, setSights] = useState({});
   const [sightFoldOpen, setSightFoldOpen] = useState(false);
+  // the name typed in the Circles header's filter: part of a name, case and accents ignored (shared `filterByName`)
+  const [nameQuery, setNameQuery] = useState('');
   const refreshSights = useCallback(async () => {
     try { setSights((await bundle?.agent?.circleSights?.()) ?? {}); } catch { /* keep what we had */ }
   }, [bundle]);
@@ -2020,6 +2026,9 @@ export default function CircleLauncherScreen({
   const lastTabRef = useRef('screens');
   const onTab = (id) => {
     if (!isAlphaTab(id, { hasMesh: HAS_MESH })) id = 'circles';   // a hidden surface lands on the circles list (alphaSurface.js)
+    // a filter is a moment's tool, not a setting: a tab tap clears the Circles one (web parity: carryFilter keeps it only
+    // while the same list repaints). Contacts' own filter goes with its screen, which unmounts when its tab is left.
+    setNameQuery('');
     if (id === 'screens') setView('screens');
     else if (id === 'circles') { setActiveCircle(null); setSelected(null); setView('list'); }
     else if (id === 'nearby') { setActiveCircle(null); setSelected(null); setView('nearby'); }
@@ -3133,11 +3142,33 @@ export default function CircleLauncherScreen({
 
   const listPaint = launcherListPaint({ loading, settled: launcherSettled, count: circles.length, bootError, keptCount: keptCircles?.length ?? 0 });
   const bootNotice = bootFailureNotice(bootFailure ?? bootError);
+  // THE NAME FILTER over every part of the list (in sight, removed, folded away, the kept paint): one rule, shared
+  const byName = (list) => filterByName(list ?? [], nameQuery, (c) => c.name);
+  const shownNamed = byName(bySight.shown);
+  const removedNamed = byName(removedCircles);
+  const foldedNamed = byName(bySight.folded);
+  const anyCircle = bySight.shown.length + bySight.folded.length + removedCircles.length + (keptCircles?.length ?? 0) > 0;
+  const noneNamed = Boolean(nameQuery.trim()) && anyCircle && listPaint !== 'kept'
+    && shownNamed.length + removedNamed.length + foldedNamed.length === 0;
   return (
     <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active="circles" onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
       <View style={styles.page} testID="circle-launcher">
-        {/* no "← chat" button (no chat shell to navigate to). */}
-        <Text style={styles.title}>{t('circle.title')}</Text>
+        {/* THE HEADER, the same as Contacts' (one row, one header, web parity): the title, "Make a circle" and "I have
+            an invitation" in the same place whatever the number of circles (Frits 2026-11-27), the name filter.
+            One wording pair, one style, everywhere (Vandaag's Begin card says the same). Not while loading. */}
+        <ListHeader
+          title={t('circle.title')}
+          actions={listPaint === 'loading' ? [] : [
+            { label: t('circle.vandaag.onboarding_begin_create'), testID: 'launcher-new', onPress: () => setCreating(true) },
+            // the join stays out while the create wizard is up (it opens over this view)
+            ...(!creating ? [{ label: t('circle.vandaag.onboarding_begin_join'), testID: 'launcher-join', onPress: () => setJoinScanOpen(true) }] : []),
+          ]}
+          filterHint={listPaint !== 'loading' && anyCircle ? t('circle.launcher.filter_hint') : null}
+          query={nameQuery}
+          onQuery={setNameQuery}
+          filterTestID="launcher-filter"
+        />
+        {noneNamed ? <Text style={styles.muted} testID="launcher-filter-none">{t('circle.launcher.filter_none', { query: nameQuery.trim() })}</Text> : null}
 
         {/* A RELOAD MUST NOT REMOVE WHAT IS ALREADY ON SCREEN — this is the two-taps-to-open bug.
             `load()` sets `loading` for the whole round-trip, and this branch used to swap the entire list
@@ -3151,7 +3182,7 @@ export default function CircleLauncherScreen({
         ) : listPaint === 'kept' ? (
           <ScrollView contentContainerStyle={[styles.list, { paddingBottom: FAB_CLEARANCE }]} keyboardShouldPersistTaps="handled" testID="circle-launcher-kept">
             <Text style={styles.muted} accessibilityLabel={t('circle.screen.refreshing')}>{`⟳ ${t('circle.screen.refreshing')}`}</Text>
-            {renderLauncherGroups(keptCircles.map((r) => ({ id: r.id, name: r.name, kind: r.kind, memberCount: r.memberCount })), {
+            {renderLauncherGroups(byName(keptCircles).map((r) => ({ id: r.id, name: r.name, kind: r.kind, memberCount: r.memberCount })), {
               previews: Object.fromEntries(keptCircles.map((r) => [r.id, { subtitle: r.subtitle, unread: r.unread ?? 0, ts: r.ts ?? 0 }])),
               proposalCounts: {}, pinnedMap: Object.fromEntries(keptCircles.filter((r) => r.pinned).map((r) => [r.id, true])), mutedMap: {},
               openCircle: (c) => { keptOpenRef.current = c.id; },
@@ -3207,25 +3238,25 @@ export default function CircleLauncherScreen({
             {listPaint === 'empty' ? (
               <Text style={styles.muted}>{t('circle.empty')}</Text>
             ) : (
-              renderLauncherGroups(bySight.shown, {
+              renderLauncherGroups(shownNamed, {
                 previews, proposalCounts, openCircle, openProposals,
                 // β.5 — pin partition + long-press menu wiring.
                 pinnedMap, mutedMap, onOpenMenu: openTileMenu,
               }, styles)
             )}
             {/* a circle an admin removed this person from: kept, marked, read-only, until they close it from inside */}
-            {removedCircles.map((c) => (
+            {removedNamed.map((c) => (
               <View key={`removed-${c.id}`} testID={`circle-launcher-removed-${c.id}`}>
                 <LauncherTile circle={c} onOpen={openCircle} />
               </View>
             ))}
             {/* OPBERGEN — the fold: put away (every device) and not on this device (the kring opt-out), each saying which */}
-            {bySight.folded.length > 0 ? (
+            {foldedNamed.length > 0 ? (
               <View testID="circle-launcher-sight-fold">
                 <Pressable onPress={() => setSightFoldOpen((o) => !o)} accessibilityRole="button" testID="circle-launcher-sight-fold-toggle">
-                  <Text style={styles.sectionTitle}>{t('circle.launcher.fold', { count: bySight.folded.length })}</Text>
+                  <Text style={styles.sectionTitle}>{t('circle.launcher.fold', { count: foldedNamed.length })}</Text>
                 </Pressable>
-                {sightFoldOpen ? bySight.folded.map((c) => (
+                {sightFoldOpen ? foldedNamed.map((c) => (
                   <View key={`sight-${c.id}`} testID={`circle-launcher-folded-${c.id}`}>
                     <LauncherTile circle={c} preview={previews?.[c.id]} pending={Number(proposalCounts?.[c.id]) || 0}
                       isPinned={!!pinnedMap[c.id]} isMuted={!!mutedMap[c.id]} onOpen={openCircle} onProposals={openProposals} onLongPress={openTileMenu} />
@@ -3235,13 +3266,6 @@ export default function CircleLauncherScreen({
               </View>
             ) : null}
 
-            {/* The inline name row is gone — "+ new circle" now opens the 5-step wizard (mounted below),
-                so the button stays visible while the wizard is up. */}
-            {/* one wording pair, one style, everywhere (Vandaag's Begin card says the same) */}
-            <Btn variant="primary" testID="launcher-new" label={t('circle.vandaag.onboarding_begin_create')} onPress={() => setCreating(true)} style={{ marginTop: 12 }} />
-            {!creating ? (
-              <Btn variant="primary" testID="launcher-join" label={t('circle.vandaag.onboarding_begin_join')} onPress={() => setJoinScanOpen(true)} style={{ marginTop: 8 }} />
-            ) : null}
           </ScrollView>
         )}
         {/* Starting a circle opens the RICH 5-step wizard (identity · governance · rules · offerings · tech
@@ -3446,37 +3470,22 @@ function renderLauncherGroups(circles, {
 function LauncherTile({ circle: c, preview, pending, isPinned = false, isMuted = false, onOpen, onLongPress, onProposals = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const subtitle = c.removed
-    ? t('circle.membership.removed_note')
-    : c.leaving
-      ? t(c.leaving.held ? 'circle.membership.leaving_note_held' : 'circle.membership.leaving_note')
-    : (preview && preview.subtitle)
-      ? preview.subtitle
-      : (c.memberCount != null ? t('circle.members', { count: c.memberCount }) : null);
-  const unread = preview?.unread ?? 0;
+  // THE SHARED ROW (Circles and Contacts are one kind of list, web parity): the initial on the circle's tint, the
+  // name, one line (the removal, the leave on its way, what was said last, the member count: `circleRowView`), the
+  // unread count. What only a circle has (removed mark, proposals, pin) follows.
+  const row = circleRowView(c, { preview }, t);
   return (
-    <Pressable
-      style={[styles.tile, isPinned && styles.tilePinned, c.removed && styles.tileRemoved]}
-      accessibilityRole="button"
+    <ListRow
+      row={row}
+      tint={circleTint(c.id)}
+      unreadLabel={t('circle.tile_unread', { count: row.unread })}
+      lineLines={c.removed ? 3 : 1}
+      style={[isPinned && styles.tilePinned, c.removed && styles.tileRemoved]}
       onPress={() => onOpen(c)}
       onLongPress={typeof onLongPress === 'function' ? () => onLongPress(c) : undefined}
       testID={`circle-tile-${c.id}`}
     >
-      <View style={styles.tileBody}>
-        <Text style={styles.tileName}>{c.name}</Text>
-        {subtitle ? (
-          <Text style={styles.tileMeta} numberOfLines={c.removed ? 3 : 1}>{subtitle}</Text>
-        ) : null}
-      </View>
       {c.removed ? <Text style={styles.tileRemovedMark} testID={`circle-tile-removed-${c.id}`}>{t('circle.membership.removed_mark')}</Text> : null}
-      {unread > 0 ? (
-        <View
-          style={styles.tileUnread}
-          accessibilityLabel={t('circle.tile_unread', { count: unread })}
-        >
-          <Text style={styles.tileUnreadText}>{unread}</Text>
-        </View>
-      ) : null}
       {pending > 0 ? (
         <Pressable
           style={styles.tileProposals}
@@ -3502,7 +3511,7 @@ function LauncherTile({ circle: c, preview, pending, isPinned = false, isMuted =
           prop (consumers visualize muted state via the menu's Unmute
           label; a tile-level dim is a follow-up polish). */}
       {isMuted ? null : null}
-    </Pressable>
+    </ListRow>
   );
 }
 
@@ -6966,23 +6975,13 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   // matches the web `.circle-launcher__section-title` look).
   section:        { marginTop: 10, gap: 6 },
   sectionTitle:   { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1.2, color: theme.color.inkSoft, marginBottom: 4, paddingHorizontal: 2 },
-  tile:       { padding: 13, borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, backgroundColor: theme.color.card, flexDirection: 'row', alignItems: 'center', gap: 10, position: 'relative' },
   // β.5 — pinned tile gets the accent border + the 📌 indicator in the
   // top-right corner so users see "this floated to the top on purpose".
   tilePinned:        { borderColor: theme.color.accent },
   tilePinIndicator:  { position: 'absolute', top: 4, right: 8, fontSize: 11, opacity: 0.7 },
-  tileBody:   { flex: 1, minWidth: 0 },
-  tileName:   { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   tileMeta:   { fontSize: 11, color: theme.color.inkSoft, marginTop: 2 },
   tileRemoved: { opacity: 0.75 },
   tileRemovedMark: { fontSize: 12, color: theme.color.inkSoft, borderWidth: 1, borderColor: theme.color.inkSoft, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  // unread badge on the tile.
-  tileUnread: {
-    minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11,
-    backgroundColor: theme.color.accent,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  tileUnreadText: { color: theme.color.white, fontSize: 12, fontWeight: '700' },
   // pending voorstellen badge (uses a yellow-ish hint to
   // separate it visually from the unread-red).
   tileProposals: {

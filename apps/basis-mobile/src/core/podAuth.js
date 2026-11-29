@@ -104,7 +104,7 @@ export function buildMobilePodAuth({ hook, session, hookNow = null, chooseIssuer
      * by /whoami's signed-in path.
      */
     getCurrentSession() {
-      if (!session.isAuthenticated()) return null;
+      if (!session.canAuthenticate()) return null;
       const webid = session.webid;
       if (!webid) return null;
       return { webid };
@@ -116,9 +116,10 @@ export function buildMobilePodAuth({ hook, session, hookNow = null, chooseIssuer
      */
     getRawSessionInfo() {
       const status = session.getStatus();
+      // a stored webid is a session that exists; whether it can still reach the pod is the session's one answer
       return {
-        sessionExists: !!session.accessToken,
-        isLoggedIn:    !!status.authenticated,
+        sessionExists: !!(session.accessToken || status.webid),
+        isLoggedIn:    session.canAuthenticate(),
         webId:         status.webid ?? null,
         sessionId:     session.clientId ?? null,
       };

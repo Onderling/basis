@@ -46,9 +46,10 @@ import { loadCircles } from '../../../../basis/src/v2/circleModel.js';
 import { circleSourcesFromAgent } from '../../../../basis/src/v2/circleSources.js';
 import UserLlmSettings from './UserLlmSettings.js';
 import RestoreFromMnemonicWizardModal from '../../../../basis/src/rn/wizards/restoreFromMnemonicWizardModal.js';
-import { KNOWN_ISSUERS, DEFAULT_ISSUER } from '@onderling/oidc-session-rn';   // the one provider list (the settings wizard reads it too)
+import { DEFAULT_ISSUER } from '@onderling/oidc-session-rn';   // the one provider list (the settings wizard reads it too)
 import RecoveryFileWizardModal from '../../../../basis/src/rn/wizards/recoveryFileWizardModal.js';
 import { historyStatusLine } from '../../../../basis/src/v2/historyMirror.js';
+import { podStatusLine } from '../../../../basis/src/v2/podStatusLine.js';
 import { START_SCREEN_CHOICES } from '../../../../basis/src/v2/startScreen.js';
 import { plusDialFor, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES, PLUS_MIDDLE_NONE } from '../../../../basis/src/v2/plusDial.js';
 import { renderMobile } from '@onderling/app-manifest';
@@ -67,6 +68,7 @@ import { basisManifest } from '../../../../basis/src/index.js';
 import { personWeekOn, switchPersonWeek } from '../../../../basis/src/v2/personWeekOverview.js';
 import Constants from 'expo-constants';
 import { deviceListWords } from '../../../../basis/src/v2/mijWords.js';   // never the d-… id on screen
+import PodProviderPicker from './PodProviderPicker.js';   // the one provider list + the free address (the restore screen shares it)
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const CHAT_AI_KEY = { on: 'chat_ai_on', 'circle-off': 'chat_ai_circle_off', 'no-llm': 'chat_ai_no_llm', 'no-provider': 'chat_ai_no_provider' };
@@ -422,12 +424,14 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
     try { await callSkill('basis', 'signout', {}); await load(); } catch { /* best-effort */ }
   }, [callSkill, load]);
 
-  // Status from the actual session, not just the pinboard skill: `whoami` reports a webid whenever a session
-  // whenever a session exists — including after the short access token expires (still refreshable) — so the
-  // "Me" screen doesn't lag back to "Local only" the way isAuthenticated()-based podSignInStatus does.
+  // Signed in · the sign-in has expired · signed out, from the session's own answer through the waist (`whoami`, which on
+  // the phone reads canAuthenticate(): a valid access token or a refresh token that can renew it), never from a stored
+  // webid alone. One choice both shells paint: src/v2/podStatusLine.js.
   const podCapable = session?.ok !== false;
-  const podSignedIn = podStatus.signedIn || !!session?.webid;
-  const podWebid = podStatus.webid || session?.webid || '';
+  const podLine = podCapable && session
+    ? podStatusLine({ signedIn: session.signedIn, webid: session.webid })
+    : podStatusLine({ signedIn: podStatus.signedIn, webid: podStatus.webid });
+  const podSignedIn = podLine.state === 'signed-in';
   const relay = [dataLocation.relayOperator, dataLocation.relayUrl].filter(Boolean).join(' · ');
   const usage = Object.entries(metrics || {});
 
@@ -742,7 +746,7 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
         {agent && typeof agent.historyMirrorStatus === 'function' ? (() => {
           const on = agent.getParamValue?.('history.mirror') === true;
           const hs = agent.historyMirrorStatus();
-          const line = historyStatusLine({ enabled: on, status: hs });
+          const line = historyStatusLine({ enabled: on, status: hs, needsSignIn: podLine.state === 'expired' });
           const stateLine = t(line.key, line.vars);
           return (
             <Section title={t('circle.mydata.history')}>
@@ -1257,9 +1261,9 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
     'storage': () => (
       <>
         <Section title={t('circle.mydata.storage')}>
-          <KV k={t('circle.mydata.pod')} v={podSignedIn ? t('circle.mydata.pod_signed_in', { webid: podWebid }) : t('circle.mydata.pod_local')} />
+          <KV k={t('circle.mydata.pod')} v={t(podLine.key, podLine.vars)} />
           {/* What "local only" costs, said where the state is shown — web ≡ mobile (circleMyData.js). */}
-          {!podSignedIn && (
+          {podLine.state === 'signed-out' && (
             <Text style={styles.relayHint} testID="pod-local-consequence">
               {t('circle.mydata.pod_local_consequence')}
             </Text>
@@ -1268,34 +1272,15 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
           {/* cluster J — pod sign-in entry (the v2 UI had none). When signed out: pod provider + Connect. */}
           {podCapable && !podSignedIn && (
             <View style={styles.signin}>
-              {/* the providers the sign-in package knows (the settings wizard offers the same list); a tap fills the
-                  address, which stays free for a provider of your own */}
-              <View style={styles.signinProviders} accessibilityRole="radiogroup">
-                {KNOWN_ISSUERS.map((p) => (
-                  <Pressable key={p.id} onPress={() => setIssuer(p.url)} accessibilityRole="radio"
-                    accessibilityState={{ selected: issuer.trim() === p.url }}
-                    style={[styles.signinProvider, issuer.trim() === p.url && styles.signinProviderOn]} testID={`mydata-pod-provider-${p.id}`}>
-                    <Text style={styles.signinProviderText}>{p.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <ThemedTextInput
-                style={styles.signinInput}
-                value={issuer}
-                onChangeText={setIssuer}
-                placeholder={t('circle.mydata.pod_issuer')}
-                placeholderTextColor={theme.color.inkSoft}
-                autoCapitalize="none"
-                autoCorrect={false}
-                testID="mydata-pod-issuer"
-              />
+              {/* the one provider list + the free address (PodProviderPicker: My data and the restore screen share it) */}
+              <PodProviderPicker value={issuer} onChange={setIssuer} testIDPrefix="mydata-pod" />
               <Pressable style={[styles.action, signingIn && styles.actionMuted]} onPress={doSignIn} disabled={signingIn} testID="mydata-pod-signin">
-                <Text style={styles.actionLabel}>{signingIn ? t('circle.mydata.pod_connecting') : t('circle.mydata.pod_sign_in')}</Text>
+                <Text style={styles.actionLabel}>{signingIn ? t('circle.mydata.pod_connecting') : t(podLine.action)}</Text>
               </Pressable>
               {signInErr ? <Text style={styles.signinErr}>{signInErr}</Text> : null}
             </View>
           )}
-          {podCapable && podSignedIn && (
+          {podCapable && podLine.state !== 'signed-out' && (
             <Pressable style={[styles.action, styles.actionMuted]} onPress={doSignOut} testID="mydata-pod-signout">
               <Text style={styles.actionMutedLabel}>{t('circle.mydata.pod_signout')}</Text>
             </Pressable>
@@ -1407,11 +1392,6 @@ const makeStyles = (theme) => StyleSheet.create({
   relayNote: { marginTop: 6, fontSize: 12, color: theme.color.ink },
   relayHint: { marginTop: 4, fontSize: 12, color: theme.color.inkSoft },
   signin: { marginTop: 10, gap: 8 },
-  signinProviders: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  signinProvider: { paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md },
-  signinProviderOn: { borderColor: theme.color.ink },
-  signinProviderText: { fontSize: 13, color: theme.color.ink },
-  signinInput: { fontSize: 14, paddingVertical: 9, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
   signinErr: { fontSize: 12, color: '#b3261e' },
   // Display-theme pill toggle (mono, ink-outlined; active inverts to ink) —
   // mirror of web's .cc-mydata__theme-toggle / onderling.org's #theme-toggle.

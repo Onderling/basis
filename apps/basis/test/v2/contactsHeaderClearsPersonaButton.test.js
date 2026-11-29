@@ -19,7 +19,8 @@ describe('the Contacts header next to the floating avatar', () => {
     expect(read('fab.js')).toMatch(/export const PERSONA_BUTTON_SIDE_CLEARANCE = PERSONA_BUTTON\.right \+ 2 \* PERSONA_BUTTON\.size \+ SETTINGS_BUTTON_GAP/);
   });
   it('the Contacts head row keeps it free on the right', () => {
-    const src = read('ContactsScreen.js');
-    expect(src).toMatch(/head: \{[^}]*paddingRight: PERSONA_BUTTON_SIDE_CLEARANCE/);
+    // the Contacts head is the shared list header (ListRow.js, Circles has the same): its top row keeps it free
+    expect(read('ContactsScreen.js')).toMatch(/<ListHeader\b/);
+    expect(read('ListRow.js')).toMatch(/headTop: \{[^}]*paddingRight: PERSONA_BUTTON_SIDE_CLEARANCE/);
   });
 });

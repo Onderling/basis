@@ -216,7 +216,7 @@ import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../src/v2/personaSet.js';
 import { renderPersonaSwitcher } from './personaSwitcher.js';
 import { renderCircleAdminPanel } from './circleAdminPanel.js';
-import { renderCircleMyData } from './circleMyData.js';
+import { renderCircleMyData, podIssuerField } from './circleMyData.js';
 import { renderSettingsHome, renderCircleSettingsChooser } from './circleSettingsHome.js';
 import { settingsGroupFor, settingsGroupForAction, settingsBackFor } from '../../src/v2/settingsHome.js';
 import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice } from '../../src/v2/connections.js';
@@ -878,7 +878,7 @@ import { renderCircleViewAs } from './circleViewAs.js';
 // §2 — the MEMBERS-tab card views + their shared reveal projections (member-persona / self-view).
 import { renderMemberPersonaCard, renderSelfViewCard } from './circleMemberCard.js';
 import { memberPersonaView, selfViewSplit } from '../../src/v2/memberCards.js';
-import { renderCircleLauncher } from './circleLauncher.js';
+import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
 import { renderCircleSettings } from './circleSettings.js';
 import { renderCircleOverride } from './circleOverride.js';
@@ -3887,17 +3887,25 @@ function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageI
 // The circles' seen-marks (`basis.circleSeenAt`), held by the shared `createCircleSeenMarks`: sealed at rest, loaded when
 // the content key arrives, `null` ("not known yet": no unread counts) until then; an open before the load is applied to
 // the loaded map, never written over it (ledger L1085). The synchronous readers below read the in-memory copy.
+// The circles list repaints where it is showing (no open circle, the circles tab), and is painted at its next visit
+// otherwise: one line for every change the list shows (a seen mark, a landed line, a store it cannot read, a name).
+function repaintLauncherIfShown() {
+  // SHOWING means the list is what the root holds now, not only "circles tab, no circle open": a screen opened from
+  // the circles tab (share my contact) paints into the same root (`launcherIsShowing`, the share walk 2026-11-29)
+  if (!launcherIsShowing(rootEl, { activeCircle: getActiveCircle(), activeTab: _activeTab })) return;
+  try { paintLauncher(); } catch { /* the next visit paints it */ }
+}
 const circleSeenMarks = createCircleSeenMarks(circleSeenMarksIo(globalThis.localStorage));
 const readSeenAt = () => circleSeenMarks.current();
 circleSeenMarks.subscribe(() => {
   _vandaagHead?.invalidate();   // Vandaag's "circles with news" counts what is not yet seen
   _mijHead?.invalidate();       // …and Mij's unread reading
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+  repaintLauncherIfShown();
 });
 // …and a LINE THAT LANDS while the circles list is on screen (shared rule: subscribeTileChanges, mobile alike): the tile
 // shows it and its count at once. `onCircleStored` repaints only an OPEN circle; with the list showing nothing did.
 subscribeTileChanges(eventLog, () => {
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+  repaintLauncherIfShown();
 });
 onShellContentSeal(() => {
   circleSeenMarks.load().catch(() => {});
@@ -4008,13 +4016,13 @@ let _storedRefusalSaid = false;   // said once a session: dismissed, it does not
 // DATA THIS DEVICE KEEPS BUT CANNOT READ: a store that could not read what it holds keeps it and refuses every save
 // over it; the launcher says so (the one shared notice), repainted whenever the register changes.
 onNotReadableChange(() => {
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* painted at the next visit */ } }
+  repaintLauncherIfShown();
 });
 
 onStoredValueRefused(() => {
   if (_storedRefusal || _storedRefusalSaid) return;
   _storedRefusal = true;
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* painted at the next visit */ } }
+  repaintLauncherIfShown();
 });
 
 /**
@@ -4598,7 +4606,7 @@ function vandaagHead() {
     subscribe: [watchCircleChanges({
       onCircleChanged: (fn) => circleHouseholdAgent.onCircleChanged(fn),
       knows: (cid) => knowsNamedCircle(circlesCache, cid),   // held AND named: a name that lands re-reads the list
-      refresh: async () => { circlesCache = await loadLauncherCircles(); },
+      refresh: async () => { circlesCache = await loadLauncherCircles(); repaintLauncherIfShown(); },   // a name that landed paints on the list too
     }), (fn) => eventLog.subscribe(fn)],
   });
   _vandaagHead.onUpdate((blocks) => { if (_activeTab === 'screens' && getActiveCircle() == null) paintVandaagBlocks(blocks); });
@@ -5748,6 +5756,9 @@ async function showMyData(opts) {
     if (circleRealPodRouting?.podRoot) dataLocation = { ...dataLocation, podRoot: circleRealPodRouting.podRoot };
   } else if (sess?.signInError) {
     podStatus = { ...podStatus, signedIn: false, signInError: sess.signInError };   // the last sign-in came back failed
+  } else if (sess && sess.ok !== false) {
+    // not signed in by the session's own answer: a webid it still holds is a sign-in that has EXPIRED (podStatusLine)
+    podStatus = { ...podStatus, signedIn: false, webid: sess.webid ?? null };
   }
   privacy = Array.isArray(priv?.sections) ? priv.sections : [];
   metrics = (met?.snapshot && typeof met.snapshot === 'object') ? met.snapshot : {};
@@ -6977,7 +6988,10 @@ function showRestoreFinishFlow() {
         card.appendChild(input);
         card.appendChild(button(t('circle.restore_finish.source_file'), () => { if (fileText) submit({ source: 'file', file: fileText }); }, true));
         // the pod the screen names: the shared sign-in, through the flow's own source step (phone twin: RestoreFinishModal)
-        card.appendChild(button(t('circle.restore_finish.source_pod'), () => submit({ source: 'pod' })));
+        // the pod the screen names: its provider chosen here (the same field as My data, empty after a wipe), then the
+        // shared sign-in through the flow's own source step (phone twin: RestoreFinishModal)
+        const podIssuer = podIssuerField(card, { tr: t, value: '', issuers: podAuth.KNOWN_ISSUERS });
+        card.appendChild(button(t('circle.restore_finish.source_pod'), () => { const issuer = podIssuer.value.trim(); if (issuer) submit({ source: 'pod', issuer }); }));
         card.appendChild(button(t('circle.restore_finish.source_later'), () => submit({ source: 'later' })));
         return;
       }

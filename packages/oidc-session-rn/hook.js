@@ -20,6 +20,7 @@ import { Platform } from 'react-native';
 
 import { loadOrRegisterClient, clearStoredClient } from './src/dcr.js';
 import { authBrowserPackage } from './src/authBrowser.js';
+import { authRequestConfig } from './src/authRequest.js';
 import {
   completeSignIn as pureCompleteSignIn,
   DEFAULT_INRUPT_ISSUER,
@@ -176,14 +177,12 @@ export function useOidcSignIn({
   }, [clientId, discovery, issuer, redirectUri, resolvedClientId, scopes, scheme, effectiveClientName, onWarning]);
 
   const [request, , promptAsync] = AuthSession.useAuthRequest(
-    {
-      clientId:           resolvedClientId ?? redirectUri,
+    authRequestConfig({
+      clientId:     resolvedClientId ?? redirectUri,
       scopes,
       redirectUri,
-      responseType:       AuthSession.ResponseType.Code,
-      usePKCE:            true,
-      codeChallengeMethod: AuthSession.CodeChallengeMethod.S256,
-    },
+      responseType: AuthSession.ResponseType.Code,
+    }),
     discovery,
   );
 

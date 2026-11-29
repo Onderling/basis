@@ -950,3 +950,21 @@ first build of a checkout takes ~75 s (four ABIs); later builds see the pinned s
 is cached in `~/.cache/onderling-libsodium/<sha256>`. A failure says which ABI and where its log is. A library whose
 SHA-256 differs from the pin fails the build: a different NDK or source is a change to pin on purpose (`--print`),
 never a fallback to the prebuilt. Two builds at once each use their own work folder.
+
+## Android brings an app's data back without its keys (2026-11-29)
+
+With `android:allowBackup="true"` (the Expo default) Android's backup and device-to-device transfer restore the app's
+files and shared preferences on a fresh install (a reinstall, a new phone), but never its KeyStore keys. The app then
+holds sealed data and no key to open it, and starts into "the key door holds no seed". Seen on the Samsung test phone
+after an `adb install -r` that became a fresh install. The phone app now takes no part in either:
+`allowBackup="false"`, `fullBackupContent="false"` and `res/xml/data_extraction_rules.xml` excluding every domain
+from both `<cloud-backup>` and `<device-transfer>` (Android 12+ still transfers device-to-device when only
+`allowBackup` is off); `app.json` says `allowBackup: false` for a prebuild. Guarded by
+`apps/basis-mobile/test/noAndroidBackup.test.js`. A person's way back is the recovery phrase; the launcher says so
+(`KeyMissing`, `circle.boot_key_missing`).
+
+How the fresh install happened that day: `adb install -r` streams the APK incrementally (IncrementalService) on a
+recent phone. The USB link dropped mid-stream, that session failed with `INSTALL_FAILED_INVALID_APK` ("Failed to
+extract native libraries") and Android REMOVED the installed package with it (`ACTION_PACKAGE_REMOVED`); the next
+`install -r` was then a fresh install. Over a USB link that may drop, install with `adb install --no-incremental -r`,
+and read `firstInstallTime` before and after (`dumpsys package <id>`): a changed value means the app was removed.

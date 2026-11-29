@@ -7,6 +7,11 @@ Solid OIDC session manager for Node — SolidVault. Peer of @onderling/oidc-sess
 
 README: [`packages/oidc-session/README.md`](../../packages/oidc-session/README.md) · Index: [docs/api/README.md](README.md)
 
+**Entry points**
+
+- `'@onderling/oidc-session'`
+- `'@onderling/oidc-session/issuers'`
+
 ## `src/SolidVault.js`
 
 ### `_setSessionFactory`
@@ -100,25 +105,25 @@ All options are documented in the file-header JSDoc above.
 
 ### `KNOWN_ISSUERS`
 
-**Kind:** constant · **Import:** `KNOWN_ISSUERS` from `'@onderling/oidc-session'`
+**Kind:** constant · **Import:** `KNOWN_ISSUERS` from `'@onderling/oidc-session'`, `'@onderling/oidc-session/issuers'`
 
 @type {Readonly<KnownIssuer[]>}
 
 ### `DEFAULT_ISSUER_ID`
 
-**Kind:** constant · **Import:** `DEFAULT_ISSUER_ID` from `'@onderling/oidc-session'`
+**Kind:** constant · **Import:** `DEFAULT_ISSUER_ID` from `'@onderling/oidc-session'`, `'@onderling/oidc-session/issuers'`
 
 Issuer id used when the caller doesn't pick one.
 
 ### `DEFAULT_ISSUER`
 
-**Kind:** constant · **Import:** `DEFAULT_ISSUER` from `'@onderling/oidc-session'`
+**Kind:** constant · **Import:** `DEFAULT_ISSUER` from `'@onderling/oidc-session'`, `'@onderling/oidc-session/issuers'`
 
 Convenience — the resolved default.
 
 ### `resolveIssuer`
 
-**Kind:** function · **Import:** `resolveIssuer` from `'@onderling/oidc-session'`
+**Kind:** function · **Import:** `resolveIssuer` from `'@onderling/oidc-session'`, `'@onderling/oidc-session/issuers'`
 
 ```js
 resolveIssuer(idOrUrl)

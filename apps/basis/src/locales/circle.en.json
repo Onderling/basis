@@ -9809,6 +9809,10 @@
     "text": "Your data on this device could not be opened. Nothing was changed: it is all still here. Try again; if this keeps happening, restore from your recovery phrase (that starts this device over; your circles come back from a pod, a recovery file or a new invitation).",
     "doc": "Launcher (ledger L1115): the content key is stored but could not be read at the start; nothing was minted or written. Try again first, the phrase second."
   },
+  "boot_key_missing": {
+    "text": "This phone holds your data but not your key. Restore with your recovery phrase to open it.",
+    "doc": "Launcher: the device holds the app's data but not the key that opens it (a reinstall that brought Android's copy of the data back without the KeyStore keys). The one door offered is starting over from the recovery phrase."
+  },
   "boot_retry": {
     "text": "Try again",
     "doc": "Launcher (ledger L1115): the button under a start failure that can pass on a second try; starts the app again."

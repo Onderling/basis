@@ -9806,6 +9806,10 @@
     "text": "Je gegevens op dit apparaat konden niet worden geopend. Er is niets veranderd: alles staat er nog. Probeer het opnieuw; blijft dit gebeuren, herstel dan met je herstelzin (dat begint dit apparaat opnieuw; je kringen komen terug uit een pod, een herstelbestand of een nieuwe uitnodiging).",
     "doc": "Launcher (ledger L1115): the content key is stored but could not be read at the start; nothing was minted or written. Try again first, the phrase second."
   },
+  "boot_key_missing": {
+    "text": "Deze telefoon heeft je gegevens, maar niet je sleutel. Herstel met je herstelzin om ze te openen.",
+    "doc": "Launcher: the device holds the app's data but not the key that opens it (a reinstall that brought Android's copy of the data back without the KeyStore keys). The one door offered is starting over from the recovery phrase."
+  },
   "boot_retry": {
     "text": "Opnieuw proberen",
     "doc": "Launcher (ledger L1115): the button under a start failure that can pass on a second try; starts the app again."

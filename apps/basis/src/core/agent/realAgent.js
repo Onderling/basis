@@ -54,7 +54,7 @@ import { contactRelayScope, isRelayUrl } from '../../v2/connectionPoints.js';
 import { createParamsService, basisParamRegistry } from '../../v2/paramsService.js';   // #36 — settable params surface
 import { settingsSealStrategyForIdentity, sealStrategyForRecipients } from '../../v2/sharedCopyOpener.js'; // seal-to-self for settings + recipient-widened seal for view lanes
 import { contentSealStrategy } from '../../v2/contentAtRest.js';   // the device's content-at-rest key — a person's own words on their own disk
-import { KeyUnreadable } from './keyUnreadable.js';   // a key that is there but will not read: the boot stops, nothing is minted (L1115)
+import { KeyUnreadable, KeyMissing } from './keyUnreadable.js';   // a key that is there but will not read: the boot stops, nothing is minted (L1115)
 import { createSealingBackend } from '@onderling/pseudo-pod';            // the seal above a blind local store
 import { reportNotReadable } from '@onderling/local-store';   // the one register the not-readable notice reads
 import { setShellContentSeal } from '../../v2/localStoreSeal.js';        // hand the content key to the shell's own stores
@@ -526,7 +526,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!(custodySeed instanceof Uint8Array) || custodySeed.length !== 32) {
       // A marker without a seed is a broken install — surface it, never mint a fresh identity
       // over it (that is how a person's circles silently become someone else's).
-      throw new Error('delegation custody marked but the key door holds no seed — restore with the recovery phrase');
+      // (data without its key: a reinstall can bring Android's copy of the data back, never the KeyStore keys)
+      throw new KeyMissing('delegation-seed');
     }
   } else {
     ownerRoot = await ensureOwnerRoot({ rootKeyStore, legacyVault: ownerRootVault });

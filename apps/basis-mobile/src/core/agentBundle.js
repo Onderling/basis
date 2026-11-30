@@ -992,7 +992,9 @@ export async function bootAgentBundle(opts = {}) {
    * whose admin lives on a relay this device is not on yet (J-CP1). One reconnect path either way:
    * a second way to open a socket is a second way to get the alias replay wrong.
    */
-  const reconnectPeer = async ({ relayUrl: override = null } = {}) => {
+  // `awaitReady`: the person pressed "Save & connect" and is told what the relay answered (`reached`), bounded by the
+  // transport's ready timeout; a background reconnect leaves it off (it must not stall on an unreachable relay)
+  const reconnectPeer = async ({ relayUrl: override = null, awaitReady = false } = {}) => {
     if (typeof agent?.connectPeerTransport !== 'function') return { ok: false, error: 'no transport' };
     const relayUrl = (typeof override === 'string' && override) ? override : await resolveMobileRelayUrl();
     // Already on a relay ⇒ the invite's relay comes BESIDE it (2026-09-08, web parity): a join used to swap
@@ -1010,13 +1012,15 @@ export async function bootAgentBundle(opts = {}) {
         // An explicit URL means a caller is about to send over it (the join dial). Wait for the socket:
         // routing consults the real `canReach`, so a send issued before it opens quietly picks another
         // transport and waits out its timeout instead.
-        awaitRelayReady: typeof override === 'string' && !!override,
+        awaitRelayReady: (typeof override === 'string' && !!override) || awaitReady === true,
         rendezvous: true,
         rtcLib: _connRtcLib ?? undefined,
       });
       _activeRelayUrl = relayUrl;
       registerCirclePresence();   // G13 — a NEW socket starts with no aliases; re-register (fire-and-forget)
-      return { ok: true, effective: relayUrl };
+      // what the relay ANSWERED, when this connect waited for it (never "connected" because the call returned)
+      const outcome = agent.relayConnectOutcome?.() ?? null;
+      return { ok: true, effective: relayUrl, ...(relayUrl && outcome?.waited ? { reached: outcome.ok === true } : {}) };
     } catch (err) { return { ok: false, error: err?.message ?? String(err), effective: relayUrl }; }
   };
 

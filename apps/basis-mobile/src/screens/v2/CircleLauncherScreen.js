@@ -6211,11 +6211,18 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       markAsked: () => { if (roomSelfId) markNearbyAsked(roomSelfId); },
       setAllow: (key, value) => { screen.setAllow(key, value); writeNearbyAllows(screen.model().allows); },
       showCard: (fields) => screen.showCard(fields),
+      // the card's name names a persona that has none; the room is told the new face (the decision: nearbyIdentity.js)
+      nameSelf: async (label) => {
+        const r = await bundle?.nearbyIdentity?.nameRoomSelf?.(label);
+        if (r?.ok) setRoomHandle(r.name);   // the room's "you appear as" says it now
+        return r;
+      },
+      announceFace: () => bundle?.nearbyRoom?.announceFace?.(),
       // the card reaches the room in its own time; its outcome is the card editor's notice, as on web
       cardShown: (r) => setNotice(r.ok ? { key: 'card_shown', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' }),
     });
     setWizard(r.done ? null : { step: r.step, notice: r.notice ?? null });
-  }, [wizard, screen, roomLevel, changeLevel, roomSelfId]);
+  }, [wizard, screen, roomLevel, changeLevel, roomSelfId, bundle]);
 
   // the gear menu's "how you are here": one shared rule for what each choice writes (`nearbyHereChoose`, as on web)
   const hereChoose = useCallback(async (choice) => {

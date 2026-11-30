@@ -35,7 +35,7 @@
 import { isMirroredKind } from '@onderling/item-store';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 
-/** Mirror switch — OFF by default (the mirror writes only after the person turns it on). */
+/** Mirror switch — ON by default; it runs only with a pod session, and a person can turn it off. */
 export const HISTORY_MIRROR_PARAM_KEY = 'history.mirror';
 
 /**
@@ -195,14 +195,16 @@ export const HISTORY_RECENCY_MAX_KEY  = 'history.restore.maxPerCircle';
 /** Parse `log/<lane>/batch-<n>.json` keys out of a backend listing (any nesting the backend reports). */
 const BATCH_KEY_RE = /log\/([^/]+)\/batch-(\d+)\.json$/;
 
-async function listBatchKeys(source, prefix, lanes = null) {
+async function listBatchKeys(source, prefix, lanes = null, logger = console) {
   const keys = new Set();
   const seen = new Set();
   async function walk(p) {
     if (seen.has(p)) return;
     seen.add(p);
     let listed = [];
-    try { listed = (await source.list(p)) ?? []; } catch { return; }
+    // `containers: true`: a pod lists one level, and the lanes are sub-containers of `log/`.
+    try { listed = (await source.list(p, { containers: true })) ?? []; }
+    catch (err) { logger.warn?.(`[history-restore] could not list ${p}`, err?.message ?? err); return; }
     for (const k of listed) {
       if (typeof k !== 'string') continue;
       const m = BATCH_KEY_RE.exec(k);
@@ -251,7 +253,7 @@ export async function hydrateHistory({
   // its own lane (the others are sealed past it anyway — this just skips the noisy failed
   // opens); a restoring device may exclude view lanes (their entries are subsets, deduped by id
   // regardless, so this is efficiency, not a gate — the SEAL is the gate).
-  const keys = await listBatchKeys(source, prefix, lanes);
+  const keys = await listBatchKeys(source, prefix, lanes, logger);
   const byId = new Map();
   const refusedIds = new Set();
   for (const key of keys) {

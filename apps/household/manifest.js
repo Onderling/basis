@@ -91,6 +91,7 @@ export const householdManifest = {
     'restore-status': 'write',
     'restore-source': 'write',
     'pod-session-ready': 'write',
+    'flush-history-mirror': 'write',
     'restore-intent': 'write',
     'grant-surface': 'write',
     'revoke-surface': 'write',
@@ -521,6 +522,15 @@ export const householdManifest = {
       writes: { scope: 'device', what: 'control' },
       // THE REGISTRY'S POD MIRROR, attached when the pod session is ready (not only at boot): the sign-in op calls it on a
       // sign-in in place; a pod copy this device has not read is merged in, and the circles it brings open in this start
+      params: [],
+      surfaces: {},
+    },
+    {
+      id:   'flushHistoryMirror', visibility: 'private', group: 'device',
+      verb: 'flush-history-mirror',
+      writes: { scope: 'device', what: 'control' },
+      // THE HISTORY MIRROR WRITES WHAT IT HOLDS NOW, not in two seconds: the shells call it when the app goes to the
+      // background, beside the local stores' own flush, so the last acts before the phone is put away reach the pod
       params: [],
       surfaces: {},
     },

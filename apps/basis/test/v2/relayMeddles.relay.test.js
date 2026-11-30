@@ -91,24 +91,54 @@ describe('a relay that replays, reorders or withholds frames cannot bend the ros
     await everyRosterShows('Bram Na');
   }, 60_000);
 
-  it('WITHHOLD: a rename dropped for everyone; the next one still lands, and the dropped one is read', async () => {
-    meddle.set('drop');
+  // ── A GAP IN ONE AUTHOR'S CHAIN (Fable's ruling 2026-11-30 20:24): ordinary loss leaves the same gap as a relay that
+  //    withholds. While it is open the fold's order over PRESENT parents stands; nothing of that author may be compacted,
+  //    so once the gap fills the later statement wins. RED FIRST before the fix.
+  const intactOn = (name, displayName) => bramSaid(name).some((e) => e.payload?.tombstone !== true && e.payload?.body?.payload?.displayName === displayName);
+
+  it('GAP THEN FILLED (rename): Vijf held back, Zes passes, Vijf arrives late: every device ends on Zes, Zes never compacted', async () => {
+    await rename('Bram Vier');
+    await everyRosterShows('Bram Vier');
+    meddle.set('hold');
     await rename('Bram Vijf');
-    await settle(2000);
+    await settle(1000);
     meddle.set('pass');
-    expect(namesOn('cato'), 'cato never saw the withheld rename while it was dropped').not.toContain('Bram Vijf');
-    const zes = await rename('Bram Zes');
-    await settle(8000);
-    // INSTRUMENT (one run): where is the later statement on each honest device: stored in the log, folded, or neither
-    for (const name of ['admin', 'cato']) {
-      const who = name === 'admin' ? admin : cato;
-      console.info(`[relay-meddles] ${name}: log holds ${JSON.stringify(namesOn(name))}; roster says ${rowOf(await readRoster(who, CIRCLE), bram.pubKey)?.displayName}; rail stored ${who.agent.membershipRail.storedStatements(CIRCLE).filter((s) => s?.body?.kind === 'member-props').map((s) => s?.body?.payload?.displayName).join(',')}`);
-    }
-    console.info(`[relay-meddles] bram's emit of Zes answered ${JSON.stringify(zes)}; bram's own log ${JSON.stringify(namesOn('bram'))}`);
+    await rename('Bram Zes');
+    await settle(3000);
+    for (const who of [admin, cato]) await readRoster(who, CIRCLE);   // the fold runs (and would compact) during the gap
+    expect(intactOn('cato', 'Bram Zes'), 'cato kept Zes whole while its parent was missing').toBe(true);
+    expect(intactOn('admin', 'Bram Zes'), 'admin kept Zes whole while its parent was missing').toBe(true);
+    expect(meddle.release(), 'the relay held Vijf').toBeGreaterThan(0);
     await everyRosterShows('Bram Zes');
-    // READ, said plainly in the PR: does an honest device fetch the withheld statement once a later one shows the gap?
-    const fetched = await until(async () => (namesOn('cato').includes('Bram Vijf') ? true : null), { timeout: 20_000, step: 500 });
-    console.info(`[relay-meddles] withheld statement fetched by cato after the gap: ${fetched === true}`);
-    expect(fetched, 'cato fetched the withheld statement once the next one showed the gap').toBe(true);
+  }, 120_000);
+
+  it('GAP THEN FILLED (withdrawal): a release shared, the next held back, then "stop sharing": every device ends on nothing shared', async () => {
+    const share = (personaProperties) => bram.agent.emitMemberProps({ circleIds: [CIRCLE], props: { personaProperties } });
+    const sharedOn = async (who) => rowOf(await readRoster(who, CIRCLE), bram.pubKey)?.personaProperties ?? null;
+    await share({ place: 'Utrecht' });
+    for (const who of [admin, cato]) expect(await until(async () => ((await sharedOn(who))?.place === 'Utrecht' ? true : null), { timeout: 20_000, step: 400 }), `${who.label} sees the share`).toBe(true);
+    meddle.set('hold');
+    await share({ place: 'Amersfoort' });
+    await settle(1000);
+    meddle.set('pass');
+    await share({});
+    await settle(3000);
+    for (const who of [admin, cato]) await readRoster(who, CIRCLE);
+    expect(meddle.release(), 'the relay held the middle release').toBeGreaterThan(0);
+    for (const who of [admin, cato]) {
+      const gone = await until(async () => { const p = await sharedOn(who); return (!p || Object.keys(p).length === 0) ? true : null; }, { timeout: 20_000, step: 400 });
+      expect(gone, `${who.label} still holds what bram took back: ${JSON.stringify(await sharedOn(who))}`).toBe(true);
+    }
+  }, 120_000);
+
+  it('GAP NEVER FILLED BY THE RELAY (dropped): the gap asks the members, and every device ends on the later rename', async () => {
+    meddle.set('drop');
+    await rename('Bram Zeven');
+    await settle(1500);
+    meddle.set('pass');
+    await rename('Bram Acht');
+    await everyRosterShows('Bram Acht');
+    const fetched = await until(async () => (bramSaid('cato').some((e) => e.payload?.body?.payload?.displayName === 'Bram Zeven' || (e.payload?.tombstone === true)) && intactOn('cato', 'Bram Acht') ? true : null), { timeout: 20_000, step: 500 });
+    expect(fetched, 'cato asked for the missing statement and holds Acht whole').toBe(true);
   }, 120_000);
 });

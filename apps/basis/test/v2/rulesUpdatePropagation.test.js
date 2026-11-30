@@ -32,6 +32,7 @@ import { makeGovernanceRail } from '../../src/v2/governanceAppWiring.js';
 import { makeGovernanceCatchUp } from '../../src/v2/governanceCatchUp.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../src/v2/rulesUpdateLane.js';
 import { EventLog } from '../../src/eventLog.js';
+import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 
 const CIRCLE = 'rules-propagation-circle';
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
@@ -258,5 +259,48 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     const signed = await until(async () => ((await bCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE2 }))?.statement ?? null), { timeout: 15000, step: 100 });
     expect(signed?.body?.hash, 'B\'s head is now the founder\'s signed v1 (one source: the signed one wins)').toBe(onA.statement.body.hash);
     expect((await bCall('pinboard', 'listMyCircles', {}))?.names?.[CIRCLE2], 'and it names the circle').toBe('Laat');
+  }, 90_000);
+
+  it('THE REPAIR (L1313): a device of the circle with NO rules row at all gets the name and rules back from a peer\'s signed head', async () => {
+    const CIRCLE3 = 'rules-v1-repair-circle';
+    await createCircle(A, { groupId: CIRCLE3, name: 'Laat' });
+    const aCall = (app, op, args) => A.agent.callSkill(app, op, args);
+    // D holds the circle with NO rules row: it joins with the founder's real invite, its rules and name taken out (the
+    // shape of a device that followed the circle or was rebuilt by a seed: in the circle, no rules row)
+    const D = await bootRealAgentNode('D', { itemsLane: true });
+    const tx = new InternalTransport(bus, D.pubKey);
+    await D.agent.sa.addSecureTransport('relay', tx);
+    D._busTransport = tx;
+    wireMembershipReceiver(D);
+    const built = await buildCircleInviteUri({ callSkill: aCall, circleId: CIRCLE3, adminPeerAddr: A.agent.circleSelf?.(CIRCLE3)?.webid ?? A.pubKey });
+    const raw = String(built.uri).replace(/^onderling-invite:[/]*/i, '');
+    const invite = JSON.parse(Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    delete invite.rules; delete invite.name;
+    const dCall = (app, op, args) => D.agent.callSkill(app, op, args);
+    const joined = await joinCircleFromInvite({
+      inviteUri: invite, callSkill: dCall, sendPeerRedeem: D.sendPeerRedeem, handle: 'dee', rulesAccepted: true,
+      circleAddressFor: (cid) => D.agent.circleAddressFor?.(cid) ?? null,
+      signCircleLink: (src, dst, addr) => D.agent.signCircleLink?.(src, dst, addr) ?? null,
+      onJoined: D.onJoined,
+    });
+    expect(joined?.ok ?? !joined?.error, JSON.stringify(joined)).toBeTruthy();
+    await bindCircleAddresses([A, D], CIRCLE3);
+    await Promise.all([A, D].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: CIRCLE3 })));
+    const namesOnD = async () => (await dCall('pinboard', 'listMyCircles', {}))?.names ?? {};
+    expect((await namesOnD())[CIRCLE3] ?? null, 'D starts with no rules row: no name').toBeNull();
+    // A serves its governance catch-up from its HEAD (the durable-head serve); D takes it through the production gate
+    let served = null;
+    const cuA = makeGovernanceCatchUp({
+      rail: makeGovernanceRail({ eventLog: new EventLog({ initial: [] }), circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: aCall }),
+      sendToPeer: (addr, payload) => { served = payload; },
+      extraStatementsFor: (cid) => preservedRulesStatementsFor({ callSkill: aCall, circleId: cid }),
+    });
+    await cuA.onRequest('addr:D', { subtype: cuA.subtypes.request, circleId: CIRCLE3 });
+    const railD = makeGovernanceRail({ eventLog: D.chatEventLog, circleIdentityFor: D.agent.circleIdentityFor, myRef: '', callSkill: dCall });
+    const cuD = makeGovernanceCatchUp({ rail: railD, sendToPeer: () => {}, onChange: (cid) => applyRulesUpdates({ rail: railD, callSkill: dCall, circleId: cid }).catch(() => {}) });
+    await cuD.onBatch('addr:A', served ?? { subtype: cuD.subtypes.batch, circleId: CIRCLE3, statements: [] });
+    const named = await until(async () => ((await namesOnD())[CIRCLE3] === 'Laat' ? true : null), { timeout: 15000, step: 100 });
+    expect(named, `D never got the name back: ${JSON.stringify(await namesOnD())}; served ${JSON.stringify(served?.statements?.map((st) => st?.body?.kind) ?? null)}`).toBe(true);
+    await teardown(D);
   }, 90_000);
 });

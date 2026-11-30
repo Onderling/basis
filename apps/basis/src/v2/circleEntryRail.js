@@ -41,7 +41,7 @@ import { signSpine, verifySpine, authorHead, frontier, isCeremonyKind, processSi
  * `member-props` today). A tombstone of any other kind is never made here, so one found in the log was planted: the
  * read side drops it. Empty by default: a lane that never compacts takes no tombstone at all.
  */
-export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog() } = {}) {
+export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.appendSilentEntry !== 'function') {
     throw new Error('circleEntryRail: an eventLog with query + appendSilentEntry is required');
   }
@@ -118,6 +118,9 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const identity = resolved?.identity ?? resolved;
     const ref = resolved?.ref ?? identity?.pubKey ?? null;
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
+    // A RESTORED DEVICE WITHOUT ITS HISTORY chains from nothing: a second statement off the parent its earlier device
+    // already used, a fork every member answers by distrusting the address. Held until the history answered (restoreHold).
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, entryKind))) return null;
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);

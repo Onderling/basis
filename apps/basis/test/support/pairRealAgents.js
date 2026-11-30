@@ -79,7 +79,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { carryLandedStatement } from '../../src/v2/circleLanes.js';
+import { carryLandedStatement, restoreHoldHooks } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
@@ -357,13 +357,15 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   // The chat lane's catch-up — the same frontier replay the shared lane table builds for both shells
   // (`circleLanes.js`), so a walk can pull a circle's conversation from a member by address the way
   // the enrol/restore consume does (`contentPulls`).
-  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES });
+  // the restore's hold hears each lane's answer, as the shells' lane table wires it (circleLanes.restoreHoldHooks)
+  const hold = restoreHoldHooks(agent);
+  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, onAnswered: hold.answered(chatRail) });
   // the pod chat read-back the lane table builds (`circleLanes.catchUps.podChat`), on a central-pod node only
   const podChatCatchUp = podCustody ? makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }) : null;
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
   // walk can run the pull a fresh joiner makes (`requestCircle`) instead of replaying the admin's spine by hand.
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onBatchFrom: (cid) => agent.spineBatchArrived?.(cid) })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, ...hold.held, onBatchFrom: (cid, from) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from); } })
     : null;
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
@@ -379,6 +381,16 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   const settingsSeams = { current: null };   // the settings lane, when asked for (`settingsLane`)
   const itemsCatchUpRef = { current: null };  // the items lane's catch-up, as composed below
   const govCatchUpRef = { current: null };    // the governance catch-up, as composed below
+  const keyCatchUpRef = { current: null };    // the key lane's catch-up, as composed below
+  const govRailRef = { current: null };       // the governance rail, as composed below
+  // a held ceremony asks this node's catch-ups for the lanes it waits on, as the shells' lane table hands them
+  hold.askWith({
+    membership: membershipCatchUp,
+    get key() { return keyCatchUpRef.current; },
+    get gov() { return govCatchUpRef.current; },
+    get task() { return itemsCatchUpRef.current; },
+    chat: chatCatchUp,
+  }, { membership: agent.membershipRail, key: agent.keyRail, get gov() { return govRailRef.current; }, task: agent.itemsRail, chat: chatRail });
   const handlers = {
     // as every shell composes it (`circleLanes.js`): a statement that landed from a member, or passed without being
     // kept, goes on to my other devices by the one sibling carry (a no-op on a one-device person)
@@ -425,7 +437,10 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
         sendToPeer: sendPeer,
         subtypes: KEY_CATCHUP_SUBTYPES,
         onChange: refresh,
+        ...hold.held,
+        onBatchFrom: hold.answered(agent.keyRail),
       });
+      keyCatchUpRef.current = keyCU;
       return {
         [KEY_STATEMENT_BROADCAST]: makeKeyPeerHandler({ rail: agent.keyRail, onChange: refresh }),
         [keyCU.subtypes.request]: keyCU.onRequest,
@@ -444,7 +459,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       // harness's LEGACY-group pairing records no circleAddress on its roster rows (the trail-recorded
       // binding for this path lands with the membership rider) — a repro that fans signed governance
       // supplies the binding explicitly rather than weakening the verify.
-      const govRail = makeGovernanceRail({ eventLog: chatEventLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill, verifyBinding: verifyGovernanceBinding ?? undefined });
+      const govRail = makeGovernanceRail({ eventLog: chatEventLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill, verifyBinding: verifyGovernanceBinding ?? undefined, mayChain: agent.restoreMayChain ?? null });
+      govRailRef.current = govRail;
       // THE SETTINGS LANE (opt-in `settingsLane`), composed as the three shells compose it (`makeCirclePolicyLane` over this
       // device's policy store, the roster read through the waist, handed its governance rail at boot): an admin states a
       // settings change through it, every landed governance statement applies it, and the content rails judge by the
@@ -475,7 +491,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       // never received a policy signed before it joined (found 2026-11-13 by the phone's '+' walk: lists stayed off).
       // Reports are served only to their readers, as the shells narrow them.
       const govCatchUp = makeGovernanceCatchUp({
-        rail: govRail, sendToPeer: sendPeer, onChange,
+        rail: govRail, sendToPeer: sendPeer, onChange, ...hold.held, onBatchFrom: hold.answered(govRail),
         narrowServe: (statements, who) => narrowReportStatements(statements, who, { callSkill: (...a) => agent.callSkill(...a) }),
       });
       govCatchUpRef.current = govCatchUp;
@@ -499,6 +515,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
         rail: agent.itemsRail, sendToPeer: sendPeer, subtypes: ITEMS_CATCHUP_SUBTYPES,
         statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
         mayServe: (_fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
+        ...hold.held,
+        onAnswered: hold.answered(agent.itemsRail),
       });
       itemsCatchUpRef.current = cu;
       return {

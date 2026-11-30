@@ -36,7 +36,7 @@ export const GOVERNANCE_RAIL_KINDS = entryKindRegistryFromManifests(governanceMa
  * signer resolver (realAgent's surface); `myRef` the member ref it represents. The key↔ref binding
  * for FOREIGN statements verifies against the roster's proof-checked circleAddress rows.
  */
-export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null }) {
+export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   // The default binding is the SAME set-aware verifier the membership rail uses (the derived
@@ -47,6 +47,7 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
   // (found 2026-08-20 while putting rules-updates on this lane; the harness had been supplying
   // the binding explicitly, which is why node repros passed).
   return makeCircleEntryRail({
+    mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: GOVERNANCE_KIND,
@@ -171,14 +172,15 @@ export function policyEnactor({ setPolicy = null, statePolicy = null, saveSettin
   };
 }
 
-export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null }) {
+export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null, mayChain = null }) {
   // Governance rides the RAIL, period: signed, circle-scoped, receiver-verified. The unsigned legacy
   // path was deleted with the cutover (one chained-statement primitive remains — signSpine); a composition
   // without a per-circle signer is a wiring bug, surfaced here rather than as silently-unsigned governance.
   // ONE answer to "who am I in this circle" for every side authority is judged on: the rail's signer, the members read, the
   // enact check, `iAmAdmin` and the report host — a persona's circle is the persona's on all of them, never the general one
   const refIn = selfRefIn(myRef);
-  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill });
+  // the restore's hold (restoreHold.js): a restored device signs no vote it would chain from nothing
+  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill, mayChain: mayChain ?? agent?.restoreMayChain ?? null });
   if (!rail) throw new Error('bindCircleGovernance: circleIdentityFor is required — governance entries are signed with the per-circle key');
   const fan = (channel, circleId, event, opts = undefined) => {
     if (typeof broadcast !== 'function') return;

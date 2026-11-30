@@ -295,6 +295,7 @@ import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
+import { createRestoreHold, HISTORY_LOADING } from '../../v2/restoreHold.js';   // a restored device signs nothing it would chain from nothing
 import { nearbyLevelWrites, NEARBY_CONTEXT } from '../../v2/nearbyLevel.js';
 import { parseDateInput as parseCalendarDate } from '@onderling-app/calendar';
 // Imported by RELATIVE path (not the `@onderling-app/household` package name)
@@ -464,6 +465,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   let historyMirror = null;
   // this device has hydrated the person's history from the mirror once (the host vault, sealed): the restore's own mark
   const HISTORY_HYDRATED_KEY = 'history-hydrated';
+  const RESTORE_HOLD_KEY = 'restore-hold';   // {restoreAt, lifted}: the restore's hold, per restore (restoreHold.js)
+  // how long a held ceremony waits for the catch-up answers it asked for: the window a new point gives its catch-up
+  const RESTORE_ANSWER_WAIT_MS = Number(opts.restoreAnswerWaitMs) || 15_000;   // a test that knows nobody answers may shorten it
   let historyMirrorOp = Promise.resolve();
   let historyMirrorSync = null;
   /** viewPubKey → { mirror, readsKey } — the per-view "edition" lanes (remote surface reads). */
@@ -605,6 +609,59 @@ export async function createRealHouseholdAgent(opts = {}) {
   // folio, calendar).  No cross-peer; vault picks the standard browser
   // localStorage path.  Built manually because it's a pure backend.
   const hostVault = await sealedVault(opts.hostVault ?? pickVault(storageName('vaultHostId')));
+  // THE RESTORE'S HOLD (restoreHold.js): the first start after a phrase restore marks it, keyed by the restore's own
+  // time (the key check it sealed); a device restored before the mark existed, or whose hold lifted, is not held. While
+  // held, nothing is signed as an address the registry dates before the restore, until the history read answered.
+  const restoreHoldMark = await (async () => {
+    let mark = null;
+    try { const raw = await hostVault.get(RESTORE_HOLD_KEY); mark = raw ? JSON.parse(raw) : null; } catch { mark = null; }
+    if (restorePendingAtBoot) {
+      let restoreAt = null;
+      try {
+        const raw = await new VaultEncrypted({ backing: chatVaultBacking, key: atRestHolder.current() }).get(RESTORE_KEY_CHECK);
+        restoreAt = raw ? (JSON.parse(raw)?.at ?? null) : null;
+      } catch { restoreAt = null; }
+      if (restoreAt && mark?.restoreAt !== restoreAt) {
+        mark = { restoreAt, lifted: null };
+        try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(mark)); } catch { /* held for this start at least */ }
+      }
+    }
+    return mark;
+  })();
+  const restoreHold = createRestoreHold({
+    held: !!restoreHoldMark && !restoreHoldMark.lifted,
+    // A circle on the registry may have history; one that is not has none to fork. The membership's date cannot tell a
+    // circle joined since the restore from an old one: every facet written restamps it (setCircleMembership), and a
+    // restore writes facets. So every registry circle is held, the safe side: a circle founded meanwhile waits too.
+    hadHistory: async (circleId) => {
+      try { return !!(await readSelfCircleMemberships())?.[circleId]; } catch { return true; }
+    },
+  });
+  restoreHold.onLift(async (by) => {
+    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
+  });
+  const mayChain = (circleId, lane) => restoreHold.mayChain(circleId, lane);
+  const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
+  // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
+  const restoreCatchUpRef = { current: null };
+  let hydrateAgainNow = () => {};   // set where the history read lives (historyMirrorSync's hydrate)
+  /**
+   * A HELD CEREMONY WAITS FOR ITS ANSWERS: the circles of `circleIds` still held in the lanes it signs in (membership for
+   * the revokes, the key lane for the rotations) are asked now, and the ceremony waits the catch-up's window for them.
+   * Returns the circles still held after that: none → it may sign; any → it signs nothing and says why.
+   */
+  const awaitRestoreAnswers = async (circleIds, lanes) => {
+    const held = await restoreHold.heldOf(circleIds, lanes);
+    if (!held.length) return held;
+    hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
+    for (const c of held) {
+      // the person's own other devices first (they share the person's row, so a member walk never asks them), then the members
+      let own = [];
+      try { own = (await deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
+      Promise.resolve(restoreCatchUpRef.current?.(c, lanes, { own })).catch(() => {});
+    }
+    return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
+  };
   // The household and folio agents are gone — their ops are the host's, and the host key is the one issuer. An install
   // from before still holds the private keys they kept at rest; nothing owns those now, so they are forgotten here, at
   // every boot (an emptied prefix lists nothing, so after the first boot this does nothing).
@@ -2481,6 +2538,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the log every self's grants lane rides (one device log, a lane per self)
   const grantsLog = opts.deviceLog ?? new EventLog({ initial: [], muted: [] });
   const grantsRail = makeGrantsRail({
+    mayChain,   // the restore's hold (restoreHold.js)
     eventLog: grantsLog,
     signerFor: () => grantsSignerPromise,
     verifyBinding: deviceSetVerifier,
@@ -3289,6 +3347,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         callSkill: (...a) => callSkill(...a), getPolicy: async () => ({}), myRef: circleSelfRef,
         genId: () => `gov-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         broadcast: makeGovernanceBroadcast((...a) => callSkill(...a)), circleIdentityFor,
+        mayChain,   // the restore's hold (restoreHold.js): a forwarded vote is chained only from the real head
       });
     }
     if (act.channel === 'governance') await pointGovernance.appendGovernanceEvent(circleId, event);
@@ -3918,6 +3977,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return out;
   };
+  // what I said about myself while the restore's hold was on was not signed (the rail answered nothing): said again now
+  restoreHold.onAnswer((a) => {
+    if (a?.all || a?.lane === membershipRail?.entryKind) tellMyRostersWhatISay().catch(() => {});
+  });
   async function tellMyRostersWhatISay() {
     if (typeof membershipEmit !== 'function') return { error: 'no-membership-rail' };
     const me = (await rawPinboard('getMyProfile', {}))?.entry ?? {};
@@ -4624,6 +4687,18 @@ export async function createRealHouseholdAgent(opts = {}) {
       const circleIds = Object.keys(await readSelfCircleMemberships().catch(() => ({})))
         .concat(Array.isArray(parts?.[0]?.data?.circleIds) ? parts[0].data.circleIds : []);
       const circles = [...new Set(circleIds)];
+      // THE RESTORE'S HOLD: a retire chains every revoke (and every rotation) from the retired and the own addresses'
+      // heads, which this device holds only once its history answered. Not half done: while held, nothing is signed
+      // and the ceremony says why; it is run again once the history is here (restoreHold.js).
+      // What does not chain goes at once: the registry tombstones, signed by the profile authority, are no circle
+      // statement, cannot fork, and a merge never undoes them, so the person's own devices and helpers refuse the old
+      // devices from now (the own-devices grants, an enrol offer). The circles still count them until the revokes land.
+      const signedLanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
+      if ((await restoreHold.heldOf(circles, signedLanes)).length) {
+        const tombstoned = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
+        const still = await awaitRestoreAnswers(circles, signedLanes);
+        if (still.length) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, tombstoned: Object.keys(tombstoned) })];
+      }
       let historyKeys = 0;
       // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two
       //    key families derive from the phrase: a device's per-circle address key, and the profile's chat
@@ -4926,6 +5001,14 @@ export async function createRealHouseholdAgent(opts = {}) {
       const same = held instanceof Uint8Array && rederived.length === held.length
         && rederived.every((v, i) => v === held[i]);
       if (!same) return [DataPart({ ok: false, outcome: 'wrong-phrase', error: 'wrong-phrase' })];
+    }
+    // THE RESTORE'S HOLD, as for the replace ceremony: its revokes chain from heads this device holds only once its
+    // history answered; while held it signs none of them and says why, never a revoke half done (restoreHold.js)
+    {
+      const named = Array.isArray(parts?.[0]?.data?.circleIds) ? parts[0].data.circleIds : [];
+      const mine = Object.keys(await readSelfCircleMemberships().catch(() => ({})));
+      const still = await awaitRestoreAnswers([...new Set([...mine, ...named])], [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean));
+      if (still.length) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length })];
     }
     try {
       // The ceremony is DERIVATION-BASED — the registry record is bookkeeping, never a
@@ -6531,6 +6614,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   let membershipRead;
   if (opts.deviceLog) {
     membershipRail = makeMembershipRail({
+      mayChain,   // the restore's hold (restoreHold.js)
       eventLog: opts.deviceLog,
       circleIdentityFor,
       ownCeremonyCommitmentFor: ceremonyCommitmentFor,
@@ -6786,6 +6870,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // the governance lane through the roster: the cheap check uses the signature alone (`checkSigned`, no binding),
     // and the builder binds against the FIRST-PASS rows it is handed (the same set-aware rule, `addressBindsOnRow`).
     const signedRail = () => (gateRailMemo ??= makeGovernanceRail({
+      mayChain,   // the restore's hold (restoreHold.js)
       eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
       circleIdentityFor, myRef: circleSelfRef, callSkill: (...a) => callSkill(...a),
     }));
@@ -6811,6 +6896,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         const admins = new Set(members.filter((m) => m.role === 'admin').map((m) => m.ref));
         // the governance read for the gate, bound against the first-pass rows: never the roster (no re-entry)
         const bound = makeGovernanceRail({
+          mayChain,   // the restore's hold (restoreHold.js)
           eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
           circleIdentityFor, myRef: circleSelfRef, callSkill: (...a) => callSkill(...a),
           verifyBinding: async ({ author, ref, atSeq = null }) => rows.some((m) => m.webid === ref && addressBindsOnRow(m, author, atSeq)),
@@ -6848,6 +6934,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // for a circle this device hasn't opened parks on the log instead of caching a store without its
     // pod medium; the head converges when the circle opens and catch-up runs.
     itemsRail = makeItemsRail({
+      mayChain,   // the restore's hold (restoreHold.js)
       eventLog: opts.deviceLog,
       circleIdentityFor,
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
@@ -6963,18 +7050,21 @@ export async function createRealHouseholdAgent(opts = {}) {
     // binding doubles as the eviction gate. The shells' send sites call chatEmit instead of the
     // append-then-fan pair; msgId stays the join key inside the signed payload.
     chatRail = makeChatRail({
+      mayChain,   // the restore's hold (restoreHold.js)
       eventLog: opts.deviceLog,
       circleIdentityFor,
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
       callSkill: (...a) => callSkill(...a),
     });
-    chatEmit = makeChatEmitter({
-      rail: chatRail,
-      fan: (circleId, statement) => callSkill('pinboard', 'broadcastCircleChatStatement', {
-        groupId: circleId, event: statement, msgId: statement.body.subject, ts: Date.now(),
-      }).catch(() => { /* fan is best-effort — catch-up reconciles */ })
-        // my own write reaches my other devices by the one carry — after the member fan, never instead of it
-        .finally(() => siblingCarry.carry({ subtype: CHAT_STATEMENT_BROADCAST, circleId, event: statement, msgId: statement.body.subject, ts: Date.now() }).catch(() => {})),
+    const fanChatStatement = (circleId, statement) => callSkill('pinboard', 'broadcastCircleChatStatement', {
+      groupId: circleId, event: statement, msgId: statement.body.subject, ts: Date.now(),
+    }).catch(() => { /* fan is best-effort — catch-up reconciles */ })
+      // my own write reaches my other devices by the one carry — after the member fan, never instead of it
+      .finally(() => siblingCarry.carry({ subtype: CHAT_STATEMENT_BROADCAST, circleId, event: statement, msgId: statement.body.subject, ts: Date.now() }).catch(() => {}));
+    chatEmit = makeChatEmitter({ rail: chatRail, fan: fanChatStatement });
+    // WHAT THE RESTORE'S HOLD KEPT goes out as answers free it: the lines written meanwhile, signed from the real heads
+    restoreHold.onAnswer(async () => {
+      for (const { circleId, statement } of await chatRail.signHeld()) fanChatStatement(circleId, statement);
     });
   }
   // THE KEY LANE (the recorded spine route for key rotations, implemented 2026-08-22): the
@@ -6985,6 +7075,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // anything reaches their fold — and a forked rotator's statements are DISCOUNTED (L3). Without
   // a device log the append lands on an ephemeral log — same honest degrade as the riders below.
   const keyRail = makeKeyRail({
+    mayChain,   // the restore's hold (restoreHold.js)
     eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
     circleIdentityFor,
     myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
@@ -7012,6 +7103,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // ONE governance rail for this composition's riders (rules, policy) and the restore's check: the same lane and
   // declaration, so one instance (the shells' receive-side rail is another over the same log, as before).
   const governanceRail = makeGovernanceRail({
+    mayChain,   // the restore's hold (restoreHold.js)
     eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
     circleIdentityFor,
     myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
@@ -10025,6 +10117,51 @@ export async function createRealHouseholdAgent(opts = {}) {
   // re-derived by the phrase ceremony. `historyMirrorSync` reconciles the running state with the switch:
   // the boot kicks it once, and a LIVE set-param of the switch kicks it again (the callSkill params branch),
   // so flipping it on starts following immediately — no reboot. Serialized; failures never touch boot.
+  // THE RESTORE'S READ OF ITS HISTORY, and what it answered (read / empty / failed). Read, the tail landed too, lifts the
+  // restore's hold (a statement is chained from the real heads only once every head is here); empty lifts it; failed
+  // keeps it, and the read is tried again on a growing interval (`hydrateRetryLater`), so a pod that comes back
+  // lifts the hold in the same start.
+  const hydrateFrom = async (source) => {
+    const r = await hydrateHistory({
+      source,
+      eventLog:     opts.deviceLog,
+      recencyDays:  Number(paramsService.register.valueOf(HISTORY_RECENCY_DAYS_KEY)) || 30,
+      maxPerCircle: Number(paramsService.register.valueOf(HISTORY_RECENCY_MAX_KEY)) || 500,
+      // THE RESTORE IS AN ARRIVAL: every signed lane's statements are checked before they land.
+      admit: restoreCheckFor([membershipRail, itemsRail, chatRail, keyRail, grantsRail, governanceRail]),
+    });
+    if (typeof console !== 'undefined') console.info(`[history-restore] ${r.answer}: recent window live: ${r.recent} entries (tail follows)`);
+    if (r.answer === 'read') {
+      try { await r.tailDone; } catch { /* logged inside */ }
+    }
+    // Marked only when the pod gave something back: a read of nothing (a pod not listed yet, a history written
+    // later by another device) is tried again at the next start. The phone's founder restore read 0 once and
+    // was then never tried again.
+    if (r.hydratedIds.size > 0) {
+      try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
+      catch { /* the next start hydrates again: idempotent */ }
+    }
+    restoreHold.answer(r.answer);
+    return r;
+  };
+  const hydrateRetry = { timer: null, delay: 0, source: null };
+  hydrateAgainNow = () => {
+    const source = hydrateRetry.source;
+    if (!source || !restoreHold.status().held) return;
+    if (hydrateRetry.timer) { clearTimeout(hydrateRetry.timer); hydrateRetry.timer = null; }
+    hydrateFrom(source).then((r) => { if (r.answer === 'failed') hydrateRetryLater(source); }, () => hydrateRetryLater(source));
+  };
+  const hydrateRetryLater = (source) => {
+    hydrateRetry.source = source;
+    if (hydrateRetry.timer || !restoreHold.status().held) return;
+    const first = Number(opts.podSessionRetryMs ?? paramsService.register.valueOf('pod.sessionRetryMs')) || 15_000;
+    hydrateRetry.delay = hydrateRetry.delay ? Math.min(hydrateRetry.delay * 2, POD_DOOR_RETRY_CAP_MS) : first;
+    hydrateRetry.timer = setTimeout(() => {
+      hydrateRetry.timer = null;
+      hydrateFrom(source).then((r) => { if (r.answer === 'failed') hydrateRetryLater(source); }, () => hydrateRetryLater(source));
+    }, hydrateRetry.delay);
+    hydrateRetry.timer?.unref?.();
+  };
   historyMirrorSync = () => {
     if (typeof opts.provisionHistoryMirror !== 'function' || !opts.deviceLog) return Promise.resolve();
     historyMirrorOp = historyMirrorOp.then(async () => {
@@ -10052,25 +10189,12 @@ export async function createRealHouseholdAgent(opts = {}) {
         let skip = null;
         let hydratedBefore = false;
         try { hydratedBefore = (await hostVault.get(HISTORY_HYDRATED_KEY)) != null; } catch { hydratedBefore = false; }
-        if (!hydratedBefore) {
-          const r = await hydrateHistory({
-            source,
-            eventLog:     opts.deviceLog,
-            recencyDays:  Number(paramsService.register.valueOf(HISTORY_RECENCY_DAYS_KEY)) || 30,
-            maxPerCircle: Number(paramsService.register.valueOf(HISTORY_RECENCY_MAX_KEY)) || 500,
-            // THE RESTORE IS AN ARRIVAL: every signed lane's statements are checked before they land.
-            admit: restoreCheckFor([membershipRail, itemsRail, chatRail, keyRail, grantsRail, governanceRail]),
-          });
+        if (hydratedBefore) restoreHold.answer('read');   // an earlier start of this restore read it
+        else {
+          const r = await hydrateFrom(source);
           skip = r.hydratedIds;
-          if (typeof console !== 'undefined') console.info(`[history-restore] recent window live: ${r.recent} entries (tail follows)`);
-          r.tailDone.catch(() => { /* logged inside; the recent window is already live */ });
-          // Marked only when the pod gave something back: a read of nothing (a pod not listed yet, a history written
-          // later by another device) is tried again at the next start. The phone's founder restore read 0 once and
-          // was then never tried again.
-          if (r.hydratedIds.size > 0) {
-            try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
-            catch { /* the next start hydrates again: idempotent */ }
-          }
+          // the restore's hold hears the answer; a failed read is read again, so the hold lifts without a restart
+          if (r.answer === 'failed') hydrateRetryLater(source);
         }
         // The SINK: this device's own lane (what restore hydrated stays out of it — it already
         // lives in the lane it came from).
@@ -11110,6 +11234,17 @@ export async function createRealHouseholdAgent(opts = {}) {
     resendSpineOutbox,
     spineOutboxWaiting,
     spineBatchArrived,
+    /** THE RESTORE'S HOLD (restoreHold.js): a lane's catch-up answered in full for a circle (circleLanes.js reports it),
+     *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered. */
+    restoreCatchUpAnswered: (circleId, lane) => restoreHold.answerCircle(circleId, lane),
+    // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored
+    // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
+    restoreAskId,
+    restoreHeld: () => restoreHold.status().held,
+    /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
+    restoreMayChain: mayChain,
+    setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
+    restoreHoldStatus: () => restoreHold.status(),
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,

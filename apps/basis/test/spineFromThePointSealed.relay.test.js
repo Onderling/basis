@@ -24,8 +24,10 @@ describe('the key lane from the point, sealed', () => {
   it('the box removes a member: one rotation by the point, the removed member is cut off, the box still reads', async () => {
     relay = await startJourneyRelay();
     [A, B] = await Promise.all([
-      bootRealAgentNode('A', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } }),
-      bootRealAgentNode('B'),
+      // every node with its device log, as a shell composes it: without one a node has no membership lane, so it could
+      // never answer a restored device's membership catch-up (the restore's hold waits for that answer)
+      bootRealAgentNode('A', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), deviceLog: new EventLog({ initial: [], muted: [] }) } }),
+      bootRealAgentNode('B', { agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } }),
     ]);
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
     await createCircle(A, { groupId: CIRCLE, name: 'Point sealed' });

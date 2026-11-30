@@ -13,6 +13,8 @@ import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { verifyFlows, createFlowRunner, renderFlow } from '@onderling/app-manifest';
 import { householdManifest } from '../../household/manifest.js';
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
+import { HISTORY_LOADING } from '../src/v2/restoreHold.js';
+import { ceremonyOutcomeText, ceremonyFinished } from '../src/v2/ceremonyOutcome.js';
 
 const CIRCLE = 'circle-oosterpoort';
 const FLOW = householdManifest.flows.find((f) => f.id === 'restore-finish');
@@ -20,6 +22,7 @@ const OPS = new Map(householdManifest.operations.map((o) => [o.id, o]));
 const boot = (vaults) => createRealHouseholdAgent({
   seedHousehold: false, seedDemoData: false,
   ownerRootVault: vaults.owner, chatVault: vaults.chat, registryBackend: createMemoryBackend(),
+  restoreAnswerWaitMs: 300,   // nobody can answer here: the held ceremony need not wait the whole catch-up window
 });
 const runnerFor = (a) => createFlowRunner({ ops: OPS, callSkill: (opId, args) => a.callSkill('household', opId, args) });
 
@@ -47,7 +50,9 @@ describe('the restore-finish flow', () => {
     expect(r.problems).toEqual([]);
   });
 
-  it("her phone broke: nothing came back → the file → 'it broke' → the ceremony → a quiet done", async () => {
+  // ALONE, WITHOUT A POD (2026-11-30): nobody can answer for the circle, so the restore's hold keeps the ceremony from signing
+  // (restoreHold.js) and the flow says why; what would lift it, and whether a person alone may choose to go on, is open.
+  it("her phone broke: nothing came back → the file → 'it broke' → the ceremony → held: her history is not back", async () => {
     const { file, mnemonic } = await oldPhone();
     const a = await newPhone(mnemonic);
     const runner = runnerFor(a);
@@ -64,9 +69,9 @@ describe('the restore-finish flow', () => {
     inst = await runner.resume(FLOW, inst, { input: { intent: 'broken' } });
     expect(inst.awaiting?.step, 'broken → the ceremony, which needs the phrase').toBe('retire');
     inst = await runner.resume(FLOW, inst, { input: { mnemonic } });
-    expect(inst.status).toBe('done');
-    expect(inst.steps.retire.outcome).toBe('ok');
-    expect(inst.produces).toMatchObject({ source: 'file', intent: 'broken' });
+    expect(inst.steps.retire.outcome, 'alone and without a pod, the ceremony is held, never half done').toBe(HISTORY_LOADING);
+    expect(ceremonyFinished(inst.steps.retire.outcome), 'held: not finished, the person can try again').toBe(false);
+    expect(ceremonyOutcomeText({ keyPrefix: 'replace', outcome: inst.steps.retire.outcome, t: (k) => `said: ${k}` })).toBe('said: circle.replace.outcome_history_loading');
     // the wrong phrase at the ceremony is refused, and the flow says so rather than pretending
     const again = runnerFor(a);
     let i2 = await again.start(FLOW, {});

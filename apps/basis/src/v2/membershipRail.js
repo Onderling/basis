@@ -233,7 +233,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
   };
 }
 
-export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null }) {
+export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   const railRef = { current: null };
@@ -262,6 +262,7 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     return bodies;
   };
   const rail = makeCircleEntryRail({
+    mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: MEMBERSHIP_LANE,

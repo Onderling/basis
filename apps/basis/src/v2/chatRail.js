@@ -58,13 +58,15 @@ export const CHAT_CATCHUP_SUBTYPES = Object.freeze({
  *  `LOCAL_ACTOR` and the phone's appendCircleMessage) and the local bot's bubbles and notices (`'bot'`). */
 const UNSIGNED_LOCAL_ACTORS = new Set(['me', 'bot']);
 
-export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null }) {
+export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.append !== 'function') {
     throw new Error('chatRail: an eventLog with query + append is required');
   }
   if (typeof circleIdentityFor !== 'function') return null;
   const bindingOkForeign = verifyBinding ?? rosterBindingVerifier(callSkill);
+  /** Lines written while the restore's hold was on (msgId → circleId): signed by `signHeld` when it lifts. */
+  const heldLines = new Map();
 
   /** The stored signed chat statements for one circle (raw — verification is the read side's job). */
   const storedStatements = (circleId) => eventLog
@@ -101,6 +103,14 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     const at = typeof ts === 'number' ? ts : Date.now();
+    // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, and is remembered; `signHeld`
+    // signs it from the real head when the hold lifts. Never dropped, never chained from nothing.
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) {
+      const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
+      const entry = eventLog.append(held);
+      heldLines.set(msgId, circleId);
+      return { entry, statement: null };
+    }
     // The WIRE payload — the explicit whitelist of what leaves this device, inside the signature.
     const wire = {
       msgId, ts: at,
@@ -136,6 +146,8 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     let identity = null;
     try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
+    // held (restoreHold): the line stays unsigned and owed, and is signed and fanned when the hold lifts
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) { heldLines.set(msgId, circleId); return null; }
     const p = entry.payload ?? {};
     const wire = {
       msgId, ts: entry.ts,
@@ -259,7 +271,21 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     return asText(p.text) === asText(p.statement.body?.payload?.text);
   };
 
-  return { entryKind: CHAT_LANE, appendMessage, signEntry, ingest, verify, storedStatements, hasEntry, checkSigned, checkEntry };
+  /**
+   * SIGN WHAT THE HOLD KEPT — when the restore's hold lifts: every line written meanwhile is signed now, from the real
+   * head, in the order it was written. Returns `[{circleId, statement}]` for the fan; a line still held stays kept.
+   */
+  async function signHeld() {
+    const out = [];
+    for (const [msgId, circleId] of [...heldLines]) {
+      heldLines.delete(msgId);
+      const statement = await signEntry(circleId, msgId);
+      if (statement) out.push({ circleId, statement });
+    }
+    return out;
+  }
+
+  return { entryKind: CHAT_LANE, appendMessage, signEntry, signHeld, ingest, verify, storedStatements, hasEntry, checkSigned, checkEntry };
 }
 
 /**
@@ -271,6 +297,7 @@ export function makeChatEmitter({ rail, fan = null }) {
   return async function emitChatMessage(circleId, fields) {
     const res = await rail.appendMessage(circleId, fields);
     if (!res) return null;
+    if (!res.statement) return res.entry;   // held: kept unsigned, fanned when the hold lifts (rail.signHeld)
     if (typeof fan === 'function') {
       try { fan(circleId, res.statement); } catch { /* fan is best-effort — catch-up reconciles */ }
     }

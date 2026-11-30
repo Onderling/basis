@@ -116,10 +116,11 @@ export function keyBindingVerifier(callSkill, { rotateClassFor = null } = {}) {
 }
 
 /** Build the key rail over the device log. Mirrors `makeMembershipRail`. */
-export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, rotateClassFor = null } = {}) {
+export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, rotateClassFor = null, mayChain = null } = {}) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   return makeCircleEntryRail({
+    mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: KEY_LANE,

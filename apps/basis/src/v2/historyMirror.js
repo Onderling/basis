@@ -198,13 +198,14 @@ const BATCH_KEY_RE = /log\/([^/]+)\/batch-(\d+)\.json$/;
 async function listBatchKeys(source, prefix, lanes = null, logger = console) {
   const keys = new Set();
   const seen = new Set();
+  let failed = false;
   async function walk(p) {
     if (seen.has(p)) return;
     seen.add(p);
     let listed = [];
     // `containers: true`: a pod lists one level, and the lanes are sub-containers of `log/`.
     try { listed = (await source.list(p, { containers: true })) ?? []; }
-    catch (err) { logger.warn?.(`[history-restore] could not list ${p}`, err?.message ?? err); return; }
+    catch (err) { failed = true; logger.warn?.(`[history-restore] could not list ${p}`, err?.message ?? err); return; }
     for (const k of listed) {
       if (typeof k !== 'string') continue;
       const m = BATCH_KEY_RE.exec(k);
@@ -214,7 +215,16 @@ async function listBatchKeys(source, prefix, lanes = null, logger = console) {
     }
   }
   await walk(`${prefix}log/`);
-  return [...keys];
+  return { keys: [...keys], failed };
+}
+
+/**
+ * Whether the pod holds a mirror at all: its head is written at every flush, so a head that reads back means a log
+ * was written. A read that throws for any reason but "not there" is not an answer either way: null.
+ */
+async function headIsThere(source, prefix) {
+  try { return (await source.read(`${prefix}head.json`)) != null; }
+  catch (err) { return (err?.status === 404 || /not ?found|404/i.test(String(err?.message ?? ''))) ? false : null; }
 }
 
 /**
@@ -231,7 +241,11 @@ async function listBatchKeys(source, prefix, lanes = null, logger = console) {
  *
  * `admit` (from `restoreCheckFor`) is the arrival check: an entry it refuses never lands, and `refused` counts them.
  *
- * @returns {Promise<{recent:number, hydratedIds:Set<string>, tailDone:Promise<number>, refused:number}>}
+ * `answer` says what the pod answered: `read` (history came back), `empty` (no mirror on this pod), `failed` (the list
+ * threw, or the head is there and the log listed nothing): a restored device signs as an address with history only
+ * after `read` (tail landed) or `empty`.
+ *
+ * @returns {Promise<{answer:'read'|'empty'|'failed', recent:number, hydratedIds:Set<string>, tailDone:Promise<number>, refused:number}>}
  */
 export async function hydrateHistory({
   source,
@@ -253,7 +267,15 @@ export async function hydrateHistory({
   // its own lane (the others are sealed past it anyway — this just skips the noisy failed
   // opens); a restoring device may exclude view lanes (their entries are subsets, deduped by id
   // regardless, so this is efficiency, not a gate — the SEAL is the gate).
-  const keys = await listBatchKeys(source, prefix, lanes, logger);
+  const listing = await listBatchKeys(source, prefix, lanes, logger);
+  const keys = listing.keys;
+  // WHAT THE POD ANSWERED, before anything lands: a listing that failed, or one that shows no batch while the
+  // mirror's head is there (a pod client that listed nothing without a throw), is no answer: nothing is hydrated,
+  // and the caller holds what may not be signed without the history. No head and no batch is an empty pod.
+  if (listing.failed || (keys.length === 0 && (await headIsThere(source, prefix)) !== false)) {
+    if (!listing.failed) logger.warn?.('[history-restore] the mirror\'s head is there but its log listed nothing: not an answer');
+    return { answer: 'failed', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0 };
+  }
   const byId = new Map();
   const refusedIds = new Set();
   for (const key of keys) {
@@ -303,7 +325,7 @@ export async function hydrateHistory({
     }, 0);
   });
 
-  return { recent, hydratedIds, tailDone, refused: refusedIds.size };
+  return { answer: keys.length ? 'read' : 'empty', recent, hydratedIds, tailDone, refused: refusedIds.size };
 }
 
 /**

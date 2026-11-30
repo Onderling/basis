@@ -172,7 +172,7 @@ export function policyEnactor({ setPolicy = null, statePolicy = null, saveSettin
   };
 }
 
-export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null }) {
+export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null, mayChain = null }) {
   // Governance rides the RAIL, period: signed, circle-scoped, receiver-verified. The unsigned legacy
   // path was deleted with the cutover (one chained-statement primitive remains — signSpine); a composition
   // without a per-circle signer is a wiring bug, surfaced here rather than as silently-unsigned governance.
@@ -180,7 +180,7 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
   // enact check, `iAmAdmin` and the report host — a persona's circle is the persona's on all of them, never the general one
   const refIn = selfRefIn(myRef);
   // the restore's hold (restoreHold.js): a restored device signs no vote it would chain from nothing
-  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill, mayChain: agent?.restoreMayChain ?? null });
+  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill, mayChain: mayChain ?? agent?.restoreMayChain ?? null });
   if (!rail) throw new Error('bindCircleGovernance: circleIdentityFor is required — governance entries are signed with the per-circle key');
   const fan = (channel, circleId, event, opts = undefined) => {
     if (typeof broadcast !== 'function') return;

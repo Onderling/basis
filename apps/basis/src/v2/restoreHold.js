@@ -117,14 +117,17 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
      */
     async whenAnswered(circleIds, lanes, ms = 0) {
       const left = async () => this.heldOf(circleIds, lanes);
-      let still = await left();
-      if (!still.length || !(ms > 0)) return still;
+      if (!(ms > 0)) return left();
+      // listening BEFORE the first look: an answer that lands while it looks is not missed until the window ends
       return new Promise((resolve) => {
         let settled = false;
+        let still = [];
         const finish = (v) => { if (settled) return; settled = true; off(); clearTimeout(t); resolve(v); };
-        const off = this.onAnswer(async () => { still = await left(); if (!still.length) finish(still); });
+        const look = async () => { still = await left(); if (!still.length) finish(still); };
+        const off = this.onAnswer(() => look().catch(() => {}));
         const t = setTimeout(() => { left().then(finish, () => finish(still)); }, ms);
         t?.unref?.();
+        look().catch(() => {});
       });
     },
     /** Called with the reason when the hold lifts everywhere (the mark is written there). */

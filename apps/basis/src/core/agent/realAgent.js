@@ -3347,6 +3347,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         callSkill: (...a) => callSkill(...a), getPolicy: async () => ({}), myRef: circleSelfRef,
         genId: () => `gov-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         broadcast: makeGovernanceBroadcast((...a) => callSkill(...a)), circleIdentityFor,
+        mayChain,   // the restore's hold (restoreHold.js): a forwarded vote is chained only from the real head
       });
     }
     if (act.channel === 'governance') await pointGovernance.appendGovernanceEvent(circleId, event);

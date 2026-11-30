@@ -10064,8 +10064,13 @@ export async function createRealHouseholdAgent(opts = {}) {
           skip = r.hydratedIds;
           if (typeof console !== 'undefined') console.info(`[history-restore] recent window live: ${r.recent} entries (tail follows)`);
           r.tailDone.catch(() => { /* logged inside; the recent window is already live */ });
-          try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
-          catch { /* the next start hydrates again: idempotent */ }
+          // Marked only when the pod gave something back: a read of nothing (a pod not listed yet, a history written
+          // later by another device) is tried again at the next start. The phone's founder restore read 0 once and
+          // was then never tried again.
+          if (r.hydratedIds.size > 0) {
+            try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
+            catch { /* the next start hydrates again: idempotent */ }
+          }
         }
         // The SINK: this device's own lane (what restore hydrated stays out of it — it already
         // lives in the lane it came from).

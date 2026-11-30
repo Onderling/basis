@@ -19,13 +19,28 @@ import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { createHistoryPodMedium } from '../src/v2/historyMirror.js';
 import { EventLog } from '../src/eventLog.js';
 
+// A pod as a Solid server answers (SolidPodSource): a key relative to the pod root resolves against it, and a listing
+// is ONE LEVEL of ABSOLUTE urls, sub-containers ending in '/'. A flat listing of relative keys hid both reasons the
+// phone's founder restore read 0 entries where the pod held a whole lane. `store` keys stay relative.
+const POD_ROOT = 'https://pod.test/walk/';
 function memoryPodSource(store) {
   const notFound = () => Object.assign(new Error('not found'), { code: 'NOT_FOUND', status: 404 });
+  const rel = (uri) => (String(uri).startsWith(POD_ROOT) ? String(uri).slice(POD_ROOT.length) : String(uri));
   return {
-    async read(uri) { if (!store.has(uri)) throw notFound(); return { content: store.get(uri) }; },
-    async write(uri, content) { store.set(uri, String(content)); return {}; },
-    async delete(uri) { store.delete(uri); },
-    async list(prefix) { return { entries: [...store.keys()].filter((k) => !prefix || k.startsWith(prefix)) }; },
+    async read(uri) { const k = rel(uri); if (!store.has(k)) throw notFound(); return { content: store.get(k) }; },
+    async write(uri, content) { store.set(rel(uri), String(content)); return {}; },
+    async delete(uri) { store.delete(rel(uri)); },
+    async list(prefix) {
+      const p = rel(prefix ?? '');
+      const out = new Set();
+      for (const k of store.keys()) {
+        if (!k.startsWith(p)) continue;
+        const rest = k.slice(p.length);
+        const i = rest.indexOf('/');
+        out.add(`${POD_ROOT}${i === -1 ? k : `${p}${rest.slice(0, i + 1)}`}`);
+      }
+      return { entries: [...out].map((uri) => ({ uri, type: uri.endsWith('/') ? 'container' : 'resource' })) };
+    },
   };
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,7 +57,7 @@ describe('the history mirror is on once a pod is attached', () => {
     const agent = await createRealHouseholdAgent({
       seedHousehold: false, seedDemoData: false, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(),
       registryBackend: createMemoryBackend(), deviceLog: new EventLog({ initial: [], muted: [] }), settingsDataSource: memoryDataSource(),
-      provisionHistoryMirror: async (strategy) => (session.on ? createHistoryPodMedium({ podSource: memoryPodSource(podMap), strategy }) : null),
+      provisionHistoryMirror: async (strategy) => (session.on ? createHistoryPodMedium({ podSource: memoryPodSource(podMap), podRoot: POD_ROOT, strategy }) : null),
     });
     const got = await agent.callSkill('params', 'get-param', { key: 'history.mirror' });
     expect(got?.value, 'the mirror switch is not on by default').toBe(true);
@@ -58,7 +73,7 @@ describe('the history mirror is on once a pod is attached', () => {
     const settings = memoryDataSource();
     const boot = (deviceLog, session) => createRealHouseholdAgent({
       seedHousehold: false, seedDemoData: false, ...vaults, registryBackend: createMemoryBackend(), deviceLog, settingsDataSource: settings,
-      provisionHistoryMirror: async (strategy) => (session.on ? createHistoryPodMedium({ podSource: memoryPodSource(podMap), strategy }) : null),
+      provisionHistoryMirror: async (strategy) => (session.on ? createHistoryPodMedium({ podSource: memoryPodSource(podMap), podRoot: POD_ROOT, strategy }) : null),
     });
     const logA = new EventLog({ initial: [], muted: [] });
     const A = await boot(logA, { on: true });
@@ -84,12 +99,40 @@ describe('the history mirror is on once a pod is attached', () => {
     await B.shutdown?.();
   }, 60_000);
 
+  it('2b · a restore that found nothing is tried again at the next start (the mark is set only after one that brought something back)', async () => {
+    const podMap = new Map();
+    const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+    const hostVaultB = new VaultMemory();
+    const boot = (deviceLog, extra = {}) => createRealHouseholdAgent({
+      seedHousehold: false, seedDemoData: false, ...vaults, ...extra, registryBackend: createMemoryBackend(), deviceLog, settingsDataSource: memoryDataSource(),
+      provisionHistoryMirror: async (strategy) => createHistoryPodMedium({ podSource: memoryPodSource(podMap), podRoot: POD_ROOT, strategy }),
+    });
+    // B starts first, on a pod that holds no history yet: its restore reads 0
+    const B1 = await boot(new EventLog({ initial: [], muted: [] }), { hostVault: hostVaultB });
+    await wait(1_500);
+    await B1.shutdown?.();
+    for (const k of [...podMap.keys()]) podMap.delete(k);   // B's own lane out, so only A's history is there to find
+    // A writes its history
+    const logA = new EventLog({ initial: [], muted: [] });
+    const A = await boot(logA);
+    await A.callSkill('pinboard', 'createGroupV2', { groupId: 'kring-later', name: 'Later', rules: { text: 'Later' }, handle: 'anna' });
+    await A.callSkill('household', 'flushHistoryMirror', {});
+    const idsA = logA.query().map((e) => e.id);
+    await A.shutdown?.();
+    // B starts again on the same device (same host vault, its mark)
+    const logB = new EventLog({ initial: [], muted: [] });
+    const B2 = await boot(logB, { hostVault: hostVaultB });
+    const back = await until(async () => { const held = new Set(logB.query().map((e) => e.id)); return idsA.every((id) => held.has(id)) ? true : null; });
+    expect(back, 'the empty first read set the mark, so the restore never ran again').toBe(true);
+    await B2.shutdown?.();
+  }, 60_000);
+
   it('3 · the mirror can be flushed at once (the shells do it when the app goes to the background)', async () => {
     const podMap = new Map();
     const agent = await createRealHouseholdAgent({
       seedHousehold: false, seedDemoData: false, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(),
       registryBackend: createMemoryBackend(), deviceLog: new EventLog({ initial: [], muted: [] }), settingsDataSource: memoryDataSource(),
-      provisionHistoryMirror: async (strategy) => createHistoryPodMedium({ podSource: memoryPodSource(podMap), strategy }),
+      provisionHistoryMirror: async (strategy) => createHistoryPodMedium({ podSource: memoryPodSource(podMap), podRoot: POD_ROOT, strategy }),
     });
     await until(async () => batchesIn(podMap).length > 0 || null, 4_000);
     const before = batchesIn(podMap).length;

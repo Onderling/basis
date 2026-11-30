@@ -851,6 +851,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   const circlePersonas = new Map();   // circleId → profileId (non-default only)
   let onPersonaStarted = null;   // set once the own store exists: a persona that starts writes its device-map row
   let peerConnected = false;   // the transport is up (connectPeerTransport ran): a persona circle mapped later dials at once
+  // the relay's answer at the last connect (`relayConnectOutcome`): what a settings line may say "Connected via" from
+  let relayOutcome = null;
   const personaOf = (circleId) => personas.get(circlePersonas.get(circleId)) ?? persona;
   // the root this device derives a circle's per-circle keys from: the persona's circle root
   const circleSeedFor = (circleId) => personaOf(circleId).circleSeed;
@@ -10606,6 +10608,12 @@ export async function createRealHouseholdAgent(opts = {}) {
      * only `nknLib` is the original NKN path; both → the unified router picks the best route per peer.
      * Caller (web main.js / circleApp / RN bundle) injects its runtime's nkn-sdk when available.
      */
+    /**
+     * The relay's answer at the last connect: `{ url, ok, waited, status, error?, at }`, or null before any. `ok` is
+     * true only when the relay's socket was open once the connect returned; a connect that did not wait says
+     * `waited: false`. A line that says "Connected via" reads this, never the call's return.
+     */
+    relayConnectOutcome: () => (relayOutcome ? { ...relayOutcome } : null),
     async connectPeerTransport({ nknLib, onPeerMessage, relayUrl, extraRelayUrls = [], rendezvous = false, rtcLib = null, awaitRelayReady = false }) {
       if (!nknLib && !relayUrl) {
         throw new Error('connectPeerTransport: provide nknLib and/or relayUrl (nothing to connect)');
@@ -10705,7 +10713,24 @@ export async function createRealHouseholdAgent(opts = {}) {
           // non-blocking connect exists to avoid.
           await sa.relay.connect({ relayUrl, onPeerMessage: routedOnPeerMessage, awaitReady: awaitRelayReady });
           sa.setTransportMode(nknUp ? 'both' : 'relay');
-          if (typeof console !== 'undefined') console.info(`[realAgent] relay connected — routing across {${nknUp ? 'nkn, relay' : 'relay'}}`);
+          // WHAT THE RELAY ANSWERED, not that the call returned: the wait for the socket gives up quietly, so a
+          // closed port (or an adb reverse with nothing behind it) came back here and was said as "connected".
+          // A connect that did not wait is "not yet", never connected.
+          const answered = sa.relay?.socketOpen === true;
+          relayOutcome = { url: relayUrl, ok: answered, waited: !!awaitRelayReady, status: sa.relay?.status ?? null, at: Date.now() };
+          const sayConnected = () => { if (typeof console !== 'undefined') console.info(`[realAgent] relay connected — routing across {${nknUp ? 'nkn, relay' : 'relay'}}`); };
+          if (answered) sayConnected();
+          else {
+            if (typeof console !== 'undefined') console.warn(`[realAgent] relay ${relayUrl} dialled, ${awaitRelayReady ? 'NOT reached' : 'not answered yet'} (status ${sa.relay?.status ?? 'unknown'})`);
+            // A connect that did not wait (the boot) learns the answer when it comes: told by the socket's own open, the
+            // line and the outcome follow it, so "connected" is said when it is true and not before
+            const watchFor = relayOutcome;
+            sa.relay?.onSocketOpen?.(() => {
+              if (relayOutcome !== watchFor) return;   // a newer connect owns the outcome
+              relayOutcome = { ...watchFor, ok: true, status: sa.relay?.status ?? null, at: Date.now() };
+              sayConnected();
+            });
+          }
           // The relays my circles ride, beside the primary (2026-09-08). Best-effort each: one relay that is
           // down must not cost the others. Boot does not wait for their sockets (same reason as above).
           for (const url of (Array.isArray(extraRelayUrls) ? extraRelayUrls : [])) {
@@ -10714,6 +10739,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             catch (err) { if (typeof console !== 'undefined') console.warn(`[realAgent] extra relay ${url} failed:`, err?.message ?? err); }
           }
         } catch (err) {
+          relayOutcome = { url: relayUrl, ok: false, waited: !!awaitRelayReady, status: 'failed', error: err?.message ?? String(err), at: Date.now() };
           if (typeof console !== 'undefined') console.warn(`[realAgent] relay connect failed${nknLib ? ' (continuing on NKN)' : ' (no cross-peer wire — relay was the only transport)'}:`, err?.message ?? err);
         }
       };

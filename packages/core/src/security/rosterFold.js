@@ -611,8 +611,36 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   const adminProvenance = Object.create(null);
   for (const a of [...admins].sort()) adminProvenance[a] = adminVia.get(a) ?? 'role';
   // The dead statements: see `propSetters`. Sorted so the list itself is identical on every device.
+  //
+  // NOT WHILE THE AUTHOR'S CHAIN HAS A GAP (L1299, Fable's ruling 2026-11-30). The order above ranks a statement over
+  // its PRESENT parents only, so a statement whose own parent has not arrived (lost, or held back by a relay) can rank
+  // below an older one and look overwritten. Compacting it then threw its bytes away for good, and when the gap filled
+  // the older value stayed: a "stop sharing" lost to the share before it. So a statement with a gap anywhere along its
+  // author's own `parentHash` chain on this device is never named dead; it waits until the chain is whole. The ORDER
+  // rule is unchanged: during the gap the roster shows what the present statements say (the honest answer here).
+  const byHashAll = new Map(shaped.map((s) => [s.hash, s]));
+  // memoised per hash (the fold's hot path): a statement's answer is its parent's, so one walk serves its whole chain
+  const gapMemo = new Map();
+  const gapBelow = (hash) => {
+    const path = []; const onPath = new Set();
+    let cursor = byHashAll.get(hash)?.parentHash ?? null;
+    let gap = false;
+    while (cursor) {
+      if (gapMemo.has(cursor)) { gap = gapMemo.get(cursor); break; }
+      const parent = byHashAll.get(cursor);
+      if (!parent) { gap = true; break; }
+      if (onPath.has(cursor)) break;   // a forged parent-loop ends the walk (no gap of its own)
+      path.push(cursor); onPath.add(cursor);
+      cursor = parent.parentHash ?? null;
+    }
+    // every statement walked has the same answer below it: a missing link under it, or none
+    for (const h of path) gapMemo.set(h, gap);
+    gapMemo.set(hash, gap);
+    return gap;
+  };
   const superseded = propStatements
     .filter((st) => !st.setsHandle && st.fields.length > 0 && st.fields.every((f) => propSetters.get(st.subject)?.get(f) !== st.hash))
+    .filter((st) => !gapBelow(st.hash))
     .map((st) => st.hash).sort();
   return { members: [...members].sort(), admins: [...admins].sort(), rulesAccepted, adminProvenance, caretakerAcknowledged, handles, props, superseded, lastExit, lastExitBy, lastJoinBy, kinds };
 }

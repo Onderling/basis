@@ -151,3 +151,66 @@ describe('the restore\'s hold, in the failed order of the phone walks', () => {
     expect(forksIn(newPhone, CIRCLE), 'an address has two statements off one parent').toEqual([]);
   }, 120_000);
 });
+
+/**
+ * AN EMPTY POD IS NOT AN ANSWER for a circle the registry lists: the earlier phone had the mirror off, so the pod holds
+ * nothing while Bea holds the address's chain. The retire waits for Bea's catch-up and then chains from the real head.
+ * (Red when `empty` lifted the hold: the revokes were signed from nothing, and Bea's statements, once caught up, showed
+ * the fork.)
+ */
+describe('the restore\'s hold, with the mirror off: an empty pod waits for a member', () => {
+  let relay; let phone; let bea; let newPhone; let phrase; let file;
+  const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+  const beaRef = {}; const newRef = {};
+  const productionBinding = (ref) => rosterBindingVerifier((app, op, args) => ref.node.agent.callSkill(app, op, args));
+  const CIRCLE2 = 'thuis-mirror-off';
+
+  beforeAll(async () => {
+    relay = await startJourneyRelay();
+    // no pod medium: this phone never mirrored
+    phone = await bootRealAgentNode('phone-off', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
+    bea = await bootRealAgentNode('bea-off', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
+    beaRef.node = bea;
+    await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
+    await pairCircle(phone, bea, { groupId: CIRCLE2, name: 'Thuis', handle: 'bea' });
+    await bindCircleAddresses([phone, bea], CIRCLE2);
+    phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+    expect(exported.ok, JSON.stringify(exported)).toBe(true);
+    file = exported.file;
+    await teardown(phone);
+    phone = null;
+  }, 240_000);
+  afterAll(async () => { await teardown(phone, bea, newPhone); await relay?.close?.(); });
+
+  it('the pod is empty, Bea is online: the retire waits for her answer and forks nothing', async () => {
+    const pre = await bootRealAgentNode('new-off-pre', { agentOpts: vaults });
+    expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
+    await teardown(pre);
+    newPhone = await bootRealAgentNode('new-off', { agentOpts: {
+      ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log(),
+      provisionHistoryMirror: provisionOver(new Map(), { on: false }),   // a pod that answers, and holds no mirror
+    }, verifyChatBinding: productionBinding(newRef) });
+    newRef.node = newPhone;
+    await newPhone.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => newPhone._routerRef.fn?.(env), awaitRelayReady: true });
+    const imported = await newPhone.agent.callSkill('household', 'importRecoveryFile', { file });
+    expect(imported.ok, imported.error).toBe(true);
+    const storage = memStorage();
+    expect((await stashEnrollOffer(storage, imported.bootstrap.offer)).ok).toBe(true);
+    await bindCircleAddresses([newPhone], CIRCLE2);
+    await consumeEnrollOffer({
+      agent: newPhone.agent,
+      callSkill: (app, op, args) => newPhone.agent.callSkill(app, op, args),
+      sendPeerMessage: (to, payload, opts) => newPhone.agent.sendPeerMessage(to, payload, opts),
+      storage,
+      contentPulls: (circleId, address) => newPhone.chatCatchUp.requestFrom(address, circleId),
+    });
+    const r = await newPhone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: [CIRCLE2] });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    // the old phone's chain as Bea holds it is here (its `create`), so a fork against it would show
+    const caughtUp = await until(async () => ((newPhone.agent.membershipRail.storedStatements(CIRCLE2) ?? []).some((s) => s?.body?.kind === 'create') ? true : null), { timeout: 20_000, step: 250 });
+    expect(caughtUp, 'the old phone\'s statements never reached the new phone').toBe(true);
+    expect(revokesIn(newPhone, CIRCLE2).length, 'the retire signed no revoke').toBeGreaterThan(0);
+    expect(forksIn(newPhone, CIRCLE2), 'an address has two statements off one parent').toEqual([]);
+  }, 240_000);
+});

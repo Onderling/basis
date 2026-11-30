@@ -10,9 +10,10 @@
  *
  * So the device HOLDS: while it is restored and nothing has answered, nothing is signed as an address the registry
  * lists in that circle. Two kinds of answer lift it:
- *   - THE POD, for every circle at once: `read` (the history came back, its tail included: sign from the real heads)
- *     or `empty` (the pod holds no mirror: sign). `failed` (the read threw, or the head is there while the log listed
- *     nothing) keeps holding, and the read is tried again;
+ *   - THE POD, for every circle at once: `read` (the history came back, its tail included: sign from the real heads).
+ *     `empty` (no mirror on the pod) lifts nothing: the earlier device may have had the mirror off, and the members
+ *     hold the chains, so those circles wait for a catch-up. `failed` (the read threw, or the head is there while the
+ *     log listed nothing) keeps holding, and the read is tried again;
  *   - A CATCH-UP, per circle and per lane: another member's device, or the person's own other device, answered this
  *     device's catch-up for that lane in full (a pull-all batch, or a replay that ended without "more", or an answer
  *     that it holds nothing there). An answer that does not cover a lane lifts nothing for that lane.
@@ -25,8 +26,12 @@
 /** The code an act answers with while the hold is on; the ceremonies word it (`circle.<ceremony>.outcome_history_loading`). */
 export const HISTORY_LOADING = 'history-loading';
 
-/** The pod's answers that lift the hold. */
-const LIFTING = new Set(['read', 'empty']);
+/**
+ * The pod's answers that lift the hold. Only `read`: an EMPTY mirror beside a registry that lists circles says the
+ * earlier device had the mirror off (My data can turn it off), not that its addresses have no history — the members
+ * hold their chains, so those circles wait for a catch-up answer, as on a device without a pod (Fable, 2026-11-30).
+ */
+const LIFTING = new Set(['read']);
 
 /**
  * @param {object} o
@@ -63,7 +68,7 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
   const laneAnswered = (circleId, lane) => answered.get(circleId)?.has(lane) === true;
 
   return {
-    /** The pod's answer: `read` / `empty` lift the hold everywhere; `failed` (or anything else) keeps it. */
+    /** The pod's answer: `read` lifts the hold everywhere; `empty`, `failed` (or anything else) keep it. */
     answer(outcome) {
       lastAnswer = outcome;
       if (LIFTING.has(outcome)) return lift(`answer:${outcome}`);

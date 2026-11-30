@@ -20,11 +20,14 @@ describe('the restore\'s hold', () => {
     expect(await h.mayChain('c2', 'membership')).toBe(true);
   });
 
-  it('the pod: read and empty lift it everywhere, failed does not', async () => {
+  it('the pod: read lifts it everywhere; failed does not, and EMPTY does not (the mirror may have been off)', async () => {
     const h = createRestoreHold({ held: true, hadHistory: onRegistry(['c1']), logger: quiet });
     expect(h.answer('failed')).toBe(false);
     expect(await h.mayChain('c1', 'membership')).toBe(false);
-    expect(h.answer('empty')).toBe(true);
+    expect(h.answer('empty')).toBe(false);
+    expect(await h.mayChain('c1', 'membership'), 'an empty pod beside a registry circle: wait for a catch-up').toBe(false);
+    expect(await h.mayChain('c2', 'membership'), 'a circle not on the registry is free either way').toBe(true);
+    expect(h.answer('read')).toBe(true);
     expect(await h.mayChain('c1', 'key-event')).toBe(true);
   });
 

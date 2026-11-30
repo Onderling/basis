@@ -431,7 +431,7 @@ import { createCircleRecipePendingStoreLocal } from '../../src/v2/circleRecipePe
 // γ-next.policy — receiver + pending-cache substrate for the policy broadcast.
 // δ.1 — per-screen materialized-blocks cache (cache-first render + bg refresh).
 import { createScreenBlocksCacheLocal } from '../../src/v2/screenBlocksCacheStorage.js';
-import { createKeptCircles, keptCircleRow, keptPictureView, mayKeepPicture } from '../../src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up (phone parity)
+import { createKeptCircles, keptCirclesStorage, keptCircleRow, keptPictureView, mayKeepPicture } from '../../src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up (phone parity)
 import {
   createCircleRecipeStore, localStorageRecipeIo, localCircleRecipeStore, getActiveRecipe,
   addRecipe, renameRecipe, removeRecipe, setActiveRecipe,
@@ -1268,7 +1268,7 @@ const circleRecipePendingStore = createCircleRecipePendingStoreLocal();
 const screenBlocksCache = createScreenBlocksCacheLocal();
 // THE KEPT CIRCLES LIST (keptPicture.js, phone parity): the last caught-up list, sealed; kept here so the web has the
 // same picture as the phone. Painting it before the agent is whole is a later step (this boot paints after the read).
-const keptCirclesStore = createKeptCircles(sealedKeyValue(globalThis.localStorage, { name: 'the kept circles list', strict: true, waitForKey: true }));
+const keptCirclesStore = createKeptCircles(keptCirclesStorage(globalThis.localStorage));
 // α.3 — per-user screens store.  One book per user (not per-circle); the
 // active screen drives the new Screens tab.
 const userScreenStore = localUserScreenStore();

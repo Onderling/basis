@@ -91,6 +91,7 @@ export const householdManifest = {
     'restore-status': 'write',
     'restore-source': 'write',
     'pod-session-ready': 'write',
+    'flush-history-mirror': 'write',
     'restore-intent': 'write',
     'grant-surface': 'write',
     'revoke-surface': 'write',

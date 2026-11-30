@@ -119,6 +119,10 @@
     "what": "Haal je kringenlijst nu van je pod.",
     "params": {}
   },
+  "flushHistoryMirror": {
+    "what": "Schrijf nu weg wat de kopie van je geschiedenis op je pod nog moet schrijven.",
+    "params": {}
+  },
   "restoreIntent": {
     "what": "Zeg wat er met je oude apparaat is: kapot, kwijt, of je voegt er een toe.",
     "params": {"intent": "kapot, kwijt of erbij"}

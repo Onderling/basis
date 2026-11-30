@@ -31,7 +31,7 @@
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 import { parseUntrustedJson, hashHex } from '@onderling/core';
-import { registryResourceUri, withRegistryWriteLock, circleLeavesOf, CIRCLE_LEFT_KEY } from '@onderling/agent-registry';
+import { registryResourceUri, withRegistryWriteLock, circleLeavesOf, CIRCLE_LEFT_KEY, HANDLE_KEY } from '@onderling/agent-registry';
 import { probeSettingsMediumDetailed } from './settingsRestoreGate.js';
 
 const NAME_DOMAIN = 'onderling-registry-name-v1';
@@ -64,6 +64,14 @@ const updatedAtOf = (body) => {
 };
 
 const CIRCLES = 'circleMemberships';
+
+/** The person's names on a record: the handle (an attribute) and the persona's name property (`name`). */
+const NAME_KEYS = Object.freeze([HANDLE_KEY, 'name']);
+/** A record's own name under `key`, or '' when it has none (absent, not own, or empty). */
+const ownNameOf = (agent, key) => {
+  const p = agent?.properties?.[key];
+  return p?.mode === 'own' && typeof p.value === 'string' ? p.value.trim() : '';
+};
 
 /**
  * Merge two sets of per-circle snapshots (`{ [circleId]: {rows, members, rules?, own?} }`), mine first: a circle only on
@@ -124,6 +132,15 @@ export function mergeUnreadPodCopy(local, pod) {
       const circles = { ...(next.properties?.[CIRCLES]?.value ?? {}) };
       for (const [cid, at] of Object.entries(leaves)) if (circles[cid] && String(circles[cid].at ?? '') < String(at)) delete circles[cid];
       next = { ...next, properties: { ...(next.properties ?? {}), [CIRCLES]: { mode: 'own', value: circles }, [CIRCLE_LEFT_KEY]: { mode: 'own', value: leaves } } };
+    }
+    // THE NAME COMES BACK: a restored device has its own record from its first start, without a name. A name the
+    // DEVICE LACKS (absent or empty) is taken from the pod's copy; one it holds is never replaced. Only the handle and
+    // the persona's name come in by this rule: no key, no address, no other property.
+    for (const key of NAME_KEYS) {
+      const theirName = ownNameOf(other, key);
+      if (theirName && !ownNameOf(next, key)) {
+        next = { ...next, properties: { ...(next.properties ?? {}), [key]: { mode: 'own', value: theirName } } };
+      }
     }
     if (other?.revokedAt && !next.revokedAt) next = { ...next, revokedAt: other.revokedAt };
     return next;

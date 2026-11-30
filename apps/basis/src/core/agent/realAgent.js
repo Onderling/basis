@@ -5825,7 +5825,23 @@ export async function createRealHouseholdAgent(opts = {}) {
   // that is pod-backed "when you are signed in" and was attached only at boot. The registry (its probe gate as at boot,
   // a pod copy this device has not read merged in), the settings (the same gate, then the register read again from the
   // pod), and the history mirror (its own sync, kicked as a switch change kicks it). Each is a no-op once attached.
-  hostAgent.register('podSessionReady', async () => {
+  // THE DOOR TRIES AGAIN while the pod could not be reached (a start offline with the session held: the probe answers
+  // `transport` and the registry stays local). Nothing else calls the door when the network returns, so the door keeps
+  // its own retry, doubling from `pod.sessionRetryMs` up to a cap, until the registry attaches; then it stops.
+  const POD_DOOR_RETRY_CAP_MS = 5 * 60_000;
+  const podDoorRetry = { timer: null, delay: 0 };
+  const podDoorRetryLater = () => {
+    if (podDoorRetry.timer) return;
+    const first = Number(opts.podSessionRetryMs ?? paramsService.register.valueOf('pod.sessionRetryMs')) || 15_000;
+    podDoorRetry.delay = podDoorRetry.delay ? Math.min(podDoorRetry.delay * 2, POD_DOOR_RETRY_CAP_MS) : first;
+    podDoorRetry.timer = setTimeout(() => {
+      podDoorRetry.timer = null;
+      openPodSessionDoor().catch(() => {});
+    }, podDoorRetry.delay);
+    podDoorRetry.timer?.unref?.();
+  };
+  hostAgent.register('podSessionReady', async () => openPodSessionDoor(), { visibility: 'private' });
+  async function openPodSessionDoor() {
     try {
       let settings = false;
       try { settings = await attachSettingsMedium(); if (settings) await paramsService.hydrate(); } catch { settings = false; }
@@ -5838,9 +5854,11 @@ export async function createRealHouseholdAgent(opts = {}) {
         try { await landCircleSnapshots(registryPodSnapshots()); } catch { /* the rows land at the next pull */ }
         try { reopened = (await reopenMemberCircles())?.reopened ?? []; } catch { reopened = []; }
       }
+      if (st?.mode !== 'cache' && st?.probe === 'transport') podDoorRetryLater();
+      else podDoorRetry.delay = 0;
       return [DataPart({ ok: true, settings, reopened, mode: st?.mode ?? 'local', probe: st?.probe ?? null, merged: Boolean(st?.merged), pulled: Boolean(st?.pulled) })];
     } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'attach-failed' })]; }
-  }, { visibility: 'private' });
+  }
 
   hostAgent.register('restoreSource', async ({ parts }) => {
     const source = String(parts?.[0]?.data?.source ?? '');

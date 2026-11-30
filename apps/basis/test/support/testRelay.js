@@ -63,6 +63,38 @@ export async function startJourneyRelay(opts = {}) {
       relay.wss?.on('connection', onConn);
       return () => { relay.wss?.off('connection', onConn); for (const off of offs) off(); };
     },
+    /**
+     * A RELAY THAT MEDDLES (tamper scenarios: replay, reorder, withhold). Every frame the relay SENDS, to any socket, goes
+     * through the mode set now: 'pass' sends it; 'record' sends it and keeps a copy; 'hold' keeps it unsent; 'drop'
+     * throws it away. `replay()` sends every recorded frame again to the socket it went to; `release({ reverse })` sends
+     * the held ones (last first, with reverse). The bytes are never changed: this is what a relay can do without a key.
+     * In-process relays only. Returns the controller; `stop()` puts every socket back.
+     */
+    meddle() {
+      let mode = 'pass';
+      const recorded = []; const held = [];
+      const offs = [];
+      const attach = (s) => {
+        const send = s.send.bind(s);
+        s.send = (raw, ...rest) => {
+          if (mode === 'drop') return undefined;
+          if (mode === 'hold') { held.push(() => send(raw, ...rest)); return undefined; }
+          if (mode === 'record') recorded.push(() => send(raw, ...rest));
+          return send(raw, ...rest);
+        };
+        offs.push(() => { s.send = send; });
+      };
+      for (const s of relay.wss?.clients ?? []) attach(s);
+      relay.wss?.on('connection', attach);
+      const safe = (f) => { try { f(); } catch { /* a socket that closed meanwhile */ } };
+      return {
+        set(m) { mode = m; },
+        counts: () => ({ recorded: recorded.length, held: held.length }),
+        replay() { const n = recorded.length; for (const f of recorded.splice(0)) safe(f); return n; },
+        release({ reverse = false } = {}) { const list = held.splice(0); if (reverse) list.reverse(); for (const f of list) safe(f); return list.length; },
+        stop() { relay.wss?.off('connection', attach); for (const off of offs) off(); mode = 'pass'; },
+      };
+    },
     // the relay's own teardown is `stop` (it has no `close`): without it every relay a suite starts keeps its port
     close: async () => { try { await relay?.stop?.(); } catch { /* teardown is best-effort */ } },
   };

@@ -88,6 +88,9 @@ export async function createGroupV2({
   emitSpine = null,
   // The creator's person key, announced on the create (`() => {version, pubKey} | null`).
   currentPersonKey = null,
+  // THE RULES-UPDATE RIDER (host-injected, the one a rules change uses): the making's v1 is signed on the governance lane
+  // too, so a device that never held the founder's row (a follower, a seed, a restore) or lost it converges on it.
+  rulesUpdateEmit = null,
 }, { a, from } = {}) {
   if (typeof a?.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
   if (typeof a?.name    !== 'string' || !a.name)    return { error: 'name required' };
@@ -167,6 +170,18 @@ export async function createGroupV2({
   if (typeof emitSpine === 'function') {
     try { await emitSpine({ kind: 'create', circleId: a.groupId, subject: from, payload: { ...createPayload(currentPersonKey, a), ...(a.profileKind === 'function' ? { kind: 'function' } : {}) }, actor: from }); }
     catch { /* best-effort, like every spine hook here */ }
+  }
+  // THE RULES v1, SIGNED (L1313): after the create, so its author is the circle's admin on every receiver. Until now a
+  // circle whose rules never changed had no signed rules statement anywhere, so a follower, a seed-rebuilt or restored
+  // device, or a founder who lost the row had no road back to the name. The head keeps the statement (the durable-head
+  // serve hands it out after the lane's audit window). Best-effort: no rider, or a failed emit, leaves the head as before.
+  if (typeof rulesUpdateEmit === 'function') {
+    try {
+      const statement = await rulesUpdateEmit({ groupId: a.groupId, rules: rulesWithRotation, version: 1 });
+      if (statement && typeof store.update === 'function') {
+        await store.update(rulesItem.id, { source: { ...rulesItem.source, statement } }, { actor: from });
+      }
+    } catch { /* the lane's catch-up and a later rules change still reconcile */ }
   }
   return {
     groupId:         a.groupId,

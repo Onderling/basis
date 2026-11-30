@@ -142,6 +142,7 @@ export function renderCircleNearby(container, {
         return el;
       };
       fields.label = input('name', spec.nameKey, CARD_MAX_LABEL, null);
+      if (spec.nameHintKey) text('hint', spec.nameHintKey);
       fields.line = input('line', spec.lineKey, CARD_MAX_LINE, spec.lineExampleKey);
       // pre-filled from what this room may see of the self, as the card editor's "fill in" does; the person still reads it
       Promise.resolve(typeof onPrefillCard === 'function' ? onPrefillCard() : null).then((got) => {

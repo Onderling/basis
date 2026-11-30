@@ -415,11 +415,17 @@ function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarr
       : '');
   };
 
+  // the circle's name, with what it calls the person when that is a name chosen for it (the join's mask)
+  const circleCell = (c) => {
+    const td = el('td', 'cc-mij__cell-circle', c.name);
+    if (c.chosenName) td.appendChild(el('div', 'cc-mij__called-here', tr('circle.mij.called_here', { name: c.chosenName })));
+    return td;
+  };
   for (const c of circles) {
     if (!c.rows.length) {
       const trEl = document.createElement('tr');
       trEl.dataset.circleId = c.circleId;
-      trEl.appendChild(el('td', 'cc-mij__cell-circle', c.name));
+      trEl.appendChild(circleCell(c));
       const empty = el('td', 'cc-mij__empty', tr('circle.mij.nothing_shared'));
       empty.colSpan = 6;
       trEl.appendChild(empty);
@@ -451,7 +457,7 @@ function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarr
       const trEl = document.createElement('tr');
       trEl.dataset.circleId = c.circleId;
       trEl.dataset.key = r.key;
-      trEl.appendChild(el('td', 'cc-mij__cell-circle', i === 0 ? c.name : ''));
+      trEl.appendChild(i === 0 ? circleCell(c) : el('td', 'cc-mij__cell-circle', ''));
       const firstOfGroup = r.personaId !== prevPersona;
       trEl.appendChild(el('td', null, firstOfGroup ? r.personaName : ''));
       prevPersona = r.personaId;

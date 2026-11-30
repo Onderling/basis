@@ -1304,6 +1304,7 @@
 .cc-mij__table th { font-family: var(--font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-soft); text-align: left; border-bottom: 2px solid var(--ink); padding: 4px 8px; }
 .cc-mij__table td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 .cc-mij__cell-circle { font-weight: 700; }
+.cc-mij__called-here { font-weight: 400; font-size: 0.85em; opacity: 0.75; margin-top: 2px; }
 .cc-mij__cell-level, .cc-mij__cell-charter { font-family: var(--font-mono); font-size: 11px; }
 .cc-mij__cell-released { font-weight: 700; }
 .cc-mij__cell-action { white-space: nowrap; text-align: right; }

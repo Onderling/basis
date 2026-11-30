@@ -14,7 +14,7 @@ import { Modal, View, ScrollView, StyleSheet, Pressable, Text } from 'react-nati
 
 import {
   initialState, decodeInvite, fetchGroupRules,
-  handleSuggestions, joinAsLine, joinNeedsName, joinFoldStartsOpen, joinAsNewPersona, addressHintKey,
+  handleSuggestions, joinAsLine, joinNeedsName, joinFoldStartsOpen, typeJoinName, joinAsNewPersona, addressHintKey,
   finalSubmit, joinSubmitLabelKey, loadPersonas, setPersona, isJoinDirty,
   prepareJoinIdentity, setLinkChoice,
   setJoinReveal, REVEAL_PRESETS,
@@ -224,7 +224,7 @@ export default function JoinGroupWizardModal({
                   <HandleField
                     t={t}
                     value={state.handle}
-                    onChange={(v) => setState((s) => ({ ...s, handle: v }))}
+                    onChange={(v) => setState((s) => typeJoinName({ ...s }, v))}
                     suggestions={handleSuggestions(state.priorHandles ?? [])}
                     hint={t('circle.join.wizard.handle.intro')}
                   />

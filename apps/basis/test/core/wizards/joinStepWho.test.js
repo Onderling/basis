@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   initialState, isValidName, joinName, joinAsLine, joinNeedsName, joinAsNewPersona, addressHintKey, setLinkChoice,
-  finalSubmit, prepareJoinIdentity,
+  finalSubmit, prepareJoinIdentity, joinFoldStartsOpen, typeJoinName,
 } from '../../../src/core/wizards/joinGroupState.js';
 
 const t = (k, v) => (v ? `${k}|${JSON.stringify(v)}` : k);
@@ -24,6 +24,25 @@ describe('the name a person uses in a circle', () => {
 describe('who joins', () => {
   const personas = [{ id: 'default', name: 'default' }, { id: 'p-werk', name: 'Werk' }];
 
+  it('keeps the fold with the name field open while the name is typed, when the persona has none', () => {
+    // The phone shut the fold on the first letter ("S" is a valid name), unmounted the field, and joined as "S".
+    const s = stateWith({ personas });
+    expect(joinFoldStartsOpen(s)).toBe(true);
+    for (const typed of ['S', 'Sa', 'Sam']) {
+      s.handle = typed;
+      expect(joinFoldStartsOpen(s)).toBe(true);
+    }
+    expect(joinName(s)).toBe('Sam');
+  });
+  it('keeps the fold open once a name is typed in it, also when the persona has a name of its own', () => {
+    const s = stateWith({ personas, profileName: 'Frits' });
+    expect(typeJoinName(s, 'F')).toBe(s);
+    expect(s.handle).toBe('F');
+    expect(s.foldOpen).toBe(true);
+  });
+  it('starts the fold shut when the persona already has a name', () => {
+    expect(joinFoldStartsOpen(stateWith({ personas, profileName: 'Frits' }))).toBe(false);
+  });
   it('is the person under their own name when nothing is chosen', () => {
     const s = stateWith({ personas, profileName: 'Frits' });
     expect(joinName(s)).toBe('Frits');

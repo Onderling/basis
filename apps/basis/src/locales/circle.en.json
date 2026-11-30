@@ -9368,8 +9368,8 @@
         }
       },
       "your_name": {
-        "text": "Your name in this circle",
-        "doc": "The founder's handle field in the create wizard, asked when their profile has none — directly under the circle's own name field, so it names whose name it is."
+        "text": "Your name",
+        "doc": "The founder's handle field in the create wizard, asked when their profile has none — directly under the circle's own name field, so it names whose name it is. It saves the person's own name, seen in every circle, so it does not say 'in this circle'."
       },
       "review_persona": {
         "text": "Started as",

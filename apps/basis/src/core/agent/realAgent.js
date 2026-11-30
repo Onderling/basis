@@ -131,7 +131,7 @@ import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
 import { leaveCircleLocally } from '../../v2/circleMembershipHygiene.js';
 import { unregisterCircleAddressesOnRelays } from '../../v2/circleAddressRegistration.js';
-import { isRosterTrailItem, emitMemberProps } from '@onderling/circles';
+import { isRosterTrailItem, emitMemberProps, memberPropsPerCircle } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
 import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast } from '../../v2/governanceAppWiring.js';
@@ -197,7 +197,7 @@ import {
   effectiveDrivers,
   setCircleMembership as registrySetCircleMembership,
   removeCircleMembership as registryRemoveCircleMembership,
-  circleMembershipsOf,
+  circleMembershipsOf, chosenHandleOf,
   deviceDelegationOf, deviceDelegationsOf, profileHasOtherDevices, setDeviceDelegation as registrySetDeviceDelegation,
   ownedNodesOf, setOwnedNode, addPendingRevokes, clearPendingRevoke, pendingRevokesOf,
   isRequestable,
@@ -2168,7 +2168,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // Circle membership (registry restore-data) — carry a per-circle { handle, address, … } record on the
       // profile so a restored device knows its circles + the handle it used. Merge via the pure setter (keeps
       // the other circles' records), then re-register the FULL entry (preserves key/role/grants/disclosure).
-      setCircleMembership: async ({ profileId, circleId, handle, address, proof, relays, key, sight }) => {
+      setCircleMembership: async ({ profileId, circleId, handle, address, proof, relays, key, sight, chosenHandle }) => {
         const cur = await agentsRegistry.lookup(profileId);
         if (!cur) throw new Error(`setCircleMembership: no such profile ${profileId}`);
         const wasIn = !!circleMembershipsOf(cur)[circleId];
@@ -2177,6 +2177,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (Array.isArray(relays)) record.relays = relays;
         if (key != null) record.key = key;
         if (sight != null) record.sight = sight;   // the circle PUT AWAY (opbergen) — a field picked here, or it is dropped
+        if (typeof chosenHandle === 'string') record.chosenHandle = chosenHandle;   // a name for this circle only; '' clears it
         await agentsRegistry.register({ ...cur, properties: registrySetCircleMembership(cur.properties ?? {}, circleId, record) });
         // the circle is now this persona's: its keys and its traffic follow (the default is the map's absence)
         if (profileId === 'default') circlePersonas.delete(circleId); else circlePersonas.set(circleId, profileId);
@@ -2187,6 +2188,11 @@ export async function createRealHouseholdAgent(opts = {}) {
         // is in every circle of the person). After the write, so the carry reads the record it just made; best-effort.
         // A persona's circle too: it reaches the devices holding that persona only (the follow's `siblings(circleId)`).
         if (!wasIn) circleFollowSync?.fanJoined(circleId).catch(() => { /* the sibling asks on connect */ });
+        // A name chosen for this circle, set or cleared, is a roster statement like any other: said there now (a clear
+        // brings the persona's names back to that circle). The default's circles: the writer that says its names.
+        if (typeof chosenHandle === 'string' && profileId === 'default') {
+          tellMyRostersWhatISay().catch((err) => console.warn(`[member-props] the name for ${String(circleId).slice(0, 12)}… was not said yet: ${err?.message ?? err}`));
+        }
         return { ok: true };
       },
       // A circle LEFT comes off the profile (2026-09-22): with the record still there a restored device re-opened a
@@ -3992,7 +3998,20 @@ export async function createRealHouseholdAgent(opts = {}) {
     // in the per-circle RELEASE (`shareDisclosureToCircle` → `personaProperties`), re-sealed for each circle.
     // Putting it here too would be a second road for one thing — which is what happened on 2026-09-23 and was
     // taken out again.
-    return sayOnRosters({ circleIds: circles, props: { handle: me.handle, displayName: me.displayName } });
+    // ONE PERSONA NAME EVERYWHERE, ANOTHER ONLY BY CHOICE (Frits 2026-11-30): a circle with a name chosen for it (the
+    // join fold's mask, on that circle's registry record) hears that name and none of the persona's names
+    let entry = null;
+    try { entry = (await agentsRegistryRef?.lookup?.('default')) ?? null; } catch { entry = null; }
+    const groups = memberPropsPerCircle({
+      circleIds: circles, props: { handle: me.handle, displayName: me.displayName }, chosenHandleOf: (cid) => chosenHandleOf(entry, cid),
+    });
+    const out = { ok: true, emitted: [], unchanged: [], failed: [] };
+    for (const g of groups) {
+      const r = await sayOnRosters(g);
+      if (r?.error) return { ...r, emitted: [...out.emitted, ...(r.emitted ?? [])], unchanged: out.unchanged, failed: [...out.failed, ...(r.failed ?? [])] };
+      out.emitted.push(...r.emitted); out.unchanged.push(...r.unchanged); out.failed.push(...r.failed);
+    }
+    return out;
   }
   // WHOSE CONTACT A ROW IS: the self it is filed under (`persona` on the row; none or the general persona's id = the
   // general persona). A self's book — its rows and the key bindings of their addresses — rides only that self's lane.

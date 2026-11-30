@@ -72,7 +72,18 @@ export function isCircleMembershipRecord(v) {
   if (v.key != null && !isKeyRef(v.key)) return false;
   if (v.sight != null && !isSight(v.sight)) return false;
   if (v.at != null && typeof v.at !== 'string') return false;
+  if (v.chosenHandle != null && (typeof v.chosenHandle !== 'string' || !v.chosenHandle)) return false;
   return true;
+}
+
+/**
+ * The name CHOSEN for this one circle (the join's "another name in this circle", an optional mask; decision
+ * 2026-11-06, Frits 2026-11-30: one persona name everywhere, another only by choice), or null when the circle hears
+ * the persona's name. On the record, so a restored device keeps the mask.
+ */
+export function chosenHandleOf(entry, circleId) {
+  const v = circleMembershipOf(entry, circleId)?.chosenHandle;
+  return typeof v === 'string' && v ? v : null;
 }
 
 /**
@@ -93,6 +104,7 @@ export function normaliseCircleMembership(v) {
   if (Array.isArray(v.relays)) rec.relays = Object.freeze([...v.relays]);
   if (v.key != null) rec.key = Object.freeze({ ref: v.key.ref, ...(v.key.posture ? { posture: v.key.posture } : {}) });
   if (v.sight != null) rec.sight = Object.freeze({ putAway: v.sight.putAway, at: v.sight.at });
+  if (v.chosenHandle != null) rec.chosenHandle = v.chosenHandle;
   // when this record was last written: a registry merge keeps it over an older leave of the same circle, not a newer one
   if (typeof v.at === 'string' && v.at) rec.at = v.at;
   return Object.freeze(rec);
@@ -185,6 +197,9 @@ export function setCircleMembership(properties, circleId, patch) {
   if (Array.isArray(patch.relays)) merged.relays = patch.relays;
   if (patch.key != null) merged.key = patch.key;
   if (patch.sight != null) merged.sight = patch.sight;
+  // a name chosen for this circle only; an EMPTY one clears it (the circle hears the persona's name again)
+  if (patch.chosenHandle === '') delete merged.chosenHandle;
+  else if (patch.chosenHandle != null) merged.chosenHandle = patch.chosenHandle;
   // dated, so a registry merge can weigh it against a leave of the same circle (removeCircleMembership)
   merged.at = typeof patch.at === 'string' && patch.at ? patch.at : new Date().toISOString();
   const rec = normaliseCircleMembership(merged);

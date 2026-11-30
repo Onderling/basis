@@ -892,6 +892,12 @@ export async function finalSubmit({
   // (below), except when the circle refused that name: then the name it refused is in the field, to change.
   const ownField = state.handle;
   state.handle = joinName(state);
+  // ANOTHER NAME IN THIS CIRCLE ONLY (decision 2026-11-06, the fold's optional mask; Frits 2026-11-30: one persona name
+  // everywhere, another only by choice): a name typed in the fold that differs from the persona's own name is this
+  // circle's alone. It rides the redeem and the circle's record, and the persona is not renamed by it. A persona with
+  // no name takes the typed name as its name (below, `setMyHandle`).
+  const personaName = personaNameOf(state);
+  state.chosenHandle = (isValidName(personaName) && state.handle !== personaName) ? state.handle : null;
   try {
     // THE PERSON'S ONE ACT (actState.js `asOneAct`): from here to the redeem's answer is one tap, so the act strip paints
     // its real end. Step by step it painted the local redeem's invalid-or-expired-code, which is how a join from another
@@ -979,6 +985,8 @@ export async function finalSubmit({
           // computed IS that persona's (a join without a persona is the default's, as before).
           await callSkill('agents', 'setProfileCircleMembership', {
             id: asPersona ?? 'default', circleId: result.groupId, handle: state.handle, address,
+            // the name chosen for this circle only: the roster writer says it here and the persona's names nowhere here
+            ...(state.chosenHandle ? { chosenHandle: state.chosenHandle } : {}),
           });
         }
       } catch { /* best-effort restore-data — never fails a completed join */ }
@@ -1146,7 +1154,8 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
     }
     // Path A — membershipCode. The join handle becomes the person's handle — unless the caller said it is for this
     // circle's row only (`profileHandle: false`: the pair roster's derived placeholder for a person without one).
-    if (state.profileHandle !== false) {
+    // A name chosen for this circle only never touches the persona (`state.chosenHandle`, set in finalSubmit).
+    if (state.profileHandle !== false && !state.chosenHandle) {
       // Named by its circle, so the handle lands on the self this circle is bound to. A join AS a persona must never
       // touch the default self: without the circle the call acts as the general self, renaming it — and the default's
       // name then reaches every circle the default is in, tying the persona to it there. (No circle = the Mij path,

@@ -668,6 +668,29 @@ const sameSaid = (k, laneValue, v) => (k === 'personaProperties'
   : laneValue === v);
 
 /**
+ * WHAT A MEMBER SAYS, PER CIRCLE: one persona name everywhere, another only by choice (decision 2026-11-06, the join
+ * fold's optional mask; Frits 2026-11-30). A circle with a name CHOSEN for it (`chosenHandleOf(circleId)`, off the
+ * circle's registry record) hears that name and nothing else of the persona's names: neither the handle nor the
+ * display name leaves the device for it. Every other circle hears `props` as given. Pure; the caller emits each group.
+ * @param {{ circleIds: string[], props: object, chosenHandleOf: (circleId: string) => (string|null) }} args
+ * @returns {Array<{ circleIds: string[], props: object }>}
+ */
+export function memberPropsPerCircle({ circleIds = [], props = {}, chosenHandleOf = () => null } = {}) {
+  const plain = [];
+  const masked = new Map();   // chosen name → its circles
+  for (const cid of Array.isArray(circleIds) ? circleIds : []) {
+    const chosen = chosenHandleOf(cid);
+    if (typeof chosen === 'string' && chosen) {
+      if (!masked.has(chosen)) masked.set(chosen, []);
+      masked.get(chosen).push(cid);
+    } else plain.push(cid);
+  }
+  const out = plain.length ? [{ circleIds: plain, props }] : [];
+  for (const [handle, ids] of masked) out.push({ circleIds: ids, props: { handle } });
+  return out;
+}
+
+/**
  * `member-props` — what a member says about THEMSELVES, on every roster they are on (2026-09-21; the note
  * `NOTE-member-props-on-the-membership-lane.md`, Fable's review). Replaces the admin-mediated persona-props side
  * wire and the card-on-a-message update road with the one road every roster fact takes: a self-subject statement

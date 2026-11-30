@@ -7,7 +7,7 @@
  * typed name as its name, as before.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { finalSubmit } from '../src/core/wizards/joinGroupState.js';
+import { finalSubmit, typeJoinName } from '../src/core/wizards/joinGroupState.js';
 
 const CIRCLE = 'twee-1';
 
@@ -22,10 +22,12 @@ function makeCallSkill() {
   return { callSkill, calls, of: (op) => calls.filter((c) => c.op === op).map((c) => c.args) };
 }
 
-const stateWith = ({ profileName, typed }) => ({
-  invite: { kind: 'membershipCode', code: 'C1', groupId: CIRCLE },
-  profileName, handle: typed,
-});
+// the wizard's fold: the name is TYPED through `typeJoinName`, as both shells do for every keystroke
+const stateWith = ({ profileName, typed }) => {
+  const state = { invite: { kind: 'membershipCode', code: 'C1', groupId: CIRCLE }, profileName, handle: '' };
+  if (typed) typeJoinName(state, typed);
+  return state;
+};
 
 describe('the join fold\'s other name stays in that one circle', () => {
   it('persona named "Bea", "Masker" typed: the redeem carries Masker, the persona is NOT renamed, the record keeps it as chosen', async () => {
@@ -88,5 +90,28 @@ describe('the join fold\'s other name stays in that one circle', () => {
     await finalSubmit({ state: stateWith({ profileName: '', typed: 'Sam' }), callSkill, circleAddressFor: () => 'addr-twee' });
     expect(of('setMyHandle')[0]).toMatchObject({ handle: 'Sam', groupId: CIRCLE });
     expect(of('setProfileCircleMembership')[0].chosenHandle).toBeUndefined();
+  });
+
+  // A JOIN THAT IS NOT THE WIZARD'S FOLD never takes the mask branch (L1276 on development 2026-11-30: the pair roster's
+  // join of a named person read as failed): the pair roster joins with its own handle and profileHandle false, a
+  // programmatic join (`joinCircleFromInvite`) with the handle it was given. Neither is a name chosen in the fold.
+  it('a PAIR join of a named person, its handle not the persona\'s: joins, no mask, and a failing record write does not undo it', async () => {
+    const { callSkill, of } = makeCallSkill();
+    const failing = vi.fn(async (app, op, args) => (op === 'setProfileCircleMembership' ? { error: 'store down' } : callSkill(app, op, args)));
+    const state = { invite: { kind: 'membershipCode', code: 'C1', groupId: CIRCLE }, profileName: 'Bea', handle: 'pair-ab12', profileHandle: false };
+    const out = await finalSubmit({ state, callSkill: failing, circleAddressFor: () => 'addr-pair' });
+    expect(out.result, 'the pair join stands').toMatchObject({ groupId: CIRCLE });
+    expect(out.state.nameNotKept ?? false).toBe(false);
+    expect(of('setMyHandle')).toEqual([]);
+    expect(failing.mock.calls.filter(([, op]) => op === 'setProfileCircleMembership').every(([, , a]) => a.chosenName === undefined)).toBe(true);
+  });
+
+  it('a PROGRAMMATIC join with a handle given (joinCircleFromInvite): the handle is the person\'s, as before', async () => {
+    const { callSkill, of } = makeCallSkill();
+    const state = { invite: { kind: 'membershipCode', code: 'C1', groupId: CIRCLE }, profileName: 'Bea', handle: 'Masker' };
+    const out = await finalSubmit({ state, callSkill, circleAddressFor: () => 'addr-twee' });
+    expect(out.result).toMatchObject({ groupId: CIRCLE });
+    expect(of('setMyHandle')[0]).toMatchObject({ handle: 'Masker' });
+    expect(of('setProfileCircleMembership')[0].chosenName).toBeUndefined();
   });
 });

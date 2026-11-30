@@ -118,6 +118,11 @@ export function useOidcSignIn({
   const resolvedClientId = clientId || forIssuer(client, issuer);
   const setResolvedClientId = (id) => setClient(id ? { issuer, value: id } : null);
   const [lastError, setLastError]   = useState(null);
+  // ASK AGAIN: a discovery or a client registration that FAILED is not re-run while the issuer stays the same (the
+  // effects below run on a changed issuer), so after one "Network request failed" every later sign-in in that app run
+  // waited for an answer nobody asked for and showed the old error (the phone walks, 2026-11-30). `askAgain` clears the
+  // error and bumps this attempt, which both effects depend on.
+  const [attempt, setAttempt] = useState(0);
 
   // Whether the active client_id came from the write-once SecureStore
   // cache (vs. a fresh DCR registration this session).  A cached
@@ -146,7 +151,7 @@ export function useOidcSignIn({
         }
       });
     return () => { cancelled = true; };
-  }, [issuer, onWarning]);
+  }, [issuer, onWarning, attempt]);
 
   useEffect(() => {
     if (clientId) return;
@@ -174,7 +179,7 @@ export function useOidcSignIn({
         }
       });
     return () => { cancelled = true; };
-  }, [clientId, discovery, issuer, redirectUri, resolvedClientId, scopes, scheme, effectiveClientName, onWarning]);
+  }, [clientId, discovery, issuer, redirectUri, resolvedClientId, scopes, scheme, effectiveClientName, onWarning, attempt]);
 
   const [request, , promptAsync] = AuthSession.useAuthRequest(
     authRequestConfig({
@@ -266,6 +271,12 @@ export function useOidcSignIn({
     }
   }, [discovery, request, promptAsync, redirectUri, resolvedClientId, issuer, scheme]);
 
+  /** Ask the provider again after a failed discovery or registration: the next answer (or error) is this try's own. */
+  const askAgain = useCallback(() => {
+    setLastError(null);
+    setAttempt((n) => n + 1);
+  }, []);
+
   const resetClient = useCallback(async () => {
     setLastError(null);
     try {
@@ -286,6 +297,7 @@ export function useOidcSignIn({
     redirectUri,
     signIn,
     resetClient,
+    askAgain,
     lastError,
   };
 }

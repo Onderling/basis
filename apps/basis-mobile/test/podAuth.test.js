@@ -166,4 +166,35 @@ describe('Bundle F P6 — buildMobilePodAuth', () => {
     expect(Date.now() - started, 'a refusal is not waited out').toBeLessThan(1000);
     expect(signedInAt).toEqual([]);
   });
+
+  // AFTER A FAILED START (the phone walks, 2026-11-30): the first sign-in's discovery failed ('Network request failed');
+  // choosing the SAME provider again changes nothing in the hook, so the sign-in must ask it again itself
+  it('the same provider whose first start failed is asked again, and the sign-in goes on', async () => {
+    const LOCAL = 'http://localhost:3000';
+    let state = { issuer: LOCAL, ready: false, lastError: new Error('Network request failed') };
+    let asked = 0;
+    const signedInAt = [];
+    const hookNow = () => ({ ...state, askAgain: () => { asked += 1; state = { issuer: LOCAL, ready: false, lastError: null }; setTimeout(() => { state = { ...state, ready: true }; }, 10); }, signIn: async () => { signedInAt.push(state.issuer); return null; } });
+    const pa = buildMobilePodAuth({ hook: hookNow(), hookNow, chooseIssuer: () => {}, session: fakeSession(), readyWithinMs: 2000 });
+    await pa.startSignIn({ issuer: LOCAL });
+    expect(asked, 'the provider was asked again').toBe(1);
+    expect(signedInAt).toEqual([LOCAL]);
+  });
+
+  it('a second try that fails says its OWN reason, never the first try\'s', async () => {
+    const LOCAL = 'http://localhost:3000';
+    const first = new Error('Network request failed');
+    let state = { issuer: LOCAL, ready: false, lastError: first };
+    const hookNow = () => ({ ...state, askAgain: () => { state = { issuer: LOCAL, ready: false, lastError: null }; }, signIn: async () => null });
+    const pa = buildMobilePodAuth({ hook: hookNow(), hookNow, chooseIssuer: () => {}, session: fakeSession(), readyWithinMs: 60 });
+    const err = await pa.startSignIn({ issuer: LOCAL }).catch((e) => e);
+    expect(err.code).toBe('ISSUER_NOT_READY');
+    expect(err.message, 'nothing answered this try: not the old error').not.toContain('Network request failed');
+    // and a try that gets its own error says that one
+    state = { issuer: LOCAL, ready: false, lastError: first };
+    const hookNow2 = () => ({ ...state, askAgain: () => { state = { issuer: LOCAL, ready: false, lastError: new Error('the provider answered 503') }; }, signIn: async () => null });
+    const pa2 = buildMobilePodAuth({ hook: hookNow2(), hookNow: hookNow2, chooseIssuer: () => {}, session: fakeSession(), readyWithinMs: 60 });
+    const err2 = await pa2.startSignIn({ issuer: LOCAL }).catch((e) => e);
+    expect(err2.message).toContain('the provider answered 503');
+  });
 });

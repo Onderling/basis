@@ -105,7 +105,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     const at = typeof ts === 'number' ? ts : Date.now();
     // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, and is remembered; `signHeld`
     // signs it from the real head when the hold lifts. Never dropped, never chained from nothing.
-    if (typeof mayChain === 'function' && !(await mayChain(circleId))) {
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) {
       const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
       const entry = eventLog.append(held);
       heldLines.set(msgId, circleId);
@@ -147,7 +147,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     // held (restoreHold): the line stays unsigned and owed, and is signed and fanned when the hold lifts
-    if (typeof mayChain === 'function' && !(await mayChain(circleId))) { heldLines.set(msgId, circleId); return null; }
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) { heldLines.set(msgId, circleId); return null; }
     const p = entry.payload ?? {};
     const wire = {
       msgId, ts: entry.ts,

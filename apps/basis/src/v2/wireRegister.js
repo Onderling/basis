@@ -43,7 +43,9 @@ function row(home, fields, extra = {}) {
 // The fields a circle lane's statement broadcast and its catch-up carry (chat, items, key, membership, governance,
 // report, grants all fold signed statements; the catch-up trio pages them).
 const BROADCAST = { circleId: 'string', event: 'object', msgId: 'string?', noWake: 'boolean?', ts: 'number?' };
-const CATCHUP_REQUEST = { circleId: 'string', frontier: 'list?', limit: 'number?' };
+// `answerEmpty`: a restored device that holds its statements until a lane answered asks for an answer even when the
+// member holds nothing there (governanceCatchUp.js, restoreHold.js)
+const CATCHUP_REQUEST = { circleId: 'string', frontier: 'list?', limit: 'number?', answerEmpty: 'boolean?' };
 const CATCHUP_BATCH = { circleId: 'string', statements: 'list', seq: 'number?', more: 'boolean?', done: 'boolean?' };
 const CATCHUP_OFFER = { circleId: 'string', count: 'number', approxBytes: 'number' };
 // A contact message and its answer (contactThreadChannel.js), the person-to-person thread.

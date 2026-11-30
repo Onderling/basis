@@ -103,7 +103,7 @@ export function buildPhoneInboundWiring({
   try { contactChannel?.setLandedHook?.((info) => chatStoredReceipt?.(info)); } catch { /* the thread works without receipts */ }
 
   const govRail = bundle?.agent?.circleIdentityFor
-    ? makeGovernanceRail({ eventLog, circleIdentityFor: bundle.agent.circleIdentityFor, myRef: '', callSkill: bundle.callSkill })
+    ? makeGovernanceRail({ eventLog, circleIdentityFor: bundle.agent.circleIdentityFor, myRef: '', callSkill: bundle.callSkill, mayChain: bundle.agent.restoreMayChain ?? null })
     : null;
   // the policy lane folds with this rail — a save brings the lane's head up to date before it counts past it
   if (govRail) circlePolicyLane?.useRail(govRail);

@@ -2,43 +2,51 @@
  * restoreHold — a restored device does not sign as an address that already has history until it holds that history.
  *
  * A restored device re-derives the person's address keys from the phrase. Every statement it signs in a circle is
- * chained to that address's previous statement (its `parentHash`), as this device's own log knows it. Before the
- * history came back, the log knows nothing, so the statement chains from nothing (or from an old head) — and the
- * address then has two statements off one parent: the fork every member's device answers by distrusting the address
- * ("your key signed two different versions of your history"). That is what the walks of 2026-11-29/30 left behind on
- * the phone (the restore listed 0 entries, the retire signed anyway).
+ * chained to that address's previous statement in that lane (its `parentHash`), as this device's own log knows it.
+ * Before the history came back, the log knows nothing, so the statement chains from nothing (or from an old head) —
+ * and the address then has two statements off one parent: the fork every member's device answers by distrusting the
+ * address ("your key signed two different versions of your history"). That is what the walks of 2026-11-29/30 left
+ * behind on the phone (the restore listed 0 entries, the retire signed anyway).
  *
- * So the device HOLDS: while it is restored and no history read has ANSWERED, nothing is signed as an address the
- * registry says had history in that circle before the restore. The answer has three outcomes, and only two lift:
- *   - `read`  — the pod gave the history back, its tail included: sign, from the real heads;
- *   - `empty` — the pod answered and holds no mirror: sign;
- *   - `failed` — the read threw, or the pod's head is there while its log listed nothing: keep holding, read again.
- * A circle this device founded or joined after the restore has no earlier history: it is never held.
+ * So the device HOLDS: while it is restored and nothing has answered, nothing is signed as an address the registry
+ * lists in that circle. Two kinds of answer lift it:
+ *   - THE POD, for every circle at once: `read` (the history came back, its tail included: sign from the real heads)
+ *     or `empty` (the pod holds no mirror: sign). `failed` (the read threw, or the head is there while the log listed
+ *     nothing) keeps holding, and the read is tried again;
+ *   - A CATCH-UP, per circle and per lane: another member's device, or the person's own other device, answered this
+ *     device's catch-up for that lane in full (a pull-all batch, or a replay that ended without "more", or an answer
+ *     that it holds nothing there). An answer that does not cover a lane lifts nothing for that lane.
+ * A circle nobody can answer for (a solo founder without a pod) stays held, and the words say what would lift it.
  *
- * The hold says why and what lifts it (signing in to the pod, coming back online); it never drops a person's act in
- * silence — what was held is tried again when it lifts (`onLift`). More ways to lift it (the catch-up answer from the
- * other members, an explicit choice) are one more `lift(reason)` call each.
+ * The hold never drops a person's act in silence: what was held is tried again whenever an answer arrives
+ * (`onAnswer`). More ways to lift it (an explicit choice) are one more `lift(reason)` call.
  */
 
-/** The code an act answers with while the hold is on; the shells word it (`circle.history_hold.*`). */
+/** The code an act answers with while the hold is on; the ceremonies word it (`circle.<ceremony>.outcome_history_loading`). */
 export const HISTORY_LOADING = 'history-loading';
 
-/** The answers that lift the hold. */
+/** The pod's answers that lift the hold. */
 const LIFTING = new Set(['read', 'empty']);
 
 /**
  * @param {object} o
- * @param {boolean} o.held  this device was restored and no answer has lifted the hold yet (a mark from an earlier start)
- * @param {(circleId: string) => Promise<boolean>} o.hadHistory  whether the self's address in this circle had history
- *        before the restore (the registry's membership, dated before it). Unknown → true: holding is the safe side.
+ * @param {boolean} o.held  this device was restored and nothing has lifted the hold yet (a mark from this restore)
+ * @param {(circleId: string) => Promise<boolean>} o.hadHistory  whether the self's address in this circle may have
+ *        history (it is on the registry). Unknown → true: holding is the safe side.
  * @param {{info?: Function}} [o.logger]
  */
 export function createRestoreHold({ held = false, hadHistory = async () => true, logger = console } = {}) {
   let on = held === true;
   let lastAnswer = null;
   let liftedBy = on ? null : 'not-restored';
-  const listeners = new Set();
+  const answered = new Map();   // circleId → Set(lane) — the lanes a catch-up answered in full, while held
+  const liftListeners = new Set();
+  const answerListeners = new Set();
   let waiters = [];
+
+  const tell = (set, ...args) => {
+    for (const cb of set) { try { Promise.resolve(cb(...args)).catch(() => {}); } catch { /* a listener never wedges the hold */ } }
+  };
 
   function lift(reason) {
     if (!on) return false;
@@ -47,33 +55,52 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
     logger.info?.(`[restore-hold] lifted: ${liftedBy}`);
     const w = waiters; waiters = [];
     for (const resolve of w) resolve(true);
-    for (const cb of listeners) { try { Promise.resolve(cb(liftedBy)).catch(() => {}); } catch { /* a listener never wedges the lift */ } }
+    tell(liftListeners, liftedBy);
+    tell(answerListeners, { all: true, by: liftedBy });
     return true;
   }
 
+  const laneAnswered = (circleId, lane) => answered.get(circleId)?.has(lane) === true;
+
   return {
-    /** The history read's answer: `read` / `empty` lift the hold; `failed` (or anything else) keeps it. */
+    /** The pod's answer: `read` / `empty` lift the hold everywhere; `failed` (or anything else) keeps it. */
     answer(outcome) {
       lastAnswer = outcome;
       if (LIFTING.has(outcome)) return lift(`answer:${outcome}`);
       if (on) logger.info?.(`[restore-hold] still held: the history read answered ${outcome}`);
       return false;
     },
-    /** One more way the hold lifts (a later catch-up answer, a choice): named, so the log says which. */
+    /** A catch-up answered this lane of this circle in full: statements by this author there now chain from the real head. */
+    answerCircle(circleId, lane) {
+      if (!on || typeof circleId !== 'string' || !circleId || typeof lane !== 'string' || !lane) return false;
+      const set = answered.get(circleId) ?? new Set();
+      if (set.has(lane)) return false;
+      set.add(lane);
+      answered.set(circleId, set);
+      logger.info?.(`[restore-hold] ${circleId.slice(0, 12)}: the ${lane} lane answered`);
+      tell(answerListeners, { circleId, lane });
+      return true;
+    },
+    /** One more way the hold lifts everywhere (an explicit choice, later): named, so the log says which. */
     lift,
-    /** Whether a statement may be chained as this device's self in `circleId` now. */
-    async mayChain(circleId) {
+    /** Whether a statement may be chained as this device's self in `lane` of `circleId` now. */
+    async mayChain(circleId, lane) {
       if (!on) return true;
+      if (laneAnswered(circleId, lane)) return true;
       try { return !(await hadHistory(circleId)); } catch { return false; }
     },
-    /** The circles of `circleIds` that are held now. */
-    async heldOf(circleIds) {
+    /** The circles of `circleIds` where any of `lanes` is held now. */
+    async heldOf(circleIds, lanes) {
       if (!on) return [];
       const out = [];
-      for (const c of circleIds ?? []) if (!(await this.mayChain(c))) out.push(c);
+      for (const c of circleIds ?? []) {
+        for (const lane of lanes ?? []) {
+          if (!(await this.mayChain(c, lane))) { out.push(c); break; }
+        }
+      }
       return out;
     },
-    /** Resolves true when the hold lifts, false after `ms` (never rejects). */
+    /** Resolves true when the hold lifts everywhere, false after `ms` (never rejects). */
     whenLifted(ms = 0) {
       if (!on) return Promise.resolve(true);
       return new Promise((resolve) => {
@@ -84,8 +111,28 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
         }
       });
     },
-    /** Called with the reason when the hold lifts: what was held is tried again there. */
-    onLift(cb) { listeners.add(cb); return () => listeners.delete(cb); },
-    status() { return { held: on, answer: lastAnswer, liftedBy }; },
+    /**
+     * Resolves to the circles of `circleIds` still held in any of `lanes` once none is, or after `ms` (never rejects):
+     * a held act waits here for the answers it asked for.
+     */
+    async whenAnswered(circleIds, lanes, ms = 0) {
+      const left = async () => this.heldOf(circleIds, lanes);
+      let still = await left();
+      if (!still.length || !(ms > 0)) return still;
+      return new Promise((resolve) => {
+        let settled = false;
+        const finish = (v) => { if (settled) return; settled = true; off(); clearTimeout(t); resolve(v); };
+        const off = this.onAnswer(async () => { still = await left(); if (!still.length) finish(still); });
+        const t = setTimeout(() => { left().then(finish, () => finish(still)); }, ms);
+        t?.unref?.();
+      });
+    },
+    /** Called with the reason when the hold lifts everywhere (the mark is written there). */
+    onLift(cb) { liftListeners.add(cb); return () => liftListeners.delete(cb); },
+    /** Called on every answer that may free something (`{circleId, lane}` or `{all: true}`): what was held is tried again. */
+    onAnswer(cb) { answerListeners.add(cb); return () => answerListeners.delete(cb); },
+    status() {
+      return { held: on, answer: lastAnswer, liftedBy, answered: Object.fromEntries([...answered].map(([c, s]) => [c, [...s]])) };
+    },
   };
 }

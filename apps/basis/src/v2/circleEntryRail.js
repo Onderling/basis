@@ -120,7 +120,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     // A RESTORED DEVICE WITHOUT ITS HISTORY chains from nothing: a second statement off the parent its earlier device
     // already used, a fork every member answers by distrusting the address. Held until the history answered (restoreHold).
-    if (typeof mayChain === 'function' && !(await mayChain(circleId))) return null;
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, entryKind))) return null;
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);

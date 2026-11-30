@@ -7,10 +7,11 @@
  * with "your key signed two different versions of your history".
  *
  *   1  the phone mirrors its history to the pod; Bea and the phone share a circle; the phone is lost
- *   2  a new phone, restored with the phrase, whose pod lists NOTHING while the mirror's head is there: the retire is
- *      refused with "history-loading", and nothing is signed
- *   3  the pod answers: the history comes back (the oldest of it in the tail), the hold lifts, the retire signs, and
- *      every statement of every address chains from a distinct parent: no fork
+ *   2  a new phone, restored with the phrase, whose pod lists NOTHING while the mirror's head is there, and Bea is
+ *      offline, so no member's catch-up can answer either: the retire is refused with "history-loading" and nothing is
+ *      signed in the circle; only the registry tombstone (no circle statement, it chains nowhere) is written at once
+ *   3  the pod answers: the history comes back, the hold lifts, the retire signs, and every statement of every
+ *      address chains from a distinct parent: no fork
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -22,6 +23,7 @@ import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddress
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 import { HISTORY_LOADING } from '../src/v2/restoreHold.js';
+import { DEVICE_DELEGATIONS_KEY } from '@onderling/agent-registry';
 
 const CIRCLE = 'thuis-restore-hold';
 const NO_FALLBACK = { allowAddressFallback: false };
@@ -62,9 +64,13 @@ function forksIn(node, circleId) {
   return forks;
 }
 const revokesIn = (node, circleId) => (node.agent.membershipRail.storedStatements(circleId) ?? []).filter((s) => s?.body?.kind === 'address-revoke');
+const delegationOf = async (node, deviceId) => {
+  const props = (await node.agent.callSkill('agents', 'getProfileProperties', { id: 'default' }))?.properties ?? {};
+  return (props[DEVICE_DELEGATIONS_KEY]?.value ?? props[DEVICE_DELEGATIONS_KEY] ?? {})[deviceId] ?? null;
+};
 
 describe('the restore\'s hold, in the failed order of the phone walks', () => {
-  let relay; let phone; let bea; let newPhone; let phrase; let file;
+  let relay; let phone; let bea; let newPhone; let phrase; let file; let oldPhoneId;
   const pod = new Map();
   const down = { on: true };
   const newPhoneVaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
@@ -93,8 +99,12 @@ describe('the restore\'s hold, in the failed order of the phone walks', () => {
       return [...pod.keys()].some((k) => /log\/[^/]+\/batch-\d+\.json$/.test(k)) && pod.has('basis/history/head.json') ? true : null;
     }, { timeout: 20_000, step: 250 });
     expect(flushed, `the phone's history never reached the pod: ${[...pod.keys()].join(' ')}`).toBe(true);
+    oldPhoneId = phone.agent.persona('default').enrolledDevice?.deviceId ?? null;
     await teardown(phone);
     phone = null;
+    // Bea is away: no member can answer the new phone's catch-up, as for a person whose circles are all asleep
+    await teardown(bea);
+    bea = null;
   }, 240_000);
   afterAll(async () => { await teardown(phone, bea, newPhone); await relay?.close?.(); });
 
@@ -124,6 +134,9 @@ describe('the restore\'s hold, in the failed order of the phone walks', () => {
     expect(r.outcome, JSON.stringify(r)).toBe(HISTORY_LOADING);
     expect(revokesIn(newPhone, CIRCLE), 'a revoke was signed while the history was not here').toHaveLength(0);
     expect(forksIn(newPhone, CIRCLE), 'the new phone forked an address while held').toEqual([]);
+    // what does not chain went at once: the old phone is tombstoned on the person's registry
+    if (oldPhoneId) expect((await delegationOf(newPhone, oldPhoneId))?.revoked, 'the old phone was not tombstoned on the registry').toBe(true);
+    expect(r.tombstoned?.length ?? 0, JSON.stringify(r)).toBeGreaterThan(0);
   }, 240_000);
 
   it('3 · the pod answers: the history comes back, the retire signs from the real heads, no fork', async () => {

@@ -179,7 +179,8 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
   // ONE answer to "who am I in this circle" for every side authority is judged on: the rail's signer, the members read, the
   // enact check, `iAmAdmin` and the report host — a persona's circle is the persona's on all of them, never the general one
   const refIn = selfRefIn(myRef);
-  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill });
+  // the restore's hold (restoreHold.js): a restored device signs no vote it would chain from nothing
+  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill, mayChain: agent?.restoreMayChain ?? null });
   if (!rail) throw new Error('bindCircleGovernance: circleIdentityFor is required — governance entries are signed with the per-circle key');
   const fan = (channel, circleId, event, opts = undefined) => {
     if (typeof broadcast !== 'function') return;

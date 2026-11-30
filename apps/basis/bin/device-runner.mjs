@@ -672,7 +672,7 @@ if (relayUrl) {
   // What a shell would repaint, this device only stores. Every reaction below is that substitution and
   // nothing more — if one of them starts making a decision, it belongs in the shared table instead.
   const govRail = agent.circleIdentityFor
-    ? makeGovernanceRail({ eventLog: deviceLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill })
+    ? makeGovernanceRail({ eventLog: deviceLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill, mayChain: agent.restoreMayChain ?? null })
     : null;
   // THE CIRCLE'S POLICY, folded here like on every shell (web ≡ mobile ≡ box). Nothing on this device reads the
   // posture today — but this is the always-on member a joiner catches up from, and after the governance lane's audit

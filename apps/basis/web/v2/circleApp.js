@@ -10268,6 +10268,7 @@ async function boot() {
         govShellRail = makeGovernanceRail({
           eventLog, circleIdentityFor: circleIdentityForShell,
           myRef: _who?.webid ?? _who?.webId ?? '', callSkill: rawCallSkill,
+          mayChain: agent.restoreMayChain ?? null,   // the restore's hold (restoreHold.js)
         });
       } catch { govShellRail = null; }
       // the policy lane folds with the same rail — a save brings the lane's head up to date before it counts past it

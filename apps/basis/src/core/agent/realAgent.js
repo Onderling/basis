@@ -466,6 +466,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // this device has hydrated the person's history from the mirror once (the host vault, sealed): the restore's own mark
   const HISTORY_HYDRATED_KEY = 'history-hydrated';
   const RESTORE_HOLD_KEY = 'restore-hold';   // {restoreAt, lifted}: the restore's hold, per restore (restoreHold.js)
+  // how long a held ceremony waits for the catch-up answers it asked for: the window a new point gives its catch-up
+  const RESTORE_ANSWER_WAIT_MS = 15_000;
   let historyMirrorOp = Promise.resolve();
   let historyMirrorSync = null;
   /** viewPubKey → { mirror, readsKey } — the per-view "edition" lanes (remote surface reads). */
@@ -638,7 +640,22 @@ export async function createRealHouseholdAgent(opts = {}) {
   restoreHold.onLift(async (by) => {
     try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
   });
-  const mayChain = (circleId) => restoreHold.mayChain(circleId);
+  const mayChain = (circleId, lane) => restoreHold.mayChain(circleId, lane);
+  // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
+  const restoreCatchUpRef = { current: null };
+  let hydrateAgainNow = () => {};   // set where the history read lives (historyMirrorSync's hydrate)
+  /**
+   * A HELD CEREMONY WAITS FOR ITS ANSWERS: the circles of `circleIds` still held in the lanes it signs in (membership for
+   * the revokes, the key lane for the rotations) are asked now, and the ceremony waits the catch-up's window for them.
+   * Returns the circles still held after that: none → it may sign; any → it signs nothing and says why.
+   */
+  const awaitRestoreAnswers = async (circleIds, lanes) => {
+    const held = await restoreHold.heldOf(circleIds, lanes);
+    if (!held.length) return held;
+    hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
+    for (const c of held) Promise.resolve(restoreCatchUpRef.current?.(c, lanes)).catch(() => {});
+    return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
+  };
   // The household and folio agents are gone — their ops are the host's, and the host key is the one issuer. An install
   // from before still holds the private keys they kept at rest; nothing owns those now, so they are forgotten here, at
   // every boot (an emptied prefix lists nothing, so after the first boot this does nothing).
@@ -3954,7 +3971,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     return out;
   };
   // what I said about myself while the restore's hold was on was not signed (the rail answered nothing): said again now
-  restoreHold.onLift(() => tellMyRostersWhatISay().catch(() => {}));
+  restoreHold.onAnswer((a) => {
+    if (a?.all || a?.lane === membershipRail?.entryKind) tellMyRostersWhatISay().catch(() => {});
+  });
   async function tellMyRostersWhatISay() {
     if (typeof membershipEmit !== 'function') return { error: 'no-membership-rail' };
     const me = (await rawPinboard('getMyProfile', {}))?.entry ?? {};
@@ -4664,8 +4683,14 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE RESTORE'S HOLD: a retire chains every revoke (and every rotation) from the retired and the own addresses'
       // heads, which this device holds only once its history answered. Not half done: while held, nothing is signed
       // and the ceremony says why; it is run again once the history is here (restoreHold.js).
-      if (restoreHold.status().held) {
-        return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: (await restoreHold.heldOf(circles)).length })];
+      // What does not chain goes at once: the registry tombstones, signed by the profile authority, are no circle
+      // statement, cannot fork, and a merge never undoes them, so the person's own devices and helpers refuse the old
+      // devices from now (the own-devices grants, an enrol offer). The circles still count them until the revokes land.
+      const signedLanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
+      if ((await restoreHold.heldOf(circles, signedLanes)).length) {
+        const tombstoned = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
+        const still = await awaitRestoreAnswers(circles, signedLanes);
+        if (still.length) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, tombstoned: Object.keys(tombstoned) })];
       }
       let historyKeys = 0;
       // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two
@@ -4972,7 +4997,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     // THE RESTORE'S HOLD, as for the replace ceremony: its revokes chain from heads this device holds only once its
     // history answered; while held it signs none of them and says why, never a revoke half done (restoreHold.js)
-    if (restoreHold.status().held) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING })];
+    {
+      const named = Array.isArray(parts?.[0]?.data?.circleIds) ? parts[0].data.circleIds : [];
+      const mine = Object.keys(await readSelfCircleMemberships().catch(() => ({})));
+      const still = await awaitRestoreAnswers([...new Set([...mine, ...named])], [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean));
+      if (still.length) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length })];
+    }
     try {
       // The ceremony is DERIVATION-BASED — the registry record is bookkeeping, never a
       // prerequisite (this device may simply not have seen the enrollment's record: registries
@@ -7025,8 +7055,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // my own write reaches my other devices by the one carry — after the member fan, never instead of it
       .finally(() => siblingCarry.carry({ subtype: CHAT_STATEMENT_BROADCAST, circleId, event: statement, msgId: statement.body.subject, ts: Date.now() }).catch(() => {}));
     chatEmit = makeChatEmitter({ rail: chatRail, fan: fanChatStatement });
-    // WHAT THE RESTORE'S HOLD KEPT goes out when it lifts: the lines written meanwhile, signed now from the real heads
-    restoreHold.onLift(async () => {
+    // WHAT THE RESTORE'S HOLD KEPT goes out as answers free it: the lines written meanwhile, signed from the real heads
+    restoreHold.onAnswer(async () => {
       for (const { circleId, statement } of await chatRail.signHeld()) fanChatStatement(circleId, statement);
     });
   }
@@ -10107,8 +10137,15 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreHold.answer(r.answer);
     return r;
   };
-  const hydrateRetry = { timer: null, delay: 0 };
+  const hydrateRetry = { timer: null, delay: 0, source: null };
+  hydrateAgainNow = () => {
+    const source = hydrateRetry.source;
+    if (!source || !restoreHold.status().held) return;
+    if (hydrateRetry.timer) { clearTimeout(hydrateRetry.timer); hydrateRetry.timer = null; }
+    hydrateFrom(source).then((r) => { if (r.answer === 'failed') hydrateRetryLater(source); }, () => hydrateRetryLater(source));
+  };
   const hydrateRetryLater = (source) => {
+    hydrateRetry.source = source;
     if (hydrateRetry.timer || !restoreHold.status().held) return;
     const first = Number(opts.podSessionRetryMs ?? paramsService.register.valueOf('pod.sessionRetryMs')) || 15_000;
     hydrateRetry.delay = hydrateRetry.delay ? Math.min(hydrateRetry.delay * 2, POD_DOOR_RETRY_CAP_MS) : first;
@@ -11190,6 +11227,19 @@ export async function createRealHouseholdAgent(opts = {}) {
     resendSpineOutbox,
     spineOutboxWaiting,
     spineBatchArrived,
+    /** THE RESTORE'S HOLD (restoreHold.js): a lane's catch-up answered in full for a circle (circleLanes.js reports it),
+     *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered. */
+    // an answer from one of this device's own addresses is no answer: a restored device holds the person's old per-circle
+    // address again, so its ask to that address comes back to itself, empty (seen in the failed-order test, 2026-11-30)
+    restoreCatchUpAnswered: (circleId, lane, fromPeerAddr = null) => {
+      if (typeof fromPeerAddr === 'string' && fromPeerAddr && isOwnAddress(fromPeerAddr)) return false;
+      return restoreHold.answerCircle(circleId, lane);
+    },
+    restoreHeld: () => restoreHold.status().held,
+    /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
+    restoreMayChain: mayChain,
+    setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
+    restoreHoldStatus: () => restoreHold.status(),
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,

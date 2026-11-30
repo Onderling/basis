@@ -9055,7 +9055,7 @@
     "submit": "Mijn andere apparaten intrekken",
     "done": "Klaar. Je andere apparaten zijn overal ingetrokken; dit apparaat gaat verder.",
     "failed": "Dat is niet gelukt.",
-    "outcome_history_loading": "Je geschiedenis staat nog niet terug op dit apparaat. Tot dat zo is, ondertekent dit apparaat niets in je kringen, zodat niets wat het ondertekent botst met wat je vorige apparaat ondertekende. Meld je aan bij je pod of ga weer online, en probeer het dan opnieuw. Er is nog niets ingetrokken."
+    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nJe kringen zien die apparaten nog als jou tot je geschiedenis terug is op dit apparaat: meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw."
   },
   "revoke": {
     "title": "Apparaat intrekken",

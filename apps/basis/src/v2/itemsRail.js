@@ -500,7 +500,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     } catch { return stored; }
     if (!resolved?.pubKey || typeof resolved.sign !== 'function') return stored;
     // a restored device serves no head it would have to chain from nothing (restoreHold): it serves what it holds
-    if (typeof mayChain === 'function' && !(await mayChain(circleId))) return stored;
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, ITEMS_LANE))) return stored;
     const bodies = stored.map((s) => s.body);
     const synthesized = [];
     for (const item of uncovered) {

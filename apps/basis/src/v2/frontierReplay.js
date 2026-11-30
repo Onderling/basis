@@ -88,6 +88,9 @@ export function makeFrontierReplay({
   // Absent: every member is asked, as before (the deny-wins lanes keep that).
   askFew = null, askWaitMs = CATCHUP_ASK_WAIT_MS, ownAddressFor = null, shuffle = shuffled,
   askedWindowMs = CATCHUP_ASKED_WINDOW_MS, now = Date.now,
+  // A COMPLETE ANSWER from one peer for one circle: its last chunk, with nothing more behind it (an empty answer too).
+  // The restore's hold lifts a lane of a circle on it (restoreHold.js); an observer, never part of ingest.
+  onAnswered = null,
 } = {}) {
   if (!rail || typeof rail.storedStatements !== 'function' || typeof rail.ingest !== 'function') {
     throw new Error('frontierReplay: a rail (storedStatements + ingest) is required');
@@ -220,6 +223,9 @@ export function makeFrontierReplay({
       } catch { /* one bad statement never blocks the rest */ }
     }
     await afterAnswer(circleId, fromPeerAddr, statements);
+    if (payload.done === true && payload.more !== true && typeof onAnswered === 'function') {
+      try { onAnswered(circleId, fromPeerAddr); } catch { /* an observer never breaks ingest */ }
+    }
     // ONE deferred re-ingest for refusals — the governance catch-up's own posture, for the same reason:
     // a pull-burst's batches race each other, and a statement whose binding needs a fact another
     // batch is still folding (a sibling's proven address, arriving by its announce-back a moment after

@@ -60,18 +60,25 @@ export function buildMobilePodAuth({ hook, session, hookNow = null, chooseIssuer
       const resolved = _resolveIssuer(issuer ?? DEFAULT_ISSUER?.url);
       const want = resolved?.url ?? issuer ?? null;
       if (typeof chooseIssuer === 'function' && want) {
+        // ASK AGAIN (the hook's `askAgain`): a discovery or registration that failed for THIS provider is not re-run by
+        // choosing it again, so every later sign-in waited for nothing and showed the first try's error until a restart.
+        // This try asks again, and an error from before it (read BEFORE choosing) is never what it reports.
+        const before = current();
+        const stale = before?.issuer === want && !before?.ready && before?.lastError ? before.lastError : null;
         chooseIssuer(want);
+        if (stale) before.askAgain?.();
+        const ownError = (h) => (h?.lastError && h.lastError !== stale ? h.lastError : null);
         const until = Date.now() + readyWithinMs;
         for (;;) {
           const h = current();
           if (h?.issuer === want && h?.ready) break;
           // the provider ANSWERED and said no (its registration refused this app): not one that did not answer, and
           // nothing to wait for
-          if (h?.issuer === want && h?.lastError?.code === 'REGISTRATION_REJECTED') {
+          if (h?.issuer === want && ownError(h)?.code === 'REGISTRATION_REJECTED') {
             throw Object.assign(new Error(`the sign-in at ${want} was refused: ${h.lastError.message}`), { code: 'ISSUER_REFUSED', issuer: want });
           }
           if (Date.now() >= until) {
-            throw Object.assign(new Error(`the sign-in at ${want} could not start: ${h?.lastError?.message ?? 'the provider did not answer'}`), { code: 'ISSUER_NOT_READY', issuer: want });
+            throw Object.assign(new Error(`the sign-in at ${want} could not start: ${ownError(h)?.message ?? 'the provider did not answer'}`), { code: 'ISSUER_NOT_READY', issuer: want });
           }
           await new Promise((r) => setTimeout(r, 50));
         }

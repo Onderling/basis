@@ -86,6 +86,11 @@ describe('a relay that replays, reorders or withholds frames cannot bend the ros
     await everyRosterShows('Bram Vier');
   }, 120_000);
 
+  it('AFTER A REORDER: a plain rename still reaches every device (READ: does a reorder alone break a session?)', async () => {
+    await rename('Bram Na');
+    await everyRosterShows('Bram Na');
+  }, 60_000);
+
   it('WITHHOLD: a rename dropped for everyone; the next one still lands, and the dropped one is read', async () => {
     meddle.set('drop');
     await rename('Bram Vijf');

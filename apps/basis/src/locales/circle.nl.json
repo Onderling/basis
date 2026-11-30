@@ -9054,7 +9054,8 @@
     "body": "Typ de herstelzin. Al je andere apparaten worden in al je kringen ingetrokken, en wat zij konden lezen komt mee naar dit apparaat. Gebruik dit na een kapotte of verloren telefoon.",
     "submit": "Mijn andere apparaten intrekken",
     "done": "Klaar. Je andere apparaten zijn overal ingetrokken; dit apparaat gaat verder.",
-    "failed": "Dat is niet gelukt."
+    "failed": "Dat is niet gelukt.",
+    "outcome_history_loading": "Je geschiedenis staat nog niet terug op dit apparaat. Tot dat zo is, ondertekent dit apparaat niets in je kringen, zodat niets wat het ondertekent botst met wat je vorige apparaat ondertekende. Meld je aan bij je pod of ga weer online, en probeer het dan opnieuw. Er is nog niets ingetrokken."
   },
   "revoke": {
     "title": "Apparaat intrekken",
@@ -9063,6 +9064,7 @@
     "submit": "Dit apparaat intrekken",
     "done": "Apparaat ingetrokken. Elke kring weigert nu zijn sleutels.",
     "failed": "Intrekken is mislukt.",
+    "outcome_history_loading": "Je geschiedenis staat nog niet terug op dit apparaat. Tot dat zo is, ondertekent dit apparaat niets in je kringen, zodat niets wat het ondertekent botst met wat je vorige apparaat ondertekende. Meld je aan bij je pod of ga weer online, en probeer het dan opnieuw. Er is nog niets ingetrokken.",
     "outcome_partial": "Ingetrokken in de kringen van de persona's op dit apparaat. Herhaal dit op een apparaat met je algemene persona — daar wordt het apparaat ook uit je algemene kringen gezet."
   },
   "companionClaim": {

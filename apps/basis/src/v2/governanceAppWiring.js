@@ -36,7 +36,7 @@ export const GOVERNANCE_RAIL_KINDS = entryKindRegistryFromManifests(governanceMa
  * signer resolver (realAgent's surface); `myRef` the member ref it represents. The key↔ref binding
  * for FOREIGN statements verifies against the roster's proof-checked circleAddress rows.
  */
-export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null }) {
+export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   // The default binding is the SAME set-aware verifier the membership rail uses (the derived
@@ -47,6 +47,7 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
   // (found 2026-08-20 while putting rules-updates on this lane; the harness had been supplying
   // the binding explicitly, which is why node repros passed).
   return makeCircleEntryRail({
+    mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: GOVERNANCE_KIND,

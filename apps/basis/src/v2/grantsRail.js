@@ -103,8 +103,9 @@ export function deviceSetBindingVerifier({ selfPubKey, authorityFingerprint = nu
  * @param {() => Promise<{identity: object, ref: string}>} a.signerFor  resolves the device signer
  * @param {Function} a.verifyBinding  `deviceSetBindingVerifier(...)`
  */
-export function makeGrantsRail({ eventLog, signerFor, verifyBinding }) {
+export function makeGrantsRail({ eventLog, signerFor, verifyBinding, mayChain = null }) {
   return makeCircleEntryRail({
+    mayChain,
     eventLog,
     signerFor,
     entryKind: GRANTS_LANE,

@@ -86,12 +86,16 @@ export const RELAY_URL_PLACEHOLDER = 'wss://relay.example.org';
  * What the Connection field says after a save, as a translation key and its values: one choice both shells paint.
  * An emptied field has NO connection point (never "connected via" nothing); `reload` is a host that applies the
  * address at the next start.
- * @param {{ ok?: boolean, effective?: string|null, error?: string, reload?: boolean }|null} r  the set-relay result
+ * `reached: false` is a save whose relay did not answer within the wait (said as such, the app keeps trying).
+ * @param {{ ok?: boolean, effective?: string|null, error?: string, reload?: boolean, reached?: boolean }|null} r  the set-relay result
  * @returns {{ key: string, vars?: object }}
  */
 export function relaySavedLine(r) {
   if (!r || r.ok === false || r.error) return { key: 'circle.mydata.relay_error', vars: { msg: r?.error || '' } };
   if (!r.effective) return { key: 'circle.mydata.relay_cleared' };
+  // saved, dialled, and NOTHING ANSWERED within the wait: said as such, never "Connected via" (a closed port, or an adb
+  // reverse with nothing behind it, answered the dial and not the relay)
+  if (r.reached === false) return { key: 'circle.mydata.relay_not_reached', vars: { url: r.effective } };
   return r.reload
     ? { key: 'circle.mydata.relay_saved_reload', vars: { url: r.effective } }
     : { key: 'circle.mydata.relay_saved', vars: { url: r.effective } };

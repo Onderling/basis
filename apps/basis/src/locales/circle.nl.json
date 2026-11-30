@@ -7383,6 +7383,10 @@
       "text": "Verbonden via {{url}}",
       "doc": "Relay saved + reconnected."
     },
+    "relay_not_reached": {
+      "text": "Opgeslagen, maar op {{url}} antwoordde niets. De app blijft het proberen.",
+      "doc": "The Connection field after a save whose relay did not answer within the wait (relaySavedLine: reached false)."
+    },
     "relay_cleared": {
       "text": "Geen verbindingspunt: alleen directe verbindingen.",
       "doc": "The Connection field after it was emptied and saved, with no address left to connect to (relaySavedLine)."

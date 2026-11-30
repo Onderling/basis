@@ -696,11 +696,11 @@ export default function CircleLauncherScreen({
       catch { /* read-back best-effort */ }
       let reconnect = { ok: true };
       if (!saveError) {
-        try { reconnect = (await bundle?.reconnectPeer?.()) ?? { ok: true }; }
+        try { reconnect = (await bundle?.reconnectPeer?.({ awaitReady: true })) ?? { ok: true }; }
         catch (err) { reconnect = { ok: false, error: err?.message ?? String(err) }; }
       }
       loadCircleTransport();
-      return { ok: !saveError && reconnect?.ok !== false, effective, error: saveError ?? reconnect?.error ?? null };
+      return { ok: !saveError && reconnect?.ok !== false, effective, error: saveError ?? reconnect?.error ?? null, ...(typeof reconnect?.reached === 'boolean' ? { reached: reconnect.reached } : {}) };
     }
     if (opId === 'transport-mode' && TRANSPORT_MODES.includes(String(args?.mode))) {
       // One home, one application point (web parity): the kind-gated write; realAgent's set-param

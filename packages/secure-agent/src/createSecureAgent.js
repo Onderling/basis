@@ -3436,6 +3436,17 @@ export async function createSecureAgent(opts = {}) {
       connect:    connectRelay,
       disconnect: disconnectRelay,
       get status()  { return relayState.status;  },
+      // THE SOCKET, not the request: `status` says 'connected' the moment connect() returned (it does not wait),
+      // while this reads the open socket routing itself trusts. A line that tells a person "connected" reads this.
+      get socketOpen() { return relayTransport?.connected === true; },
+      /** Be told when the CURRENT relay socket opens (its transport's `connect`); returns the unsubscribe. */
+      onSocketOpen(fn) {
+        const tx = relayTransport;
+        if (!tx || typeof fn !== 'function' || typeof tx.on !== 'function') return () => {};
+        const once = () => { try { tx.off?.('connect', once); } catch { /* already gone */ } fn(); };
+        tx.on('connect', once);
+        return () => { try { tx.off?.('connect', once); } catch { /* already gone */ } };
+      },
       get address() { return relayState.address; },
       get url()     { return relayState.url;     },
       get error()   { return relayState.error;   },

@@ -1135,8 +1135,11 @@ async function applyRelayUrl(url) {
     .catch(() => { /* the cache stands */ });
   CIRCLE_RELAY_URL = resolveRelayUrl(saved, CIRCLE_RELAY_ENV);
   if (_peerAgent) {
-    try { await tryConnectPeerTransport(_peerAgent, _peerRouter); }
+    // the person pressed "Save & connect": wait for the relay's socket (bounded), so the line says what it answered
+    try { await tryConnectPeerTransport(_peerAgent, _peerRouter, { awaitRelayReady: true }); }
     catch (err) { return { ok: false, error: err?.message ?? String(err), effective: CIRCLE_RELAY_URL }; }
+    const outcome = _peerAgent.relayConnectOutcome?.() ?? null;
+    if (CIRCLE_RELAY_URL && outcome?.waited) return { ok: true, effective: CIRCLE_RELAY_URL, reached: outcome.ok === true };
   }
   return { ok: true, effective: CIRCLE_RELAY_URL };
 }

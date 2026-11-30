@@ -56,7 +56,7 @@ import { FAB_CLEARANCE, PERSONA_BUTTON, SETTINGS_BUTTON_GAP } from './fab.js';
 // header bar at the very top of `styles.page`, so the inset belongs to that style — see `makeStyles`.
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createKeptCircles, keptCircleRow, keptPictureView, mayKeepPicture } from '../../../../basis/src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up
+import { createKeptCircles, keptCirclesStorage, keptCircleRow, keptPictureView, mayKeepPicture } from '../../../../basis/src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up
 // Network-change sources for the Nearby re-announce. AppState is always available; netinfo is an OPTIONAL
 // peer, so it is loaded defensively — a shell without it keeps foreground-return detection and simply loses
 // the in-foreground Wi-Fi-switch case.
@@ -604,7 +604,7 @@ export default function CircleLauncherScreen({
   // THE KEPT CIRCLES LIST (`keptPicture.js`): the last caught-up list, sealed, read once the content key is there, painted
   // instead of the loading line until the list is read. A tap on a kept tile is remembered and opens the circle once
   // the live list holds it.
-  const keptCirclesStore = useMemo(() => createKeptCircles(sealedKeyValue(AsyncStorage, { name: 'the kept circles list', strict: true, waitForKey: true })), []);
+  const keptCirclesStore = useMemo(() => createKeptCircles(keptCirclesStorage(AsyncStorage)), []);
   const [keptCircles, setKeptCircles] = useState(null);
   const keptOpenRef = useRef(null);
   useEffect(() => {

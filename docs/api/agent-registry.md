@@ -255,6 +255,18 @@ merges onto the same record through the ordinary setter.
 
 - `v` `*`
 
+### `chosenHandleOf`
+
+**Kind:** function · **Import:** `chosenHandleOf` from `'@onderling/agent-registry'`
+
+```js
+chosenHandleOf(entry, circleId)
+```
+
+The name CHOSEN for this one circle (the join's "another name in this circle", an optional mask; decision
+2026-11-06, Frits 2026-11-30: one persona name everywhere, another only by choice), or null when the circle hears
+the persona's name. On the record, so a restored device keeps the mask.
+
 ### `normaliseCircleMembership`
 
 **Kind:** function · **Import:** `normaliseCircleMembership` from `'@onderling/agent-registry'`

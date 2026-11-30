@@ -2190,7 +2190,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (!wasIn) circleFollowSync?.fanJoined(circleId).catch(() => { /* the sibling asks on connect */ });
         // A name chosen for this circle, set or cleared, is a roster statement like any other: said there now (a clear
         // brings the persona's names back to that circle). The default's circles: the writer that says its names.
-        if (typeof chosenHandle === 'string' && profileId === 'default') {
+        if (typeof chosenHandle === 'string' && profileId === DEFAULT_PERSONA) {
           tellMyRostersWhatISay().catch((err) => console.warn(`[member-props] the name for ${String(circleId).slice(0, 12)}… was not said yet: ${err?.message ?? err}`));
         }
         return { ok: true };
@@ -4001,7 +4001,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // ONE PERSONA NAME EVERYWHERE, ANOTHER ONLY BY CHOICE (Frits 2026-11-30): a circle with a name chosen for it (the
     // join fold's mask, on that circle's registry record) hears that name and none of the persona's names
     let entry = null;
-    try { entry = (await agentsRegistryRef?.lookup?.('default')) ?? null; } catch { entry = null; }
+    try { entry = (await agentsRegistryRef?.lookup?.(DEFAULT_PERSONA)) ?? null; } catch { entry = null; }
     const groups = memberPropsPerCircle({
       circleIds: circles, props: { handle: me.handle, displayName: me.displayName }, chosenHandleOf: (cid) => chosenHandleOf(entry, cid),
     });

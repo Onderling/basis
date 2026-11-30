@@ -136,9 +136,15 @@ describe('the agent wires it end to end — grant makes the lane, the switch gov
     const log = new EventLog({ initial: [], muted: [] });
     const view = await AgentIdentity.generate(new VaultMemory());
     const nudges = [];
+    // the mirror is ON by default once a pod is attached (2026-11-30): this person turned it OFF earlier, on this device,
+    // so the grant waits and the switch starts the lane, as before
+    const settings = memoryDataSource();
+    const earlier = await createRealHouseholdAgent({ seedHousehold: false, settingsDataSource: settings, deviceLog: new EventLog({ initial: [], muted: [] }) });
+    await earlier.callSkill('params', 'set-param', { key: 'history.mirror', value: false });
+    await earlier.shutdown?.();
     const A = await createRealHouseholdAgent({
       seedHousehold: false,
-      settingsDataSource: memoryDataSource(),
+      settingsDataSource: settings,
       deviceLog: log,
       provisionHistoryMirror: async (strategy) => createHistoryPodMedium({ podSource: memoryPodSource(podMap), strategy }),
       surfaceNudge: (viewPubKey, laneId) => { nudges.push({ viewPubKey, laneId }); },

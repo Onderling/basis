@@ -35,7 +35,7 @@
 import { isMirroredKind } from '@onderling/item-store';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 
-/** Mirror switch — OFF by default (the mirror writes only after the person turns it on). */
+/** Mirror switch — ON by default; it runs only with a pod session, and a person can turn it off. */
 export const HISTORY_MIRROR_PARAM_KEY = 'history.mirror';
 
 /**

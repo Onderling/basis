@@ -99,6 +99,7 @@ import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
 import { DEVELOPER_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
+import { flushOnLeave } from '../../src/v2/flushOnLeave.js';
 import { followCircleChanges } from '../../src/v2/followCircleChanges.js';
 import {
   normalizeRetentionDays, retentionFromDays, DEFAULT_RETENTION_DAYS, daysToMs,
@@ -9949,8 +9950,10 @@ async function boot() {
   // A LEAVING PAGE WRITES WHAT IS WAITING. The stores save behind a short debounce; a reload or a closed tab inside
   // that window lost the change (an appointment added and the tab closed at once — a tester's first move). Hidden is
   // the last moment a page is sure to get on a phone's browser; pagehide covers a reload and a closed tab.
-  window.addEventListener('pagehide', () => { flushPendingSaves().catch(() => {}); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingSaves().catch(() => {}); });
+  // The person's copy on their pod too (the history mirror writes every two seconds): one shared act, `flushOnLeave`.
+  const leave = () => flushOnLeave({ flushPendingSaves, callSkill: circleHouseholdAgent ? (app, op, args) => circleHouseholdAgent.callSkill(app, op, args) : null });
+  window.addEventListener('pagehide', () => { leave().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leave().catch(() => {}); });
   await initAppLocale();
   // A hosted build links back to its site, above everything else (no frame ⇒ nothing).
   renderHostFrame(document.body, { frame: HOST_FRAME, t });

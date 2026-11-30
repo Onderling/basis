@@ -63,6 +63,7 @@ import { bootMark } from '../basis/src/log/bootTimeline.js';
 import { attachSurfacePrefAgent } from './src/core/surfacePrefStore.js';
 import { attachThemeAgent } from './src/screens/v2/themeContext.js';
 import { asyncStorageRelayIo, resolveRelayUrl } from '../basis/src/v2/relayPref.js';
+import { flushOnLeave } from '../basis/src/v2/flushOnLeave.js';
 import {
   shouldShowFirstRunWelcome, markWelcomeDismissed,
 } from './src/core/firstRun.js';
@@ -116,7 +117,11 @@ export default function App() {
   // system may end a backgrounded app without another word — the last change would be lost.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background' || state === 'inactive') flushPendingSaves().catch(() => {});
+      // the stores AND the person's copy on their pod (the history mirror): one shared act, `flushOnLeave`
+      if (state === 'background' || state === 'inactive') {
+        const b = bundleRef.current;
+        flushOnLeave({ flushPendingSaves, callSkill: typeof b?.callSkill === 'function' ? (app, op, args) => b.callSkill(app, op, args) : null }).catch(() => {});
+      }
     });
     return () => sub.remove();
   }, []);

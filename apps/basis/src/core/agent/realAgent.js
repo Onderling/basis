@@ -462,6 +462,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The personal history mirror's state — assigned at the end of boot (the sync block); declared
   // here so the params dispatch (a live switch flip) can kick the reconciler.
   let historyMirror = null;
+  // this device has hydrated the person's history from the mirror once (the host vault, sealed): the restore's own mark
+  const HISTORY_HYDRATED_KEY = 'history-hydrated';
   let historyMirrorOp = Promise.resolve();
   let historyMirrorSync = null;
   /** viewPubKey → { mirror, readsKey } — the per-view "edition" lanes (remote surface reads). */
@@ -5843,6 +5845,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     podDoorRetry.timer?.unref?.();
   };
   hostAgent.register('podSessionReady', async () => openPodSessionDoor(), { visibility: 'private' });
+  // THE MIRROR WRITES WHAT IT HOLDS NOW (the shells, when the app goes to the background): no mirror running is no error
+  hostAgent.register('flushHistoryMirror', async () => {
+    if (!historyMirror) return [DataPart({ ok: true, flushed: false })];
+    try { await historyMirror.flush(); return [DataPart({ ok: true, flushed: true })]; }
+    catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'flush-failed' })]; }
+  }, { visibility: 'private' });
   async function openPodSessionDoor() {
     try {
       let settings = false;
@@ -10010,7 +10018,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // G7 — turn on live presence now that `_listMyKnownCircles` + the roster invoke exist. Idempotent.
   _enableReachabilityOracle();
 
-  // The personal history mirror (the sealed follower sink) — param-gated, OFF by default. When the
+  // The personal history mirror (the sealed follower sink) — param-gated, ON by default (runs only with a pod session). When the
   // person has turned `history.mirror` on AND the shell can reach a backend (`opts.provisionHistoryMirror`,
   // the settings-medium pattern), the device log mirrors outward as sealed batches plus a snapshot head.
   // Sealed to the SAME seal-to-self strategy settings use — identical across the user's enrolled devices,
@@ -10035,12 +10043,16 @@ export async function createRealHouseholdAgent(opts = {}) {
         const strategy = recoverySealStrategy();
         const source = strategy ? await opts.provisionHistoryMirror(strategy) : null;
         if (!source) return;
-        // INSTANT RESTORE (the ladder): a fresh install's log is empty — hydrate the mirror back
-        // FIRST (recent window per circle, then the tail in background), so a device that signed in
-        // with the phrase opens its conversations live. Idempotent (id-dedup); a device with a
-        // lived-in log skips it (its record IS current; the lanes carry what it missed via peers).
+        // INSTANT RESTORE (the ladder): hydrate the mirror back FIRST (recent window per circle, then the
+        // tail in background), so a device that signed in with the phrase opens its conversations live.
+        // ONCE PER DEVICE, by this device's own mark, not by an empty log: anything the person did before
+        // the pod door opened (a relay address set, a language picked) wrote an entry, and "only into an
+        // empty log" then skipped the whole restore, silently. Idempotent by entry id, so a lived-in log
+        // loses nothing; the mark is set only after a hydrate that ran, so a failed one is tried again.
         let skip = null;
-        if (opts.deviceLog.size === 0) {
+        let hydratedBefore = false;
+        try { hydratedBefore = (await hostVault.get(HISTORY_HYDRATED_KEY)) != null; } catch { hydratedBefore = false; }
+        if (!hydratedBefore) {
           const r = await hydrateHistory({
             source,
             eventLog:     opts.deviceLog,
@@ -10052,6 +10064,8 @@ export async function createRealHouseholdAgent(opts = {}) {
           skip = r.hydratedIds;
           if (typeof console !== 'undefined') console.info(`[history-restore] recent window live: ${r.recent} entries (tail follows)`);
           r.tailDone.catch(() => { /* logged inside; the recent window is already live */ });
+          try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
+          catch { /* the next start hydrates again: idempotent */ }
         }
         // The SINK: this device's own lane (what restore hydrated stays out of it — it already
         // lives in the lane it came from).

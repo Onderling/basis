@@ -94,6 +94,8 @@ export const SEAMS = Object.freeze([
   { id: 'circle-row-shared', pattern: /circleRowView\(/, shells: ['web', 'mobile'], why: 'a circle row painted from the shell\'s own choice of line drifts from the other shell and from the contact row' },
   { id: 'contact-row-shared', pattern: /contactRowView\(/, shells: ['web', 'mobile'], why: 'a contact row painted from the shell\'s own choice of name and line drifts from the other shell and from the circle row' },
   { id: 'list-name-filter', pattern: /applyNameFilter\(|filterByName\(/, shells: ['web', 'mobile'], why: 'a person must find a circle and a contact by typing part of its name on every screen that lists them' },
+  // the box has no moment of being put away: it runs until it is stopped (a stop does NOT flush the mirror yet: known gap)
+  { id: 'flush-on-leave', pattern: /flushOnLeave\(/, shells: ['web', 'mobile'], why: 'an app put away (backgrounded, a page hidden or closed) must write what is waiting: the local stores AND the person\'s copy on their pod, or the last acts before it is put away are lost' },
   { id: 'circles-list-hears-new-lines', pattern: /subscribeTileChanges\(/, shells: ['web', 'mobile'], why: 'a line that lands while the circles list is on screen stays off its tile (old preview, old count) until the person leaves and comes back' },
   { id: 'banner-recheck-on-open', pattern: /\.recheck\(\)/, shells: ['web', 'mobile'], why: 'a banner raised before its thread or circle was opened stays over the header of that screen and takes the taps meant for it' },
   // THE SCREEN DOOR in the app: a pasted or scanned screen offer reaches the grant only through the shared pairing (three

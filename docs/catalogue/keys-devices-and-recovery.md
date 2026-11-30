@@ -71,6 +71,13 @@ until the rest of this page is written.
   (`apps/basis/src/core/localBuiltins.js`). Proof: `apps/basis/test/registryPodAfterRestore.test.js` (the phone's order:
   a first start not signed in, then a sign-in in place; and with a restart).
 
+- With a pod attached, the person's HISTORY rides along: the history mirror is on by default (a person can turn it off),
+  copies the device log to the pod sealed, and a restored device hydrates it once (its own mark, not an empty log), so
+  messages and memberships come back, the founder admin again. The shells flush it when the app goes to the background
+  (`flushHistoryMirror`). Lives in `apps/basis/src/v2/historyMirror.js` and realAgent's `historyMirrorSync`. Proof:
+  `apps/basis/test/historyMirrorByDefault.test.js`. A phone lost while offline loses what it did offline.
+
 <!-- catalogue-ops
 household: podSessionReady
+household: flushHistoryMirror
 -->

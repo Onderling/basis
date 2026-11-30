@@ -119,6 +119,10 @@
     "what": "Bring your circle list from your pod now.",
     "params": {}
   },
+  "flushHistoryMirror": {
+    "what": "Write what your history copy on your pod is still waiting to write, now.",
+    "params": {}
+  },
   "restoreIntent": {
     "what": "Say what happened to your old device: broken, lost, or you are adding one.",
     "params": {"intent": "broken, lost or adding"}

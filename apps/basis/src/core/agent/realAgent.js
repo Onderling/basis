@@ -131,7 +131,7 @@ import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
 import { leaveCircleLocally } from '../../v2/circleMembershipHygiene.js';
 import { unregisterCircleAddressesOnRelays } from '../../v2/circleAddressRegistration.js';
-import { isRosterTrailItem, emitMemberProps } from '@onderling/circles';
+import { isRosterTrailItem, emitMemberProps, memberPropsPerCircle } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
 import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast } from '../../v2/governanceAppWiring.js';
@@ -197,7 +197,7 @@ import {
   effectiveDrivers,
   setCircleMembership as registrySetCircleMembership,
   removeCircleMembership as registryRemoveCircleMembership,
-  circleMembershipsOf,
+  circleMembershipsOf, chosenHandleOf,
   deviceDelegationOf, deviceDelegationsOf, profileHasOtherDevices, setDeviceDelegation as registrySetDeviceDelegation,
   ownedNodesOf, setOwnedNode, addPendingRevokes, clearPendingRevoke, pendingRevokesOf,
   isRequestable,
@@ -2168,7 +2168,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // Circle membership (registry restore-data) — carry a per-circle { handle, address, … } record on the
       // profile so a restored device knows its circles + the handle it used. Merge via the pure setter (keeps
       // the other circles' records), then re-register the FULL entry (preserves key/role/grants/disclosure).
-      setCircleMembership: async ({ profileId, circleId, handle, address, proof, relays, key, sight }) => {
+      setCircleMembership: async ({ profileId, circleId, handle, address, proof, relays, key, sight, chosenName }) => {
         const cur = await agentsRegistry.lookup(profileId);
         if (!cur) throw new Error(`setCircleMembership: no such profile ${profileId}`);
         const wasIn = !!circleMembershipsOf(cur)[circleId];
@@ -2177,6 +2177,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (Array.isArray(relays)) record.relays = relays;
         if (key != null) record.key = key;
         if (sight != null) record.sight = sight;   // the circle PUT AWAY (opbergen) — a field picked here, or it is dropped
+        if (chosenName != null) record.chosenName = chosenName;   // the name for this circle only: a dated mark, the newer wins
         await agentsRegistry.register({ ...cur, properties: registrySetCircleMembership(cur.properties ?? {}, circleId, record) });
         // the circle is now this persona's: its keys and its traffic follow (the default is the map's absence)
         if (profileId === 'default') circlePersonas.delete(circleId); else circlePersonas.set(circleId, profileId);
@@ -2187,6 +2188,13 @@ export async function createRealHouseholdAgent(opts = {}) {
         // is in every circle of the person). After the write, so the carry reads the record it just made; best-effort.
         // A persona's circle too: it reaches the devices holding that persona only (the follow's `siblings(circleId)`).
         if (!wasIn) circleFollowSync?.fanJoined(circleId).catch(() => { /* the sibling asks on connect */ });
+        // A name chosen for this circle, set or cleared, reaches the person's other devices as sight's mark does (the
+        // entry carries it, the newer wins there), and is a roster statement like any other: said there now (a clear
+        // brings the persona's names back to that circle). The default's circles: the writer that says its names.
+        else if (chosenName != null) circleFollowSync?.fanSight?.(circleId).catch?.(() => { /* the sibling asks on connect */ });
+        if (chosenName != null && profileId === DEFAULT_PERSONA) {
+          tellMyRostersWhatISay().catch((err) => console.warn(`[member-props] the name for ${String(circleId).slice(0, 12)}… was not said yet: ${err?.message ?? err}`));
+        }
         return { ok: true };
       },
       // A circle LEFT comes off the profile (2026-09-22): with the record still there a restored device re-opened a
@@ -3992,7 +4000,20 @@ export async function createRealHouseholdAgent(opts = {}) {
     // in the per-circle RELEASE (`shareDisclosureToCircle` → `personaProperties`), re-sealed for each circle.
     // Putting it here too would be a second road for one thing — which is what happened on 2026-09-23 and was
     // taken out again.
-    return sayOnRosters({ circleIds: circles, props: { handle: me.handle, displayName: me.displayName } });
+    // ONE PERSONA NAME EVERYWHERE, ANOTHER ONLY BY CHOICE (Frits 2026-11-30): a circle with a name chosen for it (the
+    // join fold's mask, on that circle's registry record) hears that name and none of the persona's names
+    let entry = null;
+    try { entry = (await agentsRegistryRef?.lookup?.(DEFAULT_PERSONA)) ?? null; } catch { entry = null; }
+    const groups = memberPropsPerCircle({
+      circleIds: circles, props: { handle: me.handle, displayName: me.displayName }, chosenHandleOf: (cid) => chosenHandleOf(entry, cid),
+    });
+    const out = { ok: true, emitted: [], unchanged: [], failed: [] };
+    for (const g of groups) {
+      const r = await sayOnRosters(g);
+      if (r?.error) return { ...r, emitted: [...out.emitted, ...(r.emitted ?? [])], unchanged: out.unchanged, failed: [...out.failed, ...(r.failed ?? [])] };
+      out.emitted.push(...r.emitted); out.unchanged.push(...r.unchanged); out.failed.push(...r.failed);
+    }
+    return out;
   }
   // WHOSE CONTACT A ROW IS: the self it is filed under (`persona` on the row; none or the general persona's id = the
   // general persona). A self's book — its rows and the key bindings of their addresses — rides only that self's lane.
@@ -4089,6 +4110,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         id, handle: rec?.handle ?? null, address, relays: Array.isArray(rec?.relays) && rec.relays.length ? [...rec.relays] : onRelays,
         // the circle PUT AWAY (opbergen): the person's mark rides the entry, so a sibling takes the newer one
         ...(rec?.sight ? { sight: { putAway: rec.sight.putAway, at: rec.sight.at } } : {}),
+        // …and the name chosen for this circle only (a clear is a mark too), so a sibling never says the persona's there
+        ...(rec?.chosenName ? { chosenName: { handle: rec.chosenName.handle, at: rec.chosenName.at } } : {}),
       });
     }
     return out;
@@ -4110,6 +4133,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           id, handle: rec?.handle ?? null, address, persona: pid,
           relays: Array.isArray(rec?.relays) && rec.relays.length ? [...rec.relays] : onRelays,
           ...(rec?.sight ? { sight: { putAway: rec.sight.putAway, at: rec.sight.at } } : {}),
+          ...(rec?.chosenName ? { chosenName: { handle: rec.chosenName.handle, at: rec.chosenName.at } } : {}),
         });
       }
     }
@@ -4182,6 +4206,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     // PUT AWAY (opbergen): the mark lives on the circle's registry record (restore carries it); a sibling's newer lands
     sightOf: async (circleId) => (await readAllSelvesCircleMemberships().catch(() => ({})))?.[circleId]?.sight ?? null,
     setSight: (circleId, sight) => callSkill('agents', 'setProfileCircleMembership', { id: profileIdOf(circleId), circleId, sight }),
+    chosenNameOf: async (circleId) => (await readAllSelvesCircleMemberships().catch(() => ({})))?.[circleId]?.chosenName ?? null,
+    setChosenName: (circleId, chosenName) => callSkill('agents', 'setProfileCircleMembership', { id: profileIdOf(circleId), circleId, chosenName }),
     onLanded: (r) => console.info(`[circle-follow] ${r.steps.includes('left') ? (r.ok ? 'left' : 'could not leave') : (r.ok ? 'joined' : 'could not join')} ${String(r.circleId).slice(0, 12)}… after a sibling (${r.steps.join(' ')})`),
   });
   circleFollowSync.setConsume = (fn) => { circleFollowConsume = typeof fn === 'function' ? fn : null; };
@@ -4378,7 +4404,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     try {
       // the general persona's circles in the clear (never one a persona is joined as: that would tie the persona to the
       // person) — none on a device that does not hold it: whatever circles it is in are its personas'
-      const circles = !personas.has('default') ? [] : (await myCircleEntries()).filter(({ id }) => !circlePersonas.has(id)).map(({ id, handle, address }) => ({ id, handle, address }));
+      const circles = !personas.has('default') ? [] : (await myCircleEntries()).filter(({ id }) => !circlePersonas.has(id)).map(({ id, handle, address, chosenName }) => ({ id, handle, address, ...(chosenName ? { chosenName } : {}) }));
       // the person's personas, SEALED to the phrase (only the device it is typed into can read them, and pick) — each with
       // its circles, so a device given a persona rejoins them as it; with the root resident only (a delegated device runs
       // no persona to offer)
@@ -4394,7 +4420,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           const pc = [];
           for (const [cid, rec] of Object.entries(circleMembershipsOf(entry ?? {}))) {
             const address = rt?.circleAddressFor?.(cid) ?? null;
-            if (address) pc.push({ id: cid, handle: rec?.handle ?? null, address });
+            if (address) pc.push({ id: cid, handle: rec?.handle ?? null, address, ...(rec?.chosenName ? { chosenName: rec.chosenName } : {}) });
           }
           personaCircles += pc.length;
           list.push({ id: pid, ...(name ? { name } : {}), circles: pc });

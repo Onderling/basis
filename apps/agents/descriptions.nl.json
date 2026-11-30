@@ -49,7 +49,7 @@
   },
   "setProfileCircleMembership": {
     "what": "Onthoud bij een persona dat ze in een kring zit.",
-    "params": {"id": "welke persona", "circleId": "welke kring", "handle": "haar naam daar", "address": "haar adres daar", "sight": "wat ze daar ziet"}
+    "params": {"id": "welke persona", "circleId": "welke kring", "handle": "haar naam daar", "address": "haar adres daar", "sight": "wat ze daar ziet", "chosenName": "haar eigen naam daar, bij het meedoen"}
   },
   "removeProfileCircleMembership": {
     "what": "Haal een kring weg bij een persona, na vertrek.",

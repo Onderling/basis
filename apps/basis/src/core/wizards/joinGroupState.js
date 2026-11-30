@@ -324,7 +324,7 @@ export async function loadPersonas({ callSkill } = {}) {
 export function submitErrorText(state, t) {
   if (!state?.submitErrorKey) return state?.submitError ?? null;
   const pid = state.submitErrorParams?.personaId;
-  if (!pid) return t(state.submitErrorKey);
+  if (!pid) return state.submitErrorParams ? t(state.submitErrorKey, state.submitErrorParams) : t(state.submitErrorKey);
   const held = (state.personas ?? []).find((p) => p?.id === pid) ?? { id: pid };
   return t(state.submitErrorKey, { persona: personaLabel(held, t) });
 }
@@ -880,6 +880,8 @@ export async function finalSubmit({
   // repaint mid-submit. Cosmetic by contract: the stage is on `state` either way.
   onStage = null,
 }) {
+  // A join that stands but whose chosen name was not kept: the button writes the record again, never the redeem.
+  if (state?.nameNotKept === true && state.joined) return retryKeepName({ state, callSkill, circleAddressFor });
   let asPersona = null;   // the persona this circle is being joined AS (bound before the redeem), if any
   state.submitting    = true;
   state.submitStage   = 'redeeming';
@@ -892,6 +894,12 @@ export async function finalSubmit({
   // (below), except when the circle refused that name: then the name it refused is in the field, to change.
   const ownField = state.handle;
   state.handle = joinName(state);
+  // ANOTHER NAME IN THIS CIRCLE ONLY (decision 2026-11-06, the fold's optional mask; Frits 2026-11-30: one persona name
+  // everywhere, another only by choice): a name typed in the fold that differs from the persona's own name is this
+  // circle's alone. It rides the redeem and the circle's record, and the persona is not renamed by it. A persona with
+  // no name takes the typed name as its name (below, `setMyHandle`).
+  const personaName = personaNameOf(state);
+  state.chosenHandle = (isValidName(personaName) && state.handle !== personaName) ? state.handle : null;
   try {
     // THE PERSON'S ONE ACT (actState.js `asOneAct`): from here to the redeem's answer is one tap, so the act strip paints
     // its real end. Step by step it painted the local redeem's invalid-or-expired-code, which is how a join from another
@@ -972,18 +980,28 @@ export async function finalSubmit({
     state.submitting = false;
     state.submitStage = null;
     if (result && result.groupId && state.handle && typeof circleAddressFor === 'function') {
-      try {
-        const address = circleAddressFor(result.groupId);
-        if (address) {
-          // Under the persona it was joined AS: the circle was bound to it before the redeem, so the address just
-          // computed IS that persona's (a join without a persona is the default's, as before).
-          await callSkill('agents', 'setProfileCircleMembership', {
-            id: asPersona ?? 'default', circleId: result.groupId, handle: state.handle, address,
-          });
-        }
-      } catch { /* best-effort restore-data — never fails a completed join */ }
+      // Under the persona it was joined AS: the circle was bound to it before the redeem, so the address computed here IS
+      // that persona's (a join without a persona is the default's, as before).
+      state.joined = { result, asPersona };
+      if (state.chosenHandle) {
+        // A NAME CHOSEN FOR THIS CIRCLE is no longer restore data only: without it on the record the next rename says the
+        // persona's names here. So the join never ends without it: tried again, and a write that still fails is said
+        // (`name_not_kept`); the wizard's button then tries the write again, never the redeem (`retryKeepName`).
+        state.chosenNameAt = Date.now();
+        await keepChosenName(state, callSkill, circleAddressFor);
+      } else {
+        try {
+          const address = circleAddressFor(result.groupId);
+          if (address) {
+            await callSkill('agents', 'setProfileCircleMembership', {
+              id: asPersona ?? 'default', circleId: result.groupId, handle: state.handle, address,
+            });
+          }
+        } catch { /* best-effort restore-data — never fails a completed join */ }
+      }
     }
-    return { result, state };
+    // the chosen name not kept: no result yet, so both wizards stay open and say it (their failure path paints the key)
+    return { result: state.nameNotKept === true ? null : result, state };
   } catch (err) {
     // The join did not happen: a circle bound to a persona for it goes back to the default.
     if (asPersona && state.invite?.groupId && err?.reason !== 'already-in-as-another-persona') {
@@ -1104,6 +1122,48 @@ function adminUnreachableError() {
   return e;
 }
 
+/** How often the record of a name chosen for one circle is tried before the person is told (and the pause before each). */
+const KEEP_NAME_PAUSES_MS = Object.freeze([0, 400, 1500]);
+
+/**
+ * Write the circle's record WITH the name chosen for it (a dated mark), tried up to three times. Sets
+ * `state.nameNotKept` and the notice key when every try failed; clears both when one succeeded.
+ * @returns {Promise<boolean>} whether the record now holds the mask
+ */
+async function keepChosenName(state, callSkill, circleAddressFor, { pauses = KEEP_NAME_PAUSES_MS } = {}) {
+  const { result, asPersona } = state.joined ?? {};
+  let kept = false;
+  for (const ms of pauses) {
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    try {
+      const address = circleAddressFor?.(result?.groupId) ?? null;
+      if (!address) continue;
+      const r = await callSkill('agents', 'setProfileCircleMembership', {
+        id: asPersona ?? 'default', circleId: result.groupId, handle: state.handle, address,
+        // the name chosen for this circle only: the roster writer says it here and the persona's names nowhere here
+        chosenName: { handle: state.chosenHandle, at: state.chosenNameAt },
+      });
+      if (r?.ok === true) { kept = true; break; }   // only a write that says so: an answer without `ok` (a refusal, an error) is not kept
+    } catch { /* tried again */ }
+  }
+  state.nameNotKept = !kept;
+  state.submitErrorKey = kept ? null : 'circle.join.wizard.name_not_kept';
+  state.submitErrorParams = kept ? null : { name: state.chosenHandle };
+  return kept;
+}
+
+/**
+ * The wizard's button after a join that stands but whose chosen name was not kept: the record's write again, never the
+ * redeem. Both shells call this in place of `finalSubmit` while `state.nameNotKept` is set.
+ * @returns {Promise<{result: object|null, state: object}>}
+ */
+export async function retryKeepName({ state, callSkill, circleAddressFor, pauses = KEEP_NAME_PAUSES_MS }) {
+  state.submitting = true;
+  const kept = await keepChosenName(state, callSkill, circleAddressFor, { pauses });
+  state.submitting = false;
+  return { result: kept ? state.joined?.result ?? null : null, state };
+}
+
 /** Throw a typed handle-taken error the finalSubmit catch maps to the localised prompt. */
 /** The refusal of a second persona's join of a circle this device is already in (`personaId` = the one it is in as). */
 function alreadyInAsError(personaId) {
@@ -1146,7 +1206,8 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
     }
     // Path A — membershipCode. The join handle becomes the person's handle — unless the caller said it is for this
     // circle's row only (`profileHandle: false`: the pair roster's derived placeholder for a person without one).
-    if (state.profileHandle !== false) {
+    // A name chosen for this circle only never touches the persona (`state.chosenHandle`, set in finalSubmit).
+    if (state.profileHandle !== false && !state.chosenHandle) {
       // Named by its circle, so the handle lands on the self this circle is bound to. A join AS a persona must never
       // touch the default self: without the circle the call acts as the general self, renaming it — and the default's
       // name then reaches every circle the default is in, tying the persona to it there. (No circle = the Mij path,

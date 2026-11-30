@@ -277,6 +277,10 @@
           "doc": "Join wizard step 3: the fold holding the optional name, the persona, how much you show and the address."
         }
       },
+      "name_not_kept": {
+        "text": "You are in. The name {{name}} is not saved for this circle yet, so a later change of your name could show there. Press again to save it.",
+        "doc": "Join wizard: the join stands, but the name chosen for this circle only was not written to its record; the button tries the write again ({{name}} = that name)."
+      },
       "new_persona": {
         "hint": {
           "text": "Fully separate, also for members? Join as a new persona.",

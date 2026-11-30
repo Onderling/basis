@@ -57,7 +57,7 @@ export { createGroupWithRules, createGroupV2 } from './circleCreate.js';
 // `grant/revokePodAccess`.
 export {
   redeemMembershipCode, verifyMembershipCodeForPeer, leaveGroup, removeMember, acceptGroupRules,
-  emitMemberProps, MEMBER_PROPS_FIELDS,
+  emitMemberProps, memberPropsPerCircle, MEMBER_PROPS_FIELDS,
 } from './circleMembershipWriters.js';
 export { hasHumanRules } from './circleRulesDoc.js';
 export { circleNamesFromRules } from './circleName.js';

@@ -37,7 +37,7 @@ export { loadProfile } from './src/loadProfile.js';
 // disclosed attribute — no disclosure ladder.
 export {
   CIRCLE_MEMBERSHIPS_KEY, isKeyRef, isCircleMembershipRecord, normaliseCircleMembership,
-  circleMembershipsOf, circleMembershipOf, circleKeyRefOf, circleMembershipsFromProperties,
+  circleMembershipsOf, circleMembershipOf, circleKeyRefOf, circleMembershipsFromProperties, chosenHandleOf, isChosenName,
   setCircleMembership, removeCircleMembership, circleLeavesOf, CIRCLE_LEFT_KEY,
 } from './src/circleMembership.js';
 // The enrolled-devices map (add-a-device): root-signed delegation records per deviceId — the

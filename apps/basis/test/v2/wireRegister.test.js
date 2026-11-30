@@ -56,11 +56,14 @@ describe('the shape check', () => {
 });
 
 describe('the register', () => {
-  it('every row has a known home, version 1 for now, and fields of known kinds', () => {
+  it('every row has a known home, a version (1, or higher with the reason an older build still reads it), and fields of known kinds', () => {
     const bad = [];
     for (const [name, r] of Object.entries({ ...WIRE, ...UNNAMED })) {
       if (!WIRE_HOMES.includes(r.home)) bad.push(`${name}: home ${r.home}`);
-      if (r.v !== 1) bad.push(`${name}: v ${r.v}`);
+      // the shape guard (scripts/lint-shapes.mjs) raises `v` on a changed row; without a WIRE_VERSION rise it says why
+      // an older build still reads it (`additive`): the catch-up requests' two optional fields were the first (v2)
+      if (!Number.isInteger(r.v) || r.v < 1) bad.push(`${name}: v ${r.v}`);
+      else if (r.v > 1 && !(typeof r.additive === 'string' && r.additive.trim())) bad.push(`${name}: v ${r.v} without its additive reason`);
       for (const [k, kind] of Object.entries(r.fields)) if (!VALUE_KINDS.includes(kind.replace(/\?$/, ''))) bad.push(`${name}.${k}: ${kind}`);
     }
     expect(bad).toEqual([]);

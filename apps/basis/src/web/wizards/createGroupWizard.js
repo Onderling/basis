@@ -212,8 +212,9 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   if (state.needsHandle) {
     mkHandleField(wrap, doc, {
       t, value: state.handle, suggestions: founderHandleSuggestionsFor(state),
-      // Under the circle's own name, "Name" read twice: here it is the person's name IN the circle.
-      label: t('circle.wizard.create.your_name'), hint: t('circle.join.wizard.handle.intro'),
+      // Under the circle's own name, "Name" read twice: here it is the person's own name, which every circle sees
+      // (setMyHandle sets the profile), so the hint is the Today name card's sentence.
+      label: t('circle.wizard.create.your_name'), hint: t('circle.vandaag.onboarding_handle_hint'),
       onInput: (v) => { state.handle = v; refreshNextBtn(); },
       onPick: (v) => { state.handle = v; rerender(); },
     });

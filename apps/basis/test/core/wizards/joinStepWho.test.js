@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   initialState, isValidName, joinName, joinAsLine, joinNeedsName, joinAsNewPersona, addressHintKey, setLinkChoice,
-  finalSubmit, prepareJoinIdentity, joinFoldStartsOpen,
+  finalSubmit, prepareJoinIdentity, joinFoldStartsOpen, typeJoinName,
 } from '../../../src/core/wizards/joinGroupState.js';
 
 const t = (k, v) => (v ? `${k}|${JSON.stringify(v)}` : k);
@@ -33,6 +33,12 @@ describe('who joins', () => {
       expect(joinFoldStartsOpen(s)).toBe(true);
     }
     expect(joinName(s)).toBe('Sam');
+  });
+  it('keeps the fold open once a name is typed in it, also when the persona has a name of its own', () => {
+    const s = stateWith({ personas, profileName: 'Frits' });
+    expect(typeJoinName(s, 'F')).toBe(s);
+    expect(s.handle).toBe('F');
+    expect(s.foldOpen).toBe(true);
   });
   it('starts the fold shut when the persona already has a name', () => {
     expect(joinFoldStartsOpen(stateWith({ personas, profileName: 'Frits' }))).toBe(false);

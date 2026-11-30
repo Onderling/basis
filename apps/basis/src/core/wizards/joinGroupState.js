@@ -395,6 +395,17 @@ export function joinFoldStartsOpen(state) {
   return !isValidName(personaNameOf(state)) || state?.handleRejected === true;
 }
 
+/**
+ * A name typed (or picked) in the fold's name field. The fold that holds the field stays open from then on: a field
+ * must not vanish while someone is typing in it. Both shells call this for every keystroke and every chip.
+ * @returns {object} the same state, changed
+ */
+export function typeJoinName(state, value) {
+  state.handle = typeof value === 'string' ? value : '';
+  state.foldOpen = true;
+  return state;
+}
+
 /** The one line naming who joins, or the request for a name when there is none. */
 export function joinAsLine(state, t) {
   const name = joinName(state);

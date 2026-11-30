@@ -184,9 +184,10 @@ export default function CreateGroupWizardModal({
                     value={state.handle}
                     onChange={(v) => setState((s) => ({ ...s, handle: v }))}
                     suggestions={founderHandleSuggestionsFor(state)}
-                    // Under the circle's own name, "Name" read twice: here it is the person's name IN the circle.
+                    // Under the circle's own name, "Name" read twice: here it is the person's own name, which every
+                    // circle sees (setMyHandle sets the profile), so the hint is the Today name card's sentence.
                     label={t('circle.wizard.create.your_name')}
-                    hint={t('circle.join.wizard.handle.intro')}
+                    hint={t('circle.vandaag.onboarding_handle_hint')}
                   />
                 ) : null}
                 {/* THE KIND AND THE PURPOSE, asked here and never assumed (web twin): the kind's template fills what the

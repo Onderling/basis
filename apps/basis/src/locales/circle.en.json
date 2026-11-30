@@ -7458,8 +7458,8 @@
       "doc": "history mirror state line when the switch is off."
     },
     "history_on": {
-      "text": "On — {{count}} entries mirrored, sealed, to your own storage.",
-      "doc": "history mirror state line when running."
+      "text": "On. Your pod holds your history, sealed: your messages and your circles with their members ({{count}} entries). A restore brings them back.",
+      "doc": "history mirror state line when running: what the pod holds, in one plain line (on by default once a pod is attached)."
     },
     "start_title": {
       "text": "Open on",

@@ -525,6 +525,15 @@ export const householdManifest = {
       surfaces: {},
     },
     {
+      id:   'flushHistoryMirror', visibility: 'private', group: 'device',
+      verb: 'flush-history-mirror',
+      writes: { scope: 'device', what: 'control' },
+      // THE HISTORY MIRROR WRITES WHAT IT HOLDS NOW, not in two seconds: the shells call it when the app goes to the
+      // background, beside the local stores' own flush, so the last acts before the phone is put away reach the pod
+      params: [],
+      surfaces: {},
+    },
+    {
       id:   'restoreIntent', visibility: 'private', group: 'device',
       verb: 'restore-intent',
       writes: { scope: 'device', what: 'keys' },

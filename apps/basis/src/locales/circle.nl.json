@@ -7460,8 +7460,8 @@
       "doc": "spiegel-statusregel als de schakelaar uit staat."
     },
     "history_on": {
-      "text": "Aan — {{count}} berichten gespiegeld, verzegeld, naar je eigen opslag.",
-      "doc": "spiegel-statusregel als hij loopt."
+      "text": "Aan. Je pod bewaart je geschiedenis, verzegeld: je berichten en je kringen met hun leden ({{count}} stuks). Een herstel brengt ze terug.",
+      "doc": "spiegel-statusregel als hij loopt: wat de pod bewaart, in één gewone zin (standaard aan zodra er een pod is gekoppeld)."
     },
     "start_title": {
       "text": "Openen op",

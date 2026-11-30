@@ -2406,3 +2406,32 @@ item*: a second writer of a governance fact beside the rules doc.
 
 Where it lives: `packages/circles/src/circleName.js`, `packages/circles/src/circleCreate.js`,
 `apps/pinboard/src/skills/index.js` (`listMyCircles`, `editGroupRules`).
+
+## 2026-11-30 — With a pod attached, the person's history rides along: the history mirror is on by default (Frits decided; Fable ruled the shape, Opus built)
+
+**Decision:** the history mirror (`history.mirror`) is ON by default. It runs only with a pod session, so in effect it is
+on once a pod is attached, and a person can turn it off. The mirror copies the device log to the person's own pod,
+sealed: their messages, their circles and their memberships, the founding statement and every removal included. A
+restored device hydrates that history ONCE, by its own mark (`history-hydrated` in the sealed host vault), not "only
+into an empty log". The shells write what is waiting when the app is put away (`flushOnLeave`: the local stores and the
+mirror). Frits, 2026-11-30: *"Turning on the history mirror by default after signing in to a pod sounds great, as that
+is one of the promises of attaching a pod."* and, on a restore: *"restoring without history is barely restoring."*
+
+**Why:** a restore from the registry snapshot alone brought back the circle list and not the circle: a founder of a
+circle they made alone came back with no role, no name and no invite (measured on the phone and in a walk over the
+pod copy), because the snapshot leaves the membership trail out. The log carries membership as signed statements, and a restore
+checks each one as an arrival, so with the mirror on the restored founder is admin again (measured). The old empty-log
+rule skipped the whole restore after a single setting changed before the pod door opened (measured,
+`historyMirrorByDefault.test.js`).
+
+**What it closes and what it does not:** this is the fix for a pod-restored founder who is no longer admin. The
+registry snapshot stays the quick start only: it is NOT widened. Its member-list switch (`pod.carriesMemberLists`)
+stays OFF and is to be REMOVED, with the snapshot's roster part, after the alpha: the log carries membership. A phone
+lost while offline loses what it did offline: the mirror can only write when the pod can be reached (said, not fixed).
+
+**Alternatives:** *carry each circle's own rows in the snapshot always*: a second carrier of membership beside the log,
+older than the circle the moment it is written. *Keep the mirror opt-in*: a restore without history, which Frits ruled
+out.
+
+Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `historyMirrorSync` (the hydrate mark)
+and `flushHistoryMirror`, `apps/basis/src/v2/flushOnLeave.js` (both shells), `apps/basis/src/v2/historyMirror.js`.

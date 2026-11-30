@@ -1673,7 +1673,7 @@
       "doc": "The free line could not be read: the person fills the fields."
     },
     "plus_no_model": {
-      "text": "Er is geen eigen model ingesteld. Zonder model werken de vaste woorden (zoals \"zet melk op Boodschappen\" of \"notitie: ...\"), de knoppen hieronder en \"help\". Een model instellen: {{path}}.",
+      "text": "Er is geen eigen model ingesteld, en deze testversie van Onderling biedt er geen. Zonder model werken de vaste woorden (zoals \"zet melk op Boodschappen\" of \"notitie: ...\"), de knoppen hieronder en \"help\". Een model instellen: {{path}}.",
       "doc": "The \"+\" with NO own model set, for a line the plain reading did not take: no model is set, what works without one, and the way to the setting ({{path}}: the screens' own labels joined by arrows)."
     },
     "plus_act_saved": {
@@ -1701,7 +1701,7 @@
       "doc": "The \"+\": the person's own model is set but could not be reached for this line."
     },
     "plus_route_none": {
-      "text": "Geen eigen model ingesteld: de vaste woorden en de knoppen werken.",
+      "text": "Geen eigen model ingesteld (deze testversie biedt er geen): de vaste woorden en de knoppen werken.",
       "doc": "The line at the top of the \"+\" conversation when no own model is set."
     },
     "plus_route_confidential": {

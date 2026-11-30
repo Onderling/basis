@@ -60,6 +60,16 @@ describe('the join fold\'s other name stays in that one circle', () => {
     expect(of('setProfileCircleMembership').at(-1).chosenName.handle).toBe('Masker');
   }, 10_000);
 
+  it('an answer WITHOUT ok (the waist refusing, an error answer, nothing) is not a kept mask', async () => {
+    for (const answer of [{ error: 'refused' }, undefined, {}]) {
+      const { callSkill } = makeCallSkill();
+      const odd = vi.fn(async (app, op, args) => (op === 'setProfileCircleMembership' ? answer : callSkill(app, op, args)));
+      const out = await finalSubmit({ state: stateWith({ profileName: 'Bea', typed: 'Masker' }), callSkill: odd, circleAddressFor: () => 'addr-twee' });
+      expect(out.result, JSON.stringify(answer)).toBeNull();
+      expect(out.state.nameNotKept).toBe(true);
+    }
+  }, 20_000);
+
   it('persona named "Bea", nothing typed: joins as Bea, no chosen name on the record', async () => {
     const { callSkill, of } = makeCallSkill();
     await finalSubmit({ state: stateWith({ profileName: 'Bea', typed: '' }), callSkill, circleAddressFor: () => 'addr-twee' });

@@ -1143,7 +1143,7 @@ async function keepChosenName(state, callSkill, circleAddressFor, { pauses = KEE
         // the name chosen for this circle only: the roster writer says it here and the persona's names nowhere here
         chosenName: { handle: state.chosenHandle, at: state.chosenNameAt },
       });
-      if (r?.ok !== false) { kept = true; break; }
+      if (r?.ok === true) { kept = true; break; }   // only a write that says so: an answer without `ok` (a refusal, an error) is not kept
     } catch { /* tried again */ }
   }
   state.nameNotKept = !kept;

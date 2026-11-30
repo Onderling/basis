@@ -138,8 +138,10 @@ export function createSealedPodDataSource(opts = {}) {
      * List → the resource URIs under `prefix` (a container URI). Maps the LDP container listing to the
      * flat `uri[]` the DataSource contract (and `CircleItemStore.list`) expects; an absent container is an
      * empty list, not a throw (parity with the memory/IDB sources — a not-yet-written circle has no items).
+     * A pod lists ONE level: `{ containers: true }` keeps the sub-containers (ending in '/') so a caller can walk
+     * deeper. Without it they are dropped, which left the history restore with nothing under `log/` on a real pod.
      */
-    async list(prefix) {
+    async list(prefix, { containers = false } = {}) {
       let res;
       try {
         res = await client.list(prefix);
@@ -148,9 +150,14 @@ export function createSealedPodDataSource(opts = {}) {
         throw err;
       }
       const entries = Array.isArray(res) ? res : (res?.entries ?? []);
+      // A pod answers with ABSOLUTE urls; a caller that listed a key relative to the pod root gets its keys back in
+      // the same relative form (the history restore lists `basis/history/log/` and saw nothing on a real pod).
+      const root = typeof podUrl === 'string' && /^https?:\/\//i.test(podUrl) ? (podUrl.endsWith('/') ? podUrl : `${podUrl}/`) : null;
+      const relative = root && !/^https?:\/\//i.test(prefix);
       return entries
         .map((e) => (typeof e === 'string' ? e : e?.uri))
-        .filter((u) => typeof u === 'string' && u.startsWith(prefix) && !u.endsWith('/'));
+        .map((u) => (relative && typeof u === 'string' && u.startsWith(root) ? u.slice(root.length) : u))
+        .filter((u) => typeof u === 'string' && u.startsWith(prefix) && u !== prefix && (containers || !u.endsWith('/')));
     },
   };
 }

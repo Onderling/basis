@@ -60,6 +60,23 @@ describe('the first start after a restore deletes nothing on a key it has not pr
     expect((await hostVault.list()).length, 'the host vault lost entries').toBe(hostBefore);
     expect((await chatVault.list()).length, 'the chat vault lost entries').toBe(chatBefore);
   });
+
+  it('ANOTHER person\'s phrase pending, the key door answers a WRONG seed: nothing is deleted and the start refuses', async () => {
+    // the old self is forgotten only after the new root has proved itself: a seed that is neither the old root nor the
+    // pending one proves nothing, so the start must stop before it clears what the old root sealed
+    const ownerRootVault = new VaultMemory(); const chatVault = new VaultMemory(); const hostVault = new VaultMemory();
+    await createRealHouseholdAgent({ ownerRootVault, chatVault, hostVault });
+    const other = Bootstrap.create().mnemonic;
+    const pending = await restoreOwnerRoot({ mnemonic: other, rootKeyStore: new RootKeyStoreVault({ vault: ownerRootVault }), chatVault, markerVault: ownerRootVault });
+    expect(pending.ok, JSON.stringify(pending)).toBe(true);
+    await new RootKeyStoreVault({ vault: ownerRootVault }).setSeed(crypto.getRandomValues(new Uint8Array(32)));
+    const hostBefore = (await hostVault.list()).length; const chatBefore = (await chatVault.list()).length;
+    let err = null;
+    try { await createRealHouseholdAgent({ ownerRootVault, chatVault, hostVault }); } catch (e) { err = e; }
+    expect((await hostVault.list()).length, 'the host vault lost entries').toBe(hostBefore);
+    expect((await chatVault.list()).length, 'the chat vault lost entries').toBe(chatBefore);
+    expect(err?.message ?? '', 'the start went on with a key nothing proved').toMatch(/could not be read/i);
+  });
 });
 
 describe('the own phrase through the app leaves the device as it was', () => {

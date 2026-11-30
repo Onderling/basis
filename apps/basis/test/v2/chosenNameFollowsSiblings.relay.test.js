@@ -9,7 +9,7 @@
  * Asserted:
  *   (1) A2's record for X holds the mask (the offer's entry carries it into the consume's first write);
  *   (2) a rename on A2 signs no persona name into X: nothing A2 signs for itself there after the rename names Anna;
- *   (3) a CLEAR on A (a newer mark with no name) reaches A2: its record for X hears the persona's name again.
+ *   (3) a CLEAR on A (a newer mark with no name) reaches A2, whose record for X then hears the persona's name again.
  * Nothing simulated below the harness: real agents, the real consume, the real carry.
  */
 import { describe, it, expect, afterAll } from 'vitest';

@@ -255,6 +255,19 @@ merges onto the same record through the ordinary setter.
 
 - `v` `*`
 
+### `isChosenName`
+
+**Kind:** function · **Import:** `isChosenName` from `'@onderling/agent-registry'`
+
+```js
+isChosenName(v)
+```
+
+The CHOSEN-NAME mark (the join's "another name in this circle", an optional mask; decision 2026-11-06, Frits
+2026-11-30: one persona name everywhere, another only by choice): `{ handle, at }`, `handle` the name this one circle
+hears, or null when it hears the persona's name again (a CLEAR is a dated mark too, so a sibling told of it takes it:
+an absent field is no news, a null one is). `at` orders the change between devices: the newer wins, as `sight`.
+
 ### `chosenHandleOf`
 
 **Kind:** function · **Import:** `chosenHandleOf` from `'@onderling/agent-registry'`
@@ -263,9 +276,7 @@ merges onto the same record through the ordinary setter.
 chosenHandleOf(entry, circleId)
 ```
 
-The name CHOSEN for this one circle (the join's "another name in this circle", an optional mask; decision
-2026-11-06, Frits 2026-11-30: one persona name everywhere, another only by choice), or null when the circle hears
-the persona's name. On the record, so a restored device keeps the mask.
+The name chosen for this one circle, or null when the circle hears the persona's name.
 
 ### `normaliseCircleMembership`
 

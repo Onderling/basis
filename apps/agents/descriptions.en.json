@@ -49,7 +49,7 @@
   },
   "setProfileCircleMembership": {
     "what": "Remember on a persona that it is in a circle.",
-    "params": {"id": "which persona", "circleId": "which circle", "handle": "its name there", "address": "its address there", "sight": "what it sees there", "chosenName": "a name for that circle only, set at the join"}
+    "params": {"id": "which persona", "circleId": "which circle", "handle": "its name there", "address": "its address there", "sight": "what it sees there", "chosenName": "its own name there, set when joining"}
   },
   "removeProfileCircleMembership": {
     "what": "Take a circle off a persona, after leaving it.",

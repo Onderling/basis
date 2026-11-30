@@ -12,7 +12,7 @@ import { selfRefIn } from './selfRef.js';
 import { inAuthorChainUpTo } from './authorChainCut.js';
 import { verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
 import { makeCircleEntryRail } from './circleEntryRail.js';
-import { entryKindRegistryFromManifests } from '@onderling/item-store';
+import { entryKindRegistryFromManifests, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { membershipManifest, MEMBERSHIP_LANE } from './membershipManifest.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
 
@@ -335,35 +335,47 @@ export function makeMembershipEmitter({ rail, myRef, fan = null }) {
  *  key↔ref binding) before a fanned statement lands on this device's log. Signed-only, like governance. */
 /** `onLanded(circleId, statement, fromPeerAddr)` fires once per NEW statement — the sibling carry's seam. */
 /**
- * The parent this statement chains from, when this device does NOT hold it: a GAP in its author's chain (a frame lost,
- * or held back by a relay). Null when it has no parent or the parent is here. Pure over the rail's stored statements.
+ * The statements this one chains from that this device does NOT hold: its author's own parent AND its deps (the other
+ * authors' heads it saw, a promotion its removal stands on), the fold's own parents. A GAP: a frame lost, or held back by
+ * a relay. Empty when every parent is here. Pure over the rail's stored statements.
  */
-export function missingParentOf(stored, body) {
-  const parent = typeof body?.parentHash === 'string' && body.parentHash ? body.parentHash : null;
-  if (!parent) return null;
-  return (Array.isArray(stored) ? stored : []).some((s) => s?.body?.hash === parent) ? null : parent;
+export function missingParentsOf(stored, body) {
+  const parents = [body?.parentHash, ...(Array.isArray(body?.deps) ? body.deps : [])].filter((h) => typeof h === 'string' && h);
+  if (!parents.length) return [];
+  const have = new Set((Array.isArray(stored) ? stored : []).map((s) => s?.body?.hash).filter(Boolean));
+  return [...new Set(parents)].filter((h) => !have.has(h));
 }
 
+/** How long a gap may stay open before the circle is asked: frames cross in ordinary use (two carries, a sibling's
+ *  copy), and a parent that arrives inside this wait asks nobody. */
+export const MEMBERSHIP_GAP_WAIT_MS = param({ key: 'membership.gapWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3000 });
+
 /**
- * The ONE answer to a gap (L1299): ask the circle's members for the lane through the pull-all that exists (the author is
- * among them), once per missing hash for the life of this answerer (one build of the lanes, so one connect): a gap
- * nobody can fill is not asked again until the next connect's kick. The shells' lanes and the test harness compose this.
- * @param {{ requestCircle: Function, callSkill: Function }} a  the membership catch-up's `requestCircle`, and the waist
- * @returns {(circleId: string, missingHash: string) => Promise<object>|undefined}
+ * The ONE answer to a gap (L1299): after a short wait (`MEMBERSHIP_GAP_WAIT_MS`), look again, and only for what is still
+ * missing ask the circle's members for the lane through the pull-all that exists (the author is among them). Once per
+ * missing hash for the life of this answerer (one build of the lanes, so one connect): a gap nobody can fill is not
+ * asked again until the next connect's kick. The shells' lanes and the test harness compose this.
+ * @param {{ requestCircle: Function, callSkill: Function, rail: object, waitMs?: number }} a  the membership catch-up's
+ *   `requestCircle`, the waist, and the membership rail (looked at again after the wait)
+ * @returns {(circleId: string, missing: string[]) => Promise<object|null>}
  */
-export function makeGapAsk({ requestCircle, callSkill } = {}) {
+export function makeGapAsk({ requestCircle, callSkill, rail, waitMs = MEMBERSHIP_GAP_WAIT_MS } = {}) {
   const asked = new Set();
-  return (circleId, missing) => {
-    const key = `${circleId}|${missing}`;
-    if (asked.has(key) || typeof requestCircle !== 'function') return undefined;
-    asked.add(key);
+  return async (circleId, missing) => {
+    const fresh = (Array.isArray(missing) ? missing : [missing]).filter((h) => h && !asked.has(`${circleId}|${h}`));
+    if (!fresh.length || typeof requestCircle !== 'function') return null;
+    for (const h of fresh) asked.add(`${circleId}|${h}`);   // claimed now: a second landing inside the wait asks nothing
+    if (waitMs > 0) await new Promise((r) => { setTimeout(r, waitMs); });
+    let left = fresh;
+    try { left = missingParentsOf(rail?.storedStatements?.(circleId) ?? [], { deps: fresh }); } catch { left = fresh; }
+    if (!left.length) return null;   // the parents came on their own: nobody asked
     return requestCircle(circleId, { callSkill });
   };
 }
 
 /**
  * @param {object} a
- * @param {Function} [a.onGap]  `(circleId, missingHash, fromPeerAddr)`: a statement landed whose own parent is not here;
+ * @param {Function} [a.onGap]  `(circleId, missingHashes, fromPeerAddr)`: a statement landed whose parents (own or deps) are not all here;
  *   the host asks the circle's members for the lane (L1299: a gap must fill, never wait for the author to speak again)
  */
 export function makeMembershipPeerHandler({ rail, onChange = null, onLanded = null, onGap = null } = {}) {
@@ -386,8 +398,9 @@ export function makeMembershipPeerHandler({ rail, onChange = null, onLanded = nu
       }
       if (res?.ok && !res.existed && typeof onGap === 'function') {
         try {
-          const missing = missingParentOf(rail.storedStatements?.(circleId) ?? [], statement.body);
-          if (missing) await onGap(circleId, missing, fromPeerAddr);
+          const missing = missingParentsOf(rail.storedStatements?.(circleId) ?? [], statement.body);
+          // not awaited: the ask waits a while first, and the handler answers the sender now
+          if (missing.length) Promise.resolve(onGap(circleId, missing, fromPeerAddr)).catch(() => {});
         } catch { /* a gap ask is best-effort */ }
       }
       // Taken only when the fold took it: a refusal (its signer not on the roster yet, a bad signature) stays

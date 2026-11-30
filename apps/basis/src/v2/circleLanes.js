@@ -333,7 +333,7 @@ export function buildCircleLanes({
         // A GAP IN AN AUTHOR'S CHAIN (L1299): the statement's own parent is not here, so ask the circle's members (the
         // author among them) for the lane through the pull-all that exists. Once per missing hash per connect: a gap
         // nobody can fill is not asked again until the next connect's kick.
-        ...(membership ? { onGap: makeGapAsk({ requestCircle: membership.requestCircle, callSkill: (...a) => agent.callSkill(...a) }) } : {}),
+        ...(membership ? { onGap: makeGapAsk({ requestCircle: membership.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) } : {}),
       })),
     } : {}),
     ...catchUpEntries(membership),

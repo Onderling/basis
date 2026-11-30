@@ -619,16 +619,24 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   // author's own `parentHash` chain on this device is never named dead; it waits until the chain is whole. The ORDER
   // rule is unchanged: during the gap the roster shows what the present statements say (the honest answer here).
   const byHashAll = new Map(shaped.map((s) => [s.hash, s]));
+  // memoised per hash (the fold's hot path): a statement's answer is its parent's, so one walk serves its whole chain
+  const gapMemo = new Map();
   const gapBelow = (hash) => {
-    const seen = new Set();
+    const path = []; const onPath = new Set();
     let cursor = byHashAll.get(hash)?.parentHash ?? null;
-    while (cursor && !seen.has(cursor)) {
-      seen.add(cursor);
+    let gap = false;
+    while (cursor) {
+      if (gapMemo.has(cursor)) { gap = gapMemo.get(cursor); break; }
       const parent = byHashAll.get(cursor);
-      if (!parent) return true;
+      if (!parent) { gap = true; break; }
+      if (onPath.has(cursor)) break;   // a forged parent-loop ends the walk (no gap of its own)
+      path.push(cursor); onPath.add(cursor);
       cursor = parent.parentHash ?? null;
     }
-    return false;
+    // every statement walked has the same answer below it: a missing link under it, or none
+    for (const h of path) gapMemo.set(h, gap);
+    gapMemo.set(hash, gap);
+    return gap;
   };
   const superseded = propStatements
     .filter((st) => !st.setsHandle && st.fields.length > 0 && st.fields.every((f) => propSetters.get(st.subject)?.get(f) !== st.hash))

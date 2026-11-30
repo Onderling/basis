@@ -565,7 +565,17 @@ export async function createRealHouseholdAgent(opts = {}) {
     })();
     return restoreKeyProof;
   };
+  // The first start after a restore PROVES the key before ANY drop: the migration below starts a vault clean when its
+  // sentinel names another root, so with another person's phrase pending a key nothing proved (a damaged key door)
+  // wiped every vault before the proof was asked. The old self is forgotten only after the new root has proved itself.
+  const proveRestoreKeyFirst = async () => {
+    if (!restorePendingAtBoot) return;
+    let proven = false;
+    try { proven = await restoreKeyProven(); } catch (err) { throw new KeyUnreadable('vault-sentinel', err); }
+    if (!proven) throw new KeyUnreadable('vault-sentinel', new Error('the key in force opens nothing the restore wrote'));
+  };
   const sealedVault = async (backing) => {
+    await proveRestoreKeyFirst();
     // the sentinel's read is the boot's first read of a sealed vault: a storage error there is the same "could not read"
     // as a key's, said with the same words (L1115), never the generic failure
     try { await migrateVaultToEncrypted({ backing, key: atRestHolder.current(), fingerprint: rootFingerprint }); }
@@ -575,9 +585,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // anything reads it (another person's phrase resets the whole vault above, for the same reason). A restore starts
     // this device clean, whoever's phrase: the unsealed content goes by the forget note the restore also leaves.
     if (restorePendingAtBoot) {
-      let proven = false;
-      try { proven = await restoreKeyProven(); } catch (err) { throw new KeyUnreadable('vault-sentinel', err); }
-      if (!proven) throw new KeyUnreadable('vault-sentinel', new Error('the key in force opens nothing the restore wrote'));
+      // proven above, before the migration
       try { await dropUnopenable({ backing, key: atRestHolder.current() }); }
       catch (err) { throw new KeyUnreadable('vault-sentinel', err); }
     }

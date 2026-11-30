@@ -83,8 +83,9 @@ export function nearbyCardTags({ showOffers = false, tags = [] } = {}) {
  *
  * - step 1 `yes`: the menu's Zichtbaar (the level first; nothing is announced at a level that is not written), then step 2.
  * - step 1 `look`: the asked-mark only; closed.
- * - step 2 `next` with `{label, line, showOffers, tags}`: a name typed turns the card's switch on and shows the card, with
- *   the offer chips still listed as its tags when the switch is on; no name, no card. Then step 3.
+ * - step 2 `next` with `{label, line, showOffers, tags}`: a name typed names a persona that has none (`nameSelf`, then
+ *   `announceFace`), turns the card's switch on and shows the card, with the offer chips still listed as its tags when
+ *   the switch is on; no name, no card. Then step 3.
  * - step 3 `done` with `{chat}`: the chat switch; closed.
  * - `back`: the step before.
  *
@@ -109,6 +110,11 @@ export async function nearbyWizardPress(state, press, input = {}, acts = {}) {
   if (step === 2 && press === 'next') {
     const label = typeof input.label === 'string' ? input.label.trim() : '';
     if (label) {
+      // ONE PERSONA NAME, ASKED ONCE: a persona with no name takes this one (`nearbyIdentity.nameRoomSelf`), and the
+      // room hears the new face now; a named one keeps its name (the card still carries what was typed)
+      let named = null;
+      try { named = await acts.nameSelf?.(label); } catch { named = null; }
+      if (named?.ok) { try { await acts.announceFace?.(); } catch { /* the next presence carries it */ } }
       acts.setAllow?.('card', true);
       // the offers are a PREFILL the person sees (removable chips), never derived at send: what is still listed when the card
       // is saved goes as its tags, and only with the switch on (a card is authored, never derived: nearbyRoom's createCard)

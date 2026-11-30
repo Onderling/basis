@@ -4376,6 +4376,13 @@ function showNearby() {
       markAsked: () => { if (id) markAsked(id); },
       setAllow: (key, value) => { nearbyScreen.setAllow(key, value); writeNearbyAllows(nearbyScreen.model().allows); },
       showCard: (fields) => nearbyScreen.showCard(fields),
+      // the card's name names a persona that has none; the room is told the new face (the decision: nearbyIdentity.js)
+      nameSelf: async (label) => {
+        const r = await _nearbyIdentity?.nameRoomSelf?.(label);
+        if (r?.ok) _nearbyHandle = r.name;   // the room's "you appear as" says it on the next paint
+        return r;
+      },
+      announceFace: () => ensureNearbyRoom()?.announceFace?.(),
       // the card reaches the room in its own time; its outcome is the card editor's notice ("shown to 3 of 5")
       cardShown: (r) => { notice = r.ok ? { key: 'card_shown', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' }; if (nearbyScreen) draw(nearbyScreen.model()); },
     });

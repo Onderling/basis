@@ -28,7 +28,7 @@
 import { makeGovernanceCatchUp } from './governanceCatchUp.js';
 import { makeCircleReportPeerHandler } from './circleLogReceiver.js';
 import { narrowReportStatements } from './reportLane.js';
-import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from './membershipRail.js';
+import { makeMembershipPeerHandler, makeGapAsk, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from './membershipRail.js';
 import { makeSyncSelection, HOLD_EVERYTHING } from './syncSelection.js';
 import { GRANTS_BROADCAST } from './grantsRail.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from './itemsRail.js';
@@ -330,6 +330,10 @@ export function buildCircleLanes({
         onChange: onMembership,
         onLanded: (circleId, statement, fromPeerAddr) =>
           carryLandedStatement({ carry, subtype: MEMBERSHIP_BROADCAST, circleId, statement, fromPeerAddr, msgId: `mem:${statement?.body?.hash ?? ''}` }),
+        // A GAP IN AN AUTHOR'S CHAIN (L1299): the statement's own parent is not here, so ask the circle's members (the
+        // author among them) for the lane through the pull-all that exists. Once per missing hash per connect: a gap
+        // nobody can fill is not asked again until the next connect's kick.
+        ...(membership ? { onGap: makeGapAsk({ requestCircle: membership.requestCircle, callSkill: (...a) => agent.callSkill(...a) }) } : {}),
       })),
     } : {}),
     ...catchUpEntries(membership),

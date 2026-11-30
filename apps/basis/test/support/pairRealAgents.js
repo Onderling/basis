@@ -84,7 +84,7 @@ import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
 import { GRANTS_BROADCAST } from '../../src/v2/grantsRail.js';
-import { rosterBindingVerifier, makeMembershipPeerHandler, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from '../../src/v2/membershipRail.js';
+import { rosterBindingVerifier, makeMembershipPeerHandler, makeGapAsk, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from '../../src/v2/membershipRail.js';
 import { makeCircleGovernancePeerHandler, makeCircleReportPeerHandler } from '../../src/v2/circleLogReceiver.js';
 import { makeGovernanceRail } from '../../src/v2/governanceAppWiring.js';
 import { narrowReportStatements } from '../../src/v2/reportLane.js';
@@ -537,7 +537,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     // address-revoke could reach the member it was fanned to; a node with the rail and no receiver is
     // the "two green tests flanking a dead seam" shape.
     ...(membershipCatchUp ? {
-      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail }),
+      // the gap ask, as the shells' lanes compose it (L1299)
+      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail, onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a) }) }),
       [membershipCatchUp.subtypes.request]: membershipCatchUp.onRequest,
       [membershipCatchUp.subtypes.batch]:   membershipCatchUp.onBatch,
     } : {}),

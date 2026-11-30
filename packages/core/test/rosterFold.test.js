@@ -751,6 +751,21 @@ describe('member-props supersession — the fold computes the dead set, and drop
     expect(r.superseded).not.toContain(p4.hash);
   });
 
+  it('A GAP IN THE AUTHOR\'S CHAIN: a statement whose own parent is missing here is never named dead (L1299)', async () => {
+    const { founder, bob } = await ids();
+    const join = body(bob, 'join', bob, { payload: { peerDisplay: 'bob' } });
+    const p1 = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Vier' }, parent: join.hash });
+    const lost = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Vijf' }, parent: p1.hash });
+    const p3 = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Zes' }, parent: lost.hash });
+    // the gap open: the order over PRESENT parents stands (whatever it shows), and Zes is not dead
+    const during = foldRoster([join, p1, p3], { founders: [founder.pubKey] });
+    expect(during.superseded, 'Zes is kept while its parent is missing').not.toContain(p3.hash);
+    // the gap filled: Zes is the newest setter, the two before it are dead
+    const after = foldRoster([join, p1, lost, p3], { founders: [founder.pubKey] });
+    expect(after.props[bob.pubKey]?.displayName).toBe('Zes');
+    expect(after.superseded).toEqual([p1.hash, lost.hash].sort());
+  });
+
   it('a partially overwritten statement is NOT dead (one of its fields still stands)', async () => {
     const { founder, bob } = await ids();
     const join = body(bob, 'join', bob, { payload: { peerDisplay: 'bob' } });

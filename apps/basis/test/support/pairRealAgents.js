@@ -359,7 +359,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   // the enrol/restore consume does (`contentPulls`).
   // the restore's hold hears each lane's answer, as the shells' lane table wires it (circleLanes.restoreHoldHooks)
   const hold = restoreHoldHooks(agent);
-  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, onAnswered: hold.answered(chatRail) });
+  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, onAnswered: hold.answered(chatRail) });
   // the pod chat read-back the lane table builds (`circleLanes.catchUps.podChat`), on a central-pod node only
   const podChatCatchUp = podCustody ? makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }) : null;
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
@@ -515,6 +515,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
         rail: agent.itemsRail, sendToPeer: sendPeer, subtypes: ITEMS_CATCHUP_SUBTYPES,
         statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
         mayServe: (_fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
+        ...hold.held,
         onAnswered: hold.answered(agent.itemsRail),
       });
       itemsCatchUpRef.current = cu;

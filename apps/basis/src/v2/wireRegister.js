@@ -44,8 +44,8 @@ function row(home, fields, extra = {}) {
 // report, grants all fold signed statements; the catch-up trio pages them).
 const BROADCAST = { circleId: 'string', event: 'object', msgId: 'string?', noWake: 'boolean?', ts: 'number?' };
 // `answerEmpty`: a restored device that holds its statements until a lane answered asks for an answer even when the
-// member holds nothing there (governanceCatchUp.js, restoreHold.js)
-const CATCHUP_REQUEST = { circleId: 'string', frontier: 'list?', limit: 'number?', answerEmpty: 'boolean?' };
+// member holds nothing there; `asker` is its ask id, so its own ask, come back to it, is never answered (ownAsk.js)
+const CATCHUP_REQUEST = { circleId: 'string', frontier: 'list?', limit: 'number?', answerEmpty: 'boolean?', asker: 'string?' };
 const CATCHUP_BATCH = { circleId: 'string', statements: 'list', seq: 'number?', more: 'boolean?', done: 'boolean?' };
 const CATCHUP_OFFER = { circleId: 'string', count: 'number', approxBytes: 'number' };
 // A contact message and its answer (contactThreadChannel.js), the person-to-person thread.

@@ -60,18 +60,24 @@ export function carryLandedStatement({ carry, subtype, circleId, statement, from
  */
 export function restoreHoldHooks(agent) {
   const answered = (rail) => (circleId, fromPeerAddr) => { try { agent?.restoreCatchUpAnswered?.(circleId, rail?.entryKind, fromPeerAddr); } catch { /* the hold stays as it was */ } };
-  const held = { answerEmpty: () => { try { return agent?.restoreHeld?.() === true; } catch { return false; } } };
+  const held = {
+    answerEmpty: () => { try { return agent?.restoreHeld?.() === true; } catch { return false; } },
+    askerId: () => { try { return agent?.restoreAskId ?? null; } catch { return null; } },
+  };
   /**
    * Hand the agent the asker a held act calls (`agent.setRestoreCatchUp`): ask THIS composition's catch-ups for the lanes
    * still held in a circle. `catchUps` is `{membership, gov, key, task, chat}` (any may be null), each named by its rail.
    */
   const askWith = (catchUps, rails) => {
-    agent?.setRestoreCatchUp?.(async (circleId, lanes) => {
+    agent?.setRestoreCatchUp?.(async (circleId, lanes, { own = [] } = {}) => {
       // read at the ask, so a composition may hand catch-ups it builds later (getters)
       const byLane = new Map();
       for (const [k, rail] of Object.entries(rails ?? {})) if (rail?.entryKind && catchUps?.[k]) byLane.set(rail.entryKind, catchUps[k]);
       const callSkill = (...a) => agent.callSkill(...a);
-      await Promise.allSettled((lanes ?? []).map((lane) => byLane.get(lane)?.requestCircle?.(circleId, { callSkill })));
+      await Promise.allSettled((lanes ?? []).flatMap((lane) => {
+        const cu = byLane.get(lane);
+        return [...own.map((addr) => cu?.requestFrom?.(addr, circleId)), cu?.requestCircle?.(circleId, { callSkill })];
+      }));
     });
   };
   return { answered, held, askWith };
@@ -189,6 +195,7 @@ export function buildCircleLanes({
     subtypes: ITEMS_CATCHUP_SUBTYPES,
     ...askFew,
     statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
+    ...held,
     onAnswered: answered(agent.itemsRail),
     // the person's own scope is never served on a circle's catch-up: it has its own, between their devices only
     mayServe: (fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
@@ -203,6 +210,7 @@ export function buildCircleLanes({
     subtypes: CHAT_CATCHUP_SUBTYPES,
     ...askFew,
     onChange: chatChange,
+    ...held,
     onAnswered: answered(agent.chatRail),
     ...(typeof chatRefused === 'function' ? { onRefused: chatRefused } : {}),
     ...(typeof chatCatchUpOffer === 'function' ? { onOffer: chatCatchUpOffer } : {}),

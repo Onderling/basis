@@ -33,6 +33,7 @@ import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { chunkItems, DEFAULT_CHUNK_SIZE } from './chunking.js';
 import { catchUpTargets } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
+import { ownAsk } from './ownAsk.js';
 
 /** The most statements one replay round serves. The window a long-offline device converges through —
  *  several rounds page through a bigger backlog. `param()` returns the default (200). */
@@ -91,6 +92,8 @@ export function makeFrontierReplay({
   // A COMPLETE ANSWER from one peer for one circle: its last chunk, with nothing more behind it (an empty answer too).
   // The restore's hold lifts a lane of a circle on it (restoreHold.js); an observer, never part of ingest.
   onAnswered = null,
+  // while this device holds (restoreHold.js) its asks carry its ask id, and a device never answers its own ask
+  answerEmpty = null, askerId = null,
 } = {}) {
   if (!rail || typeof rail.storedStatements !== 'function' || typeof rail.ingest !== 'function') {
     throw new Error('frontierReplay: a rail (storedStatements + ingest) is required');
@@ -100,6 +103,8 @@ export function makeFrontierReplay({
   const REQ = subtypes.request;
   const BATCH = subtypes.batch;
   const OFFER = subtypes.offer ?? `${REQ}-offer`;
+  const { isOwnAsk, askerField } = ownAsk(askerId);
+  const holding = () => { try { return typeof answerEmpty === 'function' && answerEmpty() === true; } catch { return false; } };
 
   /** This device's lane frontier for a circle — the head hashes of its stored statement DAG. */
   const localFrontier = (circleId) => frontier(rail.storedStatements(circleId).map((s) => s.body));
@@ -140,6 +145,7 @@ export function makeFrontierReplay({
     if (!payload || payload.subtype !== REQ) return;
     const { circleId } = payload;
     if (typeof circleId !== 'string' || !circleId) return;
+    if (isOwnAsk(payload)) return;   // my own ask, come back to me: never answered here
     try {
       if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
       const all = typeof statementsFor === 'function'
@@ -284,6 +290,7 @@ export function makeFrontierReplay({
     return sendToPeer(peerAddr, {
       subtype: REQ, circleId, frontier: localFrontier(circleId), limit,
       ...(allowance > 0 ? { allowance } : {}),
+      ...(holding() ? askerField() : {}),
     }, { holdKey: `${REQ}:${circleId}`, circleId });
   };
 

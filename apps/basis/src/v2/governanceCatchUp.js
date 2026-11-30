@@ -15,6 +15,7 @@ import { GOV_EVENT } from './governanceLog.js';
 import { catchUpTargets } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
 import { RECORD_STATEMENTS } from '@onderling/item-store';
+import { ownAsk } from './ownAsk.js';
 
 export const GOV_CATCHUP_REQUEST = 'circle-governance-catchup-request';
 export const GOV_CATCHUP_BATCH   = 'circle-governance-catchup-batch';
@@ -35,11 +36,12 @@ const RETRY_REFUSED_MS = 2000;
  *   known peer, and every statement is a SIGNED fact the receiver re-verifies; the residual exposure is the
  *   proposal/vote metadata itself, the same the live fan already carries). Wire a roster check to narrow.
  */
-export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null } = {}) {
+export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
   // one mechanism, per-lane wire names. (Content lanes don't use this — they ride the windowed
   // `frontierReplay`; pull-all is for the small deny-wins lanes where completeness is the point.)
   const REQ = subtypes?.request ?? GOV_CATCHUP_REQUEST;
+  const { isOwnAsk, askerField } = ownAsk(askerId);
   const BATCH = subtypes?.batch ?? GOV_CATCHUP_BATCH;
   if (!rail || typeof rail.storedStatements !== 'function' || typeof rail.ingest !== 'function') {
     throw new Error('governanceCatchUp: a governance rail (storedStatements + ingest) is required');
@@ -54,6 +56,8 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     if (!payload || payload.subtype !== REQ) return;
     const { circleId } = payload;
     if (typeof circleId !== 'string' || !circleId) return;
+    // my OWN ask, come back to me (a restored device holds the person's old address again): never answered here
+    if (isOwnAsk(payload)) return;
     try {
       if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
       // the record statements first (`RECORD_STATEMENTS`: the settings history), so a busy lane never pushes one of them
@@ -142,7 +146,7 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
   const requestFrom = (peerAddr, circleId) => {
     let needsAnswer = false;
     try { needsAnswer = typeof answerEmpty === 'function' && answerEmpty(circleId) === true; } catch { needsAnswer = false; }
-    return sendToPeer(peerAddr, { subtype: REQ, circleId, ...(needsAnswer ? { answerEmpty: true } : {}) }, { holdKey: `${REQ}:${circleId}`, circleId });
+    return sendToPeer(peerAddr, { subtype: REQ, circleId, ...(needsAnswer ? { answerEmpty: true, ...askerField() } : {}) }, { holdKey: `${REQ}:${circleId}`, circleId });
   };
 
   /**

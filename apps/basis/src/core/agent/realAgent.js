@@ -467,7 +467,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const HISTORY_HYDRATED_KEY = 'history-hydrated';
   const RESTORE_HOLD_KEY = 'restore-hold';   // {restoreAt, lifted}: the restore's hold, per restore (restoreHold.js)
   // how long a held ceremony waits for the catch-up answers it asked for: the window a new point gives its catch-up
-  const RESTORE_ANSWER_WAIT_MS = 15_000;
+  const RESTORE_ANSWER_WAIT_MS = Number(opts.restoreAnswerWaitMs) || 15_000;   // a test that knows nobody answers may shorten it
   let historyMirrorOp = Promise.resolve();
   let historyMirrorSync = null;
   /** viewPubKey → { mirror, readsKey } — the per-view "edition" lanes (remote surface reads). */
@@ -641,6 +641,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
   });
   const mayChain = (circleId, lane) => restoreHold.mayChain(circleId, lane);
+  const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
   // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
   const restoreCatchUpRef = { current: null };
   let hydrateAgainNow = () => {};   // set where the history read lives (historyMirrorSync's hydrate)
@@ -653,7 +654,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     const held = await restoreHold.heldOf(circleIds, lanes);
     if (!held.length) return held;
     hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
-    for (const c of held) Promise.resolve(restoreCatchUpRef.current?.(c, lanes)).catch(() => {});
+    for (const c of held) {
+      // the person's own other devices first (they share the person's row, so a member walk never asks them), then the members
+      let own = [];
+      try { own = (await deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
+      Promise.resolve(restoreCatchUpRef.current?.(c, lanes, { own })).catch(() => {});
+    }
     return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
   };
   // The household and folio agents are gone — their ops are the host's, and the host key is the one issuer. An install
@@ -11229,12 +11235,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     spineBatchArrived,
     /** THE RESTORE'S HOLD (restoreHold.js): a lane's catch-up answered in full for a circle (circleLanes.js reports it),
      *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered. */
-    // an answer from one of this device's own addresses is no answer: a restored device holds the person's old per-circle
-    // address again, so its ask to that address comes back to itself, empty (seen in the failed-order test, 2026-11-30)
-    restoreCatchUpAnswered: (circleId, lane, fromPeerAddr = null) => {
-      if (typeof fromPeerAddr === 'string' && fromPeerAddr && isOwnAddress(fromPeerAddr)) return false;
-      return restoreHold.answerCircle(circleId, lane);
-    },
+    restoreCatchUpAnswered: (circleId, lane) => restoreHold.answerCircle(circleId, lane),
+    // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored
+    // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
+    restoreAskId,
     restoreHeld: () => restoreHold.status().held,
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,

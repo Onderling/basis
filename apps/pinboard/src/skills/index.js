@@ -148,6 +148,8 @@ import { encodeContactCard, decodeContactCard } from '../lib/contactCard.js';
 /** The rules row a joiner writes when the invite carried no circle name: its text, and the one thing `listMyCircles`
  *  must never read back as the name (it holds the circle's key). One definition for the writer and the reader. */
 const mirroredRulesPlaceholder = (groupId) => `Rules for ${groupId} (mirrored from invite)`;
+/** The circles already said to have no rules row here, once per START (the process): see `listMyCircles`. */
+const RULES_ROW_SAID = new Set();
 
 function isCircleAdmin(role) {
   const rank = roleRank(role);
@@ -2983,6 +2985,17 @@ export function buildSkills({
         } catch { rows = null; }
         const exit = folded?.lastExit?.[from];
         const onRoster = Array.isArray(rows) && rows.some((m) => (m?.webid ?? m?.id) === from);
+        // A CIRCLE WITH NO RULES ROW HERE (the Fairphone's nameless circle, 2026-11-30: its rules row and code gone with no
+        // delete anywhere) is said once per start, with counts and admin yes/no only, never a row's content: the next
+        // one is caught with its data. Its name, its invite's rules and a rules change all hang on that row.
+        if (!RULES_ROW_SAID.has(gid) && !rules.some((it) => it?.source?.groupId === gid)) {
+          RULES_ROW_SAID.add(gid);
+          let codes = 0;
+          try { codes = (await store.listOpen({ type: 'membership-code' })).filter((it) => it?.source?.groupId === gid).length; } catch { codes = 0; }
+          const redemptionsHere = redemptions.filter((it) => it?.source?.groupId === gid).length;
+          const admin = Array.isArray(rows) && rows.some((m) => (m?.webid ?? m?.id) === from && isCircleAdmin(m?.role));
+          console.warn(`[rules] circle ${String(gid).slice(0, 12)}: no rules row here (codes ${codes}, redemptions ${redemptionsHere}, admin ${admin ? 'yes' : 'no'})`);
+        }
         if ((exit === 'leave' || exit === 'evict') && !onRoster) { ids.delete(gid); (exit === 'evict' ? removed : left).push(gid); }
       }
       return {

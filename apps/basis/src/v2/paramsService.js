@@ -79,6 +79,9 @@ export const BASIS_USER_PARAMS = [
   // Whether the registry's pod copy carries each circle's MEMBER LIST and this device's own announcement, beside the
   // circle's rules rows it always carries — OFF until Frits answers (other people's names and addresses, sealed, on a host)
   { key: 'pod.carriesMemberLists',              scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: false },
+  // The pod-session door's first retry while the pod could not be reached (a start offline with the session held);
+  // each next try waits twice as long, up to five minutes, until the mirrors attach. A device's own network, so DEVICE.
+  { key: 'pod.sessionRetryMs',                  scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 15_000 },
   // Instant restore's recency window (per circle, whichever half is LARGER wins): everything from the
   // last N days plus the newest M entries hydrate first, so conversations open live; the rest lands in
   // the background. Agent-scoped: the window is a preference of the PERSON, not of one device.

@@ -403,6 +403,7 @@ export function joinFoldStartsOpen(state) {
 export function typeJoinName(state, value) {
   state.handle = typeof value === 'string' ? value : '';
   state.foldOpen = true;
+  state.handleTyped = true;   // a name the PERSON typed in the fold: the only one that can be another name for this circle
   return state;
 }
 
@@ -899,7 +900,11 @@ export async function finalSubmit({
   // circle's alone. It rides the redeem and the circle's record, and the persona is not renamed by it. A persona with
   // no name takes the typed name as its name (below, `setMyHandle`).
   const personaName = personaNameOf(state);
-  state.chosenHandle = (isValidName(personaName) && state.handle !== personaName) ? state.handle : null;
+  // Only a name the person TYPED in the fold (`typeJoinName`), on a join that may name the persona at all: a pair
+  // roster's join (profileHandle false, its own handle) and a programmatic join with a given handle are not a name
+  // chosen for this circle, and must never wait on (or fail by) the chosen name's record (development, 2026-11-30).
+  state.chosenHandle = (state.handleTyped === true && state.profileHandle !== false
+    && isValidName(personaName) && state.handle !== personaName) ? state.handle : null;
   try {
     // THE PERSON'S ONE ACT (actState.js `asOneAct`): from here to the redeem's answer is one tap, so the act strip paints
     // its real end. Step by step it painted the local redeem's invalid-or-expired-code, which is how a join from another

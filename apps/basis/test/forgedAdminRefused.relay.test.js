@@ -74,7 +74,10 @@ describe('an admin act from someone who is admin only in their own head is refus
     const promote = roleKind ? await forge(bea, { kind: roleKind, subject: selfIn(bea), payload: { role: 'admin' } }) : { appended: false, why: 'no role kind' };
     const admit = await forge(bea, { kind: 'join', subject: carl.pubKey, payload: { role: 'member' } });
     console.info('[forged-admin] sent: evict', JSON.stringify(evict), '· promote', JSON.stringify(promote), '· admit', JSON.stringify(admit));
-    expect(evict.appended || promote.appended || admit.appended, 'nothing was even sent: the forgery did not run, so it proves nothing').toBe(true);
+    // EACH forgery must have run: one that was never sent proves nothing
+    for (const [name, r] of [['create (founder claim)', found], ['evict Anna', evict], ['role Bea admin', promote], ['join Carl', admit]]) {
+      expect(r.appended, `the forged ${name} was never appended: it proves nothing`).toBe(true);
+    }
 
     // give Anna's device time to receive and fold what came
     const landed = await until(async () => {
@@ -85,6 +88,8 @@ describe('an admin act from someone who is admin only in their own head is refus
 
     const after = await membersOf(anna);
     console.info('[forged-admin] Anna\'s roster after:', JSON.stringify(after.map((m) => ({ who: m.webid === selfIn(anna) ? 'anna' : m.webid === selfIn(bea) ? 'bea' : m.webid === selfIn(dirk) ? 'dirk' : m.webid === carl.pubKey ? 'carl' : String(m.webid).slice(0, 6), role: m.role }))));
+    // the forged FOUNDER claim: Bea is no founder and no admin on Anna's device, and Anna is still the one admin
+    expect(after.filter((m) => m.role === 'admin').map((m) => m.webid), 'the forged founder claim made someone else admin on Anna\'s device').toEqual([selfIn(anna)]);
     expect(after.find((m) => m.webid === selfIn(anna))?.role, 'Anna was evicted or demoted by a member').toBe('admin');
     expect(after.find((m) => m.webid === selfIn(bea))?.role, 'Bea became admin on Anna\'s device').toBe('member');
     expect(after.some((m) => m.webid === carl.pubKey), 'Carl was admitted on Anna\'s device by a member').toBe(false);
@@ -92,6 +97,7 @@ describe('an admin act from someone who is admin only in their own head is refus
     // THE THIRD HONEST MEMBER judges the same acts the same way, by his own trail
     const dirkView = await membersOf(dirk);
     console.info('[forged-admin] Dirk\'s roster after:', JSON.stringify(dirkView.map((m) => ({ who: m.webid === selfIn(anna) ? 'anna' : m.webid === selfIn(bea) ? 'bea' : m.webid === selfIn(dirk) ? 'dirk' : m.webid === carl.pubKey ? 'carl' : String(m.webid).slice(0, 6), role: m.role }))));
+    expect(dirkView.filter((m) => m.role === 'admin').map((m) => m.webid), 'the forged founder claim made someone else admin on Dirk\'s device').toEqual([selfIn(anna)]);
     expect(dirkView.find((m) => m.webid === selfIn(anna))?.role, 'Anna was evicted or demoted on Dirk\'s device').toBe('admin');
     expect(dirkView.find((m) => m.webid === selfIn(bea))?.role, 'Bea became admin on Dirk\'s device').toBe('member');
     expect(dirkView.some((m) => m.webid === carl.pubKey), 'Carl was admitted on Dirk\'s device by a member').toBe(false);

@@ -6975,7 +6975,7 @@ function showRestoreFinishFlow() {
     if (view.status === 'awaiting-input' && view.form) {
       if (view.form.step === 'source') {
         card.appendChild(para(t('circle.restore_finish.empty_title')));
-        card.appendChild(para(t('circle.restore_finish.empty_body'), 'muted'));
+        card.appendChild(para(t('circle.restore_finish.circles_come_back'), 'muted'));
         const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,application/json';
         input.className = 'cc-wizard-input';
         let fileText = null;

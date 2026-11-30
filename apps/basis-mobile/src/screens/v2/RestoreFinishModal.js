@@ -76,7 +76,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
     body = (
       <View>
         <Text style={styles.body}>{t('circle.restore_finish.empty_title')}</Text>
-        <Text style={styles.muted}>{t('circle.restore_finish.empty_body')}</Text>
+        <Text style={styles.muted}>{t('circle.restore_finish.circles_come_back')}</Text>
         {fileName ? <Text style={styles.muted}>{fileName}</Text> : null}
         <View style={styles.row}>
           <Btn label={t('circle.wizard.recovery.pick')} onPress={pickFile} testID="restore-finish-pick" />

@@ -9024,7 +9024,7 @@
     "status_local": "Ze kwamen van dit apparaat.",
     "status_file": "Ze kwamen uit je herstelbestand.",
     "empty_title": "Je bent weer jezelf. Je kringen zijn hier niet.",
-    "empty_body": "De herstelzin brengt terug wie je bent, niet de lijst van kringen waar je in zat. Die lijst staat op je pod, of in een herstelbestand dat je bewaarde. Heb je geen van beide, dan kan iemand uit elke kring je opnieuw uitnodigen; je komt terug als hetzelfde lid.",
+    "circles_come_back": "Je herstelzin brengt terug wie je bent. Je kringen komen terug uit je pod of uit een herstelbestand dat je hebt bewaard; heb je geen van beide, dan nodigt iemand in elke kring je opnieuw uit.",
     "source_file": "Herstelbestand laden",
     "source_pod": "Log in op mijn pod",
     "source_later": "Nu niet",
@@ -9132,10 +9132,6 @@
       }
     },
     "recovery": {
-      "after_restore_hint": {
-        "text": "Je kringen zitten niet in de herstelzin. Meld je na het herladen aan bij je pod, of laad je herstelbestand onder Mijn gegevens, om ze terug te krijgen.",
-        "doc": "Recovery file (plan A2) — said on the phrase wizard's success step, where the person is looking."
-      },
       "export_title": {
         "text": "Je herstelbestand",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."

@@ -72,17 +72,24 @@ export function isCircleMembershipRecord(v) {
   if (v.key != null && !isKeyRef(v.key)) return false;
   if (v.sight != null && !isSight(v.sight)) return false;
   if (v.at != null && typeof v.at !== 'string') return false;
-  if (v.chosenHandle != null && (typeof v.chosenHandle !== 'string' || !v.chosenHandle)) return false;
+  if (v.chosenName != null && !isChosenName(v.chosenName)) return false;
   return true;
 }
 
 /**
- * The name CHOSEN for this one circle (the join's "another name in this circle", an optional mask; decision
- * 2026-11-06, Frits 2026-11-30: one persona name everywhere, another only by choice), or null when the circle hears
- * the persona's name. On the record, so a restored device keeps the mask.
+ * The CHOSEN-NAME mark (the join's "another name in this circle", an optional mask; decision 2026-11-06, Frits
+ * 2026-11-30: one persona name everywhere, another only by choice): `{ handle, at }`, `handle` the name this one circle
+ * hears, or null when it hears the persona's name again (a CLEAR is a dated mark too, so a sibling told of it takes it:
+ * an absent field is no news, a null one is). `at` orders the change between devices: the newer wins, as `sight`.
  */
+export function isChosenName(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v) && Number.isFinite(v.at)
+    && (v.handle === null || (typeof v.handle === 'string' && v.handle.length > 0));
+}
+
+/** The name chosen for this one circle, or null when the circle hears the persona's name. */
 export function chosenHandleOf(entry, circleId) {
-  const v = circleMembershipOf(entry, circleId)?.chosenHandle;
+  const v = circleMembershipOf(entry, circleId)?.chosenName?.handle;
   return typeof v === 'string' && v ? v : null;
 }
 
@@ -104,7 +111,7 @@ export function normaliseCircleMembership(v) {
   if (Array.isArray(v.relays)) rec.relays = Object.freeze([...v.relays]);
   if (v.key != null) rec.key = Object.freeze({ ref: v.key.ref, ...(v.key.posture ? { posture: v.key.posture } : {}) });
   if (v.sight != null) rec.sight = Object.freeze({ putAway: v.sight.putAway, at: v.sight.at });
-  if (v.chosenHandle != null) rec.chosenHandle = v.chosenHandle;
+  if (v.chosenName != null) rec.chosenName = Object.freeze({ handle: v.chosenName.handle, at: v.chosenName.at });
   // when this record was last written: a registry merge keeps it over an older leave of the same circle, not a newer one
   if (typeof v.at === 'string' && v.at) rec.at = v.at;
   return Object.freeze(rec);
@@ -197,9 +204,11 @@ export function setCircleMembership(properties, circleId, patch) {
   if (Array.isArray(patch.relays)) merged.relays = patch.relays;
   if (patch.key != null) merged.key = patch.key;
   if (patch.sight != null) merged.sight = patch.sight;
-  // a name chosen for this circle only; an EMPTY one clears it (the circle hears the persona's name again)
-  if (patch.chosenHandle === '') delete merged.chosenHandle;
-  else if (patch.chosenHandle != null) merged.chosenHandle = patch.chosenHandle;
+  // the name chosen for this circle only, a dated mark: the newer wins (a sibling's older news changes nothing), and a
+  // `handle: null` mark is a clear (the circle hears the persona's name again)
+  if (patch.chosenName != null && !(Number.isFinite(merged.chosenName?.at) && merged.chosenName.at >= patch.chosenName?.at)) {
+    merged.chosenName = patch.chosenName;
+  }
   // dated, so a registry merge can weigh it against a leave of the same circle (removeCircleMembership)
   merged.at = typeof patch.at === 'string' && patch.at ? patch.at : new Date().toISOString();
   const rec = normaliseCircleMembership(merged);

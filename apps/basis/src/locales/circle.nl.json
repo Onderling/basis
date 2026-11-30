@@ -277,6 +277,10 @@
           "doc": "Join wizard step 3: the fold holding the optional name, the persona, how much you show and the address."
         }
       },
+      "name_not_kept": {
+        "text": "Je doet mee. De naam {{name}} is nog niet bewaard voor deze kring, dus een latere nieuwe naam kan daar te zien zijn. Druk nog eens om hem te bewaren.",
+        "doc": "Join wizard: the join stands, but the name chosen for this circle only was not written to its record; the button tries the write again ({{name}} = that name)."
+      },
       "new_persona": {
         "hint": {
           "text": "Helemaal los, ook voor leden? Doe mee als nieuwe persona.",

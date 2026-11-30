@@ -289,8 +289,9 @@ export const agentsManifest = {
         { name: 'address',  kind: 'string' },
         // the circle PUT AWAY (opbergen): `{ putAway, at }` — the person's mark, carried to their other devices
         { name: 'sight',    kind: 'object' },
-        // a name chosen for this circle only (the join fold's mask); '' clears it and the persona's name is said again
-        { name: 'chosenHandle', kind: 'string' },
+        // the name chosen for this circle only, a dated mark {handle|null, at} (the join fold's mask; null = cleared). For the
+        // join: a mask set later on a circle that already heard a display name leaves that name in the fold there
+        { name: 'chosenName', kind: 'object' },
       ],
       surfaces: { chat: { reply: 'record', hint: 'Record a per-circle membership on a profile (restore-data).' } },
     },

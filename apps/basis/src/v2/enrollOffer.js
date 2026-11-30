@@ -83,6 +83,10 @@ const b64url = {
  *   per-circle address (the sibling target).
  * @returns {string} an `onderling-enroll://…` URI
  */
+/** The name chosen for one circle only, compact on the offer: `n` = `[handle|null, at]` (a clear is a mark too). */
+const chosenNameOut = (m) => (m && Number.isFinite(m.at) && (m.handle === null || (typeof m.handle === 'string' && m.handle)) ? { n: [m.handle, m.at] } : {});
+const chosenNameIn = (n) => (Array.isArray(n) && Number.isFinite(n[1]) && (n[0] === null || (typeof n[0] === 'string' && n[0])) ? { chosenName: { handle: n[0], at: n[1] } } : {});
+
 export function encodeEnrollOffer({ relays = [], circles = [], personasSealed = null, devicesSealed = null, introduce = null } = {}) {
   const c = (Array.isArray(circles) ? circles : [])
     .filter((x) => x && typeof x.id === 'string' && x.id && typeof x.address === 'string' && x.address)
@@ -90,6 +94,7 @@ export function encodeEnrollOffer({ relays = [], circles = [], personasSealed = 
       id: x.id,
       ...(typeof x.handle === 'string' && x.handle ? { h: x.handle } : {}),
       a: x.address,
+      ...chosenNameOut(x.chosenName),
       // `m` — the address is ANOTHER MEMBER's, not a sibling's (the recovery file's bootstrap): the
       // roster came with the file, so there is nothing to seed; the device announces itself to the
       // members and pulls the lanes from them. `o` — the other members, for the same. Absent = a
@@ -132,6 +137,7 @@ export function parseEnrollOffer(uri) {
       id: x.id,
       handle: typeof x.h === 'string' && x.h ? x.h : null,
       address: x.a,
+      ...chosenNameIn(x.n),
       member: x.m === 1,
       others: (Array.isArray(x.o) ? x.o : []).filter((u) => typeof u === 'string' && u),
       ...(typeof x.s === 'string' && PERSONA_ID.test(x.s) ? { persona: x.s } : {}),
@@ -235,7 +241,7 @@ export function sealOfferPersonas(root, personas = []) {
   const list = (Array.isArray(personas) ? personas : []).filter((p) => p && typeof p.id === 'string' && p.id).map((p) => ({
     id: p.id, ...(typeof p.name === 'string' && p.name ? { name: p.name } : {}),
     // the persona's circles, as the clear part lists the default's: id, handle, this device's address there
-    ...(Array.isArray(p.circles) && p.circles.length ? { c: p.circles.filter((c) => c && typeof c.id === 'string' && typeof c.address === 'string').map((c) => ({ id: c.id, ...(c.handle ? { h: c.handle } : {}), a: c.address })) } : {}),
+    ...(Array.isArray(p.circles) && p.circles.length ? { c: p.circles.filter((c) => c && typeof c.id === 'string' && typeof c.address === 'string').map((c) => ({ id: c.id, ...(c.handle ? { h: c.handle } : {}), a: c.address, ...chosenNameOut(c.chosenName) })) } : {}),
   }));
   if (!root) return null;
   // Sealed ALWAYS (an empty list too) and padded to a fixed step: the clear part shows that a root is resident, never
@@ -372,7 +378,7 @@ export function openOfferPersonas(uri, mnemonic) {
     return (Array.isArray(list) ? list : []).filter((p) => p && typeof p.id === 'string' && PERSONA_ID.test(p.id)).map((p) => ({
       id: p.id, name: typeof p.name === 'string' ? p.name : null,
       circles: (Array.isArray(p.c) ? p.c : []).filter((c) => c && typeof c.id === 'string' && c.id && typeof c.a === 'string' && c.a)
-        .map((c) => ({ id: c.id, handle: typeof c.h === 'string' && c.h ? c.h : null, address: c.a })),
+        .map((c) => ({ id: c.id, handle: typeof c.h === 'string' && c.h ? c.h : null, address: c.a, ...chosenNameIn(c.n) })),
     }));
   } catch { return []; }
 }
@@ -551,6 +557,8 @@ export async function consumeCircleEntry({ agent, callSkill, sendPeerMessage, re
           id: agent.profileIdOf?.(c.id) ?? 'default', circleId: c.id, address: ownAddress,
           ...(c.handle ? { handle: c.handle } : {}),
           ...(relays.length ? { relays } : {}),
+          // the name chosen for this circle only rides the first write: a following device never holds the circle unmasked
+          ...(c.chosenName && Number.isFinite(c.chosenName.at) ? { chosenName: { handle: c.chosenName.handle ?? null, at: c.chosenName.at } } : {}),
         });
         row.steps.push(r?.ok ? 'registry' : 'registry-skipped');
       } catch { row.steps.push('registry-skipped'); }

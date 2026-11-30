@@ -34,8 +34,31 @@ describe('the join fold\'s other name stays in that one circle', () => {
     expect(state.submitError ?? null).toBeNull();
     expect(of('redeemMembershipCode')[0].peerDisplay).toBe('Masker');
     expect(of('setMyHandle')).toEqual([]);
-    expect(of('setProfileCircleMembership')[0]).toMatchObject({ circleId: CIRCLE, handle: 'Masker', chosenHandle: 'Masker', address: 'addr-twee' });
+    expect(of('setProfileCircleMembership')[0]).toMatchObject({ circleId: CIRCLE, handle: 'Masker', address: 'addr-twee', chosenName: { handle: 'Masker' } });
+    expect(Number.isFinite(of('setProfileCircleMembership')[0].chosenName.at)).toBe(true);
   });
+
+  it('the mask\'s record write FAILS: tried again, then said; the join gives no result yet, and the button retries the write only', async () => {
+    let failing = true;
+    const { callSkill, of } = makeCallSkill();
+    const flaky = vi.fn(async (app, op, args) => {
+      if (op === 'setProfileCircleMembership' && failing) throw new Error('store down');
+      return callSkill(app, op, args);
+    });
+    const first = await finalSubmit({ state: stateWith({ profileName: 'Bea', typed: 'Masker' }), callSkill: flaky, circleAddressFor: () => 'addr-twee' });
+    expect(first.result).toBeNull();
+    expect(first.state.nameNotKept).toBe(true);
+    expect(first.state.submitErrorKey).toBe('circle.join.wizard.name_not_kept');
+    expect(flaky.mock.calls.filter(([, op]) => op === 'setProfileCircleMembership').length).toBe(3);
+    expect(of('redeemMembershipCode').length).toBe(1);
+    failing = false;
+    const again = await finalSubmit({ state: first.state, callSkill: flaky, circleAddressFor: () => 'addr-twee' });
+    expect(again.result).toMatchObject({ groupId: CIRCLE });
+    expect(again.state.nameNotKept).toBe(false);
+    expect(again.state.submitErrorKey).toBeNull();
+    expect(of('redeemMembershipCode').length).toBe(1);   // never the redeem again
+    expect(of('setProfileCircleMembership').at(-1).chosenName.handle).toBe('Masker');
+  }, 10_000);
 
   it('persona named "Bea", nothing typed: joins as Bea, no chosen name on the record', async () => {
     const { callSkill, of } = makeCallSkill();

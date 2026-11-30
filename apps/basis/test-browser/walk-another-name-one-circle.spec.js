@@ -115,7 +115,7 @@ test('a name typed as "another name in this circle" stays in that circle', async
 
     // (3) clearing Twee's own name brings the persona's name back there
     const tweeOnB = await circleIdNamed(B.page, /kring twee/i);
-    const cleared = await B.page.evaluate(async (cid) => window.onderlingCall?.('agents', 'setProfileCircleMembership', { id: 'default', circleId: cid, chosenHandle: '' }), tweeOnB);
+    const cleared = await B.page.evaluate(async (cid) => window.onderlingCall?.('agents', 'setProfileCircleMembership', { id: 'default', circleId: cid, chosenName: { handle: null, at: Date.now() } }), tweeOnB);
     expect(cleared?.ok).toBe(true);
     const tweeCleared = await waitForSaid(A.page, twee, saysBeatrix);
     log('Anna received in Twee after the clear', 'INFO', JSON.stringify(tweeCleared));

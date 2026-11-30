@@ -642,7 +642,7 @@ export async function setProfileCircleMembership(store, args = {}) {
     await s.profiles.setCircleMembership({
       profileId: id, circleId,
       handle: args?.handle, address: args?.address, proof: args?.proof, relays: args?.relays, key: args?.key, sight: args?.sight,
-      chosenHandle: args?.chosenHandle,
+      chosenName: args?.chosenName,
     });
     return { ok: true, id, circleId };
   } catch (err) {

@@ -79,6 +79,26 @@ export function createNearbyIdentity({ callSkill, relayUrl = () => null, shareNk
       } catch { return null; }
     },
     /**
+     * ONE PERSONA NAME, ASKED ONCE (Frits 2026-11-30): a name typed for the card names the GENERAL persona when it has
+     * none, so the room's face and the persona say it too. A persona has its own name and a named general persona keeps
+     * its name: nothing is written for them (the card still carries what was typed).
+     * @param {string} label
+     * @returns {Promise<{ok: true, name: string}|{ok: false, reason: string}>}
+     */
+    async nameRoomSelf(label) {
+      const name = typeof label === 'string' ? label.trim() : '';
+      const self = roomSelf?.() ?? null;
+      if (!self?.id || self.asking === true) return { ok: false, reason: 'not-a-self-here' };
+      if (self.id !== 'default') return { ok: false, reason: 'persona' };
+      if (!name) return { ok: false, reason: 'no-name' };
+      try {
+        const e = (await callSkill?.('pinboard', 'getMyProfile', {}))?.entry ?? {};
+        if ((typeof e.handle === 'string' && e.handle.trim()) || (typeof e.displayName === 'string' && e.displayName.trim())) return { ok: false, reason: 'named' };
+        const r = await callSkill?.('pinboard', 'setMyHandle', { handle: name });
+        return r?.handle ? { ok: true, name: r.handle } : { ok: false, reason: r?.reason ?? r?.error ?? 'not-named' };
+      } catch (err) { return { ok: false, reason: String(err?.message ?? err) }; }
+    },
+    /**
      * A card PREFILL from the room self ("vul in vanuit <naam>"): ONLY what its `nearby` release gives — nothing of
      * another self, never a marker key. The person sees it and sends it (the card itself stays typed: authored).
      * @returns {Promise<{label?: string}>}

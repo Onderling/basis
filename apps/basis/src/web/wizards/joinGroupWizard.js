@@ -40,6 +40,7 @@ import {
   joinAsLine,
   joinNeedsName,
   joinFoldStartsOpen,
+  typeJoinName,
   joinAsNewPersona,
   addressHintKey,
   initialState,
@@ -386,8 +387,8 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
   mkHandleField(fold, doc, {
     t, value: state.handle, suggestions: handleSuggestions(state.priorHandles ?? []),
     label: t('circle.join.wizard.handle.label'), hint: t('circle.join.wizard.handle.intro'),
-    onInput: (v) => { state.handle = v; refresh(); },
-    onPick: (v) => { state.handle = v; rerender(); },
+    onInput: (v) => { typeJoinName(state, v); refresh(); },
+    onPick: (v) => { typeJoinName(state, v); rerender(); },
   });
 
   // The persona you join as: its name is the name, and only what it shares in this circle is shared.

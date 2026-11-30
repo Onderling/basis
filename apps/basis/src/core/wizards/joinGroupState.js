@@ -386,9 +386,24 @@ export function joinNeedsName(state) {
   return !isValidName(joinName(state));
 }
 
-/** The fold starts open when it holds the one thing left to do: a name to give, or a name the circle refused. */
+/**
+ * The fold starts open when it holds the one thing left to do: a name to give, or a name the circle refused. "A name
+ * to give" is read from the PERSONA, not from the field: the first typed letter is already a valid name, and a fold
+ * that shut on it took the field away mid-word (the phone joined as "S" when "Sam" was being typed).
+ */
 export function joinFoldStartsOpen(state) {
-  return joinNeedsName(state) || state?.handleRejected === true;
+  return !isValidName(personaNameOf(state)) || state?.handleRejected === true;
+}
+
+/**
+ * A name typed (or picked) in the fold's name field. The fold that holds the field stays open from then on: a field
+ * must not vanish while someone is typing in it. Both shells call this for every keystroke and every chip.
+ * @returns {object} the same state, changed
+ */
+export function typeJoinName(state, value) {
+  state.handle = typeof value === 'string' ? value : '';
+  state.foldOpen = true;
+  return state;
 }
 
 /** The one line naming who joins, or the request for a name when there is none. */

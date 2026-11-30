@@ -4325,6 +4325,10 @@
       "text": "This is what people here see of you. Nothing more.",
       "doc": "First-time wizard, step 2: what the card is."
     },
+    "wizard2_name_becomes_yours": {
+      "text": "You have no name yet: this becomes your name, in your circles too.",
+      "doc": "First-time wizard, step 2, under the name field: shown only when the general persona has no name yet; the name typed becomes it."
+    },
     "wizard2_name": {
       "text": "Name",
       "doc": "First-time wizard, step 2: the card's name field."
@@ -8475,6 +8479,10 @@
     }
   },
   "mij": {
+    "called_here": {
+      "text": "Here you are called {{name}}",
+      "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."
+    },
     "title": {
       "text": "Me — personas",
       "doc": "mij#personas — heading of the Me→personas overview (replaces the About-me overlay)."

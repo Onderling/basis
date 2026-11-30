@@ -6366,6 +6366,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
       {spec.step === 2 ? (<>
         <Text style={[styles.ownProfileTitle, { marginTop: 10 }]}>{t(spec.nameKey)}</Text>
         <ThemedTextInput style={styles.nearbyInput} value={label} onChangeText={setLabel} maxLength={40} testID="nearby-wizard-name" />
+        {spec.nameHintKey ? <Text style={[styles.muted, { marginTop: 4 }]}>{t(spec.nameHintKey)}</Text> : null}
         <Text style={[styles.ownProfileTitle, { marginTop: 8 }]}>{t(spec.lineKey)}</Text>
         <ThemedTextInput style={styles.nearbyInput} value={line} onChangeText={setLine} maxLength={140} placeholder={t(spec.lineExampleKey)} testID="nearby-wizard-line" />
         <NearbyOffersPicker spec={spec.offers} value={offerPick} onChange={setOfferPick} styles={styles} />

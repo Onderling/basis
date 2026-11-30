@@ -451,6 +451,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
           return (
             <View key={circle.circleId} style={styles.card} testID={`mij-circle-${circle.circleId}`}>
               <Text style={styles.cardName}>{circle.name}</Text>
+              {circle.chosenName ? <Text style={styles.calledHere}>{t('circle.mij.called_here', { name: circle.chosenName })}</Text> : null}
               {!circle.rows.length ? (
                 <Text style={styles.empty}>{t('circle.mij.nothing_shared')}</Text>
               ) : null}
@@ -614,6 +615,7 @@ const makeStyles = (theme) => {
   cardRoot: { borderColor: c.accentInk },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.space.sm },
   cardName: { fontSize: 14, fontWeight: '800', color: c.ink },
+  calledHere: { fontSize: 12, color: c.ink, opacity: 0.75, marginTop: 2 },
   cardTag: { fontFamily: theme.font.mono, fontSize: 9.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, color: c.card, backgroundColor: c.accentInk, paddingVertical: 2, paddingHorizontal: 6, overflow: 'hidden' },
   entry: { flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm, paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: c.line },
   firstContact: { gap: 4, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line },

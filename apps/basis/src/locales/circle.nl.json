@@ -4330,6 +4330,10 @@
       "text": "Dit zien de mensen hier van je. Meer niet.",
       "doc": "First-time wizard, step 2: what the card is."
     },
+    "wizard2_name_becomes_yours": {
+      "text": "Je hebt nog geen naam: dit wordt je naam, ook in je kringen.",
+      "doc": "First-time wizard, step 2, under the name field: shown only when the general persona has no name yet; the name typed becomes it."
+    },
     "wizard2_name": {
       "text": "Naam",
       "doc": "First-time wizard, step 2: the card's name field."
@@ -8472,6 +8476,10 @@
     }
   },
   "mij": {
+    "called_here": {
+      "text": "Hier heet je {{name}}",
+      "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."
+    },
     "title": {
       "text": "Mij — persona's",
       "doc": "mij#personas — kop van het Mij→persona's-overzicht (vervangt de Over-mij-overlay)."

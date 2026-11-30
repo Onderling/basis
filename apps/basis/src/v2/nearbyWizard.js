@@ -50,6 +50,8 @@ export function nearbyWizardStep(step, { selfView = null, offers = [], chat = fa
       step: n, head,
       titleKey: `${K}wizard2_title`, textKey: `${K}wizard2_text`,
       nameKey: `${K}wizard2_name`, lineKey: `${K}wizard2_line`, lineExampleKey: `${K}wizard2_line_example`,
+      // the general persona with no name yet: the name typed here becomes its name everywhere (`nameRoomSelf`), said so
+      ...(selfView?.self?.id === 'default' && selfView?.self?.nameKey ? { nameHintKey: `${K}wizard2_name_becomes_yours` } : {}),
       // nothing offered yet: no switch, the line that says where an offer is made
       offers: list.length ? { key: `${K}wizard2_offers`, vars: { offers: list.join(', ') }, list } : { noneKey: `${K}wizard2_no_offers` },
       underKey: `${K}wizard2_under`,

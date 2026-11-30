@@ -29,7 +29,7 @@ import { plusCeilingRow } from './plusCeilingRow.js';
 
 const FIRST_CONTACT_KEYS = new Set(FIRST_CONTACT_CONTROLS.map((c) => c.key));
 import { attributeKeys, bucketsFor } from '@onderling/attribute-charter';
-import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey } from '@onderling/agent-registry';
+import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey, chosenHandleOf } from '@onderling/agent-registry';
 
 /** The free-text "when" note of a structured availability value ({ state, when }), or null. */
 function availabilityWhen(value) {
@@ -329,9 +329,13 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
       // memo, so a second device that never shared can still stop it.
       const onLane = (c.sharedOnLane && typeof c.sharedOnLane === 'object' && !Array.isArray(c.sharedOnLane))
         ? Object.keys(c.sharedOnLane).length > 0 : false;
+      // the name chosen for this circle only (the join's mask), off the record of the self that is in it: the person's
+      // own view says what this circle calls them, where it is not the persona's name (one name everywhere otherwise)
+      const chosenName = list.map((p) => chosenHandleOf(p, c.id)).find(Boolean) ?? null;
       return {
         circleId: c.id,
         name: (typeof c.name === 'string' && c.name) ? c.name : c.id,
+        chosenName,
         rows,
         addable,
         canWithdraw: rows.length === 0 && onLane,

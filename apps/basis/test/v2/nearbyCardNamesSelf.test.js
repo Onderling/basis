@@ -61,3 +61,13 @@ describe('the wizard\'s card step names the persona, then tells the room', () =>
     expect(acts.nameSelf).not.toHaveBeenCalled();
   });
 });
+
+describe('the card step says when its name becomes the person\'s name', () => {
+  it('only for the general persona with no name yet', async () => {
+    const { nearbyWizardStep } = await import('../../src/v2/nearbyWizard.js');
+    const unnamed = { self: { id: 'default', nameKey: 'circle.nearbyScreen.no_name_yet' } };
+    expect(nearbyWizardStep(2, { selfView: unnamed }).nameHintKey).toBe('circle.nearbyScreen.wizard2_name_becomes_yours');
+    expect(nearbyWizardStep(2, { selfView: { self: { id: 'default', name: 'Bea' } } }).nameHintKey).toBeUndefined();
+    expect(nearbyWizardStep(2, { selfView: { self: { id: 'p-1', name: 'Werk' } } }).nameHintKey).toBeUndefined();
+  });
+});

@@ -137,6 +137,19 @@ export function openStoredValue(strategy, key, stored) {
  * device whose content key is older than this rule (`plainRefused` false: the upgrade's values, rewritten bound at
  * that read); never one bound to another key. Answers `{ ok, value, rewrite }`.
  */
+/**
+ * WHY a stored value was not taken, in the person-free words a log can carry (one cause per line, never three in one):
+ * 'will not open' (sealed under a content key this device does not hold, or damaged) · 'bound to another key' (sealed
+ * here, for another storage key) · 'plain refused' (a plain or unbound value on a device whose key refuses those).
+ */
+function whyNotTaken(s, key, stored) {
+  let r;
+  try { r = openStored(s, key, stored); } catch { return 'will not open'; }
+  if (r.kind === 'other-key') return 'bound to another key';
+  if ((r.kind === 'plain' || r.kind === 'unbound') && s.plainRefused === true) return 'plain refused';
+  return 'will not open';
+}
+
 function judgeStored(s, r) {
   if (r.kind === 'bound') return { ok: true, value: r.value, rewrite: false };
   if (r.kind === 'other-key') return { ok: false };
@@ -254,7 +267,7 @@ export function sealedKeyValue(storage, { name = 'a store', strict = false, wait
       try { verdict = judgeStored(s, openStored(s, key, v)); } catch { verdict = { ok: false }; }
       if (!verdict.ok) {
         if (!overwritable) unopenedOf(storage).add(key);   // not written over until it reads (L1115)
-        console.warn(`[at-rest] ${name}: a stored value this device cannot take (will not open, plain, or another key's); it is kept, not written over`);
+        console.warn(`[at-rest] ${name}: a stored value this device cannot take (${whyNotTaken(s, key, v)}); ${overwritable ? 'it is written over at the next save' : 'it is kept, not written over'}`);
         return null;
       }
       unopenedOf(storage).delete(key);

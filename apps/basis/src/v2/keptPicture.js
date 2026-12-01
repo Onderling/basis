@@ -1,4 +1,5 @@
 import { storageName } from './storageRegister.js';   // every storage name from the one register
+import { sealedKeyValue } from './localStoreSeal.js';
 /**
  * A KEPT PICTURE: what a screen showed when it was last caught up, painted at a cold start before the agent is whole
  * (the cold-start work, the circles list and Today on the phone).
@@ -52,7 +53,18 @@ export function keptCircleRow(circle, preview = null, { pinned = false } = {}) {
 export const KEPT_CIRCLES_KEY = storageName('keptCircles');
 
 /**
- * The kept circles list over a sealed key-value store (`sealedKeyValue(storage, { strict: true, waitForKey: true })`):
+ * THE ONE SEALED STORE the kept circles list lives in, for both shells (web localStorage, the phone's AsyncStorage).
+ * `overwritable`: the list is a STAND-IN the live list repaints, so a value this device cannot take is written over at
+ * the next save; kept, it refused every save on every start and the person lost the first paint each time (the
+ * Fairphone, 2026-11-30). Its loss is harmless: the list is read again from the circles a moment later.
+ * @param {{ getItem: Function, setItem: Function }} storage
+ */
+export function keptCirclesStorage(storage) {
+  return sealedKeyValue(storage, { name: 'the kept circles list', strict: true, waitForKey: true, overwritable: true });
+}
+
+/**
+ * The kept circles list over a sealed key-value store (`keptCirclesStorage(storage)`):
  * `read()` waits for the content key and answers the rows or null; `keep(rows, { caughtUp })` writes only a caught-up
  * list, only when it changed, and at most once a second.
  * @param {{ getItem: Function, setItem: Function }} kv  a SEALED key-value store

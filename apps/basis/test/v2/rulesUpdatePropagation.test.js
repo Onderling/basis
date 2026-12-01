@@ -32,6 +32,7 @@ import { makeGovernanceRail } from '../../src/v2/governanceAppWiring.js';
 import { makeGovernanceCatchUp } from '../../src/v2/governanceCatchUp.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../src/v2/rulesUpdateLane.js';
 import { EventLog } from '../../src/eventLog.js';
+import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 
 const CIRCLE = 'rules-propagation-circle';
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
@@ -81,6 +82,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     // at once — so B starts on v1. Anything past v1 can only have come over the PEER LANE, which keeps the arrival
     // below unambiguous.
     expect(await currentVersionOn(B), 'B folds the admin\'s join at once: the version its invite carried').toBe(1);
+
 
     // The admin raises the rules to v2. The doc + version now RIDE THE FAN — no pod anywhere.
     const edited = await A.agent.callSkill('pinboard', 'editGroupRules', {
@@ -227,5 +229,78 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     // …and C's own mirror preserves the statement in turn: ANY member can serve the head onward.
     const onC = await cCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE });
     expect(onC?.statement?.body?.hash).toBe(preserved.statement.body.hash);
+  }, 90_000);
+
+  it('THE MAKING SIGNS v1 (L1313): a member holding only the invite\'s copy gets the founder\'s signed v1 by the catch-up, and the signed one wins', async () => {
+    const CIRCLE2 = 'rules-v1-signed-circle';
+    await createCircle(A, { groupId: CIRCLE2, name: 'Laat' });
+    const okJoin = await joinExistingCircle(A, B, { groupId: CIRCLE2, handle: 'bee' });
+    expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
+    await bindCircleAddresses([A, B], CIRCLE2);
+    await Promise.all([A, B].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: CIRCLE2 })));
+    const aCall = (app, op, args) => A.agent.callSkill(app, op, args);
+    const bCall = (app, op, args) => B.agent.callSkill(app, op, args);
+    // the founder's head carries its signed v1 from the making
+    const onA = await aCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE2 });
+    expect(Number.parseInt(onA?.statement?.body?.payload?.version, 10), 'the making signed its v1').toBe(1);
+    expect((await bCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE2 }))?.statement ?? null, 'B starts on the invite\'s unsigned copy').toBeNull();
+    // A serves the governance catch-up (its durable head), B takes the batch through the production gate + the apply
+    let served = null;
+    const cuA = makeGovernanceCatchUp({
+      rail: makeGovernanceRail({ eventLog: new EventLog({ initial: [] }), circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: aCall }),
+      sendToPeer: (addr, payload) => { served = payload; },
+      extraStatementsFor: (cid) => preservedRulesStatementsFor({ callSkill: aCall, circleId: cid }),
+    });
+    await cuA.onRequest('addr:B', { subtype: cuA.subtypes.request, circleId: CIRCLE2 });
+    expect(served?.statements?.map((st) => st.body.kind)).toEqual(['rules-update']);
+    const railB = makeGovernanceRail({ eventLog: B.chatEventLog, circleIdentityFor: B.agent.circleIdentityFor, myRef: '', callSkill: bCall });
+    const cuB = makeGovernanceCatchUp({ rail: railB, sendToPeer: () => {}, onChange: (cid) => applyRulesUpdates({ rail: railB, callSkill: bCall, circleId: cid }).catch(() => {}) });
+    await cuB.onBatch('addr:A', served);
+    const signed = await until(async () => ((await bCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE2 }))?.statement ?? null), { timeout: 15000, step: 100 });
+    expect(signed?.body?.hash, 'B\'s head is now the founder\'s signed v1 (one source: the signed one wins)').toBe(onA.statement.body.hash);
+    expect((await bCall('pinboard', 'listMyCircles', {}))?.names?.[CIRCLE2], 'and it names the circle').toBe('Laat');
+  }, 90_000);
+
+  it('THE REPAIR (L1313): a device of the circle with NO rules row at all gets the name and rules back from a peer\'s signed head', async () => {
+    const CIRCLE3 = 'rules-v1-repair-circle';
+    await createCircle(A, { groupId: CIRCLE3, name: 'Laat' });
+    const aCall = (app, op, args) => A.agent.callSkill(app, op, args);
+    // D holds the circle with NO rules row: it joins with the founder's real invite, its rules and name taken out (the
+    // shape of a device that followed the circle or was rebuilt by a seed: in the circle, no rules row)
+    const D = await bootRealAgentNode('D', { itemsLane: true });
+    const tx = new InternalTransport(bus, D.pubKey);
+    await D.agent.sa.addSecureTransport('relay', tx);
+    D._busTransport = tx;
+    wireMembershipReceiver(D);
+    const built = await buildCircleInviteUri({ callSkill: aCall, circleId: CIRCLE3, adminPeerAddr: A.agent.circleSelf?.(CIRCLE3)?.webid ?? A.pubKey });
+    const raw = String(built.uri).replace(/^onderling-invite:[/]*/i, '');
+    const invite = JSON.parse(Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    delete invite.rules; delete invite.name;
+    const dCall = (app, op, args) => D.agent.callSkill(app, op, args);
+    const joined = await joinCircleFromInvite({
+      inviteUri: invite, callSkill: dCall, sendPeerRedeem: D.sendPeerRedeem, handle: 'dee', rulesAccepted: true,
+      circleAddressFor: (cid) => D.agent.circleAddressFor?.(cid) ?? null,
+      signCircleLink: (src, dst, addr) => D.agent.signCircleLink?.(src, dst, addr) ?? null,
+      onJoined: D.onJoined,
+    });
+    expect(joined?.ok ?? !joined?.error, JSON.stringify(joined)).toBeTruthy();
+    await bindCircleAddresses([A, D], CIRCLE3);
+    await Promise.all([A, D].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: CIRCLE3 })));
+    const namesOnD = async () => (await dCall('pinboard', 'listMyCircles', {}))?.names ?? {};
+    expect((await namesOnD())[CIRCLE3] ?? null, 'D starts with no rules row: no name').toBeNull();
+    // A serves its governance catch-up from its HEAD (the durable-head serve); D takes it through the production gate
+    let served = null;
+    const cuA = makeGovernanceCatchUp({
+      rail: makeGovernanceRail({ eventLog: new EventLog({ initial: [] }), circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: aCall }),
+      sendToPeer: (addr, payload) => { served = payload; },
+      extraStatementsFor: (cid) => preservedRulesStatementsFor({ callSkill: aCall, circleId: cid }),
+    });
+    await cuA.onRequest('addr:D', { subtype: cuA.subtypes.request, circleId: CIRCLE3 });
+    const railD = makeGovernanceRail({ eventLog: D.chatEventLog, circleIdentityFor: D.agent.circleIdentityFor, myRef: '', callSkill: dCall });
+    const cuD = makeGovernanceCatchUp({ rail: railD, sendToPeer: () => {}, onChange: (cid) => applyRulesUpdates({ rail: railD, callSkill: dCall, circleId: cid }).catch(() => {}) });
+    await cuD.onBatch('addr:A', served ?? { subtype: cuD.subtypes.batch, circleId: CIRCLE3, statements: [] });
+    const named = await until(async () => ((await namesOnD())[CIRCLE3] === 'Laat' ? true : null), { timeout: 15000, step: 100 });
+    expect(named, `D never got the name back: ${JSON.stringify(await namesOnD())}; served ${JSON.stringify(served?.statements?.map((st) => st?.body?.kind) ?? null)}`).toBe(true);
+    await teardown(D);
   }, 90_000);
 });

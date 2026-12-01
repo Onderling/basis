@@ -2340,7 +2340,7 @@ export function buildSkills({
       // invite-ceiling clamp + cap, and a best-effort pod-routing policy push (the closure carries the
       // optional chain over an absent bundle — legacy/test setups where podRouting isn't wired).
       return createGroupV2({
-        store, members, metrics, simulateSync, emitSpine, currentPersonKey,
+        store, members, metrics, simulateSync, emitSpine, currentPersonKey, rulesUpdateEmit,
         clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP,
         validateStoragePolicy: _validateStoragePolicy,
         buildStoragePolicy:    _buildStoragePolicy,
@@ -3725,9 +3725,13 @@ export function buildSkills({
       if (!Number.isFinite(version) || version < 1) return { error: 'version must be a positive integer' };
       const latest = await _findLatestGroupRules(store, a.groupId);
       const localVersion = Number.parseInt(latest?.source?.version ?? latest?.source?.rules?.version ?? 0, 10) || 0;
-      if (version <= localVersion) return { applied: false, version: localVersion };
       const statement = (a.statement && typeof a.statement === 'object'
         && a.statement.body && typeof a.statement.sig === 'string') ? a.statement : null;
+      // ONE SOURCE (L1313): the invite's mirrored copy is the doc shown before the join, the lane's SIGNED doc is the truth
+      // the device converges on. A signed statement of the SAME version replaces an unsigned head (the invite's copy, or
+      // a head written before the making signed its v1); a signed head is never replaced by an equal version.
+      const replacesUnsigned = version === localVersion && statement && !latest?.source?.statement;
+      if (version <= localVersion && !replacesUnsigned) return { applied: false, version: localVersion };
       const [item] = await store.addItems([{
         type:       'group-rules',
         text:       a.rules.name ?? a.groupId,

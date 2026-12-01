@@ -6,7 +6,9 @@
  * against it (`unionTombstones`) are only those it already holds: none, on a fresh restore.
  *
  * Each of the three things an old copy can undo is asserted on its own, as the SAFE outcome, and pinned `test.fails`
- * (L1299 (4a)): red today, loud the day a fix lands. Not a fix: what a pod host may do to a person who restores is
+ * (L1299 (4a)). The pins call the pure merge with the fresh copy and the old one only, so they turn loud only if the
+ * merge itself changes; a fix past the registry (a revoke read off a circle's lane) gets its own red-first test at the
+ * device list. Not a fix: what a pod host may do to a person who restores is
  * Frits's to weigh (with L1307 (c)/(e)). The consequences past the registry are read from the code, not driven here:
  * a live delegation makes the restored device count the retired one among its own devices and carry its own rows to it
  * (realAgent.js `deviceDelegationsOf` → the own-device addresses); a circle back on the restore list is re-opened and

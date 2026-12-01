@@ -12,8 +12,8 @@
  *   3  the phone is lost; Bea is away; a new phone restores with the phrase and is served the OLD copy
  *   4  the read answers, the hold lifts, the retire signs; Bea comes back and receives it
  *
- * The setup is asserted green; the safe outcome is pinned `test.fails` (L1299 (4b)): red today, loud the day a fix
- * lands. Not a fix: what a pod host may do to a person who restores is Frits's to weigh (with L1307 (c)/(e)).
+ * Today's unsafe state is asserted positively in the setup (the revoke's parent is the withheld statement's parent; Bea
+ * holds the person as disputed), so the two `test.fails` pins (L1299 (4b)) fail for that reason only. Not a fix: what a pod host may do to a person who restores is Frits's to weigh (with L1307 (c)/(e)).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -146,6 +146,12 @@ describe('a restored device served a history mirror with the newest batches with
       return ofKind(bea, 'address-revoke').some((s) => hashes.has(s.body.hash)) ? true : null;
     }, { timeout: 30_000, step: 500 });
     expect(received, 'Bea never received the retire').toBe(true);
+    // TODAY'S UNSAFE STATE, asserted positively (so the pins below fail for this reason and no other): the revoke chains
+    // from the withheld statement's own parent, and Bea's read of the lane marks the person DISPUTED (the fork-proof the
+    // folds discount). Her roster still lists the person; what the disputed mark costs them is the folds' business.
+    expect(revokes.some((s) => s.body.parentHash === props.parentHash), 'the revoke did not chain from the older head').toBe(true);
+    const { disputed } = await bea.agent.membershipRail.readVerifiedBodies(CIRCLE);
+    expect([...disputed], 'Bea does not hold the person as disputed').toContain(props.payload.authorRef);
   }, 240_000);
 
   // L1299 (4b): proves a withheld newest batch lets a restored device's first act chain from an older head (a fork)

@@ -61,8 +61,8 @@ describe('the way back after a fork', () => {
     expect(onNewKey.members).toContain(bob.pubKey);
     expect(onNewKey.props[bob.pubKey]?.displayName).toBeUndefined();
     // the control: the same statement from a new device counts for a person whose key never forked
-    const { joinBob } = { joinBob: upToFork[0] };
-    const control = foldRoster([joinBob, { ...newDevice, deps: [] }], { founders: [founder.pubKey] });
+    const freshFromNewDevice = { ...body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Bob, new phone' } }), authorKey: 'a-new-device-key' };
+    const control = foldRoster([upToFork[0], freshFromNewDevice], { founders: [founder.pubKey] });
     expect(control.props[bob.pubKey]?.displayName, 'the control does not count either: the pin above proves nothing').toBe('Bob, new phone');
     // and they cannot leave either: their own leave is discounted like the rest
     const leave = body(bob, 'leave', bob, { parent: forkA.hash, deps: [readmit.hash] });

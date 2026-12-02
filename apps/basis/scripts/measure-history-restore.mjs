@@ -3,7 +3,7 @@
 // Usage: node --max-old-space-size=12000 scripts/measure-history-restore.mjs <entries> <circles> [box|phone]
 import { AgentIdentity, signSpine } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
-import { EventLog } from '../src/eventLog.js';
+import { EventLog, makeSilentEntry } from '../src/eventLog.js';
 import { exportHistoryArchive, archiveSource, hydrateHistory, restoreCheckFor } from '../src/v2/historyMirror.js';
 import { settingsSealStrategyForIdentity } from '../src/v2/sharedCopyOpener.js';
 import { makeMembershipRail } from '../src/v2/membershipRail.js';
@@ -31,16 +31,18 @@ const quiet = { info() {}, warn() {}, error() {} };
 const t = () => performance.now();
 const mb = () => Math.round(process.memoryUsage().heapUsed / 1e6);
 const out = { entries: N, circles: C };
-const lap = (name, t0) => { out[name] = Math.round(t() - t0); };
+const lap = (name, t0) => { out[name] = Math.round(t() - t0); out[name.replace(/Ms$/, 'RssMB')] = Math.round(process.memoryUsage().rss / 1e6); };
 
 const owner = await AgentIdentity.generate(new VaultMemory());
 const strategy = settingsSealStrategyForIdentity(owner);
 const authors = [];
 for (let c = 0; c < C; c += 1) authors.push(await AgentIdentity.generate(new VaultMemory()));
 
-// 1 · a log of N signed membership statements, spread over C circles and YEARS, each chained from its author's head
+// 1 · a log of N signed membership statements, spread over C circles and YEARS, each chained from its author's head.
+// Built as the log's INITIAL array (newest first, as the log holds it), not by append: every append prunes the whole
+// log (keptDecisionKeys scans every entry), so building by append is quadratic and measures the append, not the restore.
 let t0 = t();
-const log = new EventLog({ initial: [], muted: [] });
+const built = [];
 const heads = new Array(C).fill(null);
 const now = Date.now();
 const span = YEARS * 365 * 24 * 3600 * 1000;
@@ -52,11 +54,13 @@ for (let i = 0; i < N; i += 1) {
     payload: { personaProperties: { displayName: `naam ${i}` }, authorRef: `me@${circleId}` }, parent: heads[c], deps: [],
   });
   heads[c] = statement.body.hash;
-  log.appendSilentEntry({ circleId, kind: MEMBERSHIP_LANE, payload: statement, id: `${MEMBERSHIP_LANE}:${statement.body.hash}`,
-    actor: `me@${circleId}`, ts: now - span + Math.floor((span * i) / N) });
+  const ts = now - span + Math.floor((span * i) / N);
+  built.push({ ...makeSilentEntry({ circleId, kind: MEMBERSHIP_LANE, payload: statement, id: `${MEMBERSHIP_LANE}:${statement.body.hash}`,
+    actor: `me@${circleId}`, ts }), landedAt: ts, seq: i + 1 });
 }
+const log = new EventLog({ initial: built.reverse(), muted: [] });
 lap('signMs', t0);
-out.inLog = log.events?.length ?? null;
+out.inLog = log.query().length;
 
 // 2 · the export: the same sink the pod mirror runs, into one sealed archive
 t0 = t();

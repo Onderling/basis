@@ -24,8 +24,20 @@ const SCHEME = /^mem:\/\//;
  * @returns {string}
  */
 export function podSpaceName(identity) {
-  if (!identity || typeof identity.sign !== 'function') throw new Error('podSpaceName: an identity with sign() is required');
-  return `s/${hashHex(identity.sign(SPACE_DOMAIN)).slice(0, 40)}/`;
+  return `s/${opaquePodName(identity, SPACE_DOMAIN)}/`;
+}
+
+/**
+ * An OPAQUE pod name for an identity under a domain: 40 hex of a hash over a deterministic Ed25519 signature of the
+ * domain, so every device of the person derives the same name and only a holder of the key can compute it. The one
+ * derivation behind this space and the registry's own name (`registryPodName`).
+ * @param {{sign: (d: string) => Uint8Array}} identity
+ * @param {string} domain  separates the names one identity derives
+ * @returns {string}
+ */
+export function opaquePodName(identity, domain) {
+  if (!identity || typeof identity.sign !== 'function') throw new Error('opaquePodName: an identity with sign() is required');
+  return hashHex(identity.sign(domain)).slice(0, 40);
 }
 
 /**

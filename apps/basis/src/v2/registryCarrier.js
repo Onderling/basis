@@ -30,9 +30,10 @@
  */
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { createSealedPodDataSource } from '@onderling/pod-client';
-import { parseUntrustedJson, hashHex } from '@onderling/core';
+import { parseUntrustedJson } from '@onderling/core';
 import { registryResourceUri, withRegistryWriteLock, circleLeavesOf, CIRCLE_LEFT_KEY, HANDLE_KEY } from '@onderling/agent-registry';
 import { probeSettingsMediumDetailed } from './settingsRestoreGate.js';
+import { opaquePodName } from './podSpace.js';
 
 const NAME_DOMAIN = 'onderling-registry-name-v1';
 
@@ -44,8 +45,7 @@ const NAME_DOMAIN = 'onderling-registry-name-v1';
  * @returns {string} a pod-relative path, e.g. `o/3fa9…c2`
  */
 export function registryPodName(identity) {
-  if (!identity || typeof identity.sign !== 'function') throw new Error('registryPodName: an identity with sign() is required');
-  return `o/${hashHex(identity.sign(NAME_DOMAIN)).slice(0, 40)}`;
+  return `o/${opaquePodName(identity, NAME_DOMAIN)}`;
 }
 
 /**

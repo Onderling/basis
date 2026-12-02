@@ -287,7 +287,8 @@ import { restoreOwnerRoot, handPersonasInto, personaWireAt, newDeviceId, DEVICE_
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
-import { createRegistryCarrier, registryPodName, sealRecoveryFile, openRecoveryFile } from '../../v2/registryCarrier.js'; // the registry survives the device
+import { createRegistryCarrier, registryPodName, sealRecoveryFile, openRecoveryFile } from '../../v2/registryCarrier.js';
+import { podSpaceName, withinPodSpace } from '../../v2/podSpace.js'; // several people or personas on one pod: each its own space // the registry survives the device
 import { rosterSnapshot, bodyWithRosters, rostersOf, bootstrapOfferFromRosters } from '../../v2/recoveryBootstrap.js';
 import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOfferDevices, offeredDevicesFor, parseEnrollOffer, openOfferEpochs } from '../../v2/enrollOffer.js';
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
@@ -1129,6 +1130,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return recoverySealStrategyValue;
   };
+  // THE PERSON'S OWN SPACE ON A POD, from the same identity everything there is sealed to: the settings and history
+  // mirrors write under it, so another person or persona with its own keys on the same pod has a space of its own.
+  const ownPodSpace = recoverySealIdentity ? podSpaceName(recoverySealIdentity) : null;
   // A household bot's circle id is its own, derived from its key (`tasksCircleId` is then a function of it). Its rows
   // from before (under the bare `household` id) move there ONCE, beneath the store: item ids unchanged, nothing fanned;
   // a second boot finds the circle holding rows and moves nothing.
@@ -1200,7 +1204,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // other devices. The shell supplies the pod (fetch/podRoot); realAgent supplies the key. No key material
       // escapes — only the `{seal, open}` closures. No seal on this device yet → no pod sync, stays local.
       const strategy = recoverySealStrategy();
-      const medium   = strategy ? await opts.provisionSettingsMedium(strategy) : null;
+      const medium   = strategy ? withinPodSpace(await opts.provisionSettingsMedium(strategy), ownPodSpace) : null;
       settingsRestoreCtx.medium = medium;
       if (medium) {
         // RESTORATION GATE (finding 3): attachInner BULK-FLUSHES local settings to the pod, so a device whose
@@ -10204,7 +10208,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (historyMirror) return;   // already following
       try {
         const strategy = recoverySealStrategy();
-        const source = strategy ? await opts.provisionHistoryMirror(strategy) : null;
+        const source = strategy ? withinPodSpace(await opts.provisionHistoryMirror(strategy), ownPodSpace) : null;
         if (!source) return;
         // INSTANT RESTORE (the ladder): hydrate the mirror back FIRST (recent window per circle, then the
         // tail in background), so a device that signed in with the phrase opens its conversations live.
@@ -10270,7 +10274,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (viewLaneMirrors.has(w.viewPubKey)) continue;
         try {
           const strategy = sealStrategyForRecipients(chatId, [w.viewPubKey]);
-          const source = strategy ? await opts.provisionHistoryMirror(strategy) : null;
+          const source = strategy ? withinPodSpace(await opts.provisionHistoryMirror(strategy), ownPodSpace) : null;
           if (!source) continue;
           const mirror = createHistoryMirror({
             eventLog: opts.deviceLog,

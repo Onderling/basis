@@ -2435,3 +2435,24 @@ out.
 
 Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `historyMirrorSync` (the hydrate mark)
 and `flushHistoryMirror`, `apps/basis/src/v2/flushOnLeave.js` (both shells), `apps/basis/src/v2/historyMirror.js`.
+
+## 2026-12-02 — Several people or personas on one pod: each person's Basis copies sit in their own opaque space (Frits decided; Opus built)
+
+**Decision:** several people or personas, each with their own keys, may use one pod (Frits, 2026-11-27: no rule of one
+pod per person, no check at sign-in, Basis reads and judges nothing outside its own names). Everything Basis keeps on a
+pod for a person (the settings mirror's `shared.json` and device files, the history mirror's lanes and its `head.json`)
+sits under `s/<40 hex>/`, a name derived from the person's recovery seal identity (a hash over a deterministic signature,
+domain `onderling-pod-space-v1`), the identity those copies are sealed to. Every device of the person derives the same
+name; another person cannot compute it; the host learns only that a space exists. The registry's copy keeps its own
+opaque name (`registryPodName`, its own domain), one resource beside the space.
+
+**Why:** with fixed paths the second person on a pod had their settings HELD (the pod copy would not open under their
+key, so nothing of theirs was ever mirrored), the history head was last-writer-wins, and a restore listed the other
+person's batches, could not open them and answered `failed`, which kept the restore's hold.
+
+**What it does not do:** the pod login and the host still see that the spaces share one pod; separation is by key and
+name, not by access control. A file Basis cannot open is left alone. No compatibility: copies written under the old fixed
+paths are not read (a pod written before this change restores its circle list, through the registry, but not its
+settings or history). Built in `apps/basis/src/v2/podSpace.js`, wired in `realAgent`; pinned by
+`apps/basis/test/personasShareOnePod.test.js`.
+

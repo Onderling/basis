@@ -18,31 +18,8 @@ import { memoryDataSource } from '@onderling/item-store';
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { createHistoryPodMedium } from '../src/v2/historyMirror.js';
 import { EventLog } from '../src/eventLog.js';
+import { solidShapedPod as memoryPodSource, POD_ROOT } from './support/solidShapedPod.js';
 
-// A pod as a Solid server answers (SolidPodSource): a key relative to the pod root resolves against it, and a listing
-// is ONE LEVEL of ABSOLUTE urls, sub-containers ending in '/'. A flat listing of relative keys hid both reasons the
-// phone's founder restore read 0 entries where the pod held a whole lane. `store` keys stay relative.
-const POD_ROOT = 'https://pod.test/walk/';
-function memoryPodSource(store) {
-  const notFound = () => Object.assign(new Error('not found'), { code: 'NOT_FOUND', status: 404 });
-  const rel = (uri) => (String(uri).startsWith(POD_ROOT) ? String(uri).slice(POD_ROOT.length) : String(uri));
-  return {
-    async read(uri) { const k = rel(uri); if (!store.has(k)) throw notFound(); return { content: store.get(k) }; },
-    async write(uri, content) { store.set(rel(uri), String(content)); return {}; },
-    async delete(uri) { store.delete(rel(uri)); },
-    async list(prefix) {
-      const p = rel(prefix ?? '');
-      const out = new Set();
-      for (const k of store.keys()) {
-        if (!k.startsWith(p)) continue;
-        const rest = k.slice(p.length);
-        const i = rest.indexOf('/');
-        out.add(`${POD_ROOT}${i === -1 ? k : `${p}${rest.slice(0, i + 1)}`}`);
-      }
-      return { entries: [...out].map((uri) => ({ uri, type: uri.endsWith('/') ? 'container' : 'resource' })) };
-    },
-  };
-}
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 6_000) => {
   const end = Date.now() + ms;

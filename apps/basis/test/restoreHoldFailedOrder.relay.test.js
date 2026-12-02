@@ -96,7 +96,7 @@ describe('the restore\'s hold, in the failed order of the phone walks', () => {
     // the phone's history is on the pod before it is lost
     const flushed = await until(async () => {
       await phone.agent.callSkill('household', 'flushHistoryMirror', {});
-      return [...pod.keys()].some((k) => /log\/[^/]+\/batch-\d+\.json$/.test(k)) && pod.has('basis/history/head.json') ? true : null;
+      return [...pod.keys()].some((k) => /log\/[^/]+\/batch-\d+\.json$/.test(k)) && [...pod.keys()].some((k) => k.endsWith('basis/history/head.json')) ? true : null;
     }, { timeout: 20_000, step: 250 });
     expect(flushed, `the phone's history never reached the pod: ${[...pod.keys()].join(' ')}`).toBe(true);
     oldPhoneId = phone.agent.persona('default').enrolledDevice?.deviceId ?? null;

@@ -26,6 +26,7 @@
  *     is the record; deleting old messages is an explicit op, not a param)
  * The surface: agent.callSkill('params', 'set-param'|'get-param'|'list-user-params', args).
  */
+import { VaultMemory } from '@onderling/vault';
 import { describe, it, expect } from 'vitest';
 import { memoryDataSource } from '@onderling/item-store';
 import { CachingDataSource } from '@onderling/local-store';
@@ -109,14 +110,17 @@ describe('parameter register — multi-device journeys (#36, through the real co
     const pod = memoryDataSource();                       // the pod (self-sealed in production)
     const provisionSettingsMedium = async () => pod;
 
+    // ONE PERSON's two devices: the same keys (each person's settings sit in their own space on the pod, so two
+    // agents with roots of their own are two people and do not meet)
+    const keys = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
     const aCache = new CachingDataSource();               // device A: its own local cache
-    const A = await createRealHouseholdAgent({ seedHousehold: false, settingsDataSource: aCache, provisionSettingsMedium });
+    const A = await createRealHouseholdAgent({ seedHousehold: false, ...keys, settingsDataSource: aCache, provisionSettingsMedium });
     const set = await A.callSkill('params', 'set-param', { key: AGENT_KEY, value: 7 * 60_000 });
     expect(set.ok).toBe(true);
     await aCache.flush();                                  // land the write-through on the pod
 
     const bCache = new CachingDataSource();               // device B: a DIFFERENT local cache, same pod
-    const B = await createRealHouseholdAgent({ seedHousehold: false, settingsDataSource: bCache, provisionSettingsMedium });
+    const B = await createRealHouseholdAgent({ seedHousehold: false, ...keys, settingsDataSource: bCache, provisionSettingsMedium });
     const got = await B.callSkill('params', 'get-param', { key: AGENT_KEY });
     expect(got).toEqual({ ok: true, key: AGENT_KEY, value: 7 * 60_000 });
   });

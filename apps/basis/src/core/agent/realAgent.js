@@ -10274,7 +10274,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (viewLaneMirrors.has(w.viewPubKey)) continue;
         try {
           const strategy = sealStrategyForRecipients(chatId, [w.viewPubKey]);
-          const source = strategy ? withinPodSpace(await opts.provisionHistoryMirror(strategy), ownPodSpace) : null;
+          // NOT in the owner's space: the connection pulls this lane from the pod by its path and cannot compute that space
+          const source = strategy ? await opts.provisionHistoryMirror(strategy) : null;
           if (!source) continue;
           const mirror = createHistoryMirror({
             eventLog: opts.deviceLog,

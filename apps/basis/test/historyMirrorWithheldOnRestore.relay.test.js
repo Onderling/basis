@@ -70,7 +70,7 @@ describe('a restored device served a history mirror with the newest batches with
   const productionBinding = (ref) => rosterBindingVerifier((app, op, args) => ref.node.agent.callSkill(app, op, args));
   const flushed = async (node) => until(async () => {
     await node.agent.callSkill('household', 'flushHistoryMirror', {});
-    return [...pod.keys()].some((k) => /log\/[^/]+\/batch-\d+\.json$/.test(k)) && pod.has('basis/history/head.json') ? true : null;
+    return [...pod.keys()].some((k) => /log\/[^/]+\/batch-\d+\.json$/.test(k)) && [...pod.keys()].some((k) => k.endsWith('basis/history/head.json')) ? true : null;
   }, { timeout: 20_000, step: 250 });
 
   beforeAll(async () => {

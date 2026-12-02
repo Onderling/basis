@@ -164,4 +164,31 @@ describe('a restored device served a history mirror with the newest batches with
   it.fails('L1299 4b: Bea holds one head for the person\'s address', () => {
     expect(forkedParents(bea, props.author)).toEqual([]);
   });
+
+  // TWO FORK CHECKS DISAGREE (L1321): the rail marks the person disputed for this fork (a member-props against an
+  // address-revoke), the roster fold takes a fork only between its own membership kinds, and the rules lane asks only
+  // "is the author an admin on my roster". So the person, disputed on Bea's rail, changes the circle's rules next.
+  const RULES_AFTER_FORK = 'Na de vork: andere afspraken';
+  let rulesOnBea = null;
+  it('L1321 setup: the disputed person is still an admin on Bea\'s roster, changes the rules, and Bea applies it', async () => {
+    const { disputed } = await bea.agent.membershipRail.readVerifiedBodies(CIRCLE);
+    expect([...disputed], 'Bea does not hold the person as disputed').toContain(props.payload.authorRef);
+    const members = (await bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: CIRCLE }))?.members ?? [];
+    const admins = members.filter((m) => m.role === 'admin');
+    expect(admins.map((m) => m.webid ?? m.ref), `the disputed person is not an admin on Bea's roster: ${JSON.stringify(members)}`).toContain(props.payload.authorRef);
+    const edited = await newPhone.agent.callSkill('pinboard', 'editGroupRules', {
+      groupId: CIRCLE, rules: { name: 'Thuis', purpose: RULES_AFTER_FORK, agreements: RULES_AFTER_FORK, version: 1 },
+    });
+    expect(edited?.version, `the person could not change the rules on their own device: ${JSON.stringify(edited)}`).toBe(2);
+    // Bea's doc as her device holds it (the `rules` field is the circle's display name here; the text is in `doc`)
+    const purposeOnBea = async () => String((await bea.agent.callSkill('pinboard', 'getGroupRules', { groupId: CIRCLE }))?.doc?.purpose ?? '');
+    rulesOnBea = await until(async () => ((await purposeOnBea()) === RULES_AFTER_FORK ? 'applied' : null), { timeout: 20_000, step: 250 }) ?? 'not applied';
+    // TODAY, asserted positively (so the pin below fails for this reason only): Bea applies it
+    expect(rulesOnBea, 'Bea did not apply the change at all: the pin below would fail for another reason').toBe('applied');
+  }, 60_000);
+
+  // L1321: proves a person whose key forked on a non-membership statement keeps an admin's power over the circle's rules
+  it.fails('L1321: Bea does not apply a rules change by a person her rail holds as disputed', () => {
+    expect(rulesOnBea).toBe('not applied');
+  });
 });

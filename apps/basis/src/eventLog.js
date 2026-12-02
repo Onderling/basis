@@ -265,6 +265,14 @@ export class EventLog {
   /** Monotonic storage handle, assigned on append and never accepted from a caller. */
   #seq = 0;
 
+  /**
+   * THE EARLIEST MOMENT ANYTHING THE LOG KEPT CAN EXPIRE (an entry's time plus its class's window, over what is neither a
+   * record nor a kept decision): a prune before it has nothing to drop and returns without walking. -Infinity = unknown,
+   * the next prune walks. A plain append lowers it for its own entry; every other change to the log or its windows makes
+   * it unknown (`#changed`, `setRetention`), so the same entries go at the same prune as a walk every time would give.
+   */
+  #nextExpiry = -Infinity;
+
   /** @type {{short: number, chat: number, audit: number}} */
   #retention;
 
@@ -322,6 +330,7 @@ export class EventLog {
   append(event) {
     if (!event || typeof event !== 'object') return undefined;
     if (typeof event.id !== 'string' || event.id === '') return undefined;
+    const momentBefore = this.#nextExpiry;   // a plain append keeps it, lowered for its own entry (below)
     // De-dup on the caller's id (the index answers whether it is there; only a re-append looks for its place)
     const existing = this.#index().byId.has(event.id) ? this.#events.findIndex((e) => e.id === event.id) : -1;
     // When THIS device first held the entry: kept across a re-append (a re-delivery is not a second arrival)
@@ -356,6 +365,7 @@ export class EventLog {
       for (const k of keptDecisionKeys([stored])) this.#idx.keptDecisions.add(k);
       this.#idx.version = this.#version;
     }
+    if (existing === -1) this.#nextExpiry = Math.min(momentBefore, this.#expiryOf(stored));
     this.prune();
     // Persist async — caller doesn't await.
     this.#persist(this.#events.slice()).catch(() => {});
@@ -396,6 +406,7 @@ export class EventLog {
     for (const k of ['short', 'chat', 'audit', 'room', 'own']) {
       if (typeof patch?.[k] === 'number' && patch[k] >= 0) this.#retention[k] = patch[k];
     }
+    this.#nextExpiry = -Infinity;   // the windows changed: what can expire when is unknown again
     const dropped = this.prune();
     // Persist the shrunk log, but do NOT notify subscribers: they are documented as receiving the
     // APPENDED entry, and a prune has none. Inventing a null-event would make every subscriber add a
@@ -519,7 +530,9 @@ export class EventLog {
    */
   prune() {
     const now = this.#now();
+    if (now <= this.#nextExpiry) return 0;   // nothing kept can have expired yet: no walk
     const before = this.#events.length;
+    let next = Infinity;
     const keep = [];
     const fold = [];
     // the decisions a kept settings change names (its propose, votes, closing): kept with it, a joiner tallies them
@@ -535,13 +548,14 @@ export class EventLog {
       // overwritten, no handle) is TOMBSTONED through `compactEntries`, on the fold's word — never on a clock (L121).
       if (cls === 'record') { keep.push(e); continue; }
       const cutoff = now - (this.#retention[cls] ?? this.#retention.chat);
-      if (e.ts >= cutoff) { keep.push(e); continue; }
+      if (e.ts >= cutoff) { keep.push(e); next = Math.min(next, e.ts + (now - cutoff)); continue; }
       if (cls === 'audit') fold.push(e);   // past the detail window → compact, don't drop
       // short/chat past their window: dropped.
     }
     if (keep.length !== this.#events.length) this.#changed();   // keep is a subsequence: same length = unchanged
     this.#events = keep;
     for (const e of fold) this.#foldIntoSummary(e);
+    this.#nextExpiry = next;   // after the folds: a summary never expires, so the walk's minimum stands
     return before - this.#events.length;
   }
 
@@ -633,7 +647,15 @@ export class EventLog {
     return this.#index().byId.get(id) ?? null;
   }
 
-  #changed() { this.#version += 1; }
+  #changed() { this.#version += 1; this.#nextExpiry = -Infinity; }
+
+  /** When one entry can first be pruned (its time plus its class's window); Infinity for what never expires. */
+  #expiryOf(e) {
+    if (!e || e.type === 'audit-summary') return Infinity;
+    const cls = retentionOfEntry(e);
+    if (cls === 'record') return Infinity;
+    return (typeof e.ts === 'number' ? e.ts : -Infinity) + (this.#retention[cls] ?? this.#retention.chat);
+  }
 
   #index() {
     if (this.#idx && this.#idx.version === this.#version) return this.#idx;

@@ -108,6 +108,12 @@ installPhoneSignatureEquation(sodium)
 { const s = installPhoneSigning(sodium); console.info(`[security] signing: ${s.ok ? s.name : `tweetnacl (${s.reason})`}`); }
 // …and SECRETBOX (every sealed store's rows, the tunnel seal) through the same module (L619): the same exact-bytes rule.
 { const s = installPhoneSecretbox(sodium); console.info(`[security] secretbox: ${s.ok ? s.name : `tweetnacl (${s.reason})`}`); }
+// A MEASURE BUILD ONLY (never merged): EXPO_PUBLIC_MEASURE_RESTORE=1 at bundle time times a restore of a laptop-made archive.
+if (process.env.EXPO_PUBLIC_MEASURE_RESTORE === '1') {
+  setTimeout(() => {
+    import('./src/measure/restoreMeasure.js').then((m) => m.runRestoreMeasure()).catch((e) => console.warn('[measure-restore] not run', e?.message));
+  }, 8000);
+}
 
 export default function App() {
   const [localeReady, setLocaleReady] = useState(false);

@@ -1,6 +1,6 @@
 // A MEASUREMENT, not a test: how long a restore of N signed entries takes through the real path
 // (export → sealed archive → archiveSource → hydrateHistory with the membership rail's own checkEntry).
-// Usage: node --max-old-space-size=12000 scripts/measure-history-restore.mjs <entries> <circles> [box|phone]
+// Usage: node --max-old-space-size=12000 scripts/measure-history-restore.mjs <entries> <circles> [box|phone] [archive-out.json]
 import { AgentIdentity, signSpine } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { EventLog, makeSilentEntry } from '../src/eventLog.js';
@@ -33,7 +33,8 @@ const mb = () => Math.round(process.memoryUsage().heapUsed / 1e6);
 const out = { entries: N, circles: C };
 const lap = (name, t0) => { out[name] = Math.round(t() - t0); out[name.replace(/Ms$/, 'RssMB')] = Math.round(process.memoryUsage().rss / 1e6); };
 
-const owner = await AgentIdentity.generate(new VaultMemory());
+// a FIXED owner (seed of 7s), so the phone's measure build opens an archive made here (apps/basis-mobile/src/measure)
+const owner = await AgentIdentity.fromSeed(new Uint8Array(32).fill(7), new VaultMemory());
 const strategy = settingsSealStrategyForIdentity(owner);
 const authors = [];
 for (let c = 0; c < C; c += 1) authors.push(await AgentIdentity.generate(new VaultMemory()));
@@ -67,6 +68,8 @@ t0 = t();
 const archive = await exportHistoryArchive({ eventLog: log, strategy });
 lap('exportMs', t0);
 out.archiveMB = Math.round(archive.length / 1e6);
+const OUT = process.argv[5];   // optional: write the archive for the phone's measure build
+if (OUT) (await import('node:fs')).writeFileSync(OUT, archive);
 
 // 3 · the restore: open, admit (the rail's own check, a cold process memo), sort, hydrate recent, then the tail
 const fresh = new EventLog({ initial: [], muted: [] });

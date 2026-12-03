@@ -27,25 +27,38 @@ import {
 } from './circlePolicy.js';
 import { withDerivedChatFeature, noteCirclePolicy } from './conversationKinds.js';
 import { processRefusalLog } from './refusalLog.js';
+import { policyMoved } from './policyChangeWords.js';
 
 const inMemoryByMarks = new WeakMap();   // marks backend → its in-memory marks (one per device storage)
 /**
- * WHAT WAS BUILT FROM A CIRCLE'S POLICY GOES WHEN ITS POD OR POSTURE CHANGES. A circle's pod producer and its seal
- * strategy are built from the policy (where the data lives, whether it is sealed) and kept per circle; a policy write
- * that changes either must drop them, or a producer built on half a policy (a `pod` still at its default) outlives the
- * real one. Every policy store announces such a change here (whichever path wrote it: the lane, a settings save, a
- * restore), once per process; each shell's producer cache subscribes once (`onPolicyPostureChange`).
+ * A CIRCLE'S POLICY MOVED: ONE ANNOUNCEMENT, from every write that moves it (the lane, a settings save, a restore), once
+ * per process, saying WHAT moved. Two kinds of listener read it:
+ *  - an OPEN circle is drawn from the policy it read on opening (its tabs, gates and "+"); the circle's change feed fires
+ *    when a governance statement LANDS, before the lane has written the policy it carries, so this is the moment the
+ *    policy this device holds has moved (`onCirclePolicyChange`);
+ *  - what was BUILT from the policy goes when its pod or posture changes: a circle's pod producer and seal strategy are
+ *    kept per circle, and one built on half a policy (a `pod` still at its default) must not outlive the real one
+ *    (`onPolicyPostureChange`, the filtered view: only a move of where or how the circle keeps its data).
+ * One set of listeners, one announcement: a write site cannot feed one and forget the other.
  */
-const postureListeners = new Set();
+const policyListeners = new Set();
+/** Every move of a circle's policy: `fn(circleId, { posture })`, `posture` true when where or how it keeps data moved. */
+export function onCirclePolicyChange(fn) {
+  if (typeof fn !== 'function') return () => {};
+  policyListeners.add(fn);
+  return () => { policyListeners.delete(fn); };
+}
+/** Only the moves of a circle's posture (its pod, its storage posture, or a pending policy that became known). */
 export function onPolicyPostureChange(fn) {
   if (typeof fn !== 'function') return () => {};
-  postureListeners.add(fn);
-  return () => { postureListeners.delete(fn); };
+  return onCirclePolicyChange((circleId, what) => { if (what?.posture) fn(circleId); });
 }
 const postureOf = (p) => `${p?.pod ?? 'none'}|${p?.storagePosture ?? 'p0'}`;
-function announcePostureChange(circleId, before, after, force = false) {
-  if (!force && postureOf(before) === postureOf(after)) return;
-  for (const fn of postureListeners) { try { fn(circleId); } catch { /* a listener's fault is its own */ } }
+/** `force`: a pending policy that became known (its posture is known from here on, whatever its values). */
+function announcePolicyChange(circleId, before, after, force = false) {
+  const posture = force || postureOf(before) !== postureOf(after);
+  if (!posture && !policyMoved(before, after)) return;
+  for (const fn of policyListeners) { try { fn(circleId, { posture }); } catch { /* a listener's fault is its own */ } }
 }
 
 export function createCirclePolicyStore({ load, save, versions, marks = null, onMarkNotWritten = null } = {}) {
@@ -130,8 +143,8 @@ export function createCirclePolicyStore({ load, save, versions, marks = null, on
         inMemory.set(circleId, false);
         try { await marks.save(circleId, { pending: false }); } catch { /* the run knows it; the next start reads the store */ }
       }
-      // where or how the circle keeps its data changed (or a pending policy became known): what was built goes
-      announcePostureChange(circleId, current, next, seen && pendingNow === true);
+      // the policy moved (and whether where or how it keeps its data did, or a pending policy became known)
+      announcePolicyChange(circleId, current, next, seen && pendingNow === true);
       return next;
     },
     /** γ.2 — newest-first history; `[]` when no adapter or no history. */
@@ -160,7 +173,7 @@ export function createCirclePolicyStore({ load, save, versions, marks = null, on
         try { await versions.capture(circleId, next); } catch { /* capture is best-effort */ }
       }
       if (save) await save(circleId, next);
-      announcePostureChange(circleId, before, next);
+      announcePolicyChange(circleId, before, next);
       return next;
     },
   };

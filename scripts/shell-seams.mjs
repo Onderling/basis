@@ -88,6 +88,10 @@ export const SEAMS = Object.freeze([
   // kept picture are painted until the circles were read, and only a caught-up state is kept. The phone replaced its
   // kept day with an early empty read for ten seconds (2026-11-22) and wrote that read back as the next picture.
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
+  // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that
+  // arrives while it is open (an admin's save elsewhere, a vote decided) is announced by the policy store, and the open
+  // circle reads it again. The phone walk saw a Tasks tab come only after leaving the circle (2026-11-27). A view seam.
+  { id: 'open-circle-follows-policy', pattern: /onCirclePolicyChange\(/, shells: ['web', 'mobile'], why: 'a settings change that arrives while the circle is open leaves its tabs and gates as they were until the circle is left and opened again' },
   // CIRCLES AND CONTACTS ARE ONE KIND OF LIST: one row (face, name, one line, the unread count) decided once in
   // `listRows.js`, and one name filter in the same header. A shell that paints its own row lets the two lists drift
   // apart again (the phone chose a circle's line in the shell, differently from the web).

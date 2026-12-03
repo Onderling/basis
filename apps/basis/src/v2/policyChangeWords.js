@@ -54,3 +54,16 @@ export function policyPatchBetween(prev = {}, next = {}) {
   }
   return patch;
 }
+
+/**
+ * Did the circle's policy move between what an OPEN circle was drawn from and what this device now holds? Its tabs,
+ * gates and "+" menu are read from the policy when it opens, so a change that arrives while it is open (an admin's
+ * save, a vote decided, the first policy of a joined circle) is drawn again by both shells when this says so.
+ * @param {object|null} drawnFrom  the policy the open circle was drawn from
+ * @param {object|null} now        the policy this device holds now
+ * @returns {boolean}
+ */
+export function policyMoved(drawnFrom, now) {
+  if (!now || typeof now !== 'object') return false;
+  return Object.keys(policyPatchBetween(drawnFrom ?? {}, now)).length > 0;
+}

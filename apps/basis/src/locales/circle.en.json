@@ -8372,8 +8372,24 @@
       "doc": "Governance — an admin forces a stuck member-vote once past its deadline (escape-hatch b)."
     },
     "tally": {
-      "text": "{{yes}} of {{need}} needed · {{of}} members",
+      "text": "{{yes}} of the {{need}} votes needed · {{of}} members",
       "doc": "Governance — the running vote tally."
+    },
+    "tally_enough": {
+      "text": "Enough votes: {{yes}} of {{need}}",
+      "doc": "Governance: the count once a proposal has enough votes."
+    },
+    "tally_final": {
+      "text": "{{yes}} for, {{no}} against",
+      "doc": "Governance: the count of a proposal decided against, closed, or no longer able to pass."
+    },
+    "other_settings": {
+      "text": "{{n}} other settings",
+      "doc": "Governance: a settings change whose settings cannot be named, counted."
+    },
+    "other_settings_one": {
+      "text": "1 other setting",
+      "doc": "Governance: a settings change with one setting it cannot name."
     },
     "deadline": {
       "text": "closes {{when}}",
@@ -8874,6 +8890,14 @@
     "task": {
       "text": "Task",
       "doc": "The + menu entry that creates a task in this conversation."
+    },
+    "task_text": {
+      "text": "What needs doing?",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): the task's words."
+    },
+    "task_notes": {
+      "text": "Notes (optional)",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): extra notes on the task."
     },
     "new_list": {
       "text": "New list",

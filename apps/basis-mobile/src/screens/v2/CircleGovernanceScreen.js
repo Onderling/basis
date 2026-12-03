@@ -15,6 +15,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../../core/localisation.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
 import { useTheme } from './themeContext.js';
@@ -32,6 +33,7 @@ const trOr = (key, fallback, params) => { const v = t(key, params); return v ===
 export default function CircleGovernanceScreen({ callSkill, governance, circleId, onBack, selfIn = null, onCircleChanged = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const insets = useSafeAreaInsets();   // clear the status bar: the back link sat under it and could not be tapped
   const [model, setModel] = useState({ view: { open: [], closed: [] }, isAdmin: false, policy: null });
   // the line a failed vote leaves on the screen (voteFailedLine, web twin), until the next vote
   const [errorKey, setErrorKey] = useState(null);
@@ -124,7 +126,7 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
   const statusKey = (row) => (row.approved ? 'approved' : row.rejected ? 'rejected' : 'pending');
 
   return (
-    <ScrollView contentContainerStyle={styles.root} testID="circle-governance">
+    <ScrollView style={styles.wrap} contentContainerStyle={[styles.root, { paddingTop: theme.space.md + insets.top }]} testID="circle-governance">
       <Pressable onPress={onBack} accessibilityRole="button" style={styles.back} testID="circle-governance-back">
         <Text style={styles.backText}>{t('circle.back')}</Text>
       </Pressable>
@@ -167,8 +169,9 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
                 </View>
               ),
               'proposal-status': () => <Text style={[styles.status, styles[`status_${statusKey(row)}`]]}>{t(`circle.governance.status.${statusKey(row)}`)}</Text>,
-              'proposal-tally': () => (row.tally ? (
-                <Text style={styles.tally}>{t('circle.governance.tally', { yes: row.tally.yes, need: row.tally.need, of: row.tally.of })}</Text>
+              // the count's line for this state, decided by the shared view (tallyLineOf)
+              'proposal-tally': () => (row.tallyLine ? (
+                <Text style={styles.tally}>{t(row.tallyLine.key, row.tallyLine.params)}</Text>
               ) : null),
               'proposal-deadline': () => (row.deadline != null ? (
                 <Text style={styles.tally} testID={`governance-deadline-${row.id ?? ''}`}>{deadlineLine(row.deadline, { t, locale: dateLocaleOf(t) })}</Text>
@@ -295,9 +298,11 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
 const makeStyles = (theme) => {
   const c = theme.color;
   return StyleSheet.create({
+    // the screen's own ground, in the theme (a dark app showed this screen light, its pale labels on white)
+    wrap: { flex: 1, backgroundColor: c.paper },
     root: { gap: theme.space.md, padding: theme.space.md, paddingBottom: theme.space.xl * 2 },
-    back: { alignSelf: 'flex-start', paddingVertical: 4 },
-    backText: { fontSize: 13, color: c.inkSoft },
+    back: { alignSelf: 'flex-start', paddingVertical: 8 },
+    backText: { fontSize: 14, color: c.ink },
     title: { fontFamily: theme.font.mono, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.2, color: c.accentInk, borderTopWidth: 3, borderTopColor: c.ink, paddingTop: 6 },
     empty: { fontSize: 13, color: c.inkSoft, fontStyle: 'italic' },
 

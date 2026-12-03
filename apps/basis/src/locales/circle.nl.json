@@ -8375,8 +8375,24 @@
       "doc": "Governance — an admin forces a stuck member-vote once past its deadline (escape-hatch b)."
     },
     "tally": {
-      "text": "{{yes}} van {{need}} nodig · {{of}} leden",
+      "text": "{{yes}} van de {{need}} benodigde stemmen · {{of}} leden",
       "doc": "Governance — the running vote tally."
+    },
+    "tally_enough": {
+      "text": "Genoeg stemmen: {{yes}} van {{need}}",
+      "doc": "Governance: the count once a proposal has enough votes."
+    },
+    "tally_final": {
+      "text": "{{yes}} voor, {{no}} tegen",
+      "doc": "Governance: the count of a proposal decided against, closed, or no longer able to pass."
+    },
+    "other_settings": {
+      "text": "{{n}} andere instellingen",
+      "doc": "Governance: a settings change whose settings cannot be named, counted."
+    },
+    "other_settings_one": {
+      "text": "1 andere instelling",
+      "doc": "Governance: a settings change with one setting it cannot name."
     },
     "deadline": {
       "text": "sluit {{when}}",
@@ -8871,6 +8887,14 @@
     "task": {
       "text": "Taak",
       "doc": "Het +-menu-item dat een taak maakt in dit gesprek."
+    },
+    "task_text": {
+      "text": "Wat moet er gebeuren?",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): the task's words."
+    },
+    "task_notes": {
+      "text": "Notities (mag leeg)",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): extra notes on the task."
     },
     "new_list": {
       "text": "Nieuwe lijst",

@@ -361,7 +361,7 @@ import { EventLog } from '../../src/eventLog.js';
 import { createLocalBuiltins } from '../../src/core/localBuiltins.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { composerReplyToStream } from '../../src/v2/composerReply.js';
-import { attachEntriesFor, attachEntryForType } from '../../src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
@@ -7774,6 +7774,8 @@ async function showDetail(id) {
 // rows as chat bubbles, wire an inline composer that publishes a
 // chat-message event scoped to this circle.  Inbound peer broadcast
 // slash-command parsing land in.
+/** The open circle's Tasks tab follows its change feed through ONE follower (`followCircleChanges`' owner). */
+const TASKS_TAB_FOLLOWER = {};
 /** The open circle follows its policy through ONE listener: opening a circle stops the previous one. */
 let _stopFollowingOpenPolicy = null;
 /** The circle opened again because its policy moved while open, and the tab it was on. */
@@ -8235,11 +8237,9 @@ function showCircle(id, circle, policy) {
   function openAttachEntryForm(entry) {
     const origin = entry.appOrigin ?? 'basis';
     const declared = (circleManifestsByOrigin?.[origin]?.operations ?? basisManifest.operations)
-      .find((o) => o.id === entry.opId) ?? { id: entry.opId, params: entry.params };
-    const op = {
-      ...declared,
-      surfaces: { ...(declared.surfaces ?? {}), page: { kind: 'side-panel', title: entry.label ? t(entry.label) : entry.opId } },
-    };
+      .find((o) => o.id === entry.opId) ?? null;
+    // the entry's form (its declared fields, its label as title), not the op's raw params: shared with the phone
+    const op = attachFormOp(entry, declared, t);
     openPagePanel({
       container: ensurePagePanel(), doc: document, op, appOrigin: origin,
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.
@@ -8885,6 +8885,16 @@ function showCircle(id, circle, policy) {
   // Taken tab — load the circle's tasks in the background so the tab is populated the
   // moment it's opened (a task created via /addtask or the bot also lands here). Fail-soft.
   loadTasks().catch(() => {});
+  // …and the OPEN Tasks tab follows the circle's change feed (the Lists tab's way, the phone's too): a task made by the
+  // tab's own form, the "+", the bot or a member paints without the tab being left. One follower: opening another
+  // circle replaces it, and a circle no longer open stops it.
+  const stopFollowingTasks = followCircleChanges({
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId: id, owner: TASKS_TAB_FOLLOWER,
+    onChange: () => {
+      if (getActiveCircle() !== id) { stopFollowingTasks(); return; }
+      if (activeTab === 'tasks') loadTasks().catch(() => {});
+    },
+  });
   // The circle's settings can change while it is open (an admin's save on another device, a vote decided). Its tabs,
   // gates and "+" are drawn from the policy read on opening, so a change the policy store announces (whichever path
   // wrote it; the change feed fires earlier, when the statement lands) opens it again on the same tab. Only while this

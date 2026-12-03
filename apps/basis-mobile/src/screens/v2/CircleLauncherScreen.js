@@ -128,6 +128,7 @@ import {
   statingPolicyStore, saveCircleSettings,
   // profile-update propagation — the silent "pull-me" entry kind (the roster PULL trigger).
 } from '@onderling-app/basis';
+import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';   // the open Tasks tab follows its circle (the Lists tab's way)
 // B (circle bot) — v2 free-text→LLM→command surface (shared with web). Deep-imported like the other
 // v2 modules (circleChatReceiver etc.) since they're not on the basis barrel.
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected inline menu), shared with web.
@@ -216,7 +217,7 @@ import { contactPointAdopter, useRelayQuestion, relayQuestion } from './RelayQue
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
 // shell we ship can reach it.
 import OpPageModal from './OpPageModal.js';
-import { attachEntriesFor, attachEntryForType } from '../../../../basis/src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../../../basis/src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
@@ -3891,6 +3892,12 @@ function CircleDetail({
     })();
     return () => { alive = false; };
   }, [activeTab, circle?.id, rawCallSkill, tasksReloadTick]);
+  // …and the OPEN Tasks tab follows the circle's change feed (the Lists tab's way, web alike): a task made by the tab's
+  // own form, the "+", the bot or a member paints without the tab being left and the circle opened again
+  useEffect(() => {
+    if (activeTab !== 'tasks' || !circle?.id) return undefined;
+    return followCircleChanges({ onCircleChanged, circleId: circle.id, onChange: () => setTasksReloadTick((n) => n + 1) });
+  }, [activeTab, circle?.id, onCircleChanged]);
 
   // α.1e — materialized screen blocks for the active recipe.  null
   // until the load below resolves; [] when the book is empty.
@@ -5481,8 +5488,9 @@ function CircleDetail({
           <OpPageModal
             visible
             appOrigin={attachForm.appOrigin ?? 'basis'}
-            op={(manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
-              .find((o) => o.id === attachForm.opId) ?? { id: attachForm.opId, params: attachForm.params }}
+            // the entry's form (its declared fields, its label as title), not the op's raw params: shared with web
+            op={attachFormOp(attachForm, (manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
+              .find((o) => o.id === attachForm.opId) ?? null, t)}
             callSkill={async (app, opId, args) => runComposerOp(opId, args, app)}
             onClose={() => setAttachForm(null)}
             onDispatched={() => setAttachForm(null)}

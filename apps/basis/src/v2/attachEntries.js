@@ -67,3 +67,33 @@ export default attachEntriesFor;
 export function attachEntryForType(entries, itemType) {
   return (Array.isArray(entries) ? entries : []).find((e) => e?.itemType === itemType) ?? null;
 }
+
+/**
+ * The op a "+" entry's FORM paints: the entry's form, not the op's raw params. A walk on the phone found "＋ Add task"
+ * opening a form titled "tasks:addTask" that listed every param by its programme name, with the model's hint as its
+ * intro. Where the entry declares `fields` (`surfaces.attach.fields`), the form asks exactly those, each with its
+ * `labelKey`; its title is the entry's own label; the chat hint (written for the model) is left out. An entry that
+ * declares no fields keeps the op's params, so nothing is silently dropped.
+ *
+ * @param {{opId: string, label?: string, fields?: Array<{name: string, labelKey?: string}>, params?: Array}} entry
+ * @param {{id: string, params?: Array, surfaces?: object}|null} declared  the op as its manifest declares it
+ * @param {(key: string) => string} t
+ * @returns {object} an op for the shells' form (web `openPagePanel`, mobile `OpPageModal`)
+ */
+export function attachFormOp(entry, declared, t) {
+  const base = declared ?? { id: entry.opId, params: entry.params ?? [] };
+  const all = Array.isArray(base.params) ? base.params : [];
+  const fields = Array.isArray(entry.fields) && entry.fields.length ? entry.fields : null;
+  const params = fields
+    ? fields.map((f) => {
+      const p = all.find((x) => x?.name === f.name);
+      return p ? { ...p, ...(f.labelKey ? { labelKey: f.labelKey } : {}) } : null;
+    }).filter(Boolean)
+    : all;
+  const { chat: _modelHint, ...surfaces } = base.surfaces ?? {};
+  return {
+    ...base,
+    params,
+    surfaces: { ...surfaces, page: { kind: 'side-panel', title: entry.label ? t(entry.label) : entry.opId } },
+  };
+}

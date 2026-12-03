@@ -105,8 +105,8 @@ export function renderGovernancePanel(container, { view = { open: [], closed: []
         return head;
       },
       'proposal-status': () => el('span', `circle-governance__status circle-governance__status--${statusKey}`, tr(`circle.governance.status.${statusKey}`)),
-      'proposal-tally': () => (row.tally ? el('span', 'circle-governance__tally',
-        tr('circle.governance.tally', { yes: row.tally.yes, need: row.tally.need, of: row.tally.of })) : null),
+      // the count's line for this state, decided by the shared view (tallyLineOf)
+      'proposal-tally': () => (row.tallyLine ? el('span', 'circle-governance__tally', tr(row.tallyLine.key, row.tallyLine.params)) : null),
       'proposal-deadline': () => (row.deadline != null
         ? el('span', 'circle-governance__deadline', deadlineLine(row.deadline, { t: tr, locale: dateLocaleOf(tr) })) : null),
       'proposal-joined-since': () => {

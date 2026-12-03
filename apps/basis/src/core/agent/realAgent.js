@@ -11036,7 +11036,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // the room self's chat key (the key its contact card names) signs the card it shares in the room together with the
     // room key it shares it from (nearbyRoomBinding.js `reachCardMessage`); a self this device does not run signs nothing
     nearbyRoomOwnerSign: (selfId, message) => {
-      const self = selfId === 'default' || selfId == null ? persona : personas.get(selfId);
+      const self = personas.get(selfId) ?? (selfId === DEFAULT_PERSONA ? persona : null);
       return self?.chatId?.sign && typeof message === 'string' ? b64encode(self.chatId.sign(message)) : null;
     },
     // the invite exchange's registrations, for the code that checked the ask (the redeem code, groupRedeem.js; the

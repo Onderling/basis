@@ -184,11 +184,18 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       return { circleId, target, entry };
     }
     const target = await findList(circleId, ref);
-    if (!target) return { error: t('circle.lists.no_such_list', { name: ref }) };
+    if (!target) return { error: await noSuchList(circleId, ref) };
     const { entry, among } = await findEntry(circleId, target.id, item);
     if (!entry) return among.length ? { error: which(among) } : { error: ID_SHAPED.test(item) ? await notOpen(circleId, item) : t('circle.lists.no_such_entry', { item, name: target.text ?? ref }), notFound: true };
     return { circleId, target, entry };
   };
+
+  /**
+   * The refusal for a list that is not there. A person names a list by its words, and those are said back; the app
+   * names one by its id (a tap), and an id is never said back: the row it names is worded by what became of it (done,
+   * gone), else a plain line.
+   */
+  const noSuchList = async (circleId, ref) => (ID_SHAPED.test(ref) ? notOpen(circleId, ref) : t('circle.lists.no_such_list', { name: ref }));
 
   const ops = {
     createList: async (args, ctx) => {
@@ -212,7 +219,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       if (thingIn.badRef) return { ok: false, error: t('circle.lists.bad_ref') };
       if (thingIn.badQuantity) return { ok: false, error: t('circle.lists.bad_quantity') };
       const target = await findAddTarget(circleId, ref);
-      if (!target) return { ok: false, error: t('circle.lists.no_such_list', { name: ref }) };
+      if (!target) return { ok: false, error: await noSuchList(circleId, ref) };
       // WHICH KIND of child is the container's `accepts` policy's decision, not this handler's: `hint`
       // names one of the kinds that container accepts, and absent it the policy's default child wins.
       const kind = String(args?.kind ?? '').trim() || undefined;
@@ -323,7 +330,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       const ref = String(args?.list ?? '').trim();
       const containers = await svc.listContainers(circleId);
       const lists = ref ? containers.filter((c) => c.id === ref || String(c.text ?? '').toLowerCase() === ref.toLowerCase()) : containers;
-      if (ref && !lists.length) return { ok: false, error: t('circle.lists.no_such_list', { name: ref }) };
+      if (ref && !lists.length) return { ok: false, error: await noSuchList(circleId, ref) };
       const items = [];
       for (const list of lists) {
         const tree = await svc.tree(circleId, list.id);
@@ -344,7 +351,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
       const ref = String(args?.list ?? '').trim();
       const target = ref ? await findList(circleId, ref) : null;
-      if (!target) return { ok: false, error: t('circle.lists.no_such_list', { name: ref }) };
+      if (!target) return { ok: false, error: await noSuchList(circleId, ref) };
       // the list's own name goes with its entries: a read of five lists says which is which
       if (typeof passed !== 'function') {
         const open = await entriesOf(circleId, target.id);
@@ -376,7 +383,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       const ref = String(args?.list ?? '').trim();
       const target = ref ? await findList(circleId, ref) : null;
       // a fixed code beside the words: a toolbox's page (and any caller) tells "no such list" from other refusals
-      if (!target) return { ok: false, code: 'not-found', error: t('circle.lists.no_such_list', { name: ref }) };
+      if (!target) return { ok: false, code: 'not-found', error: await noSuchList(circleId, ref) };
       // What goes: the list, and every item under it that has no parent left once it is gone (children of children
       // too). An item on another list as well is detached from this one and stays there.
       const store = svc.storeFor(circleId);
@@ -562,6 +569,28 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
     };
   }
   return ops;
+}
+
+/**
+ * "+ ADD" FROM A LIST SCREEN, both shells: the add through the one op, and what the input keeps after it. The typed
+ * text is cleared only when the add answered ok; a refusal leaves it, so nothing the person typed is lost to a refusal
+ * (seen 2026-11-27: the text went with the error). The shells paint `keepText`, and a refusal through the shared act
+ * line (`actStateLine`: "That did not work." with the op's own worded refusal); a throw is a fixed code, never its text.
+ * @param {{ callSkill: Function, circleId: string, target: string, text: string, hint?: string|null }} a
+ * @returns {Promise<{ result: object|null, keepText: string }>}
+ */
+export async function submitListAdd({ callSkill, circleId, target, text, hint = null } = {}) {
+  const typed = String(text ?? '').trim();
+  if (!typed || !target || typeof callSkill !== 'function') return { result: null, keepText: typed };
+  let result = null;
+  try {
+    result = await callSkill('lists', 'addToList', { circleId, list: target, text: typed, ...(hint ? { kind: hint } : {}) }, { door: 'tap' });
+  } catch (err) {
+    // a person never reads a thrown error: the log keeps it, the screen says its own plain line (the code says why)
+    console.warn(`[lists] the add threw: ${err?.message ?? err}`);
+    result = { ok: false, code: 'threw' };
+  }
+  return { result, keepText: result?.ok === true ? '' : typed };
 }
 
 export default makeListsOps;

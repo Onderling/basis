@@ -44,6 +44,38 @@ describe('followCircleChanges', () => {
     expect(second).toHaveBeenCalledTimes(1);
     expect(f.size()).toBe(1);
   });
+  it('A BURST (a catch-up, a long history landing) re-reads at once and then ONCE more at the window\'s end, not per change', () => {
+    vi.useFakeTimers();
+    try {
+      const f = feed();
+      const onChange = vi.fn();
+      followCircleChanges({ onCircleChanged: f.onCircleChanged, circleId: 'c1', onChange, coalesceMs: 300 });
+      f.fire('c1', 'landed');
+      expect(onChange, 'the first change waits for nothing').toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 50; i += 1) f.fire('c1', 'landed');
+      expect(onChange, 'fifty more inside the window re-read nothing yet').toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(300);
+      expect(onChange, 'the window ends in one re-read for all fifty').toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1000);
+      expect(onChange).toHaveBeenCalledTimes(2);
+      f.fire('c1', 'landed');
+      expect(onChange, 'after a quiet window a change is at once again').toHaveBeenCalledTimes(3);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a stopped follower drops a pending trailing re-read', () => {
+    vi.useFakeTimers();
+    try {
+      const f = feed();
+      const onChange = vi.fn();
+      const stop = followCircleChanges({ onCircleChanged: f.onCircleChanged, circleId: 'c1', onChange, coalesceMs: 300 });
+      f.fire('c1', 'landed'); f.fire('c1', 'landed');
+      stop();
+      vi.advanceTimersByTime(1000);
+      expect(onChange).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a host without the feed follows nothing, and says so by a no-op stop', () => {
     expect(typeof followCircleChanges({ onCircleChanged: null, circleId: 'c1', onChange: () => {} })).toBe('function');
   });

@@ -13,6 +13,8 @@ import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
 import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
+import { submitListAdd } from '../../../../basis/src/v2/listsOps.js';
+import { actStateLine } from '../../../../basis/src/v2/actState.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const typeLabel = (type) => t(`circle.container.type.${type}`);
@@ -33,6 +35,7 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
   const [pendingHint, setPendingHint] = useState(null);// the chosen child type for the pending add (from the picker)
   const [pendingPick, setPendingPick] = useState(null);// { node, kinds } — a container awaiting a TYPE choice
   const [addText, setAddText] = useState('');
+  const [addLine, setAddLine] = useState(null);   // why the last add did not go (the shared act line), under the kept text
 
   useEffect(() => {
     let alive = true;
@@ -103,17 +106,20 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
     const { ambiguous, kinds } = svcRef.current.addKinds(node.type);
     if (ambiguous) { setPendingPick({ node, kinds }); setPendingAdd(null); }
     else { setPendingAdd(node.id); setPendingHint(null); setPendingPick(null); }
-    setAddText('');
+    setAddText(''); setAddLine(null);
   }, []);
 
   const submitAdd = useCallback(async () => {
-    const v = addText.trim(); const target = pendingAdd; const hint = pendingHint;
-    setPendingAdd(null); setPendingHint(null); setAddText('');
-    if (v && target && svcRef.current && openList) {
-      told(await callSkill?.('lists', 'addToList', { circleId, list: target, text: v, ...(hint ? { kind: hint } : {}) }, { door: 'tap' }));
-      reloadTree(openList.id);
-    }
-  }, [addText, pendingAdd, pendingHint, circleId, openList, reloadTree]);
+    if (!svcRef.current || !openList) return;
+    // the add through the one op; the typed text goes only when it answered ok (submitListAdd, the web's too)
+    const { result, keepText } = await submitListAdd({ callSkill, circleId, target: pendingAdd, text: addText, hint: pendingHint });
+    if (result) told(result);
+    setAddText(keepText);
+    // a refusal says so in the one act line (an availability refusal is said by `told` already)
+    setAddLine(result && result.ok === false && result.refusal?.layer !== 'availability' ? (actStateLine({ state: 'failed', result }, { t })?.text ?? null) : null);
+    if (!keepText) { setPendingAdd(null); setPendingHint(null); }
+    reloadTree(openList.id);
+  }, [addText, pendingAdd, pendingHint, circleId, openList, reloadTree, callSkill]);
 
   const onRowAction = useCallback(async (op, node) => {
     if (!svcRef.current || !openList) return;
@@ -189,6 +195,7 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
                 <Pressable style={styles.create} onPress={submitAdd} testID="lists-add-submit"><Text style={styles.createText}>{t('circle.lists.create')}</Text></Pressable>
               </View>
             ) : null}
+            {pendingAdd && addLine ? <Text style={styles.empty} accessibilityLiveRegion="polite" testID="lists-add-line">{addLine}</Text> : null}
           </>
         )}
       </ScrollView>

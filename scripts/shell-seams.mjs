@@ -405,6 +405,7 @@ export const SEAMS = Object.freeze([
   // AN OPEN LIST VIEW FOLLOWS ITS CIRCLE (the two-phone walk): the Lists view re-reads on the agent's change feed through
   // the one follower, so a list a member made paints without leaving the tab. The box paints no lists.
   { id: 'lists-follow-their-circle', pattern: /followCircleChanges\(/, shells: ['web', 'mobile'], why: 'an open Lists tab said "Nothing yet" while a list from another member had landed, until the tab was left and opened again' },
+  { id: 'lists-add-keeps-text', pattern: /submitListAdd\(/, shells: ['web', 'mobile'], why: 'a refused "+ add" took the typed text with it (seen 2026-11-27): the add goes through the one op, and the text is cleared only when it answered ok' },
   { id: 'pod-session-ready', pattern: /'podSessionReady'/, shells: ['web', 'mobile'], why: 'a phone that signs in in place, or restores its session after its boot, never mirrors its circle list, settings or history to the pod: a restored device gets nothing back' },
   { id: 'act-state-has-a-strip', pattern: /cc-act-state|<ActStateBar\b/, shells: ['web', 'mobile'], why: 'a wrapped waist with nothing painting the store is feedback computed and never shown' },
   { id: 'dm-landing-answers-with-a-receipt', pattern: /[cC]ontactChannel\??\.setLandedHook(\?\.)?\(/, shells: ['web', 'mobile'], why: 'without the receipt a DM can never reach "their app has it" on the sender\'s side, whatever the sender\'s setting says' },

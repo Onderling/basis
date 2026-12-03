@@ -2991,8 +2991,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (pid && !personas.has(pid)) return { attempted: 0, outcomes: [] };
     return turnFanFor(pid)(turn);
   };
-  // THE ONE SIBLING CARRY (L100): my other devices as a standing peer of every circle lane. The chat and task
-  // emitters hand it every statement this device WRITES (after the member fan); the lane table hands it every
+  // THE ONE SIBLING CARRY (L100): my other devices as a standing peer of every circle lane. The emitters hand it every
+  // statement this device WRITES (together with the member fan, never instead of it); the lane table hands it every
   // statement that LANDS here from a member. Same sibling set, same send, as the two fans above.
   const personaSiblings = async (pid) => (await deviceSiblingRowsOf(pid)).map((d) => d.address);
   /** The siblings a payload is carried to: its circle's self's devices (a persona's own), else the default's set — an own
@@ -3008,6 +3008,13 @@ export async function createRealHouseholdAgent(opts = {}) {
     siblings: siblingsFor,
     sendToPeer: (to, payload, o) => sendToSibling(to, payload, o),
   });
+  /** My own write reaches my other devices by the one carry TOGETHER with the member fan, never instead of it and never
+   *  behind it: a fan to a member who cannot be reached yet (a brand-new one) once held a person's own other device a
+   *  minute behind the statement its point had signed. Returns the fan's own promise. */
+  const fanWithOwnCarry = (payload, fanning) => {
+    siblingCarry.carry(payload).catch(() => {});
+    return fanning;
+  };
   // THE PERSON'S OWN STORE (the own-devices scope): ONE per node — what the shell hands in (sealed on its medium),
   // else in memory — read by the calendar's own appointments and a host's planned work. It rides the items lane
   // between the person's OWN devices only: signed by this device's delegation key, verified by the device-set
@@ -6843,7 +6850,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     const localMembershipEmit = makeMembershipEmitter({
       rail: membershipRail,
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
-      fan: (circleId, statement) => rosterAddressesOf(circleId).then((known) => {
+      fan: (circleId, statement) => fanWithOwnCarry({ subtype: MEMBERSHIP_BROADCAST, circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }, rosterAddressesOf(circleId).then((known) => {
         // remembered against the addresses known NOW, before the send: a member with no address yet can hold the fan in
         // a fallback for seconds, and the address that lands meanwhile must still find this statement
         lateRecipients.fanned(circleId, statement, known);
@@ -6868,9 +6875,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         const where = (r?.outcomes ?? []).map((o) => `…${tail(o.addr)}:${o.outcome}`).join(' ');
         console.info(`[membership-fan] ${kind} ${String(statement?.body?.hash ?? '').slice(0, 8)} in ${String(circleId).slice(0, 8)}: sent ${r?.sent ?? 0}/${r?.attempted ?? 0}${r?.error ? ` (${r.error})` : ''}${where ? ` — ${where}` : ''}${(r?.errors ?? []).length ? ` — ${JSON.stringify(r.errors).slice(0, 200)}` : ''}`);
         return r;
-      }).catch((err) => { console.info(`[membership-fan] ${statement?.body?.kind} ${String(statement?.body?.hash ?? '').slice(0, 8)} in ${String(circleId).slice(0, 8)}: the fan threw — ${String(err?.message ?? err).slice(0, 120)}`); })
-        // my own write reaches my other devices by the one carry — after the member fan, never instead of it
-        .finally(() => siblingCarry.carry({ subtype: MEMBERSHIP_BROADCAST, circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }).catch(() => {})),
+      }).catch((err) => { console.info(`[membership-fan] ${statement?.body?.kind} ${String(statement?.body?.hash ?? '').slice(0, 8)} in ${String(circleId).slice(0, 8)}: the fan threw — ${String(err?.message ?? err).slice(0, 120)}`); })),
     });
     // SPINE STATEMENTS ONLY FROM THE POINT (Frits, 2026-10-31): every full device of a person signs a circle's statements
     // with the same circle key, and two of them signing the spine at once would fork it. So a device that is not the
@@ -7043,11 +7048,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       // the person's own scope has no members to fan to: it reaches their other devices by the one carry, only
       fan: (circleId, statement) => (isOwnLane(circleId)
         ? siblingCarry.carry({ subtype: ITEMS_BROADCAST, circleId, event: statement, msgId: `task:${statement.body.hash}`, ts: Date.now() }).catch(() => {})
-        : callSkill('pinboard', 'broadcastCircleItems', {
+        : fanWithOwnCarry({ subtype: ITEMS_BROADCAST, circleId, event: statement, msgId: `task:${statement.body.hash}`, ts: Date.now() }, callSkill('pinboard', 'broadcastCircleItems', {
         groupId: circleId, event: statement, msgId: `task:${statement.body.hash}`, ts: Date.now(),
       }).then((r) => {
-        // my own write reaches my other devices by the one carry — after the member fan, never instead of it
-        siblingCarry.carry({ subtype: ITEMS_BROADCAST, circleId, event: statement, msgId: `task:${statement.body.hash}`, ts: Date.now() }).catch(() => {});
         if (r?.error || (r?.errors?.length ?? 0) > 0 || (r?.sent ?? 0) < (r?.attempted ?? 0)) {
           console.warn(`[items-lane] fan under-delivered for ${circleId} ${statement.body.kind}`
             + ` hash=${statement.body.hash.slice(0, 8)}: sent=${r?.sent ?? 0}/${r?.attempted ?? 0}`
@@ -7058,7 +7061,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       }, (err) => {
         console.warn(`[items-lane] fan REJECTED for ${circleId} ${statement.body.kind}`
           + ` hash=${statement.body.hash.slice(0, 8)}:`, err?.message ?? err);
-      })),
+      }))),
     });
     wireOwnLane();   // an own store opened before the lane existed joins it now
     // THE OWN SCOPE'S CATCH-UP: what a sibling wrote while this device was off, asked of the person's own devices and
@@ -7107,11 +7110,12 @@ export async function createRealHouseholdAgent(opts = {}) {
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
       callSkill: (...a) => callSkill(...a),
     });
-    const fanChatStatement = (circleId, statement) => callSkill('pinboard', 'broadcastCircleChatStatement', {
-      groupId: circleId, event: statement, msgId: statement.body.subject, ts: Date.now(),
-    }).catch(() => { /* fan is best-effort — catch-up reconciles */ })
-      // my own write reaches my other devices by the one carry — after the member fan, never instead of it
-      .finally(() => siblingCarry.carry({ subtype: CHAT_STATEMENT_BROADCAST, circleId, event: statement, msgId: statement.body.subject, ts: Date.now() }).catch(() => {}));
+    const fanChatStatement = (circleId, statement) => fanWithOwnCarry(
+      { subtype: CHAT_STATEMENT_BROADCAST, circleId, event: statement, msgId: statement.body.subject, ts: Date.now() },
+      callSkill('pinboard', 'broadcastCircleChatStatement', {
+        groupId: circleId, event: statement, msgId: statement.body.subject, ts: Date.now(),
+      }).catch(() => { /* fan is best-effort — catch-up reconciles */ }),
+    );
     chatEmit = makeChatEmitter({ rail: chatRail, fan: fanChatStatement });
     // WHAT THE RESTORE'S HOLD KEPT goes out as answers free it: the lines written meanwhile, signed from the real heads
     restoreHold.onAnswer(async () => {
@@ -7173,19 +7177,23 @@ export async function createRealHouseholdAgent(opts = {}) {
   }
   const rulesUpdateEmit = makeRulesUpdateEmitter({
     rail: governanceRail,
-    fan: (circleId, statement) => callSkill('pinboard', 'broadcastCircleGovernance', {
-      groupId: circleId, event: statement, msgId: `rules:${statement.body.hash}`, ts: Date.now(),
-    }).catch(() => { /* fan is best-effort — catch-up reconciles */ })
-      .finally(() => siblingCarry.carry({ subtype: 'circle-governance-broadcast', circleId, event: statement, msgId: `rules:${statement.body.hash}`, ts: Date.now() }).catch(() => {})),
+    fan: (circleId, statement) => fanWithOwnCarry(
+      { subtype: 'circle-governance-broadcast', circleId, event: statement, msgId: `rules:${statement.body.hash}`, ts: Date.now() },
+      callSkill('pinboard', 'broadcastCircleGovernance', {
+        groupId: circleId, event: statement, msgId: `rules:${statement.body.hash}`, ts: Date.now(),
+      }).catch(() => { /* fan is best-effort — catch-up reconciles */ }),
+    ),
   });
   // THE POLICY-UPDATE RIDER — the same rail and fan as the rules one, a different kind. The shells call it (as
   // `emitPolicyUpdate`) when an admin saves the circle's policy and when the create wizard writes the first one.
   const policyUpdateEmit = makePolicyUpdateEmitter({
     rail: governanceRail,
-    fan: (circleId, statement) => callSkill('pinboard', 'broadcastCircleGovernance', {
-      groupId: circleId, event: statement, msgId: `policy:${statement.body.hash}`, ts: Date.now(),
-    }).catch(() => { /* fan is best-effort — catch-up reconciles */ })
-      .finally(() => siblingCarry.carry({ subtype: 'circle-governance-broadcast', circleId, event: statement, msgId: `policy:${statement.body.hash}`, ts: Date.now() }).catch(() => {})),
+    fan: (circleId, statement) => fanWithOwnCarry(
+      { subtype: 'circle-governance-broadcast', circleId, event: statement, msgId: `policy:${statement.body.hash}`, ts: Date.now() },
+      callSkill('pinboard', 'broadcastCircleGovernance', {
+        groupId: circleId, event: statement, msgId: `policy:${statement.body.hash}`, ts: Date.now(),
+      }).catch(() => { /* fan is best-effort — catch-up reconciles */ }),
+    ),
     // where my membership chain in the circle stood (the line the receivers judge my earlier removals and role changes by)
     membershipUpToFor: (circleId) => authorChainTip(circleId, circleAddressFor(circleId)),
     // where the content lanes stood on this device (the line the receivers judge content by: contentLine.js). A lane this

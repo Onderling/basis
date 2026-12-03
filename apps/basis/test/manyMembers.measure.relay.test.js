@@ -14,6 +14,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { normalizeCirclePolicy } from '../src/v2/circlePolicy.js';
 import { bindCircleGovernance, makeGovernanceBroadcast } from '../src/v2/governanceAppWiring.js';
 import { EventLog } from '../src/eventLog.js';
+import { awaitingChatRecipients } from '../src/v2/chatRail.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
@@ -90,16 +91,20 @@ describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} memb
       const known = async () => (await readRoster(nodes[1], GROUP)).filter((x) => (typeof x?.circleAddress === 'string' && x.circleAddress) || (Array.isArray(x?.circleAddresses) && x.circleAddresses.length)).length;
       const knownAtSend = await known();
       const fan = await sendCircleChat(nodes[1], { groupId: GROUP, msgId: 'gap-line', text: 'regel in het gat' });
-      const gap = { senderKnewAddresses: knownAtSend, fan: { sent: fan?.sent ?? null, attempted: fan?.attempted ?? null, errors: [...new Set((fan?.errors ?? []).map((e) => e.reason))] } };
+      const tally = (xs) => xs.reduce((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {});
+      const waitsFor = () => awaitingChatRecipients({ eventLog: logs.get(nodes[1]), circleId: GROUP, myRef: nodes[1].pubKey }).map((o) => ({ msgId: o.msgId, waiting: o.waiting?.length ?? null, of: o.of }));
+      const gap = { senderKnewAddresses: knownAtSend, fan: { sent: fan?.sent ?? null, attempted: fan?.attempted ?? null, errors: [...new Set((fan?.errors ?? []).map((e) => e.reason))], outcomes: tally((fan?.outcomes ?? []).map((o) => String(o?.outcome))) } };
+      gap.senderWaitsForAtSend = waitsFor();
       await new Promise((r) => setTimeout(r, 5_000));
       gap.heldAfter5s = has();
       await new Promise((r) => setTimeout(r, Number(process.env.MANY_MEMBERS_GAP) * 1000));
-      gap.heldAfterWait = has(); gap.waitS = Number(process.env.MANY_MEMBERS_GAP); gap.senderKnowsAddressesNow = await known();
+      gap.heldAfterWait = has(); gap.senderWaitsForAfterWait = waitsFor(); gap.waitS = Number(process.env.MANY_MEMBERS_GAP); gap.senderKnowsAddressesNow = await known();
       const missers = nodes.filter((n) => !holdsLine(n, 'regel in het gat'));
       gap.asked = await Promise.all(missers.map(async (n) => { try { return (await n.chatCatchUp.requestCircle(GROUP, { callSkill: (...x) => n.agent.callSkill(...x) }))?.requested ?? null; } catch (e) { return String(e?.message ?? e); } }));
       await until(() => (has() === SIZE ? true : null), { timeout: 60_000, step: 250 });
       gap.heldAfterAsking = has();
       console.log(`MANY-MEMBERS-GAP ${SIZE} ${JSON.stringify(gap)}`);
+      expect(gap.heldAfterWait, 'every device holds the line sent in the gap, with nothing asked by hand').toBe(SIZE);
       return;
     }
     // how many members each device can REACH: a roster row is a name, a per-circle address on it is a way to write

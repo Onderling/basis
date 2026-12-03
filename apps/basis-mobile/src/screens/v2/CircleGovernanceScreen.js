@@ -169,8 +169,9 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
                 </View>
               ),
               'proposal-status': () => <Text style={[styles.status, styles[`status_${statusKey(row)}`]]}>{t(`circle.governance.status.${statusKey(row)}`)}</Text>,
-              'proposal-tally': () => (row.tally ? (
-                <Text style={styles.tally}>{t('circle.governance.tally', { yes: row.tally.yes, need: row.tally.need, of: row.tally.of })}</Text>
+              // the count's line for this state, decided by the shared view (tallyLineOf)
+              'proposal-tally': () => (row.tallyLine ? (
+                <Text style={styles.tally}>{t(row.tallyLine.key, row.tallyLine.params)}</Text>
               ) : null),
               'proposal-deadline': () => (row.deadline != null ? (
                 <Text style={styles.tally} testID={`governance-deadline-${row.id ?? ''}`}>{deadlineLine(row.deadline, { t, locale: dateLocaleOf(t) })}</Text>

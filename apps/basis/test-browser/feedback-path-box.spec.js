@@ -92,6 +92,9 @@ test('a visitor writes to the maker: the box takes it, the maker\'s screen shows
 
     // ── A visitor's fresh web app: the card the build ships with, through the path the seed takes. ──────
     visitor = await bootPeer(browser, 'visitor');
+    const pairProbe = [];
+    visitor.page.on('console', (m) => { const t = m.text(); if (/\[pair-probe\]|\[pair-roster\]/.test(t)) pairProbe.push(`V ${t.slice(0, 240)}`); });
+    maker.page.on('console', (m) => { const t = m.text(); if (/\[pair-probe\]|\[pair-roster\]/.test(t)) pairProbe.push(`M ${t.slice(0, 240)}`); });
     await gotoCircles(visitor.page);
     const added = await visitor.page.evaluate(async (payload) => window.onderlingCall('pinboard', 'addContactFromQr', { payload }), card);
     expect(added?.contact?.webid, JSON.stringify(added).slice(0, 300)).toBeTruthy();
@@ -179,6 +182,13 @@ test('a visitor writes to the maker: the box takes it, the maker\'s screen shows
     // A ROSTER OF ONE (a flake seen three times, each with the founder alone): say which side lacks whom before failing.
     // The page reaches no op for the membership entries themselves; the box's walk log names what it followed,
     // announced, joined and refused, and both consoles carry their refusals.
+    {
+      const vw = (await visitor.page.evaluate(async () => window.onderlingCall('pinboard', 'whoAmI', {})))?.webid ?? '';
+      const mw = added.contact.webid;
+      const founder = [vw, mw].sort()[0] === vw ? 'VISITOR' : 'MAKER';
+      const boxProbe = (box?.out ?? '').split('\n').filter((l) => /\[pair-probe\]|\[pair-roster\]|\[pair-membership\]/.test(l)).map((l) => `B ${l.slice(0, 240)}`);
+      console.log(`[L1323] founder=${founder} visitor=${vw.slice(0, 8)} maker=${mw.slice(0, 8)} roster=${makerFollowed[0]?.[1]?.length ?? 0}\n${[...pairProbe, ...boxProbe].join('\n')}`);
+    }
     let rosterOfOne = '';
     if ((makerFollowed[0][1]?.length ?? 0) < 2) {
       const visitorNow = await rostersOf(visitor.page);

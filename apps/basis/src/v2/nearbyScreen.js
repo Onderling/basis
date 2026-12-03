@@ -426,7 +426,15 @@ export function createNearbyScreen({
     // moved on and an answer to it would arrive to nobody.
     // My own asks do not echo into the room list, but they DO get a row of their own: the question I
     // put out, how long it still stands, and how many rooms confirmed it.
-    const myAskRows = safeCall(myAsks, []).filter((e) => isAskLive(e?.ask, now));
+    // Its LINE is decided here, once, for both shells: the question in its own words (the walk read "Your ask, heard
+    // by 0" and not what was asked), heard by at least everyone who answered (an answer is proof it was heard), and the
+    // minutes it still stands.
+    const myAskRows = safeCall(myAsks, []).filter((e) => isAskLive(e?.ask, now)).map((e) => {
+      const answerers = new Set((Array.isArray(e.answers) ? e.answers : []).map((a) => a?.from).filter(Boolean)).size;
+      const heard = Math.max(Number(e.heard) || 0, answerers);
+      const min = Math.max(1, Math.ceil(((e.ask?.expiresAt ?? now()) - now()) / 60_000));
+      return { ...e, line: { key: 'circle.nearbyScreen.my_ask_row', vars: { text: String(e.ask?.text ?? ''), heard, min } } };
+    });
     const askRows = [...asks.values()]
       .filter((entry) => isAskLive(entry.ask, now))
       .sort((a, b) => b.ask.createdAt - a.ask.createdAt)

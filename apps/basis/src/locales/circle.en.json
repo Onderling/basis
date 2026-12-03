@@ -4222,8 +4222,8 @@
       "doc": "A contact thread: the header of a kept Nearby visit with this person (shown after a card share; kept on this device only, for the person's chosen number of days)."
     },
     "my_ask_row": {
-      "text": "Your ask · heard by {{heard}} · {{min}} min left",
-      "doc": "The row for an ask I sent: the receipt count (same delivery receipt chat uses) and the clock (L66c)."
+      "text": "Your question: “{{text}}” · heard by {{heard}} · {{min}} min left",
+      "doc": "The row for an ask I sent: its own words, heard by how many (the receipts chat uses, at least everyone who answered), and the minutes it still stands."
     },
     "as_self": {
       "text": "You appear here as {{name}}.",

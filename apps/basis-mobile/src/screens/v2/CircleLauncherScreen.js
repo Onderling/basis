@@ -6620,7 +6620,8 @@ function NearbyScreen({
         {(model?.myAsks ?? []).map((e) => (
           <View key={`mine-${e.ask?.id}`}>
             <Text style={styles.rowMeta} testID={`nearby-my-ask-${e.ask?.id}`}>
-              {t('circle.nearbyScreen.my_ask_row', { heard: e.heard, min: Math.max(1, Math.ceil(((e.ask?.expiresAt ?? Date.now()) - Date.now()) / 60_000)) })}
+              {/* the model's line (nearbyScreen.js): the question's own words, heard by, the minutes left (web parity) */}
+              {e.line ? t(e.line.key, e.line.vars) : null}
             </Text>
             {(e.answers ?? []).map((a) => {
               const who = a.label ?? String(a.from ?? '').slice(0, 8);

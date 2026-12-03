@@ -4061,6 +4061,18 @@
       "text": "Asked {{sent}} of {{peers}} nearby",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "ask_sent_left": {
+      "text": "Asked {{sent}} of {{peers}} nearby. Not reached: {{who}}.",
+      "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."
+    },
+    "left_failed": {
+      "text": "{{name}} (no connection)",
+      "doc": "One person an ask did not reach: the send could not go out."
+    },
+    "left_held": {
+      "text": "{{name}} (not arrived yet)",
+      "doc": "One person an ask did not reach yet: it waits until their device answers."
+    },
     "ask_heard": {
       "text": "Heard by {{heard}} of {{peers}} nearby",
       "doc": "Receipt count for a room ask: peers whose shell confirmed it landed (the same delivery receipt chat uses)."
@@ -4226,8 +4238,8 @@
       "doc": "A contact thread: the header of a kept Nearby visit with this person (shown after a card share; kept on this device only, for the person's chosen number of days)."
     },
     "my_ask_row": {
-      "text": "Your ask · heard by {{heard}} · {{min}} min left",
-      "doc": "The row for an ask I sent: the receipt count (same delivery receipt chat uses) and the clock (L66c)."
+      "text": "Your question: “{{text}}” · heard by {{heard}} · {{min}} min left",
+      "doc": "The row for an ask I sent: its own words, heard by how many (the receipts chat uses, at least everyone who answered), and the minutes it still stands."
     },
     "as_self": {
       "text": "You appear here as {{name}}.",

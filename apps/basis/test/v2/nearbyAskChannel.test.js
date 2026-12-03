@@ -28,7 +28,8 @@ describe('broadcasting', () => {
   it('fans out to every visible peer — there is no room server', async () => {
     const { ch, sendTo } = build();
     const r = await ch.broadcast(liveAsk());
-    expect(r).toEqual({ sent: 2, failed: 0, reached: 0, peers: 2 });
+    // nothing confirmed delivery: both were sent and wait for their device (`left` names them, and why)
+    expect(r).toEqual({ sent: 2, failed: 0, reached: 0, peers: 2, left: [{ address: 'a', why: 'held' }, { address: 'b', why: 'held' }] });
     expect(sendTo).toHaveBeenCalledWith('a', { subtype: ASK_MESSAGE, ask: expect.any(Object) });
   });
 
@@ -36,7 +37,7 @@ describe('broadcasting', () => {
     // Reaching most of a café is the normal outcome, not an error state.
     const sendTo = vi.fn(async (addr) => { if (addr === 'a') throw new Error('gone'); });
     const { ch } = build({ sendTo });
-    expect(await ch.broadcast(liveAsk())).toEqual({ sent: 1, failed: 1, reached: 0, peers: 2 });
+    expect(await ch.broadcast(liveAsk())).toEqual({ sent: 1, failed: 1, reached: 0, peers: 2, left: [{ address: 'a', why: 'failed' }, { address: 'b', why: 'held' }] });
   });
 
   it('refuses to broadcast an expired ask', async () => {
@@ -47,7 +48,7 @@ describe('broadcasting', () => {
 
   it('an empty room is not an error', async () => {
     const { ch } = build({ peers: [] });
-    expect(await ch.broadcast(liveAsk())).toEqual({ sent: 0, failed: 0, reached: 0, peers: 0 });
+    expect(await ch.broadcast(liveAsk())).toEqual({ sent: 0, failed: 0, reached: 0, peers: 0, left: [] });
   });
 });
 

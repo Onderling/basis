@@ -6646,13 +6646,15 @@ export async function createRealHouseholdAgent(opts = {}) {
     prune() { while (this.size > 32) this.delete(this.keys().next().value); },
   });
   /** A circle this device just founded can be acted on as its admin: its creation is on this device's rail — at once
-   *  when it signed it here, after a wait when it handed it to the point, false at once when the point was not reached
-   *  (the act is held for it). */
+   *  when it signed it here, after a wait when it handed it to the point, false at once when the hand-over said held.
+   *  A creation this device did NOT hand over and does not hold is UNKNOWN (a restart, a path not foreseen): true, so
+   *  the invite is tried as before and at worst refused — never silently not sent. */
   const circleCreateLanded = async (circleId) => {
     if (typeof circleId !== 'string' || !circleId || !membershipRail) return true;
     if (railHoldsCreate(membershipRail, circleId)) return true;
     const handed = createsHandedOver.get(circleId);
-    if (!handed || handed.held) return false;
+    if (!handed) return true;
+    if (handed.held) return false;
     return whenCreateStored({ eventLog: opts.deviceLog, rail: membershipRail, circleId });
   };
   let membershipEmit;

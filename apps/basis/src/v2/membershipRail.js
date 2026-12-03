@@ -352,7 +352,9 @@ export const MEMBERSHIP_GAP_WAIT_MS = param({ key: 'membership.gapWaitMs', scope
 
 /** How long a device that founded a circle through the point (it handed its creation over) waits for that creation to
  *  land here before it says so: an invite asked earlier is refused, since this device is no admin until the creation is
- *  on its rail. A point that is not reached answers 'held' and nothing waits at all. */
+ *  on its rail. A hand-over that answers 'held' waits for nothing; but over a relay the hand-over never answers held
+ *  (the relay accepts the act and queues it for the point's device address), so with the point off the wait runs to
+ *  this bound and the request is answered without an invite — the next turn invites. */
 export const FOUNDING_CREATE_WAIT_MS = param({ key: 'membership.foundingCreateWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 15000 });
 
 /** The rail holds this circle's creation. */

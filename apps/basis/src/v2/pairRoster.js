@@ -198,6 +198,7 @@ export function createPairRoster({
       // circle, so the two sides never make two. Once it exists, whoever holds it invites the one who is missing — the
       // contact who deleted you (left) and is written to again, even when they were the founder: without this, a
       // founder who left could never be brought back, because the side still in the circle waited for a founder.
+      console.info(`[pair-probe] prepare me=${String(me).slice(0, 8)} self=${String(selfWebid).slice(0, 8)} contact=${String(contactWebid).slice(0, 8)} held=${mine.has(circleId)} founder=${String(pairFounderOf(me, contactWebid)).slice(0, 8)} in ${circleId.slice(0, 14)}`);
       if (mine.has(circleId)) return inviteInto(circleId, me);
       if (pairFounderOf(me, contactWebid) !== me) return { pairRequest: true };
       try {
@@ -236,6 +237,7 @@ export function createPairRoster({
           if (rows.some((c) => c?.webid === invite.adminPeerAddr)) webid = invite.adminPeerAddr;
         } catch { /* the address stands */ }
       }
+      console.info(`[pair-probe] invite self=${String(selfWebid).slice(0, 8)} from=${String(fromAddr).slice(0, 8)} webid=${String(webid).slice(0, 8)} admin=${String(invite?.adminPeerAddr ?? '').slice(0, 8)} relay=${invite?.relayUrl ?? '-'} in ${String(invite?.groupId ?? '').slice(0, 14)}`);
       if (webid === selfWebid) return { joined: false, reason: 'not-our-pair' };
       const expected = pairCircleIdFor(await meFor(webid), webid);
       if (!invite || invite.groupId !== expected) { logger?.warn?.(`[pair-roster] refused an invite from ${String(fromAddr).slice(0, 12)}…: not the pair circle for these two`); return { joined: false, reason: 'not-our-pair' }; }
@@ -252,6 +254,7 @@ export function createPairRoster({
           ...(typeof activeEndpointUrl === 'function' ? { activeEndpointUrl } : {}),
           ...(typeof onJoined === 'function' ? { onJoined } : {}),
         });
+        console.info(`[pair-probe] joined self=${String(selfWebid).slice(0, 8)} ${r?.error ? `ERROR ${r.error}` : 'ok'} in ${expected.slice(0, 14)}`);
         if (r?.error) { logger?.warn?.(`[pair-roster] the join failed: ${r.error}`); return { joined: false, reason: r.error, circleId: expected }; }
         await recordOnContact(webid, expected);
         return { joined: true, circleId: expected };
@@ -262,6 +265,7 @@ export function createPairRoster({
     /** The admitting side (the redeem handler's seam): a member admitted into a pair circle is its co-admin. */
     async onAdmitted({ circleId, newMemberWebid } = {}) {
       if (!isPairCircleId(circleId) || typeof newMemberWebid !== 'string' || !newMemberWebid) return null;
+      console.info(`[pair-probe] admitted self=${String(selfWebid).slice(0, 8)} new=${String(newMemberWebid).slice(0, 8)} in ${circleId.slice(0, 14)}`);
       if (circleId !== pairCircleIdFor(await meFor(newMemberWebid), newMemberWebid)) return null;
       let promoted = false;
       try { promoted = !!(await callSkill('pinboard', 'setMemberRole', { groupId: circleId, memberWebid: newMemberWebid, role: 'admin' }))?.ok; }

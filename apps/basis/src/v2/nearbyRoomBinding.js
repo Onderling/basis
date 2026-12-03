@@ -311,6 +311,7 @@ export function createNearbyRoomBinding({
     // LAN carries). The card names the person's OWN address: that, not the room key, is who the contact is.
     [REACH_MESSAGE]: (from, payload) => {
       const r = receiveReach(payload, from, now);
+      console.info('[reachprobe] reach RECEIVED from-room-key=' + String(from).slice(0, 12) + ' card-address=' + String(r?.address ?? 'NONE(dropped)').slice(0, 12) + ' wantBack=' + String(r?.wantBack) + ' transports=' + JSON.stringify(Object.keys(r?.transports ?? {})));
       if (!r) return;
       roomKeyOfCard.set(r.address, from);
       kept('card', { peer: from, address: r.address });   // the kept visit now belongs to this person's thread
@@ -413,25 +414,29 @@ export function createNearbyRoomBinding({
      */
     async shareReach(toAddress, { wantBack = true, press = null } = {}) {
       // 'share back' from a contact made by a card goes to the room key that card came from
+      const probeGiven = toAddress;
       toAddress = roomKeyOfCard.get(toAddress) ?? toAddress;
+      console.info('[reachprobe] shareReach CALLED given=' + String(probeGiven).slice(0, 12) + ' resolved-room-key=' + String(toAddress).slice(0, 12) + ' via-card-map=' + String(roomKeyOfCard.has(probeGiven)) + ' wantBack=' + String(wantBack) + ' trigger=' + String(press?.trigger) + ' event=' + String(!!press?.event));
       // The share IS the disclosure, so it takes the press it came from: the Share chip, or "share back" on an
       // ask-back — with the event the shell received (a browser's synthetic click is not one). Anything else — a
       // call derived from a landing, a stray handler — is refused and said (2026-10-30: two shares nobody pressed).
       const trigger = press && (press.trigger === 'chip' || press.trigger === 'reach-back-yes') && press.event
         && press.event.isTrusted !== false ? press.trigger : null;
       const said = (ok, reason) => { try { onShare?.({ kind: 'reach-share', trigger: trigger ?? 'none', ok, ...(reason ? { reason } : {}), at: now() }); } catch { /* diagnostics only */ } };
-      if (!trigger) { said(false, 'no-press'); return { ok: false, reason: 'no-press' }; }
+      if (!trigger) { console.info('[reachprobe] shareReach REFUSED no-press'); said(false, 'no-press'); return { ok: false, reason: 'no-press' }; }
       let mine = null;
       try { mine = await (typeof myAddresses === 'function' ? myAddresses() : null); } catch { mine = null; }
       const transports = mine && typeof mine === 'object' ? mine : {};
-      if (!transports.address || Object.keys(transports).length < 2) { said(false, 'nothing-to-share'); return { ok: false, reason: 'nothing-to-share' }; }
+      if (!transports.address || Object.keys(transports).length < 2) { console.info('[reachprobe] shareReach REFUSED nothing-to-share keys=' + JSON.stringify(Object.keys(transports))); said(false, 'nothing-to-share'); return { ok: false, reason: 'nothing-to-share' }; }
       try {
         const { address, ...ways } = transports;
-        await sendAsRoom(toAddress, { subtype: REACH_MESSAGE, msgId: `reach:${now()}`, reach: { address, transports: ways, wantBack } });
+        const probeSent = await sendAsRoom(toAddress, { subtype: REACH_MESSAGE, msgId: `reach:${now()}`, reach: { address, transports: ways, wantBack } });
+        console.info('[reachprobe] shareReach SENT to-room-key=' + String(toAddress).slice(0, 12) + ' my-card-address=' + String(address).slice(0, 12) + ' ways=' + JSON.stringify(Object.keys(ways)) + ' send-answer=' + JSON.stringify(probeSent ?? null).slice(0, 160));
         pendingReach.delete(toAddress);   // answering their ask-back settles it
         said(true);
         return { ok: true, transports };
       } catch (err) {
+        console.info('[reachprobe] shareReach SEND-FAILED ' + String(err?.message ?? err).slice(0, 160));
         report(err, 'shareReach');
         said(false, 'send-failed');
         return { ok: false, reason: err?.message ?? 'send-failed' };

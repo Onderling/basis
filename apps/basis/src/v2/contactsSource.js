@@ -255,6 +255,12 @@ export async function listContacts(peerGraph, { identityOf = null, ownAddresses 
   let mine = new Set();
   if (typeof ownAddresses === 'function') { try { mine = new Set(((await ownAddresses()) ?? []).filter((a) => typeof a === 'string' && a)); } catch { mine = new Set(); } }
   const isMe = (peer) => mine.has(peer?.pubKey) || mine.has(peer?.url);
+  for (const p of peers) {
+    if (!p?.nearby) continue;   // the probe names only the rows a Nearby card made
+    let owner = null; try { owner = typeof identityOf === 'function' ? identityOf(p.pubKey) : 'NO-identityOf'; } catch (e) { owner = 'THREW:' + e?.message; }
+    const branch = isMe(p) ? 'SKIPPED-as-me' : isAlias(p) ? 'SKIPPED-as-alias' : (peerToContactRow(p) ? 'KEPT' : 'DROPPED-by-peerToContactRow');
+    console.info('[reachprobe] roster row address=' + String(p.pubKey).slice(0, 12) + ' name=' + String(p.name) + ' identityOf->' + String(owner).slice(0, 12) + ' ' + branch);
+  }
   const rows = peers.filter((p) => !isMe(p) && !isAlias(p)).map(peerToContactRow).filter(Boolean);
   return sortContactRows(rows);
 }

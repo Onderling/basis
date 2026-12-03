@@ -126,7 +126,9 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   }, [room, peerAddr]);
   // the press itself goes down with it: sharing how to reach me happens only from a press on these two
   const shareReach = async (wantBack, trigger, event) => {
+    console.info('[reachprobe] thread share-back PRESSED peerAddr=' + String(peerAddr).slice(0, 12) + ' room=' + String(!!room?.shareReach));
     const r = await room?.shareReach?.(peerAddr, { wantBack, press: { trigger, event } });
+    console.info('[reachprobe] thread share-back ANSWER ' + JSON.stringify(r ?? null).slice(0, 160));
     if (r?.ok) {
       room?.settleReach?.(peerAddr);
       setPendingReach(null);

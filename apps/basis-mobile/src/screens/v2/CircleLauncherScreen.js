@@ -1859,8 +1859,10 @@ export default function CircleLauncherScreen({
       if (!r?.address) return;
       const face = bundle?.nearbyRoom?.presenceOf?.(r.from)?.label ?? r.address.slice(0, 8);
       try {
+        console.info('[reachprobe] phone reach HANDLER address=' + String(r.address).slice(0, 12) + ' face=' + String(face) + ' peerGraph=' + String(!!bundle?.peerGraph?.upsert));
         bundle?.peerGraph?.upsert?.({ type: 'native', pubKey: r.address, name: face, transports: r.transports, reachable: true, nearby: true })
-          ?.catch?.(() => {});
+          ?.then?.((m) => console.info('[reachprobe] phone contact UPSERT ok address=' + String(m?.pubKey).slice(0, 12)))
+          ?.catch?.((e) => console.info('[reachprobe] phone contact UPSERT ERROR ' + String(e?.message ?? e).slice(0, 160)));
       } catch { /* the thread opens regardless */ }
       setContactThread({ contactId: r.address, name: face, peerAddr: r.address, seed: [] });
       setView('contacten');

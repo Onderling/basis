@@ -71,11 +71,12 @@ export default function OpPageModal({ visible, appOrigin, op, callSkill, onClose
               </View>
             ) : (
               <View key={f.name} style={styles.field}>
-                <Text style={styles.label}>{f.name}{f.required ? ' *' : ''}{f.choices ? ` (${f.choices.join(' | ')})` : ''}</Text>
+                {/* a declared label is what a person reads; the programme name only where none is declared */}
+                <Text style={styles.label}>{f.labelKey ? t(f.labelKey) : `${f.name}${f.required ? ' *' : ''}${f.choices ? ` (${f.choices.join(' | ')})` : ''}`}</Text>
                 <ThemedTextInput
                   style={styles.input}
                   value={values[f.name] ?? ''}
-                  placeholder={f.placeholder ?? (f.kind === 'boolean' ? 'true / false' : f.kind)}
+                  placeholder={f.placeholder ?? (f.labelKey ? '' : (f.kind === 'boolean' ? 'true / false' : f.kind))}
                   placeholderTextColor={theme.color.inkSoft}
                   autoCapitalize="none"
                   keyboardType={f.kind === 'number' ? 'numeric' : 'default'}

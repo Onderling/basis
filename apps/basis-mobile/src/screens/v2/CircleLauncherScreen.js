@@ -2805,6 +2805,7 @@ export default function CircleLauncherScreen({
         selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         circleId={selected.id}
         onBack={() => setView('detail')}
+        onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
       />
     );
   }

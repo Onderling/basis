@@ -22,13 +22,14 @@ import Btn from './Btn.js';
 import { changeSettingsDoor } from '../../../../basis/src/v2/governanceDoors.js';
 import { buildSubjectLabeler, subjectLabelerFor, deadlineLine, joinedSinceLine, voteFailedLine, enactOutcomeLine, reportTargetText } from '../../../../basis/src/v2/governanceView.js';
 import { dateLocaleOf } from '../../../../basis/src/v2/whenWords.js';
+import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
 import { GOVERNANCE_ACTIONS, OFFERED_GOVERNANCE_CLASSES, GOVERNANCE_CLASS_KEYS as CLASS_KEY, decisionClassFor } from '../../../../basis/src/v2/circlePolicy.js';
 const trOr = (key, fallback, params) => { const v = t(key, params); return v === key ? fallback : v; };
 
 // `governance`: the launcher's ONE binding (governanceOneBindingPerShell) — this screen decides with the same options as
 // every other screen on the phone (its own binding lacked the settings enactor, so approving a settings proposal here
 // closed it rejected).
-export default function CircleGovernanceScreen({ callSkill, governance, circleId, onBack, selfIn = null }) {
+export default function CircleGovernanceScreen({ callSkill, governance, circleId, onBack, selfIn = null, onCircleChanged = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [model, setModel] = useState({ view: { open: [], closed: [] }, isAdmin: false, policy: null });
@@ -63,6 +64,15 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
   }, [callSkill, governance, circleId]);
 
   useEffect(() => { load(); }, [load]);
+  // an OPEN screen follows its circle: a proposal or a vote from another device paints without leaving and coming back
+  // (the agent says a governance statement in its log is a change to the circle; the effect's return is the stop)
+  const feedRef = useRef(onCircleChanged);
+  feedRef.current = onCircleChanged;
+  const hasFeed = typeof onCircleChanged === 'function';
+  useEffect(() => {
+    if (!hasFeed) return undefined;
+    return followCircleChanges({ onCircleChanged: (fn) => feedRef.current?.(fn) ?? (() => {}), circleId, onChange: () => { load(); } });
+  }, [hasFeed, circleId, load]);
 
   const onVote = useCallback(async (proposalId, choice) => {
     const { gov, myWebid } = ctxRef.current;

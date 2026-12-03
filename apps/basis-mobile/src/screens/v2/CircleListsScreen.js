@@ -13,6 +13,7 @@ import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
 import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
+import { submitListAdd } from '../../../../basis/src/v2/listsOps.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const typeLabel = (type) => t(`circle.container.type.${type}`);
@@ -107,13 +108,14 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
   }, []);
 
   const submitAdd = useCallback(async () => {
-    const v = addText.trim(); const target = pendingAdd; const hint = pendingHint;
-    setPendingAdd(null); setPendingHint(null); setAddText('');
-    if (v && target && svcRef.current && openList) {
-      told(await callSkill?.('lists', 'addToList', { circleId, list: target, text: v, ...(hint ? { kind: hint } : {}) }, { door: 'tap' }));
-      reloadTree(openList.id);
-    }
-  }, [addText, pendingAdd, pendingHint, circleId, openList, reloadTree]);
+    if (!svcRef.current || !openList) return;
+    // the add through the one op; the typed text goes only when it answered ok (submitListAdd, the web's too)
+    const { result, keepText } = await submitListAdd({ callSkill, circleId, target: pendingAdd, text: addText, hint: pendingHint });
+    if (result) told(result);
+    setAddText(keepText);
+    if (!keepText) { setPendingAdd(null); setPendingHint(null); }
+    reloadTree(openList.id);
+  }, [addText, pendingAdd, pendingHint, circleId, openList, reloadTree, callSkill]);
 
   const onRowAction = useCallback(async (op, node) => {
     if (!svcRef.current || !openList) return;

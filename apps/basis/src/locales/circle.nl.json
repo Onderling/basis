@@ -4071,7 +4071,7 @@
       "doc": "One person an ask did not reach: the send could not go out."
     },
     "left_held": {
-      "text": "{{name}} (wacht op hen)",
+      "text": "{{name}} (nog niet aangekomen)",
       "doc": "One person an ask did not reach yet: it waits until their device answers."
     },
     "ask_heard": {

@@ -4066,7 +4066,7 @@
       "doc": "One person an ask did not reach: the send could not go out."
     },
     "left_held": {
-      "text": "{{name}} (waiting for them)",
+      "text": "{{name}} (not arrived yet)",
       "doc": "One person an ask did not reach yet: it waits until their device answers."
     },
     "ask_heard": {

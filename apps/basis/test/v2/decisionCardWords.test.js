@@ -14,6 +14,7 @@ const words = {
   'circle.settings.change_on': '{{what}} on',
   'circle.settings.change_other': 'and {{n}} more',
   'circle.governance.other_settings': '{{n}} other settings',
+  'circle.governance.other_settings_one': '1 other setting',
 };
 const t = (k, p = {}) => String(words[k] ?? k).replace(/\{\{(\w+)\}\}/g, (_, n) => String(p[n] ?? ''));
 
@@ -22,6 +23,7 @@ describe('a decision card says what is decided', () => {
     const label = subjectLabelerFor([], t);
     expect(label({ features: { lists: true } }, 'changePolicy')).toBe('Lists on');
     expect(label({ somethingNew: 1, another: 2, third: 3 }, 'changePolicy'), 'nothing it can name').toBe('3 other settings');
+    expect(label({ somethingNew: 1 }, 'changePolicy'), 'one it cannot name: the singular').toBe('1 other setting');
     expect(label({ features: { lists: true } }, 'changePolicy')).not.toMatch(/object/);
   });
 });
@@ -53,7 +55,7 @@ describe('the count, by state', () => {
     }
     for (const lang of ['en', 'nl']) {
       const g = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8')).governance;
-      for (const k of ['tally', 'tally_enough', 'tally_final', 'other_settings']) expect(g[k]?.text, `${lang}: ${k}`).toEqual(expect.any(String));
+      for (const k of ['tally', 'tally_enough', 'tally_final', 'other_settings', 'other_settings_one']) expect(g[k]?.text, `${lang}: ${k}`).toEqual(expect.any(String));
       expect(g.tally.text, lang).toMatch(/\{\{need\}\}/);
       expect(g.tally_final.text, `${lang}: the final line says "needed"`).not.toMatch(/needed|nodig/);
     }

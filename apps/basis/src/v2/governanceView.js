@@ -57,7 +57,10 @@ export function subjectLabelerFor(members, t) {
     // name none of them, how many settings it changes (the describer's 'and N more' only follows a named change)
     if (action === 'changePolicy' && typeof s === 'object') {
       const lines = policyChangeLines(s);
-      if (lines.length === 1 && lines[0].key === 'circle.settings.change_other') return t('circle.governance.other_settings', { n: lines[0].params.n });
+      if (lines.length === 1 && lines[0].key === 'circle.settings.change_other') {
+        const n = lines[0].params.n;
+        return t(n === 1 ? 'circle.governance.other_settings_one' : 'circle.governance.other_settings', { n });
+      }
       return policyChangeText(lines, t);
     }
     if (typeof s === 'object') return '';   // never an object printed as text

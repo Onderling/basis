@@ -8390,6 +8390,10 @@
       "text": "{{n}} andere instellingen",
       "doc": "Governance: a settings change whose settings cannot be named, counted."
     },
+    "other_settings_one": {
+      "text": "1 andere instelling",
+      "doc": "Governance: a settings change with one setting it cannot name."
+    },
     "deadline": {
       "text": "sluit {{when}}",
       "doc": "Governance — when this vote closes ({{when}}: today/tomorrow at a time, else the date)."

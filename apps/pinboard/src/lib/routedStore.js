@@ -17,6 +17,7 @@ import { isLaneCarriedItem } from '@onderling/circles';
 // proven addresses: the membership lane) and the RULES HEAD (the rules lane's admin-checked rules-update).
 const LOCAL_TYPES = Object.freeze(['membership-redemption', 'group-rules']);
 const CIRCLE_TYPES = Object.freeze([...NOTICEBOARD_POST_TYPES, ...LOCAL_TYPES]);
+const RULES_PROBE_LAST = new Map();   // PROBE (never merge): circle → rules rows at the last read
 // What is the person's own, not the circle's: the invite code (the admin's secret, no circle member may hold it) and who
 // answered my post. With a host own store they live there, written as the self the person is in that circle (the
 // actor, for the answers), so each rides that self's own-devices lane only.
@@ -229,10 +230,28 @@ export function createRoutedStore({ pile, hostCircles, homeCircle = null, isPost
     const own = mayBeOwn(filter) ? await ownTaskStore() : null;
     if (own) lists.push(((await own.tasks[verb](filter)) ?? []).filter((it) => OWN_TYPES.includes(it?.type)));
     if (!mayBeInCircles(filter)) return unionById(lists).filter((r) => !OWN_TYPES.includes(r?.type) || namesOwnType(filter, r));
-    for (const c of await circlesFor(filter)) {
-      for (const ts of [await readStoreOf(c), await localStoreOf(c)]) {
+    const probe = filter?.type === 'group-rules' ? new Map() : null;
+    const probeFor = probe ? await circlesFor(filter) : null;
+    for (const c of probeFor ?? await circlesFor(filter)) {
+      const stores = [await readStoreOf(c), await localStoreOf(c)];
+      for (const ts of stores) {
         if (ts) lists.push(((await ts[verb](filter)) ?? []).filter((it) => isCircleRow(it)));
       }
+      if (probe) probe.set(c, { read: !!stores[0], local: !!stores[1] });
+    }
+    // PROBE (never merge): a circle whose rules rows drop to none says which store answered and whether it was read at all
+    if (probe) {
+      const now = new Map();
+      for (const r of unionById(lists)) { const g = circleOf(r); if (g) now.set(g, (now.get(g) ?? 0) + 1); }
+      for (const [g, before] of RULES_PROBE_LAST) {
+        const after = now.get(g) ?? 0;
+        if (before > 0 && after === 0) {
+          const s = probe.get(g);
+          console.warn(`[rules-probe] circle ${String(g).slice(0, 12)}: rules rows ${before} → 0; read here: ${s ? `yes (read store ${s.read ? 'yes' : 'no'}, local store ${s.local ? 'yes' : 'no'})` : 'NO, not among the circles read'}; circles read: ${probe.size}`);
+        }
+      }
+      for (const [g, n] of now) if (n > 0) RULES_PROBE_LAST.set(g, n);
+      for (const g of [...RULES_PROBE_LAST.keys()]) if (!now.has(g)) RULES_PROBE_LAST.set(g, 0);
     }
     // the answers row is this device's own bookkeeping, not an item a reader lists
     return withPrivate(unionById(lists).filter((r) => !OWN_TYPES.includes(r?.type) || namesOwnType(filter, r)));

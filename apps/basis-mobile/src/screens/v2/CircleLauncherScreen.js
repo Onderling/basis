@@ -128,6 +128,7 @@ import {
   statingPolicyStore, saveCircleSettings,
   // profile-update propagation — the silent "pull-me" entry kind (the roster PULL trigger).
 } from '@onderling-app/basis';
+import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';   // the open Tasks tab follows its circle (the Lists tab's way)
 // B (circle bot) — v2 free-text→LLM→command surface (shared with web). Deep-imported like the other
 // v2 modules (circleChatReceiver etc.) since they're not on the basis barrel.
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected inline menu), shared with web.
@@ -361,7 +362,7 @@ import CircleMijScreen from './CircleMijScreen.js';   // mij#personas — the "M
 import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven cards (web twin: web/v2/introDeck.js)
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
-import { bindCircleGovernance, openPolicyProposals, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
+import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
 import { launcherListPaint } from './launcherListPaint.js';
 import { bootFailureNotice, storedValueRefusedNotice } from '../../../../basis/src/v2/bootFailure.js';
@@ -1210,6 +1211,7 @@ export default function CircleLauncherScreen({
     const broadcast = makeGovernanceBroadcast((...a) => bundle.callSkill(...a));   // the one shared fan
     return bindCircleGovernance({
       eventLog, callSkill: bundle.callSkill, getPolicy: (cid) => policyStore.get(cid),
+      actState: bundle?.actState ?? null,   // a person's acts on it said on the act strip, in their own words (web parity)
       agent: bundle?.agent ?? null,   // an enacted removal is the whole removal (unbind + the authorize snapshot)
       myRef: (cid) => { try { return bundle?.agent?.circleSelf?.(cid)?.webid ?? (getCircleActorWebId() || ''); } catch { return getCircleActorWebId() || ''; } }, genId: () => `gov-${Math.random().toString(36).slice(2, 10)}`, broadcast,
       circleIdentityFor: bundle?.agent?.circleIdentityFor ?? null,
@@ -2852,11 +2854,8 @@ export default function CircleLauncherScreen({
         selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         // a member's proposal, or an admin's under consensus — signed as this device's self in the circle (the host decides the ref)
         onProposePolicy={async (cid, patch, { asMember = false } = {}) => {
-          if (!govPolicy) return;
-          await govPolicy.propose({
-            circleId: cid, action: 'changePolicy', subject: patch,
-            actor: { role: asMember ? 'member' : 'admin' },
-          });
+          // the governance handle tells the act strip (governanceActs.js): the proposal was sent, what it changes (web parity)
+          return proposePolicyChange(govPolicy, { circleId: cid, patch, asMember });
         }}
         loadPolicyProposals={govPolicy ? (cid) => openPolicyProposals(govPolicy, cid) : null}
         onAnswerPolicyProposal={govPolicy ? (cid, proposalId, choice) => govPolicy.vote({ circleId: cid, proposalId, choice }) : null}
@@ -3883,6 +3882,12 @@ function CircleDetail({
     })();
     return () => { alive = false; };
   }, [activeTab, circle?.id, rawCallSkill, tasksReloadTick]);
+  // …and the OPEN Tasks tab follows the circle's change feed (the Lists tab's way, web alike): a task made by the tab's
+  // own form, the "+", the bot or a member paints without the tab being left and the circle opened again
+  useEffect(() => {
+    if (activeTab !== 'tasks' || !circle?.id) return undefined;
+    return followCircleChanges({ onCircleChanged, circleId: circle.id, onChange: () => setTasksReloadTick((n) => n + 1) });
+  }, [activeTab, circle?.id, onCircleChanged]);
 
   // α.1e — materialized screen blocks for the active recipe.  null
   // until the load below resolves; [] when the book is empty.

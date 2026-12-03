@@ -34,6 +34,8 @@ import { whenWords, timeWords, dateLocaleOf } from './whenWords.js';
 import { translatorOr } from '../locales/translatorOr.js';
 import { personasHereRows } from './personasHere.js';
 import { describeRules } from './reminderWords.js';
+import { policyChangeText } from './policyChangeWords.js';
+import { GOVERNANCE_ACTS, governanceActFact } from './governanceActs.js';
 
 /** The op families: op id → family. The ops a household bot reaches that act (its reads are painted as lists). */
 export const REPLY_FAMILY = Object.freeze({
@@ -72,6 +74,9 @@ export const REPLY_FAMILY = Object.freeze({
   listOpen: 'who',
   listMine: 'mine',
   weekOverview: 'day',
+  // a person's governance acts (propose, vote, decide, override, a report filed, set aside or handled): where the
+  // decision stands, and what a settings proposal changes (governanceActs.js)
+  ...Object.fromEntries(Object.values(GOVERNANCE_ACTS).map((id) => [id, 'governance'])),
 });
 
 /** The families that READ: a door paints their line instead of the list it would paint (`isReadFamily`). */
@@ -123,6 +128,8 @@ export function replyFact(result, { opId, args = {} } = {}) {
       return choreOpFact(id, result, args) ?? own;
     case 'persona':
       return personaFact(id, result);
+    case 'governance':
+      return governanceActFact(id, result, args) ?? own;
     case 'history':
       return historyFact(result);
     case 'who':
@@ -329,6 +336,7 @@ function word(fact, t) {
   };
   if (fact.who !== undefined) vars.who = Array.isArray(fact.who) && !fact.who.length && fact.nobody ? t('circle.reply.who_nobody') : peopleWords(fact.who, t);
   if ('time' in vars) vars.time = timeWords(vars.time);
+  if (Array.isArray(fact.changes)) vars.what = policyChangeText(fact.changes, t);
   // reminder rules, worded in the person's language ("een uur van tevoren", "de avond ervoor")
   if (fact.reminders) vars.rules = describeRules(fact.reminders.rules, t) + (fact.reminders.mode === 'add' ? ` (${t('circle.lists.reminders_on_top')})` : '');
   if (fact.when) {

@@ -43,5 +43,7 @@ test('the Tasks tab add: the entry\'s form, labelled, and the task it makes is i
   await expect.poll(async () => JSON.stringify(await page.evaluate(
     async (cid) => window.onderlingCall('tasks', 'listOpen', { circleId: cid }).catch((e) => ({ error: String(e) })), circleId)),
   { timeout: 15_000, message: 'the task is in the circle' }).toContain('ramen lappen');
+  // and the open tab shows it, without being left and opened again (the walk: "No tasks in this circle yet." stayed)
+  await expect(page.locator('.circle-view__task-text', { hasText: 'ramen lappen' }), 'the open tab shows the new task').toBeVisible({ timeout: 10_000 });
   expect(errs).toEqual([]);
 });

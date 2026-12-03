@@ -1577,6 +1577,9 @@ export const pinboardManifest = {
       surfaces: {
         chat: { hint: 'Fan a governance statement (propose/vote/resolve/rules-update) to a circle.' },
         ui:   { control: 'page' },
+        // carrying, never a person's act: the act is the propose, the vote, the decision (each told to the act strip in
+        // its own words by the governance handle, governanceActs.js); painting the fan put "Done." over the act's line
+        actState: 'none',
       },
     },
     {

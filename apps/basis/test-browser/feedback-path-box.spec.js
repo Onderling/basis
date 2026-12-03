@@ -184,7 +184,7 @@ test('a visitor writes to the maker: the box takes it, the maker\'s screen shows
       const visitorNow = await rostersOf(visitor.page);
       const boxMembership = walkLog(dataDir).filter((e) => /follow|announce|member|roster|join|refus|presence|primary|lanes/.test(String(e.kind))).slice(-30);
       const refusals = (lines) => lines.filter((l) => /refus|denied|reject|not a member|unknown/i.test(l)).slice(-15);
-      rosterOfOne = `\n  visitor rosters: ${JSON.stringify(visitorNow)}\n  box walk log (members, announcements, refusals): ${JSON.stringify(boxMembership)}\n  maker refusals:\n${refusals(makerConsole).join('\n')}\n  visitor refusals:\n${refusals(visitorConsole).join('\n')}`;
+      rosterOfOne = `\n  box pair membership:\n${(box?.out ?? '').split('\n').filter((l) => /\[pair-membership\]|\[membership\]/.test(l)).slice(-20).join('\n')}\n  visitor rosters: ${JSON.stringify(visitorNow)}\n  box walk log (members, announcements, refusals): ${JSON.stringify(boxMembership)}\n  maker refusals:\n${refusals(makerConsole).join('\n')}\n  visitor refusals:\n${refusals(visitorConsole).join('\n')}`;
     }
     expect(makerFollowed[0][1].length, `the followed pair roster names both persons on the maker's tab: ${JSON.stringify(makerFollowed)}${rosterOfOne}`).toBeGreaterThanOrEqual(2);
     log('STEP4b the tab follows the box', 'PASS', `into ${makerFollowed[0][0]}…: ${JSON.stringify(makerFollowed[0][1])}`);

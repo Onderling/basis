@@ -4057,6 +4057,18 @@
       "text": "Asked {{sent}} of {{peers}} nearby",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "ask_sent_left": {
+      "text": "Asked {{sent}} of {{peers}} nearby. Not reached: {{who}}.",
+      "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."
+    },
+    "left_failed": {
+      "text": "{{name}} (no connection)",
+      "doc": "One person an ask did not reach: the send could not go out."
+    },
+    "left_held": {
+      "text": "{{name}} (waiting for them)",
+      "doc": "One person an ask did not reach yet: it waits until their device answers."
+    },
     "ask_heard": {
       "text": "Heard by {{heard}} of {{peers}} nearby",
       "doc": "Receipt count for a room ask: peers whose shell confirmed it landed (the same delivery receipt chat uses)."

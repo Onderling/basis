@@ -70,21 +70,25 @@ export function createAskChannel({ listPeers = () => [], sendTo, now = () => Dat
     async broadcastKind(subtype, body) {
       const peers = listPeers() ?? [];
       let sent = 0; let failed = 0; let reached = 0;
+      // who it did NOT reach, and why: `failed` (no connection, the send threw or had no address) or `held` (sent, and
+      // waiting until they answer). The asker reads it ("Asked 1 of 2: not reached Kees, no connection"), in peer order.
+      const outcome = new Map();
       // ALL AT ONCE: each send waits out its own handshake, so a peer that never answers (a device on another version,
       // one gone from the wifi) costs its own timeout and nobody else's. One after another, a silent peer early in the
       // fan held a line to the rest of the room for about 38 s (two phones, 2026-11-27).
       await Promise.all(peers.map(async (peer) => {
         const address = peer?.pubKey ?? peer?.id ?? null;
-        if (!address || typeof sendTo !== 'function') { failed += 1; return; }
+        if (!address || typeof sendTo !== 'function') { failed += 1; if (address) outcome.set(address, 'failed'); return; }
         try {
           const r = await sendTo(address, { subtype, ...body });
           sent += 1;
           // `reached` is what the transport confirms it handed over (`delivered`), not what we attempted:
           // a send that is HELD for an unreachable peer is a send, not a room that heard.
-          if (sendWentOut(r)) reached += 1;
-        } catch (err) { failed += 1; report(err, `broadcast:${subtype}`); }
+          if (sendWentOut(r)) reached += 1; else outcome.set(address, 'held');
+        } catch (err) { failed += 1; outcome.set(address, 'failed'); report(err, `broadcast:${subtype}`); }
       }));
-      return { sent, failed, reached, peers: peers.length };
+      const left = peers.map((p) => p?.pubKey ?? p?.id ?? null).filter((a) => a && outcome.has(a)).map((address) => ({ address, why: outcome.get(address) }));
+      return { sent, failed, reached, peers: peers.length, left };
     },
 
     /**

@@ -107,6 +107,23 @@ export function nearbyWho({ rows = [], t } = {}) {
   };
 }
 
+/**
+ * The notice after an ask went out, worded once for both shells: the real reach ("Asked 2 of 3 nearby"), and when it
+ * missed someone, WHO and WHY (no connection, or waiting until they answer) — the walk read "Asked 1 of 2 nearby" and
+ * could not tell who was missed or whether waiting would help. `who` names a room address as the room does.
+ * @param {{sent: number, peers: number, left?: Array<{address: string, why: 'failed'|'held'}>}} r  the fan's answer
+ * @param {(address: string) => string} who
+ * @param {(key: string, vars?: object) => string} t
+ * @returns {{key: string, vars: object}}  a notice key under `circle.nearbyScreen`
+ */
+export function askReachNotice(r, who, t) {
+  const left = Array.isArray(r?.left) ? r.left : [];
+  const vars = { sent: r?.sent ?? 0, peers: r?.peers ?? 0 };
+  if (!left.length) return { key: 'ask_sent', vars };
+  const named = left.map((l) => t(`circle.nearbyScreen.left_${l.why === 'held' ? 'held' : 'failed'}`, { name: who(l.address) }));
+  return { key: 'ask_sent_left', vars: { ...vars, who: named.join(', ') } };
+}
+
 /** The visibility states in which the room does not see this person: "even stil", the radio off, no level chosen yet.
  *  Announced against the person's wish ("still visible") is not among them — the room sees the device anyway. */
 const HIDDEN_KEYS = Object.freeze(['hidden', 'not_chosen', 'radio_off']);
@@ -632,7 +649,10 @@ export function createNearbyScreen({
         const result = await askChannel.broadcast(built.ask);
         // Reports the REAL reach. "Asked 3 of 5 nearby" is honest; "sent" implies everyone heard it.
         emit();   // my ask does not echo into the room list, but its OWN row (heard + clock) must appear now
-        return { ok: true, ask: built.ask, ...result };
+        // what to say: the real reach, and who it missed and why (`askReachNotice`), named as the room names them
+        const tt = typeof t === 'function' ? t : (k) => k;
+        const notice = askReachNotice(result, nearbyWho({ rows: model().rows, t: tt }), tt);
+        return { ok: true, ask: built.ask, ...result, notice };
       } catch (err) {
         try { onError?.(err, 'askRoom'); } catch { /* diagnostics only */ }
         return { ok: false, reason: err?.message ?? 'broadcast-failed', ask: built.ask };

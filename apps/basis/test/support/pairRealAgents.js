@@ -80,7 +80,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { carryLandedStatement, restoreHoldHooks } from '../../src/v2/circleLanes.js';
+import { carryLandedStatement, restoreHoldHooks, pullCircleLanes } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
@@ -378,6 +378,12 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       try { await membershipCatchUp.requestCircle(circleId, { callSkill: (...x) => agent.callSkill(...x) }); } catch { /* next */ }
     });
   }
+  // a circle that refused a member's envelope is pulled once when its roster gains a key: the same registration the
+  // shared lane table makes, over the catch-ups this harness composes (the refs fill in below)
+  agent.setCatchUpAfterRefusal?.((circleId) => pullCircleLanes(
+    { membership: membershipCatchUp, gov: govCatchUpRef.current, key: keyCatchUpRef.current, task: itemsCatchUpRef.current, chat: chatCatchUp },
+    circleId, { callSkill: (...x) => agent.callSkill(...x) },
+  ));
   pairSeams.bindSelf = (circleId) => bindCircleAddresses([nodeRef.current], circleId);
   const nodeRef = { current: null };
   const carryToSiblings = typeof agent.siblingCarry?.carry === 'function' ? (p, o) => agent.siblingCarry.carry(p, o) : null;

@@ -33,6 +33,9 @@ import { CONTACT_TURN_BROADCAST } from '../src/v2/contactTurnFan.js';
 import { EventLog } from '../src/eventLog.js';
 
 const GROUP = 'contact-turn-fan-circle';
+// PROBE (to be removed): refusals and holds during the walk
+const PROBE_LINES = [];
+for (const k of ['info', 'warn']) { const o = console[k].bind(console); console[k] = (...a) => { const t = a.map(String).join(' '); if (/refus|SENDER_NOT|unreachable|holding|no pubKey|not-a-sibling|dropped|giving up|l1328-probe/i.test(t)) PROBE_LINES.push(`${k}: ${t.slice(0, 220)}`); o(...a); }; }
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 // The enrolling device's first words to its sibling speak as the PERSON (its per-circle address is on nobody's roster
 // yet) — exactly what the production enrol consume does (`asPerson`, 2026-09-16). A stranger's send below stays plain.
@@ -155,17 +158,19 @@ describe('a contact-thread turn reaches the person\'s other devices', () => {
   }, 120_000);
 
   it("THE PAIR ROSTER decides where a contact's DM lands (L105, the route): Bea's reply goes to the device ON the pair roster — the always-on one, which wrote first and made it — and reaches the phone by the carry; the primary-DEVICE choice governs the relay registration, not this", async () => {
-    // The always-on device sent the first DM ('anna-1'), so it founded/joined the pair roster with Bea; the phone is
-    // not on that roster (a circle made on one device reaches a sibling by the enrol seed or the pod mirror, not
-    // live — the standing gap for every circle). So Bea's reply travels over the pair roster to the always-on
-    // device's per-circle address there, and the phone gets it by the contact-turn carry.
+    // The always-on device sent the first DM ('anna-1'), so it founded/joined the pair roster with Bea. The phone FOLLOWS
+    // that circle live (circle-follow, since 2026-09-21: a circle one device founds reaches its siblings), and both
+    // devices hold the pair circle's ONE per-circle address (one key per persona per circle). Which socket the relay
+    // hands that address to is the primary-device registration's choice; the other device gets the turn by the carry.
+    // (Before 2026-12-03 this said the phone was NOT on the roster: true only in a harness that never composed the
+    // follow, and the assertion below leaned on it.)
     const pairId = await until(async () => (await alwaysOn.agent.pairRouteFor?.(bea.pubKey))?.circleId ?? null, { timeout: 20000, step: 200 });
     expect(pairId, 'the always-on device holds no pair roster with Bea').toMatch(/^pair-/);
     // Bea's side forms its half of the pair roster asynchronously too (the invite, the join): wait for it as for Anna's
     const beaRoute = await until(async () => { const r = await bea.agent.pairRouteFor(phone.pubKey); return r?.circleId ? r : null; }, { timeout: 20000, step: 200 });
     expect(beaRoute, 'Bea\'s route to Anna').toMatchObject({ to: alwaysOn.agent.circleAddressFor(pairId), circleId: pairId });
-    // The phone claims the primary DEVICE: the relay registrations move (the profile + person addresses); the pair
-    // roster's route does not — Bea's DM still lands on the always-on device, and the phone still gets it by the carry.
+    // The phone claims the primary DEVICE: the relay registrations move. Bea's DM lands on ONE of Anna's devices (the
+    // pair circle's address is held by both) and is readable on both through the carry.
     const claim = await phone.agent.claimPrimaryDevice();
     expect(claim.ok, JSON.stringify(claim)).toBe(true);
     expect(await until(() => (alwaysOn.agent.primaryDevice.current()?.deviceId === claim.claim.deviceId ? true : null), { timeout: 15000, step: 100 }), 'the always-on device never learned the claim').toBe(true);
@@ -177,8 +182,37 @@ describe('a contact-thread turn reaches the person\'s other devices', () => {
       if ((await textsIn(phone, bea.pubKey)).includes('op de telefoon dan')) return 'phone';
       return null;
     }, { timeout: 20000, step: 100 });
-    expect(landedOn, "Bea's reply did not go over the pair roster to the device on it").toBe('always-on');
-    expect(await until(async () => ((await textsIn(phone, bea.pubKey)).includes('op de telefoon dan') ? true : null), { timeout: 20000, step: 100 }), 'the phone never got it by the carry').toBe(true);
+    // PROBE (to be removed): on a miss, does it arrive later at all, and what was refused meanwhile
+    let late = null;
+    if (!landedOn) {
+      const t0 = Date.now();
+      late = await until(async () => {
+        if ((await textsIn(alwaysOn, bea.pubKey)).includes('op de telefoon dan')) return `always-on after ${Date.now() - t0} ms more`;
+        if ((await textsIn(phone, bea.pubKey)).includes('op de telefoon dan')) return `phone after ${Date.now() - t0} ms more`;
+        return null;
+      }, { timeout: 60000, step: 200 });
+      const rosterOf = async (n) => ((await n.agent.callSkill('pinboard', 'listGroupMembers', { groupId: pairId }))?.members ?? []).map((m) => `${String(m.webid).slice(0, 6)}@${(m.circleAddresses ?? []).map((a) => String(a).slice(0, 6)).join('|')}`);
+      PROBE_LINES.push(`phone roster ${JSON.stringify(await rosterOf(phone))}; always-on roster ${JSON.stringify(await rosterOf(alwaysOn))}; bea ${bea.pubKey.slice(0, 6)} at ${String(bea.agent.circleAddressFor(pairId)).slice(0, 6)}; pair address ${String(alwaysOn.agent.circleAddressFor(pairId)).slice(0, 6)}; phone holds it ${String(phone.agent.circleAddressFor?.(pairId)).slice(0, 6)}`);
+    }
+    expect(['always-on', 'phone'], `Bea's reply reached neither of Anna's devices in 20 s; later: ${late ?? 'never in 60 s more'}\n${PROBE_LINES.slice(-40).join('\n')}`).toContain(landedOn);
+    for (const [name, node] of [['the always-on device', alwaysOn], ['the phone', phone]]) {
+      expect(await until(async () => ((await textsIn(node, bea.pubKey)).includes('op de telefoon dan') ? true : null), { timeout: 20000, step: 100 }), `${name} never got it (landed on the ${landedOn})`).toBe(true);
+    }
+  }, 120_000);
+
+  it('the PRIMARY device (the phone) is OFF: Bea\'s reply reaches the always-on device at once, and the phone when it is back', async () => {
+    await phone.agent.sa.relay.disconnect();
+    expect(await until(() => (phone.agent.sa.relay.connected ? null : true), { timeout: 5000, step: 50 }), 'the phone is still connected').toBe(true);
+    await new Promise((r) => setTimeout(r, 800));
+    const t0 = Date.now();
+    await bea.contactThreadChannel.sendTurn({ peerAddr: phone.pubKey, threadId: bea.pubKey, text: 'ben je thuis', messageId: 'bea-off' }).sent;
+    const onAlwaysOn = await until(async () => ((await textsIn(alwaysOn, bea.pubKey)).includes('ben je thuis') ? true : null), { timeout: 20000, step: 100 });
+    expect(onAlwaysOn, 'with the primary off, the reply did not reach the always-on device').toBe(true);
+    expect(Date.now() - t0, 'the always-on device got it only late').toBeLessThan(10000);
+    await phone.agent.connectPeerTransport({ relayUrl, onPeerMessage: (env) => phone._routerRef.fn?.(env), awaitRelayReady: true });
+    await bindCircleAddresses([phone], GROUP);
+    expect(await until(async () => ((await textsIn(phone, bea.pubKey)).includes('ben je thuis') ? true : null), { timeout: 30000, step: 200 }),
+      'the phone never got it once it was back').toBe(true);
   }, 120_000);
 
   it('the same turn arriving twice is stored once', async () => {

@@ -1332,11 +1332,17 @@ export async function createRealHouseholdAgent(opts = {}) {
   // waits for the other half of a roster read: binding the members' addresses to their keys (`bindCircleAddressKeysFor`,
   // which records the senders from the same rows). One trigger for both reasons; the re-judge runs the full check.
   sa.onParked?.((circleId, info) => {
+    console.info(`[l1328-probe] parked in ${String(circleId).slice(0, 14)}: reason=${info?.reason ?? '?'} from=${String(info?.from ?? info?.sender ?? '?').slice(0, 8)} keys=${Object.keys(info ?? {}).join(',')}`);
     const refresh = info?.reason === 'unbound-sender' ? rebindCircleKeys(circleId) : rereadCircleRoster(circleId);
-    Promise.resolve(refresh).catch(() => {}).then(() => sa.rejudgeParked?.(circleId));
+    Promise.resolve(refresh).catch((e) => { console.info(`[l1328-probe] the refresh threw in ${String(circleId).slice(0, 14)}: ${e?.message ?? e}`); })
+      .then(async () => {
+        const r = await sa.rejudgeParked?.(circleId);
+        console.info(`[l1328-probe] re-judged ${String(circleId).slice(0, 14)} after the ${info?.reason === 'unbound-sender' ? 'rebind' : 'roster read'}: ${JSON.stringify(r ?? null).slice(0, 200)}`);
+      });
   });
   // what happened to parked input, in the log a person can hand over (codes only: never an address, an id or a circle)
   sa.onParkEvent?.(({ kind, reason, cause } = {}) => {
+    console.info(`[l1328-probe] park event: ${kind} reason=${reason ?? '-'} cause=${cause ?? '-'}`);
     try { structuredLog[kind === 'admit' || kind === 'park' ? 'info' : 'warn']('agent', `park.${kind}`, { reason, ...(cause ? { cause } : {}) }); } catch { /* never breaks receive */ }
   });
   // one bind per circle in flight: a burst of parks shares it (the parks are re-judged after it either way)

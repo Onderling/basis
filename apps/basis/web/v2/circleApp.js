@@ -6295,6 +6295,7 @@ function renderListsInto(body, circleId) {
   let pendingHint = null;    // the chosen child type for the pending input (from the picker), or null = default
   let pendingPick = null;    // { node, kinds } — a container awaiting a TYPE choice (the ambiguous-type picker)
   let pendingText = '';      // what the person typed into the add-input, kept when the add was refused
+  let pendingLine = null;    // why the last add did not go (the shared act line), shown under the kept text
 
   const typeLabel = (type) => t(`circle.container.type.${type}`, undefined, type);
 
@@ -6308,7 +6309,7 @@ function renderListsInto(body, circleId) {
     if (openListId) {
       const back = document.createElement('button');
       back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = `← ${t('circle.lists.title')}`;
-      back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; pendingText = ''; draw(); });
+      back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; pendingText = ''; pendingLine = null; draw(); });
       body.appendChild(back);
       const tree = await svc.tree(circleId, openListId);
       if (tree) {
@@ -6320,7 +6321,7 @@ function renderListsInto(body, circleId) {
             const { ambiguous, kinds } = svc.addKinds(node.type);
             if (ambiguous) { pendingPick = { node, kinds }; pendingAddTo = null; }
             else { pendingAddTo = node.id; pendingHint = null; pendingPick = null; }
-            pendingText = '';
+            pendingText = ''; pendingLine = null;
             draw();
           },
           onRowAction: async (op, node) => {
@@ -6363,10 +6364,17 @@ function renderListsInto(body, circleId) {
           const { result, keepText } = await submitListAdd({ callSkill: rawCallSkill, circleId, target: pendingAddTo, text: addInput.value, hint: pendingHint });
           if (result) toldTap(result);
           pendingText = keepText;
+          // a refusal says so in the one act line (an availability refusal is said by toldTap already)
+          pendingLine = result && result.ok === false && result.refusal?.layer !== 'availability' ? (actStateLine({ state: 'failed', result }, { t })?.text ?? null) : null;
           if (!keepText) { pendingAddTo = null; pendingHint = null; }
           draw();
         });
         body.appendChild(addForm);
+        if (pendingLine) {
+          const why = document.createElement('p');
+          why.className = 'cc-lists-panel__add-error'; why.setAttribute('role', 'status'); why.textContent = pendingLine;
+          body.appendChild(why);
+        }
         setTimeout(() => { try { addInput.focus(); } catch { /* */ } }, 0);
       }
       return;

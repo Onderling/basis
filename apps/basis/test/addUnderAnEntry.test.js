@@ -55,8 +55,9 @@ describe('"+ add" on an entry', () => {
     const refused = await submitListAdd({ callSkill, circleId: C, target: 'Nergens', text: 'Dakgoot' });
     expect(refused.result?.ok).toBe(false);
     expect(refused.keepText, 'the refusal took the typed text with it').toBe('Dakgoot');
-    const threw = await submitListAdd({ callSkill: () => { throw new Error('offline'); }, circleId: C, target: list.itemId, text: 'Tuin' });
+    const threw = await submitListAdd({ callSkill: () => { throw new Error('socket hang up at relay.test'); }, circleId: C, target: list.itemId, text: 'Tuin' });
     expect(threw.keepText).toBe('Tuin');
+    expect(threw.result, 'a thrown error reached the screen as text').toEqual({ ok: false, code: 'threw' });
   });
 
   it('a list named by its words still works, and an id that is no container is still refused by name', async () => {

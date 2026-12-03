@@ -574,7 +574,8 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
 /**
  * "+ ADD" FROM A LIST SCREEN, both shells: the add through the one op, and what the input keeps after it. The typed
  * text is cleared only when the add answered ok; a refusal leaves it, so nothing the person typed is lost to a refusal
- * (seen 2026-11-27: the text went with the error). The shells paint `result` (their own refusal line) and `keepText`.
+ * (seen 2026-11-27: the text went with the error). The shells paint `keepText`, and a refusal through the shared act
+ * line (`actStateLine`: "That did not work." with the op's own worded refusal); a throw is a fixed code, never its text.
  * @param {{ callSkill: Function, circleId: string, target: string, text: string, hint?: string|null }} a
  * @returns {Promise<{ result: object|null, keepText: string }>}
  */
@@ -585,7 +586,9 @@ export async function submitListAdd({ callSkill, circleId, target, text, hint = 
   try {
     result = await callSkill('lists', 'addToList', { circleId, list: target, text: typed, ...(hint ? { kind: hint } : {}) }, { door: 'tap' });
   } catch (err) {
-    result = { ok: false, error: String(err?.message ?? err) };
+    // a person never reads a thrown error: the log keeps it, the screen says its own plain line (the code says why)
+    console.warn(`[lists] the add threw: ${err?.message ?? err}`);
+    result = { ok: false, code: 'threw' };
   }
   return { result, keepText: result?.ok === true ? '' : typed };
 }

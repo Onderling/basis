@@ -2944,6 +2944,10 @@
       "text": "Voorstel sturen →",
       "doc": "Save-button label when consensus is required."
     },
+    "proposal_sent": {
+      "text": "Voorstel verstuurd: {{what}}. Het geldt zodra er genoeg stemmen zijn.",
+      "doc": "After Send proposal: the change waits for the admins' vote; {{what}} lists what it changes."
+    },
     "pending": {
       "text": "Wijzigingen moeten eerst door mede-admins worden goedgekeurd.",
       "doc": "Footer note when consensus is active."
@@ -8296,6 +8300,60 @@
     }
   },
   "governance": {
+    "act": {
+      "propose_pending": {
+        "text": "Voorstel verstuurd. Het geldt zodra er genoeg stemmen zijn.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): still open."
+      },
+      "propose_approved": {
+        "text": "Besloten, en uitgevoerd.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): accepted at once or now."
+      },
+      "propose_rejected": {
+        "text": "Voorstel verstuurd, en afgewezen.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): turned down."
+      },
+      "vote_pending": {
+        "text": "Je stem telt mee. Het besluit wacht op meer stemmen.",
+        "doc": "The act strip after a vote on a proposal: still open."
+      },
+      "vote_approved": {
+        "text": "Je stem telt mee: het voorstel is aangenomen.",
+        "doc": "The act strip after a vote on a proposal: accepted at once or now."
+      },
+      "vote_rejected": {
+        "text": "Je stem telt mee: het voorstel is afgewezen.",
+        "doc": "The act strip after a vote on a proposal: turned down."
+      },
+      "tally_pending": {
+        "text": "Geteld: nog niet beslist.",
+        "doc": "The act strip after the votes are counted (Decide): still open."
+      },
+      "tally_approved": {
+        "text": "Geteld: aangenomen.",
+        "doc": "The act strip after the votes are counted (Decide): accepted at once or now."
+      },
+      "tally_rejected": {
+        "text": "Geteld: afgewezen.",
+        "doc": "The act strip after the votes are counted (Decide): turned down."
+      },
+      "override": {
+        "text": "Je hebt het als beheerder besloten.",
+        "doc": "The act strip after an admin decided a proposal over the vote."
+      },
+      "report_file": {
+        "text": "Melding verstuurd naar de beheerders.",
+        "doc": "The act strip after a member reported something."
+      },
+      "report_dismiss": {
+        "text": "Melding terzijde gelegd.",
+        "doc": "The act strip after an admin set a report aside."
+      },
+      "report_act": {
+        "text": "Melding afgehandeld.",
+        "doc": "The act strip after an admin acted on a report."
+      }
+    },
     "title": {
       "text": "Besluiten",
       "doc": "Governance panel heading — the circle's open + settled governed decisions (Phase 4 §5 L4)."

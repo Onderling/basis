@@ -254,7 +254,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
-import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
+import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
 import { voteFailedLine, enactOutcomeLine } from '../../src/v2/governanceView.js';
 // The lane table both shells (and a headless device) build from one place.
@@ -4851,6 +4851,7 @@ let mijGov = null;
 function shellGovernance({ myWebid = '' } = {}) {
   return bindCircleGovernance({
     eventLog, callSkill: rawCallSkill, getPolicy: (cid) => policyStore.get(cid),
+    actState,   // a person's acts on it (propose, vote, decide, the reports) said on the act strip, in their own words
     agent: _peerAgent,   // an enacted removal is the whole removal (unbind + the authorize snapshot)
     // the self this device is in each circle — a persona's circle is the persona's (governance judges and signs as it)
     myRef: (cid) => mySelfIn(cid) ?? myWebid, genId: () => `gov-${Math.random().toString(36).slice(2, 10)}`, broadcast: govBroadcast,
@@ -9776,10 +9777,11 @@ async function showSettings(id) {
       // only what changed (applied over the policy as it is when an admin accepts it); nothing changed → nothing to propose
       const patch = policyPatch(entryPolicy, working);
       if (Object.keys(patch).length === 0) { showDetail(id); return; }
-      await gov.propose({
-        circleId: id, action: 'changePolicy', subject: patch,
-        actor: { role: saveCtl.propose ? 'member' : 'admin' },
-      });
+      // the governance handle tells the act strip (governanceActs.js): it says the proposal was sent and what it changes,
+      // as the screen closes on it; not sent → the strip says it failed, and the screen stays
+      const sent = await proposePolicyChange(gov, { circleId: id, patch, asMember: saveCtl.propose === true })
+        .catch((err) => ({ ok: false, error: String(err?.message ?? err) }));
+      if (!sent?.ok) { rerender(); return; }
       try { ({ proposals: pending } = await openPolicyProposals(gov, id)); } catch { /* */ }
       // refresh the launcher's voorstellen badge map so the
       // tile reflects the new pending count on the next launcher visit.

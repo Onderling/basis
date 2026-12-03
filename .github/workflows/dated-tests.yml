@@ -1,0 +1,52 @@
+# A DATED TEST EXPIRES. A test that writes down a moment and then asks the real clock about it passes until that
+# moment is behind us, and from then on every merge stops. It happened twice (20 October and 18 November 2026).
+#
+# This runs the basis suite with the clock moved THIRTY DAYS AHEAD (`scripts/shifted-clock.mjs`, preloaded into every
+# node process, the box's child processes included), so such a test fails a month before its date does, while it is
+# still cheap to fix. Its own workflow on purpose: a red here is a warning with a month's notice, never a verdict on a
+# merge or a release (`release:check` reads the `tests` workflow only).
+#
+# Once a day, after each merge to development, and by hand. Not on a pull request: it would double the largest suite.
+name: dated tests
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  push:
+    branches: [development]
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'how many days ahead the clock reads'
+        default: '30'
+
+concurrency:
+  group: dated-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  STORE_PATH: ~/.pnpm-store
+
+jobs:
+  basis-clock-ahead:
+    name: basis, the clock ${{ inputs.days || '30' }} days ahead
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - name: Install (root workspace)
+        run: pnpm install --frozen-lockfile
+      - name: Relink workspace
+        run: node scripts/relink-workspace.mjs
+      - name: Rebuild native bindings (better-sqlite3)
+        run: npm rebuild better-sqlite3 --prefix packages/relay
+      - name: The basis suite with the clock ahead
+        env:
+          CLOCK_SHIFT_DAYS: ${{ inputs.days || '30' }}
+          NODE_OPTIONS: --import ${{ github.workspace }}/scripts/shifted-clock.mjs
+        run: npm test --prefix apps/basis

@@ -386,6 +386,7 @@ export function makeMembershipPeerHandler({ rail, onChange = null, onLanded = nu
     if (typeof circleId !== 'string' || !circleId || !statement?.body || !statement?.sig) return NOT_TAKEN;
     try {
       const res = await rail.ingest(circleId, statement);
+      if (String(circleId).startsWith('pair-')) console.info(`[pair-membership] ${statement?.body?.kind ?? '?'} by ${String(statement?.body?.author ?? '').slice(0, 8)} from ${String(fromPeerAddr ?? '').slice(0, 8)} in ${String(circleId).slice(0, 14)}: ${res?.ok ? (res.existed ? 'had it' : 'landed') : `refused (${res?.reason ?? res?.error ?? '?'})`}`);
       // a statement that arrived and was refused says why: a member who never learns of a leave is then the fold's
       // gate, not delivery
       if (res && !res.ok) console.info(`[membership] refused a ${statement?.body?.kind ?? '?'} from ${String(fromPeerAddr ?? '').slice(0, 8)} in ${String(circleId).slice(0, 8)}: ${res.reason ?? '?'}`);

@@ -22,6 +22,14 @@
  *                                        and the newcomer about the circle.
  *   • `makeCircleAddressAnnouncePeerHandler` — the receive half.
  *
+ * MY OTHER DEVICES LEARN IT TOO. The circle fan reaches one address per member, and a person's devices share their
+ * address in a circle: whichever device the relay hands it to records the announcement, the others never hear it (a box
+ * that was off, a phone that followed a circle before the newcomer joined). So a device that RECORDS another member's
+ * proven address, new or changed (the admin at a redemption, any device in the receive half), hands the same
+ * announcement to the person's other devices by the one sibling carry (`siblingCarry.js`); they run it through this
+ * same receive half. Carrying is still not vouching: each verifies the proof itself. What a sibling carried here is not
+ * carried on (the carry's own `from` rule), and an announcement that changed nothing is not carried at all.
+ *
  * Carrying is not vouching: every announcement is verified against the key behind the address it
  * names, by the RECEIVER, deny-by-default. An admin who alters one invalidates it.
  *
@@ -362,6 +370,9 @@ export async function propagateCircleAddressesAfterJoin({
   const others = announcementsFromRoster({ members, circleId, exceptWebid: newMemberWebid });
   out.announced = newcomer.length + others.length;
 
+  // 0. My other devices learn the newcomer: the redemption recorded their proven address HERE only.
+  if (newcomer.length) await carryToMyDevices({ agent, circleId, announcements: newcomer, logger });
+
   // 1. The circle learns the newcomer — over the ordinary circle fan, i.e. at each member's own
   //    per-circle address. Narrowed to the members who are NOT the newcomer: they are settled, so
   //    that path is known to work, and it keeps the announcement off the one address that is not
@@ -404,6 +415,21 @@ export async function propagateCircleAddressesAfterJoin({
   return out;
 }
 
+/**
+ * Hand proven announcements to the person's other devices, by the one sibling carry. `from`: the address they arrived
+ * from, so what a sibling carried here goes no further. Best-effort: a device that cannot be reached gets it held, or
+ * learns it at the next announce.
+ */
+async function carryToMyDevices({ agent, circleId, announcements, from = null, logger = console } = {}) {
+  if (typeof agent?.siblingCarry?.carry !== 'function' || !announcements?.length) return null;
+  try {
+    return await agent.siblingCarry.carry({ subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements }, { from });
+  } catch (err) {
+    logger?.warn?.(`[circle-address] could not hand ${announcements.length} address(es) for ${circleId} to my other devices: ${err?.message ?? err}`);
+    return null;
+  }
+}
+
 /** Envelope guard — same shape as the other per-circle broadcasts. */
 export function isValidCircleAddressAnnounceEnvelope(p) {
   return !!(
@@ -431,7 +457,7 @@ export function isValidCircleAddressAnnounceEnvelope(p) {
  *   not on this device's roster yet — so the copy that comes again after the fold is handed on, not dropped.
  */
 export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null } = {}) {
-  return async function onCircleAddressAnnounce(_fromPeerAddr, payload) {
+  return async function onCircleAddressAnnounce(fromPeerAddr, payload) {
     if (!isValidCircleAddressAnnounceEnvelope(payload)) {
       logger?.warn?.('[circle-address] dropping malformed announcement envelope');
       return { recorded: 0, unproven: 0 };
@@ -445,6 +471,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       logger?.warn?.(`[circle-address] refused ${unproven} unproven announcement(s) for ${circleId}`);
     }
     let recorded = 0;
+    const changed = [];   // recorded AND new or changed here: what the person's other devices may not hold yet
     for (const one of proven) {
       try {
         const r = await agent?.callSkill?.('pinboard', 'recordCircleAddressAnnouncement', {
@@ -459,7 +486,10 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           // reaches this device). Absent on a release-less announcement — carried only when present.
           ...(one.personaProperties ? { personaProperties: one.personaProperties } : {}),
         });
-        if (r?.ok) recorded += 1;
+        if (r?.ok) {
+          recorded += 1;
+          if (r.unchanged !== true) changed.push(one);
+        }
       } catch (err) {
         logger?.warn?.('[circle-address] recording an announcement failed', err?.message ?? err);
       }
@@ -506,6 +536,8 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         } catch (err) { logger?.warn?.('[circle-address] could not introduce a new device of mine to the circle', err?.message ?? err); }
       }
       if (introduced > 0) logger?.info?.(`[circle-address] introduced ${introduced} new device(s) of mine to ${circleId}`);
+      // …and my other devices learn what changed here (never what a sibling carried here: `from` stops it)
+      if (changed.length) await carryToMyDevices({ agent, circleId, announcements: changed, from: fromPeerAddr, logger });
     }
     return { recorded, unproven, ...(recorded < proven.length ? { refused: true } : {}) };
   };

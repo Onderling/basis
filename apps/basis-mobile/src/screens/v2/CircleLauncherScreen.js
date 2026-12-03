@@ -2904,7 +2904,8 @@ export default function CircleLauncherScreen({
           selvesOn={selvesOn}
           onBack={() => setView('list')}
           onAction={handleNearbyAction}
-
+          // a tap on a contact in the room: their thread, through the Contacts list's own door (web parity)
+          onOpenContact={(tap) => openContactThreadById(tap.contactId, { name: tap.name })}
           onJoinInvite={(uri) => setJoinArgs({ invite: uri })}
         />
       </WithTabBar>
@@ -6057,7 +6058,7 @@ function AddRelayForm({ styles, onAdd, addError }) {
 // it is deliberately tied to the React lifecycle rather than to a button, because the failure mode is a
 // user who *thinks* they left. Navigating away, backgrounding, or a crash mid-render all unmount, and all
 // must stop the announcement.
-function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite }) {
+function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite, onOpenContact = null }) {
   const [model, setModel] = useState(null);
   // WHO THIS DEVICE ENTERS THE ROOM AS — the switcher's set decides (nearbyIdentity.js); several ticked: the last answer
   // here, else the one question. The bundle's face reads it through the getter handed in here.
@@ -6271,6 +6272,8 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       onAction={onAction}
       onAskAction={askAction}
       onShareCard={shareCard}
+      // a tap on a person (the model's `row.tap`): a contact's thread; else how to reach them
+      onPersonTap={(tap) => { if (tap?.kind === 'contact') onOpenContact?.(tap); else setNotice(tap?.notice ?? null); }}
       onToggleAllow={toggleAllow}
       onSubmitCard={submitCard}
       onPrefillCard={() => bundle?.nearbyIdentity?.cardPrefill?.() ?? Promise.resolve({})}
@@ -6406,7 +6409,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
 function NearbyScreen({
   model, roomView = null, onPickRoomSelf = null, onBack, onAction, onAskAction, onCompose, composing, notice, onSubmitAsk,
   answering, answeringAsk = null, onSubmitAnswer, onCancel, onToggleAllow, onPrefillCard, level = null, wizard = null, onLevelChange, onSetQuiet, onSetRadio, onSubmitCard, onSay, onInviteAction,
-  onShareCard = null, onHereChoose = null, onIntroAgain = null,
+  onShareCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
@@ -6517,10 +6520,13 @@ function NearbyScreen({
       <View testID="nearby-peers">
         <View style={styles.list}>
           {rows.map((row) => (
-            <View
+            <Pressable
               key={row.id || row.pseudonym}
               style={styles.row}
               testID={`nearby-row-${row.id || row.pseudonym}`}
+              accessibilityRole="button"
+              // a tap on the person does something visible at once (the model's `row.tap`); its buttons keep their own act
+              onPress={() => { if (row.tap && typeof onPersonTap === 'function') onPersonTap(row.tap); }}
             >
               <Text style={styles.rowName}>{row.pseudonym}</Text>
               {row.sharedSkills.length ? (
@@ -6547,7 +6553,7 @@ function NearbyScreen({
                   ))}
                 </View>
               ) : null}
-            </View>
+            </Pressable>
           ))}
         </View>
         {rows.some((row) => row.note === 'nearby-not-member') ? (

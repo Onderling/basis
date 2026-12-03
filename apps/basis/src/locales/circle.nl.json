@@ -4062,6 +4062,10 @@
       "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "not_contact_yet": {
+      "text": "{{name}} is nog geen contact. Vraag het de ruimte, of deel je kaartje als die persoon antwoordt.",
+      "doc": "Nearby, a tap on a stranger's row: they are not a contact; how to reach them (a card, after an ask)."
+    },
     "ask_sent_left": {
       "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd. Niet bereikt: {{who}}.",
       "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."

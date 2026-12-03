@@ -4442,6 +4442,12 @@ function showNearby() {
       notice = r?.ok ? { key: 'reach_shared_you' } : null;
       draw(nearbyScreen.model());
     },
+    // a tap on a person (the model's `row.tap`): a contact's thread through the Contacts list's own door; a stranger's line
+    onPersonTap: (tap) => {
+      if (tap?.kind === 'contact') { showContactThread(tap.contactId); return; }
+      notice = tap?.notice ?? null;
+      draw(nearbyScreen.model());
+    },
     level: roomLevel,
     wizard: wizard ? { ...wizard, onPress: (press, input) => wizardPress(press, input) } : null,
     onLevelChange: changeLevel,

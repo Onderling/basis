@@ -8875,6 +8875,14 @@
       "text": "Task",
       "doc": "The + menu entry that creates a task in this conversation."
     },
+    "task_text": {
+      "text": "What needs doing?",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): the task's words."
+    },
+    "task_notes": {
+      "text": "Notes (optional)",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): extra notes on the task."
+    },
     "new_list": {
       "text": "New list",
       "doc": "A \"+\" menu entry for the composable lists."

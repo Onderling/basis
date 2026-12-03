@@ -132,7 +132,12 @@ export const tasksManifest = {
         },
         // A composer affordance: "+ → Task" makes one here, in the conversation people are having.
         // Declared, not coded — the menu is `renderAttachments` over whatever the circle composes.
-        attach: { label: 'circle.attach.task', group: 'create' },
+        // the form it opens (the Tasks tab's add opens it too): what a person is asked, in their words
+        attach: { label: 'circle.attach.task', group: 'create',
+          fields: [
+            { name: 'text', kind: 'text', labelKey: 'circle.attach.task_text' },
+            { name: 'notes', kind: 'text', labelKey: 'circle.attach.task_notes' },
+          ] },
       },
     },
     {

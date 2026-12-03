@@ -94,7 +94,7 @@ test('a visitor writes to the maker: the box takes it, the maker\'s screen shows
     visitor = await bootPeer(browser, 'visitor');
     const pairProbe = [];
     visitor.page.on('console', (m) => { const t = m.text(); if (/\[pair-probe\]|\[pair-roster\]/.test(t)) pairProbe.push(`V ${t.slice(0, 240)}`); });
-    maker.page.on('console', (m) => { const t = m.text(); if (/\[pair-probe\]|\[pair-roster\]/.test(t)) pairProbe.push(`M ${t.slice(0, 240)}`); });
+    maker.page.on('console', (m) => { const t = m.text(); if (/\[pair-probe\]|\[pair-roster\]|\[pair-membership\]|\[membership\]|known-peers|sibling-carry|circle-follow/.test(t)) pairProbe.push(`M ${t.slice(0, 240)}`); });
     await gotoCircles(visitor.page);
     const added = await visitor.page.evaluate(async (payload) => window.onderlingCall('pinboard', 'addContactFromQr', { payload }), card);
     expect(added?.contact?.webid, JSON.stringify(added).slice(0, 300)).toBeTruthy();
@@ -186,7 +186,7 @@ test('a visitor writes to the maker: the box takes it, the maker\'s screen shows
       const vw = (await visitor.page.evaluate(async () => window.onderlingCall('pinboard', 'whoAmI', {})))?.webid ?? '';
       const mw = added.contact.webid;
       const founder = [vw, mw].sort()[0] === vw ? 'VISITOR' : 'MAKER';
-      const boxProbe = (box?.out ?? '').split('\n').filter((l) => /\[pair-probe\]|\[pair-roster\]|\[pair-membership\]/.test(l)).map((l) => `B ${l.slice(0, 240)}`);
+      const boxProbe = (box?.out ?? '').split('\n').filter((l) => /\[pair-probe\]|\[pair-roster\]|\[pair-membership\]|\[membership|sibling-carry|circle-follow|spine/.test(l)).map((l) => `B ${l.slice(0, 240)}`);
       console.log(`[L1323] founder=${founder} visitor=${vw.slice(0, 8)} maker=${mw.slice(0, 8)} roster=${makerFollowed[0]?.[1]?.length ?? 0}\n${[...pairProbe, ...boxProbe].join('\n')}`);
     }
     let rosterOfOne = '';

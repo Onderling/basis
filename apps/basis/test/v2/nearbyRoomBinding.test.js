@@ -606,9 +606,8 @@ describe('what a card share says afterwards', () => {
     // the binding's own answers are the ones the notice knows
     const none = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'x' }], now, myAddress: () => 'a', onShare: () => {} });
     expect(reachShareNotice(await none.shareReach('x', { press: { trigger: 'chip', event: {} } }))).toEqual({ key: 'reach_not_shared_nothing' });
-    const { readFileSync } = await import('node:fs');
     for (const lang of ['en', 'nl']) {
-      const words = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8')).nearbyScreen;
+      const words = (await import(`../../src/locales/circle.${lang}.json`)).default.nearbyScreen;
       for (const key of ['reach_shared_you', 'reach_not_shared_nothing', 'reach_not_shared_room', 'reach_not_shared_failed']) {
         expect(typeof words[key]?.text === 'string' && words[key].text.length > 10, `${lang}: ${key}`).toBe(true);
       }

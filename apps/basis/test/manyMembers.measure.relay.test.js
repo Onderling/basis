@@ -1,0 +1,114 @@
+/**
+ * A CIRCLE WITH MANY MEMBERS: DOES IT STAY USABLE. A measurement, not a guard: it runs only when asked
+ * (`MANY_MEMBERS=20 npx vitest run test/manyMembers.measure.relay.test.js`), prints one table and asserts only that
+ * everything arrived. Real agents over the real relay (in process, or `ONDERLING_RELAY_URL`), one device per member.
+ *
+ * Measured per size: the time for one more member to join; the time until every member's roster names everyone; one
+ * line from one member (until every other member holds it, and the frames the relay took in for it); a line from every
+ * member; one list; and what a member who joins last is sent (frames and bytes to its sockets).
+ */
+import { describe, it, expect, afterAll } from 'vitest';
+import { startJourneyRelay } from './support/testRelay.js';
+import {
+  bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
+  readRoster, sendCircleChat,
+} from './support/pairRealAgents.js';
+import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
+
+const SIZE = Number.parseInt(process.env.MANY_MEMBERS ?? '', 10);
+const GROUP = 'many-members';
+const ms = (t0) => Math.round(performance.now() - t0);
+const holdsLine = (node, text) => node.chatRail.storedStatements(GROUP).some((s) => s?.body?.payload?.text === text);
+
+describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} members, measured`, () => {
+  let relay; const nodes = []; const table = {};
+  afterAll(async () => { await teardown(...nodes); await relay?.close?.(); });
+
+  it('joins, a line, a line from everyone, a list, a late joiner', async () => {
+    relay = await startJourneyRelay();
+    // every frame, by direction and by socket (sockets numbered as they connect)
+    let inFrames = 0; let inBytes = 0; const outBySocket = new Map();
+    relay.tapBoth?.((raw, socketNo, dir) => {
+      const n = typeof raw === 'string' ? raw.length : (raw?.length ?? raw?.byteLength ?? 0);
+      if (dir === 'in') { inFrames += 1; inBytes += n; return; }
+      const o = outBySocket.get(socketNo) ?? { frames: 0, bytes: 0 }; o.frames += 1; o.bytes += n; outBySocket.set(socketNo, o);
+    });
+    const mark = () => ({ inFrames, inBytes });
+    const since = (m) => ({ frames: inFrames - m.inFrames, bytes: inBytes - m.inBytes });
+
+    let t = performance.now();
+    for (let i = 0; i < SIZE; i += 1) nodes.push(await bootRealAgentNode(`m${i}`, { itemsLane: true }));
+    await connectNodesOverRelay(nodes, { relayUrl: relay.url });
+    table.bootAndConnectMs = ms(t);
+
+    const [founder, ...joiners] = nodes;
+    await createCircle(founder, { groupId: GROUP, name: 'Veel leden', handle: 'm0', inviteMaxRedemptions: SIZE + 5 });
+    const joinMs = [];
+    for (const [i, j] of joiners.entries()) {
+      t = performance.now();
+      await joinExistingCircle(founder, j, { groupId: GROUP, handle: `m${i + 1}` });
+      await bindCircleAddresses([founder, j], GROUP);
+      joinMs.push(ms(t));
+    }
+    table.joinMs = { first: joinMs[0], median: [...joinMs].sort((a, b) => a - b)[Math.floor(joinMs.length / 2)], last: joinMs.at(-1), total: joinMs.reduce((a, b) => a + b, 0) };
+
+    // every roster names everyone (the fan and the catch-ups, as they run by themselves), then the addresses are bound
+    t = performance.now();
+    const rostersFull = await until(async () => {
+      const sizes = await Promise.all(nodes.map(async (n) => (await readRoster(n, GROUP)).length));
+      return sizes.every((s) => s >= SIZE) ? true : null;
+    }, { timeout: 180_000, step: 500 });
+    table.rostersFullMs = rostersFull ? ms(t) : null;
+    if (!rostersFull) table.rosterSizes = await Promise.all(nodes.map(async (n) => (await readRoster(n, GROUP)).length));
+    expect(rostersFull, `not every roster reached ${SIZE}: ${JSON.stringify(table.rosterSizes)}`).toBe(true);
+    await bindCircleAddresses(nodes, GROUP);
+    // how many members each device can REACH: a roster row is a name, a per-circle address on it is a way to write
+    const reachable = async (n) => (await readRoster(n, GROUP)).filter((m) => (typeof m?.circleAddress === 'string' && m.circleAddress) || (Array.isArray(m?.circleAddresses) && m.circleAddresses.length)).length;
+    t = performance.now();
+    const allReachable = await until(async () => ((await Promise.all(nodes.map(reachable))).every((c) => c >= SIZE - 1) ? true : null), { timeout: 60_000, step: 250 });
+    table.addressesKnown = { ms: allReachable ? ms(t) : null, perDevice: await Promise.all(nodes.map(reachable)) };
+    console.log(`MANY-MEMBERS-PARTIAL ${SIZE} ${JSON.stringify(table)}`);
+    await Promise.all(nodes.map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GROUP })));
+
+    // ONE line from one member
+    let m = mark(); t = performance.now();
+    const oneSent = await sendCircleChat(nodes[1], { groupId: GROUP, msgId: 'one-line', text: 'een regel van m1' });
+    const oneArrived = await until(() => (nodes.every((n) => holdsLine(n, 'een regel van m1')) ? true : null), { timeout: 30_000, step: 50 });
+    // who missed it (by join order) and what the fan itself answered: a miss names its branch
+    table.oneLine = { ms: oneArrived ? ms(t) : null, relayIn: since(m), missing: nodes.map((n, i) => (holdsLine(n, 'een regel van m1') ? null : i)).filter((i) => i !== null), fan: { sent: oneSent?.sent ?? null, attempted: oneSent?.attempted ?? null, errors: [...new Set((oneSent?.errors ?? []).map((e) => e.reason))] } };
+    console.log(`MANY-MEMBERS-PARTIAL ${SIZE} ${JSON.stringify(table)}`);
+    expect(oneArrived, `members ${table.oneLine.missing.join(',')} never got the one line`).toBe(true);
+
+    // a line from EVERY member, at once
+    m = mark(); t = performance.now();
+    await Promise.all(nodes.map((n, i) => sendCircleChat(n, { groupId: GROUP, msgId: `all-${i}`, text: `regel van m${i}` })));
+    const allArrived = await until(() => (nodes.every((n) => nodes.every((_, i) => holdsLine(n, `regel van m${i}`))) ? true : null), { timeout: 300_000, step: 200 });
+    table.lineFromEveryone = { ms: allArrived ? ms(t) : null, relayIn: since(m), perLineFrames: Math.round(since(m).frames / SIZE) };
+    expect(allArrived, 'not every line reached every member').toBe(true);
+
+    // one list
+    m = mark(); t = performance.now();
+    await nodes[2].agent.callSkill('lists', 'createList', { text: 'Boodschappen', circleId: GROUP });
+    const hasList = async (n) => JSON.stringify(await n.agent.callSkill('lists', 'listLists', { circleId: GROUP })).includes('Boodschappen');
+    const listArrived = await until(async () => ((await Promise.all(nodes.map(hasList))).every(Boolean) ? true : null), { timeout: 120_000, step: 250 });
+    table.oneList = { ms: listArrived ? ms(t) : null, relayIn: since(m) };
+    expect(listArrived, 'the list did not reach every member').toBe(true);
+
+    // a member who joins LAST: what it is sent
+    const socketsBefore = new Set(outBySocket.keys());
+    m = mark(); t = performance.now();
+    const late = await bootRealAgentNode('late', { itemsLane: true });
+    nodes.push(late);
+    await connectNodesOverRelay([founder, late], { relayUrl: relay.url });
+    await joinExistingCircle(founder, late, { groupId: GROUP, handle: 'late' });
+    await bindCircleAddresses([founder, late], GROUP);
+    const lateJoinMs = ms(t);
+    const lateHasAll = await until(() => (nodes.slice(0, SIZE).every((_, i) => holdsLine(late, `regel van m${i}`)) ? true : null), { timeout: 30_000, step: 250 });
+    const lateRoster = (await readRoster(late, GROUP)).length;
+    const sent = [...outBySocket.entries()].filter(([no]) => !socketsBefore.has(no)).reduce((a, [, o]) => ({ frames: a.frames + o.frames, bytes: a.bytes + o.bytes }), { frames: 0, bytes: 0 });
+    table.lateJoiner = { joinMs: lateJoinMs, caughtUpMs: lateHasAll ? ms(t) : null, linesHeld: nodes.slice(0, SIZE).filter((_, i) => holdsLine(late, `regel van m${i}`)).length, rosterSize: lateRoster, sentToIt: sent, relayIn: since(m) };
+
+    table.heapMb = Math.round(process.memoryUsage().heapUsed / 1e6);
+    console.log(`MANY-MEMBERS ${SIZE} ${JSON.stringify(table)}`);
+  }, 1_800_000);
+});

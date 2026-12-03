@@ -255,6 +255,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
+import { policyMoved } from '../../src/v2/policyChangeWords.js';   // an open circle drawn again when its policy moved
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
 import { voteFailedLine, enactOutcomeLine } from '../../src/v2/governanceView.js';
 // The lane table both shells (and a headless device) build from one place.
@@ -854,7 +855,7 @@ import { mergeAvailability } from '../../src/v2/memberAvailability.js';
 import { createAvailabilityStore, localStorageAvailabilityIo, podAvailabilityIo, tieredAvailabilityIo } from '../../src/v2/memberAvailability.js';
 import { renderCircleAvailability } from './circleAvailability.js';
 import {
-  onPolicyPostureChange,
+  onPolicyPostureChange, onCirclePolicyChange,
   createCirclePolicyStore, localStoragePolicyIo, localCirclePolicyStore,
   createMemberOverrideStore, localStorageOverrideIo,
 } from '../../src/v2/circlePolicyStore.js';
@@ -7773,6 +7774,10 @@ async function showDetail(id) {
 // rows as chat bubbles, wire an inline composer that publishes a
 // chat-message event scoped to this circle.  Inbound peer broadcast
 // slash-command parsing land in.
+/** The open circle follows its policy through ONE listener: opening a circle stops the previous one. */
+let _stopFollowingOpenPolicy = null;
+/** The circle opened again because its policy moved while open, and the tab it was on. */
+let _reopenOnTab = null;
 function showCircle(id, circle, policy) {
   shownCircleId = id ?? null;
   // S6.C deep — scope the bot catalogue (tools + slash-suggest) to the apps THIS
@@ -7850,7 +7855,10 @@ function showCircle(id, circle, policy) {
   })();
   // per-circle bottom tabs derived from policy.features.
   const tabs = buildCircleTabs(policy, t);
-  let activeTab = DEFAULT_CIRCLE_TAB;
+  // opened again because its policy moved while it was open: back on the tab the person was on, while it is still there
+  const reopenTab = _reopenOnTab?.circleId === id ? _reopenOnTab.tab : null;
+  _reopenOnTab = null;
+  let activeTab = reopenTab && tabs.some((x) => x?.id === reopenTab) ? reopenTab : DEFAULT_CIRCLE_TAB;
   // Chat ↔ Screen pill state, persisted per circle. §4 — the
   // admin's policy.view sets the landing surface until the user overrides.
   let viewMode = readViewMode(id, policy);
@@ -8877,6 +8885,23 @@ function showCircle(id, circle, policy) {
   // Taken tab — load the circle's tasks in the background so the tab is populated the
   // moment it's opened (a task created via /addtask or the bot also lands here). Fail-soft.
   loadTasks().catch(() => {});
+  // The circle's settings can change while it is open (an admin's save on another device, a vote decided). Its tabs,
+  // gates and "+" are drawn from the policy read on opening, so a change the policy store announces (whichever path
+  // wrote it; the change feed fires earlier, when the statement lands) opens it again on the same tab. Only while this
+  // circle's view is what shows: on another screen (its settings), the way back opens it from the policy anyway.
+  _stopFollowingOpenPolicy?.();
+  const stopFollowingPolicy = onCirclePolicyChange(async (cid) => {
+    if (cid !== id) return;
+    if (getActiveCircle() !== id) { stopFollowingPolicy(); return; }
+    if (!rootEl?.querySelector?.('.circle-view__more')) return;
+    let now = null;
+    try { now = await policyStore.get(id); } catch { return; }   // not readable: the circle stays as drawn
+    if (getActiveCircle() !== id || !policyMoved(policy, now)) return;
+    stopFollowingPolicy();
+    _reopenOnTab = { circleId: id, tab: activeTab };
+    showDetail(id).catch(() => {});
+  });
+  _stopFollowingOpenPolicy = stopFollowingPolicy;
   // Sender labels (batch 4) — the chat tab needs the roster the moment it paints, not first when
   // the MEMBERS tab is opened. Same lazy loader; it rerenders on completion. Fail-soft.
   loadRoster().catch(() => {});

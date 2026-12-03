@@ -360,7 +360,7 @@ import { EventLog } from '../../src/eventLog.js';
 import { createLocalBuiltins } from '../../src/core/localBuiltins.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { composerReplyToStream } from '../../src/v2/composerReply.js';
-import { attachEntriesFor, attachEntryForType } from '../../src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
@@ -8227,11 +8227,9 @@ function showCircle(id, circle, policy) {
   function openAttachEntryForm(entry) {
     const origin = entry.appOrigin ?? 'basis';
     const declared = (circleManifestsByOrigin?.[origin]?.operations ?? basisManifest.operations)
-      .find((o) => o.id === entry.opId) ?? { id: entry.opId, params: entry.params };
-    const op = {
-      ...declared,
-      surfaces: { ...(declared.surfaces ?? {}), page: { kind: 'side-panel', title: entry.label ? t(entry.label) : entry.opId } },
-    };
+      .find((o) => o.id === entry.opId) ?? null;
+    // the entry's form (its declared fields, its label as title), not the op's raw params: shared with the phone
+    const op = attachFormOp(entry, declared, t);
     openPagePanel({
       container: ensurePagePanel(), doc: document, op, appOrigin: origin,
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.

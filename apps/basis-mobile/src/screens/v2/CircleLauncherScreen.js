@@ -216,7 +216,7 @@ import { contactPointAdopter, useRelayQuestion, relayQuestion } from './RelayQue
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
 // shell we ship can reach it.
 import OpPageModal from './OpPageModal.js';
-import { attachEntriesFor, attachEntryForType } from '../../../../basis/src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../../../basis/src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
@@ -5473,8 +5473,9 @@ function CircleDetail({
           <OpPageModal
             visible
             appOrigin={attachForm.appOrigin ?? 'basis'}
-            op={(manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
-              .find((o) => o.id === attachForm.opId) ?? { id: attachForm.opId, params: attachForm.params }}
+            // the entry's form (its declared fields, its label as title), not the op's raw params: shared with web
+            op={attachFormOp(attachForm, (manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
+              .find((o) => o.id === attachForm.opId) ?? null, t)}
             callSkill={async (app, opId, args) => runComposerOp(opId, args, app)}
             onClose={() => setAttachForm(null)}
             onDispatched={() => setAttachForm(null)}

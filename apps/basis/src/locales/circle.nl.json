@@ -8872,6 +8872,14 @@
       "text": "Taak",
       "doc": "Het +-menu-item dat een taak maakt in dit gesprek."
     },
+    "task_text": {
+      "text": "Wat moet er gebeuren?",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): the task's words."
+    },
+    "task_notes": {
+      "text": "Notities (mag leeg)",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): extra notes on the task."
+    },
     "new_list": {
       "text": "Nieuwe lijst",
       "doc": "A \"+\" menu entry for the composable lists."

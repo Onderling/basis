@@ -9061,7 +9061,8 @@
     "err_unreadable": "That is not a recovery file.",
     "err_pod_empty": "Your pod holds no circles for you yet. Load a recovery file, or ask someone in each circle to invite you again.",
     "err_pod_failed": "The sign-in to your pod did not finish. Nothing changed; you can try again under My data.",
-    "err_failed": "That did not work. You can try again under My data."
+    "err_failed": "That did not work.",
+    "err_history_loading": "Your old device is not retired yet. This device could not check your history yet in: {{circles}}. Until it can, it signs nothing there, and your old device still counts as you in those circles."
   },
   "replace": {
     "title": "This is my phone now",

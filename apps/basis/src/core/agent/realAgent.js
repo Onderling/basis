@@ -4715,9 +4715,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     // included) through the key lane, so a walked-away phone cannot read what comes next. The wizard's
     // question (broken or stolen) decides what the screen says, never what this ceremony does.
     const check = verifyOwnerPhrase(parts?.[0]?.data?.mnemonic);
-    if (!check.ok) return [DataPart({ ok: false, outcome: check.outcome, error: check.outcome })];
+    // every refusal says so in the log (codes and counts only: no phrase, no address): the screen's line alone left a
+    // failed retire with nothing to read (seen 2026-12-03 on a restored phone)
+    if (!check.ok) { console.info(`[replace-device] refused: ${check.outcome}`); return [DataPart({ ok: false, outcome: check.outcome, error: check.outcome })]; }
     // every step below is the GENERAL persona's (its devices, retired in its circles): a device without it does none
-    if (!personas.has('default')) return [DataPart({ ok: false, outcome: 'no-general-persona', error: 'no-general-persona' })];
+    if (!personas.has('default')) { console.info('[replace-device] refused: no-general-persona'); return [DataPart({ ok: false, outcome: 'no-general-persona', error: 'no-general-persona' })]; }
     const { root } = check;
     const profileSeed = root.deriveAgentSeed('default');
     const myDeviceId = enrolledDevice?.deviceId ?? custody.deviceId ?? null;
@@ -4753,7 +4755,14 @@ export async function createRealHouseholdAgent(opts = {}) {
       if ((await restoreHold.heldOf(circles, signedLanes)).length) {
         const tombstoned = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
         const still = await awaitRestoreAnswers(circles, signedLanes);
-        if (still.length) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, tombstoned: Object.keys(tombstoned) })];
+        if (still.length) {
+          console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
+          // the held circles by name, for the finish screen's own line (the one name read: listMyCircles' names)
+          let names = {};
+          try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
+          const heldCircles = still.map((id) => ({ id, name: typeof names[id] === 'string' && names[id] ? names[id] : null }));
+          return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, heldCircles, tombstoned: Object.keys(tombstoned) })];
+        }
       }
       let historyKeys = 0;
       // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two
@@ -4841,7 +4850,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         ...(rekey ? { rekey } : {}),
         ...(Object.keys(personaRekeys).length ? { personaRekeys } : {}),
       })];
-    } catch (e) { return [DataPart({ ok: false, outcome: 'error', error: e?.message ?? 'replace-failed' })]; }
+    } catch (e) { console.warn(`[replace-device] refused: error: ${e?.message ?? e}`); return [DataPart({ ok: false, outcome: 'error', error: e?.message ?? 'replace-failed' })]; }
   }, { visibility: 'private' });   // retires every other device of this person: owner-only, phrase-proven
 
   // THE FULL-DEVICE RE-KEY. Every full device of a persona holds its circle root and presents its address, so a revoked

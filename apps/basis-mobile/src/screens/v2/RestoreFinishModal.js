@@ -118,11 +118,11 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
     );
   } else if (view) {
     // the one shared decision of which sentence ends which branch (web parity by construction)
-    const { messageKey, retry, retiredCount } = restoreFinishOutcome(inst);
+    const { messageKey, messageParams, retry, retiredCount } = restoreFinishOutcome(inst, { t });
     if (!messageKey) return null;   // a branch with no last screen closes in `submit`; never paint an empty key
     body = (
       <View>
-        <Text style={styles.body}>{t(messageKey)}</Text>
+        <Text style={styles.body}>{t(messageKey, messageParams ?? undefined)}</Text>
         {retiredCount > 0 ? <Text style={styles.muted}>{t('circle.restore_finish.done_devices')} {retiredCount}</Text> : null}
         <View style={styles.row}>
           <Btn label={retry ? t('circle.enroll.retry') : t('common.close', { defaultValue: 'Sluiten' })} primary testID="restore-finish-close"

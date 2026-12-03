@@ -16,6 +16,30 @@ const inst = ({ source, retire, intent, retired } = {}) => ({
 });
 
 describe('restoreFinishOutcome', () => {
+  // The restore's hold (restoreHold.js): a retire is not signed while the restored circles' history has not answered.
+  // Seen 2026-12-03 on the Samsung: the screen said 'That did not work' (no branch for it) and sent the person to My
+  // data, where no retry is. Its own line names the circles that could not be checked, by name, never by id.
+  it('HISTORY-LOADING has its own line, naming the circles that could not be checked, and offers the retry', () => {
+    const r = restoreFinishOutcome({
+      steps: { retire: { outcome: 'history-loading', out: { heldCircles: [{ id: '01ABC', name: 'Thuis' }, { id: '02DEF', name: null }] } } },
+      produces: { intent: 'broken' },
+    }, { t: (k) => (k === 'circle.launcher.unnamed' ? 'Circle without a name' : k) });
+    expect(r.messageKey).toBe('circle.restore_finish.err_history_loading');
+    expect(r.messageParams).toEqual({ circles: 'Thuis, Circle without a name' });
+    expect(r.retry).toBe(true);
+    expect(JSON.stringify(r), 'an id reached the words').not.toMatch(/01ABC|02DEF/);
+  });
+  it('the catch-all failure no longer sends the person to My data, and the history line promises no answer from members', () => {
+    for (const lang of ['en', 'nl']) {
+      const loc = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8'));
+      const rf = loc.restore_finish;
+      expect(rf.err_failed, lang).not.toMatch(/My data|Mijn gegevens/);
+      expect(rf.err_history_loading, `${lang}: the line is missing`).toEqual(expect.any(String));
+      expect(rf.err_history_loading, lang).toMatch(/\{\{circles\}\}/);
+      expect(rf.err_history_loading, `${lang}: it promises an answer the person may never get`).not.toMatch(/members|leden|online/i);
+    }
+  });
+
   // "Not now" closes the flow at once: no last screen to tap away (the phone walk: the card stayed). Loading a file
   // later is My data's own action ("Load a recovery file"), so nothing needs saying here.
   it('"later" closes at once, with no last screen', () => {

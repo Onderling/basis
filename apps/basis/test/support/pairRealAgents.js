@@ -59,6 +59,7 @@ import { makePeerRouter, NOT_TAKEN } from '../../src/core/handlers/peerRouter.js
 // (`contactChannel: true`), so every existing node keeps sending contact turns to `received`.
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
+import { consumeCircleEntry } from '../../src/v2/enrollOffer.js';
 import { announceOwnCircleAddress } from '../../src/v2/circleAddressAnnounce.js';
 import { makeCircleGroupsIndex } from '../../src/v2/circleMembrane.js';
 import { makeCircleReachable } from '../../src/v2/householdRosterPairing.js';
@@ -629,6 +630,13 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
     settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current };
   nodeRef.current = node;
+  // SIBLINGS FOLLOW A CIRCLE as every shell composes it: a circle another device of the person founded or joined is taken
+  // up here by the same per-circle step (registry record, presence, roster seed)
+  agent.circleFollowSync?.setConsume((entry) => consumeCircleEntry({
+    agent, callSkill: (app, op, args) => agent.callSkill(app, op, args),
+    sendPeerMessage: (to, payload, o) => agent.sendPeerMessage(to, payload, o),
+    registerCirclePresence: (ids) => bindCircleAddresses([node], ids),
+  }, entry));
   // a re-key moved this persona's circle addresses: register them as the shells do
   agent.onCircleRootMoved?.(async ({ circleIds }) => { await bindCircleAddresses([node], circleIds); });
   LIVE_NODES.add(node);

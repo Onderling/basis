@@ -6900,6 +6900,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         Promise.resolve(saveSpineGate()).catch(() => {});
       }
       if (act?.circleId && isPointDevice(act.circleId) && !spineOpen(act.circleId)) { const { signer: _s, ...kept } = act; return queueOwnSpineAct('membership', kept); }   // eslint-disable-line no-unused-vars
+      if (String(act?.circleId ?? "").startsWith("pair-")) console.info(`[pair-probe] emit ${act?.kind} in ${String(act.circleId).slice(0, 14)}: ${isPointDevice(act.circleId) ? (spineOpen(act.circleId) ? "signs here (point)" : "queued (point, not caught up)") : "handed to the point"}`);
       if (!act?.circleId || signsHere(act.circleId)) return localMembershipEmit(act);
       const { signer: _signer, ...plain } = act;   // eslint-disable-line no-unused-vars
       // `held`: the point is not online — the act waits for it (the screen says so)

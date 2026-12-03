@@ -292,6 +292,7 @@ export const SEAMS = Object.freeze([
   { id: 'contact-channel-on-card',   pattern: /onCard:/,                          why: 'a card that arrives with a message (naming its sender) goes into the book; the book carry names them on every device' },
   { id: 'pair-roster',           pattern: /createPairRoster\(/,                 why: 'the hidden two-member circle every written-to contact gets; DMs ride it (L105)' },
   { id: 'pair-roster-lens',      pattern: /shareRelease:/,                      why: 'the founder says on a new pair circle what THIS contact\'s persona discloses — which persona a contact sees you as (the lens, persona step 3)' },
+  { id: 'pair-roster-create-landed', pattern: /createLanded:\s*\(cid\)\s*=>\s*agent\.circleCreateLanded/, why: 'a device that is not its person\'s point founds a pair circle through the point: without the wait its invite is refused admin-only and the contact who only asked never joins' },
   // The create wizard founds a circle AS a persona (Frits 2026-09-24): the shell hands it the one composition that
   // says a release. A shell that forgets it creates circles where the picker is shown and nothing rides. The box
   // has no create wizard — it joins and holds circles, it does not found them from a form.

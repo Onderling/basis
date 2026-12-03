@@ -67,7 +67,7 @@ import {
   probeSettingsMediumDetailed, isProbeSafeToAttach,
   computeSettingsConflicts, SETTINGS_SHARED_PROBE_PATH,
 } from '../../v2/settingsRestoreGate.js'; // #36/#44 — probe-before-flush (no cross-key clobber) + the restore choices
-import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, addressBindsOnRow } from '../../v2/membershipRail.js';
+import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, addressBindsOnRow, whenCreateStored, railHoldsCreate } from '../../v2/membershipRail.js';
 import { makeLateRecipientRetell } from '../../v2/membershipLateRecipient.js'; // the membership rider — statements ride the device log
 import { makeItemsRail, makeItemsEmitter, routeItemsMirror, ITEMS_CATCHUP_SUBTYPES, OWN_ITEMS_CATCHUP_SUBTYPES, ITEMS_BROADCAST } from '../../v2/itemsRail.js';
 import { makeFrontierReplay } from '../../v2/frontierReplay.js'; // the content re-root — item snapshots ride the device log
@@ -6640,6 +6640,23 @@ export async function createRealHouseholdAgent(opts = {}) {
   // verified on ingest, pull-all caught-up — and the roster folds the rail's VERIFIED bodies
   // authoritatively. Absent → the store-based spine path stands (legacy compositions/tests).
   let membershipRail = null;
+  // circleId → { held }: the creations this device handed to the point, most recent few (nothing persists: a restart
+  // forgets them, and `circleCreateLanded` then reads the rail alone)
+  const createsHandedOver = Object.assign(new Map(), {
+    prune() { while (this.size > 32) this.delete(this.keys().next().value); },
+  });
+  /** A circle this device just founded can be acted on as its admin: its creation is on this device's rail — at once
+   *  when it signed it here, after a wait when it handed it to the point, false at once when the hand-over said held.
+   *  A creation this device did NOT hand over and does not hold is UNKNOWN (a restart, a path not foreseen): true, so
+   *  the invite is tried as before and at worst refused — never silently not sent. */
+  const circleCreateLanded = async (circleId) => {
+    if (typeof circleId !== 'string' || !circleId || !membershipRail) return true;
+    if (railHoldsCreate(membershipRail, circleId)) return true;
+    const handed = createsHandedOver.get(circleId);
+    if (!handed) return true;
+    if (handed.held) return false;
+    return whenCreateStored({ eventLog: opts.deviceLog, rail: membershipRail, circleId });
+  };
   let membershipEmit;
   let membershipRead;
   if (opts.deviceLog) {
@@ -6886,7 +6903,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (!act?.circleId || signsHere(act.circleId)) return localMembershipEmit(act);
       const { signer: _signer, ...plain } = act;   // eslint-disable-line no-unused-vars
       // `held`: the point is not online — the act waits for it (the screen says so)
-      return sendSpineAct('membership', plain);
+      const handed = await sendSpineAct('membership', plain);
+      // a CREATION handed over: this device is no admin there until it lands back here — remembered for the one caller
+      // that must wait for it (`circleCreateLanded`: a pair circle founded here, whose invite is asked right after)
+      if (act?.kind === 'create') { createsHandedOver.set(act.circleId, { held: handed?.held === true }); createsHandedOver.prune(); }
+      return handed;
     };
     membershipRead = (circleId) => membershipRail.readVerifiedBodies(circleId);
     // THE GOVERNED GATE's host half (the circle's "who decides" for removals and role changes, judged on THIS device):
@@ -11335,6 +11356,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     spinePoint,
     /** The point claim (`{deviceId, at}`) or null — the device that signs this person's spine statements. */
     spinePointClaim: () => spinePoint.current?.() ?? null,
+    circleCreateLanded,
     personKeySync,
     /** My person-key chain `{ current, links }` — what a contact pulls after a rotation. */
     personKeyChain,

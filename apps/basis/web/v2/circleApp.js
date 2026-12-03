@@ -2514,6 +2514,8 @@ function buildCircleBot(agent) {
   circlePairRoster = createPairRoster({
     // who I am to a contact: its persona's webid when it is filed under one
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,
+    // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
+    createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill: (app, op, args) => rawCallSkill ? rawCallSkill(app, op, args) : agent.callSkill(app, op, args),
     sendPeerRedeem: (...a) => (circleSendPeerRedeem ? circleSendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),

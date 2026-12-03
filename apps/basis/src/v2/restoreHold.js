@@ -19,6 +19,13 @@
  *     that it holds nothing there). An answer that does not cover a lane lifts nothing for that lane.
  * A circle nobody can answer for (a solo founder without a pod) stays held, and the words say what would lift it.
  *
+ * A CIRCLE FOUNDED WHILE HELD is not held: its address has no history before its own creation, so nothing can fork.
+ * Only a real founding counts: the creation passes the same check as any statement (the registry did not list the
+ * circle at that moment), and from then on every lane of that circle chains, also after the founding wrote its registry
+ * row. The founded circles are handed to the caller (`onFounded`) to keep in the hold's own mark, and come back at the
+ * next start (`founded`), so a restart between the creation and the first invite does not hold the founder again.
+ * A creation for a circle the registry already lists is no founding: it is held like any other statement.
+ *
  * The hold never drops a person's act in silence: what was held is tried again whenever an answer arrives
  * (`onAnswer`). More ways to lift it (an explicit choice) are one more `lift(reason)` call.
  */
@@ -38,10 +45,13 @@ const LIFTING = new Set(['read']);
  * @param {boolean} o.held  this device was restored and nothing has lifted the hold yet (a mark from this restore)
  * @param {(circleId: string) => Promise<boolean>} o.hadHistory  whether the self's address in this circle may have
  *        history (it is on the registry). Unknown → true: holding is the safe side.
+ * @param {string[]} [o.founded]  the circles founded while this hold was on, from its mark (a restart)
+ * @param {(circleId: string) => void} [o.onFounded]  a circle was founded while held: keep it in the mark
  * @param {{info?: Function}} [o.logger]
  */
-export function createRestoreHold({ held = false, hadHistory = async () => true, logger = console } = {}) {
+export function createRestoreHold({ held = false, hadHistory = async () => true, founded = [], onFounded = null, logger = console } = {}) {
   let on = held === true;
+  const foundedHere = new Set(Array.isArray(founded) ? founded.filter((c) => typeof c === 'string' && c) : []);
   let lastAnswer = null;
   let liftedBy = on ? null : 'not-restored';
   const answered = new Map();   // circleId → Set(lane) — the lanes a catch-up answered in full, while held
@@ -88,11 +98,23 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
     },
     /** One more way the hold lifts everywhere (an explicit choice, later): named, so the log says which. */
     lift,
-    /** Whether a statement may be chained as this device's self in `lane` of `circleId` now. */
-    async mayChain(circleId, lane) {
+    /**
+     * Whether a statement may be chained as this device's self in `lane` of `circleId` now. `founding`: the statement
+     * is the circle's creation; when it passes, the circle is founded here and no lane of it is held after.
+     */
+    async mayChain(circleId, lane, { founding = false } = {}) {
       if (!on) return true;
+      if (foundedHere.has(circleId)) return true;
       if (laneAnswered(circleId, lane)) return true;
-      try { return !(await hadHistory(circleId)); } catch { return false; }
+      let had;
+      try { had = await hadHistory(circleId); } catch { return false; }
+      if (had) return false;
+      if (founding === true && typeof circleId === 'string' && circleId && !foundedHere.has(circleId)) {
+        foundedHere.add(circleId);
+        logger.info?.(`[restore-hold] ${circleId.slice(0, 12)}: founded here while held, so not held`);
+        try { onFounded?.(circleId); } catch { /* kept for this start at least */ }
+      }
+      return true;
     },
     /** The circles of `circleIds` where any of `lanes` is held now. */
     async heldOf(circleIds, lanes) {
@@ -140,7 +162,7 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
     /** Called on every answer that may free something (`{circleId, lane}` or `{all: true}`): what was held is tried again. */
     onAnswer(cb) { answerListeners.add(cb); return () => answerListeners.delete(cb); },
     status() {
-      return { held: on, answer: lastAnswer, liftedBy, answered: Object.fromEntries([...answered].map(([c, s]) => [c, [...s]])) };
+      return { held: on, answer: lastAnswer, liftedBy, founded: [...foundedHere], answered: Object.fromEntries([...answered].map(([c, s]) => [c, [...s]])) };
     },
   };
 }

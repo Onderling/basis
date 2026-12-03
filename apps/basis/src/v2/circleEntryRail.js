@@ -120,7 +120,12 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     // A RESTORED DEVICE WITHOUT ITS HISTORY chains from nothing: a second statement off the parent its earlier device
     // already used, a fork every member answers by distrusting the address. Held until the history answered (restoreHold).
-    if (typeof mayChain === 'function' && !(await mayChain(circleId, entryKind))) return null;
+    // `kind` rides along: a circle's creation passing the hold founds it there (restoreHold.js). A held statement is never
+    // dropped in silence: the log says what waited.
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, entryKind, { kind }))) {
+      console.info(`[restore-hold] held a ${kind} in ${String(circleId).slice(0, 12)} (${entryKind}): this device's history there has not answered yet`);
+      return null;
+    }
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);

@@ -2456,3 +2456,28 @@ paths are not read (a pod written before this change restores its circle list, t
 settings or history). Built in `apps/basis/src/v2/podSpace.js`, wired in `realAgent`; pinned by
 `apps/basis/test/personasShareOnePod.test.js`.
 
+
+## 2026-12-03 — A restored device holds its own statements until its history answered; a circle it founds meanwhile is not held (Fable ruled, on Opus's probe)
+
+**Decision:** a device restored or enrolled from the person's phrase starts under the restore's hold: it signs nothing as
+an address the registry lists in a circle until that history has answered (the pod's history read, or a catch-up that
+answered the lane in full). A circle the device FOUNDS while held is the one exception the hold knows itself: its address
+has no history before its own creation, so nothing can fork. Only a real founding counts: the creation passes the same
+check as any statement (the registry did not list the circle at that moment); a creation for a circle the registry
+already lists is held like the rest. From the founding on, every lane of that circle chains. The founded circles are kept
+in the hold's own mark, so a restart between the founding and the first invite does not hold the founder again. A
+statement the hold refuses is logged, never dropped in silence.
+
+**Why:** before this, the creation slipped through (the registry row is written right after it) and the founder's next
+statements, the newcomer's join and role, were held for good. A box enrolled by phrase that made a pair circle with a
+contact never admitted the contact, and the contact's reply reached none of the person's devices.
+
+**Alternatives:** *mark each lane of the founded circle answered* (`answerCircle` per lane): lost on a restart, and a lane
+added later is not covered. *Exempt any creation whose local lane is empty*: on a restored device every old circle's lane
+is empty too, so it would let a fork through.
+
+**Open:** a creation a non-point device hands to a point that is itself held is judged on the point by the same check,
+and can be held when the founder's circle-follow carry wrote the point's registry row first. Where it lives:
+`apps/basis/src/v2/restoreHold.js`, its wiring in realAgent (`mayChain`, the hold's mark), the log line in
+`apps/basis/src/v2/circleEntryRail.js`; pinned by `apps/basis/test/v2/restoreHold.test.js` and
+`apps/basis/test/heldFounderAdmits.relay.test.js`.

@@ -231,6 +231,8 @@ export const listsManifest = {
     },
     {
       id:        'removeFromList', visibility: 'authenticated', group: 'compose',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: "a list: an entry's remove (web and phone)" },
       scopes: ['circle', 'own'],
       verb:      'remove',
       writes: { scope: 'circle', what: 'content' },

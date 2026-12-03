@@ -9,6 +9,7 @@
  */
 import { momentWords } from './whenWords.js';
 import { DECISION_STATUS } from './governanceDecision.js';
+import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
 
 /**
  * Build a subject → human-NAME resolver from a circle roster (listGroupMembers rows,
@@ -52,6 +53,14 @@ export function subjectLabelerFor(members, t) {
   const nameOf = buildSubjectLabeler(members);
   return (s, action) => {
     if (s == null) return '';
+    // a SETTINGS change names what it changes, in the settings screen's own words (policyChangeWords.js); when it can
+    // name none of them, how many settings it changes (the describer's 'and N more' only follows a named change)
+    if (action === 'changePolicy' && typeof s === 'object') {
+      const lines = policyChangeLines(s);
+      if (lines.length === 1 && lines[0].key === 'circle.settings.change_other') return t('circle.governance.other_settings', { n: lines[0].params.n });
+      return policyChangeText(lines, t);
+    }
+    if (typeof s === 'object') return '';   // never an object printed as text
     const name = typeof s === 'string' ? nameOf(s) : null;
     if (name) return name;
     if (PERSON_SUBJECTS.has(action)) return t('circle.governance.member_left');
@@ -75,7 +84,29 @@ function lastVoteOf(votes, ref) {
 function subjectLabelOf(p, labelForSubject) {
   if (typeof p.subject === 'string') return labelForSubject(p.subject, p.action);
   if (p.action === 'changeRole' && typeof p.subject?.member === 'string') return labelForSubject(p.subject.member, p.action);
+  // a settings change: what it changes (the shell's labeler words it; a labeler that cannot gives nothing, not an object)
+  if (p.action === 'changePolicy' && p.subject && typeof p.subject === 'object') {
+    const l = labelForSubject(p.subject, p.action);
+    return typeof l === 'string' && !l.startsWith('[object') ? l : '';
+  }
   return '';
+}
+
+/**
+ * THE COUNT ON A DECISION CARD, by state, decided once for both shells (phone walk 2026-11-27: a decided proposal still
+ * read '2 of 2 needed'). Open and still able to pass: the votes needed. Enough votes: says so. Rejected, closed, or no
+ * longer able to pass (fewer voters left than votes still needed): for and against, never 'needed'.
+ * @param {{status?: string, closed?: boolean, tally?: {yes:number, no:number, need:number, of:number}|null}} row
+ * @returns {{key: string, params: object}|null}
+ */
+export function tallyLineOf({ status, closed = false, tally = null } = {}) {
+  if (!tally || typeof tally !== 'object') return null;
+  const yes = Number(tally.yes) || 0; const no = Number(tally.no) || 0;
+  const need = Number(tally.need) || 0; const of = Number(tally.of) || 0;
+  if (status === DECISION_STATUS.APPROVED) return { key: 'circle.governance.tally_enough', params: { yes, need } };
+  const cannotPass = of - no < need;
+  if (status === DECISION_STATUS.REJECTED || closed || cannotPass) return { key: 'circle.governance.tally_final', params: { yes, no } };
+  return { key: 'circle.governance.tally', params: { yes, need, of } };
 }
 
 /**
@@ -128,6 +159,8 @@ export function buildGovernanceView({ fold, viewer = null, labelForSubject = (s)
       status: p.status,
       closed: !!p.closed,
       tally: p.decision?.tally ?? null,
+      // the count's one line for this state (tallyLineOf): the shells say it, they do not word the count themselves
+      tallyLine: tallyLineOf({ status: p.status, closed: !!p.closed, tally: p.decision?.tally ?? null }),
       deadline: p.deadline ?? null,
       myVote,
       // A member may vote on an OPEN member-vote proposal; an admin also answers an open proposal that waits on the

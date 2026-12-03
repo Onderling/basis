@@ -6,7 +6,6 @@
 import { describe, it, expect } from 'vitest';
 import { createNearbyIdentity } from '../../src/v2/nearbyIdentity.js';
 import { nearbyLevelWrites, NEARBY_CONTEXT } from '../../src/v2/nearbyLevel.js';
-import { reachCardMessage } from '../../src/v2/nearbyRoomBinding.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 
 const profile = { entry: { displayName: 'Frits', handle: 'frits' } };
@@ -51,17 +50,17 @@ describe('the Nearby identity', () => {
       if (op !== 'getContactShareQr') return null;
       return { payload: cardOf(args.persona ? 'persona-key-000000000000000000000000000000' : 'general-key-000000000000000000000000000000') };
     };
-    const signAs = (selfId, message) => { signed.push([selfId, message]); return `sig-by-${selfId}`; };
+    const signAs = (selfId, roomKey, card) => { signed.push([selfId, roomKey, card]); return `sig-by-${selfId}`; };
     // the general persona: its card, asked with no persona, signed as 'default'
     const general = await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ id: 'default' }), signAs }).myReachCard('room-1');
     expect(general).toEqual({ card: cardOf('general-key-000000000000000000000000000000'), sig: 'sig-by-default' });
     expect(asked.at(-1)).toEqual(['pinboard', 'getContactShareQr', {}]);
-    expect(signed.at(-1)).toEqual(['default', reachCardMessage('room-1', general.card)]);
+    expect(signed.at(-1), 'the self, the room key and the card: the agent builds what is signed').toEqual(['default', 'room-1', general.card]);
     // in the room as a persona: THAT persona's card, signed as it — never the general persona's
     const persona = await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ id: 'p-aaaaaaaaaaaa', name: 'Werk' }), signAs }).myReachCard('room-2');
     expect(persona).toEqual({ card: cardOf('persona-key-000000000000000000000000000000'), sig: 'sig-by-p-aaaaaaaaaaaa' });
     expect(asked.at(-1)).toEqual(['pinboard', 'getContactShareQr', { persona: 'p-aaaaaaaaaaaa' }]);
-    expect(signed.at(-1)).toEqual(['p-aaaaaaaaaaaa', reachCardMessage('room-2', persona.card)]);
+    expect(signed.at(-1)).toEqual(['p-aaaaaaaaaaaa', 'room-2', persona.card]);
     // nothing to share: no self entered, the room still asks, no room key, a card with no address (the lock is closed),
     // a self this device cannot sign as, no card at all
     const n = asked.length;

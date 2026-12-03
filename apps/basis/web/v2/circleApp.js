@@ -1714,7 +1714,7 @@ function ensureNearbyRoom(agent = _peerAgent) {
     callSkill: (app, op, args) => agent.callSkill?.(app, op, args),
     roomSelf: () => nearbyRoomSelfNow().self,
     // the room self's own chat key signs the card it shares (the key that card names)
-    signAs: (selfId, message) => agent?.nearbyRoomOwnerSign?.(selfId, message) ?? null,
+    signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
   });
   _nearbyRoom = createNearbyRoomBinding({
     sendPeerMessage: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),

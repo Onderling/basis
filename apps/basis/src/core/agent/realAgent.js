@@ -325,6 +325,7 @@ import { createLocalBuiltins }             from '../localBuiltins.js';          
 import { mergeManifests }                  from '../../manifestMerge.js';
 import { sharedCopyIdFor, sharedFieldsOf, withSharedMark } from '../../v2/sharedAppointment.js';
 import { personaOfContact, DEFAULT_PERSONA } from '../../v2/contactPersona.js';
+import { reachCardMessage } from '../../v2/nearbyRoomBinding.js';   // what the room self's key signs when it shares its card
 import { pairCircleIdFor, isPairCircleId } from '../../v2/pairCircleId.js';
 import { rowAuthorFor } from '../../v2/rowAuthor.js';
 import { isDirectPayload } from '../../v2/directDoors.js';   // a block refuses direct contact, never a circle's   // an own appointment shared with a contact
@@ -11034,10 +11035,14 @@ export async function createRealHouseholdAgent(opts = {}) {
     nearbyRoomIdentityFor: (selfId, namespace) => (personas.get(selfId) ?? persona).roomIdentityFor(namespace),
     nearbyRoomOwnerOf: (selfId) => (personas.get(selfId) ?? persona).chatId?.pubKey ?? null,
     // the room self's chat key (the key its contact card names) signs the card it shares in the room together with the
-    // room key it shares it from (nearbyRoomBinding.js `reachCardMessage`); a self this device does not run signs nothing
-    nearbyRoomOwnerSign: (selfId, message) => {
+    // room key it shares it from. The message is built HERE, under the reach's own domain (nearbyRoomBinding.js
+    // `reachCardMessage`): that key vouches for other things too, so no caller can have it sign a string of its choosing.
+    // A self this device does not run signs nothing.
+    nearbyRoomOwnerSign: (selfId, roomKey, card) => {
       const self = personas.get(selfId) ?? (selfId === DEFAULT_PERSONA ? persona : null);
-      return self?.chatId?.sign && typeof message === 'string' ? b64encode(self.chatId.sign(message)) : null;
+      if (!self?.chatId?.sign || typeof roomKey !== 'string' || !roomKey || roomKey.includes('\n')) return null;
+      if (typeof card !== 'string' || !card.startsWith('onderling-contact://') || card.includes('\n')) return null;
+      return b64encode(self.chatId.sign(reachCardMessage(roomKey, card)));
     },
     // the invite exchange's registrations, for the code that checked the ask (the redeem code, groupRedeem.js; the
     // bot's identity link and its screens, botIdentityLink.js / botScreens.js); the gate alone reads them

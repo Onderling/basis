@@ -8,14 +8,14 @@
  */
 import { nearbyLevelFrom, nearbyLevelIsSet, NEARBY_CONTEXT } from './nearbyLevel.js';
 import { decodeContactCard } from './contactCardLink.js';
-import { reachCardMessage } from './nearbyRoomBinding.js';
 
 /**
  * @param {object} a
  * @param {(app: string, op: string, args: object) => Promise<any>} a.callSkill
  * @param {() => ({id: string, name?: string|null}|null)} [a.roomSelf]  the self this device enters the room as (`nearbyRoomSelf`)
- * @param {(selfId: string, message: string) => string|null} [a.signAs]  the self's own chat key signs `message` (the key
- *   its card names); null when this device does not hold that self
+ * @param {(selfId: string, roomKey: string, card: string) => string|null} [a.signAs]  the self's own chat key (the key
+ *   its card names) signs this card for this room key, and nothing else (the agent builds the signed message); null when
+ *   this device does not hold that self
  * @returns {{ myFace: () => Promise<{label: string}|null>, myReachCard: (roomKey: string) => Promise<{card: string, sig: string}|null>, takeReachCard: (card: string) => Promise<{ok: boolean, reason?: string}> }}
  */
 export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs = () => null } = {}) {
@@ -130,7 +130,7 @@ export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs 
       if (typeof card !== 'string' || !card) return null;
       if (!decodeContactCard(card)?.peerAddr) return null;
       let sig = null;
-      try { sig = signAs?.(id, reachCardMessage(roomKey, card)) ?? null; } catch { sig = null; }
+      try { sig = signAs?.(id, roomKey, card) ?? null; } catch { sig = null; }
       return typeof sig === 'string' && sig ? { card, sig } : null;
     },
     /**

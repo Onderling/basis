@@ -15,7 +15,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { createNearbyRoomBinding, readReach } from '../src/v2/nearbyRoomBinding.js';
+import { AgentIdentity } from '@onderling/core';
+import { createNearbyRoomBinding, readReach, reachCardMessage } from '../src/v2/nearbyRoomBinding.js';
 import { createNearbyIdentity } from '../src/v2/nearbyIdentity.js';
 import { decodeContactCard } from '../src/v2/contactCardLink.js';
 import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './support/pairRealAgents.js';
@@ -33,7 +34,7 @@ describe('a Nearby card, then the first direct line to that contact', () => {
     const identity = createNearbyIdentity({
       callSkill: (app, op, args) => node.agent.callSkill(app, op, args),
       roomSelf: () => roomSelf,   // the self this device entered the room as
-      signAs: (selfId, message) => node.agent.nearbyRoomOwnerSign(selfId, message),
+      signAs: (selfId, roomKey, card) => node.agent.nearbyRoomOwnerSign(selfId, roomKey, card),
     });
     return createNearbyRoomBinding({
       sendPeerMessage: async (to, payload) => { const p = JSON.parse(JSON.stringify(payload)); wire.push({ from: roomKey, to, payload: p }); rooms[to]?.onPeerMessage(roomKey, p); return { delivered: true }; },
@@ -95,7 +96,8 @@ describe('a Nearby card, then the first direct line to that contact', () => {
     expect(readReach(fairs, 'room-fair').ok, 'the control: from its own room key it reads').toBe(true);
     expect(readReach(fairs, 'room-mallory')).toEqual({ ok: false, reason: 'card-not-its-senders' });
     // ...and another person's card under one's own signature does not pass either (the card's key is the one that must sign)
-    const mallorySig = tess.agent.nearbyRoomOwnerSign('default', `onderling:nearby-reach:v1\nroom-tess\n${fairs.reach.card}`);
+    const mallorySig = tess.agent.nearbyRoomOwnerSign('default', 'room-tess', fairs.reach.card);
+    expect(mallorySig, 'Tess can sign that she sends this card from her room key; it is still not HER card').toBeTruthy();
     expect(readReach({ ...fairs, reach: { ...fairs.reach, sig: mallorySig } }, 'room-tess')).toEqual({ ok: false, reason: 'card-not-its-senders' });
     const before = (await contactsOf(tess)).length;
     const seen = []; rooms['room-tess'].subscribeToReach((r) => seen.push(r));
@@ -123,6 +125,20 @@ describe('a Nearby card, then the first direct line to that contact', () => {
     expect(JSON.stringify(card).includes(fair.pubKey), 'nor its address in the card').toBe(false);
     expect(await tess.agent.isKeptContact?.(B.chatId.pubKey)).toBe(true);
     // a self this device does not run signs nothing: nothing is shared as it
-    expect(fair.agent.nearbyRoomOwnerSign('p-not-here', 'x')).toBeNull();
+    expect(fair.agent.nearbyRoomOwnerSign('p-not-here', 'room-fair-b', seen[0].card)).toBeNull();
   }, 60_000);
+
+  it('the chat key signs a card for a room key and nothing else: no call makes it sign a string of the caller\'s choosing', async () => {
+    const card = (await fair.agent.callSkill('pinboard', 'getContactShareQr', {})).payload;
+    const key = fair.agent.nearbyRoomOwnerOf('default');
+    const sig = fair.agent.nearbyRoomOwnerSign('default', 'room-x', card);
+    // what it signed is the reach message, under the reach's own domain
+    expect(AgentIdentity.verify(reachCardMessage('room-x', card), sig, key)).toBe(true);
+    // ...never the caller's words: not as the card, not as the room key, not smuggled in behind a line break
+    const chosen = 'I hereby admit this address to every circle';
+    for (const [roomKey, c] of [['room-x', chosen], [chosen, chosen], [`room-x\n${chosen}`, card], ['room-x', `${card}\n${chosen}`], ['', card], [null, card], ['room-x', null]]) {
+      expect(fair.agent.nearbyRoomOwnerSign('default', roomKey, c), JSON.stringify([roomKey, String(c).slice(0, 30)])).toBeNull();
+    }
+    expect(AgentIdentity.verify(chosen, sig, key), 'and the signature it gave is not one over the chosen words').toBe(false);
+  });
 });

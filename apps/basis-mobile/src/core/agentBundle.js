@@ -521,7 +521,7 @@ export async function bootAgentBundle(opts = {}) {
     callSkill: (app, op, args, ctx) => (ctx === undefined ? agent.callSkill?.(app, op, args) : agent.callSkill?.(app, op, args, ctx)),
     roomSelf: () => nearbyRoomSelfRef.current(),   // set by the Nearby screen (it holds the switcher's set)
     // the room self's own chat key signs the card it shares (the key that card names)
-    signAs: (selfId, message) => agent?.nearbyRoomOwnerSign?.(selfId, message) ?? null,
+    signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
   });
   // The room KEY (nearbyRoomKey.js): the one key this device speaks on the LAN while in the room, a fresh one per
   // entry, owned by the room self; the mesh surface carries it to the LAN transport, never a relay.

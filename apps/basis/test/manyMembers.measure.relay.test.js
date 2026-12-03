@@ -62,6 +62,25 @@ describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} memb
     if (!rostersFull) table.rosterSizes = await Promise.all(nodes.map(async (n) => (await readRoster(n, GROUP)).length));
     expect(rostersFull, `not every roster reached ${SIZE}: ${JSON.stringify(table.rosterSizes)}`).toBe(true);
     await bindCircleAddresses(nodes, GROUP);
+    // THE GAP (MANY_MEMBERS_GAP=<seconds>): a line sent while members are on the roster but not yet reachable. Who
+    // gets it, who has it after the wait with nothing asked, and who has it after asking the chat catch-up.
+    if (Number(process.env.MANY_MEMBERS_GAP) > 0) {
+      const has = () => nodes.filter((n) => holdsLine(n, 'regel in het gat')).length;
+      const known = async () => (await readRoster(nodes[1], GROUP)).filter((x) => (typeof x?.circleAddress === 'string' && x.circleAddress) || (Array.isArray(x?.circleAddresses) && x.circleAddresses.length)).length;
+      const knownAtSend = await known();
+      const fan = await sendCircleChat(nodes[1], { groupId: GROUP, msgId: 'gap-line', text: 'regel in het gat' });
+      const gap = { senderKnewAddresses: knownAtSend, fan: { sent: fan?.sent ?? null, attempted: fan?.attempted ?? null, errors: [...new Set((fan?.errors ?? []).map((e) => e.reason))] } };
+      await new Promise((r) => setTimeout(r, 5_000));
+      gap.heldAfter5s = has();
+      await new Promise((r) => setTimeout(r, Number(process.env.MANY_MEMBERS_GAP) * 1000));
+      gap.heldAfterWait = has(); gap.waitS = Number(process.env.MANY_MEMBERS_GAP); gap.senderKnowsAddressesNow = await known();
+      const missers = nodes.filter((n) => !holdsLine(n, 'regel in het gat'));
+      gap.asked = await Promise.all(missers.map(async (n) => { try { return (await n.chatCatchUp.requestCircle(GROUP, { callSkill: (...x) => n.agent.callSkill(...x) }))?.requested ?? null; } catch (e) { return String(e?.message ?? e); } }));
+      await until(() => (has() === SIZE ? true : null), { timeout: 60_000, step: 250 });
+      gap.heldAfterAsking = has();
+      console.log(`MANY-MEMBERS-GAP ${SIZE} ${JSON.stringify(gap)}`);
+      return;
+    }
     // how many members each device can REACH: a roster row is a name, a per-circle address on it is a way to write
     const reachable = async (n) => (await readRoster(n, GROUP)).filter((m) => (typeof m?.circleAddress === 'string' && m.circleAddress) || (Array.isArray(m?.circleAddresses) && m.circleAddresses.length)).length;
     t = performance.now();
@@ -103,10 +122,18 @@ describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} memb
     await joinExistingCircle(founder, late, { groupId: GROUP, handle: 'late' });
     await bindCircleAddresses([founder, late], GROUP);
     const lateJoinMs = ms(t);
-    const lateHasAll = await until(() => (nodes.slice(0, SIZE).every((_, i) => holdsLine(late, `regel van m${i}`)) ? true : null), { timeout: 30_000, step: 250 });
+    const lateHasAll = await until(() => (nodes.slice(0, SIZE).every((_, i) => holdsLine(late, `regel van m${i}`)) ? true : null), { timeout: 5_000, step: 250 });
     const lateRoster = (await readRoster(late, GROUP)).length;
     const sent = [...outBySocket.entries()].filter(([no]) => !socketsBefore.has(no)).reduce((a, [, o]) => ({ frames: a.frames + o.frames, bytes: a.bytes + o.bytes }), { frames: 0, bytes: 0 });
     table.lateJoiner = { joinMs: lateJoinMs, caughtUpMs: lateHasAll ? ms(t) : null, linesHeld: nodes.slice(0, SIZE).filter((_, i) => holdsLine(late, `regel van m${i}`)).length, rosterSize: lateRoster, sentToIt: sent, relayIn: since(m) };
+
+    // ...and then it ASKS, as a shell does on its reconnect kick: the chat catch-up (a frontier replay, asked for, never pushed)
+    const heldBy = (n) => nodes.slice(0, SIZE).filter((_, i) => holdsLine(n, `regel van m${i}`)).length;
+    m = mark(); t = performance.now();
+    let asked = null;
+    try { asked = await late.chatCatchUp.requestCircle(GROUP, { callSkill: (...x) => late.agent.callSkill(...x) }); } catch (e) { asked = { error: String(e?.message ?? e) }; }
+    const lateCaught = await until(() => (heldBy(late) === SIZE ? true : null), { timeout: 60_000, step: 250 });
+    table.lateJoinerAsked = { asked, caughtUpMs: lateCaught ? ms(t) : null, linesHeld: heldBy(late), relayIn: since(m) };
 
     table.heapMb = Math.round(process.memoryUsage().heapUsed / 1e6);
     console.log(`MANY-MEMBERS ${SIZE} ${JSON.stringify(table)}`);

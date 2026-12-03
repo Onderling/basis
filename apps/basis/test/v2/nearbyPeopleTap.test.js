@@ -3,7 +3,7 @@
  * WHO IS HERE SHOWS ON BOTH TABS, AND A TAP ON A PERSON DOES SOMETHING VISIBLE AT ONCE. A walk on two phones found the
  * people nearby listed only under Questions, and a tap on a person giving nothing (the chat that opened later was a
  * card's thread). Ruled: the people are declared on Conversation too; a tap on a CONTACT opens their thread (the door
- * the Contacts list uses), a tap on a STRANGER says one line: what to do to reach them (a stranger stays reachable by a
+ * the Contacts list uses), a tap on anyone else (no card from them this visit) says one line: how to reach them (still by a
  * card only). Whether a row is a contact is decided in the shared Nearby model (`row.tap`), from the cards the room
  * binding holds (`contactOf`: the room key a card came from → the contact it made).
  */
@@ -46,9 +46,10 @@ describe('a tap on a person', () => {
     await tick();
     const rows = screen.model().rows;
     expect(rows.find((r) => r.id === 'roomKeyAnsAA').tap).toEqual({ kind: 'contact', contactId: 'A-self', name: 'Ans' });
-    // a stranger: one line that says what to do, in the order that works
-    expect(rows.find((r) => r.id === 'roomKeyKeesK').tap).toEqual({ kind: 'stranger', notice: { key: 'not_contact_yet', vars: { name: 'Kees' } } });
-    for (const bundle of [en, nl]) expect(bundle.nearbyScreen.not_contact_yet.text).toContain('{{name}}');
+    // no card from them this visit: one line on how to reach them, no claim about who they are
+    expect(rows.find((r) => r.id === 'roomKeyKeesK').tap).toEqual({ kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: 'Kees' } } });
+    for (const bundle of [en, nl]) expect(bundle.nearbyScreen.how_to_reach.text).toContain('{{name}}');
+    expect(en.nearbyScreen.not_contact_yet, 'the old words claimed what the room cannot know').toBeUndefined();
   });
 
   it('the room binding answers which contact a room key is: the card that came from it', async () => {
@@ -65,7 +66,7 @@ describe('a tap on a person', () => {
     expect(nodes.a.screenDeps().contactOf('b'), 'my own card shared makes nobody MY contact').toBeNull();
   });
 
-  it('both shells paint the model\'s tap: the contact through their Contacts door, the stranger as a notice', () => {
+  it('both shells paint the model\'s tap: the contact through their Contacts door, anyone else as a notice', () => {
     const web = read('../../web/v2/circleNearby.js');
     const mobile = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
     expect(/row\.tap/.test(web)).toBe(true);

@@ -60,7 +60,7 @@ export function renderCircleNearby(container, {
   onSay = null,
   onInviteAction = null,
   onShareCard = null,     // (answerFrom, event) — 'deel je kaart' on an answer to my ask; the press goes with it
-  onPersonTap = null,     // (tap) — a tap on a person's row: the model's `row.tap` (a contact's thread, or a stranger's line)
+  onPersonTap = null,     // (tap) — a tap on a person's row: the model's `row.tap` (a contact's thread, or how to reach them)
   onSetQuiet = null,      // (bool) — "even stil" for this once; the controller's setQuiet (a host with a radio control)
   onSetRadio = null,      // ('on'|'off') — the persisted radio switch; the controller's setRadio
   onHereChoose = null,    // ('visible'|'quiet'|'off') — the gear menu's choice; the host runs `nearbyHereChoose`
@@ -609,6 +609,13 @@ export function renderCircleNearby(container, {
         el.setAttribute('role', 'button');
         el.tabIndex = 0;
         el.addEventListener('click', (ev) => { if (ev.target?.closest?.('button')) return; onPersonTap(row.tap); });
+        // a button is reached by the keyboard too: Enter and Space, with the same guard for a button inside the row
+        el.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'Enter' && ev.key !== ' ') return;
+          if (ev.target?.closest?.('button')) return;
+          ev.preventDefault();
+          onPersonTap(row.tap);
+        });
       }
 
       const name = document.createElement('div');

@@ -758,3 +758,24 @@ describe('the gear menu (nearbyMenu): how you are here, what you show, the chat,
     expect(menu.hidden).toBe(true);
   });
 });
+
+describe('a tap on a person\'s row (the model\'s row.tap)', () => {
+  const tap = { kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: 'Kees' } } };
+  const rowEl = (el) => el.querySelector('.circle-nearby__panel--questions .circle-nearby__row');
+
+  it('a click, Enter and Space hand the row\'s tap over; a button inside the row keeps its own act', () => {
+    const got = [];
+    const el = render(model({ rows: [row({ tap, actions: ['invite-to-circle'] })] }), { onPersonTap: (x) => got.push(x), onAction: () => {} });
+    const r = rowEl(el);
+    expect(r.getAttribute('role')).toBe('button');
+    r.click();
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(got).toEqual([tap, tap, tap]);
+    const inner = r.querySelector('button');
+    inner.click();
+    inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(got).toHaveLength(3);
+  });
+});

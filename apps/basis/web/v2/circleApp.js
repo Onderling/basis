@@ -4442,7 +4442,7 @@ function showNearby() {
       notice = r?.ok ? { key: 'reach_shared_you' } : null;
       draw(nearbyScreen.model());
     },
-    // a tap on a person (the model's `row.tap`): a contact's thread through the Contacts list's own door; a stranger's line
+    // a tap on a person (the model's `row.tap`): a contact's thread through the Contacts list's own door; else how to reach them
     onPersonTap: (tap) => {
       if (tap?.kind === 'contact') { showContactThread(tap.contactId); return; }
       notice = tap?.notice ?? null;

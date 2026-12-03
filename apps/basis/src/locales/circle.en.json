@@ -4057,9 +4057,9 @@
       "text": "Asked {{sent}} of {{peers}} nearby",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
-    "not_contact_yet": {
-      "text": "{{name}} is not a contact yet. Ask the room, or share your card when they answer.",
-      "doc": "Nearby, a tap on a stranger's row: they are not a contact; how to reach them (a card, after an ask)."
+    "how_to_reach": {
+      "text": "To talk with {{name}}: ask the room, or share your card when they answer.",
+      "doc": "Nearby, a tap on a person with no card from them this visit: how to reach them (no claim about who they are; the room key is per visit)."
     },
     "ask_sent_left": {
       "text": "Asked {{sent}} of {{peers}} nearby. Not reached: {{who}}.",

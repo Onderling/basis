@@ -6267,7 +6267,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       onAction={onAction}
       onAskAction={askAction}
       onShareCard={shareCard}
-      // a tap on a person (the model's `row.tap`): a contact's thread; a stranger is told how to reach them
+      // a tap on a person (the model's `row.tap`): a contact's thread; else how to reach them
       onPersonTap={(tap) => { if (tap?.kind === 'contact') onOpenContact?.(tap); else setNotice(tap?.notice ?? null); }}
       onToggleAllow={toggleAllow}
       onSubmitCard={submitCard}

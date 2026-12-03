@@ -2939,6 +2939,10 @@
       "text": "Send proposal →",
       "doc": "Save-button label when consensus is required."
     },
+    "proposal_sent": {
+      "text": "Proposal sent: {{what}}. It applies once enough votes are in.",
+      "doc": "After Send proposal: the change waits for the admins' vote; {{what}} lists what it changes."
+    },
     "pending": {
       "text": "Changes need co-admin approval before they apply.",
       "doc": "Footer note when consensus is active."
@@ -8293,6 +8297,60 @@
     }
   },
   "governance": {
+    "act": {
+      "propose_pending": {
+        "text": "Proposal sent. It applies once enough votes are in.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): still open."
+      },
+      "propose_approved": {
+        "text": "Decided, and done.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): accepted at once or now."
+      },
+      "propose_rejected": {
+        "text": "Proposal sent, and turned down.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): turned down."
+      },
+      "vote_pending": {
+        "text": "Your vote counts. The decision waits for more votes.",
+        "doc": "The act strip after a vote on a proposal: still open."
+      },
+      "vote_approved": {
+        "text": "Your vote counts: the proposal is accepted.",
+        "doc": "The act strip after a vote on a proposal: accepted at once or now."
+      },
+      "vote_rejected": {
+        "text": "Your vote counts: the proposal is turned down.",
+        "doc": "The act strip after a vote on a proposal: turned down."
+      },
+      "tally_pending": {
+        "text": "Counted: not decided yet.",
+        "doc": "The act strip after the votes are counted (Decide): still open."
+      },
+      "tally_approved": {
+        "text": "Counted: accepted.",
+        "doc": "The act strip after the votes are counted (Decide): accepted at once or now."
+      },
+      "tally_rejected": {
+        "text": "Counted: turned down.",
+        "doc": "The act strip after the votes are counted (Decide): turned down."
+      },
+      "override": {
+        "text": "You decided it as admin.",
+        "doc": "The act strip after an admin decided a proposal over the vote."
+      },
+      "report_file": {
+        "text": "Report sent to the admins.",
+        "doc": "The act strip after a member reported something."
+      },
+      "report_dismiss": {
+        "text": "Report set aside.",
+        "doc": "The act strip after an admin set a report aside."
+      },
+      "report_act": {
+        "text": "Report handled.",
+        "doc": "The act strip after an admin acted on a report."
+      }
+    },
     "title": {
       "text": "Decisions",
       "doc": "Governance panel heading — the circle's open + settled governed decisions (Phase 4 §5 L4)."

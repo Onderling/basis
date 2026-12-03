@@ -40,6 +40,9 @@ test('a member\'s Save is a proposal; the admin\'s yes makes it the circle\'s', 
     const was = await box.isChecked();
     if (was) await box.uncheck(); else await box.check();
     await save.click();
+    // the screen closes on it, and the act strip says a vote was opened (the walk: it closed without a word)
+    await expect(B.page.locator('.cc-act-state[data-state="done"]'), 'the strip says the proposal was sent')
+      .toContainText(/Voorstel verstuurd|Proposal sent/, { timeout: 10_000 });
     log('STEP1 the member proposed', 'PASS', `${feature}: ${was} → ${!was}`);
     expect(await featureOn(B.page, circle, feature), 'a proposal changes nothing yet').toBe(was);
 
@@ -54,6 +57,9 @@ test('a member\'s Save is a proposal; the admin\'s yes makes it the circle\'s', 
     }, { timeout: 150_000, intervals: [5_000], message: 'the admin is asked to answer the member\'s proposal' }).toBeGreaterThan(0);
     await expect(A.page.locator('.circle-settings__proposal-text')).toContainText(/stelt voor|proposes/);
     await A.page.locator('.circle-settings__proposal-yes').first().click();
+    // the admin's answer is said too, in its own words (the fan it sets off is carrying, never the act)
+    await expect(A.page.locator('.cc-act-state[data-state="done"]'), 'the strip says the vote counted')
+      .toContainText(/Je stem telt mee|Your vote counts/, { timeout: 10_000 });
     await expect.poll(() => featureOn(A.page, circle, feature), { timeout: 30_000 }).toBe(!was);
     log('STEP2 the admin accepted', 'PASS', '');
 

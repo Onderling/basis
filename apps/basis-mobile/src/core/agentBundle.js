@@ -739,8 +739,13 @@ export async function bootAgentBundle(opts = {}) {
         _activeRelayUrl = bootRelays[0] ?? null;
         try { _pointsList = (await loadConnectionPoints()).list(); } catch { /* no store yet */ }
         bootMark('peer.connect');
+        // PROBE ONLY (never merges): the NKN cost runs. A = relay only (no NKN client), B = as today, C = today plus a
+        // second MultiClient on a throwaway seed that carries nothing. Set by basis://probe-nkn/A|B|C (App.js), read here.
+        let probeNknMode = 'B';
+        try { probeNknMode = (await AsyncStorage.getItem('onderling.probe.nknMode')) || 'B'; } catch { probeNknMode = 'B'; }
+        console.info('[nknprobe] COST MODE ' + probeNknMode);
         await agent.connectPeerTransport({
-          nknLib,
+          nknLib: probeNknMode === 'A' ? undefined : nknLib,
           onPeerMessage: (addr, payload) => peerWiringRef.onPeerMessage?.(addr, payload),
           // T3a — relay alongside NKN (routed); the in-app setting wins over the env (no rebuild). unset → NKN-only.
           relayUrl: _activeRelayUrl,
@@ -751,6 +756,15 @@ export async function bootAgentBundle(opts = {}) {
           rtcLib,
         });
         console.log('[cc/boot] peer transport connected, address:', agent.peer?.address);
+        if (probeNknMode === 'C') {
+          try {
+            const seedBytes = new Uint8Array(32); for (let i = 0; i < 32; i += 1) seedBytes[i] = Math.floor(Math.random() * 256);
+            const seed = Array.from(seedBytes, (x) => x.toString(16).padStart(2, '0')).join('');
+            const second = new nknLib.MultiClient({ seed, numSubClients: 4, originalClient: false });
+            second.on?.('connect', () => console.info('[nknprobe] SECOND MultiClient CONNECTED'));
+            globalThis.__probeSecondNkn = second;
+          } catch (err) { console.info('[nknprobe] SECOND MultiClient FAILED ' + String(err?.message ?? err)); }
+        }
         bootMark('peer.connected');
         registerCirclePresence();   // G13 — fire-and-forget; never awaited (self-catching)
         // a re-key moved this person's circle addresses: register the new ones (the ceremony waits for it)

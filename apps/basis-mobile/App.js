@@ -253,9 +253,17 @@ export default function App() {
         .then((s) => console.info('[nknprobe] FALLBACK SET ' + m[1] + ' stored=' + String(s?.allowFallback) + ' cache=' + String(deliverySettingsCacheRef.current.allowFallback)))
         .catch((e) => console.info('[nknprobe] FALLBACK SET FAILED ' + String(e?.message ?? e)));
     };
-    Linking.getInitialURL().then(apply).catch(() => {});
+    const applyMode = (url) => {
+      const m = /^basis:\/\/probe-nkn\/(A|B|C)/.exec(String(url ?? ''));
+      if (!m) return;
+      AsyncStorage.setItem('onderling.probe.nknMode', m[1])
+        .then(() => console.info('[nknprobe] COST MODE SET ' + m[1] + ' (restart to apply)'))
+        .catch((e) => console.info('[nknprobe] COST MODE SET FAILED ' + String(e?.message ?? e)));
+    };
+    Linking.getInitialURL().then((u) => { apply(u); applyMode(u); }).catch(() => {});
+    const subMode = Linking.addEventListener('url', ({ url }) => applyMode(url));
     const sub = Linking.addEventListener('url', ({ url }) => apply(url));
-    return () => sub?.remove?.();
+    return () => { sub?.remove?.(); subMode?.remove?.(); };
   }, []);
 
   // "The circle list is stale" — a counter, owned here because BOTH screens stay mounted.

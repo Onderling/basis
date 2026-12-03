@@ -120,6 +120,19 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       ?? null;
   };
 
+  /**
+   * Where an add goes: a list by its name or id, else an ENTRY by its id when that entry takes entries of its own (a
+   * sub-item): "+ add" on a row names the row's id. Only by id: a person's words name a list, never an entry to add under.
+   */
+  const findAddTarget = async (circleId, ref) => {
+    const list = await findList(circleId, ref);
+    if (list) return list;
+    let entry = null;
+    try { entry = await svc.storeFor(circleId).get(ref); } catch { entry = null; }
+    if (!entry || entry.completedAt || entry.state === 'cancelled') return null;
+    return (svc.acceptsFor(entry.type) ?? []).length ? entry : null;
+  };
+
   /** A list's open entries (its direct children), oldest first. */
   const entriesOf = async (circleId, listId) => {
     const tree = await svc.tree(circleId, listId);
@@ -198,7 +211,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       const thingIn = readThing(args);
       if (thingIn.badRef) return { ok: false, error: t('circle.lists.bad_ref') };
       if (thingIn.badQuantity) return { ok: false, error: t('circle.lists.bad_quantity') };
-      const target = await findList(circleId, ref);
+      const target = await findAddTarget(circleId, ref);
       if (!target) return { ok: false, error: t('circle.lists.no_such_list', { name: ref }) };
       // WHICH KIND of child is the container's `accepts` policy's decision, not this handler's: `hint`
       // names one of the kinds that container accepts, and absent it the policy's default child wins.

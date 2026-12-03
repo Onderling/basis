@@ -92,7 +92,8 @@ describe('the visibility banner', () => {
 describe('row actions', () => {
   it('renders the actions the model decided, and nothing else', () => {
     const el = render(model({ rows: [row({ actions: ['invite-to-circle', 'request-join'] })] }));
-    const labels = [...el.querySelectorAll('.circle-nearby__action')].map((b) => b.dataset.action);
+    // the people show on both tabs (both panels are painted, one hidden): read the Questions panel's
+    const labels = [...el.querySelectorAll('.circle-nearby__panel--questions .circle-nearby__action')].map((b) => b.dataset.action);
     expect(labels).toEqual(['invite-to-circle', 'request-join']);
     expect(el.querySelector('.circle-nearby__action--invite-to-circle').textContent)
       .toBe('circle.nearbyScreen.action_invite');
@@ -113,7 +114,7 @@ describe('row actions', () => {
   it('an action the renderer does not recognise is SKIPPED, never shown raw', () => {
     // Otherwise a new action id from shared code leaks an internal identifier into the UI.
     const el = render(model({ rows: [row({ actions: ['some-future-action', 'request-join'] })] }));
-    const shown = [...el.querySelectorAll('.circle-nearby__action')].map((b) => b.dataset.action);
+    const shown = [...el.querySelectorAll('.circle-nearby__panel--questions .circle-nearby__action')].map((b) => b.dataset.action);
     expect(shown).toEqual(['request-join']);
   });
 
@@ -551,7 +552,7 @@ describe('the two tabs (Conversation · Questions), painted from the shared list
     }));
     expect([...el.querySelectorAll('.circle-nearby__tab')].map((b) => b.textContent))
       .toEqual(['circle.nearbyScreen.tab_conversation', 'circle.nearbyScreen.tab_questions']);
-    expect(sections(el, 'conversation')).toEqual(['nearby-chat']);
+    expect(sections(el, 'conversation')).toEqual(['nearby-chat', 'nearby-peers']);
     expect(sections(el, 'questions')).toEqual(['nearby-ask-field', 'nearby-my-asks', 'nearby-asks', 'nearby-peers', 'nearby-invites']);
   });
 
@@ -755,5 +756,26 @@ describe('the gear menu (nearbyMenu): how you are here, what you show, the chat,
     main.querySelector('.circle-nearby__menu-intro').click();
     expect(onIntroAgain).toHaveBeenCalled();
     expect(menu.hidden).toBe(true);
+  });
+});
+
+describe('a tap on a person\'s row (the model\'s row.tap)', () => {
+  const tap = { kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: 'Kees' } } };
+  const rowEl = (el) => el.querySelector('.circle-nearby__panel--questions .circle-nearby__row');
+
+  it('a click, Enter and Space hand the row\'s tap over; a button inside the row keeps its own act', () => {
+    const got = [];
+    const el = render(model({ rows: [row({ tap, actions: ['invite-to-circle'] })] }), { onPersonTap: (x) => got.push(x), onAction: () => {} });
+    const r = rowEl(el);
+    expect(r.getAttribute('role')).toBe('button');
+    r.click();
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(got).toEqual([tap, tap, tap]);
+    const inner = r.querySelector('button');
+    inner.click();
+    inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(got).toHaveLength(3);
   });
 });

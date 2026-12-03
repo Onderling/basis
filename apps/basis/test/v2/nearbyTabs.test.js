@@ -29,10 +29,10 @@ describe('nearbyTabs', () => {
     expect(text(circleEn, NEARBY_TABS[1].labelKey)).toBe('Questions');
   });
 
-  it('a full room: the chat; then ask field · my asks · the room\'s asks · who is here · circles offered here', () => {
+  it('a full room: the chat and who is here; then ask field · my asks · the room\'s asks · who is here · circles offered here', () => {
     const out = nearbyTabs(full);
     expect(out.tabs.map((x) => x.id)).toEqual(['conversation', 'questions']);
-    expect(sectionsIn(out, 'conversation')).toEqual(['nearby-chat']);
+    expect(sectionsIn(out, 'conversation')).toEqual(['nearby-chat', 'nearby-peers']);
     expect(sectionsIn(out, 'questions')).toEqual(['nearby-ask-field', 'nearby-my-asks', 'nearby-asks', 'nearby-peers', 'nearby-invites']);
   });
 
@@ -56,7 +56,7 @@ describe('nearbyTabs', () => {
   it('hidden from the room: no stream, even in the chat; one line and the way to become visible', () => {
     const quiet = { visibility: { publishing: false, levelChosen: true }, quiet: true, radioOff: false };
     const out = nearbyTabs({ ...full, ...quiet });
-    expect(sectionsIn(out, 'conversation')).toEqual(['nearby-chat-off']);
+    expect(sectionsIn(out, 'conversation')).toEqual(['nearby-chat-off', 'nearby-peers']);
     expect(out.chatOff).toEqual({ reason: 'hidden', act: 'unquiet' });
     expect(out.defaultTab).toBe('questions');
     // the radio off: the way back is the radio switch
@@ -80,7 +80,7 @@ describe('nearbyTabs', () => {
   it('visible, becoming visible, or announced against a wish (still visible): the stream is there', () => {
     for (const visibility of [{ publishing: true }, { pending: true }, { degraded: true, publishing: true }]) {
       const out = nearbyTabs({ ...full, visibility });
-      expect(sectionsIn(out, 'conversation'), JSON.stringify(visibility)).toEqual(['nearby-chat']);
+      expect(sectionsIn(out, 'conversation'), JSON.stringify(visibility)).toEqual(['nearby-chat', 'nearby-peers']);
       expect(out.chatOff).toBe(null);
     }
   });

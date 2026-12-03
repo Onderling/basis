@@ -82,7 +82,7 @@ describe('a key grant follows membership', () => {
     const writes = [];
     const controlAgent = { addMember: async ({ isMember }) => { if ((await isMember()) !== true) throw Object.assign(new Error('cannot say'), { code: 'MEMBER_UNKNOWN' }); writes.push(1); } };
     const notes = [];
-    const router = createCircleControlAgentRouter(() => ({ controlAgent }), {
+    const router = createCircleControlAgentRouter(() => ({ controlAgent, ownsRoot: true }), {
       memberStatusOf: async () => null,   // the read failed or could not place the admission
       refusals: { note: (r) => notes.push(r) },
     });

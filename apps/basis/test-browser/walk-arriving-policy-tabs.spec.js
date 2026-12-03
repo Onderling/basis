@@ -4,7 +4,7 @@
  * was written to this device's store, and the open circle kept the tabs it had read on opening.
  *
  * Two web apps over a local relay: A (the admin) switches Lists in the circle's settings; B has the circle open and,
- * without leaving it, gains or loses the Lists tab as the circle's policy now says.
+ * without leaving it, gains or loses the Lists tab as the circle's policy now says, and what B was typing stays.
  *
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-arriving-policy-tabs.spec.js
  */
@@ -36,6 +36,9 @@ test('an admin\'s settings change reaches a member\'s open circle: the tab follo
     const was = await listsOn(B.page, circle);
     await expect(tabB, 'B\'s tabs agree with its policy before the change').toHaveCount(was ? 1 : 0, { timeout: 15_000 });
     log('STEP1 B has the circle open', 'PASS', `lists ${was}`);
+    // …and is half-way through a message: what they typed must survive the change arriving
+    const composer = B.page.locator('.circle-view__composer-input');
+    await composer.fill('half a sentence');
 
     // A (the admin) switches Lists and saves
     await inCircle(A.page);
@@ -50,7 +53,8 @@ test('an admin\'s settings change reaches a member\'s open circle: the tab follo
     // B: the policy arrives, and the open circle's tabs follow it, without B leaving the circle
     await expect.poll(() => listsOn(B.page, circle), { timeout: 120_000, message: 'B holds the change' }).toBe(!was);
     await expect(tabB, 'the open circle\'s tabs follow the arrived policy').toHaveCount(was ? 0 : 1, { timeout: 15_000 });
-    log('STEP3 B\'s open circle follows', 'PASS', '');
+    await expect(B.page.locator('.circle-view__composer-input'), 'what B was typing is still there').toHaveValue('half a sentence');
+    log('STEP3 B\'s open circle follows, the typed text kept', 'PASS', '');
   } finally {
     await teardown([A, B].filter(Boolean));
   }

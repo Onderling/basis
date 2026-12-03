@@ -5,7 +5,7 @@
  * when the policy it holds moved, from every write path, and the open circle reads it again on that.
  */
 import { describe, it, expect } from 'vitest';
-import { createCirclePolicyStore, onCirclePolicyChange } from '../../src/v2/circlePolicyStore.js';
+import { createCirclePolicyStore, onCirclePolicyChange, onPolicyPostureChange } from '../../src/v2/circlePolicyStore.js';
 import { policyMoved } from '../../src/v2/policyChangeWords.js';
 
 const memStore = () => {
@@ -26,6 +26,27 @@ describe('the policy store announces a moved policy', () => {
       await store.update('c1', { features: { lists: false } });
       expect(heard).toEqual(['c1', 'c1']);
     } finally { off(); }
+  });
+
+  it('ONE announcement from each write site: a posture move reaches both views, any other move only the policy view', async () => {
+    const m = new Map();
+    const snaps = new Map();
+    const store = createCirclePolicyStore({
+      load: async (id) => m.get(id) ?? null, save: async (id, p) => { m.set(id, p); },
+      versions: { capture: async () => {}, list: async () => [], restore: async (id, ts) => snaps.get(ts) ?? null },
+    });
+    const policy = []; const posture = [];
+    const offA = onCirclePolicyChange((cid, what) => policy.push([cid, what?.posture === true]));
+    const offB = onPolicyPostureChange((cid) => posture.push(cid));
+    try {
+      await store.update('c3', { storagePosture: 'p2' });          // update site, a posture move
+      expect(policy).toEqual([['c3', true]]); expect(posture).toEqual(['c3']);
+      await store.update('c3', { features: { lists: true } });     // update site, not a posture move
+      expect(policy).toEqual([['c3', true], ['c3', false]]); expect(posture).toEqual(['c3']);
+      snaps.set(1, { storagePosture: 'p0', features: { lists: true } });
+      await store.restoreVersion('c3', 1);                          // restore site, a posture move
+      expect(policy.at(-1)).toEqual(['c3', true]); expect(posture).toEqual(['c3', 'c3']);
+    } finally { offA(); offB(); }
   });
 
   it('a listener that stopped hears nothing', async () => {

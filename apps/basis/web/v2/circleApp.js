@@ -8888,19 +8888,34 @@ function showCircle(id, circle, policy) {
   // The circle's settings can change while it is open (an admin's save on another device, a vote decided). Its tabs,
   // gates and "+" are drawn from the policy read on opening, so a change the policy store announces (whichever path
   // wrote it; the change feed fires earlier, when the statement lands) opens it again on the same tab. Only while this
-  // circle's view is what shows: on another screen (its settings), the way back opens it from the policy anyway.
+  // circle's view is what shows: on another screen (its settings), the way back opens it from the policy anyway. What the
+  // person is doing is kept: the composer's text survives the render (circleView.js), and an open form panel (a task
+  // being filled in) holds the redraw until it closes, since its answer lands through this view.
   _stopFollowingOpenPolicy?.();
-  const stopFollowingPolicy = onCirclePolicyChange(async (cid) => {
-    if (cid !== id) return;
+  let holding = false;
+  const redrawIfMoved = async () => {
     if (getActiveCircle() !== id) { stopFollowingPolicy(); return; }
     if (!rootEl?.querySelector?.('.circle-view__more')) return;
+    const panel = document.getElementById('page-panel');
+    if (panel && !panel.hidden) {
+      if (holding) return;
+      holding = true;
+      const watch = new MutationObserver(() => {
+        if (!panel.hidden) return;
+        watch.disconnect(); holding = false;
+        redrawIfMoved().catch(() => {});
+      });
+      watch.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+      return;
+    }
     let now = null;
     try { now = await policyStore.get(id); } catch { return; }   // not readable: the circle stays as drawn
     if (getActiveCircle() !== id || !policyMoved(policy, now)) return;
     stopFollowingPolicy();
     _reopenOnTab = { circleId: id, tab: activeTab };
     showDetail(id).catch(() => {});
-  });
+  };
+  const stopFollowingPolicy = onCirclePolicyChange((cid) => { if (cid === id) redrawIfMoved().catch(() => {}); });
   _stopFollowingOpenPolicy = stopFollowingPolicy;
   // Sender labels (batch 4) — the chat tab needs the roster the moment it paints, not first when
   // the MEMBERS tab is opened. Same lazy loader; it rerenders on completion. Fail-soft.

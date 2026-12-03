@@ -37,6 +37,7 @@ import {
 import {
   prepareBroadcastInvite, isInviteLive, inviteActions, INVITE_MESSAGE,
 } from './nearbyInvites.js';
+import { translatorOr } from '../locales/translatorOr.js';
 
 /**
  * Row action id → locale key.
@@ -650,7 +651,7 @@ export function createNearbyScreen({
         // Reports the REAL reach. "Asked 3 of 5 nearby" is honest; "sent" implies everyone heard it.
         emit();   // my ask does not echo into the room list, but its OWN row (heard + clock) must appear now
         // what to say: the real reach, and who it missed and why (`askReachNotice`), named as the room names them
-        const tt = typeof t === 'function' ? t : (k) => k;
+        const tt = translatorOr(t, 'nearbyScreen.js');
         const notice = askReachNotice(result, nearbyWho({ rows: model().rows, t: tt }), tt);
         return { ok: true, ask: built.ask, ...result, notice };
       } catch (err) {

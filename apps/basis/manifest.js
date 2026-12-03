@@ -554,6 +554,8 @@ export const basisManifest = {
      */
     {
       id:    'transport-mode', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'settings: the choice of how this device connects (web and phone)' },
       group: 'device',
       verb:  'submit',
       writes: { scope: 'device', what: 'control' },
@@ -831,6 +833,8 @@ export const basisManifest = {
      */
     {
       id:    'signout', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'My data: sign out of the pod (web and phone)' },
       group: 'identity',
       verb:  'remove',
       writes: { scope: 'device', what: 'control' },
@@ -906,6 +910,8 @@ export const basisManifest = {
      */
     {
       id:    'screen-set-active', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'the home screen: tapping a page of your own (web and phone)' },
       group: 'device',
       // one book per device, one writer: the latest edit stands
       resolves: [{ field: 'book', policy: 'content' }],
@@ -990,6 +996,8 @@ export const basisManifest = {
      */
     {
       id:    'screen-unpin', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: "the home screen: an act's pin, tapped off (web and phone)" },
       group: 'device',
       resolves: [{ field: 'book', policy: 'content' }],
       verb:  'remove',

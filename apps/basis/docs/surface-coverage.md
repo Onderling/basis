@@ -2,351 +2,351 @@
 
 _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mobile = screen (renderWeb ≡ renderMobile) · inline = button affordance_
 
-| app | op | verb | chat | slash | gate | attach | web/mobile | inline | gate verbs |
-|---|---|---|---|---|---|---|---|---|---|
-| **basis** | `help` | help | ✅ | ✅ | · | · | · | · |  |
-|  | `help-with` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `embed` | add | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `embed-file` | add | ✅ | ✅ | · | ✅ | ✅ | · |  |
-|  | `embed-time` | add | ✅ | ✅ | · | ✅ | ✅ | · |  |
-|  | `logs` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `feedback` | get | ✅ | ✅ | · | ✅ | · | · |  |
-|  | `scanQr` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `find` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `brief` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `signin` | add | · | ✅ | · | · | ✅ | · |  |
-|  | `whoami` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `me` | list | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `send-file` | add | ✅ | ✅ | · | ✅ | ✅ | · |  |
-|  | `lookup-peer` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `publish-peer` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `security-status` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `set-relay` | submit | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `transport-mode` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `transports` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `settings` | list | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `mute` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `unmute` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `muted` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `debug-dump` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `audit-tail` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `peer-connect` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `test-peer` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `signout` | remove | · | ✅ | · | · | · | · |  |
-|  | `screen-add-page` | add | · | ✅ | · | · | ✅ | · |  |
-|  | `screen-remove-page` | remove | · | ✅ | · | · | · | · |  |
-|  | `screen-rename-page` | update | · | ✅ | · | · | · | · |  |
-|  | `screen-set-active` | update | · | ✅ | · | · | · | · |  |
-|  | `screen-set-personas` | update | · | ✅ | · | · | · | · |  |
-|  | `screen-set-circles` | update | · | ✅ | · | · | · | · |  |
-|  | `screen-pin` | add | · | ✅ | · | · | ✅ | · |  |
-|  | `screen-unpin` | remove | · | ✅ | · | · | · | · |  |
-|  | `screen-add-block` | add | · | ✅ | · | · | ✅ | · |  |
-|  | `screen-remove-block` | remove | · | ✅ | · | · | · | · |  |
-|  | `screen-move-block` | move | · | ✅ | · | · | · | · |  |
-|  | `screen-set-block-config` | update | · | ✅ | · | · | · | · |  |
-|  | `screen-undo` | undo | · | ✅ | · | · | · | · |  |
-| **tasks** | `addTask` | add | ✅ | ✅ | ✅ | ✅ | ✅ | · | add, todo, new task, voeg, zet, maak taak, nieuwe taak |
-|  | `claimTask` | claim | ✅ | ✅ | ✅ | · | ✅ | ✅ | claim, i'll take, i'll do, pak, neem, ik pak, ik doe, ik neem |
-|  | `confirmClaim` | confirm | ✅ | ✅ | ✅ | · | ✅ | ✅ | confirm, bevestig, keur, keur goed, ken toe |
-|  | `completeTask` | complete | ✅ | ✅ | ✅ | · | ✅ | ✅ | done with, done, complete, completed, finished, klaar met, klaar, voltooid, gedaan |
-|  | `removeTask` | remove | ✅ | · | · | · | · | · |  |
-|  | `attachTaskGrant` | update | ✅ | · | · | · | ✅ | · |  |
-|  | `reassignTask` | reassign | ✅ | · | · | · | · | · |  |
-|  | `submitTask` | submit | ✅ | ✅ | ✅ | · | ✅ | ✅ | submit, hand in, indienen, inleveren, ter review |
-|  | `approveTask` | approve | ✅ | ✅ | ✅ | · | ✅ | ✅ | approve, goedkeuren, akkoord |
-|  | `rejectTask` | reject | ✅ | ✅ | ✅ | · | ✅ | ✅ | reject, afkeuren, afwijzen, weiger |
-|  | `revokeTask` | revoke | · | · | · | · | ✅ | ✅ |  |
-|  | `listOpen` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listMine` | list | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `listClaimable` | list | ✅ | · | · | · | · | · |  |
-|  | `listClaimConflicts` | list | · | · | · | · | · | · |  |
-|  | `resolveClaim` | reassign | ✅ | · | · | · | · | · |  |
-|  | `listAwaitingApproval` | list | ✅ | · | · | · | · | · |  |
-|  | `listMyMasteredTasks` | list | · | · | · | · | · | · |  |
-|  | `listMyPendingClaims` | list | ✅ | · | · | · | · | · |  |
-|  | `listMyInbox` | list | ✅ | · | · | · | · | · |  |
-|  | `clearInboxItem` | remove | · | · | · | · | ✅ | ✅ |  |
-|  | `approveSubtaskRequest` | approve | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `declineSubtaskRequest` | reject | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `approveSubtaskProposal` | approve | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `declineSubtaskProposal` | reject | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `clearInbox` | remove | · | · | · | · | ✅ | ✅ |  |
-|  | `getDagTree` | tree | · | · | · | · | · | · |  |
-|  | `archiveCircle` | archive | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `unarchiveCircle` | unarchive | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `editTask` | edit | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `provisionMyCircle` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `myInbox` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `getMyAvailability` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `setMyAvailability` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `setAvailabilityOptIn` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `suggestSchedule` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `acceptSchedule` | add | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `getMyCircles` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listMyTasksAcrossCircles` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `getCircleConfig` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listCircleMembers` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `pauseCircle` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `unpauseCircle` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `issueInvite` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `redeemInvite` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `addSubtask` | add | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `proposeSubtask` | add | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `forceSpawnSubtask` | add | ✅ | ✅ | · | · | ✅ | · |  |
-| **household** | `addItem` | add | ✅ | ✅ | ✅ | · | ✅ | · | add, toevoegen, noteer, voeg toe |
-|  | `listOpenItems` | list | ✅ | ✅ | ✅ | · | · | · | list, show, lijst, toon |
-|  | `markComplete` | complete | ✅ | ✅ | ✅ | · | ✅ | ✅ | done, complete, bought, did, finished, klaar, gedaan, gekocht |
-|  | `removeItem` | remove | ✅ | ✅ | ✅ | · | ✅ | ✅ | remove, delete, cancel, nope, verwijder, weg |
-|  | `registerName` | register | ✅ | ✅ | ✅ | · | ✅ | · | register, registreer, naam |
-|  | `revokeDevice` | revoke-device | · | · | · | · | · | · |  |
-|  | `pairCirclePeer` | pair-peer | · | · | · | · | · | · |  |
-|  | `stashEnrollOffer` | stash-enroll-offer | · | · | · | · | · | · |  |
-|  | `bindCirclePersona` | bind-circle-persona | · | · | · | · | · | · |  |
-|  | `claimCompanion` | claim-companion | · | · | · | · | · | · |  |
-|  | `companionGrantChoices` | list-companion-grants | · | · | · | · | · | · |  |
-|  | `grantCompanion` | grant-companion | · | · | · | · | · | · |  |
-|  | `companionGrantList` | read-companion-grants | · | · | · | · | · | · |  |
-|  | `revokeCompanionGrant` | revoke-companion-grant | · | · | · | · | · | · |  |
-|  | `listRecoveryCircles` | list-recovery-circles | · | · | · | · | · | · |  |
-|  | `exportRecoveryFile` | export-recovery-file | · | · | · | · | · | · |  |
-|  | `listReceivablePersonas` | list | · | · | · | · | · | · |  |
-|  | `removePersonaHere` | remove-persona | · | · | · | · | · | · |  |
-|  | `ownSpineOutbox` | read-own-spine-outbox | · | · | · | · | · | · |  |
-|  | `setNearbyLevel` | set-nearby-level | · | · | · | · | · | · |  |
-|  | `listPersonasHere` | list | · | ✅ | · | · | · | · |  |
-|  | `pausePersona` | pause-persona | · | ✅ | · | · | · | · |  |
-|  | `resumePersona` | resume-persona | · | ✅ | · | · | · | · |  |
-|  | `markRead` | mark-read | · | · | · | · | · | · |  |
-|  | `listReadMarks` | list | · | · | · | · | · | · |  |
-|  | `receivePersonas` | receive-personas | · | · | · | · | · | · |  |
-|  | `importRecoveryFile` | import-recovery-file | · | · | · | · | · | · |  |
-|  | `restoreStatus` | restore-status | · | · | · | · | · | · |  |
-|  | `restoreSource` | restore-source | · | · | · | · | · | · |  |
-|  | `podSessionReady` | pod-session-ready | · | · | · | · | · | · |  |
-|  | `flushHistoryMirror` | flush-history-mirror | · | · | · | · | · | · |  |
-|  | `restoreIntent` | restore-intent | · | · | · | · | · | · |  |
-|  | `replaceDevice` | replace-device | · | · | · | · | · | · |  |
-|  | `enrollDevice` | enroll-device | · | · | · | · | · | · |  |
-|  | `buildEnrollOffer` | get | · | · | · | · | · | · |  |
-|  | `revealOwnerPhrase` | reveal-owner-phrase | · | · | · | · | · | · |  |
-|  | `restoreOwnerPhrase` | restore-owner-phrase | · | · | · | · | · | · |  |
-|  | `restoreFromMnemonicWizard` | submit | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `grantSurface` | grant-surface | · | · | · | · | · | · |  |
-|  | `revokeSurface` | revoke-surface | · | · | · | · | · | · |  |
-|  | `listSurfaceGrants` | list-surface-grants | · | · | · | · | · | · |  |
-| **pinboard** | `postRequest` | add | ✅ | ✅ | ✅ | · | ✅ | · | post, ask, borrow, vraag, plaats, leen, bied aan |
-|  | `listOpenRequests` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listMyRequests` | list | ✅ | ✅ | ✅ | · | · | · | mine, mijn |
-|  | `respondToItem` | claim | ✅ | ✅ | ✅ | · | ✅ | ✅ | help with, respond to, offer, ik help, help met, reageer op, bied hulp |
-|  | `cancelRequest` | remove | ✅ | ✅ | ✅ | · | ✅ | ✅ | withdraw, intrekken, annuleer |
-|  | `assignLend` | reassign | ✅ | ✅ | · | · | · | · |  |
-|  | `markReturned` | complete | ✅ | ✅ | ✅ | · | ✅ | ✅ | returned, mark returned, teruggebracht, terug |
-|  | `leaveGroup` | remove | ✅ | ✅ | · | · | · | · |  |
-|  | `getItemTree` | tree | ✅ | ✅ | · | · | · | · |  |
-|  | `signOutOfPod` | remove | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `listFeed` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `getPinboardProfile` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `startDm` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `setHolidayMode` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `getHolidayMode` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listContacts` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `addContact` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `setContactTrust` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `setContactHidden` | submit | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `listMessageRequests` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `ignoreMessageRequest` | submit | ✅ | ✅ | · | · | · | · |  |
-|  | `listSharedCards` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `withdrawSharedCard` | remove | ✅ | ✅ | · | · | · | · |  |
-|  | `setContactPersona` | submit | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `setContactPersonKey` | submit | ✅ | · | · | · | ✅ | · |  |
-|  | `getContactShareQr` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `conflictDisputeWizard` | add | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `postAudienceWizard` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `createGroupWizard` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `joinGroupWizard` | add | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `getCurrentGroup` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listGroupMembers` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `getGroupRules` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `acceptGroupRules` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `listMyOfferings` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `listOfferingCategories` | list | · | · | · | · | ✅ | · |  |
-|  | `setMyLocation` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `clearMyLocation` | remove | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `getMyLocation` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `geocode` | list | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `getDataLocation` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `setMyHandle` | set | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `setMyDisplayName` | set | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `listMyHandles` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `getMyProfile` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `subscribeWebPush` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `unsubscribeWebPush` | remove | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `subscribeExpoPush` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `unsubscribeExpoPush` | remove | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `getVapidPublicKey` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `getCircleStoragePolicy` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `setCircleStoragePolicy` | set | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `podSignInStatus` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `listMyCircles` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `dismissRemovedCircle` | remove | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `listCirclePostsSince` | list | · | · | · | · | ✅ | · |  |
-|  | `getLatestPostAddedAt` | list | · | · | · | · | ✅ | · |  |
-|  | `listConsentingPeers` | list | · | · | · | · | ✅ | · |  |
-|  | `getPrivacyNotice` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `getMetrics` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `createGroupV2` | add | ✅ | · | · | · | ✅ | · |  |
-|  | `redeemMembershipCode` | submit | ✅ | · | · | · | ✅ | · |  |
-|  | `verifyMembershipCodeForPeer` | confirm | ✅ | · | · | · | ✅ | · |  |
-|  | `recordRemoteRedemption` | add | ✅ | · | · | · | ✅ | · |  |
-|  | `acknowledgeCaretaker` | update | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `setMemberRole` | update | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `removeMember` | remove | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `listGroupRoster` | list | ✅ | · | · | · | ✅ | · |  |
-|  | `getCurrentMembershipCode` | get | ✅ | · | · | · | ✅ | · |  |
-|  | `rotateMyGroupCode` | revoke | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `editGroupRules` | update | ✅ | · | · | · | ✅ | · |  |
-|  | `recordGroupRulesUpdate` | update | ✅ | · | · | · | ✅ | · |  |
-|  | `recordRosterSeed` | update | ✅ | · | · | · | ✅ | · |  |
-|  | `getGroupRulesUpdateStatement` | get | ✅ | · | · | · | ✅ | · |  |
-|  | `postAnnouncement` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `whoAmI` | get | ✅ | · | · | · | ✅ | · |  |
-|  | `addContactFromQr` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `acceptResponder` | confirm | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `broadcastCircleGovernance` | share | ✅ | · | · | · | ✅ | · |  |
-|  | `broadcastCircleKeyStatement` | share | ✅ | · | · | · | ✅ | · |  |
-|  | `broadcastCircleMembership` | share | ✅ | · | · | · | ✅ | · |  |
-|  | `broadcastCircleChatStatement` | share | ✅ | · | · | · | ✅ | · |  |
-|  | `broadcastCircleItems` | share | ✅ | · | · | · | ✅ | · |  |
-|  | `broadcastCircleRecipe` | share | ✅ | · | · | · | ✅ | · |  |
-|  | `broadcastCircleAddresses` | share | ✅ | · | · | · | ✅ | · |  |
-|  | `recordCircleAddressAnnouncement` | add | ✅ | · | · | · | ✅ | · |  |
-| **folio** | `deleteFromPod` | remove | · | · | · | · | ✅ | ✅ |  |
-|  | `deleteLocally` | remove | · | · | · | · | ✅ | ✅ |  |
-|  | `forceRepush` | sync | · | · | · | · | ✅ | ✅ |  |
-|  | `syncOnce` | sync | ✅ | ✅ | ✅ | · | ✅ | ✅ | sync, synchroniseer, synchroniseren |
-|  | `watchStart` | watch | ✅ | ✅ | ✅ | · | ✅ | ✅ | watch, watch folder, let op, bewaak, bewaak map |
-|  | `watchStop` | watch | · | · | · | · | ✅ | ✅ |  |
-|  | `verifyPodState` | read | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `readNote` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `shareFolder` | add | ✅ | ✅ | ✅ | · | ✅ | · | share, deel |
-|  | `downloadFile` | list | ✅ | · | ✅ | · | ✅ | ✅ | download, haal, haal op, download bestand |
-|  | `saveToMyPod` | add | ✅ | · | ✅ | · | ✅ | ✅ | save, save to my pod, bewaar, opslaan, bewaar in mijn pod |
-|  | `folioStatus` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listFiles` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `searchNotes` | list | ✅ | ✅ | ✅ | · | · | · | search, find, zoek, zoeken |
-| **calendar** | `addEvent` | add | ✅ | ✅ | ✅ | ✅ | ✅ | · | schedule, add event, new event, add appointment, new appointment, afspraak, plan, zet afspraak, nieuwe afspraak |
-|  | `listEvents` | list | ✅ | ✅ | ✅ | · | · | · |  |
-|  | `rsvpAccept` | claim | ✅ | ✅ | ✅ | · | ✅ | ✅ | accept, accept invite, yes, accepteer, ja |
-|  | `rsvpDecline` | reject | ✅ | ✅ | ✅ | · | ✅ | ✅ | decline, decline invite, no, wijs af, nee, ik kom niet |
-|  | `rsvpTentative` | submit | ✅ | ✅ | ✅ | · | ✅ | ✅ | tentative, maybe, misschien, onder voorbehoud |
-|  | `cancelEvent` | remove | ✅ | ✅ | ✅ | · | ✅ | ✅ | cancel event, cancel appointment, cancel, annuleer afspraak, annuleer, zeg af |
-|  | `updateEvent` | edit | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `shareEvent` | share | · | · | · | · | ✅ | ✅ |  |
-|  | `briefSummary` | list | ✅ | · | · | · | · | · |  |
-|  | `searchEvents` | list | ✅ | · | · | · | · | · |  |
-| **lists** | `createList` | add | ✅ | ✅ | · | ✅ | ✅ | · |  |
-|  | `addToList` | add | ✅ | ✅ | · | ✅ | ✅ | · |  |
-|  | `listLists` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `markListItemDone` | complete | ✅ | ✅ | · | · | ✅ | ✅ |  |
-|  | `makeChore` | update | ✅ | ✅ | · | · | · | · |  |
-|  | `entryReminders` | update | ✅ | ✅ | · | · | · | · |  |
-|  | `shopVisit` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listEntries` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `listDone` | list-done | ✅ | ✅ | · | · | · | · |  |
-|  | `removeFromList` | remove | ✅ | ✅ | · | · | · | · |  |
-|  | `removeList` | remove | ✅ | ✅ | · | · | ✅ | · |  |
-|  | `restoreList` | unarchive | ✅ | ✅ | · | · | · | · |  |
-|  | `restoreEntry` | unarchive | ✅ | ✅ | · | · | · | · |  |
-|  | `editEntry` | edit | ✅ | ✅ | · | · | · | · |  |
-| **agents** | `listAgents` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `viewAgent` | list | ✅ | · | · | · | · | · |  |
-|  | `setAgentSkillExposure` | update | ✅ | ✅ | · | · | · | · |  |
-|  | `getAgentSkillExposure` | list | ✅ | · | · | · | · | · |  |
-|  | `createProfile` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `setProfileProperty` | update | ✅ | · | · | · | · | · |  |
-|  | `getProfileProperties` | get | ✅ | · | · | · | · | · |  |
-|  | `setPlusCeiling` | update | · | · | · | · | · | · |  |
-|  | `getPlusCeiling` | read-plus-ceiling | · | · | · | · | · | · |  |
-|  | `setProfileDriver` | update | ✅ | · | · | · | · | · |  |
-|  | `removeProfileDriver` | remove | ✅ | · | · | · | · | · |  |
-|  | `getProfileDrivers` | get | ✅ | · | · | · | · | · |  |
-|  | `setProfileCircleMembership` | update | ✅ | · | · | · | · | · |  |
-|  | `removeProfileCircleMembership` | update | ✅ | · | · | · | · | · |  |
-|  | `setProfileDisclosure` | update | ✅ | · | · | · | · | · |  |
-|  | `getProfileDisclosure` | get | ✅ | · | · | · | · | · |  |
-|  | `getPersonaView` | get | ✅ | · | · | · | · | · |  |
-|  | `getPersonaRelease` | get | ✅ | · | · | · | · | · |  |
-|  | `revokeAgent` | revoke | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `grantAgent` | update | ✅ | · | · | · | · | · |  |
-|  | `grantRole` | update | · | · | · | · | · | · |  |
-|  | `revokeGrant` | revoke | ✅ | · | · | · | · | · |  |
-|  | `purgeAgent` | remove | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `listCatalogue` | list | ✅ | ✅ | · | · | · | · |  |
-|  | `installAgent` | add | ✅ | · | · | · | ✅ | ✅ |  |
-|  | `listDataVersions` | list | · | · | · | · | · | · |  |
-|  | `restoreDataVersion` | update | ✅ | · | · | · | ✅ | ✅ |  |
-| **params** | `set-param` | set-param | · | · | · | · | · | · |  |
-|  | `get-param` | get-param | · | · | · | · | · | · |  |
-|  | `list-user-params` | list-user-params | · | · | · | · | · | · |  |
-|  | `restore-probe` | restore-probe | · | · | · | · | · | · |  |
-|  | `restore-merge` | restore-merge | · | · | · | · | · | · |  |
-|  | `restore-resolve-mismatch` | restore-resolve-mismatch | · | · | · | · | · | · |  |
-| **assistant** | `assistant-memory` | set-memory | ✅ | ✅ | · | · | · | · |  |
-|  | `assistant-forget` | forget-conversation | · | ✅ | · | · | · | · |  |
-|  | `weekOverview` | week-overview | ✅ | ✅ | · | · | · | · |  |
-|  | `sendWeekOverview` | send-week-overview | · | · | · | · | · | · |  |
-|  | `assistant-feedback` | hand-off-feedback | ✅ | · | · | · | · | · |  |
-|  | `assistant-hello` | greet | · | · | · | · | · | · |  |
-|  | `announceChange` | announce-change | · | · | · | · | · | · |  |
-|  | `assistant-reminders` | set-reminders | ✅ | ✅ | · | · | · | · |  |
-|  | `remindMe` | remind-me | ✅ | · | · | · | · | · |  |
-|  | `sayReminder` | say-reminder | · | · | · | · | · | · |  |
-|  | `cancelReminder` | cancel-reminder | ✅ | ✅ | · | · | · | · |  |
-|  | `assistant-quiet` | set-quiet | · | ✅ | · | · | · | · |  |
-|  | `assistant-overview` | set-overview | ✅ | ✅ | · | · | · | · |  |
-|  | `assistant-language` | set-language | ✅ | ✅ | · | · | · | · |  |
-|  | `assistant-apps` | set-apps | · | ✅ | · | · | · | · |  |
-|  | `assistant-settings` | set-settings | · | ✅ | · | · | ✅ | · |  |
-|  | `assistant-role` | set-role | · | ✅ | · | · | · | · |  |
-|  | `assistant-status` | status | · | ✅ | · | · | · | · |  |
-|  | `assistant-usage` | show-usage | · | ✅ | · | · | · | · |  |
-|  | `assistant-users` | list-users | · | ✅ | · | · | · | · |  |
-|  | `assistant-planned` | list-planned | ✅ | ✅ | · | · | · | · |  |
-|  | `assistant-people` | list-people | ✅ | ✅ | · | · | · | · |  |
-|  | `assistant-cohort` | open-cohort | · | ✅ | · | · | · | · |  |
-|  | `assistant-invite` | invite | · | ✅ | · | · | · | · |  |
-|  | `assistant-rotate` | rotate | · | ✅ | · | · | · | · |  |
-|  | `assistant-circle` | join-circle | · | ✅ | · | · | · | · |  |
-|  | `assistant-circles` | list-circles | · | ✅ | · | · | · | · |  |
-|  | `assistant-toolbox` | toolbox | · | ✅ | · | · | · | · |  |
-|  | `assistant-revoke` | revoke-user | · | ✅ | · | · | · | · |  |
-|  | `assistant-menu` | show-settings | · | ✅ | · | · | · | · |  |
-|  | `assistant-view` | set-view | · | ✅ | · | · | · | · |  |
-|  | `assistant-agenda-link` | agenda-link | · | ✅ | · | · | · | · |  |
-|  | `assistant-screen` | connect-screen | · | ✅ | · | · | · | · |  |
-|  | `assistant-screen-paste` | paste-screen | · | ✅ | · | · | · | · |  |
-|  | `assistant-screen-confirm` | confirm-screen | · | ✅ | · | · | · | · |  |
-|  | `assistant-export-key-set` | set-export-key | · | · | · | · | · | · |  |
-|  | `assistant-export-key-unlock` | unlock-export-key | · | · | · | · | · | · |  |
-|  | `assistant-link` | link-identity | · | ✅ | · | · | · | · |  |
-|  | `assistant-link-confirm` | confirm-link | · | ✅ | · | · | · | · |  |
-|  | `assistant-inapp` | invite-to-app | · | ✅ | · | · | · | · |  |
-|  | `assistant-unlink` | unlink-identity | · | ✅ | · | · | · | · |  |
-|  | `assistant-companion` | set-companion | · | · | · | · | · | · |  |
-|  | `assistant-screen-approve` | approve-screen | · | ✅ | · | · | · | · |  |
-|  | `assistant-screens` | manage-screens | · | ✅ | · | · | · | · |  |
-|  | `assistant-exports` | list-exports | · | ✅ | · | · | · | · |  |
-|  | `assistant-export` | export-household | · | ✅ | · | · | · | · |  |
-|  | `assistant-import` | import-household | · | ✅ | · | · | ✅ | · |  |
-| **tools** | `useTool` | use | ✅ | · | · | · | · | · |  |
-|  | `pickThing` | pick | · | ✅ | · | · | ✅ | ✅ |  |
-|  | `moreThings` | list | · | ✅ | · | · | · | · |  |
-|  | `listTools` | list | ✅ | · | · | · | · | · |  |
-|  | `addToolbox` | add-toolbox | · | · | · | · | · | · |  |
-|  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · |  |
-|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 341 ops | | 225 | 186 | 29 | 8 | 144 | 70 | |
+| app | op | verb | reads | chat | slash | gate | attach | web/mobile | inline | control | gate verbs |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **basis** | `help` | help | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `help-with` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `embed` | add | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `embed-file` | add | · | ✅ | ✅ | · | ✅ | ✅ | · | generated |  |
+|  | `embed-time` | add | · | ✅ | ✅ | · | ✅ | ✅ | · | generated |  |
+|  | `logs` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `feedback` | get | read | ✅ | ✅ | · | ✅ | · | · | · |  |
+|  | `scanQr` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `find` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `brief` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `signin` | add | · | · | ✅ | · | · | ✅ | · | generated |  |
+|  | `whoami` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `me` | list | read | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `send-file` | add | · | ✅ | ✅ | · | ✅ | ✅ | · | generated |  |
+|  | `lookup-peer` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `publish-peer` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `security-status` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `set-relay` | submit | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `transport-mode` | submit | · | ✅ | ✅ | · | · | · | · | hand-built |  |
+|  | `transports` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `settings` | list | read | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `mute` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `unmute` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `muted` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `debug-dump` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `audit-tail` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `peer-connect` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `test-peer` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `signout` | remove | · | · | ✅ | · | · | · | · | hand-built |  |
+|  | `screen-add-page` | add | · | · | ✅ | · | · | ✅ | · | generated |  |
+|  | `screen-remove-page` | remove | · | · | ✅ | · | · | · | · | · |  |
+|  | `screen-rename-page` | update | · | · | ✅ | · | · | · | · | · |  |
+|  | `screen-set-active` | update | · | · | ✅ | · | · | · | · | hand-built |  |
+|  | `screen-set-personas` | update | · | · | ✅ | · | · | · | · | · |  |
+|  | `screen-set-circles` | update | · | · | ✅ | · | · | · | · | · |  |
+|  | `screen-pin` | add | · | · | ✅ | · | · | ✅ | · | generated |  |
+|  | `screen-unpin` | remove | · | · | ✅ | · | · | · | · | hand-built |  |
+|  | `screen-add-block` | add | · | · | ✅ | · | · | ✅ | · | generated |  |
+|  | `screen-remove-block` | remove | · | · | ✅ | · | · | · | · | · |  |
+|  | `screen-move-block` | move | · | · | ✅ | · | · | · | · | · |  |
+|  | `screen-set-block-config` | update | · | · | ✅ | · | · | · | · | · |  |
+|  | `screen-undo` | undo | · | · | ✅ | · | · | · | · | · |  |
+| **tasks** | `addTask` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | add, todo, new task, voeg, zet, maak taak, nieuwe taak |
+|  | `claimTask` | claim | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | claim, i'll take, i'll do, pak, neem, ik pak, ik doe, ik neem |
+|  | `confirmClaim` | confirm | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | confirm, bevestig, keur, keur goed, ken toe |
+|  | `completeTask` | complete | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | done with, done, complete, completed, finished, klaar met, klaar, voltooid, gedaan |
+|  | `removeTask` | remove | · | ✅ | · | · | · | · | · | · |  |
+|  | `attachTaskGrant` | update | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `reassignTask` | reassign | · | ✅ | · | · | · | · | · | · |  |
+|  | `submitTask` | submit | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | submit, hand in, indienen, inleveren, ter review |
+|  | `approveTask` | approve | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | approve, goedkeuren, akkoord |
+|  | `rejectTask` | reject | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | reject, afkeuren, afwijzen, weiger |
+|  | `revokeTask` | revoke | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `listOpen` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listMine` | list | read | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `listClaimable` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `listClaimConflicts` | list | read | · | · | · | · | · | · | · |  |
+|  | `resolveClaim` | reassign | · | ✅ | · | · | · | · | · | · |  |
+|  | `listAwaitingApproval` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `listMyMasteredTasks` | list | read | · | · | · | · | · | · | · |  |
+|  | `listMyPendingClaims` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `listMyInbox` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `clearInboxItem` | remove | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `approveSubtaskRequest` | approve | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `declineSubtaskRequest` | reject | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `approveSubtaskProposal` | approve | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `declineSubtaskProposal` | reject | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `clearInbox` | remove | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `getDagTree` | tree | read | · | · | · | · | · | · | · |  |
+|  | `archiveCircle` | archive | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `unarchiveCircle` | unarchive | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `editTask` | edit | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `provisionMyCircle` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `myInbox` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `getMyAvailability` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `setMyAvailability` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `setAvailabilityOptIn` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `suggestSchedule` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `acceptSchedule` | add | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `getMyCircles` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listMyTasksAcrossCircles` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `getCircleConfig` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listCircleMembers` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `pauseCircle` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `unpauseCircle` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `issueInvite` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `redeemInvite` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `addSubtask` | add | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `proposeSubtask` | add | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `forceSpawnSubtask` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+| **household** | `addItem` | add | · | ✅ | ✅ | ✅ | · | ✅ | · | generated | add, toevoegen, noteer, voeg toe |
+|  | `listOpenItems` | list | read | ✅ | ✅ | ✅ | · | · | · | · | list, show, lijst, toon |
+|  | `markComplete` | complete | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | done, complete, bought, did, finished, klaar, gedaan, gekocht |
+|  | `removeItem` | remove | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | remove, delete, cancel, nope, verwijder, weg |
+|  | `registerName` | register | · | ✅ | ✅ | ✅ | · | ✅ | · | generated | register, registreer, naam |
+|  | `revokeDevice` | revoke-device | · | · | · | · | · | · | · | · |  |
+|  | `pairCirclePeer` | pair-peer | · | · | · | · | · | · | · | · |  |
+|  | `stashEnrollOffer` | stash-enroll-offer | · | · | · | · | · | · | · | · |  |
+|  | `bindCirclePersona` | bind-circle-persona | · | · | · | · | · | · | · | · |  |
+|  | `claimCompanion` | claim-companion | · | · | · | · | · | · | · | · |  |
+|  | `companionGrantChoices` | list-companion-grants | read | · | · | · | · | · | · | · |  |
+|  | `grantCompanion` | grant-companion | · | · | · | · | · | · | · | · |  |
+|  | `companionGrantList` | read-companion-grants | read | · | · | · | · | · | · | · |  |
+|  | `revokeCompanionGrant` | revoke-companion-grant | · | · | · | · | · | · | · | · |  |
+|  | `listRecoveryCircles` | list-recovery-circles | read | · | · | · | · | · | · | · |  |
+|  | `exportRecoveryFile` | export-recovery-file | · | · | · | · | · | · | · | · |  |
+|  | `listReceivablePersonas` | list | read | · | · | · | · | · | · | · |  |
+|  | `removePersonaHere` | remove-persona | · | · | · | · | · | · | · | · |  |
+|  | `ownSpineOutbox` | read-own-spine-outbox | read | · | · | · | · | · | · | · |  |
+|  | `setNearbyLevel` | set-nearby-level | · | · | · | · | · | · | · | · |  |
+|  | `listPersonasHere` | list | read | · | ✅ | · | · | · | · | · |  |
+|  | `pausePersona` | pause-persona | · | · | ✅ | · | · | · | · | hand-built |  |
+|  | `resumePersona` | resume-persona | · | · | ✅ | · | · | · | · | · |  |
+|  | `markRead` | mark-read | · | · | · | · | · | · | · | · |  |
+|  | `listReadMarks` | list | read | · | · | · | · | · | · | · |  |
+|  | `receivePersonas` | receive-personas | · | · | · | · | · | · | · | · |  |
+|  | `importRecoveryFile` | import-recovery-file | · | · | · | · | · | · | · | · |  |
+|  | `restoreStatus` | restore-status | · | · | · | · | · | · | · | · |  |
+|  | `restoreSource` | restore-source | · | · | · | · | · | · | · | · |  |
+|  | `podSessionReady` | pod-session-ready | · | · | · | · | · | · | · | · |  |
+|  | `flushHistoryMirror` | flush-history-mirror | · | · | · | · | · | · | · | · |  |
+|  | `restoreIntent` | restore-intent | · | · | · | · | · | · | · | · |  |
+|  | `replaceDevice` | replace-device | · | · | · | · | · | · | · | · |  |
+|  | `enrollDevice` | enroll-device | · | · | · | · | · | · | · | · |  |
+|  | `buildEnrollOffer` | get | read | · | · | · | · | · | · | · |  |
+|  | `revealOwnerPhrase` | reveal-owner-phrase | · | · | · | · | · | · | · | · |  |
+|  | `restoreOwnerPhrase` | restore-owner-phrase | · | · | · | · | · | · | · | · |  |
+|  | `restoreFromMnemonicWizard` | submit | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `grantSurface` | grant-surface | · | · | · | · | · | · | · | · |  |
+|  | `revokeSurface` | revoke-surface | · | · | · | · | · | · | · | · |  |
+|  | `listSurfaceGrants` | list-surface-grants | read | · | · | · | · | · | · | · |  |
+| **pinboard** | `postRequest` | add | · | ✅ | ✅ | ✅ | · | ✅ | · | generated | post, ask, borrow, vraag, plaats, leen, bied aan |
+|  | `listOpenRequests` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listMyRequests` | list | read | ✅ | ✅ | ✅ | · | · | · | · | mine, mijn |
+|  | `respondToItem` | claim | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | help with, respond to, offer, ik help, help met, reageer op, bied hulp |
+|  | `cancelRequest` | remove | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | withdraw, intrekken, annuleer |
+|  | `assignLend` | reassign | · | ✅ | ✅ | · | · | · | · | hand-built |  |
+|  | `markReturned` | complete | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | returned, mark returned, teruggebracht, terug |
+|  | `leaveGroup` | remove | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `getItemTree` | tree | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `signOutOfPod` | remove | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `listFeed` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `getPinboardProfile` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `startDm` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `setHolidayMode` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `getHolidayMode` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listContacts` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `addContact` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `setContactTrust` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `setContactHidden` | submit | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `listMessageRequests` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `ignoreMessageRequest` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listSharedCards` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `withdrawSharedCard` | remove | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `setContactPersona` | submit | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `setContactPersonKey` | submit | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `getContactShareQr` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `conflictDisputeWizard` | add | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `postAudienceWizard` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `createGroupWizard` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `joinGroupWizard` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `getCurrentGroup` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listGroupMembers` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `getGroupRules` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `acceptGroupRules` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `listMyOfferings` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `listOfferingCategories` | list | read | · | · | · | · | ✅ | · | generated |  |
+|  | `setMyLocation` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `clearMyLocation` | remove | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `getMyLocation` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `geocode` | list | read | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `getDataLocation` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `setMyHandle` | set | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `setMyDisplayName` | set | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `listMyHandles` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `getMyProfile` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `subscribeWebPush` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `unsubscribeWebPush` | remove | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `subscribeExpoPush` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `unsubscribeExpoPush` | remove | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `getVapidPublicKey` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `getCircleStoragePolicy` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `setCircleStoragePolicy` | set | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `podSignInStatus` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `listMyCircles` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `dismissRemovedCircle` | remove | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `listCirclePostsSince` | list | read | · | · | · | · | ✅ | · | generated |  |
+|  | `getLatestPostAddedAt` | list | read | · | · | · | · | ✅ | · | generated |  |
+|  | `listConsentingPeers` | list | read | · | · | · | · | ✅ | · | generated |  |
+|  | `getPrivacyNotice` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `getMetrics` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `createGroupV2` | add | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `redeemMembershipCode` | submit | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `verifyMembershipCodeForPeer` | confirm | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `recordRemoteRedemption` | add | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `acknowledgeCaretaker` | update | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `setMemberRole` | update | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `removeMember` | remove | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `listGroupRoster` | list | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `getCurrentMembershipCode` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `rotateMyGroupCode` | revoke | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `editGroupRules` | update | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `recordGroupRulesUpdate` | update | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `recordRosterSeed` | update | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `getGroupRulesUpdateStatement` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `postAnnouncement` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `whoAmI` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `addContactFromQr` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `acceptResponder` | confirm | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `broadcastCircleGovernance` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `broadcastCircleKeyStatement` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `broadcastCircleMembership` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `broadcastCircleChatStatement` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `broadcastCircleItems` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `broadcastCircleRecipe` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `broadcastCircleAddresses` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `recordCircleAddressAnnouncement` | add | · | ✅ | · | · | · | ✅ | · | generated |  |
+| **folio** | `deleteFromPod` | remove | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `deleteLocally` | remove | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `forceRepush` | sync | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `syncOnce` | sync | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | sync, synchroniseer, synchroniseren |
+|  | `watchStart` | watch | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | watch, watch folder, let op, bewaak, bewaak map |
+|  | `watchStop` | watch | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `verifyPodState` | read | read | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `readNote` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `shareFolder` | add | · | ✅ | ✅ | ✅ | · | ✅ | · | generated | share, deel |
+|  | `downloadFile` | list | read | ✅ | · | ✅ | · | ✅ | ✅ | generated | download, haal, haal op, download bestand |
+|  | `saveToMyPod` | add | · | ✅ | · | ✅ | · | ✅ | ✅ | generated | save, save to my pod, bewaar, opslaan, bewaar in mijn pod |
+|  | `folioStatus` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listFiles` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `searchNotes` | list | read | ✅ | ✅ | ✅ | · | · | · | · | search, find, zoek, zoeken |
+| **calendar** | `addEvent` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | schedule, add event, new event, add appointment, new appointment, afspraak, plan, zet afspraak, nieuwe afspraak |
+|  | `listEvents` | list | read | ✅ | ✅ | ✅ | · | · | · | · |  |
+|  | `rsvpAccept` | claim | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | accept, accept invite, yes, accepteer, ja |
+|  | `rsvpDecline` | reject | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | decline, decline invite, no, wijs af, nee, ik kom niet |
+|  | `rsvpTentative` | submit | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | tentative, maybe, misschien, onder voorbehoud |
+|  | `cancelEvent` | remove | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | cancel event, cancel appointment, cancel, annuleer afspraak, annuleer, zeg af |
+|  | `updateEvent` | edit | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `shareEvent` | share | · | · | · | · | · | ✅ | ✅ | generated |  |
+|  | `briefSummary` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `searchEvents` | list | read | ✅ | · | · | · | · | · | · |  |
+| **lists** | `createList` | add | · | ✅ | ✅ | · | ✅ | ✅ | · | generated |  |
+|  | `addToList` | add | · | ✅ | ✅ | · | ✅ | ✅ | · | generated |  |
+|  | `listLists` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `markListItemDone` | complete | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `makeChore` | update | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `entryReminders` | update | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `shopVisit` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listEntries` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listDone` | list-done | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `removeFromList` | remove | · | ✅ | ✅ | · | · | · | · | hand-built |  |
+|  | `removeList` | remove | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `restoreList` | unarchive | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `restoreEntry` | unarchive | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `editEntry` | edit | · | ✅ | ✅ | · | · | · | · | · |  |
+| **agents** | `listAgents` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `viewAgent` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `setAgentSkillExposure` | update | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `getAgentSkillExposure` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `createProfile` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `setProfileProperty` | update | · | ✅ | · | · | · | · | · | · |  |
+|  | `getProfileProperties` | get | read | ✅ | · | · | · | · | · | · |  |
+|  | `setPlusCeiling` | update | · | · | · | · | · | · | · | · |  |
+|  | `getPlusCeiling` | read-plus-ceiling | read | · | · | · | · | · | · | · |  |
+|  | `setProfileDriver` | update | · | ✅ | · | · | · | · | · | · |  |
+|  | `removeProfileDriver` | remove | · | ✅ | · | · | · | · | · | · |  |
+|  | `getProfileDrivers` | get | read | ✅ | · | · | · | · | · | · |  |
+|  | `setProfileCircleMembership` | update | · | ✅ | · | · | · | · | · | · |  |
+|  | `removeProfileCircleMembership` | update | · | ✅ | · | · | · | · | · | · |  |
+|  | `setProfileDisclosure` | update | · | ✅ | · | · | · | · | · | · |  |
+|  | `getProfileDisclosure` | get | read | ✅ | · | · | · | · | · | · |  |
+|  | `getPersonaView` | get | read | ✅ | · | · | · | · | · | · |  |
+|  | `getPersonaRelease` | get | read | ✅ | · | · | · | · | · | · |  |
+|  | `revokeAgent` | revoke | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `grantAgent` | update | · | ✅ | · | · | · | · | · | · |  |
+|  | `grantRole` | update | · | · | · | · | · | · | · | · |  |
+|  | `revokeGrant` | revoke | · | ✅ | · | · | · | · | · | · |  |
+|  | `purgeAgent` | remove | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `listCatalogue` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `installAgent` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `listDataVersions` | list | read | · | · | · | · | · | · | · |  |
+|  | `restoreDataVersion` | update | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+| **params** | `set-param` | set-param | · | · | · | · | · | · | · | · |  |
+|  | `get-param` | get-param | read | · | · | · | · | · | · | · |  |
+|  | `list-user-params` | list-user-params | read | · | · | · | · | · | · | · |  |
+|  | `restore-probe` | restore-probe | · | · | · | · | · | · | · | · |  |
+|  | `restore-merge` | restore-merge | · | · | · | · | · | · | · | · |  |
+|  | `restore-resolve-mismatch` | restore-resolve-mismatch | · | · | · | · | · | · | · | · |  |
+| **assistant** | `assistant-memory` | set-memory | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `assistant-forget` | forget-conversation | · | · | ✅ | · | · | · | · | · |  |
+|  | `weekOverview` | week-overview | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `sendWeekOverview` | send-week-overview | read | · | · | · | · | · | · | · |  |
+|  | `assistant-feedback` | hand-off-feedback | read | ✅ | · | · | · | · | · | · |  |
+|  | `assistant-hello` | greet | read | · | · | · | · | · | · | · |  |
+|  | `announceChange` | announce-change | read | · | · | · | · | · | · | · |  |
+|  | `assistant-reminders` | set-reminders | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `remindMe` | remind-me | · | ✅ | · | · | · | · | · | · |  |
+|  | `sayReminder` | say-reminder | read | · | · | · | · | · | · | · |  |
+|  | `cancelReminder` | cancel-reminder | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `assistant-quiet` | set-quiet | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-overview` | set-overview | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `assistant-language` | set-language | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `assistant-apps` | set-apps | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-settings` | set-settings | · | · | ✅ | · | · | ✅ | · | generated |  |
+|  | `assistant-role` | set-role | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-status` | status | read | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-usage` | show-usage | read | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-users` | list-users | read | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-planned` | list-planned | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `assistant-people` | list-people | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `assistant-cohort` | open-cohort | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-invite` | invite | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-rotate` | rotate | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-circle` | join-circle | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-circles` | list-circles | read | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-toolbox` | toolbox | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-revoke` | revoke-user | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-menu` | show-settings | read | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-view` | set-view | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-agenda-link` | agenda-link | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-screen` | connect-screen | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-screen-paste` | paste-screen | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-screen-confirm` | confirm-screen | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-export-key-set` | set-export-key | · | · | · | · | · | · | · | · |  |
+|  | `assistant-export-key-unlock` | unlock-export-key | · | · | · | · | · | · | · | · |  |
+|  | `assistant-link` | link-identity | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-link-confirm` | confirm-link | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-inapp` | invite-to-app | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-unlink` | unlink-identity | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-companion` | set-companion | · | · | · | · | · | · | · | · |  |
+|  | `assistant-screen-approve` | approve-screen | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-screens` | manage-screens | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-exports` | list-exports | read | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-export` | export-household | · | · | ✅ | · | · | · | · | · |  |
+|  | `assistant-import` | import-household | · | · | ✅ | · | · | ✅ | · | generated |  |
+| **tools** | `useTool` | use | read | ✅ | · | · | · | · | · | · |  |
+|  | `pickThing` | pick | · | · | ✅ | · | · | ✅ | ✅ | generated |  |
+|  | `moreThings` | list | read | · | ✅ | · | · | · | · | · |  |
+|  | `listTools` | list | read | ✅ | · | · | · | · | · | · |  |
+|  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
+|  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **totals** | 341 ops | | 117 | 225 | 186 | 29 | 8 | 144 | 70 | 7 hand-built | |
 
 ### Flows
 
@@ -360,6 +360,12 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 | **pinboard** | `add-contact` | ceremony | device | 1 | write:contacts |
 |  | `joinGroup` | wizard | device | 3 |  |
 | **params** | `restore-settings` | ceremony | device | 3 | write:settings, overwrite:pod-settings |
+
+## Ops without a control
+
+_An op that changes something, has a slash command, and no control: none generated, none declared hand-built (`control: { handBuilt }`), no declared reason for having none (`control: { none }`). Reads are not listed._
+
+**51**: basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-personas, basis:screen-set-circles, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:setMyAvailability, tasks:setAvailabilityOptIn, tasks:pauseCircle, tasks:unpauseCircle, household:resumePersona, pinboard:leaveGroup, pinboard:setHolidayMode, pinboard:setContactTrust, pinboard:ignoreMessageRequest, pinboard:withdrawSharedCard, lists:makeChore, lists:entryReminders, lists:restoreList, lists:restoreEntry, lists:editEntry, agents:setAgentSkillExposure, assistant:assistant-memory, assistant:assistant-forget, assistant:assistant-reminders, assistant:cancelReminder, assistant:assistant-quiet, assistant:assistant-overview, assistant:assistant-language, assistant:assistant-apps, assistant:assistant-role, assistant:assistant-cohort, assistant:assistant-invite, assistant:assistant-rotate, assistant:assistant-circle, assistant:assistant-toolbox, assistant:assistant-revoke, assistant:assistant-view, assistant:assistant-agenda-link, assistant:assistant-screen, assistant:assistant-screen-paste, assistant:assistant-screen-confirm, assistant:assistant-link, assistant:assistant-link-confirm, assistant:assistant-inapp, assistant:assistant-unlink, assistant:assistant-screen-approve, assistant:assistant-screens, assistant:assistant-export
 
 ## Gaps for the gate/LLM + inline-menu work
 

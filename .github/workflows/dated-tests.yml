@@ -6,14 +6,13 @@
 # still cheap to fix. Its own workflow on purpose: a red here is a warning with a month's notice, never a verdict on a
 # merge or a release (`release:check` reads the `tests` workflow only).
 #
-# Once a day, after each merge to development, and by hand. Not on a pull request: it would double the largest suite.
+# Once a day and by hand. Not on a pull request or a merge: it is the largest suite, and a daily run catches the same
+# test with 29 days to spare.
 name: dated tests
 
 on:
   schedule:
     - cron: '17 4 * * *'
-  push:
-    branches: [development]
   workflow_dispatch:
     inputs:
       days:

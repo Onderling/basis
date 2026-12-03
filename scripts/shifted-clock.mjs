@@ -13,7 +13,7 @@
  *
  *   CLOCK_SHIFT_DAYS=30 NODE_OPTIONS="--import $PWD/scripts/shifted-clock.mjs" npm test --prefix apps/basis
  *
- * CI runs exactly that once a day and after each merge (`.github/workflows/dated-tests.yml`).
+ * CI runs exactly that once a day, and by hand (`.github/workflows/dated-tests.yml`).
  *
  * Only the clock's READING moves; a `new Date(<a moment>)` is the moment asked for, and a test that injects its own
  * `now` is untouched (which is the way to write a dated test).

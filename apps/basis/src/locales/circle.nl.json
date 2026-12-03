@@ -4214,9 +4214,17 @@
       "text": "Je hebt gedeeld hoe je bereikbaar bent.",
       "doc": "Thread line after sharing."
     },
-    "reach_not_shared_nothing": {
+    "reach_not_shared_address": {
       "text": "Je kaart is niet gedeeld: er staat geen adres op. Je adres wordt nu nooit gedeeld; dat kun je wijzigen onder Mijn gegevens.",
-      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to (the person's address is not shared) or there is no card for this self."
+      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
+    },
+    "reach_not_shared_self": {
+      "text": "Je kaart is niet gedeeld: kies eerst als wie je in deze ruimte bent, bovenaan dit scherm.",
+      "doc": "Nearby, after pressing Share: nothing left, because no self entered the room (several are switched on and none was chosen for the room yet)."
+    },
+    "reach_not_shared_card": {
+      "text": "Je kaart is niet gedeeld: dit apparaat kon je kaart niet maken. Probeer het opnieuw.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device could not make or sign a card for the self in the room."
     },
     "reach_not_shared_room": {
       "text": "Je kaart is niet gedeeld: je bent niet meer in de ruimte In de buurt.",

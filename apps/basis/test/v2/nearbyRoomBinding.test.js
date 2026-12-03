@@ -469,7 +469,7 @@ describe('rung 4 — the deliberate reach exchange', () => {
   it('sharing with nothing to share, or outside the room, says so', async () => {
     const mk = (o) => createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'x' }], now, onShare: () => {}, ...o });
     expect(await mk({ myAddress: () => 'a' }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-to-share' });
-    expect(await mk({ myAddress: () => 'a', myReachCard: async () => null }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-to-share' });
+    expect(await mk({ myAddress: () => 'a', myReachCard: async () => null }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toEqual({ ok: false, reason: 'nothing-to-share' });
     expect(await mk({ myReachCard: signer(A_SELF) }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'not-in-room' });
   });
 });
@@ -596,7 +596,12 @@ describe('what this device keeps of a room conversation (the keep port)', () => 
 describe('what a card share says afterwards', () => {
   it('shared, or WHY not: a refused share is never silent, and every notice has its words in both languages', async () => {
     expect(reachShareNotice({ ok: true })).toEqual({ key: 'reach_shared_you' });
-    expect(reachShareNotice({ ok: false, reason: 'nothing-to-share' })).toEqual({ key: 'reach_not_shared_nothing' });
+    // nothing to share: each cause its own true words (the lock sentence only for the closed lock)
+    expect(reachShareNotice({ ok: false, reason: 'nothing-to-share', why: 'no-address' })).toEqual({ key: 'reach_not_shared_address' });
+    expect(reachShareNotice({ ok: false, reason: 'nothing-to-share', why: 'no-self' })).toEqual({ key: 'reach_not_shared_self' });
+    expect(reachShareNotice({ ok: false, reason: 'nothing-to-share', why: 'no-card' })).toEqual({ key: 'reach_not_shared_card' });
+    expect(reachShareNotice({ ok: false, reason: 'nothing-to-share', why: 'cannot-sign' })).toEqual({ key: 'reach_not_shared_card' });
+    expect(reachShareNotice({ ok: false, reason: 'nothing-to-share' }), 'no cause named: never the lock sentence').toEqual({ key: 'reach_not_shared_card' });
     expect(reachShareNotice({ ok: false, reason: 'not-in-room' })).toEqual({ key: 'reach_not_shared_room' });
     expect(reachShareNotice({ ok: false, reason: 'send-failed' })).toEqual({ key: 'reach_not_shared_failed' });
     expect(reachShareNotice({ ok: false, reason: 'the relay closed' }), 'any other failure is still said').toEqual({ key: 'reach_not_shared_failed' });
@@ -605,10 +610,17 @@ describe('what a card share says afterwards', () => {
     expect(reachShareNotice(undefined)).toBeNull();
     // the binding's own answers are the ones the notice knows
     const none = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'x' }], now, myAddress: () => 'a', onShare: () => {} });
-    expect(reachShareNotice(await none.shareReach('x', { press: { trigger: 'chip', event: {} } }))).toEqual({ key: 'reach_not_shared_nothing' });
+    expect(reachShareNotice(await none.shareReach('x', { press: { trigger: 'chip', event: {} } }))).toEqual({ key: 'reach_not_shared_card' });
+    // ...and the cause the identity names travels through shareReach to the words
+    for (const [why, key] of [['no-address', 'reach_not_shared_address'], ['no-self', 'reach_not_shared_self'], ['no-card', 'reach_not_shared_card'], ['cannot-sign', 'reach_not_shared_card']]) {
+      const b = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'x' }], now, myAddress: () => 'a', onShare: () => {}, myReachCard: async () => ({ reason: why }) });
+      const r = await b.shareReach('x', { press: { trigger: 'chip', event: {} } });
+      expect(r, why).toEqual({ ok: false, reason: 'nothing-to-share', why });
+      expect(reachShareNotice(r), why).toEqual({ key });
+    }
     for (const lang of ['en', 'nl']) {
       const words = (await import(`../../src/locales/circle.${lang}.json`)).default.nearbyScreen;
-      for (const key of ['reach_shared_you', 'reach_not_shared_nothing', 'reach_not_shared_room', 'reach_not_shared_failed']) {
+      for (const key of ['reach_shared_you', 'reach_not_shared_address', 'reach_not_shared_self', 'reach_not_shared_card', 'reach_not_shared_room', 'reach_not_shared_failed']) {
         expect(typeof words[key]?.text === 'string' && words[key].text.length > 10, `${lang}: ${key}`).toBe(true);
       }
     }

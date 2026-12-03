@@ -4209,9 +4209,17 @@
       "text": "You shared how to reach you.",
       "doc": "Thread line after sharing."
     },
-    "reach_not_shared_nothing": {
+    "reach_not_shared_address": {
       "text": "Your card was not shared: it has no address on it. Your address is set to never be shared; you can change that under My data.",
-      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to (the person's address is not shared) or there is no card for this self."
+      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
+    },
+    "reach_not_shared_self": {
+      "text": "Your card was not shared: choose first who you are in this room, at the top of this screen.",
+      "doc": "Nearby, after pressing Share: nothing left, because no self entered the room (several are switched on and none was chosen for the room yet)."
+    },
+    "reach_not_shared_card": {
+      "text": "Your card was not shared: this device could not make your card. Try again.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device could not make or sign a card for the self in the room."
     },
     "reach_not_shared_room": {
       "text": "Your card was not shared: you are no longer in the Nearby room.",

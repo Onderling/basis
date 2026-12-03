@@ -353,6 +353,7 @@ export class EventLog {
       const key = laneKey(stored.type, circleOfEntry(stored));
       const lane = this.#idx.byLane.get(key);
       if (lane) lane.unshift(stored); else this.#idx.byLane.set(key, [stored]);
+      for (const k of keptDecisionKeys([stored])) this.#idx.keptDecisions.add(k);
       this.#idx.version = this.#version;
     }
     this.prune();
@@ -522,7 +523,7 @@ export class EventLog {
     const keep = [];
     const fold = [];
     // the decisions a kept settings change names (its propose, votes, closing): kept with it, a joiner tallies them
-    const decisions = keptDecisionKeys(this.#events);
+    const decisions = this.#index().keptDecisions;
     for (const e of this.#events) {
       if (e.type === 'audit-summary') { keep.push(e); continue; }   // a fold never expires
       if (isKeptDecision(e, decisions)) { keep.push(e); continue; }
@@ -645,7 +646,9 @@ export class EventLog {
       const lane = byLane.get(key);
       if (lane) lane.push(e); else byLane.set(key, [e]);
     }
-    this.#idx = { version: this.#version, byLane, byId };
+    // the decisions a kept statement names, held beside the index: the prune asks on every append, and a plain append
+    // adds only its own entry's key (below) instead of a scan of the whole log
+    this.#idx = { version: this.#version, byLane, byId, keptDecisions: keptDecisionKeys(this.#events) };
     return this.#idx;
   }
 

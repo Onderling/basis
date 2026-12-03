@@ -6179,7 +6179,8 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
     // line then follows the receipts ("heard by 2 of 5") as they come in.
     lastAsk.current = r.ok ? { id: r.ask?.id ?? null, peers: r.peers } : null;
     // a refusal the controller can name (hidden from the room) says so; any other says the ask lapsed
-    setNotice(r.ok ? { key: 'ask_sent', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' });
+    // sent: the screen's own words for the reach, and who it missed and why (`askReachNotice`, web parity)
+    setNotice(r.ok ? r.notice : { key: r.notice ?? 'ask_expired' });
   }, [screen]);
   useEffect(() => {
     const sub = bundle?.nearbyRoom?.subscribeToHeard;

@@ -11033,6 +11033,12 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     nearbyRoomIdentityFor: (selfId, namespace) => (personas.get(selfId) ?? persona).roomIdentityFor(namespace),
     nearbyRoomOwnerOf: (selfId) => (personas.get(selfId) ?? persona).chatId?.pubKey ?? null,
+    // the room self's chat key (the key its contact card names) signs the card it shares in the room together with the
+    // room key it shares it from (nearbyRoomBinding.js `reachCardMessage`); a self this device does not run signs nothing
+    nearbyRoomOwnerSign: (selfId, message) => {
+      const self = selfId === 'default' || selfId == null ? persona : personas.get(selfId);
+      return self?.chatId?.sign && typeof message === 'string' ? b64encode(self.chatId.sign(message)) : null;
+    },
     // the invite exchange's registrations, for the code that checked the ask (the redeem code, groupRedeem.js; the
     // bot's identity link and its screens, botIdentityLink.js / botScreens.js); the gate alone reads them
     inviteExchange: Object.freeze({

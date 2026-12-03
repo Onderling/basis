@@ -55,14 +55,18 @@ import { receiveCard, receiveChatMessage, CARD_MESSAGE, CHAT_MESSAGE, ASKS_MAX_K
 import { receiveInvite, isInviteLive, prepareBroadcastInvite, INVITE_MESSAGE } from './nearbyInvites.js';
 import { receiveReceipt, deliveryAfterSend } from './deliveryState.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { AgentIdentity } from '@onderling/core';
+import { decodeContactCard } from './contactCardLink.js';
+import { pinboardContactToRow } from './contactsSource.js';
 
 export const PRESENCE_MESSAGE = 'nearby-presence';
 export const PRESENCE_MAX_LABEL = 40;
 export const REACH_MESSAGE = 'nearby-reach';
 /** How many answers to one of my asks the room keeps (the first ones; an ask is short-lived). */
 export const ANSWERS_KEPT = param({ key: 'nearby.answers.maxKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 20 });
-const REACH_MAX_URL = 200;
-const REACH_MAX_ADDR = 120;
+const REACH_MAX_CARD = 4000;
+const REACH_MAX_SIG = 120;
+const REACH_DOMAIN = 'onderling:nearby-reach:v1';
 
 /** Every subtype the room speaks — the shells' routers must carry all of them (a fitness test pins it). */
 export const NEARBY_ROOM_SUBTYPES = Object.freeze([
@@ -70,26 +74,48 @@ export const NEARBY_ROOM_SUBTYPES = Object.freeze([
 ]);
 
 /**
- * Rung 4 of the ladder (PLAN-nearby §4): the deliberate `{transport → address}` exchange that turns a café
- * encounter into a peer you can reach from home. Decided by Frits 2026-08-30: one tap shares MINE and asks
- * the other side to share back (they may decline); all-or-nothing (the NKN address rides only if the
- * publication lock allows — the shells decide that inside `myAddresses`); the contact row's change of
- * state is the confirmation, no extra dialog. A reach payload is rebuilt field by field and capped;
- * `from` is the wire's.
+ * Rung 4 of the ladder (PLAN-nearby §4): the deliberate exchange that turns a café encounter into a contact you can
+ * write to from home. Decided by Frits 2026-08-30: one tap shares MINE and asks the other side to share back (they may
+ * decline); all-or-nothing; the contact row's change of state is the confirmation, no extra dialog.
+ *
+ * WHAT IS SHARED IS THE CONTACT CARD (2026-12-03): the card the room self hands out anywhere else (a QR, a link), so
+ * the receiver takes it through the one add every card goes through and the book, the send gate and the contact seal
+ * all hear of it. A reach that carried only an address and a relay made a row the person could open and never write to.
+ *
+ * BOUND TO THE ROOM KEY IT IS SHARED FROM. A card is self-described and unsigned; in a room anyone could hand out
+ * someone else's. So the card's own key signs the room key it is sent from together with the card, and the receiver
+ * checks that signature against the key the card names and the wire's sender: a card that is not its sender's is refused.
  */
-export function receiveReach(payload, fromAddress, now = () => Date.now()) {
-  if (payload?.subtype !== REACH_MESSAGE) return null;
+export const reachCardMessage = (roomKey, card) => `${REACH_DOMAIN}\n${roomKey}\n${card}`;
+
+/**
+ * A reach payload, read: rebuilt field by field and capped, `from` the wire's. Says WHICH refusal it is.
+ * @returns {{ok: true, reach: object}|{ok: false, reason: 'not-a-reach'|'no-card'|'malformed-card'|'no-signature'|'card-not-its-senders'}}
+ */
+export function readReach(payload, fromAddress, { now = () => Date.now(), verify = AgentIdentity.verify } = {}) {
+  if (payload?.subtype !== REACH_MESSAGE) return { ok: false, reason: 'not-a-reach' };
   const raw = payload.reach;
-  if (!raw || typeof raw !== 'object') return null;
-  const transports = {};
-  const address = typeof raw.address === 'string' ? raw.address.trim().slice(0, REACH_MAX_ADDR) : '';
-  if (!address) return null;   // a card without the person's own address names nobody to add
-  const url = typeof raw.transports?.relay?.url === 'string' ? raw.transports.relay.url.trim().slice(0, REACH_MAX_URL) : '';
-  if (url) transports.relay = { url };
-  const nkn = typeof raw.transports?.nkn?.address === 'string' ? raw.transports.nkn.address.trim().slice(0, REACH_MAX_ADDR) : '';
-  if (nkn) transports.nkn = { address: nkn };
-  if (Object.keys(transports).length === 0) return null;
-  return Object.freeze({ from: fromAddress ?? null, address, transports, wantBack: raw.wantBack === true, at: now() });
+  const payloadCard = raw && typeof raw === 'object' && typeof raw.card === 'string' && raw.card.length <= REACH_MAX_CARD ? raw.card : '';
+  if (!payloadCard) return { ok: false, reason: 'no-card' };
+  const card = decodeContactCard(payloadCard);
+  const row = card ? pinboardContactToRow(card) : null;
+  // a card without a key of its own or an address to write to names nobody to add
+  if (!row?.peerAddr || typeof card.pubKey !== 'string' || !card.pubKey) return { ok: false, reason: 'malformed-card' };
+  const sig = typeof raw.sig === 'string' && raw.sig.length <= REACH_MAX_SIG ? raw.sig : '';
+  if (!sig || typeof fromAddress !== 'string' || !fromAddress) return { ok: false, reason: 'no-signature' };
+  let bound = false;
+  try { bound = verify(reachCardMessage(fromAddress, payloadCard), sig, card.pubKey) === true; } catch { bound = false; }
+  if (!bound) return { ok: false, reason: 'card-not-its-senders' };
+  return { ok: true, reach: Object.freeze({
+    from: fromAddress, card: payloadCard, contactId: row.contactId, address: row.peerAddr,
+    name: card.displayName ?? card.handle ?? null, wantBack: raw.wantBack === true, at: now(),
+  }) };
+}
+
+/** The reach, or null when it is refused (`readReach` names the refusal). */
+export function receiveReach(payload, fromAddress, now = () => Date.now(), verify = AgentIdentity.verify) {
+  const r = readReach(payload, fromAddress, { now, verify });
+  return r.ok ? r.reach : null;
 }
 
 /**
@@ -134,12 +160,17 @@ export function receivePresence(payload, fromAddress, now = () => Date.now()) {
  * @param {(err: Error, phase: string) => void} [deps.onError]
  * @param {{line: Function, card: Function}} [deps.keep]  what this device keeps of a room conversation (nearbyKept.js):
  *   `line({peer, who, text})` (peer = THEIR room key, null for what I said to the room) and `card({peer, address})`
+ * @param {(roomKey: string) => Promise<{card: string, sig: string}|null>} [deps.myReachCard]  the room self's contact card,
+ *   signed over the room key it is shared from (nearbyIdentity.js); null = nothing to share
+ * @param {(card: string) => Promise<{ok: boolean, reason?: string}>} [deps.takeCard]  a card that arrived, into the book
+ *   through the one add (nearbyIdentity.js); without it no card is taken
+ * @param {(message: string, sig: string, key: string) => boolean} [deps.verify]
  * @param {(record: {kind: 'reach-share', trigger: 'chip'|'reach-back-yes'|'none', ok: boolean, reason?: string, at: number}) => void} [deps.onShare]
  *   every attempt to share how to reach me, with what pressed it (the shell's diagnostics; default: the console)
  */
 export function createNearbyRoomBinding({
   sendPeerMessage, listPeers = () => [], subscribeToPeers = null, myAddress = () => null, myFace = null,
-  now = () => Date.now(), onError = null, deliveryMap: deliveryMapInput = null, myAddresses = null, keep = null,
+  now = () => Date.now(), onError = null, deliveryMap: deliveryMapInput = null, myReachCard = null, takeCard = null, verify = AgentIdentity.verify, keep = null,
   onShare = (rec) => { try { console.info(`[reach-share] trigger=${rec.trigger} ok=${rec.ok}${rec.reason ? ` reason=${rec.reason}` : ''}`); } catch { /* diagnostics only */ } },
 } = {}) {
   let deliveryMap = deliveryMapInput;
@@ -172,7 +203,8 @@ export function createNearbyRoomBinding({
   // Answers to MY asks stay in the room (they open no direct thread): askId → [{ from, text, receivedAt }]. And the room
   // key a shared card came from, by the address it named, so 'share back' goes to the room key it was asked on.
   const answersToMine = new Map();
-  const roomKeyOfCard = new Map();   // card address → the room key it arrived from
+  const roomKeyOfCard = new Map();   // the card's contact (its id and its address) → the room key it arrived from
+  const landings = new Set();        // cards on their way into the book (`settled` waits for them)
 
   const sweep = () => {
     const listed = new Set(peersNow().map(peerId));
@@ -308,15 +340,24 @@ export function createNearbyRoomBinding({
     [PRESENCE_MESSAGE]: gated((from, payload) => land('presence', receivePresence(payload, from, now))),
     // Not gated on the peer list: the answer ("share back") may land just after the other side's row went. It still
     // arrives on a room key, so it is a room exchange: both sides are in the room (the room key is the only key the
-    // LAN carries). The card names the person's OWN address: that, not the room key, is who the contact is.
+    // LAN carries). The card is checked against that room key, goes INTO THE BOOK, and only then is anyone told: the
+    // book row is the contact, never the room key and never a row beside the book.
     [REACH_MESSAGE]: (from, payload) => {
-      const r = receiveReach(payload, from, now);
-      if (!r) return;
-      roomKeyOfCard.set(r.address, from);
-      kept('card', { peer: from, address: r.address });   // the kept visit now belongs to this person's thread
-      if (r.wantBack) pendingReach.set(from, r);   // only an ask-back needs settling; a plain share is a gift
-      deliver('reach', r);
-      confirm(from, payload);
+      const read = readReach(payload, from, { now, verify });
+      if (!read.ok) { report(new Error(`a shared card was refused: ${read.reason}`), 'receive:reach'); return; }
+      const r = read.reach;
+      const landing = (async () => {
+        let took = null;
+        try { took = typeof takeCard === 'function' ? await takeCard(r.card) : { ok: false, reason: 'no-book' }; }
+        catch (err) { took = { ok: false, reason: String(err?.message ?? err) }; }
+        if (took?.ok !== true) { report(new Error(`a shared card was not kept: ${took?.reason ?? 'no-answer'}`), 'receive:reach'); return; }
+        roomKeyOfCard.set(r.contactId, from); roomKeyOfCard.set(r.address, from);
+        kept('card', { peer: from, address: r.address });   // the kept visit now belongs to this person's thread
+        if (r.wantBack) pendingReach.set(from, r);   // only an ask-back needs settling; a plain share is a gift
+        deliver('reach', r);
+        confirm(from, payload);
+      })();
+      landings.add(landing); landing.finally(() => landings.delete(landing));
     },
   };
 
@@ -408,8 +449,8 @@ export function createNearbyRoomBinding({
       }
     },
     /**
-     * Rung 4, outbound: share how to reach me with ONE peer (all-or-nothing; the shell's `myAddresses`
-     * decides what "all" is, the publication lock included). `wantBack: true` asks them to share back.
+     * Rung 4, outbound: share my card with ONE peer (the room self's own card, signed over this room key; what the
+     * card carries is the card's own decision, the publication lock included). `wantBack: true` asks them to share back.
      */
     async shareReach(toAddress, { wantBack = true, press = null } = {}) {
       // 'share back' from a contact made by a card goes to the room key that card came from
@@ -421,16 +462,16 @@ export function createNearbyRoomBinding({
         && press.event.isTrusted !== false ? press.trigger : null;
       const said = (ok, reason) => { try { onShare?.({ kind: 'reach-share', trigger: trigger ?? 'none', ok, ...(reason ? { reason } : {}), at: now() }); } catch { /* diagnostics only */ } };
       if (!trigger) { said(false, 'no-press'); return { ok: false, reason: 'no-press' }; }
+      const me = roomAddressNow();
+      if (!me) { said(false, 'not-in-room'); return { ok: false, reason: 'not-in-room' }; }
       let mine = null;
-      try { mine = await (typeof myAddresses === 'function' ? myAddresses() : null); } catch { mine = null; }
-      const transports = mine && typeof mine === 'object' ? mine : {};
-      if (!transports.address || Object.keys(transports).length < 2) { said(false, 'nothing-to-share'); return { ok: false, reason: 'nothing-to-share' }; }
+      try { mine = await (typeof myReachCard === 'function' ? myReachCard(me) : null); } catch { mine = null; }
+      if (!mine?.card || !mine?.sig) { said(false, 'nothing-to-share'); return { ok: false, reason: 'nothing-to-share' }; }
       try {
-        const { address, ...ways } = transports;
-        await sendAsRoom(toAddress, { subtype: REACH_MESSAGE, msgId: `reach:${now()}`, reach: { address, transports: ways, wantBack } });
+        await sendAsRoom(toAddress, { subtype: REACH_MESSAGE, msgId: `reach:${now()}`, reach: { card: mine.card, sig: mine.sig, wantBack } });
         pendingReach.delete(toAddress);   // answering their ask-back settles it
         said(true);
-        return { ok: true, transports };
+        return { ok: true };
       } catch (err) {
         report(err, 'shareReach');
         said(false, 'send-failed');
@@ -502,7 +543,7 @@ export function createNearbyRoomBinding({
     heldCards: () => { sweep(); return [...heldCards.values()]; },
     presenceOf: (from) => presence.get(from) ?? null,
     /** Wait for in-flight newcomer greetings (tests). */
-    settled: () => Promise.all([...greetings]),
+    settled: () => Promise.all([...greetings, ...landings]),
     close() {
       try { unsubscribePeers?.(); } catch { /* best-effort */ }
       for (const s of Object.values(subs)) s.clear();

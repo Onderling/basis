@@ -4236,7 +4236,7 @@
     },
     "share_card_with": {
       "text": "Deel je kaart met {{name}}",
-      "doc": "On an answer to my ask: hand over how to reach me (my own address, the relay) and ask for theirs. The only way from the room to a contact."
+      "doc": "On an answer to my ask: hand over my contact card (the card of the self I am in the room as) and ask for theirs. The only way from the room to a contact."
     },
     "earlier_in_room": {
       "text": "Eerder, in de ruimte",

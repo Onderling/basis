@@ -4,7 +4,8 @@
  * by the module that owns it, `from` taken from the wire.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor, readReach, reachCardMessage } from '../../src/v2/nearbyRoomBinding.js';
+import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createAsk, answerAsk } from '../../src/v2/nearbyAsks.js';
 import { createCard, createChatMessage, roomAllows } from '../../src/v2/nearbyRoom.js';
@@ -15,6 +16,13 @@ const T0 = 1_700_000_000_000;
 const INVITE_URI = `onderling-invite://${globalThis.btoa(JSON.stringify({ groupId: 'c1', code: 'abc', expiresAt: T0 + 60_000, adminPeerAddr: 'a', relayUrl: 'wss://relay.example' }))}`;
 const now = () => T0;
 const tick = () => new Promise((r) => setTimeout(r, 0));
+// two people's own keys (what a card names) and the card each hands out
+const A_SELF = 'A-self-key-0000000000000000000000000000000000';
+const B_SELF = 'B-self-key-0000000000000000000000000000000000';
+// a stand-in signature: short like a real one, and it changes with the key and with every character signed
+const fakeSig = (key, message) => { let h = 5381; for (const ch of `${key}|${message}`) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return `sig-${h.toString(36)}`; };
+const verify = (message, sig, key) => sig === fakeSig(key, message);
+const cardOf = (key) => `onderling-contact://${encodeContactCard({ webid: key, pubKey: key, displayName: 'Naam', peerAddr: key, relays: ['wss://relay.test'] })}`;
 
 /** Two bindings whose sends land on each other — the wire stamps `from` with the SENDER's address. */
 function pair() {
@@ -362,34 +370,40 @@ describe('the invite door — announcing a circle invite into the room', () => {
 });
 
 describe('rung 4 — the deliberate reach exchange', () => {
+  // a signature is the card's key over the room key and the card (`reachCardMessage`); here a stand-in that says so
+  const signer = (key) => (roomKey) => ({ card: cardOf(key), sig: fakeSig(key, reachCardMessage(roomKey, cardOf(key))) });
   function reachPair() {
-    const nodes = {};
-    const make = (addr, other, mine) => createNearbyRoomBinding({
+    const nodes = {}; const books = { a: [], b: [] };
+    const make = (addr, other, selfKey) => createNearbyRoomBinding({
       sendPeerMessage: async (to, payload) => { nodes[to]?.onPeerMessage(addr, JSON.parse(JSON.stringify(payload))); return { delivered: true }; },
-      listPeers: () => [{ pubKey: other }], myAddress: () => addr, now,
-      myAddresses: () => mine,
+      listPeers: () => [{ pubKey: other }], myAddress: () => addr, now, verify,
+      myReachCard: signer(selfKey), takeCard: async (card) => { books[addr].push(card); return { ok: true }; },
     });
-    // 'a' and 'b' are ROOM keys; the cards name each person's own address ('A-self', 'B-self')
-    nodes.a = make('a', 'b', { address: 'A-self', relay: { url: 'wss://relay.a' }, nkn: { address: 'nkn-a' } });
-    nodes.b = make('b', 'a', { address: 'B-self', relay: { url: 'wss://relay.b' } });
-    return nodes;
+    // 'a' and 'b' are ROOM keys; the cards name each person's own key (A_SELF, B_SELF)
+    nodes.a = make('a', 'b', A_SELF);
+    nodes.b = make('b', 'a', B_SELF);
+    return { ...nodes, books };
   }
 
-  it('one tap shares mine and asks back; the other side sees the ask and can answer with theirs', async () => {
-    const { a, b } = reachPair();
+  it('one tap shares my card and asks back; the other side takes it into the book and can answer with theirs', async () => {
+    const { a, b, books } = reachPair();
     const atB = []; b.subscribeToReach((r) => atB.push(r));
     const atA = []; a.subscribeToReach((r) => atA.push(r));
     const r = await a.shareReach('b', { press: { trigger: 'chip', event: {} } });
     expect(r.ok).toBe(true);
+    await b.settled();
+    expect(books.b, 'the card went through the one add, before anyone was told').toEqual([cardOf(A_SELF)]);
     expect(atB).toHaveLength(1);
     // the card names a's OWN address: that is the contact, never the room key 'a' it came from
-    expect(atB[0]).toMatchObject({ from: 'a', address: 'A-self', wantBack: true, transports: { relay: { url: 'wss://relay.a' }, nkn: { address: 'nkn-a' } } });
-    expect(b.pendingReachFrom('A-self'), 'the contact thread asks by the address').toBeTruthy();
+    expect(atB[0]).toMatchObject({ from: 'a', contactId: A_SELF, address: A_SELF, name: 'Naam', wantBack: true, card: cardOf(A_SELF) });
+    expect(b.pendingReachFrom(A_SELF), 'the contact thread asks by the address').toBeTruthy();
     // 'share back' from the contact's thread (keyed by the address) goes to the room key the card came from
-    const back = await b.shareReach('A-self', { wantBack: false, press: { trigger: 'reach-back-yes', event: {} } });
+    const back = await b.shareReach(A_SELF, { wantBack: false, press: { trigger: 'reach-back-yes', event: {} } });
     expect(back.ok).toBe(true);
-    expect(b.pendingReachFrom('A-self')).toBeNull();          // answering settles the ask
-    expect(atA[0]).toMatchObject({ from: 'b', address: 'B-self', wantBack: false, transports: { relay: { url: 'wss://relay.b' } } });
+    await a.settled();
+    expect(b.pendingReachFrom(A_SELF)).toBeNull();          // answering settles the ask
+    expect(atA[0]).toMatchObject({ from: 'b', address: B_SELF, wantBack: false });
+    expect(books.a).toEqual([cardOf(B_SELF)]);
   });
 
   it('a share happens only from a press on the chip; every attempt is logged with its trigger', async () => {
@@ -399,7 +413,7 @@ describe('rung 4 — the deliberate reach exchange', () => {
     const a = createNearbyRoomBinding({
       sendPeerMessage: async (to, payload) => { sent.push(payload); return { delivered: true }; },
       listPeers: () => [{ pubKey: 'b' }], myAddress: () => 'a', now,
-      myAddresses: () => ({ address: 'A-self', relay: { url: 'wss://relay.a' } }), onShare: (rec) => logged.push(rec),
+      myReachCard: signer(A_SELF), onShare: (rec) => logged.push(rec),
     });
     expect(await a.shareReach('b')).toMatchObject({ ok: false, reason: 'no-press' });
     expect(await a.shareReach('b', { press: { trigger: 'somewhere' , event: {} } })).toMatchObject({ ok: false, reason: 'no-press' });
@@ -407,29 +421,56 @@ describe('rung 4 — the deliberate reach exchange', () => {
     expect(sent, 'nothing left without a press').toEqual([]);
     expect((await a.shareReach('b', { press: { trigger: 'chip', event: {} } })).ok).toBe(true);
     expect(sent).toHaveLength(1);
+    expect(Object.keys(sent[0].reach).sort(), 'the card, its signature, the ask-back: nothing beside them').toEqual(['card', 'sig', 'wantBack']);
     expect(logged.map((r) => [r.kind, r.trigger, r.ok])).toEqual([
       ['reach-share', 'none', false], ['reach-share', 'none', false], ['reach-share', 'none', false], ['reach-share', 'chip', true],
     ]);
   });
 
   it('the answer still lands after the sender left the room (the rung is not proximity-gated)', async () => {
-    const b = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [], now });
+    const b = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [], now, verify, takeCard: async () => ({ ok: true }) });
     const seen = []; b.subscribeToReach((r) => seen.push(r));
-    expect(b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { address: 'A-self', transports: { relay: { url: 'wss://x' } }, wantBack: false } })).toBe(true);
+    expect(b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: false } })).toBe(true);
+    await b.settled();
     expect(seen).toHaveLength(1);
     expect(b.pendingReachFrom('a')).toBeNull();               // a gift needs no settling — no ask-back bar
   });
 
-  it('a reach with nothing usable in it is refused; sharing with nothing to share says so', async () => {
-    const { b } = reachPair();
+  it('each refusal is named, and a refused or unkept card opens nothing', async () => {
+    const good = { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: true } };
+    expect(readReach(good, 'a', { verify }).ok, 'the control').toBe(true);
+    expect(readReach({ subtype: 'nearby-chat' }, 'a', { verify })).toEqual({ ok: false, reason: 'not-a-reach' });
+    expect(readReach({ subtype: 'nearby-reach', reach: { address: A_SELF, transports: { relay: { url: 'wss://x' } } } }, 'a', { verify }), 'the old shape').toEqual({ ok: false, reason: 'no-card' });
+    expect(readReach({ subtype: 'nearby-reach', reach: { card: 'onderling-contact://AAAA', sig: 'x' } }, 'a', { verify })).toEqual({ ok: false, reason: 'malformed-card' });
+    expect(readReach({ subtype: 'nearby-reach', reach: { card: good.reach.card } }, 'a', { verify })).toEqual({ ok: false, reason: 'no-signature' });
+    // the same card and signature from ANOTHER room key: someone handing out a card that is not theirs
+    expect(readReach(good, 'm', { verify })).toEqual({ ok: false, reason: 'card-not-its-senders' });
+
+    const errors = []; const book = [];
+    const b = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'a' }], now, verify,
+      takeCard: async (card) => { book.push(card); return { ok: false, reason: 'malformed-card' }; }, onError: (err, phase) => errors.push(`${phase}: ${err.message}`) });
     const seen = []; b.subscribeToReach((r) => seen.push(r));
-    expect(b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { transports: {} } })).toBe(true);
+    expect(b.onPeerMessage('m', good)).toBe(true);
+    await b.settled();
+    expect(book, 'a card that is not its sender\'s never reaches the book').toEqual([]);
+    expect(b.onPeerMessage('a', good)).toBe(true);
+    await b.settled();
+    expect(book).toHaveLength(1);
+    expect(seen, 'a card the book did not keep opens no thread').toEqual([]);
     expect(b.pendingReachFrom('a')).toBeNull();
-    // a card that names no address of its own names nobody to add (the room key is not a contact)
-    expect(b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { transports: { relay: { url: 'wss://x' } }, wantBack: true } })).toBe(true);
-    expect(seen, 'no contact from a card without an address').toEqual([]);
-    const none = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'x' }], now });
-    expect(await none.shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-to-share' });
+    expect(errors).toEqual(['receive:reach: a shared card was refused: card-not-its-senders', 'receive:reach: a shared card was not kept: malformed-card']);
+    // without a book to take it, no card is taken
+    const none = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'a' }], now, verify });
+    const seenNone = []; none.subscribeToReach((r) => seenNone.push(r));
+    none.onPeerMessage('a', good); await none.settled();
+    expect(seenNone).toEqual([]);
+  });
+
+  it('sharing with nothing to share, or outside the room, says so', async () => {
+    const mk = (o) => createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'x' }], now, onShare: () => {}, ...o });
+    expect(await mk({ myAddress: () => 'a' }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-to-share' });
+    expect(await mk({ myAddress: () => 'a', myReachCard: async () => null }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-to-share' });
+    expect(await mk({ myReachCard: signer(A_SELF) }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'not-in-room' });
   });
 });
 
@@ -525,16 +566,19 @@ describe('what this device keeps of a room conversation (the keep port)', () => 
     const nodes = {}; const kept = { a: [], b: [] };
     const make = (addr, other, mine) => createNearbyRoomBinding({
       sendPeerMessage: async (to, payload) => { nodes[to]?.onPeerMessage(addr, JSON.parse(JSON.stringify(payload))); return { delivered: true }; },
-      listPeers: () => [{ pubKey: other }], myAddress: () => addr, now, myAddresses: () => mine,
+      listPeers: () => [{ pubKey: other }], myAddress: () => addr, now,
+      verify, takeCard: async () => ({ ok: true }),
+      myReachCard: (roomKey) => ({ card: cardOf(mine), sig: fakeSig(mine, reachCardMessage(roomKey, cardOf(mine))) }),
       keep: { line: (x) => kept[addr].push({ line: x }), card: (x) => kept[addr].push({ card: x }) },
     });
-    nodes.a = make('a', 'b', { address: 'A-self', relay: { url: 'wss://relay.a' } });
-    nodes.b = make('b', 'a', { address: 'B-self', relay: { url: 'wss://relay.b' } });
+    nodes.a = make('a', 'b', A_SELF);
+    nodes.b = make('b', 'a', B_SELF);
     const { ask } = createAsk({ text: 'wie heeft een ladder?', from: 'a', now });
     await nodes.a.askChannel.broadcast(ask);
     await nodes.b.askChannel.sendAnswer({ askId: ask.id, text: 'ik', from: 'b', createdAt: now() }, 'a');
     await nodes.a.askChannel.broadcastKind('nearby-chat', { message: { id: 'm1', text: 'top', from: 'a', createdAt: now() } });
     await nodes.a.shareReach('b', { press: { trigger: 'chip', event: {} } });
+    await nodes.b.settled();
     expect(kept.a).toEqual([
       { line: { peer: null, who: 'me', text: 'wie heeft een ladder?' } },
       { line: { peer: 'b', who: 'them', text: 'ik' } },
@@ -544,7 +588,7 @@ describe('what this device keeps of a room conversation (the keep port)', () => 
       { line: { peer: 'a', who: 'them', text: 'wie heeft een ladder?' } },
       { line: { peer: 'a', who: 'me', text: 'ik' } },
       { line: { peer: 'a', who: 'them', text: 'top' } },
-      { card: { peer: 'a', address: 'A-self' } },
+      { card: { peer: 'a', address: A_SELF } },
     ]);
   });
 });

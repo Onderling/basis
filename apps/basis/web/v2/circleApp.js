@@ -365,7 +365,7 @@ import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUs
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
 import { listsManifest } from '../../../lists/manifest.js';
-import { makeListsOps } from '../../src/v2/listsOps.js';
+import { makeListsOps, submitListAdd } from '../../src/v2/listsOps.js';
 import { rowAuthorFor } from '../../src/v2/rowAuthor.js';
 import { runBrief, createBriefCache } from '../../src/brief.js';
 import { runFind } from '../../src/find.js';
@@ -6294,6 +6294,7 @@ function renderListsInto(body, circleId) {
   let pendingAddTo = null;   // container node id awaiting an inline add-input
   let pendingHint = null;    // the chosen child type for the pending input (from the picker), or null = default
   let pendingPick = null;    // { node, kinds } — a container awaiting a TYPE choice (the ambiguous-type picker)
+  let pendingText = '';      // what the person typed into the add-input, kept when the add was refused
 
   const typeLabel = (type) => t(`circle.container.type.${type}`, undefined, type);
 
@@ -6307,7 +6308,7 @@ function renderListsInto(body, circleId) {
     if (openListId) {
       const back = document.createElement('button');
       back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = `← ${t('circle.lists.title')}`;
-      back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; draw(); });
+      back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; pendingText = ''; draw(); });
       body.appendChild(back);
       const tree = await svc.tree(circleId, openListId);
       if (tree) {
@@ -6319,6 +6320,7 @@ function renderListsInto(body, circleId) {
             const { ambiguous, kinds } = svc.addKinds(node.type);
             if (ambiguous) { pendingPick = { node, kinds }; pendingAddTo = null; }
             else { pendingAddTo = node.id; pendingHint = null; pendingPick = null; }
+            pendingText = '';
             draw();
           },
           onRowAction: async (op, node) => {
@@ -6351,16 +6353,17 @@ function renderListsInto(body, circleId) {
         const addInput = document.createElement('input');
         addInput.type = 'text'; addInput.className = 'cc-lists-panel__add-input';
         addInput.placeholder = pendingHint ? typeLabel(pendingHint) : t('circle.lists.add_prompt');
+        addInput.value = pendingText;
         const addSubmit = document.createElement('button');
         addSubmit.type = 'submit'; addSubmit.className = 'cc-lists-panel__create'; addSubmit.textContent = t('circle.lists.create');
         addForm.append(addInput, addSubmit);
         addForm.addEventListener('submit', async (e) => {
           e.preventDefault();
-          const v = addInput.value.trim(); const target = pendingAddTo; const hint = pendingHint;
-          pendingAddTo = null; pendingHint = null;
-          if (v && target) {
-            toldTap(await rawCallSkill('lists', 'addToList', { circleId, list: target, text: v, ...(hint ? { kind: hint } : {}) }, { door: 'tap' }));
-          }
+          // the add through the one op; the typed text goes only when it answered ok (submitListAdd, the phone's too)
+          const { result, keepText } = await submitListAdd({ callSkill: rawCallSkill, circleId, target: pendingAddTo, text: addInput.value, hint: pendingHint });
+          if (result) toldTap(result);
+          pendingText = keepText;
+          if (!keepText) { pendingAddTo = null; pendingHint = null; }
           draw();
         });
         body.appendChild(addForm);
@@ -9274,9 +9277,7 @@ const resealPersonaMediaForCircle = makeResealMediaForCircle({
 // Wave C tail A — fan a just-appended governance/report event to the circle's members so
 // the one log replicates (receivers ingest it into their own EventLog). Best-effort; the
 // stable entry id is the msgId so re-delivery dedups. Injected into bindCircleGovernance.
-// When the governance panel is open, an ingested peer event re-renders it live (set by
-// showGovernance's rerender; nulled on back). null ⇒ panel closed, nothing to refresh.
-let _govRerender = null;
+// An open governance panel follows its circle through the agent's change feed (showGovernance), not through this.
 // "A decision opened" is RENDERED from the proposal statement on the log (`governanceNotices.js`, through
 // `chatRows`) — the appended `gov-notif` nudge that used to live here is retired (2-TER's rule: no write
 // whose payload is derivable from an entry already on the log). `type: 'notification'` keeps its real job.
@@ -9314,7 +9315,7 @@ async function showGovernance(id) {
   rootEl.innerHTML = '';
   const back = document.createElement('button');
   back.type = 'button'; back.className = 'cc-btn cc-btn--quiet cc-governance__back'; back.textContent = t('circle.back');   // the key carries its own arrow
-  back.addEventListener('click', () => { _govRerender = null; showDetail(id); });
+  back.addEventListener('click', () => { showDetail(id); });
   rootEl.appendChild(back);
   const host = document.createElement('div');
   rootEl.appendChild(host);
@@ -9375,7 +9376,12 @@ async function showGovernance(id) {
       },
     });
   };
-  _govRerender = rerender;   // let an ingested peer vote/report refresh the open panel live
+  // an OPEN panel follows its circle: a proposal or a vote from another device paints live (the agent says a governance
+  // statement in its log is a change to the circle; the phone's Decisions screen follows the same one)
+  const stopFollowing = followCircleChanges({
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId: id, owner: host,   // one follower per panel
+    onChange: () => { if (!host.isConnected) { stopFollowing(); return; } rerender().catch(() => {}); },
+  });
   await rerender();
 }
 
@@ -10290,7 +10296,6 @@ async function boot() {
       const govChanged = (cid) => {
         applyRulesUpdates({ rail: govShellRail, callSkill: rawCallSkill, circleId: cid, readPolicy: circlePolicyLane.readPolicy }).catch(() => {});
         circlePolicyLane.apply(cid, govShellRail).catch(() => {});
-        if (getActiveCircle() === cid) _govRerender?.();
       };
       // The five lanes' catch-ups are built once, further down, together with the chat lane's —
       // one table for every shell (`buildCircleLanes`). `govChanged` above is this shell's reaction
@@ -10449,8 +10454,7 @@ async function boot() {
             // pre-scan; no-op for vote churn), then re-render.
             applyRulesUpdates({ rail: govShellRail, callSkill: rawCallSkill, circleId: cid, readPolicy: circlePolicyLane.readPolicy }).catch(() => {});
             circlePolicyLane.apply(cid, govShellRail).catch(() => {});
-            if (getActiveCircle() === cid) _govRerender?.();
-          } }),
+              } }),
           // Calendar INBOUND — receive what the fan-out sends. invite persists
           // the event locally (→ shows on the calendar surface) + a circle
           // heads-up; rsvp/cancel apply to local calendar state. (A richer

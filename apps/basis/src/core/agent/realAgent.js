@@ -68,6 +68,7 @@ import {
   computeSettingsConflicts, SETTINGS_SHARED_PROBE_PATH,
 } from '../../v2/settingsRestoreGate.js'; // #36/#44 — probe-before-flush (no cross-key clobber) + the restore choices
 import { MEMBERSHIP_LANE } from '../../v2/membershipManifest.js';
+import { GOVERNANCE_LANE } from '../../v2/governanceManifest.js';
 import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, addressBindsOnRow, whenCreateStored, railHoldsCreate } from '../../v2/membershipRail.js';
 import { makeLateRecipientRetell } from '../../v2/membershipLateRecipient.js'; // the membership rider — statements ride the device log
 import { makeItemsRail, makeItemsEmitter, routeItemsMirror, ITEMS_CATCHUP_SUBTYPES, OWN_ITEMS_CATCHUP_SUBTYPES, ITEMS_BROADCAST } from '../../v2/itemsRail.js';
@@ -379,6 +380,14 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (typeof circleId !== 'string' || !circleId) return;
     for (const fn of circleChangedListeners) { try { fn(circleId, { origin }); } catch { /* a listener never breaks a write */ } }
   };
+  // A DECISION IS A CHANGE TO ITS CIRCLE: a proposal or a vote is a statement on the circle's governance lane, which each
+  // shell builds over this device log, so the log is where it is seen. Without this an open Decisions screen never heard a
+  // vote from another device until it was left and opened again.
+  try {
+    opts.deviceLog?.subscribe?.((e) => {
+      if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) circleChanged(e.circleId, 'landed');
+    });
+  } catch { /* a log without subscribers: the screens re-read on open, as before */ }
   // Durable storage for every vault this agent makes for itself, when the host has some (the phone hands its
   // AsyncStorage this way); otherwise the runtime's own (localStorage), and memory only as the last resort.
   const pickVault = (prefix, o) => (typeof opts.vaultFor === 'function' ? opts.vaultFor(prefix) : null) ?? makeBrowserVault(prefix, o);

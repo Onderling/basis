@@ -11484,7 +11484,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // the send gate's index learns the same rows (members' circle addresses only, never my own row)
       try { circleAddressIndex.recordRoster(circleId, members, { selfWebid: chatId.pubKey }); } catch { /* the gate then sends as before */ }
       if (heldSends.size) redriveHeldSends().catch(() => {});   // a roster read may name an address a send waits on
-      return circleSenders.recordCircleRoster({
+      const keysBefore = circleSenders.snapshotFor(ownAddress)?.keys?.length ?? 0;
+      const recorded = circleSenders.recordCircleRoster({
         circleId,
         ownAddress,
         members,
@@ -11497,6 +11498,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         // this device's pinboard identity with it. Without this the row reads as a stranger's.
         selfWebid: chatId.pubKey,
       });
+      // THE ROSTER GREW (a member's address learned, by an announce or a seed): what this circle parked is judged now, as
+      // after a park's own roster read; the one re-judge it gets is spent on the fuller roster, not on the old one
+      if (recorded > keysBefore) { try { sa.rejudgeParked?.(circleId); } catch { /* the park's own read or its time limit still judges */ } }
+      return recorded;
     },
     /** Drop a circle's authorize snapshot — the circle was left. */
     forgetCircleSenders: (circleId) => forgetCircleRoster(circleId),

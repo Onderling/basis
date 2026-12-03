@@ -305,6 +305,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   const pairRoster = createPairRoster({
     selfWebid: pubKey,
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,   // as the shells compose it
+    // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
+    createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
     callSkill: (app, op, args) => callSkill(app, op, args),
     sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,

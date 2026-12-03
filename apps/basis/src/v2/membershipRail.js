@@ -350,6 +350,36 @@ export function missingParentsOf(stored, body) {
  *  copy), and a parent that arrives inside this wait asks nobody. */
 export const MEMBERSHIP_GAP_WAIT_MS = param({ key: 'membership.gapWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3000 });
 
+/** How long a device that founded a circle through the point (it handed its creation over) waits for that creation to
+ *  land here before it says so: an invite asked earlier is refused, since this device is no admin until the creation is
+ *  on its rail. A point that is not reached answers 'held' and nothing waits at all. */
+export const FOUNDING_CREATE_WAIT_MS = param({ key: 'membership.foundingCreateWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 15000 });
+
+/** The rail holds this circle's creation. */
+export const railHoldsCreate = (rail, circleId) => {
+  try { return (rail?.storedStatements?.(circleId) ?? []).some((x) => x?.body?.kind === 'create'); } catch { return false; }
+};
+
+/**
+ * Wait for a circle's creation to land on this device's rail: true once it is stored (at once when it already is),
+ * false after `waitMs`. It waits on the log itself (every rail write is an append there), never on a poll.
+ * @param {{ eventLog: object, rail: object, circleId: string, waitMs?: number }} a
+ * @returns {Promise<boolean>}
+ */
+export function whenCreateStored({ eventLog, rail, circleId, waitMs = FOUNDING_CREATE_WAIT_MS } = {}) {
+  if (railHoldsCreate(rail, circleId)) return Promise.resolve(true);
+  if (typeof eventLog?.subscribe !== 'function') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let off = () => {};
+    const timer = setTimeout(() => { off(); resolve(railHoldsCreate(rail, circleId)); }, waitMs);
+    timer?.unref?.();
+    off = eventLog.subscribe((e) => {
+      if (e?.circleId !== circleId || e?.type !== MEMBERSHIP_LANE || e?.payload?.body?.kind !== 'create') return;
+      clearTimeout(timer); off(); resolve(true);
+    });
+  });
+}
+
 /**
  * The ONE answer to a gap (L1299): after a short wait (`MEMBERSHIP_GAP_WAIT_MS`), look again, and only for what is still
  * missing ask the circle's members for the lane through the pull-all that exists (the author is among them). Once per

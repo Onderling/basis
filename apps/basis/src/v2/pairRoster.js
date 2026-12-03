@@ -60,6 +60,12 @@ export function createPairRoster({
   // under a persona talks to THAT persona: the pair circle is the persona's with them (its id from the persona's webid),
   // founded AS it (bound to it before the create), and invites name it. Absent, or the default → `selfWebid`.
   selfWebidOf = null,
+  // `createLanded(circleId)` → true once the creation of a circle this device just founded is on its own rail (the
+  // agent's `circleCreateLanded`). A device that is not its person's point hands the creation to the point and is no
+  // admin there until it lands back, so an invite asked earlier is refused; false = the point was not reached (the
+  // creation is held for it): no invite now, and the roster completes on a later turn (whoever holds it invites).
+  // Absent: the creation is taken as landed (a lone device signs it itself).
+  createLanded = null,
 } = {}) {
   if (typeof selfWebid !== 'string' || !selfWebid) throw new Error('pairRoster: selfWebid required');
   if (typeof callSkill !== 'function') throw new Error('pairRoster: callSkill required');
@@ -181,7 +187,7 @@ export function createPairRoster({
      * `null` when the roster already has both (or the contact is already admitted); `{ refused: 'keyless-contact' }`
      * for a contact with no key, who cannot be in a circle.
      */
-    async prepare(contactWebid, { name = null } = {}) {
+    async prepare(contactWebid, { name = null, waitForCreate = false } = {}) {
       if (typeof contactWebid !== 'string' || !contactWebid || contactWebid === selfWebid) return null;
       if (await keyless(contactWebid)) return { refused: KEYLESS_REFUSAL };
       const me = await meFor(contactWebid);
@@ -197,6 +203,13 @@ export function createPairRoster({
       try {
         await ensureCircle(contactWebid, { name });
       } catch (err) { logger?.warn?.(`[pair-roster] could not prepare the pair roster: ${err?.message ?? err}`); return null; }
+      // founded through the point: on the REQUEST path the invite waits for the creation to land here (held = it is not
+      // coming now). A person's own outgoing turn never waits: its invite may be refused, and the next turn invites.
+      if (waitForCreate && typeof createLanded === 'function') {
+        let landed = true;
+        try { landed = (await createLanded(circleId)) !== false; } catch { landed = true; }
+        if (!landed) { logger?.info?.(`[pair-roster] ${circleId.slice(0, 12)}: the creation is with the point, not here yet: no invite on this turn`); return null; }
+      }
       // the invite names ME as the admin to redeem with (the joiner's redeem is a round-trip to me), at the profile
       // address the Hi established — the last thing the pair roster ever uses that address for
       return inviteInto(circleId, me);
@@ -206,7 +219,7 @@ export function createPairRoster({
       const webid = await webidOf(fromAddr);
       const me = await meFor(webid);
       if (webid === me || pairFounderOf(me, webid) !== me) return null;   // not mine to found — ignored
-      return this.prepare(webid, { name });
+      return this.prepare(webid, { name, waitForCreate: true });
     },
     /** An invite arrived on a turn: join, if it is THE pair circle for these two and this side is not in it yet. */
     async onInvite(fromAddr, inviteUri) {

@@ -4,7 +4,7 @@
  * by the module that owns it, `from` taken from the wire.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor, readReach, reachCardMessage } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor, readReach, reachCardMessage, reachShareNotice } from '../../src/v2/nearbyRoomBinding.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createAsk, answerAsk } from '../../src/v2/nearbyAsks.js';
@@ -590,5 +590,28 @@ describe('what this device keeps of a room conversation (the keep port)', () => 
       { line: { peer: 'a', who: 'them', text: 'top' } },
       { card: { peer: 'a', address: A_SELF } },
     ]);
+  });
+});
+
+describe('what a card share says afterwards', () => {
+  it('shared, or WHY not: a refused share is never silent, and every notice has its words in both languages', async () => {
+    expect(reachShareNotice({ ok: true })).toEqual({ key: 'reach_shared_you' });
+    expect(reachShareNotice({ ok: false, reason: 'nothing-to-share' })).toEqual({ key: 'reach_not_shared_nothing' });
+    expect(reachShareNotice({ ok: false, reason: 'not-in-room' })).toEqual({ key: 'reach_not_shared_room' });
+    expect(reachShareNotice({ ok: false, reason: 'send-failed' })).toEqual({ key: 'reach_not_shared_failed' });
+    expect(reachShareNotice({ ok: false, reason: 'the relay closed' }), 'any other failure is still said').toEqual({ key: 'reach_not_shared_failed' });
+    // a call nobody pressed is not the person's act; no room at all (the binding is absent) says nothing either
+    expect(reachShareNotice({ ok: false, reason: 'no-press' })).toBeNull();
+    expect(reachShareNotice(undefined)).toBeNull();
+    // the binding's own answers are the ones the notice knows
+    const none = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [{ pubKey: 'x' }], now, myAddress: () => 'a', onShare: () => {} });
+    expect(reachShareNotice(await none.shareReach('x', { press: { trigger: 'chip', event: {} } }))).toEqual({ key: 'reach_not_shared_nothing' });
+    const { readFileSync } = await import('node:fs');
+    for (const lang of ['en', 'nl']) {
+      const words = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8')).nearbyScreen;
+      for (const key of ['reach_shared_you', 'reach_not_shared_nothing', 'reach_not_shared_room', 'reach_not_shared_failed']) {
+        expect(typeof words[key]?.text === 'string' && words[key].text.length > 10, `${lang}: ${key}`).toBe(true);
+      }
+    }
   });
 });

@@ -138,6 +138,22 @@ export function faceNoticeFor({ choice, result } = {}) {
   return { key: 'face_empty' };
 }
 
+/**
+ * What to tell the person after they pressed Share — the shells' half of `shareReach`'s answer, decided once. A share
+ * that did not leave used to say nothing at all: a person whose address is never shared pressed Share and saw no reason.
+ * A call nobody pressed (`no-press`) is not the person's act and says nothing.
+ * @param {{ok: boolean, reason?: string}|null|undefined} result  `shareReach`'s answer
+ * @returns {{key: string}|null} a `circle.nearbyScreen.*` notice key, or null for "say nothing"
+ */
+export function reachShareNotice(result) {
+  if (!result) return null;
+  if (result.ok === true) return { key: 'reach_shared_you' };
+  if (result.reason === 'no-press') return null;
+  if (result.reason === 'nothing-to-share') return { key: 'reach_not_shared_nothing' };
+  if (result.reason === 'not-in-room') return { key: 'reach_not_shared_room' };
+  return { key: 'reach_not_shared_failed' };
+}
+
 /** A presence payload, rebuilt field by field; `from` from the wire. */
 export function receivePresence(payload, fromAddress, now = () => Date.now()) {
   if (payload?.subtype !== PRESENCE_MESSAGE) return null;

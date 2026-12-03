@@ -810,7 +810,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -3744,10 +3744,9 @@ async function showContactThread(contactId, { draft = '' } = {}) {
       if (b?.id === 'reach-back-yes') {
         // the click itself goes down with it: sharing back how to reach me happens only from a press here
         const r = await room?.shareReach?.(thread.peerAddr, { wantBack: false, press: { trigger: 'reach-back-yes', event: ev ?? null } });
-        if (r?.ok) {
-          room?.settleReach?.(thread.peerAddr);
-          thread.messages.push({ origin: 'user', text: t('circle.nearbyScreen.reach_shared_you') });
-        }
+        const said = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+        if (r?.ok) room?.settleReach?.(thread.peerAddr);
+        if (said) thread.messages.push({ origin: r?.ok ? 'user' : 'bot', text: t(`circle.nearbyScreen.${said.key}`) });
         rerender();
       }
     },
@@ -4437,7 +4436,7 @@ function showNearby() {
     // 'deel je kaart' on an answer to my ask: the one way from the room to a contact (the click goes down with it)
     onShareCard: async (from, ev) => {
       const r = await _nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: ev ?? null } });
-      notice = r?.ok ? { key: 'reach_shared_you' } : null;
+      notice = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
       draw(nearbyScreen.model());
     },
     level: roomLevel,

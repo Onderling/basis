@@ -362,6 +362,7 @@ import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven 
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
 import { bindCircleGovernance, openPolicyProposals, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
+import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
 import { launcherListPaint } from './launcherListPaint.js';
 import { bootFailureNotice, storedValueRefusedNotice } from '../../../../basis/src/v2/bootFailure.js';
@@ -967,6 +968,13 @@ export default function CircleLauncherScreen({
     try { p = await policyStore.get(selected.id); } catch { /* defaults */ }
     setSelectedPolicy(p ?? {});   // read: {} when the circle has no record (web parity) — null means not read yet
   }, [selected, policyStore]);
+  // …and again when this circle's policy changes while it is open (an admin's save on another device, a vote decided):
+  // the policy store announces every write that moved it (web alike), so the tabs, gates and "+" follow without the
+  // circle being left and opened again. The circle's change feed fires earlier, when the statement lands.
+  useEffect(() => {
+    if (!selected?.id) return undefined;
+    return onCirclePolicyChange((cid) => { if (cid === selected.id) reloadSelectedPolicy().catch(() => {}); });
+  }, [selected?.id, reloadSelectedPolicy]);
   useEffect(() => {
     if (!selected?.id) { setSelectedPolicy(null); return; }
     let alive = true;

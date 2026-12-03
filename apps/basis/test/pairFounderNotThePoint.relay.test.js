@@ -18,7 +18,7 @@ import {
 } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 import { pairCircleIdFor, pairFounderOf } from '../src/v2/pairCircleId.js';
-import { FOUNDING_CREATE_WAIT_MS } from '../src/v2/membershipRail.js';
+import { FOUNDING_CREATE_WAIT_MS, MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 
 const GROUP = 'pair-founder-home';
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
@@ -131,4 +131,29 @@ describe('a pair circle founded by a device that is not the point', () => {
     const joined = await until(async () => ((await membersOf(V, pairId)).includes(V.pubKey) ? true : null), { timeout: 30000, step: 300 });
     expect(joined, `the contact never joined on the next turn: answers ${JSON.stringify(answers)}`).toBe(true);
   }, 180_000);
+
+  it('a statement signed on the point reaches the person\'s other device within seconds while the member fan cannot be delivered', async () => {
+    const V = await contactAfter('slow');
+    const pairId = pairCircleIdFor(A.pubKey, V.pubKey);
+    const asked = await A2.pairRoster.onRequest(V.pubKey);
+    expect(asked?.pairInvite, JSON.stringify(asked)).toBeTruthy();
+    // the member fan cannot be delivered: every membership statement of this circle the phone sends to anyone but its
+    // own other device is held back half a minute (a brand-new member whose address is not reachable yet)
+    const boxAddr = A2.agent.ownDeviceAddress?.('default');
+    const peer = A.agent.sa.peer;
+    const send = peer.sendTo.bind(peer);
+    peer.sendTo = async (to, env, o) => {
+      const p = env?.payload ?? env;
+      if (to !== boxAddr && p?.subtype === MEMBERSHIP_BROADCAST && p?.circleId === pairId) await new Promise((res) => { setTimeout(res, 30000); });
+      return send(to, env, o);
+    };
+    try {
+      expect((await V.pairRoster.onInvite(A.pubKey, asked.pairInvite))?.joined).toBe(true);
+      expect(await until(async () => ((await membersOf(A, pairId)).includes(V.pubKey) ? true : null), { timeout: 20000, step: 200 }),
+        'the point never signed the join').toBe(true);
+      const t1 = Date.now();
+      const onBox = await until(async () => ((await membersOf(A2, pairId)).includes(V.pubKey) ? true : null), { timeout: 10000, step: 200 });
+      expect(onBox, `the box has not got the join ${Date.now() - t1} ms after the point signed it (the carry waited for the member fan): ${JSON.stringify(await membersOf(A2, pairId))}`).toBe(true);
+    } finally { peer.sendTo = send; }
+  }, 120_000);
 });

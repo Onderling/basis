@@ -4431,9 +4431,8 @@ function showNearby() {
       // line then follows the receipts ("heard by 2 of 5").
       lastAsk = r.ok ? { id: r.ask?.id ?? null, peers: r.peers } : null;
       // a refusal the controller can name (hidden from the room) says so; any other says the ask lapsed
-      notice = r.ok
-        ? { key: 'ask_sent', vars: { sent: r.sent, peers: r.peers } }
-        : { key: r.notice ?? 'ask_expired' };
+      // sent: the screen's own words for the reach, and who it missed and why (`askReachNotice`, both shells)
+      notice = r.ok ? r.notice : { key: r.notice ?? 'ask_expired' };
       draw(nearbyScreen.model());
     },
     onAskAction: handleNearbyAskAction,

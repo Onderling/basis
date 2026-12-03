@@ -4066,6 +4066,18 @@
       "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "ask_sent_left": {
+      "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd. Niet bereikt: {{who}}.",
+      "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."
+    },
+    "left_failed": {
+      "text": "{{name}} (geen verbinding)",
+      "doc": "One person an ask did not reach: the send could not go out."
+    },
+    "left_held": {
+      "text": "{{name}} (nog niet aangekomen)",
+      "doc": "One person an ask did not reach yet: it waits until their device answers."
+    },
     "ask_heard": {
       "text": "Door {{heard}} van {{peers}} in de buurt gehoord",
       "doc": "Receipt count for a room ask: peers whose shell confirmed it landed (the same delivery receipt chat uses)."
@@ -4231,8 +4243,8 @@
       "doc": "A contact thread: the header of a kept Nearby visit with this person (shown after a card share; kept on this device only, for the person's chosen number of days)."
     },
     "my_ask_row": {
-      "text": "Jouw vraag · door {{heard}} gehoord · nog {{min}} min",
-      "doc": "The row for an ask I sent: the receipt count (same delivery receipt chat uses) and the clock (L66c)."
+      "text": "Jouw vraag: “{{text}}” · door {{heard}} gehoord · nog {{min}} min",
+      "doc": "The row for an ask I sent: its own words, heard by how many (the receipts chat uses, at least everyone who answered), and the minutes it still stands."
     },
     "as_self": {
       "text": "Je verschijnt hier als {{name}}.",

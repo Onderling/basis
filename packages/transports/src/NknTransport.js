@@ -248,6 +248,7 @@ export class NknTransport extends Transport {
         clearTimeout(warnTimer);
         clearTimeout(hardTimer);
         this._setAddress(this.#client.addr);
+        console.info('[nknprobe] NKN CONNECTED multi=' + String(Ctor === this.#nknLib.MultiClient) + ' seeded=' + String(!!seed));
         // PII-SAFE: route-shape booleans only — NOT the NKN address.
         log.info('transport', 'transport.connect', {
           multi: Ctor === this.#nknLib.MultiClient,
@@ -278,6 +279,7 @@ export class NknTransport extends Transport {
         // MultiClient connect timeout, see #tryConnect), so the `__N__.` sub-client prefix genuinely
         // reaches this comparison — the normalisation in the port is load-bearing, not defensive dressing.
         const verdict = this.#checkSender(msg, envelope);
+        console.info('[nknprobe] NKN RECEIVED subtype=' + String(envelope?.payload?.subtype ?? envelope?._p ?? '?') + ' from=' + String(envelope?._from ?? '?').slice(0, 12) + ' sender-binding=' + (verdict.ok ? 'OK' : ('REJECTED:' + verdict.reason)));
         if (!verdict.ok) {
           // PII-SAFE: the verdict REASON only — never `src`, `_from`, or payload contents.
           log.warn('transport', 'transport.inbound.sender-rejected', { reason: verdict.reason });

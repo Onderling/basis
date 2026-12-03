@@ -1773,6 +1773,7 @@ export async function createSecureAgent(opts = {}) {
       // the envelope shape; the from-address is truncated.
       if (typeof console !== 'undefined') {
         console.log('[secure-agent] recv envelope from=' + String(env?._from ?? '?').slice(0, 16) + '… type=' + (env?.type ?? '?') + ' subtype=' + (env?.payload?.subtype ?? 'n/a'));
+        console.info('[nknprobe] RECEIVED via=' + String(tx?.name ?? tx?.constructor?.name ?? '?') + ' from=' + String(env?._from ?? '?').slice(0, 12) + ' p=' + String(env?._p ?? '?'));
       }
       // Keying — register the peer's crypto key under its CANONICAL chat
       // pubKey, not just the wire address.  A HI carries the sender's canonical
@@ -2931,6 +2932,7 @@ export async function createSecureAgent(opts = {}) {
 
       try {
         const res = await _sendOverRoute(addr, payload, sel, opts);
+        console.info('[nknprobe] SENT via=' + sel.name + ' to=' + String(addr).slice(0, 12) + ' subtype=' + String(payload?.subtype ?? payload?.type ?? '?') + ' sendAs=' + String(opts?.sendAs ?? '-').slice(0, 12) + ' held=' + String(res?.held === true) + ' delivered=' + String(res?.delivered));
         if (res?.held !== true && res?.delivered !== false) routeTaken(opts, sel.transport, sel.name);
         return res;
       } catch (err) {

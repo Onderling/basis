@@ -600,6 +600,10 @@ export async function bootAgentBundle(opts = {}) {
       // on the router; connect:false because we already time-boxed the
       // pre-connect above. Best-effort: a failure leaves the Nearby UI working
       // and the agent routing over nkn/relay.
+      // PROBE ONLY (never merges): the Samsung leaves mDNS out of the router, so NKN is the transport measured
+      let probeModel = '';
+      try { probeModel = String((await import('react-native')).Platform?.constants?.Model ?? ''); } catch { probeModel = ''; }
+      if (probeModel.startsWith('SM-')) { console.info('[nknprobe] mDNS LEFT OUT of the router on ' + probeModel); return; }
       try {
         await agent.addSecureTransport?.('mdns', inst, { connect: false });
         console.log('[cc/boot] mDNS injected into router — local-network routing live');

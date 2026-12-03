@@ -18,7 +18,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as sodium from 'react-native-libsodium';
 import { installPhoneSignatureEquation, installPhoneSigning, installPhoneSecretbox } from '../basis/src/v2/signatureEquations.js';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { View, Pressable, Text, StyleSheet, BackHandler, AppState } from 'react-native';
+import { View, Pressable, Text, StyleSheet, BackHandler, AppState, Linking } from 'react-native';
 import { flushPendingSaves, notReadableStores, onNotReadableChange } from '@onderling/local-store';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -241,6 +241,21 @@ export default function App() {
     catch { return; }   // confirm only on success
     fallbackOfferRef.current?.accept();
     circleBotSinkRef.current?.({ messageKey: 'circle.nearbyScreen.delivery_fallback_on' });
+  }, []);
+
+  // PROBE ONLY (never merges): `adb shell am start -a android.intent.action.VIEW -d basis://probe-fallback/on|off` sets the
+  // stored address fallback directly (the phone has no switch for it), so the NKN walk can measure both states
+  useEffect(() => {
+    const apply = (url) => {
+      const m = /^basis:\/\/probe-fallback\/(on|off)/.exec(String(url ?? ''));
+      if (!m) return;
+      deliverySettingsStoreRef.current.set({ allowFallback: m[1] === 'on' })
+        .then((s) => console.info('[nknprobe] FALLBACK SET ' + m[1] + ' stored=' + String(s?.allowFallback) + ' cache=' + String(deliverySettingsCacheRef.current.allowFallback)))
+        .catch((e) => console.info('[nknprobe] FALLBACK SET FAILED ' + String(e?.message ?? e)));
+    };
+    Linking.getInitialURL().then(apply).catch(() => {});
+    const sub = Linking.addEventListener('url', ({ url }) => apply(url));
+    return () => sub?.remove?.();
   }, []);
 
   // "The circle list is stale" — a counter, owned here because BOTH screens stay mounted.

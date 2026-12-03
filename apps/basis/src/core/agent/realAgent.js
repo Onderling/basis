@@ -7457,6 +7457,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       }
     }
     const kept = (inviteExchangeSide || granted) ? null : await keptContactOf(to);
+    console.info('[nknprobe] send-gate facts to=' + String(to).slice(0, 12) + ' invite=' + String(!!inviteExchangeSide) + ' granted=' + String(!!granted) + ' contact=' + String(!!kept?.row) + ' addressFallback=' + String(addressFallbackOn()));
     return { inviteExchange: inviteExchangeSide, granted, contact: kept?.row ?? null, viaDevice: kept?.via === 'device', addressFallback: addressFallbackOn() };
   }
   /**

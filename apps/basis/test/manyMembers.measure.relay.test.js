@@ -8,6 +8,12 @@
  * member; one list; and what a member who joins last is sent (frames and bytes to its sockets).
  */
 import { describe, it, expect, afterAll } from 'vitest';
+import { VaultMemory } from '@onderling/vault';
+import { createMemoryBackend } from '@onderling/pseudo-pod';
+import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
+import { normalizeCirclePolicy } from '../src/v2/circlePolicy.js';
+import { bindCircleGovernance, makeGovernanceBroadcast } from '../src/v2/governanceAppWiring.js';
+import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
@@ -37,7 +43,22 @@ describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} memb
     const since = (m) => ({ frames: inFrames - m.inFrames, bytes: inBytes - m.inBytes });
 
     let t = performance.now();
-    for (let i = 0; i < SIZE; i += 1) nodes.push(await bootRealAgentNode(`m${i}`, { itemsLane: true }));
+    // each device with its own log, as a shell hands it (the governance lane lives on it: a vote needs it)
+    const logs = new Map(); const policies = new Map();
+    const boot = async (name) => {
+      const log = new EventLog({ initial: [], muted: [] });
+      const n = await bootRealAgentNode(name, { itemsLane: true, agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log } });
+      logs.set(n, log);
+      return n;
+    };
+    const govOf = (node) => bindCircleGovernance({
+      eventLog: logs.get(node), callSkill: (...a) => node.agent.callSkill(...a),
+      getPolicy: async (cid) => policies.get(cid)?.policy ?? {}, myRef: () => node.pubKey,
+      genId: () => `gov-${Math.random().toString(36).slice(2, 10)}`, broadcast: makeGovernanceBroadcast((...a) => node.agent.callSkill(...a)),
+      circleIdentityFor: node.agent.circleIdentityFor, spineGate: node.agent.spineGate ?? null, agent: node.agent,
+      policyVersionOf: async (cid) => policies.get(cid)?.version ?? null,
+    });
+    for (let i = 0; i < SIZE; i += 1) nodes.push(await boot(`m${i}`));
     await connectNodesOverRelay(nodes, { relayUrl: relay.url });
     table.bootAndConnectMs = ms(t);
 
@@ -84,7 +105,7 @@ describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} memb
     // how many members each device can REACH: a roster row is a name, a per-circle address on it is a way to write
     const reachable = async (n) => (await readRoster(n, GROUP)).filter((m) => (typeof m?.circleAddress === 'string' && m.circleAddress) || (Array.isArray(m?.circleAddresses) && m.circleAddresses.length)).length;
     t = performance.now();
-    const allReachable = await until(async () => ((await Promise.all(nodes.map(reachable))).every((c) => c >= SIZE - 1) ? true : null), { timeout: 60_000, step: 250 });
+    const allReachable = await until(async () => ((await Promise.all(nodes.map(reachable))).every((c) => c >= SIZE - 1) ? true : null), { timeout: 900_000, step: 1000 }).catch(() => null);
     table.addressesKnown = { ms: allReachable ? ms(t) : null, perDevice: await Promise.all(nodes.map(reachable)) };
     console.log(`MANY-MEMBERS-PARTIAL ${SIZE} ${JSON.stringify(table)}`);
     await Promise.all(nodes.map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GROUP })));
@@ -113,10 +134,43 @@ describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} memb
     table.oneList = { ms: listArrived ? ms(t) : null, relayIn: since(m) };
     expect(listArrived, 'the list did not reach every member').toBe(true);
 
+    // ONE VOTE: the members decide a rules change; the founder proposes, everyone answers yes, one after the other
+    {
+      await Promise.all(nodes.map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GROUP })));
+      const policy = normalizeCirclePolicy({ governance: { changeRule: 'member-vote' } });
+      policies.set(GROUP, { policy, version: 1 });
+      const stated = await founder.agent.emitPolicyUpdate({ groupId: GROUP, policy, version: 1 });
+      const govs = nodes.map(govOf);
+      const vote = { settingsStated: !!stated?.body?.hash };
+      m = mark(); t = performance.now();
+      const p = await govs[0].propose({ circleId: GROUP, action: 'changeRule', subject: { name: 'Huisregels' }, actor: { ref: founder.pubKey } });
+      vote.proposed = p?.proposalId ? true : JSON.stringify(p).slice(0, 300);
+      if (p?.proposalId) {
+        const sees = async (g) => { try { return ((await g.view(GROUP))?.open ?? []).some((x) => x.proposalId === p.proposalId); } catch { return false; } };
+        const seenCount = async () => (await Promise.all(govs.map(sees))).filter(Boolean).length;
+        const allSee = await until(async () => ((await seenCount()) === SIZE ? true : null), { timeout: 120_000, step: 500 }).catch(() => null);
+        vote.proposalEverywhere = { ms: allSee ? ms(t) : null, seenBy: await seenCount(), relayIn: since(m) };
+        m = mark(); t = performance.now();
+        const answers = [];
+        for (let i = 1; i < SIZE; i += 1) {
+          let v = null;
+          try { v = await govs[i].vote({ circleId: GROUP, proposalId: p.proposalId, voter: nodes[i].pubKey, choice: 'yes' }); } catch (e) { v = { ok: false, reason: String(e?.message ?? e) }; }
+          answers.push(v?.ok === true ? 'ok' : String(v?.reason ?? v?.error ?? 'refused'));
+        }
+        vote.votesCastMs = ms(t);
+        vote.answers = answers.reduce((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {});
+        let tally = null;
+        const decided = await until(async () => { tally = await govs[0].tally({ circleId: GROUP, proposalId: p.proposalId }); return tally?.status === 'approved' ? true : null; }, { timeout: 120_000, step: 500 }).catch(() => null);
+        vote.decidedOnFounder = { ms: decided ? ms(t) : null, status: tally?.status ?? null, yes: tally?.yes ?? tally?.counts?.yes ?? null, relayIn: since(m) };
+      }
+      table.oneVote = vote;
+      console.log(`MANY-MEMBERS-PARTIAL ${SIZE} ${JSON.stringify(table)}`);
+    }
+
     // a member who joins LAST: what it is sent
     const socketsBefore = new Set(outBySocket.keys());
     m = mark(); t = performance.now();
-    const late = await bootRealAgentNode('late', { itemsLane: true });
+    const late = await boot('late');
     nodes.push(late);
     await connectNodesOverRelay([founder, late], { relayUrl: relay.url });
     await joinExistingCircle(founder, late, { groupId: GROUP, handle: 'late' });

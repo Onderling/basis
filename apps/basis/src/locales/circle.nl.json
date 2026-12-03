@@ -9059,7 +9059,7 @@
     "err_pod_empty": "Je pod heeft nog geen kringen voor je. Laad een herstelbestand, of vraag iemand in elke kring je opnieuw uit te nodigen.",
     "err_pod_failed": "Het inloggen op je pod is niet afgerond. Er is niets veranderd; je kunt het opnieuw proberen onder Mijn gegevens.",
     "err_failed": "Dat is niet gelukt.",
-    "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, ondertekent het daar niets, en telt je oude apparaat in die kringen nog als jou."
+    "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, ondertekent het daar niets, en geldt je oude apparaat in die kringen nog als jij."
   },
   "replace": {
     "title": "Dit is nu mijn telefoon",

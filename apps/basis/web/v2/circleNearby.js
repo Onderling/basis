@@ -490,9 +490,8 @@ export function renderCircleNearby(container, {
     for (const e of Array.isArray(model?.myAsks) ? model.myAsks : []) {
       const mineRow = document.createElement('div');
       mineRow.className = 'circle-nearby__my-ask';
-      mineRow.textContent = tr('circle.nearbyScreen.my_ask_row', {
-        heard: e.heard, min: Math.max(1, Math.ceil(((e.ask?.expiresAt ?? Date.now()) - Date.now()) / 60_000)),
-      });
+      // the model's line (nearbyScreen.js): the question's own words, heard by, the minutes left
+      if (e.line) mineRow.textContent = tr(e.line.key, e.line.vars);
       block.appendChild(mineRow);
       // the answers stay here, under my ask: no thread opens; sharing my card is the way to a contact
       for (const a of Array.isArray(e.answers) ? e.answers : []) {

@@ -37,6 +37,7 @@ import {
 import {
   prepareBroadcastInvite, isInviteLive, inviteActions, INVITE_MESSAGE,
 } from './nearbyInvites.js';
+import { translatorOr } from '../locales/translatorOr.js';
 
 /**
  * Row action id → locale key.
@@ -105,6 +106,23 @@ export function nearbyWho({ rows = [], t } = {}) {
     // `pseudonym` is the name the row shows (a face, else the peer's own name, else `peer-…`, `buildNearbyModel`)
     return row?.pseudonym || pickPeerLabel({ pubKey: from ?? '' }) || t(SOMEONE_LABEL_KEY);
   };
+}
+
+/**
+ * The notice after an ask went out, worded once for both shells: the real reach ("Asked 2 of 3 nearby"), and when it
+ * missed someone, WHO and WHY (no connection, or waiting until they answer) — the walk read "Asked 1 of 2 nearby" and
+ * could not tell who was missed or whether waiting would help. `who` names a room address as the room does.
+ * @param {{sent: number, peers: number, left?: Array<{address: string, why: 'failed'|'held'}>}} r  the fan's answer
+ * @param {(address: string) => string} who
+ * @param {(key: string, vars?: object) => string} t
+ * @returns {{key: string, vars: object}}  a notice key under `circle.nearbyScreen`
+ */
+export function askReachNotice(r, who, t) {
+  const left = Array.isArray(r?.left) ? r.left : [];
+  const vars = { sent: r?.sent ?? 0, peers: r?.peers ?? 0 };
+  if (!left.length) return { key: 'ask_sent', vars };
+  const named = left.map((l) => t(`circle.nearbyScreen.left_${l.why === 'held' ? 'held' : 'failed'}`, { name: who(l.address) }));
+  return { key: 'ask_sent_left', vars: { ...vars, who: named.join(', ') } };
 }
 
 /** The visibility states in which the room does not see this person: "even stil", the radio off, no level chosen yet.
@@ -426,7 +444,15 @@ export function createNearbyScreen({
     // moved on and an answer to it would arrive to nobody.
     // My own asks do not echo into the room list, but they DO get a row of their own: the question I
     // put out, how long it still stands, and how many rooms confirmed it.
-    const myAskRows = safeCall(myAsks, []).filter((e) => isAskLive(e?.ask, now));
+    // Its LINE is decided here, once, for both shells: the question in its own words (the walk read "Your ask, heard
+    // by 0" and not what was asked), heard by at least everyone who answered (an answer is proof it was heard), and the
+    // minutes it still stands.
+    const myAskRows = safeCall(myAsks, []).filter((e) => isAskLive(e?.ask, now)).map((e) => {
+      const answerers = new Set((Array.isArray(e.answers) ? e.answers : []).map((a) => a?.from).filter(Boolean)).size;
+      const heard = Math.max(Number(e.heard) || 0, answerers);
+      const min = Math.max(1, Math.ceil(((e.ask?.expiresAt ?? now()) - now()) / 60_000));
+      return { ...e, line: { key: 'circle.nearbyScreen.my_ask_row', vars: { text: String(e.ask?.text ?? ''), heard, min } } };
+    });
     const askRows = [...asks.values()]
       .filter((entry) => isAskLive(entry.ask, now))
       .sort((a, b) => b.ask.createdAt - a.ask.createdAt)
@@ -624,7 +650,10 @@ export function createNearbyScreen({
         const result = await askChannel.broadcast(built.ask);
         // Reports the REAL reach. "Asked 3 of 5 nearby" is honest; "sent" implies everyone heard it.
         emit();   // my ask does not echo into the room list, but its OWN row (heard + clock) must appear now
-        return { ok: true, ask: built.ask, ...result };
+        // what to say: the real reach, and who it missed and why (`askReachNotice`), named as the room names them
+        const tt = translatorOr(t, 'nearbyScreen.js');
+        const notice = askReachNotice(result, nearbyWho({ rows: model().rows, t: tt }), tt);
+        return { ok: true, ask: built.ask, ...result, notice };
       } catch (err) {
         try { onError?.(err, 'askRoom'); } catch { /* diagnostics only */ }
         return { ok: false, reason: err?.message ?? 'broadcast-failed', ask: built.ask };

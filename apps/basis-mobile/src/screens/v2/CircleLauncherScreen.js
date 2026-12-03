@@ -362,7 +362,7 @@ import CircleMijScreen from './CircleMijScreen.js';   // mij#personas — the "M
 import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven cards (web twin: web/v2/introDeck.js)
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
-import { bindCircleGovernance, openPolicyProposals, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
+import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
 import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
 import { launcherListPaint } from './launcherListPaint.js';
@@ -1219,6 +1219,7 @@ export default function CircleLauncherScreen({
     const broadcast = makeGovernanceBroadcast((...a) => bundle.callSkill(...a));   // the one shared fan
     return bindCircleGovernance({
       eventLog, callSkill: bundle.callSkill, getPolicy: (cid) => policyStore.get(cid),
+      actState: bundle?.actState ?? null,   // a person's acts on it said on the act strip, in their own words (web parity)
       agent: bundle?.agent ?? null,   // an enacted removal is the whole removal (unbind + the authorize snapshot)
       myRef: (cid) => { try { return bundle?.agent?.circleSelf?.(cid)?.webid ?? (getCircleActorWebId() || ''); } catch { return getCircleActorWebId() || ''; } }, genId: () => `gov-${Math.random().toString(36).slice(2, 10)}`, broadcast,
       circleIdentityFor: bundle?.agent?.circleIdentityFor ?? null,
@@ -2861,11 +2862,8 @@ export default function CircleLauncherScreen({
         selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         // a member's proposal, or an admin's under consensus — signed as this device's self in the circle (the host decides the ref)
         onProposePolicy={async (cid, patch, { asMember = false } = {}) => {
-          if (!govPolicy) return;
-          await govPolicy.propose({
-            circleId: cid, action: 'changePolicy', subject: patch,
-            actor: { role: asMember ? 'member' : 'admin' },
-          });
+          // the governance handle tells the act strip (governanceActs.js): the proposal was sent, what it changes (web parity)
+          return proposePolicyChange(govPolicy, { circleId: cid, patch, asMember });
         }}
         loadPolicyProposals={govPolicy ? (cid) => openPolicyProposals(govPolicy, cid) : null}
         onAnswerPolicyProposal={govPolicy ? (cid, proposalId, choice) => govPolicy.vote({ circleId: cid, proposalId, choice }) : null}
@@ -6194,7 +6192,8 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
     // line then follows the receipts ("heard by 2 of 5") as they come in.
     lastAsk.current = r.ok ? { id: r.ask?.id ?? null, peers: r.peers } : null;
     // a refusal the controller can name (hidden from the room) says so; any other says the ask lapsed
-    setNotice(r.ok ? { key: 'ask_sent', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' });
+    // sent: the screen's own words for the reach, and who it missed and why (`askReachNotice`, web parity)
+    setNotice(r.ok ? r.notice : { key: r.notice ?? 'ask_expired' });
   }, [screen]);
   useEffect(() => {
     const sub = bundle?.nearbyRoom?.subscribeToHeard;
@@ -6635,7 +6634,8 @@ function NearbyScreen({
         {(model?.myAsks ?? []).map((e) => (
           <View key={`mine-${e.ask?.id}`}>
             <Text style={styles.rowMeta} testID={`nearby-my-ask-${e.ask?.id}`}>
-              {t('circle.nearbyScreen.my_ask_row', { heard: e.heard, min: Math.max(1, Math.ceil(((e.ask?.expiresAt ?? Date.now()) - Date.now()) / 60_000)) })}
+              {/* the model's line (nearbyScreen.js): the question's own words, heard by, the minutes left (web parity) */}
+              {e.line ? t(e.line.key, e.line.vars) : null}
             </Text>
             {(e.answers ?? []).map((a) => {
               const who = a.label ?? String(a.from ?? '').slice(0, 8);

@@ -21,6 +21,7 @@ import { rosterBindingVerifier } from './membershipRail.js';
 import { memberLabel } from './mandate.js';
 import { SETTINGS_ENUM_AXES } from './circlePolicy.js';
 import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
+import { trackGovernanceActs } from './governanceActs.js';
 // the words for a policy change live in one small pure module ("Nieuw voor jou" reads them too); re-exported here
 export { policyChangeLines, policyChangeText };
 
@@ -172,7 +173,7 @@ export function policyEnactor({ setPolicy = null, statePolicy = null, saveSettin
   };
 }
 
-export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null, mayChain = null }) {
+export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null, mayChain = null, actState = null }) {
   // Governance rides the RAIL, period: signed, circle-scoped, receiver-verified. The unsigned legacy
   // path was deleted with the cutover (one chained-statement primitive remains — signSpine); a composition
   // without a per-circle signer is a wiring bug, surfaced here rather than as silently-unsigned governance.
@@ -288,7 +289,25 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
 
   // `appendGovernanceEvent` / `appendReportEvent`: what the POINT runs for a sibling's forwarded act (the same signing,
   // fan and report readers as an act of its own)
-  return { ...governance, view, refusedChanges, reports, rail, appendGovernanceEvent, appendReportEvent };
+  // a person's acts on it (propose, vote, decide, override, the reports) are told to the act strip in their own words
+  // (`actState`: the shell's; none on the box's forwarding point) — the fan they set off is carrying, never the act
+  return trackGovernanceActs({ ...governance, view, refusedChanges, reports, rail, appendGovernanceEvent, appendReportEvent }, actState);
+}
+
+/**
+ * A settings change filed as a governance proposal (`changePolicy`): a member's change, or an admin's under multi-admin
+ * consensus. The settings screens of both shells file it here; the handle tells the act strip (`governanceActs.js`),
+ * which says what was proposed and that it waits for the votes: the screen closes, and before this nothing told the
+ * person a vote was opened. No governance handle → it did not go out (`ok: false`), never a silent no-op.
+ * @param {{propose: Function}|null} gov   the circle's governance handle
+ * @param {{circleId: string, patch: object, asMember?: boolean}} a
+ * @returns {Promise<{ok: true, patch: object, proposalId?: string}|{ok: false, error: string}>}
+ */
+export async function proposePolicyChange(gov, { circleId, patch, asMember = false } = {}) {
+  if (!gov || typeof gov.propose !== 'function') return { ok: false, error: 'no-governance' };
+  const r = await gov.propose({ circleId, action: 'changePolicy', subject: patch, actor: { role: asMember ? 'member' : 'admin' } });
+  if (r?.ok === false) return { ok: false, error: r.reason ?? r.status ?? 'not-proposed' };
+  return { ok: true, patch, ...(r?.proposalId ? { proposalId: r.proposalId } : {}) };
 }
 
 /**

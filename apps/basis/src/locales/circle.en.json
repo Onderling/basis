@@ -2939,6 +2939,10 @@
       "text": "Send proposal →",
       "doc": "Save-button label when consensus is required."
     },
+    "proposal_sent": {
+      "text": "Proposal sent: {{what}}. It applies once enough votes are in.",
+      "doc": "After Send proposal: the change waits for the admins' vote; {{what}} lists what it changes."
+    },
     "pending": {
       "text": "Changes need co-admin approval before they apply.",
       "doc": "Footer note when consensus is active."
@@ -4057,6 +4061,18 @@
       "text": "Asked {{sent}} of {{peers}} nearby",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "ask_sent_left": {
+      "text": "Asked {{sent}} of {{peers}} nearby. Not reached: {{who}}.",
+      "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."
+    },
+    "left_failed": {
+      "text": "{{name}} (no connection)",
+      "doc": "One person an ask did not reach: the send could not go out."
+    },
+    "left_held": {
+      "text": "{{name}} (not arrived yet)",
+      "doc": "One person an ask did not reach yet: it waits until their device answers."
+    },
     "ask_heard": {
       "text": "Heard by {{heard}} of {{peers}} nearby",
       "doc": "Receipt count for a room ask: peers whose shell confirmed it landed (the same delivery receipt chat uses)."
@@ -4222,8 +4238,8 @@
       "doc": "A contact thread: the header of a kept Nearby visit with this person (shown after a card share; kept on this device only, for the person's chosen number of days)."
     },
     "my_ask_row": {
-      "text": "Your ask · heard by {{heard}} · {{min}} min left",
-      "doc": "The row for an ask I sent: the receipt count (same delivery receipt chat uses) and the clock (L66c)."
+      "text": "Your question: “{{text}}” · heard by {{heard}} · {{min}} min left",
+      "doc": "The row for an ask I sent: its own words, heard by how many (the receipts chat uses, at least everyone who answered), and the minutes it still stands."
     },
     "as_self": {
       "text": "You appear here as {{name}}.",
@@ -8293,6 +8309,60 @@
     }
   },
   "governance": {
+    "act": {
+      "propose_pending": {
+        "text": "Proposal sent. It applies once enough votes are in.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): still open."
+      },
+      "propose_approved": {
+        "text": "Decided, and done.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): accepted at once or now."
+      },
+      "propose_rejected": {
+        "text": "Proposal sent, and turned down.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): turned down."
+      },
+      "vote_pending": {
+        "text": "Your vote counts. The decision waits for more votes.",
+        "doc": "The act strip after a vote on a proposal: still open."
+      },
+      "vote_approved": {
+        "text": "Your vote counts: the proposal is accepted.",
+        "doc": "The act strip after a vote on a proposal: accepted at once or now."
+      },
+      "vote_rejected": {
+        "text": "Your vote counts: the proposal is turned down.",
+        "doc": "The act strip after a vote on a proposal: turned down."
+      },
+      "tally_pending": {
+        "text": "Counted: not decided yet.",
+        "doc": "The act strip after the votes are counted (Decide): still open."
+      },
+      "tally_approved": {
+        "text": "Counted: accepted.",
+        "doc": "The act strip after the votes are counted (Decide): accepted at once or now."
+      },
+      "tally_rejected": {
+        "text": "Counted: turned down.",
+        "doc": "The act strip after the votes are counted (Decide): turned down."
+      },
+      "override": {
+        "text": "You decided it as admin.",
+        "doc": "The act strip after an admin decided a proposal over the vote."
+      },
+      "report_file": {
+        "text": "Report sent to the admins.",
+        "doc": "The act strip after a member reported something."
+      },
+      "report_dismiss": {
+        "text": "Report set aside.",
+        "doc": "The act strip after an admin set a report aside."
+      },
+      "report_act": {
+        "text": "Report handled.",
+        "doc": "The act strip after an admin acted on a report."
+      }
+    },
     "title": {
       "text": "Decisions",
       "doc": "Governance panel heading — the circle's open + settled governed decisions (Phase 4 §5 L4)."

@@ -91,6 +91,10 @@ describe('a pair circle founded by a device that is not the point', () => {
     // the join is signed on the point (the redeem reaches the person's address there); the box's copy is the carry's
     const onRoster = await until(async () => ((await membersOf(A, pairId)).includes(V.pubKey) ? true : null), { timeout: 20000, step: 200 });
     expect(onRoster, `the contact is not on the point's pair roster: ${JSON.stringify(await membersOf(A, pairId))}`).toBe(true);
+    // …and the box, the person's other device, has the contact within seconds (the point signed the join)
+    const t1 = Date.now();
+    const onBox = await until(async () => ((await membersOf(A2, pairId)).includes(V.pubKey) ? true : null), { timeout: 20000, step: 200 });
+    expect(onBox, `the contact is not on the box's pair roster after ${Date.now() - t1} ms: ${JSON.stringify(await membersOf(A2, pairId))}; the box's rail ${JSON.stringify(kindsOn(A2, pairId))}`).toBe(true);
   }, 120_000);
 
 

@@ -292,7 +292,7 @@ export const SEAMS = Object.freeze([
   { id: 'contact-channel-on-card',   pattern: /onCard:/,                          why: 'a card that arrives with a message (naming its sender) goes into the book; the book carry names them on every device' },
   { id: 'pair-roster',           pattern: /createPairRoster\(/,                 why: 'the hidden two-member circle every written-to contact gets; DMs ride it (L105)' },
   { id: 'pair-roster-lens',      pattern: /shareRelease:/,                      why: 'the founder says on a new pair circle what THIS contact\'s persona discloses — which persona a contact sees you as (the lens, persona step 3)' },
-  { id: 'pair-roster-create-landed', pattern: /createLanded:\s*\(cid\)\s*=>\s*agent\.circleCreateLanded/, why: 'a device that is not its person\'s point founds a pair circle through the point: without the wait its invite is refused admin-only and the contact who only asked never joins' },
+  { id: 'pair-roster-create-landed', pattern: /createLanded:\s*\(cid\)\s*=>\s*agent\.circleCreateLanded/, shells: ['web', 'mobile', 'box', 'harness'], why: 'a device that is not its person\'s point founds a pair circle through the point: without the wait its invite is refused admin-only and the contact who only asked never joins' },
   // The create wizard founds a circle AS a persona (Frits 2026-09-24): the shell hands it the one composition that
   // says a release. A shell that forgets it creates circles where the picker is shown and nothing rides. The box
   // has no create wizard — it joins and holds circles, it does not found them from a form.
@@ -317,7 +317,7 @@ export const SEAMS = Object.freeze([
   { id: 'circle-presence',       pattern: /registerCirclePresence/,              why: 'per-circle addresses on the relay and the announce — the three acts every device performs on connect' },
   // Siblings follow a circle (L109, 2026-09-21): a circle founded or joined on one device reaches the others. A shell
   // that hands no consume in hears the carry and joins nothing; one that never asks misses what happened while it was off.
-  { id: 'circle-follow-consume', pattern: /circleFollowSync\??\.setConsume\(/,   why: 'a circle a sibling founded or joined: this device joins it by the enrol consume\'s per-circle step, composed with the shell\'s seams' },
+  { id: 'circle-follow-consume', pattern: /circleFollowSync\??\.setConsume\(/, shells: ['web', 'mobile', 'box', 'harness'],   why: 'a circle a sibling founded or joined: this device joins it by the enrol consume\'s per-circle step, composed with the shell\'s seams' },
   { id: 'circle-follow-request', pattern: /circleFollowSync\??\.requestFromSiblings/, why: 'the circles the siblings are in that this device is not — asked at connect' },
   // WHAT A CIRCLE SHARED OUT, under its admin's hand: the outbound list and "Stop sharing", decided once
   // (`adminOutboundShares`: revocable only under a canonical posture). Web had it in its admin panel; the phone did not
@@ -476,6 +476,10 @@ export const SHELLS = Object.freeze([
   { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js'] },
   { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/App.js'] },
   { name: 'box',    files: ['apps/basis/bin/device-runner.mjs', 'apps/basis/src/telegram/runner.js'] },   // the runner is the box's Telegram door
+  // THE NODE HARNESS composes the substrate too, and a seam it lacks makes a test measure the harness instead of the
+  // product (a sibling that never took up its circle read as a minute-long product delay). OPT-IN: it is held only to
+  // the seams that name it, since most seams are paint it has none of.
+  { name: 'harness', files: ['apps/basis/test/support/pairRealAgents.js'], optIn: true },
 ]);
 
 /** Gaps a shell is known to have, each with what closes it. Remove the entry when the seam lands. */
@@ -495,6 +499,7 @@ export function findGaps(readFile, { seams = SEAMS, shells = SHELLS, baseline = 
     const text = shell.files.map((f) => { try { return code(readFile(f)); } catch { return ''; } }).join('\n');
     for (const seam of seams) {
       if (Array.isArray(seam.shells) && !seam.shells.includes(shell.name)) continue;
+      if (shell.optIn && !(Array.isArray(seam.shells) && seam.shells.includes(shell.name))) continue;
       const present = seam.pattern.test(text);
       const listed = baseline.find((b) => b.shell === shell.name && b.seam === seam.id) ?? null;
       if (present && listed) stale.push(listed);

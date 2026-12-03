@@ -53,8 +53,20 @@ describe('lint-shell-seams — every shell composes every seam', () => {
     expect(r.gaps.map((g) => `${g.shell}:${g.seam}`)).toEqual(['two:b']);
   });
 
+  it('an OPT-IN composition (the node harness) is held only to the seams that name it', () => {
+    const optSeams = [
+      { id: 'paint', pattern: /paint\(/, why: 'P' },
+      { id: 'follow', pattern: /follow\(/, shells: ['one', 'h'], why: 'F' },
+    ];
+    const optShells = [{ name: 'one', files: ['one.js'] }, { name: 'h', files: ['h.js'], optIn: true }];
+    const read = files({ 'one.js': 'paint(); follow();', 'h.js': '' });
+    expect(findGaps(read, { seams: optSeams, shells: optShells, baseline: [] }).gaps.map((g) => `${g.shell}:${g.seam}`)).toEqual(['h:follow']);
+    const held = files({ 'one.js': 'paint(); follow();', 'h.js': 'follow();' });
+    expect(findGaps(held, { seams: optSeams, shells: optShells, baseline: [] }).gaps).toEqual([]);
+  });
+
   it('the declared shells and seams are non-empty and every baseline entry names a real shell + seam', () => {
-    expect(SHELLS.length).toBe(3);
+    expect(SHELLS.map((s) => s.name)).toEqual(['web', 'mobile', 'box', 'harness']);
     expect(SEAMS.length).toBeGreaterThan(5);
     for (const b of BASELINE) {
       expect(SHELLS.map((s) => s.name)).toContain(b.shell);

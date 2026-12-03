@@ -67,6 +67,7 @@ import {
   probeSettingsMediumDetailed, isProbeSafeToAttach,
   computeSettingsConflicts, SETTINGS_SHARED_PROBE_PATH,
 } from '../../v2/settingsRestoreGate.js'; // #36/#44 — probe-before-flush (no cross-key clobber) + the restore choices
+import { MEMBERSHIP_LANE } from '../../v2/membershipManifest.js';
 import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, addressBindsOnRow, whenCreateStored, railHoldsCreate } from '../../v2/membershipRail.js';
 import { makeLateRecipientRetell } from '../../v2/membershipLateRecipient.js'; // the membership rider — statements ride the device log
 import { makeItemsRail, makeItemsEmitter, routeItemsMirror, ITEMS_CATCHUP_SUBTYPES, OWN_ITEMS_CATCHUP_SUBTYPES, ITEMS_BROADCAST } from '../../v2/itemsRail.js';
@@ -629,19 +630,28 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return mark;
   })();
+  const restoreHoldFounded = new Set(Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : []);
   const restoreHold = createRestoreHold({
     held: !!restoreHoldMark && !restoreHoldMark.lifted,
     // A circle on the registry may have history; one that is not has none to fork. The membership's date cannot tell a
     // circle joined since the restore from an old one: every facet written restamps it (setCircleMembership), and a
-    // restore writes facets. So every registry circle is held, the safe side: a circle founded meanwhile waits too.
+    // restore writes facets. So every registry circle is held, the safe side. A circle FOUNDED here meanwhile is the one
+    // exception the hold knows itself: its creation passed this same check (not on the registry yet), so its address has
+    // no earlier history; the hold remembers it, here in its own mark, so a restart does not hold the founder again.
     hadHistory: async (circleId) => {
       try { return !!(await readSelfCircleMemberships())?.[circleId]; } catch { return true; }
     },
+    founded: Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : [],
+    onFounded: (circleId) => {
+      restoreHoldFounded.add(circleId);
+      Promise.resolve(hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded] }))).catch(() => { /* held as founded for this start at least */ });
+    },
   });
   restoreHold.onLift(async (by) => {
-    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
+    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded], lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
   });
-  const mayChain = (circleId, lane) => restoreHold.mayChain(circleId, lane);
+  // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
+  const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
   const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
   // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
   const restoreCatchUpRef = { current: null };

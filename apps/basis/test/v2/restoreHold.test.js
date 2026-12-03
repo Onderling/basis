@@ -60,6 +60,38 @@ describe('the restore\'s hold', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(heard).toEqual([{ circleId: 'c1', lane: 'chat-message' }, { all: true, by: 'answer:read' }]);
   });
+
+  it('a circle FOUNDED while held has no earlier history: once its creation passed, every lane chains there, also after the registry lists it', async () => {
+    const registry = [];
+    const kept = [];
+    const h = createRestoreHold({ held: true, hadHistory: onRegistry(registry), onFounded: (id) => kept.push(id), logger: quiet });
+    expect(await h.mayChain('pair-1', 'membership', { founding: true }), 'the creation itself').toBe(true);
+    registry.push('pair-1');   // the founding writes the registry row right after
+    expect(await h.mayChain('pair-1', 'membership'), 'the join and role after it').toBe(true);
+    expect(await h.mayChain('pair-1', 'governance'), 'a lane nobody answered').toBe(true);
+    expect(kept, 'the founding is handed to the mark, so it survives a restart').toEqual(['pair-1']);
+  });
+
+  it('a creation for a circle the registry ALREADY lists is no founding: it stays held, and frees nothing after it', async () => {
+    const kept = [];
+    const h = createRestoreHold({ held: true, hadHistory: onRegistry(['old']), onFounded: (id) => kept.push(id), logger: quiet });
+    expect(await h.mayChain('old', 'membership', { founding: true })).toBe(false);
+    expect(await h.mayChain('old', 'membership')).toBe(false);
+    expect(kept).toEqual([]);
+  });
+
+  it('after a RESTART the founded circles come from the mark: the founder is not held again', async () => {
+    const h = createRestoreHold({ held: true, hadHistory: onRegistry(['pair-1', 'old']), founded: ['pair-1'], logger: quiet });
+    expect(await h.mayChain('pair-1', 'membership')).toBe(true);
+    expect(await h.mayChain('old', 'membership')).toBe(false);
+  });
+
+  it('a lane that is not a founding never adds to the founded circles, even for a circle off the registry', async () => {
+    const kept = [];
+    const h = createRestoreHold({ held: true, hadHistory: onRegistry([]), onFounded: (id) => kept.push(id), logger: quiet });
+    expect(await h.mayChain('c9', 'membership')).toBe(true);
+    expect(kept).toEqual([]);
+  });
 });
 
 describe('a device never answers its own ask', () => {

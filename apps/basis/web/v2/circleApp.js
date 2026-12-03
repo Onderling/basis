@@ -7762,6 +7762,8 @@ async function showDetail(id) {
 // rows as chat bubbles, wire an inline composer that publishes a
 // chat-message event scoped to this circle.  Inbound peer broadcast
 // slash-command parsing land in.
+/** The open circle's Tasks tab follows its change feed through ONE follower (`followCircleChanges`' owner). */
+const TASKS_TAB_FOLLOWER = {};
 function showCircle(id, circle, policy) {
   shownCircleId = id ?? null;
   // S6.C deep — scope the bot catalogue (tools + slash-suggest) to the apps THIS
@@ -8864,6 +8866,16 @@ function showCircle(id, circle, policy) {
   // Taken tab — load the circle's tasks in the background so the tab is populated the
   // moment it's opened (a task created via /addtask or the bot also lands here). Fail-soft.
   loadTasks().catch(() => {});
+  // …and the OPEN Tasks tab follows the circle's change feed (the Lists tab's way, the phone's too): a task made by the
+  // tab's own form, the "+", the bot or a member paints without the tab being left. One follower: opening another
+  // circle replaces it, and a circle no longer open stops it.
+  const stopFollowingTasks = followCircleChanges({
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId: id, owner: TASKS_TAB_FOLLOWER,
+    onChange: () => {
+      if (getActiveCircle() !== id) { stopFollowingTasks(); return; }
+      if (activeTab === 'tasks') loadTasks().catch(() => {});
+    },
+  });
   // Sender labels (batch 4) — the chat tab needs the roster the moment it paints, not first when
   // the MEMBERS tab is opened. Same lazy loader; it rerenders on completion. Fail-soft.
   loadRoster().catch(() => {});

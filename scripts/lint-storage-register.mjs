@@ -50,6 +50,7 @@ export const WRITES_FOR_ITS_CALLER = Object.freeze({
   'apps/basis/src/v2/circlePolicyStore.js': "circlePolicy ('sealed'): localCirclePolicyStore and the web shell hand the IO sealedKeyValue; circlePolicyPending ('not content') through plain storage",
   'apps/basis/src/v2/circleRecipe.js': "circleRecipe ('sealed'): localCircleRecipeStore hands the IO sealedKeyValue; the IO has no default storage",
   'apps/basis/src/v2/contactUnread.js': "contactSeenAt ('sealed'): sealedContactSeenStore, the one both shells use, hands sealedKeyValue",
+  'apps/basis/src/v2/nknSwitch.js': "nknChoices ('sealed'): sealedNknChoiceStore, the one the shells are to use, hands sealedKeyValue",
   'apps/basis/src/v2/contactsSource.js': "contactNames ('sealed'): sealedContactNameStore, the one both shells use, hands sealedKeyValue",
   'apps/basis/src/v2/deliverySettings.js': "delivery ('not content'): the shells hand it plain storage",
   'apps/basis/src/v2/keptPicture.js': "keptCircles ('sealed'): both shells hand createKeptCircles sealedKeyValue (strict)",

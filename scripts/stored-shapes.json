@@ -53,6 +53,7 @@
     "nearbyAsked": {"v":"none","value":"flag"},
     "nearbyRadio": {"v":"none","value":"string"},
     "nearbySelf": {"v":"none","value":"string"},
+    "nknChoices": {"v":"none","value":"json"},
     "objectVersionKeys": {"v":"none","value":"rows"},
     "objectVersionsPhone": {"v":"none","value":"rows"},
     "onboardingDone": {"v":"none","value":"flag"},

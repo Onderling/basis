@@ -24,22 +24,25 @@ export const HELD_CIRCLE_ASK_QUIET_MS = param({ key: 'restore.heldCircleAskQuiet
  * @param {(circleId: string, lanes: string[]) => any} a.ask   ask the circle's history for those lanes
  * @param {number} [a.quietMs]
  * @param {() => number} [a.now]
- * @returns {{ heard: (circleId: string) => Promise<boolean> }}  true when this frame made the circle be asked
+ * @returns {{ heard: (circleId: string) => Promise<boolean>, remembered: () => string[] }}  `heard`: true when this
+ *   frame made the circle be asked; `remembered`: the circles kept for their window (held ones only)
  */
 export function createHeldCircleAsk({ held, heldOf, lanes, ask, quietMs = HELD_CIRCLE_ASK_QUIET_MS, now = () => Date.now() } = {}) {
-  const askedAt = new Map();   // circleId → when it was last asked for someone heard
+  // circleId → when it was last asked for someone heard. Only a circle `heldOf` says is held is kept: an id any verified
+  // sender names that nobody holds costs one lookup and leaves no entry
+  const askedAt = new Map();
   async function heard(circleId) {
     if (typeof circleId !== 'string' || !circleId) return false;
     try { if (held?.() !== true) return false; } catch { return false; }
     const last = askedAt.get(circleId);
     if (last != null && now() - last < quietMs) return false;
-    askedAt.set(circleId, now());
     const ls = (typeof lanes === 'function' ? lanes() : []).filter(Boolean);
     let still = [];
     try { still = await heldOf([circleId], ls); } catch { still = []; }
-    if (!still.length) return false;
+    if (!still.length) { askedAt.delete(circleId); return false; }
+    askedAt.set(circleId, now());
     try { await ask(circleId, ls); } catch { /* asked again for the next one heard, after the window */ }
     return true;
   }
-  return { heard };
+  return { heard, remembered: () => [...askedAt.keys()] };
 }

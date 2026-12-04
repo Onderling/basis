@@ -32,6 +32,20 @@ describe('a held circle asks again when someone in it is heard', () => {
     expect(asked).toEqual([['c1', ['membership', 'governance']], ['c1', ['membership', 'governance']]]);
   });
 
+  it('remembers only circles that are held: an id nobody holds costs one lookup and no entry', async () => {
+    let lookups = 0;
+    const h = createHeldCircleAsk({
+      held: () => true,
+      heldOf: async (ids) => { lookups += 1; return ids.filter((c) => c === 'held'); },
+      lanes: () => ['membership'], ask: () => {}, quietMs: 1000, now: () => 0,
+    });
+    for (let i = 0; i < 3; i++) expect(await h.heard('nobody-holds-this')).toBe(false);
+    expect(lookups).toBe(3);                          // not remembered: looked up each time, never kept
+    expect(h.remembered()).toEqual([]);
+    expect(await h.heard('held')).toBe(true);
+    expect(h.remembered()).toEqual(['held']);
+  });
+
   it('the agent hands it every inbound frame that names a circle, before the shell router', () => {
     const src = readFileSync(fileURLToPath(new URL('../../src/core/agent/realAgent.js', import.meta.url)), 'utf8');
     const at = src.indexOf('const verdict = onPeerMessage?.(env);');

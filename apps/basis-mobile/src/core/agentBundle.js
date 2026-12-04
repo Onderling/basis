@@ -65,6 +65,7 @@ import { createMeshSurface } from '@onderling/core';
 import { createNearbyRoomBinding } from '../../../basis/src/v2/nearbyRoomBinding.js';
 import { createNearbyRoomKey } from '../../../basis/src/v2/nearbyRoomKey.js';
 import { createNearbyIdentity } from '../../../basis/src/v2/nearbyIdentity.js';
+import { acceptMessageRequest } from '../../../basis/src/v2/messageRequestAccept.js';
 import { readNearbyRadio } from './nearbyAllowsStore.js';
 import { PeerGraph } from '@onderling/core';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -525,6 +526,8 @@ export async function bootAgentBundle(opts = {}) {
     // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is (the channel is
     // built further down; a card only arrives once the room is open)
     door: (m) => contactChannel.cardAtDoor(m),
+    // Accept on the room screen is the message request's own accept (the one every Contacten row uses)
+    acceptRequest: (from, persona) => acceptMessageRequest({ callSkill: (app, op, args) => agent.callSkill?.(app, op, args), channel: contactChannel, from, ...(persona ? { persona } : {}) }),
   });
   // The room KEY (nearbyRoomKey.js): the one key this device speaks on the LAN while in the room, a fresh one per
   // entry, owned by the room self; the mesh surface carries it to the LAN transport, never a relay.
@@ -557,6 +560,7 @@ export async function bootAgentBundle(opts = {}) {
     myFace: () => nearbyIdentity.myFace(),
     myReachCard: (roomKey) => nearbyIdentity.myReachCard(roomKey),
     takeCard: (card, m) => nearbyIdentity.takeReachCard(card, m),
+    acceptCard: (contactId) => nearbyIdentity.acceptReachCard(contactId),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
 

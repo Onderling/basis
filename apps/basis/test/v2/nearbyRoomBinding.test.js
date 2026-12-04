@@ -501,6 +501,64 @@ describe('rung 4 — the deliberate reach exchange', () => {
     expect(reachSharedNotice({ ok: true }), 'no name in the room: the plain line').toEqual({ key: 'reach_shared_you' });
     expect(reachSharedNotice({ ok: false })).toBeNull();
   });
+
+  it('a card the door held waits ON THE ROOM SCREEN: Accept (a press) takes it through the request\'s own accept, then the share-back prompt', async () => {
+    // Frits 2026-12-04 (B): the card waits on the room screen until a tap. The hold is the message request; the room
+    // only remembers which room key it came from, and Accept is the request's own accept, not a second one.
+    const accepted = []; const opened = []; let held = 0;
+    const b = createNearbyRoomBinding({
+      sendPeerMessage: async () => ({ delivered: true }), listPeers: () => [{ pubKey: 'a' }], myAddress: () => 'b', now, verify,
+      myReachCard: signer(B_SELF), onShare: () => {}, onError: () => {},
+      takeCard: async () => ({ ok: false, reason: 'held' }),
+      acceptCard: async (contactId) => { accepted.push(contactId); return { accepted: true }; },
+    });
+    b.subscribeToReach((r) => opened.push(r.from));
+    b.subscribeToCardsAtDoor(() => { held += 1; });
+    b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: true } });
+    await b.settled();
+    expect(b.cardsAtDoor()).toEqual([expect.objectContaining({ from: 'a', name: 'Naam', contactId: A_SELF })]);
+    expect(held, 'the room screen is told').toBeGreaterThan(0);
+    expect(opened).toEqual([]);
+    // no press, no accept
+    expect(await b.acceptCardAtDoor('a')).toMatchObject({ ok: false, reason: 'no-press' });
+    expect(await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: { isTrusted: false } } })).toMatchObject({ ok: false, reason: 'no-press' });
+    expect(accepted).toEqual([]);
+    const r = await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: {} } });
+    expect(r).toMatchObject({ ok: true, name: 'Naam' });
+    expect(accepted, 'the request\'s accept, by the identity the card names').toEqual([A_SELF]);
+    expect(opened, 'the thread opens as for any card taken').toEqual(['a']);
+    expect(b.pendingReachFrom(A_SELF), 'it asked for mine back: the share-back prompt').toBeTruthy();
+    expect(b.cardsAtDoor()).toEqual([]);
+    expect(await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-held' });
+  });
+
+  it('a held card that the request\'s accept refuses stays on the screen, and says why', async () => {
+    const b = createNearbyRoomBinding({
+      sendPeerMessage: async () => ({ delivered: true }), listPeers: () => [{ pubKey: 'a' }], myAddress: () => 'b', now, verify, onError: () => {},
+      takeCard: async () => ({ ok: false, reason: 'held' }),
+      acceptCard: async () => ({ accepted: false, reason: 'no-contacts' }),
+    });
+    b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: false } });
+    await b.settled();
+    expect(await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: {} } })).toMatchObject({ ok: false, reason: 'no-contacts' });
+    expect(b.cardsAtDoor()).toHaveLength(1);
+  });
+
+  it('a held card whose request is already gone (accepted, ignored or blocked in Contacten) leaves the screen, with no failure to tell', async () => {
+    const b = createNearbyRoomBinding({
+      sendPeerMessage: async () => ({ delivered: true }), listPeers: () => [{ pubKey: 'a' }], myAddress: () => 'b', now, verify, onError: () => {},
+      takeCard: async () => ({ ok: false, reason: 'held' }),
+      acceptCard: async () => ({ accepted: false, reason: 'no-such-request' }),
+    });
+    const seen = []; b.subscribeToCardsAtDoor((rows) => seen.push(rows.length));
+    b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: false } });
+    await b.settled();
+    expect(b.cardsAtDoor()).toHaveLength(1);
+    expect(await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: {} } }), 'nothing failed: there is nothing left to accept')
+      .toMatchObject({ ok: false, reason: 'no-such-request', gone: true });
+    expect(b.cardsAtDoor(), 'the row whose Accept can only fail is gone').toEqual([]);
+    expect(seen.at(-1), 'the screen is told').toBe(0);
+  });
 });
 
 describe('an answer stays in the room (it opens no thread, makes no contact)', () => {

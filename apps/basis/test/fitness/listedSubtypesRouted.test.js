@@ -26,13 +26,13 @@ function keysOf(block) {
 
 const LANES = rd('../../src/v2/circleLanes.js');
 const WIRING = rd('../../src/v2/inboundWiring.js');
-const WEB = region(rd('../../web/v2/circleApp.js'), /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/);
+const WEB_SRC = rd('../../web/v2/circleApp.js');
+const WEB = region(WEB_SRC, /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/);
 const PHONE = rd('../../../basis-mobile/src/core/phoneInboundWiring.js');
 
-/** What each shell's router holds: web spreads the lane table into its own map; the phone builds the shared wiring
- *  (which spreads the lane table) and adds its own. */
+/** What each shell's router holds: each builds the shared wiring (which spreads the lane table) and adds its own. */
 const SHELLS = {
-  web: new Set([...keysOf(LANES), ...keysOf(WEB)]),
+  web: new Set([...keysOf(LANES), ...(/buildInboundWiring\(/.test(WEB_SRC) ? keysOf(WIRING) : []), ...keysOf(WEB)]),
   phone: new Set([...keysOf(LANES), ...keysOf(WIRING), ...keysOf(PHONE)]),
 };
 

@@ -12,6 +12,7 @@ import { selfRefIn } from './selfRef.js';
 import { makeCircleGovernance } from './governanceHost.js';
 import { removeCircleMember } from './circleMembershipHygiene.js';
 import { GOVERNANCE_KIND, foldGovernance } from './governanceLog.js';
+import { HISTORY_LOADING } from './restoreHold.js';
 import { refusedCarriedChanges } from './governanceReceiverGate.js';
 import { denyWinsMerge } from './policyUpdateLane.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
@@ -291,7 +292,25 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
   // fan and report readers as an act of its own)
   // a person's acts on it (propose, vote, decide, override, the reports) are told to the act strip in their own words
   // (`actState`: the shell's; none on the box's forwarding point) — the fan they set off is carrying, never the act
-  return trackGovernanceActs({ ...governance, view, refusedChanges, reports, rail, appendGovernanceEvent, appendReportEvent }, actState);
+  // THE RESTORE'S HOLD, SAID (restoreHold.js): a person's act in a circle whose history has not answered on this restored
+  // device would be held by the rail in silence, and the act ended in the strip's bare failure. It asks that circle's
+  // history now and waits its window, as the retire ceremony does; still held, it signs nothing and answers
+  // `history-loading`, which the strip words. A device that is not the point signs nothing here: its act goes on to the point.
+  const holdOn = mayChain ?? agent?.restoreMayChain ?? null;
+  const heldAnswer = async (circleId) => {
+    if (typeof holdOn !== 'function' || typeof circleId !== 'string' || !circleId) return null;
+    if (spineGate && typeof spineGate.isPoint === 'function' && !spineGate.isPoint(circleId)) return null;
+    if (await holdOn(circleId, GOVERNANCE_KIND)) return null;
+    let still = [circleId];
+    try { if (typeof agent?.restoreAwaitAnswers === 'function') still = await agent.restoreAwaitAnswers([circleId], [GOVERNANCE_KIND]); } catch { still = [circleId]; }
+    return Array.isArray(still) && still.length ? { ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING } : null;
+  };
+  const unlessHeld = (fn) => (typeof fn === 'function' ? async (args = {}, ...rest) => (await heldAnswer(args?.circleId)) ?? fn(args, ...rest) : fn);
+  const acts = { ...governance };
+  for (const k of ['propose', 'vote', 'override', 'tally']) acts[k] = unlessHeld(governance[k]);
+  const heldReports = reports ? { ...reports } : reports;
+  if (heldReports) for (const k of ['file', 'dismiss', 'act']) heldReports[k] = unlessHeld(reports[k]);
+  return trackGovernanceActs({ ...acts, view, refusedChanges, reports: heldReports, rail, appendGovernanceEvent, appendReportEvent }, actState);
 }
 
 /**
@@ -306,7 +325,7 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
 export async function proposePolicyChange(gov, { circleId, patch, asMember = false } = {}) {
   if (!gov || typeof gov.propose !== 'function') return { ok: false, error: 'no-governance' };
   const r = await gov.propose({ circleId, action: 'changePolicy', subject: patch, actor: { role: asMember ? 'member' : 'admin' } });
-  if (r?.ok === false) return { ok: false, error: r.reason ?? r.status ?? 'not-proposed' };
+  if (r?.ok === false) return { ok: false, error: r.error ?? r.reason ?? r.status ?? 'not-proposed', ...(r.outcome ? { outcome: r.outcome } : {}) };
   return { ok: true, patch, ...(r?.proposalId ? { proposalId: r.proposalId } : {}) };
 }
 

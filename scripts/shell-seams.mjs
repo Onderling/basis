@@ -175,6 +175,9 @@ export const SEAMS = Object.freeze([
   // self's contact card, signed over the room key; a card that arrives goes into the book): decided once
   // (`src/v2/nearbyIdentity.js`). Both person shells carried the same two functions by copy until 2026-10-16. The box has no room.
   { id: 'nearby-identity', pattern: /createNearbyIdentity\(/, shells: ['web', 'mobile'], why: 'the room learns the same face and the same card from every shell, and every shell keeps an arriving card in the book' },
+  // A card the contact door held waits on the room screen with Accept (Frits 2026-12-04): Accept is the room binding's
+  // `acceptCardAtDoor`, which runs the message request's own accept. A shell that paints the row without it strands the card.
+  { id: 'nearby-accept-at-door', pattern: /acceptCardAtDoor(\?\.)?\(/, shells: ['web', 'mobile'], why: 'a card held at the door can be accepted from the room screen on one shell and only from Contacten on the other' },
   // JOINING AS A PERSONA: the redeem names WHO joins — the circle's persona (`agent.circleSelf`), so it leaves as that
   // persona on its own socket and announces its person key. A shell that built the redeem without it would join every
   // circle as the default, whatever the person picked (2026-10-10).
@@ -255,6 +258,10 @@ export const SEAMS = Object.freeze([
   // shell. The box composed none until 2026-10-08 and ran on the built-in defaults: the same numbers today, but a
   // window the register changed would have reached web and mobile and never the box — where the bot's turns age out.
   { id: 'retention-window', pattern: /setRetention(?:\?\.)?\(retentionFromDays\(/, why: 'the windowed log classes (plumbing, the bot\'s turns, the trail\'s detail) age out on the window the register holds, on every device' },
+  // THE INBOUND TABLE is built once (src/v2/inboundWiring.js): every check a direct message meets (the block list, who
+  // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
+  // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
+  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds
@@ -291,7 +298,7 @@ export const SEAMS = Object.freeze([
   // they ask the channel's `knownSender`. Mobile builds both doors in the SHARED inbound wiring (src/v2/inboundWiring.js,
   // which asks the channel itself), so it has them by construction; web builds its own and is checked here. The box
   // registers neither door.
-  { id: 'contact-doors-ask-known', pattern: /isKnownSender:\s*\(contactId, fromAddr, to\)/, shells: ['web'], why: 'a file or a threaded turn from someone the person did not choose is not kept, on every painting shell' },
+  { id: 'contact-doors-ask-known', pattern: /isKnownSender:\s*\(contactId, fromAddr, to\)|buildInboundWiring\(/, shells: ['web'], why: 'a file or a threaded turn from someone the person did not choose is not kept, on every painting shell' },
   { id: 'contact-channel-requests', pattern: /messageRequests:\s*agent\.messageRequests/, why: 'a stranger\'s first message is held as a request, never a contact, on every shell' },
   { id: 'contact-channel-on-card',   pattern: /onCard:/,                          why: 'a card that arrives with a message (naming its sender) goes into the book; the book carry names them on every device' },
   { id: 'pair-roster',           pattern: /createPairRoster\(/,                 why: 'the hidden two-member circle every written-to contact gets; DMs ride it (L105)' },

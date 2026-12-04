@@ -26,8 +26,12 @@ describe('the Nearby room reaches both shells', () => {
   it('web: the screen gets screenDeps() and the peer router spreads handlers', () => {
     const src = read('../../web/v2/circleApp.js');
     expect(src).toMatch(/createNearbyScreen\(\{\s*\.\.\.\(ensureNearbyRoom\(\)\?\.screenDeps\(\)/);
-    // spread through the block check (the room is direct contact: a block refuses them)
-    expect(src).toMatch(/\.\.\.blockedAll\([^\n]*ensureNearbyRoom\(agent\)\?\.handlers \?\? \{\}\)/);
+    // spread through the block check (the room is direct contact: a block refuses them): by the shared inbound wiring,
+    // which the web hands the room
+    if (/buildInboundWiring\(/.test(src)) {
+      expect(src).toMatch(/nearbyRoom: ensureNearbyRoom\(agent\)/);
+      expect(read('../../src/v2/inboundWiring.js')).toMatch(/\.\.\.blockedAll\([^\n]*nearbyRoom\?\.handlers \?\? \{\}\)/);
+    } else expect(src).toMatch(/\.\.\.blockedAll\([^\n]*ensureNearbyRoom\(agent\)\?\.handlers \?\? \{\}\)/);
     // an answer reaches the screen through screenDeps (the shared controller re-reads), and opens no thread
     expect(src).not.toMatch(/openNearbyThread\(/);
   });

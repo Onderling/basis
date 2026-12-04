@@ -18,6 +18,7 @@ import { startJourneyRelay } from './support/testRelay.js';
 import { AgentIdentity } from '@onderling/core';
 import { createNearbyRoomBinding, readReach, reachCardMessage } from '../src/v2/nearbyRoomBinding.js';
 import { createNearbyIdentity } from '../src/v2/nearbyIdentity.js';
+import { acceptMessageRequest } from '../src/v2/messageRequestAccept.js';
 import { decodeContactCard } from '../src/v2/contactCardLink.js';
 import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './support/pairRealAgents.js';
 
@@ -25,6 +26,7 @@ const requestsOf = async (node) => (await node.agent.callSkill('pinboard', 'list
 const contactsOf = async (node) => (await node.agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
 const boot = (label) => bootRealAgentNode(label, { itemsLane: true, contactChannel: true, agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend() } });
 const PRESS = { trigger: 'chip', event: {} };
+const PRESS_ACCEPT = { trigger: 'held-accept', event: {} };   // Accept on the room screen
 
 describe('a Nearby card, then the first direct line to that contact', () => {
   let relay; let tess; let fair; const rooms = {}; const wire = []; const refused = [];
@@ -37,11 +39,14 @@ describe('a Nearby card, then the first direct line to that contact', () => {
       signAs: (selfId, roomKey, card) => node.agent.nearbyRoomOwnerSign(selfId, roomKey, card),
       // the contact channel's door, as both shells hand it in
       door: (m) => node.contactThreadChannel.cardAtDoor(m),
+      // Accept on the room screen: the message request's own accept, as both shells hand it in
+      acceptRequest: (from, persona) => acceptMessageRequest({ callSkill: (app, op, args) => node.agent.callSkill(app, op, args), channel: node.contactThreadChannel, from, ...(persona ? { persona } : {}) }),
     });
     return createNearbyRoomBinding({
       sendPeerMessage: async (to, payload) => { const p = JSON.parse(JSON.stringify(payload)); wire.push({ from: roomKey, to, payload: p }); rooms[to]?.onPeerMessage(roomKey, p); return { delivered: true }; },
       listPeers: () => [{ pubKey: otherKey }], myAddress: () => roomKey,
       myReachCard: (key) => identity.myReachCard(key), takeCard: (card, m) => identity.takeReachCard(card, m),
+      acceptCard: (contactId) => identity.acceptReachCard(contactId),
       onError: (err, phase) => refused.push(`${phase}: ${err?.message ?? err}`), onShare: () => {},
     });
   };
@@ -70,10 +75,16 @@ describe('a Nearby card, then the first direct line to that contact', () => {
     refused.length = 0;
   }, 60_000);
 
-  it('Tess accepts the request: the card goes into the book, the first line goes, and Fair receives it', async () => {
+  it('Tess taps Accept on the room screen: the request\'s own accept puts the card in the book, the thread opens with the share-back prompt, and the first line reaches Fair', async () => {
     const fairCardKey = decodeContactCard(wire.find((w) => w.from === 'room-fair' && w.payload.subtype === 'nearby-reach').payload.reach.card).pubKey;
-    const accepted = await tess.agent.callSkill('pinboard', 'acceptMessageRequest', { from: fairCardKey });
-    expect(accepted?.contact, 'Accept puts the held card in the book, as a scanned card').toBeTruthy();
+    // the card waits ON THE ROOM SCREEN (Frits 2026-12-04) until a tap
+    expect(rooms['room-tess'].cardsAtDoor(), 'the room screen lists the held card').toEqual([expect.objectContaining({ from: 'room-fair', contactId: fairCardKey, wantBack: true })]);
+    const opened = []; rooms['room-tess'].subscribeToReach((r) => opened.push(r));
+    expect(await rooms['room-tess'].acceptCardAtDoor('room-fair', { press: PRESS_ACCEPT }), 'Accept, from a press').toMatchObject({ ok: true });
+    expect((await requestsOf(tess)).some((q) => q.from === fairCardKey), 'the request is gone: accepted, not accepted twice').toBe(false);
+    expect(opened.map((r) => r.contactId), 'the thread opens as for any card taken').toEqual([fairCardKey]);
+    expect(rooms['room-tess'].pendingReachFrom(fairCardKey), 'she asked for mine back: the share-back prompt').toBeTruthy();
+    expect(rooms['room-tess'].cardsAtDoor(), 'nothing left on the room screen').toEqual([]);
     const toFairCard = decodeContactCard(wire.find((w) => w.from === 'room-fair' && w.payload.subtype === 'nearby-reach').payload.reach.card);
     const seen = [{ card: wire.find((w) => w.from === 'room-fair' && w.payload.subtype === 'nearby-reach').payload.reach.card, contactId: toFairCard.pubKey, address: toFairCard.peerAddr }];
     expect(refused, 'nothing was refused on the way').toEqual([]);

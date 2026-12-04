@@ -786,6 +786,10 @@
       "text": "Dat is niet gelukt.",
       "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
     },
+    "held_history": {
+      "text": "Nog niet verstuurd: dit apparaat haalt na het herstel zijn geschiedenis nog terug. Probeer het opnieuw als het is bijgewerkt.",
+      "doc": "The shared act strip: a restored device's act in a circle whose history has not answered yet (restoreHold.js `history-loading`); nothing was signed or sent. Stays like a failure."
+    },
     "failed_with": {
       "text": "Dat is niet gelukt: {{error}}",
       "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
@@ -4225,6 +4229,18 @@
     "reach_shared_with": {
       "text": "Je hebt met {{name}} gedeeld hoe je bereikbaar bent.",
       "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
+    "card_at_door": {
+      "text": "{{name}} deelde hoe die bereikbaar is. Dat wacht bij je verzoeken tot je het accepteert.",
+      "doc": "A card shared in the room by someone you did not share yours with: held as a message request, shown here with Accept."
+    },
+    "held_accept": {
+      "text": "Accepteren",
+      "doc": "Accept the card waiting at the door: they go into your contacts."
+    },
+    "card_at_door_failed": {
+      "text": "Die kaart kon niet worden toegevoegd. Hij staat nog bij je verzoeken.",
+      "doc": "Accept on a held card did not go through."
     },
     "reach_ask_back": {
       "text": "{{name}} deelde hoe die bereikbaar is — ook delen?",

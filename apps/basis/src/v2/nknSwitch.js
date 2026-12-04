@@ -40,7 +40,11 @@ const INVITE_PERIOD = 'invite';
 
 /** A stored value read strictly: a known period with an end that fits it, or nothing. */
 function validChoice(c) {
-  if (c && typeof c === 'object' && c.period === INVITE_PERIOD) return Number.isFinite(c.until) ? { period: INVITE_PERIOD, until: c.until } : null;
+  if (c && typeof c === 'object' && c.period === INVITE_PERIOD) {
+    if (!Number.isFinite(c.until)) return null;
+    // the invite's circle: where the device asks whether the invite is still open (it ends sooner when revoked or used)
+    return { period: INVITE_PERIOD, until: c.until, ...(typeof c.circleId === 'string' && c.circleId ? { circleId: c.circleId } : {}) };
+  }
   if (!c || typeof c !== 'object' || !NKN_PERIODS.includes(c.period)) return null;
   if (c.period === 'always') return c.until === null || c.until === undefined ? { period: 'always', until: null } : null;
   return Number.isFinite(c.until) ? { period: c.period, until: c.until } : null;
@@ -147,11 +151,12 @@ export function makeNknChoiceStore(io) {
       const c = pick(period, now);
       await change(personaId, (e) => { if (c) e.ownDevices = c; else delete e.ownDevices; });
     },
-    /** An invite made with no connection point: NKN on for the persona until `until` (the invite's end). */
-    async setInvite(personaId, inviteId, until) {
+    /** An invite made with no connection point: NKN on for the persona until `until` (the invite's end); `circleId` is
+     *  where the device asks whether the invite is still open. */
+    async setInvite(personaId, inviteId, until, circleId = null) {
       if (typeof inviteId !== 'string' || !inviteId) throw new Error('nknChoices: an invite id is needed');
       if (!Number.isFinite(until)) throw new Error('nknChoices: an invite choice needs the invite\'s end');
-      await change(personaId, (e) => { e.invites = { ...(e.invites ?? {}), [inviteId]: { period: INVITE_PERIOD, until } }; });
+      await change(personaId, (e) => { e.invites = { ...(e.invites ?? {}), [inviteId]: { period: INVITE_PERIOD, until, ...(typeof circleId === 'string' && circleId ? { circleId } : {}) } }; });
     },
     /** The invite ended before its time (revoked, or its one use done): its choice goes at once. */
     async removeInvite(personaId, inviteId) {

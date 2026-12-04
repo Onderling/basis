@@ -318,10 +318,37 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     expect(r.keptOn).toBe(true);
     expect(typeof r.nknAddr).toBe('string');
     expect(made).toBe(1);
-    expect((await choices.read()).default.invites).toEqual({ 'code-1': { period: 'invite', until } });
+    expect((await choices.read()).default.invites).toEqual({ 'code-1': { period: 'invite', until, circleId: 'circle-x' } });
     // the invite ended (revoked, or its one use done): the choice goes and the client closes
     await a.inviteNknEnded({ circleId: 'circle-x', inviteId: 'code-1' });
     expect(await choices.read()).toEqual({});
+    expect(a.peer?.address ?? null).toBeNull();
+  });
+
+  // an invite that ends sooner (revoked by a rotation, or its uses spent) ends its NKN choice: the agent asks the code's
+  // state through the waist at each look of its NKN follower and after a rotate or a redeem
+  it("a revoked invite's NKN choice is gone at the next look", async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.revoked' });
+    const m = new Map();
+    const choices = makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } });
+    const a = await createRealHouseholdAgent({ nknChoices: choices });
+    await a.connectPeerTransport({ nknLib: lib });
+    const created = await a.callSkill('pinboard', 'createGroupV2', { groupId: 'circle-r', name: 'R', rules: {} });
+    expect(created?.error ?? null).toBeNull();
+    const code = (await a.callSkill('pinboard', 'getCurrentMembershipCode', { groupId: 'circle-r' }))?.code;
+    expect(typeof code).toBe('string');
+    const r = await a.inviteNkn({ circleId: 'circle-r', inviteId: code, until: Date.now() + 3600_000, noConnectionPoint: true });
+    expect(r.keptOn).toBe(true);
+    expect(Object.keys((await choices.read()).default?.invites ?? {})).toEqual([code]);
+    // the admin rotates: the old code is superseded, so the invite it was in has ended
+    await a.callSkill('pinboard', 'rotateMyGroupCode', { groupId: 'circle-r' });
+    let left = null;
+    for (let i = 0; i < 50; i += 1) {
+      left = await choices.read();
+      if (!left?.default?.invites) break;
+      await new Promise((res) => setTimeout(res, 20));
+    }
+    expect(left?.default?.invites ?? null, 'the ended invite still keeps NKN on').toBeNull();
     expect(a.peer?.address ?? null).toBeNull();
   });
 

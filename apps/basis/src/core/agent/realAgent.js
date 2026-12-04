@@ -956,6 +956,31 @@ export async function createRealHouseholdAgent(opts = {}) {
   // content key arrives (the choices are sealed) and when a persona starts
   let nknFollow = null;
   onShellContentSeal(() => { nknFollow?.refresh().catch(() => {}); });
+  // AN INVITE THAT ENDS SOONER ENDS ITS NKN CHOICE: an invite made with no connection point keeps its persona's NKN on
+  // until the invite's end; a rotation supersedes its code and its last use spends it. At each look of the follower the
+  // code's state is asked through the waist (`pinboard.getCurrentMembershipCode` with `code`, admin-only); not open, or
+  // a code the circle never issued, and the choice goes. One prune at a time, shared by every persona's look.
+  let invitePrune = null;
+  const endEndedInvites = async () => {
+    const store = opts.nknChoices;
+    if (typeof store?.read !== 'function' || typeof store?.removeInvite !== 'function') return;
+    const all = await store.read().catch(() => null);
+    for (const [pid, entry] of Object.entries(all ?? {})) {
+      for (const [inviteId, c] of Object.entries(entry?.invites ?? {})) {
+        if (typeof c?.circleId !== 'string' || !c.circleId) continue;   // no circle to ask: its own end ends it
+        let r = null;
+        try { r = await callSkill('pinboard', 'getCurrentMembershipCode', { groupId: c.circleId, code: inviteId }); } catch { r = null; }
+        const ended = (typeof r?.state === 'string' && r.state !== 'open') || r?.error === 'no-code';
+        if (ended) await store.removeInvite(pid, inviteId).catch(() => { /* the next look tries again */ });
+      }
+    }
+  };
+  const readNknChoices = async () => {
+    if (typeof opts.nknChoices?.read !== 'function') return {};
+    if (!invitePrune) invitePrune = endEndedInvites().catch(() => {}).finally(() => { invitePrune = null; });
+    await invitePrune;
+    return opts.nknChoices.read();
+  };
   // the relay's answer at the last connect (`relayConnectOutcome`): what a settings line may say "Connected via" from
   let relayOutcome = null;
   const personaOf = (circleId) => personas.get(circlePersonas.get(circleId)) ?? persona;
@@ -8297,7 +8322,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const READER_READS = new Set(['tasks.listOpen', 'tasks.listMine', 'calendar.listEvents']);
   // Set by the outer waist when an op's result says `reloadRequired`; this process then writes nothing (restartRequired.js).
   const restartState = createRestartState();
-  const callSkill = async (appOrigin, opId, args, ctx = {}) => {
+  const callSkillOnce = async (appOrigin, opId, args, ctx = {}) => {
     // this call's words: the language it carries (a door's `/taal`), else the bot's own
     const tr = translatorFor(ctx?.lang);
     // A local call made AS one of this device's selves (the kernel's `actAs`, at the waist): only a self this device runs,
@@ -9411,6 +9436,14 @@ export async function createRealHouseholdAgent(opts = {}) {
       return result;
     }
     throw new Error(`realAgent: unknown appOrigin "${appOrigin}"`);
+  };
+  // an invite's code changed state (a rotation supersedes it, a redeem may spend it): the NKN follower looks again, and
+  // its look ends the NKN kept on for an invite that ended (`endEndedInvites`)
+  const INVITE_ENDING_OPS = new Set(['rotateMyGroupCode', 'verifyMembershipCodeForPeer', 'redeemMembershipCode']);
+  const callSkill = async (appOrigin, opId, args, ctx = {}) => {
+    const result = await callSkillOnce(appOrigin, opId, args, ctx);
+    if (appOrigin === 'pinboard' && INVITE_ENDING_OPS.has(opId) && !result?.error) nknFollow?.refresh().catch(() => {});
+    return result;
   };
 
   /* ─────────── L3 household — wired-core → chat-shell reply adapter ─────────── */
@@ -10555,7 +10588,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (noConnectionPoint && typeof store?.setInvite === 'function' && typeof inviteId === 'string' && inviteId) {
         const end = Number.isFinite(until) ? until : nknChoiceFrom('week').until;
         if (end > Date.now()) {
-          try { await store.setInvite(pid, inviteId, end); keptOn = true; } catch { keptOn = false; }
+          try { await store.setInvite(pid, inviteId, end, circleId); keptOn = true; } catch { keptOn = false; }
           if (keptOn) await nknFollow?.refresh().catch(() => {});
         }
       }
@@ -11066,7 +11099,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         nknFollow = followNknPersonas({
           personas: () => [...personas.entries()].filter(([, rt]) => rt?.chatId?.pubKey),
           versionOf: (rt) => rt?.circleRoot?.epoch ?? null,   // a re-key moves the seed: the client reopens at the new address
-          read: async () => (typeof opts.nknChoices?.read === 'function' ? opts.nknChoices.read() : {}),
+          read: readNknChoices,   // an invite that ended sooner loses its choice first
           clientFor: (pid, rt) => {
             const c = nknClientFor({ sa, pid, primaryId, rt, seedOf: personaNknSeed, nknLib, onPeerMessage: routedOnPeerMessage });
             const said = (what) => (err) => {

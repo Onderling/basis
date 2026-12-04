@@ -197,6 +197,8 @@ import {
 // in the kaartjes, instead of routed through the tool-selection prompt (→ null → fallback).
 import { answerHelpViaLlm } from '../../../../basis/src/v2/help/helpLlm.js';
 import { helpCardsDeck as helpDeck } from '../../../../basis/src/v2/help/helpCards.js';   // the site's cards + the app's how-to cards
+// the admin's addresses from the invite go into the peer graph before the redeem (web twin: circleApp's join)
+import { decodeInvite as decodeInviteForPopulate, populateAdminAddressesFromInvite } from '../../../../basis/src/core/wizards/joinGroupState.js';
 // OBJ-2 membership — reuse the classic RN join wizard + the camera scanner + the shared invite glue.
 import JoinGroupWizardModal from '../../../../basis/src/rn/wizards/joinGroupWizardModal.js';
 import CreateGroupWizardModal from '../../../../basis/src/rn/wizards/createGroupWizardModal.js';
@@ -895,6 +897,16 @@ export default function CircleLauncherScreen({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contactLink, bundle]);
   const [joinArgs, setJoinArgs] = useState(null);     // {invite} → JoinGroupWizardModal runs
+  // A join about to run: the admin's relay key and NKN address go into the peer graph first, so the redeem send routes
+  // to the NKN address a relay-less admin's invite carries instead of the bare key NKN cannot route (web: circleApp).
+  useEffect(() => {
+    if (!joinArgs?.invite || !bundle?.peerGraph) return;
+    try {
+      const decoded = {};
+      decodeInviteForPopulate(joinArgs.invite, decoded);
+      if (decoded.invite) populateAdminAddressesFromInvite({ peerGraph: bundle.peerGraph, invite: decoded.invite }).catch(() => {});
+    } catch { /* population must never block the join */ }
+  }, [joinArgs, bundle]);
   const [inviteFor, setInviteFor] = useState(null);   // {circleId, uri, error} → invite-QR modal
   // selected circle's policy (loaded when `selected` changes); used
   // to gate detail action buttons on the Functies axis.

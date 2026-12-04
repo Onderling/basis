@@ -93,6 +93,9 @@ export const SEAMS = Object.freeze([
   // THE INVITE'S NKN ADDRESS IS THE AGENT'S ANSWER: the invite sheet hands the agent's `inviteNkn` to the shared builder,
   // which asks it for the admin persona's address and, with no connection point, keeps that persona's NKN on until the
   // invite ends. A shell that computes the address itself, or hands nothing, invites a pure-NKN joiner nobody can reach.
+  // A JOIN ROUTES TO THE ADMIN'S ADDRESSES THE INVITE CARRIES: the shell puts them in its peer graph before the redeem.
+  // The phone lacked it until 2026-12-04: a phone joining a relay-less admin sent the redeem to a bare key NKN cannot route.
+  { id: 'invite-admin-addresses', pattern: /populateAdminAddressesFromInvite\(/, shells: ['web', 'mobile'], why: 'a join to an admin reachable only over NKN sends its redeem to an address nobody routes' },
   { id: 'invite-nkn', pattern: /inviteNkn:\s*[A-Za-z_?.]+\.inviteNkn\b/, shells: ['web', 'mobile'], why: 'an invite made with no connection point carries no reachable admin address, and the admin is never told NKN stays on' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
   // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that

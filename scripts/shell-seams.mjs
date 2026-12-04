@@ -258,6 +258,10 @@ export const SEAMS = Object.freeze([
   // shell. The box composed none until 2026-10-08 and ran on the built-in defaults: the same numbers today, but a
   // window the register changed would have reached web and mobile and never the box — where the bot's turns age out.
   { id: 'retention-window', pattern: /setRetention(?:\?\.)?\(retentionFromDays\(/, why: 'the windowed log classes (plumbing, the bot\'s turns, the trail\'s detail) age out on the window the register holds, on every device' },
+  // THE INBOUND TABLE is built once (src/v2/inboundWiring.js): every check a direct message meets (the block list, who
+  // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
+  // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
+  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds
@@ -294,7 +298,7 @@ export const SEAMS = Object.freeze([
   // they ask the channel's `knownSender`. Mobile builds both doors in the SHARED inbound wiring (src/v2/inboundWiring.js,
   // which asks the channel itself), so it has them by construction; web builds its own and is checked here. The box
   // registers neither door.
-  { id: 'contact-doors-ask-known', pattern: /isKnownSender:\s*\(contactId, fromAddr, to\)/, shells: ['web'], why: 'a file or a threaded turn from someone the person did not choose is not kept, on every painting shell' },
+  { id: 'contact-doors-ask-known', pattern: /isKnownSender:\s*\(contactId, fromAddr, to\)|buildInboundWiring\(/, shells: ['web'], why: 'a file or a threaded turn from someone the person did not choose is not kept, on every painting shell' },
   { id: 'contact-channel-requests', pattern: /messageRequests:\s*agent\.messageRequests/, why: 'a stranger\'s first message is held as a request, never a contact, on every shell' },
   { id: 'contact-channel-on-card',   pattern: /onCard:/,                          why: 'a card that arrives with a message (naming its sender) goes into the book; the book carry names them on every device' },
   { id: 'pair-roster',           pattern: /createPairRoster\(/,                 why: 'the hidden two-member circle every written-to contact gets; DMs ride it (L105)' },

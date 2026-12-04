@@ -16,7 +16,10 @@ const read = (rel) => readFileSync(path.join(HERE, rel), 'utf8');
 // — read through the phone's whole composition (screen → src/core → the shared map).
 const phone = phoneWiringSource();
 const viaWiring = /buildInboundWiring\(/.test(phone) && /noticeboardLanded: true/.test(phone);
-const SHELLS = { web: read('../../web/v2/circleApp.js'), mobile: viaWiring ? phone : readPhoneScreen() };
+// …and the web the same way: its call of the shared wiring, then the shared map
+const web = read('../../web/v2/circleApp.js');
+const webViaWiring = /buildInboundWiring\(/.test(web) && /noticeboardLanded: true/.test(web);
+const SHELLS = { web: webViaWiring ? `${web}\n${read('../../src/v2/inboundWiring.js')}` : web, mobile: viaWiring ? phone : readPhoneScreen() };
 
 describe('one carry for noticeboard posts', () => {
   for (const [shell, src] of Object.entries(SHELLS)) {

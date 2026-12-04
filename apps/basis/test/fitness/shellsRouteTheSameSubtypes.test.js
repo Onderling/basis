@@ -74,7 +74,8 @@ const LANES = readFileSync(dir('../../src/v2/circleLanes.js'), 'utf8');
 const WIRING = readFileSync(dir('../../src/v2/inboundWiring.js'), 'utf8');
 const BOX   = readFileSync(dir('../../bin/device-runner.mjs'), 'utf8');
 
-const webBlock    = region(WEB,    /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/);
+// The web's block is its router plus its call of the shared inbound table (the map itself is added by `routedBy`).
+const webBlock    = `${region(WEB, /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/)}\n${region(WEB, /buildInboundWiring\(\{/, /\n {6}\}\);/)}`;
 // The phone's block is the screen's builder plus the phone's own composition it calls (src/core/phoneInboundWiring.js);
 // the shared map (WIRING) is added by `routedBy` below, as for web.
 const mobileScreenBlock = region(MOBILE, /const buildPeerWiring = useCallback/, /const defaultHandler/);

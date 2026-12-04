@@ -181,7 +181,6 @@ import { buildConsentModel, installMapping } from '../../src/v2/extensionInstall
 import { createContactSkillRegistry } from '../../src/v2/contactSkillsLive.js';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRequestRows } from '../../src/v2/messageRequestAccept.js';
-import { blockedFirst, blockedAll } from '../../src/v2/directDoors.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
 import { contactSealMark } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
@@ -259,7 +258,7 @@ import { policyMoved } from '../../src/v2/policyChangeWords.js';   // an open ci
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
 import { voteFailedLine, enactOutcomeLine } from '../../src/v2/governanceView.js';
 // The lane table both shells (and a headless device) build from one place.
-import { buildCircleLanes, pullCircleLanes } from '../../src/v2/circleLanes.js';
+import { pullCircleLanes } from '../../src/v2/circleLanes.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../src/v2/rulesUpdateLane.js';
 import { saveCircleSettings, statingPolicyStore, makeCirclePolicyLane, sealedPolicyHeadStore, membersOfViaSkill } from '../../src/v2/policyUpdateLane.js';
 import { stashEnrollOffer, consumeEnrollOffer, consumeCircleEntry, enrollOfferLink, enrollOfferFromLink, pendingEnrollOffer, restoreFinishApplies, openOfferPersonas, ENROL_PERSONAS_PARAM, ENROL_GENERAL_PARAM, enrolPickState, togglePick, pickerRows, pickPrimary, enrolPickArgs, enrollOfferErrorKey } from '../../src/v2/enrollOffer.js';
@@ -281,7 +280,6 @@ import { backendSnapshotIo } from '../../src/v2/eventLogPersistence.js';
 import { buildSubjectLabeler, subjectLabelerFor } from '../../src/v2/governanceView.js';
 import { foldGovernance } from '../../src/v2/governanceLog.js';
 import { noticeWants } from '../../src/v2/noticeSettings.js';
-import { makeCircleGovernancePeerHandler } from '../../src/v2/circleLogReceiver.js';
 import { renderGovernancePanel } from './circleGovernancePanel.js';
 import { createMediaEmbed } from '../../src/core/handlers/mediaEmbed.js';
 import { openThumbnail } from '@onderling/blob-gateway';
@@ -303,14 +301,7 @@ import { withCalendarOutbound } from '../../src/core/handlers/calendarOutbound.j
 // embeds[] — resolve a cross-object ref to a live title for the "See also" chips.
 import { enrichEmbedsWithTitles } from '../../src/v2/embedResolve.js';
 // Calendar INBOUND ingest — receive invite/RSVP/cancel envelopes from peers.
-import { makeHandleCalendarInvite } from '../../src/core/handlers/calendarInvite.js';
-import { makeHandleFileShare }      from '../../src/core/handlers/fileShare.js';
-import { makeHandleThreadedChat }   from '../../src/core/handlers/threadedChat.js';
 import { replyToPost }              from '../../src/v2/replyToPost.js';
-import { makeHandleCalendarRsvp }   from '../../src/core/handlers/calendarRsvp.js';
-import { makeHandleCirclePost }     from '../../src/core/handlers/circlePost.js';
-import { landedNoticeboardHandler } from '../../src/v2/noticeboardCarry.js';
-import { makeHandleCalendarCancel } from '../../src/core/handlers/calendarCancel.js';
 // Theme B — the settings chatbot: template-driven guided setup (remote-loadable, bundled fallback).
 import { renderGuidedSetup } from './guidedSetupPanel.js';
 import { startGuidedSetup, submitGuidedStep, guidedPolicyPatch, loadSettingsTemplate, DEFAULT_SETTINGS_TEMPLATE } from '../../src/v2/guidedSetup.js';
@@ -399,7 +390,7 @@ import { deviceDelegationsOf, ownedNodesOf } from '@onderling/agent-registry';
 // write; receive → re-read the changed rows). No values on the wire, no chat bubble, no wake.
 // per-circle ADDRESS announcing: the receive half, and the admin's post-join propagation.
 import {
-  makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin, makeThisDevicePrimary, makePrimaryResultWords, announceOwnCircleAddress,
+  makeThisDevicePrimary, makePrimaryResultWords, announceOwnCircleAddress,
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
@@ -413,7 +404,7 @@ import { createKeyEventStore, wrapStrategyWithKeyEventFold, strategyFromKeyLog }
 import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
@@ -427,7 +418,6 @@ import { loadCircleStoragePod } from '../../src/v2/circleStoragePolicy.js';
 import { decodeInvite as decodeInviteForPopulate, populateAdminAddressesFromInvite } from '../../src/core/wizards/joinGroupState.js';
 import { feedHouseholdRoster, makeCircleReachable } from '../../src/v2/householdRosterPairing.js';
 // γ-next.recipe — receiver + pending-cache substrate for the recipe broadcast.
-import { makeCircleRecipePeerHandler } from '../../src/v2/circleRecipeReceiver.js';
 import { createCircleRecipePendingStoreLocal } from '../../src/v2/circleRecipePendingStorage.js';
 // γ-next.policy — receiver + pending-cache substrate for the policy broadcast.
 // δ.1 — per-screen materialized-blocks cache (cache-first render + bg refresh).
@@ -864,8 +854,7 @@ import { createCirclePinStore, localStoragePinIo } from '../../src/v2/circlePinS
 // SILENT out-of-circle delivery — the per-user "shared with me" store + adapter, and the inbound handler that
 // lands relayed sealed copies into it (peer router subtype `shared-copy`).
 import { createSharedWithMeStore, localStorageSharedWithMeIo, podSharedWithMeIo, tieredSharedWithMeIo } from '../../src/v2/sharedWithMeStore.js';
-import { inboundRefusal } from '../../src/v2/inboundWiring.js';
-import { makeHandleSharedCopy } from '../../src/core/handlers/sharedCopyReceive.js';
+import { buildInboundWiring } from '../../src/v2/inboundWiring.js';
 // SILENT out-of-circle delivery — the "shared with me" VIEW (web DOM projector) + the shared
 // open selector. The nav entry lives on the Mij profile (personal, cross-circle inbox).
 import { renderSharedWithMe } from './sharedWithMe.js';
@@ -10370,7 +10359,7 @@ async function boot() {
         circlePolicyLane.apply(cid, govShellRail).catch(() => {});
       };
       // The five lanes' catch-ups are built once, further down, together with the chat lane's —
-      // one table for every shell (`buildCircleLanes`). `govChanged` above is this shell's reaction
+      // one table for every shell (`buildInboundWiring`). `govChanged` above is this shell's reaction
       // to a landed governance statement, and is handed to that call.
       // Route the auto-resolving callSkill through the calendar-wrapped one too,
       // so button-driven calendar dispatches fan out as well as the bot path.
@@ -10428,13 +10417,39 @@ async function boot() {
       // The SIGNED chat receive path (the content re-root): a fanned statement verifies at the agent's
       // chat rail — signature + the roster binding (the eviction gate) — and lands as the ONE render
       // entry (bubble + proof) — the device log is the record — with the delivery receipt and the repaint.
-      // THE LANE TABLE, built once for every shell (`buildCircleLanes`): the five signed lanes with
-      // their catch-ups, plus the personal ones — grants, the roster seed, and the turns this person's
-      // own devices hand each other. This shell passes only its own reactions: what to repaint, where
-      // a projection lives, and how it asks the catch-up's consent question.
-      const circleLanes = buildCircleLanes({
-        agent,
-        sendToPeer: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
+      // THE INBOUND TABLE, built once for every painting shell (`buildInboundWiring`): the lane table (the five signed
+      // lanes with their catch-ups, plus the personal ones) and every direct entry with its own check (who may write a
+      // calendar event, a shared copy, a recipe; the refusal log). This shell passes only its own reactions: what to
+      // repaint, where a projection lives, how it asks the catch-up's consent question, and where a turn lands.
+      const { handlers: inboundHandlers, lanes: circleLanes } = buildInboundWiring({
+        agent, callSkill: rawCallSkill, publishEvent: publishEventToLog,
+        eventLog, govRail: govShellRail, onGovChange: govChanged,
+        contactChannel: circleContactChannel, onContactReply,
+        pendingRedeems: circlePendingRedeems,
+        // a member admitted into a PAIR circle is its co-admin (the pair roster's rule); and an open invite catches up:
+        // an admin's own admission is a local write, so the membership lane's signal never fires for it
+        onAdmitted: (a) => { refreshOpenInvite().catch(() => {}); return circlePairRoster?.onAdmitted?.(a); },
+        // Sealed-circle audience: a proven device address joins the group key's readers when THIS device holds the
+        // circle's producer; no-ops otherwise.
+        grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({
+          groupId: circleId, publicKey: podSealingPublicKeyFromNetworkKey(address), ownerWebId,
+        }),
+        applyIncomingReceipt: (payload, from) => applyIncomingReceipt(payload, from),
+        nearbyRoom: ensureNearbyRoom(agent),
+        // a recipe broadcast is stashed per circle; the editor pulls it on mount
+        recipe: { pendingStore: circleRecipePendingStore, dedup: new Set() },
+        calendar: { addMainBubble: (bubble) => {
+          const title = bubble?.embed?.snapshot?.title;
+          if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
+        } },
+        // a file, or an answer to one of OUR noticeboard posts, lands in THAT SENDER's contact thread (the DM glue)
+        deliverToContactThread: (turn) => onContactReply(turn),
+        notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
+        sharedWithMeStore,
+        // a noticeboard post from another member lands through the items lane; the hook bridges it into pinboard's index
+        noticeboardLanded: true,
+        logger: console,
+        lanes: {
         govRail: govShellRail,
         eventLog,
         resolveRef: circleResolveRef,
@@ -10464,6 +10479,7 @@ async function boot() {
           },
           ownDeviceTurn: (wire) => onOwnDeviceContactTurn(wire),
         },
+        },
       });
       govCatchUpShell     = circleLanes.catchUps.gov;
       memCatchUpShell     = circleLanes.catchUps.membership;
@@ -10483,18 +10499,6 @@ async function boot() {
           });
         } catch { /* no document: nothing to hear */ }
       }
-      // γ-next.recipe — recipe-broadcast receiver.  Stashes inbound
-      // recipes per-circle; the editor pulls on mount + passes via
-      // γ.3's `incomingRecipe` opt.
-      const circleRecipeDedup   = new Set();
-      const circleRecipeHandler = makeCircleRecipePeerHandler({
-        pendingStore: circleRecipePendingStore,
-        dedup:        circleRecipeDedup,
-        logger:       console,
-        // only from a member of that circle on this device's roster (the shared table's check, until web composes it)
-        isMember:     (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false,
-        onRefused:    inboundRefusal('circle-recipe-broadcast'),
-      });
       const sendToPeerForCU = (addr, env) =>
         (typeof agent?.sendPeerMessage === 'function')
           ? agent.sendPeerMessage(addr, env)
@@ -10514,131 +10518,9 @@ async function boot() {
       agent.identityLinks?.onLinked?.((e) => { if (!e?.unlinked) identityLinkSheet?.linked(); });
       const peerMessageRouter = makePeerRouter({
         handlers: {
-          // The five signed lanes and the personal ones, from the ONE table every shell builds
-          // (`buildCircleLanes`). What stays below is what only THIS shell can answer: bubbles,
-          // wizard stashes, the nearby room, and the threads it paints.
-          ...circleLanes.handlers,
-          // Delivery honesty — the peer's app stored our message; advance the shared δ.2 map to `stored`.
-          // The shared receiver validates (rebuilt, `from` off the wire), checks the sender against the
-          // circle's roster, and the map's monotonic rule orders it. Fire-and-forget: the roster read is a
-          // skill call and the router does not await handlers, so it delays the bubble, not the receive loop.
-          'delivery-receipt':        blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => { ensureNearbyRoom(agent)?.onReceipt(from, payload); applyIncomingReceipt(payload, from); }),
-          'circle-recipe-broadcast':  circleRecipeHandler,
-          'circle-governance-broadcast': makeCircleGovernancePeerHandler({ eventLog, rail: govShellRail, onLanded: circleLanes.landedCarrier?.governance, onChange: (cid) => {
-            // A landed statement may be a rules-update — fold it into the local rules head (cheap
-            // pre-scan; no-op for vote churn), then re-render.
-            applyRulesUpdates({ rail: govShellRail, callSkill: rawCallSkill, circleId: cid, readPolicy: circlePolicyLane.readPolicy }).catch(() => {});
-            circlePolicyLane.apply(cid, govShellRail).catch(() => {});
-              } }),
-          // Calendar INBOUND — receive what the fan-out sends. invite persists
-          // the event locally (→ shows on the calendar surface) + a circle
-          // heads-up; rsvp/cancel apply to local calendar state. (A richer
-          // time-card-with-RSVP-buttons bubble in the circle is a follow-up.)
-          'calendar-invite':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarInvite({
-            callSkill:     rawCallSkill,
-            addMainBubble: (bubble) => {
-              const title = bubble?.embed?.snapshot?.title;
-              if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
-            },
-            publishEvent:  publishEventToLog,
-            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
-            onRefused:     inboundRefusal('calendar-invite'),
-          })),
-          'calendar-rsvp':           blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill: rawCallSkill, publishEvent: publishEventToLog, onRefused: inboundRefusal('calendar-rsvp') })),
-          'calendar-cancel':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill: rawCallSkill, publishEvent: publishEventToLog, onRefused: inboundRefusal('calendar-cancel') })),
-          // a peer shared a file → it lands in THAT SENDER's contact thread (durable + live via the
-          // same onContactReply glue every DM turn uses). It used to drop a bot bubble into whatever
-          // circle happened to be open — a file from a person, announced by nobody's bot, in a room
-          // the sender may not even be in.
-          'file-share':              blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleFileShare({
-            deliverToThread: ({ contactId, fromAddr, file, messageId, sealed }) => {
-              onContactReply({ contactId, fromAddr, text: '', file, messageId, ...(sealed ? { sealed } : {}) });
-            },
-            identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-            // A file sealed to the person opens with my key for the version it names (the text turn's seal).
-            openFor: (sealed, fromAddr) => agent.contactSeal?.openFor?.(sealed, fromAddr) ?? null,
-            // a file from someone the person did not choose is refused (the channel's door decides who is known)
-            isKnownSender: (contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(contactId, fromAddr, to) : true),
-            // A first file makes the sender a contact row (the graph otherwise only learns at send time).
-            notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
-            publishEvent: publishEventToLog,
-          })),
-          // a peer answered one of OUR noticeboard posts → the reply lands in THAT REPLIER's contact
-          // thread (the same glue), marked with the post it answers. Before this the subtype had no
-          // router entry here, so a reply to a post was silently dropped on web.
-          'chat-message':            blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
-            deliverToThread: ({ contactId, fromAddr, text, messageId, ts, replyTo }) => {
-              onContactReply({ contactId, fromAddr, text, messageId, ts, replyTo });
-            },
-            notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
-            identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-            noteAnswer: (addr, requestId) => agent.noteAnswer?.(addr, requestId),
-            // a turn from someone the person did not choose is not kept (the channel's door decides who is known)
-            isKnownSender: (contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(contactId, fromAddr, to) : true),
-          })),
-          // SILENT out-of-circle delivery — a peer pushed a sealed COPY straight to us. Land it in the per-user
-          // "shared with me" store; the surface opens each with this device's own network-derived sealing key.
-          'shared-copy':             blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleSharedCopy({
-            store:        sharedWithMeStore,
-            publishEvent: publishEventToLog,
-            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
-            onRefused:    inboundRefusal('shared-copy'),
-          })),
-          // OBJ-2 membership — the no-pod join handshake (shared core, same as the classic shells):
-          // admin verifies an incoming redeem + replies; joiner resolves the pending request on response.
-          'group-redeem-request':    blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemRequest({
-            callSkill: rawCallSkill,
-            // a member admitted into a PAIR circle is its co-admin (the pair roster's rule)
-            // …and an open invite catches up: an admin's own admission is a local write, so the membership lane's
-            // signal (circlesChangedUnderneath) never fires for it
-            onAdmitted: (a) => { refreshOpenInvite().catch(() => {}); return circlePairRoster?.onAdmitted?.(a); },
-            sendPeer: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
-            // a code bound to one person is theirs from any of their addresses (the canonical chat key)
-            identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-            publishEvent: publishEventToLog,
-            // the one answer to a proven request may leave on the person key (the send gate's invite exchange)
-            inviteExchange: agent.inviteExchange ?? null,
-            // …and return OUR per-circle address for the circle being joined, proven the same way the
-            // joiner proves theirs, so per-circle addressing works in both directions from the join on.
-            circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
-            signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
-            // and hand the circle the newcomer's proven per-circle address (and the newcomer
-            // the circle's). Nothing else can: a fresh joiner cannot address the other members yet,
-            // and they cannot address the joiner. Mobile wires the identical seam.
-            propagateCircleAddresses: ({ circleId, newMemberWebid }) =>
-              propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
-          })),
-          'group-redeem-response':   blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemResponse({ pendingMap: circlePendingRedeems })),
-          // a member (or the admin, relaying) says where they answer in this circle. Each
-          // announcement carries its own proof, so the carrier is not trusted; recording refreshes
-          // the sealing binding AND the authorize snapshot together.
-          'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
-            agent,
-            onRefused: inboundRefusal('circle-address-announce'),
-            // Sealed-circle audience (the custody arc): a proven device address joins the group
-            // key's readers when THIS device holds the circle's producer; no-ops otherwise.
-            grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({
-              groupId: circleId, publicKey: podSealingPublicKeyFromNetworkKey(address), ownerWebId,
-            }),
-          }),
-          // personas#2 — post-join persona-property push: admin records the member's disclosure onto
-          // the roster + acks; the member resolves the pending push on the ack.
-          // profile-update propagation — the roster owner says "row X changed, keys [a,b]"; we
-          // record it as a SILENT stream entry (never a chat bubble, never a wake) and re-read
-          // those rows from the roster. The values are never on this wire.
-          // The Nearby room's inbound side — asks, answers, cards, room chat, broadcast invites (nearbyRoomBinding.js).
-          // the Nearby room: people in the same room, direct contact (not a circle): a block refuses them
-          ...blockedAll((a) => agent?.messageRequests?.isBlocked?.(a), ensureNearbyRoom(agent)?.handlers ?? {}),
-          // a contact-bot's reply in its 1:1 DM thread (guarded: the channel
-          // is null if buildCircleBot threw, and must not break the peer router).
-          // S1 #3 — also handle an inbound PEER DM (contact-msg): a person's message
-          // lands in the thread with them (onContactReply routes by sender addr).
-          ...(circleContactChannel
-            ? {
-                [circleContactChannel.subtypes.in]:  blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), circleContactChannel.replyHandler(onContactReply)),
-                [circleContactChannel.subtypes.out]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), circleContactChannel.messageHandler(onContactReply)),
-              }
-            : {}),
+          // every entry from the ONE inbound table (`buildInboundWiring`, above): the lanes, the room, the contact
+          // channel, and each direct entry with its own check. This shell adds no entry of its own.
+          ...inboundHandlers,
         },
       });
       _peerAgent = agent; _peerRouter = peerMessageRouter;   // for applyRelayUrl (live relay reconnect)
@@ -10652,13 +10534,6 @@ async function boot() {
       readMarks.refresh().catch(() => {});
       // a sibling's marks landed in the own store: re-read the set
       readMarks.follow((fn) => agent.onCircleChanged?.(fn));
-      // A noticeboard post from another member LANDS in the circle store through the items lane (one carry);
-      // the shell bridges it into pinboard's index + the notification — the same handler the old envelope fed.
-      agent.setNoticeboardLandedHook?.(landedNoticeboardHandler({
-        // …resonating with the drivers of the self this device is in that circle (a persona's circle is the persona's)
-        handleCirclePost: makeHandleCirclePost({ callSkill: rawCallSkill, publishEvent: publishEventToLog, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
-        self: agent.identity?.pubKey ?? null,
-      }));
       // Rebuild the delivery ladder from the ONE log (the outbox-as-projection): my recent sends seed
       // maybe-received (which also restores the receipt gate's key set — an empty post-restart map was
       // refusing receipts for pre-restart sends), logged receipts advance to stored. The agent's own

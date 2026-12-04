@@ -175,6 +175,9 @@ describe('a restored solo founder with a pod', () => {
     const pre = await bootRealAgentNode('new-solo-pre', { agentOpts: vaults });
     expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
     await teardown(pre);
+    // the window cannot start before this boot: the bound below counts from here (a poll that sees the read is late
+    // under load, so it cannot say when the window began)
+    const bootedFrom = Date.now();
     newPhone = await bootRealAgentNode('new-solo', { agentOpts: {
       ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log(),
       provisionHistoryMirror: provisionOver(pod), restoreAnswerWaitMs: WINDOW_MS,
@@ -195,12 +198,11 @@ describe('a restored solo founder with a pod', () => {
       contentPulls: (circleId, address) => newPhone.chatCatchUp.requestFrom(address, circleId),
     });
     await until(async () => (newPhone.agent.restoreHoldStatus?.()?.answer === 'read' ? true : null), { timeout: 20_000, step: 250 });
-    const readAt = Date.now();
     expect(newPhone.agent.restoreHoldStatus().held, 'the window runs').toBe(true);
     expect(await newPhone.agent.restoreMayChain(SOLO, 'membership'), 'the lost phone is still listed as an own device').toBe(false);
     const freed = await until(async () => ((await newPhone.agent.restoreMayChain(SOLO, 'membership')) ? Date.now() : null), { timeout: WINDOW_MS * 3, step: 100 });
     expect(freed, 'the circle was never freed').toBeTruthy();
-    expect(freed - readAt, 'free only when the window ended').toBeGreaterThanOrEqual(WINDOW_MS - 500);
+    expect(freed - bootedFrom, 'free only when the window ended').toBeGreaterThanOrEqual(WINDOW_MS);
     expect(newPhone.agent.restoreHoldStatus().held).toBe(false);
     const r = await newPhone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: [SOLO] });
     expect(r?.ok, JSON.stringify(r)).toBe(true);

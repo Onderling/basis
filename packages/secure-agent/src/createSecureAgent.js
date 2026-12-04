@@ -799,6 +799,7 @@ export async function createSecureAgent(opts = {}) {
   // ─── Peer state (NKN cross-peer; stays idle until connect()) ───
   let peerTransport = null;
   const peerState = { status: 'idle', address: null, error: null };
+  const personaNkn = new Map();   // a persona's pubKey → { identity, tx }: its own NKN client (addPersonaNkn)
   // Keyed by `${peerAddress}|${theAddressWeSpokeFrom}` (`helloKey`) — Decision 4. An HI announces ONE
   // of our identities: having introduced our canonical self to a peer says nothing about whether they
   // hold the per-circle key we are about to sign with, and treating it as if it did leaves them unable
@@ -1602,17 +1603,32 @@ export async function createSecureAgent(opts = {}) {
   const landingNow = new Set();              // keys whose handler is running: a concurrent copy is the same message
   const repeatSaid = new Set();              // say a dropped repeat once per subtype (never who), count every one
   let repeatsDropped = 0;
-  function inboundMessageKey(from, payload) {
-    if (typeof from !== 'string' || !from || !payload || typeof payload !== 'object') return null;
+  function messageIdOf(payload) {
+    if (!payload || typeof payload !== 'object') return null;
     // A chat turn rides the A2A message shape with its id inside the data part (`nonce`); every other kind is flat.
     const inner = (payload.type === 'message' && Array.isArray(payload.parts))
       ? (payload.parts.find((p) => p && typeof p.data === 'object')?.data ?? null) : null;
     const id = payload.msgId ?? inner?.msgId ?? inner?.nonce ?? null;
-    return (typeof id === 'string' && id) ? `${from}\u0000${id}` : null;
+    return (typeof id === 'string' && id) ? id : null;
+  }
+  function inboundMessageKey(from, payload) {
+    if (typeof from !== 'string' || !from) return null;
+    const id = messageIdOf(payload);
+    return id ? `${from}\u0000${id}` : null;
   }
   function subtypeOf(payload) {
     const inner = (payload?.type === 'message' && Array.isArray(payload.parts)) ? payload.parts.find((p) => p?.data)?.data : null;
     return inner?.subtype ?? payload?.subtype ?? payload?.type ?? '?';
+  }
+  // MY OWN SEND, COMING BACK. All of a persona's devices open one bare NKN address, and NKN hands a send to every client
+  // there, the sender's own included (probe on real NKN, 2026-12-04). A send to that address is marked TAKEN in the same
+  // record the receive path asks, under the key its return will carry (from that address, this id): the return is an
+  // ordinary repeat, dropped before the app (no row, no unread mark, no notification, nothing fanned again). A sibling's
+  // send has its own id and lands. A host that keeps no record (no `seenInbound`) drops nothing.
+  async function markOwnEcho(ownNknAddress, addr, payload) {
+    if (!seenInbound || !ownNknAddress || addr !== ownNknAddress) return;
+    const key = inboundMessageKey(ownNknAddress, payload);
+    if (key) { try { await seenInbound.add(key); } catch { /* the record never breaks a send */ } }
   }
   // `to`: the address this frame arrived on (one of this agent's own): it names WHICH self the message is for, the
   // same address the handshake answers from. Handed on beside the sender so the app need not guess the self.
@@ -1880,7 +1896,8 @@ export async function createSecureAgent(opts = {}) {
           // over an alias-capable transport, or not at all — silence is retried on the next envelope, a
           // canonical answer is refused AND leaks the alias→identity link the address exists to withhold.
           const aliasAnswer = !!dialledIdentity;
-          const canCarry = (t) => !aliasAnswer
+          // A transport whose OWN address is the one dialled (a persona's NKN client) speaks as it natively: no alias.
+          const canCarry = (t) => !aliasAnswer || (typeof t?.address === 'string' && t.address === env._to)
             || (t?.supportsAliases === true && (typeof t.holdsAddress !== 'function' || t.holdsAddress(env._to)));
           try {
             if (!canCarry(tx)) throw new Error('this transport cannot answer as a per-circle address');
@@ -2016,6 +2033,81 @@ export async function createSecureAgent(opts = {}) {
       peerState.error  = err?.message ?? String(err);
       throw err;
     }
+  }
+
+  /**
+   * Stop the NKN client while the agent runs (NKN runs only while the person has it switched on): the client closed,
+   * the router no longer offering it, the state back to idle. A later `connect()` opens a fresh client. No client: nothing.
+   */
+  async function disconnectPeer() {
+    const tx = peerTransport;
+    peerTransport = null;
+    try { routing.removeTransport('nkn'); } catch { /* defensive */ }
+    if (tx) { try { await tx.disconnect?.(); } catch { /* swallow */ } }
+    peerState.status = 'idle';
+    peerState.address = null;
+    peerState.error = null;
+    if (tx && auditAutoLog) audit('peer.disconnect', null);
+  }
+
+  /** One of this device's own addresses speaks as `selfIdentity` (see `registerSelfIdentity`). */
+  function registerSelf(address, selfIdentity, owner = null) {
+    if (typeof agent.security?.addSelfIdentity !== 'function') return false;
+    // `owner`: the persona this address belongs to (its chat key). Absent → the default identity — but only while
+    // no persona exists: once one does, an owner-less identity would route a persona's key as the default's without
+    // anyone noticing, so it is refused and said.
+    if (!owner && selfOwners.size > 0) {
+      if (typeof console !== 'undefined') console.warn(`[secure-agent] refused an identity of ours without an owner (${String(address).slice(0, 16)}…) — a persona exists, so every registration names its owner`);
+      return false;
+    }
+    if (owner && owner !== identity.pubKey) selfOwners.set(address, owner); else selfOwners.delete(address);
+    if (!selfAddressBornAt.has(address)) selfAddressBornAt.set(address, Date.now());
+    return agent.security.addSelfIdentity(address, selfIdentity);
+  }
+  /** The address is no longer one of ours (see `forgetSelfIdentity`). */
+  function forgetSelf(address) {
+    selfOwners.delete(address);
+    selfAddressBornAt.delete(address);
+    // A forgotten address (a rotated-away person key) must leave every socket too: left registered, each
+    // reconnect re-presents it to the relay with a proof this device can no longer sign — a refused
+    // registration per connect for an address nobody should reach here any more.
+    const sockets = [relayTransport, ...extraTransports.values(), ...[...personaTransports.values()].map((p) => p.tx)];
+    for (const t of sockets) { try { t?.removeAddress?.(address); } catch { /* best-effort */ } }
+    if (typeof agent.security?.removeSelfIdentity !== 'function') return false;
+    return agent.security.removeSelfIdentity(address);
+  }
+
+  /**
+   * A persona's OWN NKN client (decision 2026-12-03, "NKN per persona"): opened at the persona's seed, which the agent
+   * derives from the persona's secret and hands in (never one nkn-sdk makes up, never one from a key). Like a persona's
+   * relay socket it receives into this one agent and never joins the router, so nothing of another identity leaves on
+   * it. All the persona's devices open the SAME bare address (no identifier): NKN hands every message to each of them.
+   */
+  async function addPersonaNkn(personaIdentity, { seed = null, nknLib: lib = null } = {}) {
+    if (!personaIdentity?.pubKey) throw new Error('peer.personas.add: a persona identity is needed');
+    if (!(seed instanceof Uint8Array) && !(typeof seed === 'string' && seed)) throw new Error('peer.personas.add: the persona seed is needed');
+    const have = personaNkn.get(personaIdentity.pubKey);
+    if (have) return { persona: personaIdentity.pubKey, address: have.tx.address ?? null };
+    const nknLib = lib ?? opts.nknLib;
+    if (!nknLib) throw new Error('peer.personas.add: no nknLib');
+    const tx = new NknTransport({ identity: personaIdentity, nknLib, seed });
+    makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
+    await tx.connect();
+    // its NKN address is one of the persona's own: a hello there is answered AS the persona, and what arrives there is
+    // opened with the persona's key (left out, a sibling's send to it fails to open)
+    if (tx.address) registerSelf(tx.address, personaIdentity, personaIdentity.pubKey);
+    personaNkn.set(personaIdentity.pubKey, { identity: personaIdentity, tx });
+    if (auditAutoLog) audit('peer.persona.add', null);
+    return { persona: personaIdentity.pubKey, address: tx.address ?? null };
+  }
+  /** Close a persona's NKN client (NKN went off for it). None: nothing. */
+  async function removePersonaNkn(pubKey) {
+    const have = personaNkn.get(pubKey);
+    if (!have) return;
+    personaNkn.delete(pubKey);
+    if (have.tx.address) forgetSelf(have.tx.address);
+    try { await have.tx.disconnect?.(); } catch { /* swallow */ }
+    if (auditAutoLog) audit('peer.persona.remove', null);
   }
 
   /**
@@ -2491,6 +2583,7 @@ export async function createSecureAgent(opts = {}) {
     if (transport && transport === peerTransport) return 'nkn';
     const n = name ?? [...extraTransports.entries()].find(([, t]) => t === transport)?.[0] ?? null;
     if (typeof n !== 'string' || !n) return 'other';
+    if (n.startsWith('nkn@')) return 'nkn';                    // a persona's own NKN client (sendAsPersona)
     if (n.startsWith(RELAY_NAME_PREFIX) || (transport && typeof transport.url === 'string' && transport.url)) return 'relay';
     return /^[a-z][a-z0-9-]{0,15}$/i.test(n) ? n.toLowerCase() : 'other';
   }
@@ -2657,6 +2750,7 @@ export async function createSecureAgent(opts = {}) {
     // A send that speaks as a PERSONA's address leaves on that persona's own sockets — never the default's routes.
     const owner = (typeof opts?.sendAs === 'string' && selfOwners.get(opts.sendAs)) || null;
     if (owner) return sendAsPersona(addr, payload, opts, owner);
+    await markOwnEcho(peerTransport?.address ?? null, addr, payload);   // the default persona's NKN is the router's
     // Delivery guarantee — hold-forward. When the caller opts in, a peer we
     // can't reach right now enqueues locally and returns "held" instead of
     // erroring; a later presence signal flushes it. Two triggers:
@@ -2805,7 +2899,14 @@ export async function createSecureAgent(opts = {}) {
     const sockets = lan.length ? lan : [...proven, ...[...personaTransports.entries()]
       .filter(([, e]) => e.identity.pubKey === owner && (!points || points.has(pointKey(e.url))))
       .filter(([, e]) => !speaksAs || (e.tx.addresses ?? []).includes(speaksAs))];
+    // The persona's own NKN client (open only while NKN is on for it) LAST, after its relays, as the router ranks relay
+    // above NKN: an NKN send cannot tell whether the address is on NKN. Not for a send held to named relays, nor one
+    // spoken as a circle address (a circle rides relays and pods); spoken as the client's OWN address (a hello answered
+    // there), it is the one socket that holds it.
+    const nkn = personaNkn.get(owner);
+    if (nkn && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) sockets.push([`nkn@${owner}`, { tx: nkn.tx }]);
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
+    await markOwnEcho(personaNkn.get(owner)?.tx?.address ?? null, addr, payload);
     // Not sendable now: held on hold-forward, exactly as the general persona's send would be — and every flush re-sends
     // it through `resendHeld`, which keeps it on this persona's own sockets.
     // The owner rides in the held entry: a restored outbox can flush before the personas register again, and a held
@@ -2997,6 +3098,15 @@ export async function createSecureAgent(opts = {}) {
     // failover loop moves on to the next transport, and a send with none left is refused (never held).
     if (opts?.requireSendAs === true && sendAs && aliasBlind) {
       throw Object.assign(new Error(`secure-agent: refused, "${sel.name}" cannot carry the address this send must speak as`),
+        { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
+    }
+    // NKN speaks only as the identity its client was opened for (the router's slot: the default persona; a persona's
+    // own client: that persona). The main-address fallback is retired for NKN (decision 2026-12-03, "NKN per persona"):
+    // a send speaking as any OTHER address of ours (a circle's, a room's) never leaves on an NKN client, whatever scope
+    // the caller handed; the failover loop moves on to the next transport.
+    const nativeKey = tx.identity?.pubKey ?? identity.pubKey;
+    if (sendAs && kindOf(tx, sel.name) === 'nkn' && sendAs !== nativeKey && sendAs !== tx.address) {
+      throw Object.assign(new Error(`secure-agent: refused, NKN speaks only as its own persona, not as ${String(sendAs).slice(0, 16)}…`),
         { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
     }
     const speakAs = (sendingIdentity && !aliasBlind) ? sendAs : null;
@@ -3252,6 +3362,8 @@ export async function createSecureAgent(opts = {}) {
     personaTransports.clear();
     try { await relayTransport?.disconnect?.(); } catch { /* defensive */ }
     try { await peerTransport?.disconnect?.(); } catch { /* defensive */ }
+    for (const [, e] of personaNkn) { try { await e.tx.disconnect?.(); } catch { /* defensive */ } }
+    personaNkn.clear();
     try { await agent.stop?.(); } catch { /* defensive */ }
     peerTransport = null;
     peerState.status = 'idle';
@@ -3328,32 +3440,10 @@ export async function createSecureAgent(opts = {}) {
      * @param {object} identity  the AgentIdentity behind it
      * @returns {boolean}
      */
-    registerSelfIdentity(address, selfIdentity, { owner = null } = {}) {
-      if (typeof agent.security?.addSelfIdentity !== 'function') return false;
-      // `owner`: the persona this address belongs to (its chat key). Absent → the default identity — but only while
-      // no persona exists: once one does, an owner-less identity would route a persona's key as the default's without
-      // anyone noticing, so it is refused and said.
-      if (!owner && selfOwners.size > 0) {
-        if (typeof console !== 'undefined') console.warn(`[secure-agent] refused an identity of ours without an owner (${String(address).slice(0, 16)}…) — a persona exists, so every registration names its owner`);
-        return false;
-      }
-      if (owner && owner !== identity.pubKey) selfOwners.set(address, owner); else selfOwners.delete(address);
-      if (!selfAddressBornAt.has(address)) selfAddressBornAt.set(address, Date.now());
-      return agent.security.addSelfIdentity(address, selfIdentity);
-    },
+    registerSelfIdentity(address, selfIdentity, { owner = null } = {}) { return registerSelf(address, selfIdentity, owner); },
 
     /** Stop speaking as the identity at `address` — the circle was left. Idempotent. */
-    forgetSelfIdentity(address) {
-      selfOwners.delete(address);
-      selfAddressBornAt.delete(address);
-      // A forgotten address (a rotated-away person key) must leave every socket too: left registered, each
-      // reconnect re-presents it to the relay with a proof this device can no longer sign — a refused
-      // registration per connect for an address nobody should reach here any more.
-      const sockets = [relayTransport, ...extraTransports.values(), ...[...personaTransports.values()].map((p) => p.tx)];
-      for (const t of sockets) { try { t?.removeAddress?.(address); } catch { /* best-effort */ } }
-      if (typeof agent.security?.removeSelfIdentity !== 'function') return false;
-      return agent.security.removeSelfIdentity(address);
-    },
+    forgetSelfIdentity(address) { return forgetSelf(address); },
 
     /** Diagnostic: the addresses this device holds an identity of its own for. */
     get selfIdentityAddresses() { return agent.security?.selfAddresses ?? []; },
@@ -3419,6 +3509,13 @@ export async function createSecureAgent(opts = {}) {
 
     peer: {
       connect: connectPeer,
+      disconnect: disconnectPeer,
+      /** A persona's own NKN client: `add(identity, { seed })`, `remove(pubKey)`, `list()`. */
+      personas: {
+        add: addPersonaNkn,
+        remove: removePersonaNkn,
+        list: () => [...personaNkn.entries()].map(([persona, e]) => ({ persona, address: e.tx.address ?? null })),
+      },
       sendTo:  sendToPeer,
       invoke:  invokePeer,
       /** The route decision for `addr` under `scope`, described by kind without sending (see `explainRoute`). */

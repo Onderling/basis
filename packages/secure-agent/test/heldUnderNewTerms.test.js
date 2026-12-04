@@ -15,7 +15,7 @@ import { createSecureAgent } from '../src/createSecureAgent.js';
 
 const HOLD = { firstSendTimeoutMs: 800, retryDelays: [], guarantee: 'hold-forward' };
 
-/** NKN-like: reachable, but it cannot carry per-circle addresses. */
+/** A mesh (BLE-like): reachable, but it cannot carry per-circle addresses. NKN no longer takes this fallback (decision 2026-12-03, "NKN per persona"; routerNknSlotPairOnly.test.js). */
 class MeshTransport extends InternalTransport {
   get supportsAliases() { return false; }
 }
@@ -36,8 +36,8 @@ describe('a hold caused by the circle\'s own terms is released when the terms ch
     const received = [];
     const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false });
     const bram = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, onPeerMessage: (m) => received.push(m) });
-    await anna.addSecureTransport('nkn', new MeshTransport(bus, anna.identity.pubKey));
-    await bram.addSecureTransport('nkn', new MeshTransport(bus, bram.identity.pubKey));
+    await anna.addSecureTransport('ble', new MeshTransport(bus, anna.identity.pubKey));
+    await bram.addSecureTransport('ble', new MeshTransport(bus, bram.identity.pubKey));
 
     const forbidding = { points: [], requireAliasCapable: true };
     const r = await anna.peer.sendTo(bram.identity.pubKey, { subtype: 'circle', text: 'vast' }, { ...HOLD, scope: forbidding });
@@ -59,20 +59,20 @@ describe('a hold caused by the circle\'s own terms is released when the terms ch
 describe('the fallback is an ADDRESS fallback, not only a route one', () => {
   it('over a transport that cannot carry aliases, a message to a member\'s circle address goes to the PERSON', async () => {
     // What "allow my main address as a fallback" means: the bytes travel to the person's own address on
-    // that transport; the envelope stays sealed to the per-circle alias. Routing over NKN while still
-    // aiming at the alias sends the message into the void — and NKN reports that as delivered.
+    // that transport; the envelope stays sealed to the per-circle alias. Routing over such a mesh while still
+    // aiming at the alias sends the message into the void — and the mesh reports that as delivered.
     const bus = new InternalBus();
     const received = [];
     const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false });
     const bram = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, onPeerMessage: (m) => received.push(m) });
-    await anna.addSecureTransport('nkn', new MeshTransport(bus, anna.identity.pubKey));
-    await bram.addSecureTransport('nkn', new MeshTransport(bus, bram.identity.pubKey));
+    await anna.addSecureTransport('ble', new MeshTransport(bus, anna.identity.pubKey));
+    await bram.addSecureTransport('ble', new MeshTransport(bus, bram.identity.pubKey));
     const alias = 'bram-in-this-circle';
     expect(anna.registerPeerAddress(alias, bram.identity.pubKey)).toBe(true);   // what the roster binds
 
     const accepted = { points: [], requireAliasCapable: false };
     const r = await anna.peer.sendTo(alias, { subtype: 'circle', text: 'via-de-persoon' }, { ...HOLD, scope: accepted });
-    expect(r.delivered, 'NKN is eligible under the accepted fallback').toBe(true);
+    expect(r.delivered, 'the mesh is eligible under the accepted fallback').toBe(true);
     expect(await until(() => received.find((m) => m.payload?.text === 'via-de-persoon')),
       'the message must reach the person the alias belongs to').toBeTruthy();
     await anna.shutdown(); await bram.shutdown();
@@ -81,16 +81,16 @@ describe('the fallback is an ADDRESS fallback, not only a route one', () => {
 
 describe('…and the SENDER side of the same fallback', () => {
   it('a per-circle `sendAs` over an alias-blind transport goes out as the person, to the person', async () => {
-    // NKN authenticates the wire sender and binds the envelope's `_from` to it; a per-circle `_from` on
-    // our canonical NKN client is dropped on arrival as a spoof. So on that transport the person speaks
+    // An alias-blind mesh authenticates the wire sender and binds the envelope's `_from` to it; a per-circle `_from` on
+    // our canonical client is dropped on arrival as a spoof. So on that transport the person speaks
     // to the person — the accepted fallback in both directions — and the payload is what it was.
     const bus = new InternalBus();
     const received = [];
     const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false });
     const bram = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, onPeerMessage: (m) => received.push(m) });
     const mesh = new MeshTransport(bus, anna.identity.pubKey);
-    await anna.addSecureTransport('nkn', mesh);
-    await bram.addSecureTransport('nkn', new MeshTransport(bus, bram.identity.pubKey));
+    await anna.addSecureTransport('ble', mesh);
+    await bram.addSecureTransport('ble', new MeshTransport(bus, bram.identity.pubKey));
     const seed = new Uint8Array(nacl.randomBytes(32));
     const annaInCircle = await circleIdentity(seed, 'kring-1', new VaultMemory());
     const annaAlias = deriveCircleAddress(seed, 'kring-1');

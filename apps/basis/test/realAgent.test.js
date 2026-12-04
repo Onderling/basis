@@ -26,6 +26,7 @@ import { VaultMemory } from '@onderling/vault';
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 // Every shell hands the agent its translator; the replies below are read in English.
 import { tEn } from './support/bundleTranslator.js';
+import { nknAlwaysOn } from './support/nknChoices.js';
 
 describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   it("listOpen returns the 3 seed household items via real Agent.invoke roundtrip", async () => {
@@ -259,7 +260,7 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
   });
 
   it('connectPeerTransport({rendezvous:true}) connects the peer and enables rendezvous (best-effort)', async () => {
-    const a = await createRealHouseholdAgent();
+    const a = await createRealHouseholdAgent({ nknChoices: nknAlwaysOn() });
     await a.connectPeerTransport({ nknLib: makeFakeNkn({ address: 'app.fake.rdv' }), rendezvous: true });
     // peer transport is up …
     expect(a.peer?.address).toBeTruthy();
@@ -268,9 +269,33 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
   });
 
   it('connectPeerTransport without rendezvous still connects (no regression)', async () => {
-    const a = await createRealHouseholdAgent();
+    const a = await createRealHouseholdAgent({ nknChoices: nknAlwaysOn() });
     await a.connectPeerTransport({ nknLib: makeFakeNkn({ address: 'app.fake.plain' }) });
     expect(a.peer?.address).toBeTruthy();
+  });
+
+  // NKN runs only while the person has it on (decision 2026-12-03, "NKN per persona"): no choice, no client
+  it('connectPeerTransport opens no NKN client while the person has not switched NKN on', async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.off' });
+    let made = 0;
+    const counted = { Client: function (o) { made += 1; return lib.Client.call(this, o); } };
+    const a = await createRealHouseholdAgent({ nknChoices: { read: async () => ({}) } });
+    await a.connectPeerTransport({ nknLib: counted });
+    expect(made).toBe(0);
+    expect(a.peer?.address ?? null).toBeNull();
+  });
+
+  // the agent's stop (the shells' dispose → sa.shutdown) stops the NKN followers: a later look opens nothing
+  it('after the agent stops, a later look opens no NKN client', async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.stop' });
+    let made = 0;
+    const counted = { Client: function (o) { made += 1; return lib.Client.call(this, o); } };
+    const a = await createRealHouseholdAgent({ nknChoices: nknAlwaysOn() });
+    await a.connectPeerTransport({ nknLib: counted });
+    expect(made).toBe(1);
+    await a.sa.shutdown();
+    await a.connectPeerTransport({ nknLib: counted });
+    expect(made).toBe(1);
   });
 
   it('connectPeerTransport requires nknLib OR relayUrl (nothing to connect → throws)', async () => {

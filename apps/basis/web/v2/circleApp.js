@@ -851,6 +851,7 @@ import {
 } from '../../src/v2/circlePolicyStore.js';
 // β.5 — per-user "pin to top" store + adapter.
 import { createCirclePinStore, localStoragePinIo } from '../../src/v2/circlePinStore.js';
+import { sealedNknChoiceStore } from '../../src/v2/nknSwitch.js';   // NKN per persona: the person's choices
 // SILENT out-of-circle delivery — the per-user "shared with me" store + adapter, and the inbound handler that
 // lands relayed sealed copies into it (peer router subtype `shared-copy`).
 import { createSharedWithMeStore, localStorageSharedWithMeIo, podSharedWithMeIo, tieredSharedWithMeIo } from '../../src/v2/sharedWithMeStore.js';
@@ -10072,6 +10073,8 @@ async function boot() {
     const agent = await createRealHouseholdAgent({
       // the key door the boot asked (and, when locked, opened with the person's secret): the agent reads THIS one
       rootKeyStore: keyDoor,
+      // the person's NKN choices, sealed at rest: every persona's NKN client runs only while the reader says on
+      nknChoices: sealedNknChoiceStore(globalThis.localStorage),
       // the person's one availability record: away matches no offering (the post matcher, on this device)
       availability: () => availabilityStore.get(),
       // the agent's own lines (list and calendar defaults, task confirmations, a paused circle) in the person's language

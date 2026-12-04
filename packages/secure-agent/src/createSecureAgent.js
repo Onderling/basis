@@ -2536,6 +2536,7 @@ export async function createSecureAgent(opts = {}) {
     if (transport && transport === peerTransport) return 'nkn';
     const n = name ?? [...extraTransports.entries()].find(([, t]) => t === transport)?.[0] ?? null;
     if (typeof n !== 'string' || !n) return 'other';
+    if (n.startsWith('nkn@')) return 'nkn';                    // a persona's own NKN client (sendAsPersona)
     if (n.startsWith(RELAY_NAME_PREFIX) || (transport && typeof transport.url === 'string' && transport.url)) return 'relay';
     return /^[a-z][a-z0-9-]{0,15}$/i.test(n) ? n.toLowerCase() : 'other';
   }
@@ -2850,6 +2851,11 @@ export async function createSecureAgent(opts = {}) {
     const sockets = lan.length ? lan : [...proven, ...[...personaTransports.entries()]
       .filter(([, e]) => e.identity.pubKey === owner && (!points || points.has(pointKey(e.url))))
       .filter(([, e]) => !speaksAs || (e.tx.addresses ?? []).includes(speaksAs))];
+    // The persona's own NKN client (open only while NKN is on for it) LAST, after its relays, as the router ranks relay
+    // above NKN: an NKN send cannot tell whether the address is on NKN. Not for a send held to named relays, nor one
+    // spoken as a circle address (a circle rides relays and pods).
+    const nkn = personaNkn.get(owner);
+    if (nkn && !lan.length && !points && !speaksAs) sockets.push([`nkn@${owner}`, { tx: nkn.tx }]);
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
     // Not sendable now: held on hold-forward, exactly as the general persona's send would be — and every flush re-sends
     // it through `resendHeld`, which keeps it on this persona's own sockets.

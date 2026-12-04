@@ -4218,6 +4218,10 @@
       "text": "{{name}} deelde hoe die bereikbaar is — je kunt {{name}} nu ook van huis uit bereiken.",
       "doc": "Thread line when their reach arrived (stored on this device like a business card)."
     },
+    "reach_shared_with": {
+      "text": "Je hebt met {{name}} gedeeld hoe je bereikbaar bent.",
+      "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
     "reach_ask_back": {
       "text": "{{name}} deelde hoe die bereikbaar is — ook delen?",
       "doc": "The bar when their reach asked for one back; declining discloses nothing."

@@ -35,11 +35,13 @@ describe('a Nearby card, then the first direct line to that contact', () => {
       callSkill: (app, op, args) => node.agent.callSkill(app, op, args),
       roomSelf: () => roomSelf,   // the self this device entered the room as
       signAs: (selfId, roomKey, card) => node.agent.nearbyRoomOwnerSign(selfId, roomKey, card),
+      // the contact channel's door, as both shells hand it in
+      door: (m) => node.contactThreadChannel.cardAtDoor(m),
     });
     return createNearbyRoomBinding({
       sendPeerMessage: async (to, payload) => { const p = JSON.parse(JSON.stringify(payload)); wire.push({ from: roomKey, to, payload: p }); rooms[to]?.onPeerMessage(roomKey, p); return { delivered: true }; },
       listPeers: () => [{ pubKey: otherKey }], myAddress: () => roomKey,
-      myReachCard: (key) => identity.myReachCard(key), takeCard: (card) => identity.takeReachCard(card),
+      myReachCard: (key) => identity.myReachCard(key), takeCard: (card, m) => identity.takeReachCard(card, m),
       onError: (err, phase) => refused.push(`${phase}: ${err?.message ?? err}`), onShare: () => {},
     });
   };
@@ -53,12 +55,28 @@ describe('a Nearby card, then the first direct line to that contact', () => {
   }, 120_000);
   afterAll(async () => { await teardown(tess, fair); await relay?.close?.(); });
 
-  it('the card goes into the book, the first line goes, and Fair receives it', async () => {
+  it('a card nobody asked for waits at the contact door as a message request: nothing in the book, no thread', async () => {
+    // Frits 2026-12-04: Tess never shared hers with Fair, so Fair's card does not write itself into her book
     const seen = []; rooms['room-tess'].subscribeToReach((r) => seen.push(r));
+    const before = (await contactsOf(tess)).length;
     expect(await rooms['room-fair'].shareReach('room-tess', { wantBack: true, press: PRESS })).toMatchObject({ ok: true });
     await rooms['room-tess'].settled();
+    expect(seen, 'no thread opens').toEqual([]);
+    expect((await contactsOf(tess)).length, 'nothing enters the book').toBe(before);
+    expect(refused.some((l) => /not kept: held/.test(l)), 'the room says the door held it').toBe(true);
+    const fairCardKey = decodeContactCard(wire.find((w) => w.from === 'room-fair' && w.payload.subtype === 'nearby-reach').payload.reach.card).pubKey;
+    const req = (await requestsOf(tess)).find((q) => q.from === fairCardKey);
+    expect(req?.card, 'held on Fair\'s message request, with her card').toBeTruthy();
+    refused.length = 0;
+  }, 60_000);
+
+  it('Tess accepts the request: the card goes into the book, the first line goes, and Fair receives it', async () => {
+    const fairCardKey = decodeContactCard(wire.find((w) => w.from === 'room-fair' && w.payload.subtype === 'nearby-reach').payload.reach.card).pubKey;
+    const accepted = await tess.agent.callSkill('pinboard', 'acceptMessageRequest', { from: fairCardKey });
+    expect(accepted?.contact, 'Accept puts the held card in the book, as a scanned card').toBeTruthy();
+    const toFairCard = decodeContactCard(wire.find((w) => w.from === 'room-fair' && w.payload.subtype === 'nearby-reach').payload.reach.card);
+    const seen = [{ card: wire.find((w) => w.from === 'room-fair' && w.payload.subtype === 'nearby-reach').payload.reach.card, contactId: toFairCard.pubKey, address: toFairCard.peerAddr }];
     expect(refused, 'nothing was refused on the way').toEqual([]);
-    expect(seen).toHaveLength(1);
     // the card is the room self's own: it names the key that owns the room key at Fair's agent
     const card = decodeContactCard(seen[0].card);
     expect(card.pubKey, 'the card of the self that entered the room').toBe(fair.agent.nearbyRoomOwnerOf('default'));
@@ -77,9 +95,8 @@ describe('a Nearby card, then the first direct line to that contact', () => {
     const seen = []; rooms['room-fair'].subscribeToReach((r) => seen.push(r));
     // from the contact's thread, keyed by the address the card named: it goes to the room key that card came from
     const fairAddr = fair.agent.nearbyRoomOwnerOf('default');
-    const toFair = wire.find((w) => w.to === 'room-tess' && w.payload.subtype === 'nearby-reach');
-    const fairCardAddress = readReach(toFair.payload, 'room-fair').reach.address;
-    expect(await rooms['room-tess'].shareReach(fairCardAddress, { wantBack: false, press: { trigger: 'reach-back-yes', event: {} } })).toMatchObject({ ok: true });
+    // Tess shares back from the room (her press): Fair shared hers with Tess first, so Tess's card lands by itself
+    expect(await rooms['room-tess'].shareReach('room-fair', { wantBack: false, press: { trigger: 'reach-back-yes', event: {} } })).toMatchObject({ ok: true });
     await rooms['room-fair'].settled();
     expect(seen).toHaveLength(1);
     expect(seen[0].wantBack).toBe(false);
@@ -114,6 +131,8 @@ describe('a Nearby card, then the first direct line to that contact', () => {
     await fair.agent.sa.relays.add(relay.url, { identity: B.chatId, awaitReady: true });   // a persona speaks on its own socket
     rooms['room-fair-b'] = roomOf(fair, 'room-fair-b', 'room-tess', { id: personaId, name: 'Buurt' });
     const seen = []; rooms['room-tess'].subscribeToReach((r) => seen.push(r));
+    // Tess shared her card with this room key first (her press): the persona's card comes back chosen
+    expect(await rooms['room-tess'].shareReach('room-fair-b', { wantBack: true, press: PRESS })).toMatchObject({ ok: true });
     expect(await rooms['room-fair-b'].shareReach('room-tess', { wantBack: false, press: PRESS })).toMatchObject({ ok: true });
     await rooms['room-tess'].settled();
     expect(seen).toHaveLength(1);

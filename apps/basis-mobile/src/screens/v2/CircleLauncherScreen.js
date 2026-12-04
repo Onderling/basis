@@ -35,7 +35,7 @@ const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
 import { TRANSPORT_MODES } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
-import { faceNoticeFor } from '../../../../basis/src/v2/nearbyRoomBinding.js';
+import { faceNoticeFor, reachSharedNotice } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
@@ -6169,7 +6169,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
   // 'deel je kaart' on an answer: the one way from the room to a contact (the press goes down with it)
   const shareCard = useCallback(async (from, event) => {
     const r = await bundle?.nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: event ?? null } });
-    setNotice(r?.ok ? { key: 'reach_shared_you' } : null);
+    setNotice(reachSharedNotice(r));   // whom my card went to
   }, [bundle]);
 
   const lastAsk = useRef(null);

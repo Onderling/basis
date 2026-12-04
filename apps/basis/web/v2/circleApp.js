@@ -810,7 +810,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachSharedNotice } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -1715,6 +1715,8 @@ function ensureNearbyRoom(agent = _peerAgent) {
     roomSelf: () => nearbyRoomSelfNow().self,
     // the room self's own chat key signs the card it shares (the key that card names)
     signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
+    // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is
+    door: (m) => (circleContactChannel?.cardAtDoor ? circleContactChannel.cardAtDoor(m) : 'no-door'),
   });
   _nearbyRoom = createNearbyRoomBinding({
     sendPeerMessage: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
@@ -1731,7 +1733,7 @@ function ensureNearbyRoom(agent = _peerAgent) {
     // that arrives (into the book), decided once (nearbyIdentity.js).
     myFace: () => _nearbyIdentity.myFace(),
     myReachCard: (roomKey) => _nearbyIdentity.myReachCard(roomKey),
-    takeCard: (card) => _nearbyIdentity.takeReachCard(card),
+    takeCard: (card, m) => _nearbyIdentity.takeReachCard(card, m),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
   // An answer to MY ask stays in the room (the Nearby screen shows it under the ask); it opens no thread.
@@ -3746,7 +3748,9 @@ async function showContactThread(contactId, { draft = '' } = {}) {
         const r = await room?.shareReach?.(thread.peerAddr, { wantBack: false, press: { trigger: 'reach-back-yes', event: ev ?? null } });
         if (r?.ok) {
           room?.settleReach?.(thread.peerAddr);
-          thread.messages.push({ origin: 'user', text: t('circle.nearbyScreen.reach_shared_you') });
+          // whom my card went to (`reachSharedNotice`)
+          const said = reachSharedNotice(r);
+          thread.messages.push({ origin: 'user', text: t(`circle.nearbyScreen.${said.key}`, said.vars) });
         }
         rerender();
       }
@@ -4437,7 +4441,7 @@ function showNearby() {
     // 'deel je kaart' on an answer to my ask: the one way from the room to a contact (the click goes down with it)
     onShareCard: async (from, ev) => {
       const r = await _nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: ev ?? null } });
-      notice = r?.ok ? { key: 'reach_shared_you' } : null;
+      notice = reachSharedNotice(r);   // whom my card went to
       draw(nearbyScreen.model());
     },
     level: roomLevel,

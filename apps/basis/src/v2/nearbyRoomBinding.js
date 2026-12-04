@@ -86,6 +86,12 @@ export const NEARBY_ROOM_SUBTYPES = Object.freeze([
  * someone else's. So the card's own key signs the room key it is sent from together with the card, and the receiver
  * checks that signature against the key the card names and the wire's sender: a card that is not its sender's is refused.
  */
+/**
+ * What the person is told after their card went out (`shareReach`'s answer): whom it went to, by name when the room
+ * gave one. `{key, vars}` under circle.nearbyScreen; null when nothing went.
+ */
+export const reachSharedNotice = (r) => (!r?.ok ? null
+  : r.name ? { key: 'reach_shared_with', vars: { name: r.name } } : { key: 'reach_shared_you' });
 export const reachCardMessage = (roomKey, card) => `${REACH_DOMAIN}\n${roomKey}\n${card}`;
 
 /**
@@ -162,8 +168,9 @@ export function receivePresence(payload, fromAddress, now = () => Date.now()) {
  *   `line({peer, who, text})` (peer = THEIR room key, null for what I said to the room) and `card({peer, address})`
  * @param {(roomKey: string) => Promise<{card: string, sig: string}|null>} [deps.myReachCard]  the room self's contact card,
  *   signed over the room key it is shared from (nearbyIdentity.js); null = nothing to share
- * @param {(card: string) => Promise<{ok: boolean, reason?: string}>} [deps.takeCard]  a card that arrived, into the book
- *   through the one add (nearbyIdentity.js); without it no card is taken
+ * @param {(card: string, m: {contactId: string, address: string, chosen: boolean}) => Promise<{ok: boolean, reason?: string}>} [deps.takeCard]
+ *   a card that arrived: decided at the contact door, then into the book through the one add (nearbyIdentity.js);
+ *   `chosen` = I shared my card with that room key in this visit. Without it no card is taken
  * @param {(message: string, sig: string, key: string) => boolean} [deps.verify]
  * @param {(record: {kind: 'reach-share', trigger: 'chip'|'reach-back-yes'|'none', ok: boolean, reason?: string, at: number}) => void} [deps.onShare]
  *   every attempt to share how to reach me, with what pressed it (the shell's diagnostics; default: the console)
@@ -192,6 +199,9 @@ export function createNearbyRoomBinding({
     return sendPeerMessage(address, payload, { sendAs: me, requireSendAs: true, guarantee: 'now' });
   };
   const inRoom = (from) => typeof from === 'string' && !!from && peersNow().some((p) => peerId(p) === from);
+  // A disclosure or a write takes the press it came from, with the event the shell received (a browser's synthetic
+  // click is not one): the trigger when it is one of `allowed`, else null.
+  const pressed = (press, allowed) => (press && allowed.includes(press.trigger) && press.event && press.event.isTrusted !== false ? press.trigger : null);
 
   // ── The held room ─────────────────────────────────────────────────────────────────────────────────────
   const heldAsks    = new Map();   // ask.id → ask (theirs)
@@ -205,6 +215,14 @@ export function createNearbyRoomBinding({
   const answersToMine = new Map();
   const roomKeyOfCard = new Map();   // the card's contact (its id and its address) → the room key it arrived from
   const landings = new Set();        // cards on their way into the book (`settled` waits for them)
+  // The room keys I shared my card with in this visit (my room key), by a press: "I wrote to them first", which the
+  // contact door counts as chosen when their card comes back (the room knows them by a room key until then)
+  const sharedWith = new Set();
+  const visit = { key: null };
+  const thisVisit = () => {
+    const me = roomAddressNow();
+    if (me !== visit.key) { visit.key = me; sharedWith.clear(); }
+  };
 
   const sweep = () => {
     const listed = new Set(peersNow().map(peerId));
@@ -340,15 +358,17 @@ export function createNearbyRoomBinding({
     [PRESENCE_MESSAGE]: gated((from, payload) => land('presence', receivePresence(payload, from, now))),
     // Not gated on the peer list: the answer ("share back") may land just after the other side's row went. It still
     // arrives on a room key, so it is a room exchange: both sides are in the room (the room key is the only key the
-    // LAN carries). The card is checked against that room key, goes INTO THE BOOK, and only then is anyone told: the
-    // book row is the contact, never the room key and never a row beside the book.
+    // LAN carries). The card is checked against that room key, then decided at THE CONTACT DOOR (`takeCard`): known, or
+    // someone I shared my card with in this visit → INTO THE BOOK, and only then is anyone told (the book row is the
+    // contact, never the room key and never a row beside the book); anyone else → held on their message request.
     [REACH_MESSAGE]: (from, payload) => {
       const read = readReach(payload, from, { now, verify });
       if (!read.ok) { report(new Error(`a shared card was refused: ${read.reason}`), 'receive:reach'); return; }
+      thisVisit();
       const r = read.reach;
       const landing = (async () => {
         let took = null;
-        try { took = typeof takeCard === 'function' ? await takeCard(r.card) : { ok: false, reason: 'no-book' }; }
+        try { took = typeof takeCard === 'function' ? await takeCard(r.card, { contactId: r.contactId, address: r.address, chosen: sharedWith.has(from) }) : { ok: false, reason: 'no-book' }; }
         catch (err) { took = { ok: false, reason: String(err?.message ?? err) }; }
         if (took?.ok !== true) { report(new Error(`a shared card was not kept: ${took?.reason ?? 'no-answer'}`), 'receive:reach'); return; }
         roomKeyOfCard.set(r.contactId, from); roomKeyOfCard.set(r.address, from);
@@ -458,8 +478,7 @@ export function createNearbyRoomBinding({
       // The share IS the disclosure, so it takes the press it came from: the Share chip, or "share back" on an
       // ask-back — with the event the shell received (a browser's synthetic click is not one). Anything else — a
       // call derived from a landing, a stray handler — is refused and said (2026-10-30: two shares nobody pressed).
-      const trigger = press && (press.trigger === 'chip' || press.trigger === 'reach-back-yes') && press.event
-        && press.event.isTrusted !== false ? press.trigger : null;
+      const trigger = pressed(press, ['chip', 'reach-back-yes']);
       const said = (ok, reason) => { try { onShare?.({ kind: 'reach-share', trigger: trigger ?? 'none', ok, ...(reason ? { reason } : {}), at: now() }); } catch { /* diagnostics only */ } };
       if (!trigger) { said(false, 'no-press'); return { ok: false, reason: 'no-press' }; }
       const me = roomAddressNow();
@@ -468,10 +487,14 @@ export function createNearbyRoomBinding({
       try { mine = await (typeof myReachCard === 'function' ? myReachCard(me) : null); } catch { mine = null; }
       if (!mine?.card || !mine?.sig) { said(false, 'nothing-to-share'); return { ok: false, reason: 'nothing-to-share' }; }
       try {
+        thisVisit();
         await sendAsRoom(toAddress, { subtype: REACH_MESSAGE, msgId: `reach:${now()}`, reach: { card: mine.card, sig: mine.sig, wantBack } });
+        sharedWith.add(toAddress);        // their card back lands by itself: I asked for it with this press
+        // whom my card went to, so the person is told (their face in the room, else the name on their card)
+        const name = presence.get(toAddress)?.label ?? pendingReach.get(toAddress)?.name ?? null;
         pendingReach.delete(toAddress);   // answering their ask-back settles it
         said(true);
-        return { ok: true };
+        return { ok: true, name };
       } catch (err) {
         report(err, 'shareReach');
         said(false, 'send-failed');

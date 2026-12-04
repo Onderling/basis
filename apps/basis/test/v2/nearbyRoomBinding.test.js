@@ -4,7 +4,7 @@
  * by the module that owns it, `from` taken from the wire.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor, readReach, reachCardMessage } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor, readReach, reachCardMessage, reachSharedNotice } from '../../src/v2/nearbyRoomBinding.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createAsk, answerAsk } from '../../src/v2/nearbyAsks.js';
@@ -471,6 +471,35 @@ describe('rung 4 — the deliberate reach exchange', () => {
     expect(await mk({ myAddress: () => 'a' }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-to-share' });
     expect(await mk({ myAddress: () => 'a', myReachCard: async () => null }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'nothing-to-share' });
     expect(await mk({ myReachCard: signer(A_SELF) }).shareReach('x', { press: { trigger: 'chip', event: {} } })).toMatchObject({ ok: false, reason: 'not-in-room' });
+  });
+
+  it('the door hears whether I shared my card with that room key first; a card it holds opens nothing; the share names whom', async () => {
+    // Frits 2026-12-04: the card goes to the contact door (nearbyIdentity → contactThreadChannel.cardAtDoor). The binding's part
+    // is what only the room knows: that I shared my card with this room key in this visit ("I wrote to them first").
+    const asked = []; const opened = [];
+    const b = createNearbyRoomBinding({
+      sendPeerMessage: async () => ({ delivered: true }), listPeers: () => [{ pubKey: 'a' }, { pubKey: 'c' }], myAddress: () => 'b', now, verify,
+      myReachCard: signer(B_SELF), onShare: () => {}, onError: () => {},
+      takeCard: async (card, m) => { asked.push(m); return m.chosen ? { ok: true } : { ok: false, reason: 'held' }; },
+    });
+    b.subscribeToReach((r) => opened.push(r.from));
+    // nobody asked: the door holds it, and nothing opens
+    b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: true } });
+    await b.settled();
+    expect(asked[0]).toEqual({ contactId: A_SELF, address: A_SELF, chosen: false });
+    expect(opened).toEqual([]);
+    expect(b.pendingReachFrom('a'), 'a held card asks nothing back here: the request does').toBeNull();
+    // I share with 'c' (they have a face in the room): the notice names them, and their card back is chosen
+    b.onPeerMessage('c', { subtype: 'nearby-presence', presence: { label: 'Ans' } });
+    const r = await b.shareReach('c', { press: { trigger: 'chip', event: {} } });
+    expect(reachSharedNotice(r), 'the person is told whom their card went to').toEqual({ key: 'reach_shared_with', vars: { name: 'Ans' } });
+    const C_SELF = 'C-self-key-0000000000000000000000000000000000';
+    b.onPeerMessage('c', { subtype: 'nearby-reach', reach: { ...signer(C_SELF)('c'), wantBack: false } });
+    await b.settled();
+    expect(asked[1]).toEqual({ contactId: C_SELF, address: C_SELF, chosen: true });
+    expect(opened).toEqual(['c']);
+    expect(reachSharedNotice({ ok: true }), 'no name in the room: the plain line').toEqual({ key: 'reach_shared_you' });
+    expect(reachSharedNotice({ ok: false })).toBeNull();
   });
 });
 

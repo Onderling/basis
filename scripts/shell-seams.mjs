@@ -90,6 +90,10 @@ export const SEAMS = Object.freeze([
   // NKN RUNS ONLY WHILE THE PERSON HAS IT ON (decision 2026-12-03, "NKN per persona"): the agent reads the person's
   // sealed choices through the store the shell hands; a shell that hands none runs no NKN at all. The box opens no NKN.
   { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
+  // THE INVITE'S NKN ADDRESS IS THE AGENT'S ANSWER: the invite sheet hands the agent's `inviteNkn` to the shared builder,
+  // which asks it for the admin persona's address and, with no connection point, keeps that persona's NKN on until the
+  // invite ends. A shell that computes the address itself, or hands nothing, invites a pure-NKN joiner nobody can reach.
+  { id: 'invite-nkn', pattern: /inviteNkn:\s*[A-Za-z_?.]+\.inviteNkn\b/, shells: ['web', 'mobile'], why: 'an invite made with no connection point carries no reachable admin address, and the admin is never told NKN stays on' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
   // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that
   // arrives while it is open (an admin's save elsewhere, a vote decided) is announced by the policy store, and the open

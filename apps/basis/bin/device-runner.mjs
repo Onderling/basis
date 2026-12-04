@@ -791,6 +791,15 @@ if (relayUrl) {
     })().catch(() => {});
   };
 
+  // Any other turn into a contact thread (a threaded answer to a post) meets the same admission a message meets, on a
+  // function profile: decided first, kept only when admitted; a refusal is counted by the admission (never who).
+  const admitThenLand = ({ contactId, fromAddr, text, messageId }, land) => {
+    if (!inboundAdmit) return land();
+    return inboundAdmit({ contactId, fromAddr, text, messageId })
+      .then((d) => (d?.admitted ? land() : null))
+      .catch(() => null);
+  };
+
   // The redeem pair (the join's wire), as both shells wire it — here for the pair roster: the box founds or joins
   // the hidden two-member circle with a contact, and admits the contact into one it founded.
   const sendPeer = (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload));
@@ -897,11 +906,15 @@ if (relayUrl) {
       [COMPANION_GRANT_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => companionGrantDoor.accept?.(from, payload)),
       // a linked person revoked one of their devices: the root's tombstone, which any party may deliver
       [IDENTITY_LINK_REVOKE_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => linkRevokeDoor.handle?.(payload)),
+      // a threaded answer to a post is a door into a contact thread too: the channel's door decides who is known (a
+      // person's box), and on a function profile, whose door is open, the inbox's own admission decides first, as for
+      // a message (the stranger budgets). Nothing of a refused answer is kept.
       'chat-message': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
         deliverToThread: ({ contactId, fromAddr, text, messageId, ts, replyTo }) =>
-          landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo }),
+          admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo })),
         identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
         noteAnswer: (addr, requestId) => agent.noteAnswer?.(addr, requestId),
+        isKnownSender: (contactId, fromAddr, to) => contactChannel.knownSender(contactId, fromAddr, to),
       })),
     },
     // TESTING ONLY (`ONDERLING_WALK_SHAPES=1`, an environment variable, off in every release config): the frame's key

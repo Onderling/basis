@@ -35,6 +35,7 @@ const ME = 'pk-me';
 const BRAM = 'pk-bram';
 const CATO = 'pk-cato';
 const MY_SEED = 5;
+const ADMIN = 'pk-admin';   // the circle's admin, on every member's roster: relays a newcomer's address after the join
 
 /**
  * A host agent with exactly the seams this module reaches for. `rows` is LIVE: a recorded
@@ -49,6 +50,9 @@ function fakeAgent({ rows = [], selfWebid = ME, seed = MY_SEED } = {}) {
     // as the host's: the member defaults to this device's self in the circle
     signCircleLink:   (cid, gid, addr, member = selfWebid) => signCircleLinkFromSeed(seedOf(seed), cid, gid, addr, member),
     registerPeerAddress: (address, pubKey, opts) => { log.registered.push({ address, pubKey, opts }); return true; },
+    // who may tell this device a circle's addresses: someone on its roster here (the admin who relays is, as on a real one)
+    isMemberOf: async (cid, addr) => addr === ADMIN || rows.some((r) => [r.webid, r.pubKey, r.circleAddress].includes(addr)),
+    isOwnDevice: async (addr) => addr === 'pk-my-laptop',
     recordCircleSenders: async ({ circleId, members }) => {
       log.snapshots.push({ circleId, keys: members.map((m) => m.circleAddress ?? m.pubKey) });
       return members.length;
@@ -215,6 +219,27 @@ describe('receiving an announcement', () => {
     ] });
     const rec = log.skills.find((s) => s.op === 'recordCircleAddressAnnouncement');
     expect(rec.args.primary).toBe(true);
+  });
+
+  it('a proven announcement for someone NOT on the roster here, from a sender who is not on it either: nothing written, answered refused (it comes again after the fold)', async () => {
+    const rows = [{ webid: ME, pubKey: ME }];
+    const { agent, log } = fakeAgent({ rows });
+    const refusals = [];
+    const handler = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET, onRefused: (c) => refusals.push(c) });
+    const res = await handler(BRAM, envelopeOf([bramAnnouncement]));
+    expect(res).toEqual({ recorded: 0, unproven: 0, refused: true });
+    expect(opsCalled(log)).not.toContain('recordCircleAddressAnnouncement');
+    expect(rows).toHaveLength(1);
+    expect(refusals).toEqual(['not-a-member']);
+  });
+
+  it('one of my own devices may carry a newcomer\'s address; a member already on the roster may be announced by any sender (it patches)', async () => {
+    const rows = [{ webid: ME, pubKey: ME }];
+    const { agent } = fakeAgent({ rows });
+    const handler = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
+    expect(await handler('pk-my-laptop', envelopeOf([bramAnnouncement]))).toEqual({ recorded: 1, unproven: 0 });
+    expect(await handler('pk-bram-phone', envelopeOf([bramAnnouncement]))).toMatchObject({ unproven: 0 });
+    expect(rows.map((r) => r.webid)).toEqual([ME, BRAM]);
   });
 
   it('an unprovable announcement writes nothing and refreshes nothing', async () => {

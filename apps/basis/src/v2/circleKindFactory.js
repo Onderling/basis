@@ -52,6 +52,10 @@ export function makeCircleKindReceiver({ subtype, payloadKey, logTag }) {
     dedup    = null,
     logger   = console,
     dedupCap = DEFAULT_DEDUP_CAP,
+    // a member of THAT circle on this device's own roster (`agent.isMemberOf`); absent, nothing is kept (fail closed).
+    // A circle's broadcast arrives at the person address, which the wire does not authorize against any roster.
+    isMember = null,
+    onRefused = null,
   } = {}) {
     if (!pendingStore || typeof pendingStore.set !== 'function') {
       throw new Error(`${logTag} makeCirclePeerHandler: pendingStore.set required`);
@@ -67,6 +71,9 @@ export function makeCircleKindReceiver({ subtype, payloadKey, logTag }) {
         logger.debug?.(`${logTag} duplicate msgId, skipping`, payload.msgId);
         return;
       }
+      let member = false;
+      try { member = typeof isMember === 'function' && (await isMember(payload.circleId, fromPeerAddr)) === true; } catch { member = false; }
+      if (!member) { try { onRefused?.('not-a-member'); } catch { /* */ } return; }
       seen.add(payload.msgId);
 
       try {

@@ -194,9 +194,12 @@ export class CalendarStore {
    * @param {{eventId: string, actor: string, response: 'accepted'|'declined'|'tentative'}} args
    * @returns {Promise<CalendarEvent>}
    */
-  async rsvp({ eventId, actor, response }) {
+  async rsvp({ eventId, actor, response, from = null }) {
     const event = await this.getById(eventId);
     if (!event) throw new Error(`CalendarStore.rsvp: no event with id "${eventId}"`);
+    // an answer from another device (`from`, the wire's sender): only to an event I organise, from someone I invited
+    const refusedAnswer = remoteChangeRefused(event, 'answer', from);
+    if (refusedAnswer) throw new Error(refusedAnswer);
     const next = rsvpEvent(event, actor, response);
     await this.#write(next);
     await this.#refreshIcsFeed();
@@ -206,12 +209,17 @@ export class CalendarStore {
   /**
    * Cancel an event.
    *
-   * @param {{eventId: string, actor?: string}} args
+   * A cancel from another device names who asks (`from`, the wire's sender): only the organiser who invited me cancels;
+   * an event of my own is cancelled by me alone. Without `from` it is this person's own act.
+   *
+   * @param {{eventId: string, actor?: string, from?: string|null}} args
    * @returns {Promise<{ id: string }>}
    */
-  async cancel({ eventId, actor }) {
+  async cancel({ eventId, actor, from = null }) {
     const event = await this.getById(eventId);
     if (!event) throw new Error(`CalendarStore.cancel: no event with id "${eventId}"`);
+    const refusedCancel = remoteChangeRefused(event, 'cancel', from);
+    if (refusedCancel) throw new Error(refusedCancel);
     const next = {
       ...event,
       state:        'cancelled',
@@ -442,6 +450,21 @@ export function buildEvent(args = {}, { actorDefault = 'webid:local-demo-user' }
     };
 
     return event;
+}
+
+/**
+ * WHO ON ANOTHER DEVICE MAY CHANGE AN EVENT (`from`, the wire's sender; null = this person's own act, always allowed).
+ * A cancel: only the organiser who invited me (the address the invite came from); an event of my own is cancelled by
+ * me alone. An answer: only to an event I organise, from someone I invited to it. Null when allowed, else the refusal.
+ * @param {object} event
+ * @param {'cancel'|'answer'} act
+ * @param {string|null} from
+ * @returns {null|'not-the-organiser'|'not-invited'}
+ */
+export function remoteChangeRefused(event, act, from) {
+  if (from == null) return null;
+  if (act === 'cancel') return event?._organiserAddr && event._organiserAddr === from ? null : 'not-the-organiser';
+  return !event?._organiserAddr && (event?.attendeeAddrs ?? []).includes(from) ? null : 'not-invited';
 }
 
 /** An event's RSVP by one person, as a new event (`accepted` · `declined` · `tentative`). */

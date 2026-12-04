@@ -51,7 +51,7 @@ describe('circle triplet · anti-drift guard (one factory, three kinds)', () => 
   it('all three receivers share the factory shape (same behaviour, kind-specific descriptor)', async () => {
     for (const kind of RECEIVER_KINDS) {
       const pending = { set: vi.fn().mockResolvedValue(undefined) };
-      const handler = kind.make({ pendingStore: pending, logger: silentLogger });
+      const handler = kind.make({ pendingStore: pending, logger: silentLogger, isMember: () => true });
 
       // Missing pendingStore throws for every kind (same guard).
       expect(() => kind.make({})).toThrow(/pendingStore/);

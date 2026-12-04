@@ -9,6 +9,7 @@ function deps(overrides = {}) {
     callSkill:     vi.fn(async () => ({ ok: true })),
     addMainBubble: vi.fn(),
     publishEvent:  vi.fn(),
+    isKnownSender: () => true,   // a known sender (the stranger's case is strangerWrites.test.js)
     logger:        { info: () => {}, warn: () => {}, error: () => {} },
     ...overrides,
   };

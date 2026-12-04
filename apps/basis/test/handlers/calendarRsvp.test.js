@@ -28,7 +28,7 @@ describe('makeHandleCalendarRsvp', () => {
         response === 'accepted'  ? 'rsvpAccept' :
         response === 'declined'  ? 'rsvpDecline' : 'rsvpTentative';
       expect(d.callSkill).toHaveBeenCalledWith('calendar', expectedSkill, {
-        id: 'e1', actor: 'peer-A',
+        id: 'e1', actor: 'peer-A', from: 'peer-A',   // the store checks who asks: the wire's sender
       });
       expect(d.publishEvent).toHaveBeenCalled();
     },

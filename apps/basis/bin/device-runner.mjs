@@ -804,6 +804,7 @@ if (relayUrl) {
     // this device's per-circle address on the redeem path, proven with its own key (source circle == the circle joined)
     circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
     signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
+    memberProofFor: (gid, addr) => agent.memberProofFor?.(gid, addr) ?? null,
     // the box holds no pod session, so a pod-backed circle's redeem names no pod WebID: it joins without a pod grant
     podWebId: () => null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)

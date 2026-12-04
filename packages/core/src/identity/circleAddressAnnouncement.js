@@ -41,7 +41,9 @@
 // writes or reads (never from a field that travels with the proof), so a carrier who re-attributes a proven address
 // to another member breaks the proof.
 import { verifyCeremonyCommitmentDeclaration } from './ceremonyCommitment.js';
-import { signCircleLink, signCircleLinkFromSeed, verifyCircleLink } from './circleLink.js';
+import { circleLinkMessage, signCircleLink, signCircleLinkFromSeed, verifyCircleLink } from './circleLink.js';
+import { AgentIdentity } from './AgentIdentity.js';
+import { encode as b64encode } from '../crypto/b64.js';
 import { deriveCircleAddress } from './circleAddress.js';
 
 /**
@@ -72,7 +74,7 @@ export const CIRCLE_ADDRESS_ANNOUNCE_KIND = 'circle-address-announce';
  */
 export function circleAddressAnnouncement({
   circleId, memberWebid, circleAddress, circleAddressProof, personaProperties,
-  ceremonyCommitment, ceremonyCommitmentProof, primary,
+  ceremonyCommitment, ceremonyCommitmentProof, primary, memberProof,
 } = {}) {
   const s = (v) => (typeof v === 'string' ? v : '');
   const out = {
@@ -85,6 +87,9 @@ export function circleAddressAnnouncement({
   // Not covered by the address proof (the same roster-level trust as the release below): the worst a relaying
   // carrier can do with it is put one of the member's own proven addresses first. Absent unless true.
   if (primary === true) out.primary = true;
+  // the MEMBER's own key over the same link message (`memberProof`): the address proof is signed by the address's key,
+  // which anyone can mint for any member; only this one says the member gave the address. Passed on unchanged.
+  if (typeof memberProof === 'string' && memberProof) out.memberProof = memberProof;
   // The member's CEREMONY COMMITMENT for this circle (who may retire this address: the owner root — see
   // ceremonyCommitment.js), declared by the device and signed with the circle key the address proves, so a
   // relaying carrier cannot substitute it. Optional on the wire; verified when present.
@@ -116,6 +121,7 @@ export function circleAddressAnnouncement({
  */
 export function ownCircleAddressAnnouncement({
   circleId, memberWebid, circleAddressFor, signCircleAddress, ceremonyCommitmentFor = null, signCeremonyCommitment = null, primary = false,
+  memberProofFor = null,
 } = {}) {
   if (typeof circleAddressFor !== 'function' || typeof signCircleAddress !== 'function') return null;
   if (typeof circleId !== 'string' || !circleId) return null;
@@ -134,8 +140,14 @@ export function ownCircleAddressAnnouncement({
         commitmentProof = commitment ? signCeremonyCommitment(circleId, circleAddress, commitment) : null;
       } catch { commitment = null; commitmentProof = null; }
     }
+    // …and the member's own key signs the same message (every device of the member holds it: an enrolled one too)
+    let memberProof = null;
+    if (typeof memberProofFor === 'function') {
+      try { memberProof = memberProofFor(circleId, circleAddress, memberWebid) ?? null; } catch { memberProof = null; }
+    }
     return circleAddressAnnouncement({
       circleId, memberWebid, circleAddress, circleAddressProof, primary,
+      ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}),
       ...(commitment && commitmentProof ? { ceremonyCommitment: commitment, ceremonyCommitmentProof: commitmentProof } : {}),
     });
   } catch {
@@ -223,4 +235,29 @@ export function verifyCircleAddressAnnouncements(announcements, expectedCircleId
 
 // Re-exported so a caller that mints announcements does not also have to reach into `circleLink.js`
 // for the signer — the two are one operation from the outside.
+/**
+ * The member's own signature over an address of theirs (`memberProof`), as the wire carries it (base64url).
+ * @param {{sign: (msg: string) => Uint8Array}} identity  the member's own key (the persona's chat key)
+ * @returns {string}
+ */
+export function signMemberProof(identity, circleId, circleAddress, memberWebid) {
+  return b64encode(identity.sign(circleLinkMessage(circleId, circleAddress, memberWebid)));
+}
+
+/**
+ * Whether the MEMBER gave this address: `memberProof` is the member's own key (the row's member key, `memberWebid`)
+ * over the circle link message. Required before a NEW address is put on an existing member's row; an address proof
+ * alone is signed by the address's own key, which anyone can mint naming any member.
+ *
+ * @param {{circleId: string, memberWebid: string, circleAddress: string, memberProof?: string}} a
+ * @param {(msg: string, sig: string, pubKey: string) => boolean} [verify]  the signature check (default AgentIdentity's)
+ * @returns {boolean}
+ */
+export function verifyMemberProof(a, verify = null) {
+  const { circleId, memberWebid, circleAddress, memberProof } = a ?? {};
+  if (![circleId, memberWebid, circleAddress, memberProof].every((v) => typeof v === 'string' && v)) return false;
+  const check = typeof verify === 'function' ? verify : (msg, sig, key) => AgentIdentity.verify(msg, sig, key);
+  try { return check(circleLinkMessage(circleId, circleAddress, memberWebid), memberProof, memberWebid) === true; } catch { return false; }
+}
+
 export { signCircleLink, verifyCircleLink };

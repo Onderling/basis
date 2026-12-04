@@ -47,7 +47,7 @@ import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND,
   circleAddressAnnouncement,
   ownCircleAddressAnnouncement,
-  verifyCircleAddressAnnouncements,
+  verifyCircleAddressAnnouncements, verifyMemberProof,
 } from '@onderling/core';
 
 import { bindCircleAddressKeysFor } from './householdRosterPairing.js';
@@ -101,6 +101,9 @@ export function announcementsFromRoster({ members, circleId, exceptWebid = null 
       memberWebid,
       circleAddress:      m.circleAddress,
       circleAddressProof: m.circleAddressProof,
+      // the member's own key over the address, where the row holds it: a receiver that does not have the address on
+      // the member's row yet takes it only with this (checked against the member's key, whoever carries it)
+      ...(typeof m?.memberProof === 'string' && m.memberProof ? { memberProof: m.memberProof } : {}),
       // The member's per-circle RELEASE rides along, completing the roster projection: the row this
       // reads from holds only what the member disclosed to THIS circle, so a member who released
       // nothing carries nothing. `circleAddressAnnouncement` drops an empty/junk value at the boundary.
@@ -120,6 +123,8 @@ export function ownAnnouncementFor({ agent, circleId, primary = false } = {}) {
     // The same signature the join and the redeem response already carry: signed by the key behind
     // the address, over a challenge bound to this circle (`signCircleLink`). No new primitive.
     signCircleAddress: (cid, address) => agent?.signCircleLink?.(cid, cid, address) ?? null,
+    // …and the member's own key over the same message (`memberProof`): a new address on a member's row needs it
+    memberProofFor: (cid, address) => agent?.memberProofFor?.(cid, address) ?? null,
     // The ceremony commitment (who may retire this address: the owner root — core ceremonyCommitment.js),
     // declared by this device and signed with this circle's key. Absent on a host that has no root pubkey.
     ceremonyCommitmentFor: (cid) => agent?.ceremonyCommitmentFor?.(cid) ?? null,
@@ -473,18 +478,41 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     }
     // WHO MAY PUT SOMEONE NEW ON MY ROSTER: the record below runs as this device, which may CREATE a member's row, so a
     // key in no circle of mine would otherwise announce itself onto the roster (and into the authorize snapshot). An
-    // announcement for a member already on the roster here goes on as before (it patches their row); one for someone not
-    // on it is kept only from a sender who is (the admin relaying a newcomer after the join) or from one of my own
-    // devices (carrying what it learned). Otherwise it is answered `refused`, so the copy comes again after the fold.
+    // announcement for someone not on it is kept only from a sender who is (the admin relaying a newcomer after the join)
+    // or from one of my own devices (carrying what it learned). Otherwise it is answered `refused`, so the copy comes
+    // again after the fold.
+    // WHO MAY GIVE A MEMBER A NEW ADDRESS: the address proof is signed by the address's own key, which anyone can mint
+    // naming any member. An address already on the member's row goes on as before; a NEW one is kept only when the
+    // member's own key signed it (`memberProof`, verified against the row's member key). Every device of the member
+    // holds that key; a relay passes the field on unchanged, so the carrier is never what is trusted.
     const ask = async (fn, ...a) => { try { return typeof fn === 'function' && (await fn(...a)) === true; } catch { return false; } };
     let senderMayIntroduce = null;   // asked once, only when needed
+    let rows = null;                 // this circle's roster here, read once, only when needed
+    const addressesOf = async (webid) => {
+      if (rows == null) {
+        try { rows = (await agent?.callSkill?.('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
+      }
+      const row = rows.find((r) => r?.webid === webid);
+      return row ? [row.circleAddress, ...(Array.isArray(row.circleAddresses) ? row.circleAddresses.map((x) => (typeof x === 'string' ? x : x?.address)) : [])].filter(Boolean) : [];
+    };
     const admitted = [];
+    let newWithoutMember = 0;
     for (const one of proven) {
-      if (await ask(agent?.isMemberOf, circleId, one.memberWebid)) { admitted.push(one); continue; }
+      if (await ask(agent?.isMemberOf, circleId, one.memberWebid)) {
+        // the signature first (no read); the row only when it does not verify
+        if (verifyMemberProof(one) || (await addressesOf(one.memberWebid)).includes(one.circleAddress)) admitted.push(one);
+        else newWithoutMember += 1;
+        continue;
+      }
       senderMayIntroduce ??= (await ask(agent?.isMemberOf, circleId, fromPeerAddr)) || (await ask(agent?.isOwnDevice, fromPeerAddr));
       if (senderMayIntroduce) admitted.push(one);
     }
-    const notAdmitted = proven.length - admitted.length;
+    if (newWithoutMember > 0) {
+      logger?.warn?.(`[circle-address] refused ${newWithoutMember} new address(es) for ${circleId}: not signed by the member's own key`);
+      try { onRefused?.('not-the-member'); } catch { /* the log never breaks a receive */ }
+    }
+    const notAdmitted = proven.length - admitted.length - newWithoutMember;
+    if (newWithoutMember > 0 && admitted.length === 0 && notAdmitted === 0) return { recorded: 0, unproven };
     if (notAdmitted > 0) {
       logger?.warn?.(`[circle-address] refused ${notAdmitted} announcement(s) for ${circleId}: a member not on its roster here, from a sender who may not introduce one`);
       try { onRefused?.('not-a-member'); } catch { /* the log never breaks a receive */ }

@@ -1645,7 +1645,7 @@ by the substrate that fans it and the app that receives it, so the two cannot dr
 **Kind:** function · **Import:** `circleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, ceremonyCommitment, ceremonyCommitmentProof, primary, } = {})
+circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, ceremonyCommitment, ceremonyCommitmentProof, primary, memberProof, } = {})
 ```
 
 Shape one announcement — a WHITELIST: anything a caller passes that
@@ -1675,7 +1675,7 @@ empty release, so nothing travels. A future hardening could sign the release; re
 **Kind:** function · **Import:** `ownCircleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, ceremonyCommitmentFor = null, signCeremonyCommitment = null, primary = false, } = {})
+ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, ceremonyCommitmentFor = null, signCeremonyCommitment = null, primary = false, memberProofFor = null, } = {})
 ```
 
 Mint this device's own announcement for one circle, from the seams every host already exposes.
@@ -1756,6 +1756,41 @@ with no visible cause.
 - `[expectedCircleId]` `string`
 
 **Returns:** `Array<{circleId, memberWebid, circleAddress, circleAddressProof}>`
+
+### `signMemberProof`
+
+**Kind:** function · **Import:** `signMemberProof` from `'@onderling/core'`
+
+```js
+signMemberProof(identity, circleId, circleAddress, memberWebid)
+```
+
+The member's own signature over an address of theirs (`memberProof`), as the wire carries it (base64url).
+
+**Parameters**
+
+- `identity` `{sign: (msg: string) => Uint8Array}` — the member's own key (the persona's chat key)
+
+**Returns:** `string`
+
+### `verifyMemberProof`
+
+**Kind:** function · **Import:** `verifyMemberProof` from `'@onderling/core'`
+
+```js
+verifyMemberProof(a, verify = null)
+```
+
+Whether the MEMBER gave this address: `memberProof` is the member's own key (the row's member key, `memberWebid`)
+over the circle link message. Required before a NEW address is put on an existing member's row; an address proof
+alone is signed by the address's own key, which anyone can mint naming any member.
+
+**Parameters**
+
+- `a` `{circleId: string, memberWebid: string, circleAddress: string, memberProof?: string}`
+- `[verify]` `(msg: string, sig: string, pubKey: string) => boolean` — the signature check (default AgentIdentity's)
+
+**Returns:** `boolean`
 
 ## `src/identity/circleLink.js`
 

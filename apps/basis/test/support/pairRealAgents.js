@@ -603,6 +603,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     circleAddressFor: agent.circleAddressFor,
     // …and prove it (web ≡ mobile ≡ harness): a fresh per-circle address is signed with its own key.
     signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
+    memberProofFor: (gid, addr) => agent.memberProofFor?.(gid, addr) ?? null,
     circleSelfFor: (gid) => agent.circleSelf?.(gid) ?? null,   // as the three shells: a persona's redeem leaves as it
     profileKind:   () => agent.profileKind?.() ?? 'person',     // as the three shells: a bot's node says so
     podWebId:      () => podWebId,   // as web and mobile hand their pod session's WebID (the box: none)

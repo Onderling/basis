@@ -799,6 +799,7 @@ export async function createSecureAgent(opts = {}) {
   // ─── Peer state (NKN cross-peer; stays idle until connect()) ───
   let peerTransport = null;
   const peerState = { status: 'idle', address: null, error: null };
+  const personaNkn = new Map();   // a persona's pubKey → { identity, tx }: its own NKN client (addPersonaNkn)
   // Keyed by `${peerAddress}|${theAddressWeSpokeFrom}` (`helloKey`) — Decision 4. An HI announces ONE
   // of our identities: having introduced our canonical self to a peer says nothing about whether they
   // hold the per-circle key we are about to sign with, and treating it as if it did leaves them unable
@@ -2031,6 +2032,35 @@ export async function createSecureAgent(opts = {}) {
     peerState.address = null;
     peerState.error = null;
     if (tx && auditAutoLog) audit('peer.disconnect', null);
+  }
+
+  /**
+   * A persona's OWN NKN client (decision 2026-12-03, "NKN per persona"): opened at the persona's seed, which the agent
+   * derives from the persona's secret and hands in (never one nkn-sdk makes up, never one from a key). Like a persona's
+   * relay socket it receives into this one agent and never joins the router, so nothing of another identity leaves on
+   * it. `identifier` (optional) is the NKN sub-address prefix, for one device among the persona's devices.
+   */
+  async function addPersonaNkn(personaIdentity, { seed = null, identifier = null, nknLib: lib = null } = {}) {
+    if (!personaIdentity?.pubKey) throw new Error('peer.personas.add: a persona identity is needed');
+    if (!(seed instanceof Uint8Array) && !(typeof seed === 'string' && seed)) throw new Error('peer.personas.add: the persona seed is needed');
+    const have = personaNkn.get(personaIdentity.pubKey);
+    if (have) return { persona: personaIdentity.pubKey, address: have.tx.address ?? null };
+    const nknLib = lib ?? opts.nknLib;
+    if (!nknLib) throw new Error('peer.personas.add: no nknLib');
+    const tx = new NknTransport({ identity: personaIdentity, nknLib, seed, ...(identifier ? { identifier } : {}) });
+    makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
+    await tx.connect();
+    personaNkn.set(personaIdentity.pubKey, { identity: personaIdentity, tx });
+    if (auditAutoLog) audit('peer.persona.add', null);
+    return { persona: personaIdentity.pubKey, address: tx.address ?? null };
+  }
+  /** Close a persona's NKN client (NKN went off for it). None: nothing. */
+  async function removePersonaNkn(pubKey) {
+    const have = personaNkn.get(pubKey);
+    if (!have) return;
+    personaNkn.delete(pubKey);
+    try { await have.tx.disconnect?.(); } catch { /* swallow */ }
+    if (auditAutoLog) audit('peer.persona.remove', null);
   }
 
   /**
@@ -3267,6 +3297,8 @@ export async function createSecureAgent(opts = {}) {
     personaTransports.clear();
     try { await relayTransport?.disconnect?.(); } catch { /* defensive */ }
     try { await peerTransport?.disconnect?.(); } catch { /* defensive */ }
+    for (const [, e] of personaNkn) { try { await e.tx.disconnect?.(); } catch { /* defensive */ } }
+    personaNkn.clear();
     try { await agent.stop?.(); } catch { /* defensive */ }
     peerTransport = null;
     peerState.status = 'idle';
@@ -3435,6 +3467,12 @@ export async function createSecureAgent(opts = {}) {
     peer: {
       connect: connectPeer,
       disconnect: disconnectPeer,
+      /** A persona's own NKN client: `add(identity, { seed, identifier? })`, `remove(pubKey)`, `list()`. */
+      personas: {
+        add: addPersonaNkn,
+        remove: removePersonaNkn,
+        list: () => [...personaNkn.entries()].map(([persona, e]) => ({ persona, address: e.tx.address ?? null })),
+      },
       sendTo:  sendToPeer,
       invoke:  invokePeer,
       /** The route decision for `addr` under `scope`, described by kind without sending (see `explainRoute`). */

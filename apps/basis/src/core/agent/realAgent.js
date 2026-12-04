@@ -299,7 +299,12 @@ import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { createRestoreHold, HISTORY_LOADING } from '../../v2/restoreHold.js';   // a restored device signs nothing it would chain from nothing
+import { createRestoreHold, HISTORY_LOADING } from '../../v2/restoreHold.js';
+import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
+import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
+import { KEY_LANE } from '../../v2/keyManifest.js';
+import { ITEMS_LANE } from '../../v2/itemsManifest.js';
+import { CHAT_LANE } from '../../v2/chatManifest.js';   // a restored device signs nothing it would chain from nothing
 import { nearbyLevelWrites, NEARBY_CONTEXT } from '../../v2/nearbyLevel.js';
 import { parseDateInput as parseCalendarDate } from '@onderling-app/calendar';
 // Imported by RELATIVE path (not the `@onderling-app/household` package name)
@@ -676,14 +681,23 @@ export async function createRealHouseholdAgent(opts = {}) {
     const held = await restoreHold.heldOf(circleIds, lanes);
     if (!held.length) return held;
     hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
-    for (const c of held) {
-      // the person's own other devices first (they share the person's row, so a member walk never asks them), then the members
-      let own = [];
-      try { own = (await deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
-      Promise.resolve(restoreCatchUpRef.current?.(c, lanes, { own })).catch(() => {});
-    }
+    for (const c of held) askHeldCircle(c, lanes);
     return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
   };
+  /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
+   *  member walk never asks them), then the members. Never waits. */
+  async function askHeldCircle(c, lanes) {
+    let own = [];
+    try { own = (await deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
+    Promise.resolve(restoreCatchUpRef.current?.(c, lanes, { own })).catch(() => {});
+  }
+  // …and again when someone in a held circle is heard (heldCircleHeard.js): a member who was offline at the start
+  const heldCircleAsk = createHeldCircleAsk({
+    held: () => restoreHold.status().held === true,
+    heldOf: (ids, lanes) => restoreHold.heldOf(ids, lanes),
+    lanes: () => [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE],
+    ask: (c, lanes) => askHeldCircle(c, lanes),
+  });
   // The household and folio agents are gone — their ops are the host's, and the host key is the one issuer. An install
   // from before still holds the private keys they kept at rest; nothing owns those now, so they are forgotten here, at
   // every boot (an emptied prefix lists nothing, so after the first boot this does nothing).
@@ -10925,6 +10939,12 @@ export async function createRealHouseholdAgent(opts = {}) {
           }
           return undefined;
         }
+        // a frame naming a circle this restored device is still held in: that circle's history is asked again
+        // (heldCircleHeard.js; once per quiet window, to the members and own devices, never to the sender)
+        {
+          const named = env?.payload?.circleId ?? env?.payload?.groupId ?? null;
+          if (typeof named === 'string' && named) heldCircleAsk.heard(named).catch(() => {});
+        }
         const verdict = onPeerMessage?.(env);
         // …and a NAMED subtype the shell router did not take: answered ONCE per peer and subtype per start, through the
         // send gate (a blocked peer gets nothing; the answer is direct contact). Only a verified sender reaches here.
@@ -11361,6 +11381,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreHeld: () => restoreHold.status().held,
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
+    /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */
+    restoreAwaitAnswers: (circleIds, lanes) => awaitRestoreAnswers(circleIds, lanes),
     setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     restoreHoldStatus: () => restoreHold.status(),
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },

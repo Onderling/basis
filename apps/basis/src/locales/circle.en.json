@@ -786,6 +786,10 @@
       "text": "That did not work.",
       "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
     },
+    "held_history": {
+      "text": "Not sent yet: this device is still getting its history back after the restore. Try again once it has caught up.",
+      "doc": "The shared act strip: a restored device's act in a circle whose history has not answered yet (restoreHold.js `history-loading`); nothing was signed or sent. Stays like a failure."
+    },
     "failed_with": {
       "text": "That did not work: {{error}}",
       "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."

@@ -64,14 +64,14 @@ describe('the Nearby identity', () => {
     // nothing to share: no self entered, the room still asks, no room key, a card with no address (the lock is closed),
     // a self this device cannot sign as, no card at all
     const n = asked.length;
-    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => null, signAs }).myReachCard('room-1')).toBeNull();
-    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ asking: true }), signAs }).myReachCard('room-1')).toBeNull();
-    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ id: 'default' }), signAs }).myReachCard(null)).toBeNull();
+    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => null, signAs }).myReachCard('room-1')).toEqual({ reason: 'no-self' });
+    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ asking: true }), signAs }).myReachCard('room-1')).toEqual({ reason: 'no-self' });
+    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ id: 'default' }), signAs }).myReachCard(null)).toEqual({ reason: 'cannot-sign' });
     expect(asked.length, 'no card is even asked for').toBe(n);
     const locked = async () => ({ payload: cardOf('general-key-000000000000000000000000000000', {}) });
-    expect(await createNearbyIdentity({ callSkill: locked, roomSelf: () => ({ id: 'default' }), signAs }).myReachCard('room-1'), 'no address on the card').toBeNull();
-    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ id: 'default' }), signAs: () => null }).myReachCard('room-1')).toBeNull();
-    expect(await createNearbyIdentity({ callSkill: async () => ({ error: 'no-such-persona' }), roomSelf: () => ({ id: 'p-x' }), signAs }).myReachCard('room-1')).toBeNull();
+    expect(await createNearbyIdentity({ callSkill: locked, roomSelf: () => ({ id: 'default' }), signAs }).myReachCard('room-1'), 'no address on the card').toEqual({ reason: 'no-address' });
+    expect(await createNearbyIdentity({ callSkill: cards, roomSelf: () => ({ id: 'default' }), signAs: () => null }).myReachCard('room-1')).toEqual({ reason: 'cannot-sign' });
+    expect(await createNearbyIdentity({ callSkill: async () => ({ error: 'no-such-persona' }), roomSelf: () => ({ id: 'p-x' }), signAs }).myReachCard('room-1')).toEqual({ reason: 'no-card' });
   });
 
   it('a card the door knows goes into the book through the one add, recorded under the self that was in the room', async () => {

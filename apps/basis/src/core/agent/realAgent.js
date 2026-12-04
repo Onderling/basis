@@ -144,6 +144,7 @@ import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.j
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
 import { onEarlierCircleLink, frontier, signMemberProof } from '@onderling/core';
+import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
 import { makeKeyRail, makeKeyEmitter, KEY_CATCHUP_SUBTYPES } from '../../v2/keyRail.js';   // the group-key lane — sealed key events as signed spine statements
@@ -879,6 +880,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     await registerDeviceIdentity(rt);
   };
   const persona = personas.get(primaryId);   // the primary's runtime: "this device speaks as"
+  // A persona's NKN seed, from its secret root under the NKN label (@onderling/core personaNkn.js): the address its NKN
+  // client opens at and its card carries. None while the persona has no root yet.
+  const personaNknSeed = (rt) => (rt?.circleRoot?.seed instanceof Uint8Array ? derivePersonaNknSeed(rt.circleRoot.seed) : null);
   persona.personKey = persona.initialPersonKey;   // the persona's CURRENT person key — a rotation replaces it
   /** The current person key as a circle learns it: `{ version, pubKey }`, or null. */
   const currentPersonKey = () => (persona.personKey ? { version: persona.personKey.version, pubKey: persona.personKeyPubOf(persona.personKey) } : null);
@@ -8867,12 +8871,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         // (every headless one, a browser with the mesh off) put NO address on the card at all, naming a
         // person the scanner had no way to write to. The publication lock below still governs both:
         // "never share my global address" is a decision about the address, not about the transport.
-        const myPeerAddr = shareableAddress(
-          sa?.relay?.address ?? sa?.peer?.address ?? null,
-          // The LIVE register value (device scope) — a flip in my-data binds here immediately.
-          // opts stays as a test override; no shell passes it.
-          opts.shareNknAddress ?? (() => paramsService.register.valueOf(SHARE_NKN_ADDRESS_PARAM_KEY) !== false),
-        );
+        // The LIVE register value (device scope) — a flip in my-data binds here immediately.
+        // opts stays as a test override; no shell passes it.
+        const shareLock = opts.shareNknAddress ?? (() => paramsService.register.valueOf(SHARE_NKN_ADDRESS_PARAM_KEY) !== false);
+        const myPeerAddr = shareableAddress(sa?.relay?.address ?? sa?.peer?.address ?? null, shareLock);
         // A PERSONA's card: its own chat address (its socket's), its own person key and chain, the relays IT is on — and the
         // card is asked AS it (`pinboardActAs`), so nothing of the default rides along.
         const cardPersona = typeof realArgs.persona === 'string' && realArgs.persona !== 'default' ? personas.get(realArgs.persona) : null;
@@ -8902,6 +8904,20 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (primary) relays.push(primary);
           for (const u of wanted) if (on.includes(u) && !relays.includes(u)) relays.push(u);
           if (relays.length) realArgs = { ...realArgs, relays };
+        }
+        // THE PERSONA'S OWN NKN ADDRESS (personaNkn.js), from its secret root under the NKN label, never from a public key,
+        // with the card key's proof of it: a reader takes it only when the proof verifies. Under the same publication lock,
+        // and whether or not this device is on a relay: it is an address of its own.
+        {
+          const rt = cardPersona ?? persona;
+          const cardKey = cardPersona ? cardPersona.chatId : chatId;
+          const nknSeed = personaNknSeed(rt);
+          if (nknSeed && cardKey && typeof cardKey.sign === 'function') {
+            try {
+              const nknAddr = shareableAddress(nknAddressOfSeed(nknSeed), shareLock);
+              if (nknAddr) realArgs = { ...realArgs, nknAddr, nknProof: signNknCardProof(cardKey, nknAddr) };
+            } catch { /* a card without its NKN address: the other routes stand */ }
+          }
         }
         // a FUNCTION profile (a household bot) says so on its card — for display and the add-flow's words only; what a
         // person's app signs to is decided by their own admission, never by this claim
@@ -10977,7 +10993,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const bringNkn = async () => {
         if (!nknLib) return;
         try {
-          await sa.peer.connect({ nknLib, onPeerMessage: routedOnPeerMessage });
+          await sa.peer.connect({ nknLib, onPeerMessage: routedOnPeerMessage, nknSeed: personaNknSeed(persona) });
           nknUp = true;
         } catch (err) {
           if (typeof console !== 'undefined') console.warn(`[realAgent] nkn connect failed${relayUrl ? ' (the relay carries on)' : ' (no cross-peer wire — nkn was the only transport)'}:`, err?.message ?? err);

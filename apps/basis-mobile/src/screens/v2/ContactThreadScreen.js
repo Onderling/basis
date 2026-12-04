@@ -15,7 +15,6 @@ import { contactSendRoute } from '../../../../basis/src/v2/contactsSource.js';
 import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
 import { contactSealMark } from '../../../../basis/src/v2/contactSealMark.js';
 import { earlierRoomMessages } from '../../../../basis/src/v2/nearbyKept.js';
-import { reachSharedNotice } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { createComposerCommands } from '../../../../basis/src/v2/composerCommands.js';
 import { t } from '../../core/localisation.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
@@ -35,6 +34,7 @@ import { basisManifest } from '../../../../basis/src/index.js';
 import { attachEntriesFor } from '../../../../basis/src/v2/attachEntries.js';
 import { settleContactAttach } from '../../../../basis/src/v2/contactAttachOutcome.js';
 import { trackContactTurn } from '../../../../basis/src/v2/contactTurnDelivery.js';
+import { reachShareNotice } from '../../../../basis/src/v2/nearbyRoomBinding.js';   // what a card share says: shared, or why not
 import DeliveryChip from '../../rn/DeliveryChip.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -128,12 +128,9 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   // the press itself goes down with it: sharing how to reach me happens only from a press on these two
   const shareReach = async (wantBack, trigger, event) => {
     const r = await room?.shareReach?.(peerAddr, { wantBack, press: { trigger, event } });
-    if (r?.ok) {
-      room?.settleReach?.(peerAddr);
-      setPendingReach(null);
-      const said = reachSharedNotice(r);   // whom my card went to
-      setMessages((prev) => [...prev, { id: mkId(), origin: 'user', text: t(`circle.nearbyScreen.${said.key}`, said.vars) }]);
-    }
+    const said = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+    if (r?.ok) { room?.settleReach?.(peerAddr); setPendingReach(null); }
+    if (said) setMessages((prev) => [...prev, { id: mkId(), origin: r?.ok ? 'user' : 'bot', text: t(`circle.nearbyScreen.${said.key}`) }]);
   };
   // a draft to start with (the feedback door's prefill) — the person reads it, writes on, and sends it themselves
   const [input, setInput] = useState(typeof draft === 'string' ? draft : '');

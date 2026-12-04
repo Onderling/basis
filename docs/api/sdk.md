@@ -58,6 +58,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `canonicalize` | function | [`core.md`](core.md#canonicalize) |
 | `canPromote` | function | [`core.md`](core.md#canpromote) |
 | `CapabilityToken` | class | [`core.md`](core.md#capabilitytoken) |
+| `cardNknAddressHolds` | function | [`core.md`](core.md#cardnknaddressholds) |
 | `caretakerOrder` | function | [`core.md`](core.md#caretakerorder) |
 | `carriedSenderCredential` | function | [`core.md`](core.md#carriedsendercredential) |
 | `causalOrder` | function | [`core.md`](core.md#causalorder) |
@@ -102,6 +103,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `deriveCircleSeed` | function | [`core.md`](core.md#derivecircleseed) |
 | `deriveDeviceSeed` | function | [`core.md`](core.md#derivedeviceseed) |
 | `derivePassphraseKey` | function | [`core.md`](core.md#derivepassphrasekey) |
+| `derivePersonaNknSeed` | function | [`core.md`](core.md#derivepersonanknseed) |
 | `derivePersonKeySeed` | function | [`core.md`](core.md#derivepersonkeyseed) |
 | `derivePersonLinkKeySeed` | function | [`core.md`](core.md#derivepersonlinkkeyseed) |
 | `deriveVaultAtRestKeyFrom` | function | [`core.md`](core.md#derivevaultatrestkeyfrom) |
@@ -198,6 +200,8 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `mkEnvelope` | function | [`core.md`](core.md#mkenvelope) |
 | `mnemonicToSeed` | function | [`core.md`](core.md#mnemonictoseed) |
 | `newAddressChallenge` | function | [`core.md`](core.md#newaddresschallenge) |
+| `nknAddressOfSeed` | function | [`core.md`](core.md#nknaddressofseed) |
+| `nknCardMessage` | function | [`core.md`](core.md#nkncardmessage) |
 | `normalizeDiscoverability` | function | [`core.md`](core.md#normalizediscoverability) |
 | `offeringMatches` | function | [`core.md`](core.md#offeringmatches) |
 | `OfflineTransport` | class | [`core.md`](core.md#offlinetransport) |
@@ -297,6 +301,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `signEviction` | function | [`core.md`](core.md#signeviction) |
 | `signingEquationName` | function | [`core.md`](core.md#signingequationname) |
 | `signMemberProof` | function | [`core.md`](core.md#signmemberproof) |
+| `signNknCardProof` | function | [`core.md`](core.md#signnkncardproof) |
 | `signOrigin` | function | [`core.md`](core.md#signorigin) |
 | `signPersonKeyLink` | function | [`core.md`](core.md#signpersonkeylink) |
 | `signReachabilityClaim` | function | [`core.md`](core.md#signreachabilityclaim) |

@@ -64,3 +64,20 @@ describe('a card may say it is a bot — for display only', () => {
     expect(bot).not.toMatch(/eyJ/);   // not the JSON catch-all
   });
 });
+
+describe('a card\'s NKN address is read only with its card key\'s proof', () => {
+  it('kept when the proof holds; dropped, with its proof, when it does not', async () => {
+    const { AgentIdentity, derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof } = await import('@onderling/core');
+    const { VaultMemory } = await import('@onderling/vault');
+    const id = await AgentIdentity.generate(new VaultMemory());
+    const other = await AgentIdentity.generate(new VaultMemory());
+    const nknAddr = nknAddressOfSeed(derivePersonaNknSeed(new Uint8Array(32).fill(9)));
+    const base = { webid: 'https://anna.example/profile#me', pubKey: id.pubKey };
+    const good = decodeContactCard(encodeContactCard({ ...base, nknAddr, nknProof: signNknCardProof(id, nknAddr) }));
+    expect(good.nknAddr).toBe(nknAddr);
+    const forged = decodeContactCard(encodeContactCard({ ...base, nknAddr, nknProof: signNknCardProof(other, nknAddr) }));
+    expect(forged.nknAddr).toBeUndefined();
+    expect(forged.nknProof).toBeUndefined();
+    expect(forged.pubKey).toBe(id.pubKey);
+  });
+});

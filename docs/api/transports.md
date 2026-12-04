@@ -445,7 +445,7 @@ Build the Node backend.
 **Kind:** function · **Import:** `nknClientSeed` from `'@onderling/transports'`
 
 ```js
-nknClientSeed({ seed = null, identity = null } = {})
+nknClientSeed({ seed = null } = {})
 ```
 
 WHICH SEED AN NKN CLIENT OPENS WITH, for both adapters (this package's and @onderling/react-native's).
@@ -453,11 +453,12 @@ WHICH SEED AN NKN CLIENT OPENS WITH, for both adapters (this package's and @onde
 An NKN client IS an address: the address follows from the seed. A seed handed in (`opts.seed`: 32 bytes, or 64 hex)
 is the address someone else was given (a persona's NKN address on its card), so it is FIXED: a connect that times out
 with it is not retried without it, because a seedless client answers at an address nobody was given. Without one,
-the old rule still holds for now (the identity's public key bytes); the per-persona seed replaces it.
+the client opens with nkn-sdk's own random seed: never one made from a public key, which would let anyone holding
+that key open a client at the same address (@onderling/core personaNkn.js derives a persona's from its secret).
 
 **Parameters**
 
-- `a` `{ seed?: string|Uint8Array|null, identity?: { pubKeyBytes?: Uint8Array }|null }`
+- `a` `{ seed?: string|Uint8Array|null }`
 
 **Returns:** `{ seed: string|null, fixed: boolean }` — 64 lowercase hex, and whether it may not be dropped on a retry
 

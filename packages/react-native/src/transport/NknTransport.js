@@ -199,7 +199,7 @@ export class NknTransport extends Transport {
     this.#nknLib = await this.#resolveNknLib();
 
     // the seed rule both adapters share (nknSeed.js): a handed seed is fixed, never dropped on a retry
-    const { seed, fixed } = nknClientSeed({ seed: this.#opts.seed ?? null, identity: this.identity });
+    const { seed, fixed } = nknClientSeed({ seed: this.#opts.seed ?? null });
     this.#seedFixed = fixed;
     await this.#tryConnect(seed, /* isRetry */ false);
   }

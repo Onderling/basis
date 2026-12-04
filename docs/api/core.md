@@ -2326,6 +2326,68 @@ one exception: the SAME version may fill in the link key's public half when the 
 before link keys, on a device that then hears it from a sibling). A pub once there is never replaced. Returns
 true when the entry changed.
 
+## `src/identity/personaNkn.js`
+
+### `derivePersonaNknSeed`
+
+**Kind:** function · **Import:** `derivePersonaNknSeed` from `'@onderling/core'`
+
+```js
+derivePersonaNknSeed(rootSeed)
+```
+
+The persona's NKN seed: 32 bytes from its secret root under the NKN label.
+
+**Parameters**
+
+- `rootSeed` `Uint8Array` — the persona's secret root (`circleRoot.seed`), never a public key
+
+**Returns:** `Uint8Array`
+
+### `nknAddressOfSeed`
+
+**Kind:** function · **Import:** `nknAddressOfSeed` from `'@onderling/core'`
+
+```js
+nknAddressOfSeed(seed)
+```
+
+The NKN address a seed opens at (64 lowercase hex: the Ed25519 public key of the seed, as nkn-sdk makes it).
+
+### `nknCardMessage`
+
+**Kind:** function · **Import:** `nknCardMessage` from `'@onderling/core'`
+
+```js
+nknCardMessage(cardKey, nknAddr)
+```
+
+What the card's key signs for its NKN address.
+
+### `signNknCardProof`
+
+**Kind:** function · **Import:** `signNknCardProof` from `'@onderling/core'`
+
+```js
+signNknCardProof(identity, nknAddr)
+```
+
+The card key's proof of the persona's NKN address (base64url).
+
+### `cardNknAddressHolds`
+
+**Kind:** function · **Import:** `cardNknAddressHolds` from `'@onderling/core'`
+
+```js
+cardNknAddressHolds(card)
+```
+
+Whether a card's NKN address is the card's own: the proof verifies against the card's key.
+
+**Parameters**
+
+- `card` `{pubKey?: string, nknAddr?: string, nknProof?: string}`
+
 ## `src/identity/profileIds.js`
 
 ### `RESERVED_PROFILE_LABELS`

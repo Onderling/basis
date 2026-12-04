@@ -115,6 +115,8 @@ export const STORAGE = Object.freeze({
   keyCardSnoozedUntil:    row('basis.keyCardSnoozedUntil', 'key', [W, M], 'throwaway', 'not content: when the key card may show again', k('string')),
   contactNames:           row('basis.contactNames', 'key', [W, M], 'throwaway', 'sealed', k('json')),
   contactSeenAt:          row('basis.contactSeenAt', 'key', [W, M], 'throwaway', 'sealed', k('json')),
+  // which contacts (and own devices) a persona has NKN switched on for, and until when
+  nknChoices:             row('basis.nknChoices', 'key', [W, M], 'throwaway', 'sealed', k('json')),
   // kept, every thread of the former self would open already-read
   circleSeenAt:           row('basis.circleSeenAt', 'key', [W, M], 'throwaway', 'sealed', k('json')),
   circlePinned:           row('basis.circlePinned', 'key', [W, M], 'throwaway', 'sealed', k('json')),

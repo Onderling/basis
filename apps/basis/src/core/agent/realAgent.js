@@ -660,7 +660,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     // A POD COPY CAN BE SHORT OR OLD: after the read, a circle with someone else who can answer (the person's own other
     // device, or another row on its roster) waits the answer window for their catch-up before this device signs there.
-    // Not readable yet (early in the start, the roster unread) → waits: the safe side.
+    // Not readable yet (early in the start, the roster unread) → waits: the safe side. Every own device with an address
+    // counts, the lost phone too (its row stays until the retire): the hold cannot tell it from a live tablet, so a
+    // restore nearly always waits ONE window, and what it held is tried again by itself when the window ends.
     settleMs: RESTORE_ANSWER_WAIT_MS,
     // the window starts at the later of the read and the first transport that answered: a read before any connect
     // does not spend it with nobody able to answer (connectPeerTransport calls `connected()`)

@@ -35,6 +35,10 @@ catalogue's baseline and moves here as it is written up.
 
 - The contact book: `contact` rows on the person's own-devices store, one per (self, contact):
   `apps/pinboard/src/lib/ContactBook.js`.
+- A contact's NKN address: the one their card names and proves with its key (`contactCard.js` keeps it only then),
+  on the row as `nknAddr`; a newer card replaces it, one without it clears it. The router sends to it over NKN (the
+  agent's one view of peer addresses, `realAgent.js`), and the agent binds it to the card's key, proven, at connect and
+  after a card is taken (`addContactFromQr`, `acceptMessageRequest`), so a line from it is that contact's.
 - Requests: `message-request` rows on the same store, beside the book and never in it, one per (self, sender):
   `apps/pinboard/src/lib/MessageRequests.js`. The type (`packages/item-types/src/types/messageRequest.js`) is an
   own-devices type; its held turns are a set that grows by union between the person's devices (keyed by message id,
@@ -69,6 +73,8 @@ pinboard: mintSharedCard listSharedCards withdrawSharedCard useSharedCard clearC
 
 ## Proof
 
+- `apps/basis/test/nknContactByCard.test.js` — two people who swapped cards reach each other over NKN alone: the line
+  leaves for the card's NKN address and the receiver takes it as the card's key, both ways.
 - `apps/basis/test/v2/firstContactControls.test.js` — the two controls, their words in both languages, the registry's
   defaults per persona card, and both shells writing them for that persona through the waist.
 - `apps/basis/test/messageRequestDoor.relay.test.js` — a stranger's first turn is a request with no row, no pair circle

@@ -1175,9 +1175,18 @@ export async function createRealHouseholdAgent(opts = {}) {
   const shellPeerGraph = () => {
     try { return typeof opts.peerGraph === 'function' ? (opts.peerGraph() ?? null) : (opts.peerGraph ?? null); } catch { return null; }
   };
+  // A KEPT CONTACT'S NKN ADDRESS GOES FIRST: the one their card named and proved (the contact row's `nknAddr`), then
+  // whatever the shell's graph learned.
+  const contactNknAddr = async (id) => {
+    try { const a = (await keptContactOf(id))?.row?.nknAddr; return typeof a === 'string' && a ? a : null; } catch { return null; }
+  };
   sa.attachPeerGraph?.(Object.freeze({
     get: async (id) => (await shellPeerGraph()?.get?.(id)) ?? null,
-    addressesOf: async (id) => (await shellPeerGraph()?.addressesOf?.(id)) ?? {},
+    addressesOf: async (id) => {
+      const learned = (await shellPeerGraph()?.addressesOf?.(id)) ?? {};
+      const nkn = await contactNknAddr(id);
+      return nkn ? { ...learned, nkn } : learned;
+    },
     upsert: async (rec) => (await shellPeerGraph()?.upsert?.(rec)) ?? null,
   }));
   // THE AGENT'S STOP is the secure agent's shutdown (the phone's agentBundle dispose and the box call it; the web shell
@@ -4008,6 +4017,18 @@ export async function createRealHouseholdAgent(opts = {}) {
     return (Array.isArray(result) ? result[0] : null)?.data ?? null;
   };
   const rawContacts = async () => (await rawPinboard('listContacts', {}))?.contacts ?? [];
+  // A LINE FROM A CONTACT'S NKN ADDRESS IS THAT CONTACT: the address their card named and proved with its key (the row's
+  // `nknAddr`) is bound to that key, proven, so what arrives from it is taken as theirs. Bound at connect and after a
+  // card is taken (the binding lives in memory); a hidden contact is not bound.
+  const bindContactNknAddresses = async () => {
+    let rows = [];
+    try { rows = await rawContacts(); } catch { return; }
+    for (const c of rows) {
+      const key = c?.pubKey || c?.webid;
+      if (c?.hidden || typeof c?.nknAddr !== 'string' || !c.nknAddr || typeof key !== 'string' || !key) continue;
+      try { sa.registerPeerAddress?.(c.nknAddr, key, { proven: true }); } catch { /* the next bind tries again */ }
+    }
+  };
   // Merge every persona's `listMyCircles` into the default's — one list for the person (see the waist's pinboard branch).
   const withPersonaCircles = async (reply, parts) => {
     const idOf = (c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id ?? null));
@@ -9453,9 +9474,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   // an invite's code changed state (a rotation supersedes it, a redeem may spend it): the NKN follower looks again, and
   // its look ends the NKN kept on for an invite that ended (`endEndedInvites`)
   const INVITE_ENDING_OPS = new Set(['rotateMyGroupCode', 'verifyMembershipCodeForPeer', 'redeemMembershipCode']);
+  // a card was taken (a contact added from it, or a message request accepted with it): its NKN address is bound
+  const CARD_TAKING_OPS = new Set(['addContactFromQr', 'acceptMessageRequest']);
   const callSkill = async (appOrigin, opId, args, ctx = {}) => {
     const result = await callSkillOnce(appOrigin, opId, args, ctx);
     if (appOrigin === 'pinboard' && INVITE_ENDING_OPS.has(opId) && !result?.error) nknFollow?.refresh().catch(() => {});
+    if (appOrigin === 'pinboard' && CARD_TAKING_OPS.has(opId) && !result?.error) await bindContactNknAddresses();
     return result;
   };
 
@@ -11198,6 +11222,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // opens that socket (`bindCirclePersona`); without this a restart left every persona circle without one: its lines
       // waited and nothing addressed to it arrived. The points are the shell's record of which relay each circle rides.
       peerConnected = true;
+      await bindContactNknAddresses();
       await reopenPersonaSockets().catch((err) => { console.warn(`[persona] sockets not reopened at connect: ${err?.message ?? err}`); });
       // revokes owed to a node the person owns (a contact deleted while it was away): told now that this device is on
       retryPendingRevokes().catch(() => {});

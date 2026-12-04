@@ -32,7 +32,7 @@ const FIELDS = Object.freeze([
   'webid', 'handle', 'displayName', 'avatarUrl', 'persona', 'revealPreset', 'personaAt', 'deletedAt', 'stableId',
   'pubKey', 'peerAddr', 'points', 'serves', 'bot', 'linkedRow', 'linkedRoot', 'linkedAt', 'personKey', 'pairCircleId',
   'channel', 'role', 'trustLevel', 'tags', 'shareLocation', 'allowAutomatching', 'hidden', 'hiddenAt', 'label',
-  'externalIds', 'linkToken',
+  'externalIds', 'linkToken', 'nknAddr',
 ]);
 
 /** A row as the book reads it: every field present, defaults as the MemberMap book gave them. */
@@ -68,6 +68,8 @@ function normalise(r = {}) {
     label:        r.label ?? null,
     externalIds:  r.externalIds ?? null,
     linkToken:    typeof r.linkToken === 'string' && r.linkToken ? r.linkToken : null,
+    // the NKN address their card named and proved (contactCard.js): where a line to them goes over NKN
+    nknAddr:      typeof r.nknAddr === 'string' && r.nknAddr ? r.nknAddr : null,
     relation:     'contact',
   };
 }

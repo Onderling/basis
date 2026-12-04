@@ -27,6 +27,7 @@ import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 // Every shell hands the agent its translator; the replies below are read in English.
 import { tEn } from './support/bundleTranslator.js';
 import { nknAlwaysOn } from './support/nknChoices.js';
+import { makeNknChoiceStore } from '../src/v2/nknSwitch.js';
 
 describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   it("listOpen returns the 3 seed household items via real Agent.invoke roundtrip", async () => {
@@ -296,6 +297,32 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     await a.sa.shutdown();
     await a.connectPeerTransport({ nknLib: counted });
     expect(made).toBe(1);
+  });
+
+  // an invite made with no connection point carries the persona's NKN address and keeps NKN on for that persona until
+  // the invite ends (decision 2026-12-03); the shared invite code asks the agent, no shell computes the address
+  it("an invite with no connection point switches its persona's NKN on, carries the address, and ends with the invite", async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.invite' });
+    let made = 0;
+    const counted = { Client: function (o) { made += 1; return lib.Client.call(this, o); } };
+    const m = new Map();
+    const choices = makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } });
+    const a = await createRealHouseholdAgent({ nknChoices: choices });
+    await a.connectPeerTransport({ nknLib: counted });
+    expect(made).toBe(0);
+    const until = Date.now() + 3600_000;
+    // with a connection point and NKN off: no address, nothing switched on
+    expect(await a.inviteNkn({ circleId: 'circle-x', inviteId: 'code-0', until, noConnectionPoint: false })).toEqual({ nknAddr: null, keptOn: false });
+    expect(made).toBe(0);
+    const r = await a.inviteNkn({ circleId: 'circle-x', inviteId: 'code-1', until, noConnectionPoint: true });
+    expect(r.keptOn).toBe(true);
+    expect(typeof r.nknAddr).toBe('string');
+    expect(made).toBe(1);
+    expect((await choices.read()).default.invites).toEqual({ 'code-1': { period: 'invite', until } });
+    // the invite ended (revoked, or its one use done): the choice goes and the client closes
+    await a.inviteNknEnded({ circleId: 'circle-x', inviteId: 'code-1' });
+    expect(await choices.read()).toEqual({});
+    expect(a.peer?.address ?? null).toBeNull();
   });
 
   it('connectPeerTransport requires nknLib OR relayUrl (nothing to connect → throws)', async () => {

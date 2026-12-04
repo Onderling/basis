@@ -58,7 +58,8 @@ import { KeyUnreadable, KeyMissing } from './keyUnreadable.js';   // a key that 
 import { createSealingBackend } from '@onderling/pseudo-pod';            // the seal above a blind local store
 import { reportNotReadable } from '@onderling/local-store';   // the one register the not-readable notice reads
 import { setShellContentSeal, onShellContentSeal } from '../../v2/localStoreSeal.js';        // hand the content key to the shell's own stores; NKN looks again when it arrives
-import { followNknPersonas, nknClientFor } from '../../v2/nknFollow.js';   // NKN per persona, on while the person has it on
+import { followNknPersonas, nknClientFor } from '../../v2/nknFollow.js';
+import { isNknOnForPersona, nknChoiceFrom } from '../../v2/nknSwitch.js';   // the one reader, asked by the invite path   // NKN per persona, on while the person has it on
 import { wireEventLogPersistence } from '../../v2/eventLogPersistence.js';   // the device log hydrates HERE, where the key is
 import {
   createHistoryMirror, hydrateHistory, exportHistoryArchive, restoreCheckFor,
@@ -1141,7 +1142,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     }),
   });
   secureAgentRef.current = sa;
-  // THE AGENT'S STOP is the secure agent's shutdown (every shell's dispose calls it): the NKN followers stop FIRST, so
+  // THE AGENT'S STOP is the secure agent's shutdown (the phone's agentBundle dispose and the box call it; the web shell
+  // never stops its agent, the page's end does): the NKN followers stop FIRST, so
   // no timer, content key or moved root opens a client on a stopped agent afterwards.
   let agentStopped = false;
   const saShutdown = sa.shutdown;
@@ -10535,6 +10537,39 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     /** Has an op's result asked for a restart in this process? (restartRequired.js) A screen mounted later asks this. */
     restartRequired: () => restartState.required,
+    /**
+     * THE INVITE'S NKN ADDRESS (decision 2026-12-03): the NKN address of the persona that admins `circleId`, from its own
+     * seed, asked by the shared invite code (no shell computes it). An invite made with no connection point keeps NKN on
+     * for that persona until the invite ends (`until`, the code's own end; one with none is held a week) and says so
+     * (`keptOn`, the admin is told). The address rides only while the reader says on, and never past the publication lock.
+     * @returns {Promise<{nknAddr: string|null, keptOn: boolean}>}
+     */
+    inviteNkn: async ({ circleId, inviteId, until = null, noConnectionPoint = false } = {}) => {
+      const pid = circlePersonas.get(circleId) ?? primaryId;
+      const lock = opts.shareNknAddress ?? (() => paramsService.register.valueOf(SHARE_NKN_ADDRESS_PARAM_KEY) !== false);
+      let addr = null;
+      try { const seed = personaNknSeed(personaOf(circleId)); addr = seed ? shareableAddress(nknAddressOfSeed(seed), lock) : null; } catch { addr = null; }
+      if (!addr) return { nknAddr: null, keptOn: false };
+      const store = opts.nknChoices;
+      let keptOn = false;
+      if (noConnectionPoint && typeof store?.setInvite === 'function' && typeof inviteId === 'string' && inviteId) {
+        const end = Number.isFinite(until) ? until : nknChoiceFrom('week').until;
+        if (end > Date.now()) {
+          try { await store.setInvite(pid, inviteId, end); keptOn = true; } catch { keptOn = false; }
+          if (keptOn) await nknFollow?.refresh().catch(() => {});
+        }
+      }
+      let choices = null;
+      try { choices = typeof store?.read === 'function' ? await store.read() : null; } catch { choices = null; }
+      return { nknAddr: isNknOnForPersona({ personaId: pid, choices }).on ? addr : null, keptOn };
+    },
+    /** The invite ended before its time (revoked, or its one use done): its NKN choice goes at once. */
+    inviteNknEnded: async ({ circleId, inviteId } = {}) => {
+      const store = opts.nknChoices;
+      if (typeof store?.removeInvite !== 'function' || typeof inviteId !== 'string' || !inviteId) return;
+      await store.removeInvite(circlePersonas.get(circleId) ?? primaryId, inviteId);
+      await nknFollow?.refresh().catch(() => {});
+    },
     /** The shell's stop: `fn` is called once when a restart is required (at once if it already is). Returns an unsubscribe. */
     onRestartRequired: (fn) => restartState.on(fn),
     // The person's own record, for My data (ownActions.js): the rows, one file to save, and the wipe (this kind only).
@@ -11016,7 +11051,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // NKN RUNS ONLY WHILE THE PERSON HAS IT ON (decision 2026-12-03, "NKN per persona"): every persona's client
       // follows the one reader over the person's choices (`opts.nknChoices`, the sealed store the shell hands). The
       // primary persona's client is the router's slot, every other persona's its own (`nknClientFor`). A start that
-      // fails is said and tried again at the next look; the relay never waits on it.
+      // fails is said and tried again by the follower after a growing wait (nknFollow.js); the relay never waits on it.
       let nknUp = false;
       const routerModeFollows = () => {
         if (sa.relay?.status !== 'connected') return;

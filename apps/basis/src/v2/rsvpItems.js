@@ -32,9 +32,21 @@ export function rsvpItem({ eventId, person, response, at = Date.now() }) {
   return { type: RSVP_TYPE, id: rsvpItemId(eventId, person), event: eventId, by: person, response, at };
 }
 
-/** Whether an rsvp item speaks for the self that wrote it (else it is ignored, never shown as anyone's answer). */
+/**
+ * An answer someone else sent me (the wire's sender, checked by the calendar: I organise the appointment and invited
+ * them), kept in my OWN store, which keeps only what I write: written as me, naming them, marked `received`. It counts
+ * only where the local shape decides (a person's own calendar); in a circle the roster's rule asks for the answerer's
+ * own signature, which this item does not carry, so it counts for nothing there.
+ */
+export function receivedRsvpItem(facts) {
+  return { ...rsvpItem(facts), received: true };
+}
+
+/** Whether an rsvp item speaks for the self that wrote it (else it is ignored, never shown as anyone's answer); a
+ *  RECEIVED answer was written by the store's owner for the person it names. */
 export function speaksForItsWriter(it) {
-  return it?.type === RSVP_TYPE && typeof it.by === 'string' && !!it.by && it.updatedBy === it.by
+  return it?.type === RSVP_TYPE && typeof it.by === 'string' && !!it.by
+    && (it.updatedBy === it.by || (it.received === true && typeof it.updatedBy === 'string' && !!it.updatedBy))
     && it.id === rsvpItemId(it.event, it.by) && RSVP_RESPONSES.includes(it.response);
 }
 

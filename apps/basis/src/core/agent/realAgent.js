@@ -9204,8 +9204,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       // the own agenda AS the selves the call is for (`ownSelvesOf`): their appointments only, default-deny
       // (`ownStoreAsSelf`); the own Agenda itself is every self's container. Made per call: the set differs per call.
       const selves = ownSelvesOf(ctx);
+      // …and the answers to them: an answer someone I invited sent me is kept here as the appointment's maker
       const agendaView = ownStoreAsSelf(ownCalendarStore, (row) => row?.defaultChild === 'calendar-event'
-        || (row?.type === 'calendar-event' && selves.has(selfOfOwnItem(row))));
+        || ((row?.type === 'calendar-event' || row?.type === RSVP_TYPE) && selves.has(selfOfOwnItem(row))));
       const ops = makeCircleCalendarOps({
         storeFor: () => agendaView,
         activeCircle: () => OWN_DEVICES_SCOPE,

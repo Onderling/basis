@@ -17,6 +17,7 @@ import { log } from '@onderling/logger';
 import nacl from 'tweetnacl';
 
 import { nknAuthenticatedSender } from './nknSenderBinding.js';
+import { nknClientSeed } from './nknSeed.js';
 import { parseUntrustedJson } from '@onderling/core';
 
 /**
@@ -56,6 +57,8 @@ export class NknTransport extends Transport {
 
   #client    = null;
   #nknLib    = null;
+  /** The seed was handed in (`opts.seed`): a slow connect is not retried without it (nknSeed.js). */
+  #seedFixed = false;
   #opts;
   /** The shared sender-binding rule, asked with nkn's `authenticatedSender` port. */
   #checkSender;
@@ -63,6 +66,7 @@ export class NknTransport extends Transport {
   /**
    * @param {object} opts
    * @param {import('../identity/AgentIdentity.js').AgentIdentity} opts.identity
+   * @param {string|Uint8Array} [opts.seed] — the client's seed (the address someone was given); fixed: never dropped on a retry
    * @param {string}  [opts.identifier]   — NKN address identifier prefix
    * @param {object}  [opts.nknLib]       — inject nkn-sdk (auto-loaded if omitted)
    * @param {number}  [opts.warnAfter=20000]
@@ -120,7 +124,8 @@ export class NknTransport extends Transport {
       }
     }
 
-    const seed = this._deriveSeed();
+    const { seed, fixed } = nknClientSeed({ seed: this.#opts.seed ?? null, identity: this.identity });
+    this.#seedFixed = fixed;
     // 2026-05-28 — start with MultiClient when the lib exposes it
     // (better inbound delivery — multiple sub-client routes to our
     // address), but fall back to single Client on timeout so the
@@ -181,17 +186,6 @@ export class NknTransport extends Transport {
 
   // ── Private ───────────────────────────────────────────────────────────────
 
-  /**
-   * Derive a 64-hex-char NKN seed from the agent's Ed25519 pubKey bytes.
-   * Using the pubKey (not the private key) as the NKN seed is intentional —
-   * the NKN seed is only for address derivation, not for the agent's identity.
-   */
-  _deriveSeed() {
-    if (!this.identity) return null;
-    const bytes = this.identity.pubKeyBytes;
-    return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-
   async #tryConnect(seed, { multi, seedRetried }) {
     return new Promise((resolve, reject) => {
       const clientOpts = seed ? { seed } : {};
@@ -236,7 +230,7 @@ export class NknTransport extends Transport {
         if (multi) {
           this.emit('warn', 'NKN MultiClient timed out — falling back to single Client…');
           this.#tryConnect(seed, { multi: false, seedRetried }).then(resolve, reject);
-        } else if (seed && !seedRetried) {
+        } else if (seed && !seedRetried && !this.#seedFixed) {
           this.emit('warn', 'NKN timed out with seed — retrying without seed…');
           this.#tryConnect(null, { multi: false, seedRetried: true }).then(resolve, reject);
         } else {

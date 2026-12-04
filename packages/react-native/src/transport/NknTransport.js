@@ -88,7 +88,7 @@ import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/core';
 // nkn's half — the `__N__.` sub-client normalisation and the encrypted-only `src` guarantee — lives with
 // the nkn adapters in `@onderling/transports`. Both NKN adapters ask the same question of the same code,
 // so web ≡ mobile by construction rather than by copy (invariants 2 + 3).
-import { nknAuthenticatedSender, nknSenderVerdict } from '@onderling/transports';
+import { nknAuthenticatedSender, nknSenderVerdict, nknClientSeed } from '@onderling/transports';
 
 // Canonical NKN server-side error strings.  When `_put` fails with any
 // of these, the receiver hasn't seen our HI yet — re-issue HI then
@@ -133,6 +133,8 @@ export { nknSenderVerdict };
 
 export class NknTransport extends Transport {
   #client    = null;
+  /** The seed was handed in (`opts.seed`): a slow connect is not retried without it (nknSeed.js in @onderling/transports). */
+  #seedFixed = false;
   #nknLib    = null;
   #opts;
   #connected = false;
@@ -196,7 +198,9 @@ export class NknTransport extends Transport {
     // then dynamic import of 'nkn-sdk' / 'nkn-multiclient' (Node tests).
     this.#nknLib = await this.#resolveNknLib();
 
-    const seed = this.#deriveSeed();
+    // the seed rule both adapters share (nknSeed.js): a handed seed is fixed, never dropped on a retry
+    const { seed, fixed } = nknClientSeed({ seed: this.#opts.seed ?? null, identity: this.identity });
+    this.#seedFixed = fixed;
     await this.#tryConnect(seed, /* isRetry */ false);
   }
 
@@ -337,17 +341,6 @@ export class NknTransport extends Transport {
   }
 
 
-  /**
-   * Derive a 64-hex-char NKN seed from the agent's Ed25519 pubKey
-   * bytes.  Same convention as `core/src/transport/NknTransport.js`
-   * so a given agent has a stable NKN address across web + RN.
-   */
-  #deriveSeed() {
-    if (!this.identity) return null;
-    const bytes = this.identity.pubKeyBytes;
-    if (!bytes) return null;
-    return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
-  }
 
   /**
    * Resolve the NKN library from (in order):
@@ -412,7 +405,7 @@ export class NknTransport extends Transport {
         clearTimeout(warnTimer);
         // Seedless retry: occasionally the seed-derived node pool is
         // unreachable; without a seed nkn-sdk picks a fresh pool.
-        if (!isRetry && seed) {
+        if (!isRetry && seed && !this.#seedFixed) {
           this.emit('warn', 'NKN timed out with seed — retrying without seed…');
           try { this.#client?.close?.(); } catch { /* defensive */ }
           this.#client = null;

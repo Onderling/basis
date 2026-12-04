@@ -56,6 +56,42 @@ describe('the restore\'s hold', () => {
     expect(await h.mayChain('shared', 'key-event')).toBe(true);
   });
 
+  // A read that answers before any transport is up must not spend the window with nobody able to answer: the window
+  // starts at the later of the read and the first connect (Fable's review of #1702, 2026-12-04).
+  it('the window starts at the first connect when the read answered before it', async () => {
+    const timers = [];
+    const h = createRestoreHold({
+      held: true, hadHistory: onRegistry(['shared', 'solo']), logger: quiet,
+      hasOthers: async (c) => c === 'shared',
+      settleMs: 15_000, connected: false,
+      setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+    });
+    h.answer('read');
+    expect(timers, 'no transport yet: the window has not started').toEqual([]);
+    expect(await h.mayChain('solo', 'membership'), 'nobody else to answer: free at the read').toBe(true);
+    expect(await h.mayChain('shared', 'membership')).toBe(false);
+    h.connected();   // the transport comes up, long after the window's length
+    expect(timers.map((t) => t.ms)).toEqual([15_000]);
+    expect(await h.mayChain('shared', 'membership'), 'an act right after the connect still waits for the catch-up').toBe(false);
+    h.connected();   // a reconnect starts no second window
+    expect(timers.length).toBe(1);
+    timers[0].fn();
+    expect(h.status().held).toBe(false);
+  });
+
+  it('connected before the read: the window starts at the read', async () => {
+    const timers = [];
+    const h = createRestoreHold({
+      held: true, hadHistory: onRegistry(['shared']), logger: quiet, hasOthers: async () => true,
+      settleMs: 15_000, connected: false,
+      setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+    });
+    h.connected();
+    expect(timers).toEqual([]);
+    h.answer('read');
+    expect(timers.map((t) => t.ms)).toEqual([15_000]);
+  });
+
   it('who else can answer, not known: the circle waits (the safe side)', async () => {
     const h = createRestoreHold({
       held: true, hadHistory: onRegistry(['c1']), logger: quiet,

@@ -662,6 +662,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     // device, or another row on its roster) waits the answer window for their catch-up before this device signs there.
     // Not readable yet (early in the start, the roster unread) → waits: the safe side.
     settleMs: RESTORE_ANSWER_WAIT_MS,
+    // the window starts at the later of the read and the first transport that answered: a read before any connect
+    // does not spend it with nobody able to answer (connectPeerTransport calls `connected()`)
+    connected: false,
     hasOthers: async (circleId) => {
       if ((await deviceSiblingRowsOf(circlePersonas.get(circleId) ?? primaryId)).some((d) => d?.address)) return true;
       const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members;
@@ -11010,6 +11013,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         try {
           await sa.peer.connect({ nknLib, onPeerMessage: routedOnPeerMessage, nknSeed: personaNknSeed(persona) });
           nknUp = true;
+          restoreHold.connected();   // the restore's settle window runs from the later of the pod read and this
         } catch (err) {
           if (typeof console !== 'undefined') console.warn(`[realAgent] nkn connect failed${relayUrl ? ' (the relay carries on)' : ' (no cross-peer wire — nkn was the only transport)'}:`, err?.message ?? err);
           if (!relayUrl) throw err;
@@ -11032,7 +11036,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           // A connect that did not wait is "not yet", never connected.
           const answered = sa.relay?.socketOpen === true;
           relayOutcome = { url: relayUrl, ok: answered, waited: !!awaitRelayReady, status: sa.relay?.status ?? null, at: Date.now() };
-          const sayConnected = () => { if (typeof console !== 'undefined') console.info(`[realAgent] relay connected — routing across {${nknUp ? 'nkn, relay' : 'relay'}}`); };
+          const sayConnected = () => { restoreHold.connected(); if (typeof console !== 'undefined') console.info(`[realAgent] relay connected — routing across {${nknUp ? 'nkn, relay' : 'relay'}}`); };
           if (answered) sayConnected();
           else {
             if (typeof console !== 'undefined') console.warn(`[realAgent] relay ${relayUrl} dialled, ${awaitRelayReady ? 'NOT reached' : 'not answered yet'} (status ${sa.relay?.status ?? 'unknown'})`);
@@ -11430,7 +11434,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */
     restoreAwaitAnswers: (circleIds, lanes) => awaitRestoreAnswers(circleIds, lanes),
     setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
-    restoreHoldStatus: () => restoreHold.status(),
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     /** The one-circle pull of every lane, handed by the shared lane table: run once after a circle that refused a
      *  member's envelope gains a key on its roster (catchUpAfterRefusal.js). */

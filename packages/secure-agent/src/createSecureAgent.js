@@ -1620,6 +1620,16 @@ export async function createSecureAgent(opts = {}) {
     const inner = (payload?.type === 'message' && Array.isArray(payload.parts)) ? payload.parts.find((p) => p?.data)?.data : null;
     return inner?.subtype ?? payload?.subtype ?? payload?.type ?? '?';
   }
+  // MY OWN SEND, COMING BACK. All of a persona's devices open one bare NKN address, and NKN hands a send to every client
+  // there, the sender's own included (probe on real NKN, 2026-12-04). A send to that address is marked TAKEN in the same
+  // record the receive path asks, under the key its return will carry (from that address, this id): the return is an
+  // ordinary repeat, dropped before the app (no row, no unread mark, no notification, nothing fanned again). A sibling's
+  // send has its own id and lands. A host that keeps no record (no `seenInbound`) drops nothing.
+  async function markOwnEcho(ownNknAddress, addr, payload) {
+    if (!seenInbound || !ownNknAddress || addr !== ownNknAddress) return;
+    const key = inboundMessageKey(ownNknAddress, payload);
+    if (key) { try { await seenInbound.add(key); } catch { /* the record never breaks a send */ } }
+  }
   // `to`: the address this frame arrived on (one of this agent's own): it names WHICH self the message is for, the
   // same address the handshake answers from. Handed on beside the sender so the app need not guess the self.
   async function handToApp(from, payload, ts, to = null) {
@@ -2740,6 +2750,7 @@ export async function createSecureAgent(opts = {}) {
     // A send that speaks as a PERSONA's address leaves on that persona's own sockets — never the default's routes.
     const owner = (typeof opts?.sendAs === 'string' && selfOwners.get(opts.sendAs)) || null;
     if (owner) return sendAsPersona(addr, payload, opts, owner);
+    await markOwnEcho(peerTransport?.address ?? null, addr, payload);   // the default persona's NKN is the router's
     // Delivery guarantee — hold-forward. When the caller opts in, a peer we
     // can't reach right now enqueues locally and returns "held" instead of
     // erroring; a later presence signal flushes it. Two triggers:
@@ -2895,16 +2906,7 @@ export async function createSecureAgent(opts = {}) {
     const nkn = personaNkn.get(owner);
     if (nkn && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) sockets.push([`nkn@${owner}`, { tx: nkn.tx }]);
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
-    // MY OWN SEND, COMING BACK. All of a persona's devices open one bare NKN address, and NKN hands a send to every
-    // client there, the sender's own included (probe on real NKN, 2026-12-04). A send to that address is marked TAKEN in
-    // the same record the receive path asks, under the key its return will carry (from that address, this id): the
-    // return is an ordinary repeat, dropped before the app (no row, no unread mark, no notification, nothing fanned
-    // again). A sibling's send has its own id and lands. A host that keeps no record (no `seenInbound`) drops nothing.
-    {
-      const own = personaNkn.get(owner)?.tx?.address ?? null;
-      const echoKey = own && addr === own ? inboundMessageKey(own, payload) : null;
-      if (echoKey && seenInbound) { try { await seenInbound.add(echoKey); } catch { /* the record never breaks a send */ } }
-    }
+    await markOwnEcho(personaNkn.get(owner)?.tx?.address ?? null, addr, payload);
     // Not sendable now: held on hold-forward, exactly as the general persona's send would be — and every flush re-sends
     // it through `resendHeld`, which keeps it on this persona's own sockets.
     // The owner rides in the held entry: a restored outbox can flush before the personas register again, and a held

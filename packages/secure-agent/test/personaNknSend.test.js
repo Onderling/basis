@@ -94,6 +94,24 @@ describe("a persona's send leaves on its own NKN client", () => {
     }
   }, 15_000);
 
+  it('the default persona (the router\'s NKN) is not handed its own send to its own address either', async () => {
+    const lib = fakeNkn();
+    const got = [];
+    const k = new Set();
+    const one = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false, seenInbound: { has: async (x) => k.has(x), add: async (x) => { k.add(x); } } });
+    try {
+      await one.peer.connect({ nknLib: lib, nknSeed: new Uint8Array(32).fill(3), onPeerMessage: (m) => got.push(m) });
+      const own = one.securityStatus().peerAddress;
+      expect(own).toBeTruthy();
+      await one.peer.sendTo(own, { subtype: 'note', msgId: 'echo-d' }, { ...FAST, firstSendTimeoutMs: 2000 }).catch(() => null);
+      await new Promise((res) => setTimeout(res, 100));
+      expect(lib.made[0].sent.length, 'it went out').toBeGreaterThan(0);
+      expect(got.filter((m) => m.payload?.msgId === 'echo-d').length).toBe(0);
+    } finally {
+      await one.shutdown();
+    }
+  }, 15_000);
+
   it('a send held to named relays does not take the NKN client', async () => {
     const lib = fakeNkn();
     const sa = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false });

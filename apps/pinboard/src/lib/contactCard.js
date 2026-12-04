@@ -20,7 +20,7 @@
  * One codec for the writer (pinboard's `getContactShareQr`) and every reader (pinboard's `addContactFromQr`, basis's
  * card checks). Pure, and free of platform APIs, so a browser, Node and the phone's JS engine agree.
  */
-import { parseUntrustedJson } from '@onderling/core';
+import { parseUntrustedJson, cardNknAddressHolds } from '@onderling/core';
 
 const VERSION = 1;
 const RAW = 0x80;
@@ -33,6 +33,8 @@ const F = Object.freeze({
   personKeyLinks: 14, rest: 15,
   // a card may say it is a BOT (a household bot's inbox) — for display and the add-flow's words only, never for trust
   bot: 16,
+  // the persona's own NKN address and the card key's proof of it (@onderling/core personaNkn.js)
+  nknAddr: 17, nknProof: 18,
 });
 const PLAIN = ['webid', 'pubKey', 'stableId', 'handle', 'displayName', 'avatarUrl'];
 const PK_KEYS = ['version', 'pubKey', 'linkKeyPub'];
@@ -59,6 +61,8 @@ export function encodeContactCard(card) {
   }
   const relays = Array.isArray(c.relays) ? c.relays : null;
   if (relays) for (const r of relays) field(F.relay, String(r));
+  if (typeof c.nknAddr === 'string') field(F.nknAddr, c.nknAddr);
+  if (typeof c.nknProof === 'string') field(F.nknProof, c.nknProof);
 
   const rest = {};
   const pk = c.personKey;
@@ -72,7 +76,7 @@ export function encodeContactCard(card) {
   } else if (pk != null) rest.personKey = pk;
   if (c.personKeyLinks != null) field(F.personKeyLinks, JSON.stringify(c.personKeyLinks));
   if (relays === null && c.relays != null) rest.relays = c.relays;
-  const known = new Set([...PLAIN, 'trustOffer', 'peerAddr', 'relays', 'personKey', 'personKeyLinks', 'bot']);
+  const known = new Set([...PLAIN, 'trustOffer', 'peerAddr', 'relays', 'personKey', 'personKeyLinks', 'bot', 'nknAddr', 'nknProof']);
   for (const [k, v] of Object.entries(c)) if (!known.has(k) && v != null) rest[k] = v;
   if (Object.keys(rest).length) field(F.rest, JSON.stringify(rest));
   return b64urlEncode(out);
@@ -106,6 +110,8 @@ export function decodeContactCard(body) {
       else if (id === F.peerAddrIsWebid) card.peerAddr = true;   // resolved once the webid is known
       else if (id === F.bot) card.bot = true;
       else if (id === F.relay) (card.relays ??= []).push(str);
+      else if (id === F.nknAddr) card.nknAddr = str;
+      else if (id === F.nknProof) card.nknProof = str;
       else if (id === F.pkVersion) pk.version = Number(str);
       else if (id === F.pkPubKey) pk.pubKey = str;
       else if (id === F.pkLinkKeyPub) pk.linkKeyPub = str;
@@ -119,6 +125,8 @@ export function decodeContactCard(body) {
   if (typeof card.webid !== 'string' || !card.webid) return null;
   if (card.peerAddr === true) card.peerAddr = card.webid;
   if (Object.keys(pk).length) card.personKey = pk;
+  // an NKN address is read only with the card key's proof of it: anyone can write an address on a card
+  if ((card.nknAddr != null || card.nknProof != null) && !cardNknAddressHolds(card)) { delete card.nknAddr; delete card.nknProof; }
   card.trustOffer ??= DEFAULT_TRUST;
   return card;
 }

@@ -1976,6 +1976,9 @@ export async function createSecureAgent(opts = {}) {
    */
   async function connectPeer(callOpts = {}) {
     const nknLib = callOpts.nknLib ?? opts.nknLib;
+    // the seed the client opens with: the persona's own (@onderling/core personaNkn.js), handed in by the agent; the
+    // client's address is the one its card carries. None handed: nkn-sdk's own random seed, never one from a key.
+    const nknSeed = callOpts.nknSeed ?? opts.nknSeed ?? null;
     if (callOpts.onPeerMessage) onPeerMessageFn = callOpts.onPeerMessage;
     if (!nknLib) {
       throw new Error(
@@ -1990,7 +1993,7 @@ export async function createSecureAgent(opts = {}) {
     }
     peerState.status = 'connecting';
     try {
-      const tx = new NknTransport({ identity, nknLib });
+      const tx = new NknTransport({ identity, nknLib, ...(nknSeed ? { seed: nknSeed } : {}) });
       makeReceiveHandler(tx);
       await tx.connect();
       peerTransport     = tx;

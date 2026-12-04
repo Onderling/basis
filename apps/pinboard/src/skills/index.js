@@ -4014,6 +4014,8 @@ export function buildSkills({
         ...(typeof a.peerAddr === 'string' && a.peerAddr ? { peerAddr: a.peerAddr } : {}),
         // A household bot's card says it is one — for display and the add-flow's words only, never for trust
         ...(a.bot === true ? { bot: true } : {}),
+        // the persona's own NKN address and its card key's proof (basis's realAgent; @onderling/core personaNkn.js)
+        ...(typeof a.nknAddr === 'string' && /^[0-9a-f]{64}$/.test(a.nknAddr) && typeof a.nknProof === 'string' ? { nknAddr: a.nknAddr, nknProof: a.nknProof } : {}),
         // Where this person can be FOUND — the relay(s) the caller chose to put on the card (basis
         // hands in the primary by default and any extra the person ticked). A message to a contact
         // rides these before any kring's relay; two people who share no kring have no other route.

@@ -57,6 +57,6 @@ describe('the seed rule', () => {
     expect(nknClientSeed({ seed: SEED, identity })).toEqual({ seed: SEED, fixed: true });
     expect(nknClientSeed({ seed: new Uint8Array(32).fill(0xab) })).toEqual({ seed: SEED, fixed: true });
     expect(() => nknClientSeed({ seed: 'abc' })).toThrow();
-    expect(nknClientSeed({ identity }).fixed).toBe(false);
+    expect(nknClientSeed({}).fixed).toBe(false);
   });
 });

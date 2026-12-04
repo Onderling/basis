@@ -44,3 +44,16 @@ describe('an answer from someone I invited lands on my own calendar', () => {
     expect(await rsvpOf()).toEqual({ [GUEST]: 'tentative' });
   }, 30_000);
 });
+
+describe('a received answer counts only on the own agenda, written by one of my selves', () => {
+  it('in a circle store (the default rule) a member\'s received item naming another member counts for nothing', async () => {
+    const { answersByEvent, receivedRsvpItem, ownAgendaAnswerRule } = await import('../../src/v2/rsvpItems.js');
+    // a co-member (bram) writes an item marked received, naming anna
+    const forged = { ...receivedRsvpItem({ eventId: 'e1', person: 'anna', response: 'declined' }), updatedBy: 'bram' };
+    expect(answersByEvent([forged])).toEqual({});
+    // on my own agenda, the same shape written by one of my selves stands; by anyone else it does not
+    const mine = ownAgendaAnswerRule((by) => by === 'me');
+    expect(answersByEvent([{ ...forged, updatedBy: 'me' }], mine)).toEqual({ e1: { anna: 'declined' } });
+    expect(answersByEvent([forged], mine)).toEqual({});
+  });
+});

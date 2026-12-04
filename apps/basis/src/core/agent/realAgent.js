@@ -144,6 +144,7 @@ import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.j
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
 import { onEarlierCircleLink, frontier } from '@onderling/core';
+import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
 import { makeKeyRail, makeKeyEmitter, KEY_CATCHUP_SUBTYPES } from '../../v2/keyRail.js';   // the group-key lane — sealed key events as signed spine statements
@@ -299,7 +300,12 @@ import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { createRestoreHold, HISTORY_LOADING } from '../../v2/restoreHold.js';   // a restored device signs nothing it would chain from nothing
+import { createRestoreHold, HISTORY_LOADING } from '../../v2/restoreHold.js';
+import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
+import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
+import { KEY_LANE } from '../../v2/keyManifest.js';
+import { ITEMS_LANE } from '../../v2/itemsManifest.js';
+import { CHAT_LANE } from '../../v2/chatManifest.js';   // a restored device signs nothing it would chain from nothing
 import { nearbyLevelWrites, NEARBY_CONTEXT } from '../../v2/nearbyLevel.js';
 import { parseDateInput as parseCalendarDate } from '@onderling-app/calendar';
 // Imported by RELATIVE path (not the `@onderling-app/household` package name)
@@ -326,6 +332,7 @@ import { createLocalBuiltins }             from '../localBuiltins.js';          
 import { mergeManifests }                  from '../../manifestMerge.js';
 import { sharedCopyIdFor, sharedFieldsOf, withSharedMark } from '../../v2/sharedAppointment.js';
 import { personaOfContact, DEFAULT_PERSONA } from '../../v2/contactPersona.js';
+import { reachCardMessage } from '../../v2/nearbyRoomBinding.js';   // what the room self's key signs when it shares its card
 import { pairCircleIdFor, isPairCircleId } from '../../v2/pairCircleId.js';
 import { rowAuthorFor } from '../../v2/rowAuthor.js';
 import { isDirectPayload } from '../../v2/directDoors.js';   // a block refuses direct contact, never a circle's   // an own appointment shared with a contact
@@ -675,14 +682,23 @@ export async function createRealHouseholdAgent(opts = {}) {
     const held = await restoreHold.heldOf(circleIds, lanes);
     if (!held.length) return held;
     hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
-    for (const c of held) {
-      // the person's own other devices first (they share the person's row, so a member walk never asks them), then the members
-      let own = [];
-      try { own = (await deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
-      Promise.resolve(restoreCatchUpRef.current?.(c, lanes, { own })).catch(() => {});
-    }
+    for (const c of held) askHeldCircle(c, lanes);
     return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
   };
+  /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
+   *  member walk never asks them), then the members. Never waits. */
+  async function askHeldCircle(c, lanes) {
+    let own = [];
+    try { own = (await deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
+    Promise.resolve(restoreCatchUpRef.current?.(c, lanes, { own })).catch(() => {});
+  }
+  // …and again when someone in a held circle is heard (heldCircleHeard.js): a member who was offline at the start
+  const heldCircleAsk = createHeldCircleAsk({
+    held: () => restoreHold.status().held === true,
+    heldOf: (ids, lanes) => restoreHold.heldOf(ids, lanes),
+    lanes: () => [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE],
+    ask: (c, lanes) => askHeldCircle(c, lanes),
+  });
   // The household and folio agents are gone — their ops are the host's, and the host key is the one issuer. An install
   // from before still holds the private keys they kept at rest; nothing owns those now, so they are forgotten here, at
   // every boot (an emptied prefix lists nothing, so after the first boot this does nothing).
@@ -864,6 +880,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     await registerDeviceIdentity(rt);
   };
   const persona = personas.get(primaryId);   // the primary's runtime: "this device speaks as"
+  // A persona's NKN seed, from its secret root under the NKN label (@onderling/core personaNkn.js): the address its NKN
+  // client opens at and its card carries. None while the persona has no root yet.
+  const personaNknSeed = (rt) => (rt?.circleRoot?.seed instanceof Uint8Array ? derivePersonaNknSeed(rt.circleRoot.seed) : null);
   persona.personKey = persona.initialPersonKey;   // the persona's CURRENT person key — a rotation replaces it
   /** The current person key as a circle learns it: `{ version, pubKey }`, or null. */
   const currentPersonKey = () => (persona.personKey ? { version: persona.personKey.version, pubKey: persona.personKeyPubOf(persona.personKey) } : null);
@@ -8840,12 +8859,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         // (every headless one, a browser with the mesh off) put NO address on the card at all, naming a
         // person the scanner had no way to write to. The publication lock below still governs both:
         // "never share my global address" is a decision about the address, not about the transport.
-        const myPeerAddr = shareableAddress(
-          sa?.relay?.address ?? sa?.peer?.address ?? null,
-          // The LIVE register value (device scope) — a flip in my-data binds here immediately.
-          // opts stays as a test override; no shell passes it.
-          opts.shareNknAddress ?? (() => paramsService.register.valueOf(SHARE_NKN_ADDRESS_PARAM_KEY) !== false),
-        );
+        // The LIVE register value (device scope) — a flip in my-data binds here immediately.
+        // opts stays as a test override; no shell passes it.
+        const shareLock = opts.shareNknAddress ?? (() => paramsService.register.valueOf(SHARE_NKN_ADDRESS_PARAM_KEY) !== false);
+        const myPeerAddr = shareableAddress(sa?.relay?.address ?? sa?.peer?.address ?? null, shareLock);
         // A PERSONA's card: its own chat address (its socket's), its own person key and chain, the relays IT is on — and the
         // card is asked AS it (`pinboardActAs`), so nothing of the default rides along.
         const cardPersona = typeof realArgs.persona === 'string' && realArgs.persona !== 'default' ? personas.get(realArgs.persona) : null;
@@ -8875,6 +8892,20 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (primary) relays.push(primary);
           for (const u of wanted) if (on.includes(u) && !relays.includes(u)) relays.push(u);
           if (relays.length) realArgs = { ...realArgs, relays };
+        }
+        // THE PERSONA'S OWN NKN ADDRESS (personaNkn.js), from its secret root under the NKN label, never from a public key,
+        // with the card key's proof of it: a reader takes it only when the proof verifies. Under the same publication lock,
+        // and whether or not this device is on a relay: it is an address of its own.
+        {
+          const rt = cardPersona ?? persona;
+          const cardKey = cardPersona ? cardPersona.chatId : chatId;
+          const nknSeed = personaNknSeed(rt);
+          if (nknSeed && cardKey && typeof cardKey.sign === 'function') {
+            try {
+              const nknAddr = shareableAddress(nknAddressOfSeed(nknSeed), shareLock);
+              if (nknAddr) realArgs = { ...realArgs, nknAddr, nknProof: signNknCardProof(cardKey, nknAddr) };
+            } catch { /* a card without its NKN address: the other routes stand */ }
+          }
         }
         // a FUNCTION profile (a household bot) says so on its card — for display and the add-flow's words only; what a
         // person's app signs to is decided by their own admission, never by this claim
@@ -10924,6 +10955,12 @@ export async function createRealHouseholdAgent(opts = {}) {
           }
           return undefined;
         }
+        // a frame naming a circle this restored device is still held in: that circle's history is asked again
+        // (heldCircleHeard.js; once per quiet window, to the members and own devices, never to the sender)
+        {
+          const named = env?.payload?.circleId ?? env?.payload?.groupId ?? null;
+          if (typeof named === 'string' && named) heldCircleAsk.heard(named).catch(() => {});
+        }
         const verdict = onPeerMessage?.(env);
         // …and a NAMED subtype the shell router did not take: answered ONCE per peer and subtype per start, through the
         // send gate (a blocked peer gets nothing; the answer is direct contact). Only a verified sender reaches here.
@@ -10944,7 +10981,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const bringNkn = async () => {
         if (!nknLib) return;
         try {
-          await sa.peer.connect({ nknLib, onPeerMessage: routedOnPeerMessage });
+          await sa.peer.connect({ nknLib, onPeerMessage: routedOnPeerMessage, nknSeed: personaNknSeed(persona) });
           nknUp = true;
         } catch (err) {
           if (typeof console !== 'undefined') console.warn(`[realAgent] nkn connect failed${relayUrl ? ' (the relay carries on)' : ' (no cross-peer wire — nkn was the only transport)'}:`, err?.message ?? err);
@@ -11052,6 +11089,16 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     nearbyRoomIdentityFor: (selfId, namespace) => (personas.get(selfId) ?? persona).roomIdentityFor(namespace),
     nearbyRoomOwnerOf: (selfId) => (personas.get(selfId) ?? persona).chatId?.pubKey ?? null,
+    // the room self's chat key (the key its contact card names) signs the card it shares in the room together with the
+    // room key it shares it from. The message is built HERE, under the reach's own domain (nearbyRoomBinding.js
+    // `reachCardMessage`): that key vouches for other things too, so no caller can have it sign a string of its choosing.
+    // A self this device does not run signs nothing.
+    nearbyRoomOwnerSign: (selfId, roomKey, card) => {
+      const self = personas.get(selfId) ?? (selfId === DEFAULT_PERSONA ? persona : null);
+      if (!self?.chatId?.sign || typeof roomKey !== 'string' || !roomKey || roomKey.includes('\n')) return null;
+      if (typeof card !== 'string' || !card.startsWith('onderling-contact://') || card.includes('\n')) return null;
+      return b64encode(self.chatId.sign(reachCardMessage(roomKey, card)));
+    },
     // the invite exchange's registrations, for the code that checked the ask (the redeem code, groupRedeem.js; the
     // bot's identity link and its screens, botIdentityLink.js / botScreens.js); the gate alone reads them
     inviteExchange: Object.freeze({
@@ -11350,6 +11397,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreHeld: () => restoreHold.status().held,
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
+    /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */
+    restoreAwaitAnswers: (circleIds, lanes) => awaitRestoreAnswers(circleIds, lanes),
     setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     restoreHoldStatus: () => restoreHold.status(),
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },

@@ -646,6 +646,8 @@ address at all.
 
 ## NKN is the contact-to-contact transport; circles ride relays or pods (2026-07-28)
 
+*Amended 2026-12-03, see "NKN per persona, switched on by the person; a contact chat may ride it".*
+
 An NKN client *is* an address — per-circle addressing over NKN would mean one client per circle, with each
 client's websocket set and fan-out, running on a phone. Rather than measure that cost, the decision is that
 it is the wrong shape: **NKN reaches a person; a circle is reached through a relay or through its pod.**
@@ -2481,3 +2483,19 @@ and can be held when the founder's circle-follow carry wrote the point's registr
 `apps/basis/src/v2/restoreHold.js`, its wiring in realAgent (`mayChain`, the hold's mark), the log line in
 `apps/basis/src/v2/circleEntryRail.js`; pinned by `apps/basis/test/v2/restoreHold.test.js` and
 `apps/basis/test/heldFounderAdmits.relay.test.js`.
+
+## 2026-12-03 — NKN per persona, switched on by the person; a contact chat may ride it (Frits decided; Fable ruled the shape)
+
+Two people can reach each other over NKN when no relay is available, and privacy is not given up for it.
+
+**One NKN address per persona, never the main identity's.** The persona's NKN key is derived from the persona's SECRET under a label; the contact card carries the resulting address, signed by the card's key. No NKN address or seed is computed from public material: until this decision the seed was made from the identity's public key, so anyone holding a chat key could open a client on that person's NKN address and see who wrote to them and when (not the content). A fitness test holds that no NKN seed follows from a public key.
+
+**NKN is off until the person switches it on:** per contact, for an hour, a day, a week or always; for the persona itself, always; and for "my own devices", as one more entry with the same periods. A client runs only while one of those says on, also for a person with no connection point. One reader answers "is NKN on for this persona now"; a later rule (on by itself without a connection point) is one more value in that reader, nothing else. Someone with no connection point and NKN off can be reached by nobody, and the app says so.
+
+**A pair circle may ride NKN** between the two personas' NKN addresses. This amends 2026-07-28 ("NKN reaches a person; a circle is reached through a relay or through its pod"): a contact chat is a pair circle, so the old rule left two people without a relay unable to continue a contact made nearby. Larger circles stay on relays and pods; `supportsAliases` stays false.
+
+**The main-address fallback is retired for NKN:** nothing speaks over NKN as the main identity. What that client carried moves to the persona: an invite made with no connection point carries the NKN address of the persona that admins and keeps NKN on for that persona until the invite ends, and the admin is told so.
+
+**The card lists its routes,** and when sharing a contact each route is a tick, with at least one left on. A sender who has a relay reads from the card that a contact has only NKN, and is asked to switch NKN on for that person.
+
+Cost, accepted: every persona with NKN on is one more client on the device; a person who never switches it on and has no connection point is unreachable.

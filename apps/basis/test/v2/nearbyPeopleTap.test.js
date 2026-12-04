@@ -11,13 +11,19 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
-import { createNearbyRoomBinding } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, reachCardMessage } from '../../src/v2/nearbyRoomBinding.js';
+import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import en from '../../src/locales/circle.en.json' with { type: 'json' };
 import nl from '../../src/locales/circle.nl.json' with { type: 'json' };
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const T0 = 1_700_000_000_000;
+// a card signed for the room key it is shared in (the room self's signer), and a check that reads it back
+const fakeSig = (key, message) => { let h = 5381; for (const ch of `${key}|${message}`) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return `sig-${h.toString(36)}`; };
+const verify = (message, sig, key) => sig === fakeSig(key, message);
+const cardOf = (key) => `onderling-contact://${encodeContactCard({ webid: key, pubKey: key, displayName: 'Naam', peerAddr: key, relays: ['wss://relay.test'] })}`;
+const signer = (key) => (roomKey) => ({ card: cardOf(key), sig: fakeSig(key, reachCardMessage(roomKey, cardOf(key))) });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe('who is here, on both tabs', () => {
@@ -57,11 +63,15 @@ describe('a tap on a person', () => {
     const make = (addr, other, mine) => createNearbyRoomBinding({
       sendPeerMessage: async (to, payload) => { nodes[to]?.onPeerMessage(addr, JSON.parse(JSON.stringify(payload))); return { delivered: true }; },
       listPeers: () => [{ pubKey: other }], myAddress: () => addr, now: () => T0, myAddresses: () => mine,
+      // a card is taken through the contact door into the book (nearbyIdentity.js); here a door that knows it
+      takeCard: async () => ({ ok: true }),
+      myReachCard: signer(mine.address), verify,
     });
     nodes.a = make('a', 'b', { address: 'A-self', relay: { url: 'wss://relay.test' } });
     nodes.b = make('b', 'a', { address: 'B-self', relay: { url: 'wss://relay.test' } });
     expect(nodes.b.screenDeps().contactOf('a')).toBeNull();
     await nodes.a.shareReach('b', { press: { trigger: 'chip', event: {} } });
+    await nodes.b.settled();   // the card lands once the door has answered
     expect(nodes.b.screenDeps().contactOf('a')).toBe('A-self');
     expect(nodes.a.screenDeps().contactOf('b'), 'my own card shared makes nobody MY contact').toBeNull();
   });

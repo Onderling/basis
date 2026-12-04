@@ -35,7 +35,7 @@ const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
 import { TRANSPORT_MODES } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
-import { faceNoticeFor } from '../../../../basis/src/v2/nearbyRoomBinding.js';
+import { faceNoticeFor, reachShareNotice } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
@@ -1858,21 +1858,17 @@ export default function CircleLauncherScreen({
 
   /**
    * A card shared in the room made a CONTACT: rung 4, the deliberate exchange (an answer opens no thread). The card
-   * names the person's own address, never the room key it came from, and that is who the contact is: kept in the
-   * peer graph with how to reach them, marked `nearby` so the list can say where you met, and the thread opens and
-   * says so. The ask-back bar lives in the thread screen (ContactThreadScreen), which reads pendingReachFrom.
+   * is in the book by now (the room binding took it through the one add): the contact is that book row, never the
+   * room key the card came from, and the thread with it opens and says so. The ask-back bar lives in the thread screen
+   * (ContactThreadScreen), which reads pendingReachFrom.
    */
   useEffect(() => {
     const sub = bundle?.nearbyRoom?.subscribeToReach;
     if (typeof sub !== 'function') return undefined;
     return sub((r) => {
-      if (!r?.address) return;
-      const face = bundle?.nearbyRoom?.presenceOf?.(r.from)?.label ?? r.address.slice(0, 8);
-      try {
-        bundle?.peerGraph?.upsert?.({ type: 'native', pubKey: r.address, name: face, transports: r.transports, reachable: true, nearby: true })
-          ?.catch?.(() => {});
-      } catch { /* the thread opens regardless */ }
-      setContactThread({ contactId: r.address, name: face, peerAddr: r.address, seed: [] });
+      if (!r?.contactId) return;
+      const face = r.name ?? bundle?.nearbyRoom?.presenceOf?.(r.from)?.label ?? r.contactId.slice(0, 8);
+      setContactThread({ contactId: r.contactId, name: face, peerAddr: r.address, seed: [] });
       setView('contacten');
       pushContactReply({ fromAddr: r.address, text: t('circle.nearbyScreen.reach_received', { name: face }) });
     });
@@ -6182,7 +6178,12 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
   // 'deel je kaart' on an answer: the one way from the room to a contact (the press goes down with it)
   const shareCard = useCallback(async (from, event) => {
     const r = await bundle?.nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: event ?? null } });
-    setNotice(r?.ok ? { key: 'reach_shared_you' } : null);
+    setNotice(reachShareNotice(r));   // shared, or why not (a refused share is said, never silent)
+  }, [bundle]);
+  // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
+  const acceptCard = useCallback(async (from, event) => {
+    const r = await bundle?.nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: event ?? null } });
+    setNotice(r?.ok || r?.gone ? null : { key: 'card_at_door_failed' });   // a request already gone just leaves
   }, [bundle]);
 
   const lastAsk = useRef(null);
@@ -6280,6 +6281,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       onAction={onAction}
       onAskAction={askAction}
       onShareCard={shareCard}
+      onAcceptCard={acceptCard}
       // a tap on a person (the model's `row.tap`): a contact's thread; else how to reach them
       onPersonTap={(tap) => { if (tap?.kind === 'contact') onOpenContact?.(tap); else setNotice(tap?.notice ?? null); }}
       onToggleAllow={toggleAllow}
@@ -6417,7 +6419,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
 function NearbyScreen({
   model, roomView = null, onPickRoomSelf = null, onBack, onAction, onAskAction, onCompose, composing, notice, onSubmitAsk,
   answering, answeringAsk = null, onSubmitAnswer, onCancel, onToggleAllow, onPrefillCard, level = null, wizard = null, onLevelChange, onSetQuiet, onSetRadio, onSubmitCard, onSay, onInviteAction,
-  onShareCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
+  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
@@ -6633,6 +6635,19 @@ function NearbyScreen({
             {t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {})}
           </Text>
         ) : null}
+      </View>
+    ),
+    // a card someone here shared, held at the contact door (they were not chosen): the model's line and Accept (web parity)
+    'nearby-cards-at-door': () => (
+      <View style={styles.nearbyAsks} testID="nearby-cards-at-door">
+        {(model?.cardsAtDoor ?? []).map((c) => (
+          <View key={`door-${c.from}`} style={styles.nearbyAsk} testID={`nearby-card-at-door-${c.from}`}>
+            <Text style={styles.rowName}>{c.line ? t(c.line.key, c.line.vars) : null}</Text>
+            {(c.actions ?? []).includes('held-accept') ? (
+              <Btn variant="primary" onPress={(ev) => onAcceptCard?.(c.from, ev?.nativeEvent ?? null)} testID={`nearby-accept-card-${c.from}`} label={t('circle.nearbyScreen.held_accept')} />
+            ) : null}
+          </View>
+        ))}
       </View>
     ),
     'nearby-my-asks': () => (

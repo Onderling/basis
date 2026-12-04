@@ -1,3 +1,4 @@
+import { HISTORY_LOADING } from './restoreHold.js';
 import { isAtom, isWritingVerb } from '@onderling/app-manifest';
 import { replyLine } from './replyLine.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
@@ -192,6 +193,8 @@ export function actStateLine(current, { t } = {}) {
   if (!current || typeof t !== 'function') return null;
   if (current.state === 'pending') return { state: 'pending', text: t('circle.act.pending') };
   if (current.state === 'failed') {
+    // a restored device whose history in that circle has not answered yet: said, never the bare failure (restoreHold.js)
+    if (current.result?.outcome === HISTORY_LOADING) return { state: 'failed', text: t('circle.act.held_history') };
     const error = current.error ?? (typeof current.result?.error === 'string' ? current.result.error : '');
     return { state: 'failed', text: error ? t('circle.act.failed_with', { error }) : t('circle.act.failed') };
   }

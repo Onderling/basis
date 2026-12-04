@@ -786,6 +786,10 @@
       "text": "That did not work.",
       "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
     },
+    "held_history": {
+      "text": "Not sent yet: this device is still getting its history back after the restore. Try again once it has caught up.",
+      "doc": "The shared act strip: a restored device's act in a circle whose history has not answered yet (restoreHold.js `history-loading`); nothing was signed or sent. Stays like a failure."
+    },
     "failed_with": {
       "text": "That did not work: {{error}}",
       "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
@@ -4213,9 +4217,45 @@
       "text": "You shared how to reach you.",
       "doc": "Thread line after sharing."
     },
+    "reach_not_shared_address": {
+      "text": "Your card was not shared: it has no address on it. Your address is set to never be shared; you can change that under My data.",
+      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
+    },
+    "reach_not_shared_self": {
+      "text": "Your card was not shared: choose first who you are in this room, at the top of this screen.",
+      "doc": "Nearby, after pressing Share: nothing left, because no self entered the room (several are switched on and none was chosen for the room yet)."
+    },
+    "reach_not_shared_card": {
+      "text": "Your card was not shared: this device could not make your card. Try again.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device could not make or sign a card for the self in the room."
+    },
+    "reach_not_shared_room": {
+      "text": "Your card was not shared: you are no longer in the Nearby room.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device is no longer in the Nearby room."
+    },
+    "reach_not_shared_failed": {
+      "text": "Your card could not be sent. Try again while you are both nearby.",
+      "doc": "Nearby, after pressing Share: the card could not be sent to the other person."
+    },
     "reach_received": {
       "text": "{{name}} shared how to reach them — you can now reach them from home.",
       "doc": "Thread line when their reach arrived (stored on this device like a business card)."
+    },
+    "reach_shared_with": {
+      "text": "You shared how to reach you with {{name}}.",
+      "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
+    "card_at_door": {
+      "text": "{{name}} shared how to reach them. It waits in your requests until you accept.",
+      "doc": "A card shared in the room by someone you did not share yours with: held as a message request, shown here with Accept."
+    },
+    "held_accept": {
+      "text": "Accept",
+      "doc": "Accept the card waiting at the door: they go into your contacts."
+    },
+    "card_at_door_failed": {
+      "text": "That card could not be added. It is still in your requests.",
+      "doc": "Accept on a held card did not go through."
     },
     "reach_ask_back": {
       "text": "{{name}} shared how to reach them — share back?",
@@ -4235,7 +4275,7 @@
     },
     "share_card_with": {
       "text": "Share your card with {{name}}",
-      "doc": "On an answer to my ask: hand over how to reach me (my own address, the relay) and ask for theirs. The only way from the room to a contact."
+      "doc": "On an answer to my ask: hand over my contact card (the card of the self I am in the room as) and ask for theirs. The only way from the room to a contact."
     },
     "earlier_in_room": {
       "text": "Earlier, in the room",

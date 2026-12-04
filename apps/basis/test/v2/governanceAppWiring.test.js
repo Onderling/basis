@@ -176,3 +176,40 @@ describe('a removal governance enacts is the whole removal, as the members panel
     expect(reads).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('a governance act under the restore\'s hold says the history is still coming back', () => {
+  // A restored device signs nothing in a circle whose history has not answered (restoreHold.js). A settings proposal
+  // there used to end in the strip's bare "That did not work.": the rail held the statement in silence, the tally found
+  // no proposal. Now the act asks the circle's history and waits its window, as the retire ceremony does; still held, it
+  // answers `history-loading`, and the strip says the device is still getting its history back.
+  it('held: asks the history once, signs nothing, answers history-loading; once answered, it proposes', async () => {
+    const { actStateLine } = await import('../../src/v2/actState.js');
+    const en = (await import('../../src/locales/circle.en.json', { with: { type: 'json' } })).default;
+    const t = (k) => k.split('.').slice(1).reduce((o, p) => o?.[p], en)?.text ?? k;
+    const eventLog = new EventLog({ initial: [] });
+    const policy = normalizeCirclePolicy({ governance: { changePolicy: 'majority' } });
+    const callSkill = vi.fn(async (origin, op) => (op === 'listGroupMembers'
+      ? { members: [{ webid: 'me0', role: 'member' }, { webid: 'a1', role: 'admin' }, { webid: 'a2', role: 'admin' }] } : { ok: true }));
+    let held = true;
+    const asked = [];
+    const agent = {
+      restoreMayChain: async () => !held,
+      restoreAwaitAnswers: async (circleIds, lanes) => { asked.push({ circleIds, lanes }); return held ? circleIds : []; },
+    };
+    let n = 0;
+    const cid = await mkCid();
+    const gov = bindCircleGovernance({ eventLog, callSkill, getPolicy: async () => policy, myRef: 'me0', genId: () => `p${(n += 1)}`, now: () => 1, circleIdentityFor: async () => cid, agent });
+
+    const r = await gov.propose({ circleId: 'c1', action: 'changePolicy', subject: { chat: false }, actor: { ref: 'me0', role: 'member' } });
+    expect(r).toMatchObject({ ok: false, outcome: 'history-loading' });
+    expect(asked).toEqual([{ circleIds: ['c1'], lanes: ['governance'] }]);
+    expect(eventLog.query({}).filter((e) => e.type === 'governance')).toHaveLength(0);
+    const line = actStateLine({ state: 'failed', result: r }, { t });
+    expect(line.text).toBe(en.act.held_history.text);
+
+    held = false;
+    const ok = await gov.propose({ circleId: 'c1', action: 'changePolicy', subject: { chat: false }, actor: { ref: 'me0', role: 'member' } });
+    expect(ok.ok).not.toBe(false);
+    expect(eventLog.query({}).filter((e) => e.type === 'governance').length).toBeGreaterThan(0);
+  });
+});

@@ -257,7 +257,10 @@ export default function CircleSettingsScreen({
       // only what changed (applied over the policy as it is when an admin accepts it); nothing changed → nothing to propose
       const patch = policyPatch(entryPolicyRef.current, working);
       if (Object.keys(patch).length === 0) { onBack?.(); return; }
-      await onProposePolicy?.(circleId, patch, { asMember: saveControl.propose === true });
+      // not sent (the act strip says why: a held restore's history, a missing handle) → the screen stays, the change on
+      // it as the person made it, to send again (web parity: circleApp's settings save stays on `!sent.ok`)
+      const sent = await onProposePolicy?.(circleId, patch, { asMember: saveControl.propose === true });
+      if (sent && sent.ok === false) return;
       await refreshPolicyProposals();
     } else {
       // a save the circle never got is not a save: nothing changed here, say so and stay (try again)

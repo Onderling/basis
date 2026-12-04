@@ -786,6 +786,10 @@
       "text": "Dat is niet gelukt.",
       "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
     },
+    "held_history": {
+      "text": "Nog niet verstuurd: dit apparaat haalt na het herstel zijn geschiedenis nog terug. Probeer het opnieuw als het is bijgewerkt.",
+      "doc": "The shared act strip: a restored device's act in a circle whose history has not answered yet (restoreHold.js `history-loading`); nothing was signed or sent. Stays like a failure."
+    },
     "failed_with": {
       "text": "Dat is niet gelukt: {{error}}",
       "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
@@ -4218,9 +4222,45 @@
       "text": "Je hebt gedeeld hoe je bereikbaar bent.",
       "doc": "Thread line after sharing."
     },
+    "reach_not_shared_address": {
+      "text": "Je kaart is niet gedeeld: er staat geen adres op. Je adres wordt nu nooit gedeeld; dat kun je wijzigen onder Mijn gegevens.",
+      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
+    },
+    "reach_not_shared_self": {
+      "text": "Je kaart is niet gedeeld: kies eerst als wie je in deze ruimte bent, bovenaan dit scherm.",
+      "doc": "Nearby, after pressing Share: nothing left, because no self entered the room (several are switched on and none was chosen for the room yet)."
+    },
+    "reach_not_shared_card": {
+      "text": "Je kaart is niet gedeeld: dit apparaat kon je kaart niet maken. Probeer het opnieuw.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device could not make or sign a card for the self in the room."
+    },
+    "reach_not_shared_room": {
+      "text": "Je kaart is niet gedeeld: je bent niet meer in de ruimte In de buurt.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device is no longer in the Nearby room."
+    },
+    "reach_not_shared_failed": {
+      "text": "Je kaart kon niet worden verstuurd. Probeer het opnieuw terwijl jullie allebei dichtbij zijn.",
+      "doc": "Nearby, after pressing Share: the card could not be sent to the other person."
+    },
     "reach_received": {
       "text": "{{name}} deelde hoe die bereikbaar is — je kunt {{name}} nu ook van huis uit bereiken.",
       "doc": "Thread line when their reach arrived (stored on this device like a business card)."
+    },
+    "reach_shared_with": {
+      "text": "Je hebt met {{name}} gedeeld hoe je bereikbaar bent.",
+      "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
+    "card_at_door": {
+      "text": "{{name}} deelde hoe die bereikbaar is. Dat wacht bij je verzoeken tot je het accepteert.",
+      "doc": "A card shared in the room by someone you did not share yours with: held as a message request, shown here with Accept."
+    },
+    "held_accept": {
+      "text": "Accepteren",
+      "doc": "Accept the card waiting at the door: they go into your contacts."
+    },
+    "card_at_door_failed": {
+      "text": "Die kaart kon niet worden toegevoegd. Hij staat nog bij je verzoeken.",
+      "doc": "Accept on a held card did not go through."
     },
     "reach_ask_back": {
       "text": "{{name}} deelde hoe die bereikbaar is — ook delen?",
@@ -4240,7 +4280,7 @@
     },
     "share_card_with": {
       "text": "Deel je kaart met {{name}}",
-      "doc": "On an answer to my ask: hand over how to reach me (my own address, the relay) and ask for theirs. The only way from the room to a contact."
+      "doc": "On an answer to my ask: hand over my contact card (the card of the self I am in the room as) and ask for theirs. The only way from the room to a contact."
     },
     "earlier_in_room": {
       "text": "Eerder, in de ruimte",

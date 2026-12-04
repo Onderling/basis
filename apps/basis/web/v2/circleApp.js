@@ -801,7 +801,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -1703,12 +1703,13 @@ function ensureNearbyRoom(agent = _peerAgent) {
   if (_nearbyRoom || !agent || typeof agent.sendPeerMessage !== 'function') return _nearbyRoom;
   _nearbyIdentity = createNearbyIdentity({
     callSkill: (app, op, args) => agent.callSkill?.(app, op, args),
-    relayUrl: () => (typeof CIRCLE_RELAY_URL === 'string' && CIRCLE_RELAY_URL ? CIRCLE_RELAY_URL : null),
-    shareNkn: () => agent?.getParamValue?.(SHARE_NKN_ADDRESS_PARAM_KEY) === true,
-    nknAddress: () => agent?.peer?.address ?? null,
     roomSelf: () => nearbyRoomSelfNow().self,
-    // the room self's own address (its chat key): what a shared card names
-    selfAddress: (selfId) => agent?.nearbyRoomOwnerOf?.(selfId) ?? null,
+    // the room self's own chat key signs the card it shares (the key that card names)
+    signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
+    // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is
+    door: (m) => (circleContactChannel?.cardAtDoor ? circleContactChannel.cardAtDoor(m) : 'no-door'),
+    // Accept on the room screen is the message request's own accept (the one every Contacten row uses)
+    acceptRequest: (from, persona) => acceptMessageRequest({ callSkill: rawCallSkill, channel: circleContactChannel, from, ...(persona ? { persona } : {}) }),
   });
   _nearbyRoom = createNearbyRoomBinding({
     sendPeerMessage: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
@@ -1721,22 +1722,24 @@ function ensureNearbyRoom(agent = _peerAgent) {
       card: (x) => circleHouseholdAgent?.nearbyKeeper?.(() => null)?.card(x),
     },
     deliveryMap: deliveryStateMap,   // the SAME map chat's receipts advance
-    // What the room is told about me — the face and "share how to reach me" — decided once (nearbyIdentity.js); this
-    // shell hands in only where its face choice lives and how it reaches its relay and NKN address.
+    // What the room is told about me — the face and "share how to reach me" (my card) — and what happens to a card
+    // that arrives (into the book), decided once (nearbyIdentity.js).
     myFace: () => _nearbyIdentity.myFace(),
-    myAddresses: () => _nearbyIdentity.myAddresses(),
+    myReachCard: (roomKey) => _nearbyIdentity.myReachCard(roomKey),
+    takeCard: (card, m) => _nearbyIdentity.takeReachCard(card, m),
+    acceptCard: (contactId) => _nearbyIdentity.acceptReachCard(contactId),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
   // An answer to MY ask stays in the room (the Nearby screen shows it under the ask); it opens no thread.
-  // Rung 4, receive side: a card names the person's OWN address. That address, never the room key it came from, is the
-  // contact: store what they chose to give, and open the thread with them, which says so.
+  // Rung 4, receive side: the card is in the book by now (the binding took it through the one add). The contact is the
+  // book row, never the room key the card came from: open the thread with them, which says so.
   _nearbyRoom.subscribeToReach((r) => {
-    if (!r?.address) return;
-    const face = _nearbyRoom.presenceOf?.(r.from)?.label ?? String(r.address).slice(0, 8);
-    openNearbyContact(r.address, face, r.transports);
-    const th = contactThreads.get(r.address);
+    if (!r?.contactId) return;
+    const face = r.name ?? _nearbyRoom.presenceOf?.(r.from)?.label ?? String(r.contactId).slice(0, 8);
+    openNearbyContact(r.contactId, face, r.address);
+    const th = contactThreads.get(r.contactId);
     if (th) { th.messages.push({ origin: 'bot', text: t('circle.nearbyScreen.reach_received', { name: face }) }); }
-    if (_activeContactThread?.contactId === r.address) _activeContactThread.rerender();
+    if (_activeContactThread?.contactId === r.contactId) _activeContactThread.rerender();
   });
   return _nearbyRoom;
 }
@@ -3737,10 +3740,9 @@ async function showContactThread(contactId, { draft = '' } = {}) {
       if (b?.id === 'reach-back-yes') {
         // the click itself goes down with it: sharing back how to reach me happens only from a press here
         const r = await room?.shareReach?.(thread.peerAddr, { wantBack: false, press: { trigger: 'reach-back-yes', event: ev ?? null } });
-        if (r?.ok) {
-          room?.settleReach?.(thread.peerAddr);
-          thread.messages.push({ origin: 'user', text: t('circle.nearbyScreen.reach_shared_you') });
-        }
+        const said = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+        if (r?.ok) room?.settleReach?.(thread.peerAddr);
+        if (said) thread.messages.push({ origin: r?.ok ? 'user' : 'bot', text: t(`circle.nearbyScreen.${said.key}`) });
         rerender();
       }
     },
@@ -4430,7 +4432,13 @@ function showNearby() {
     // 'deel je kaart' on an answer to my ask: the one way from the room to a contact (the click goes down with it)
     onShareCard: async (from, ev) => {
       const r = await _nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: ev ?? null } });
-      notice = r?.ok ? { key: 'reach_shared_you' } : null;
+      notice = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+      draw(nearbyScreen.model());
+    },
+    // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
+    onAcceptCard: async (from, ev) => {
+      const r = await _nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: ev ?? null } });
+      notice = r?.ok || r?.gone ? null : { key: 'card_at_door_failed' };   // a request already gone just leaves
       draw(nearbyScreen.model());
     },
     // a tap on a person (the model's `row.tap`): a contact's thread through the Contacts list's own door; else how to reach them
@@ -4499,19 +4507,14 @@ function showNearby() {
 }
 
 /**
- * A card shared in the room made a CONTACT: rung 4, the deliberate exchange. The card names the person's own address
- * (never the room key it came from), and that is who the contact is: kept in the peer graph with how to reach them,
- * marked `nearby` so the list can say where you met, and the thread with them opens.
+ * A card shared in the room made a CONTACT: rung 4, the deliberate exchange. The card is in the book (the one add); the
+ * thread with that book row opens, written to at the address the card names.
  */
-function openNearbyContact(address, label, transports = null) {
-  if (!address) return;
-  if (!contactThreads.has(address)) contactThreads.set(address, { name: label, peerAddr: address, messages: [] });
-  try {
-    circlePeerGraph?.upsert?.({ type: 'native', pubKey: address, name: label, ...(transports ? { transports } : {}), reachable: true, nearby: true })
-      ?.catch?.(() => {});
-  } catch { /* the thread opens regardless */ }
+function openNearbyContact(contactId, label, peerAddr) {
+  if (!contactId) return;
+  if (!contactThreads.has(contactId)) contactThreads.set(contactId, { name: label, peerAddr: peerAddr ?? contactId, messages: [] });
   closeNearby();
-  showContactThread(address);
+  showContactThread(contactId);
 }
 
 // The room face: 'name' (default) · 'handle' · 'none' — per device, like the allows.

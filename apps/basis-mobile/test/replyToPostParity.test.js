@@ -16,6 +16,8 @@ const read = (p) => readFileSync(here(p), 'utf8');
 
 describe('reply-to-post surface parity', () => {
   const webApp    = read('../../basis/web/v2/circleApp.js');
+  // …and the web's router the same way: the shell, then the shared map it composes (src/v2/inboundWiring.js)
+  const webRouter = /buildInboundWiring\(/.test(webApp) ? `${webApp}\n${read('../../basis/src/v2/inboundWiring.js')}` : webApp;
   // The phone's router is read through its whole composition: screen → src/core/phoneInboundWiring.js → the shared map.
   const mobileApp = phoneWiringSource();
   const webThread    = read('../../basis/web/v2/contactThread.js');
@@ -23,7 +25,7 @@ describe('reply-to-post surface parity', () => {
   const mobileBoard  = read('../src/screens/v2/CircleNoticeboard.js');
 
   it('both peer routers route chat-message through the shared threaded-chat handler', () => {
-    for (const src of [webApp, mobileApp]) {
+    for (const src of [webRouter, mobileApp]) {
       expect(src).toMatch(/'chat-message':\s+(blockedFirst\([^\n]{0,80}?,\s*)?makeHandleThreadedChat\(/);   // through the block check first (a block refuses direct contact)
       expect(src).toMatch(/core\/handlers\/threadedChat\.js/);
     }
@@ -40,7 +42,7 @@ describe('reply-to-post surface parity', () => {
   it('both shells key an inbound turn on the PERSON, not the address it arrived at', () => {
     // Frits 2026-09-03. A shell that stops passing the resolver silently goes back to one thread per
     // route — which is what the phone walk found, and what looks like two people who are one.
-    for (const src of [webApp, mobileApp]) {
+    for (const src of [webRouter, mobileApp]) {
       expect(src).toMatch(/'chat-message':[\s\S]{0,900}identityOf:/);
       expect(src).toMatch(/'file-share':[\s\S]{0,900}identityOf:/);
       expect(src).toMatch(/identityOfAddress/);

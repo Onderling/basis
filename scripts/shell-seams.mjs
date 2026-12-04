@@ -87,6 +87,9 @@ export const SEAMS = Object.freeze([
   // A KEPT PICTURE STAYS UNTIL THE LIVE STATE IS CAUGHT UP (keptPicture.js): Today's kept day and the circles list's
   // kept picture are painted until the circles were read, and only a caught-up state is kept. The phone replaced its
   // kept day with an early empty read for ten seconds (2026-11-22) and wrote that read back as the next picture.
+  // NKN RUNS ONLY WHILE THE PERSON HAS IT ON (decision 2026-12-03, "NKN per persona"): the agent reads the person's
+  // sealed choices through the store the shell hands; a shell that hands none runs no NKN at all. The box opens no NKN.
+  { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
   // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that
   // arrives while it is open (an admin's save elsewhere, a vote decided) is announced by the policy store, and the open

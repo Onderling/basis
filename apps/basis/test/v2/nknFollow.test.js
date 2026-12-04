@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { nknChoiceFrom } from '../../src/v2/nknSwitch.js';
-import { followNkn } from '../../src/v2/nknFollow.js';
+import { followNkn, nknClientFor, followNknPersonas } from '../../src/v2/nknFollow.js';
 
 const T0 = Date.UTC(2026, 11, 4, 12, 0, 0);
 const HOUR = 3600_000;
@@ -95,5 +95,87 @@ describe('the NKN client follows the reader', () => {
     expect(r.calls).toEqual(['start', 'stop']);
     await r.advance(2 * HOUR);
     expect(r.calls).toEqual(['start', 'stop']);
+  });
+});
+
+// THE TWO SHAPES, ONE CHOOSER: the primary persona IS the agent's main identity, so its NKN is the router's slot (its
+// sends take the router); every other persona opens a client of its own. Both at the persona's own seed.
+function fakeSa() {
+  const log = [];
+  return {
+    log,
+    peer: {
+      connect: async (o) => { log.push(['connect', o.nknSeed]); },
+      disconnect: async () => { log.push(['disconnect']); },
+      personas: {
+        add: async (id, o) => { log.push(['add', id.pubKey, o.seed]); },
+        remove: async (pub) => { log.push(['remove', pub]); },
+      },
+    },
+  };
+}
+const rt = (pub, seed) => ({ chatId: { pubKey: pub }, seed });
+const seedOf = (r) => r.seed ?? null;
+
+describe('the client a persona\'s NKN is', () => {
+  it('the primary persona starts and stops the router slot at its seed', async () => {
+    const sa = fakeSa();
+    const c = nknClientFor({ sa, pid: 'default', primaryId: 'default', rt: rt('A', 's-a'), seedOf, nknLib: {} });
+    await c.start(); await c.stop();
+    expect(sa.log).toEqual([['connect', 's-a'], ['disconnect']]);
+  });
+
+  it('any other persona starts and stops a client of its own at its seed', async () => {
+    const sa = fakeSa();
+    const c = nknClientFor({ sa, pid: 'p2', primaryId: 'default', rt: rt('B', 's-b'), seedOf, nknLib: {} });
+    await c.start(); await c.stop();
+    expect(sa.log).toEqual([['add', 'B', 's-b'], ['remove', 'B']]);
+  });
+
+  it('a persona with no seed yet does not start (no client at a seed someone could compute)', async () => {
+    const sa = fakeSa();
+    const c = nknClientFor({ sa, pid: 'p2', primaryId: 'default', rt: rt('B', null), seedOf, nknLib: {} });
+    await expect(c.start()).rejects.toThrow();
+    expect(sa.log).toEqual([]);
+  });
+});
+
+describe('every persona follows the reader', () => {
+  it('starts what the reader says on, per persona, and stops all at the end', async () => {
+    const sa = fakeSa();
+    const all = new Map([['default', rt('A', 's-a')], ['p2', rt('B', 's-b')], ['p3', rt('C', 's-c')]]);
+    let stored = { default: { persona: nknChoiceFrom('always', T0) }, p3: { ownDevices: nknChoiceFrom('day', T0) } };
+    const f = followNknPersonas({
+      personas: () => [...all.entries()],
+      read: async () => stored,
+      clientFor: (pid, r) => nknClientFor({ sa, pid, primaryId: 'default', rt: r, seedOf, nknLib: {} }),
+      now: () => T0,
+    });
+    await f.refresh();
+    expect(sa.log).toEqual([['connect', 's-a'], ['add', 'C', 's-c']]);
+    stored = { p3: { ownDevices: nknChoiceFrom('day', T0) } };
+    await f.refresh();
+    expect(sa.log.at(-1)).toEqual(['disconnect']);
+    all.set('p4', rt('D', 's-d'));
+    stored = { ...stored, p4: { persona: nknChoiceFrom('always', T0) } };
+    await f.refresh();
+    expect(sa.log.at(-1)).toEqual(['add', 'D', 's-d']);
+    await f.stop();
+    expect(sa.log.slice(-2).map((x) => x.join(':')).sort()).toEqual(['remove:C', 'remove:D']);
+  });
+
+  it('a persona gone from the device has its client stopped', async () => {
+    const sa = fakeSa();
+    const all = new Map([['p2', rt('B', 's-b')]]);
+    const f = followNknPersonas({
+      personas: () => [...all.entries()],
+      read: async () => ({ p2: { persona: nknChoiceFrom('always', T0) } }),
+      clientFor: (pid, r) => nknClientFor({ sa, pid, primaryId: 'default', rt: r, seedOf, nknLib: {} }),
+      now: () => T0,
+    });
+    await f.refresh();
+    all.delete('p2');
+    await f.refresh();
+    expect(sa.log).toEqual([['add', 'B', 's-b'], ['remove', 'B']]);
   });
 });

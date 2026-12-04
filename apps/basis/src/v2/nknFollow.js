@@ -64,3 +64,65 @@ export function followNkn({ personaId, read, start, stop, now = () => Date.now()
 
   return { refresh, stop: stopAll, running: () => running };
 }
+
+/**
+ * WHICH CLIENT a persona's NKN is: the ONE chooser for both shapes. The primary persona is the agent's main identity, so
+ * its NKN is the router's slot (`peer.connect` / `peer.disconnect`; its sends take the router); every other persona opens
+ * a client of its own (`peer.personas.add` / `remove`). Both at the persona's own seed (from its secret, `seedOf`): no
+ * seed yet → no start (never a client nkn-sdk makes up, never one from a key).
+ * @param {{sa: object, pid: string, primaryId: string, rt: object, seedOf: (rt: object) => any, nknLib: object, onPeerMessage?: Function}} a
+ * @returns {{start: () => Promise<void>, stop: () => Promise<void>}}
+ */
+export function nknClientFor({ sa, pid, primaryId, rt, seedOf, nknLib, onPeerMessage = undefined }) {
+  const router = pid === primaryId;
+  return {
+    async start() {
+      const seed = seedOf(rt);
+      if (!seed) throw new Error(`nkn: persona ${pid} has no NKN seed yet`);
+      if (router) await sa.peer.connect({ nknLib, nknSeed: seed, ...(onPeerMessage ? { onPeerMessage } : {}) });
+      else await sa.peer.personas.add(rt.chatId, { seed, nknLib });
+    },
+    async stop() {
+      if (router) await sa.peer.disconnect();
+      else await sa.peer.personas.remove(rt.chatId.pubKey);
+    },
+  };
+}
+
+/**
+ * EVERY PERSONA ON THIS DEVICE FOLLOWS THE READER: one `followNkn` per persona, made the first time it is seen, stopped
+ * when the persona is gone. `refresh()` looks again for all (at connect, when the content key arrives, after a choice
+ * or a persona changed); `stop()` ends them all.
+ * @param {{personas: () => Array<[string, object]>, read: () => Promise<object|null>, clientFor: (pid: string, rt: object) => {start: Function, stop: Function}, now?: () => number, setTimer?: Function, clearTimer?: Function}} a
+ */
+export function followNknPersonas({ personas, read, clientFor, now, setTimer, clearTimer }) {
+  const followers = new Map();   // pid → { rt, f }
+  let chain = Promise.resolve();
+  // one look at a time: two at once could each make a follower for a new persona
+  function refresh() {
+    chain = chain.then(lookAll, lookAll);
+    return chain;
+  }
+  async function lookAll() {
+    const present = new Map(personas());
+    for (const [pid, e] of [...followers]) {
+      if (present.get(pid) === e.rt) continue;
+      followers.delete(pid);
+      await e.f.stop();              // gone, or a new runtime under the same id: the old client closes
+    }
+    for (const [pid, rt] of present) {
+      if (!followers.has(pid)) {
+        const { start, stop } = clientFor(pid, rt);
+        followers.set(pid, { rt, f: followNkn({ personaId: pid, read, start, stop, ...(now ? { now } : {}), ...(setTimer ? { setTimer } : {}), ...(clearTimer ? { clearTimer } : {}) }) });
+      }
+    }
+    await Promise.all([...followers.values()].map((e) => e.f.refresh()));
+  }
+  async function stop() {
+    await chain.catch(() => {});
+    const all = [...followers.values()];
+    followers.clear();
+    await Promise.all(all.map((e) => e.f.stop()));
+  }
+  return { refresh, stop, running: () => [...followers].filter(([, e]) => e.f.running()).map(([pid]) => pid) };
+}

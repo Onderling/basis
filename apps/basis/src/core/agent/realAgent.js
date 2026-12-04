@@ -10626,7 +10626,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         const end = Number.isFinite(until) ? until : nknChoiceFrom('week').until;
         if (end > Date.now()) {
           try { await store.setInvite(pid, inviteId, end, circleId); keptOn = true; } catch { keptOn = false; }
-          if (keptOn) await nknFollow?.refresh().catch(() => {});
+          // not awaited: nothing a person does waits on NKN (a real start takes minutes); the choice is stored, the
+          // reader below says on, and the client comes up in its own time
+          if (keptOn) nknFollow?.refresh().catch(() => {});
         }
       }
       let choices = null;

@@ -573,6 +573,13 @@ export function createNearbyRoomBinding({
       if (typeof acceptCard !== 'function') return { ok: false, reason: 'no-accept' };
       let a = null;
       try { a = await acceptCard(held.r.contactId); } catch (err) { a = { accepted: false, reason: String(err?.message ?? err) }; }
+      // the request is already gone (accepted, ignored or blocked in Contacten while the room was open): the row could
+      // only fail again, so it goes, and there is no failure to tell
+      if (a?.reason === 'no-such-request') {
+        atDoor.delete(from);
+        deliver('atDoor', cardsAtDoorNow());
+        return { ok: false, reason: 'no-such-request', gone: true };
+      }
       if (a?.accepted !== true) return { ok: false, reason: a?.reason ?? 'not-accepted' };
       atDoor.delete(from);
       deliver('atDoor', cardsAtDoorNow());

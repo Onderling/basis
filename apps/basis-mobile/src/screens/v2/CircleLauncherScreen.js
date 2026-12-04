@@ -6183,7 +6183,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
   // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
   const acceptCard = useCallback(async (from, event) => {
     const r = await bundle?.nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: event ?? null } });
-    setNotice(r?.ok ? null : { key: 'card_at_door_failed' });
+    setNotice(r?.ok || r?.gone ? null : { key: 'card_at_door_failed' });   // a request already gone just leaves
   }, [bundle]);
 
   const lastAsk = useRef(null);

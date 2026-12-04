@@ -4451,7 +4451,7 @@ function showNearby() {
     // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
     onAcceptCard: async (from, ev) => {
       const r = await _nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: ev ?? null } });
-      notice = r?.ok ? null : { key: 'card_at_door_failed' };
+      notice = r?.ok || r?.gone ? null : { key: 'card_at_door_failed' };   // a request already gone just leaves
       draw(nearbyScreen.model());
     },
     // a tap on a person (the model's `row.tap`): a contact's thread through the Contacts list's own door; else how to reach them

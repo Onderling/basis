@@ -536,12 +536,28 @@ describe('rung 4 — the deliberate reach exchange', () => {
     const b = createNearbyRoomBinding({
       sendPeerMessage: async () => ({ delivered: true }), listPeers: () => [{ pubKey: 'a' }], myAddress: () => 'b', now, verify, onError: () => {},
       takeCard: async () => ({ ok: false, reason: 'held' }),
-      acceptCard: async () => ({ accepted: false, reason: 'no-such-request' }),
+      acceptCard: async () => ({ accepted: false, reason: 'no-contacts' }),
     });
     b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: false } });
     await b.settled();
-    expect(await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: {} } })).toMatchObject({ ok: false, reason: 'no-such-request' });
+    expect(await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: {} } })).toMatchObject({ ok: false, reason: 'no-contacts' });
     expect(b.cardsAtDoor()).toHaveLength(1);
+  });
+
+  it('a held card whose request is already gone (accepted, ignored or blocked in Contacten) leaves the screen, with no failure to tell', async () => {
+    const b = createNearbyRoomBinding({
+      sendPeerMessage: async () => ({ delivered: true }), listPeers: () => [{ pubKey: 'a' }], myAddress: () => 'b', now, verify, onError: () => {},
+      takeCard: async () => ({ ok: false, reason: 'held' }),
+      acceptCard: async () => ({ accepted: false, reason: 'no-such-request' }),
+    });
+    const seen = []; b.subscribeToCardsAtDoor((rows) => seen.push(rows.length));
+    b.onPeerMessage('a', { subtype: 'nearby-reach', reach: { ...signer(A_SELF)('a'), wantBack: false } });
+    await b.settled();
+    expect(b.cardsAtDoor()).toHaveLength(1);
+    expect(await b.acceptCardAtDoor('a', { press: { trigger: 'held-accept', event: {} } }), 'nothing failed: there is nothing left to accept')
+      .toMatchObject({ ok: false, reason: 'no-such-request', gone: true });
+    expect(b.cardsAtDoor(), 'the row whose Accept can only fail is gone').toEqual([]);
+    expect(seen.at(-1), 'the screen is told').toBe(0);
   });
 });
 

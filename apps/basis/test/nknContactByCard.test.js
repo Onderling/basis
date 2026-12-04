@@ -8,10 +8,12 @@
 import { describe, it, expect } from 'vitest';
 import { VaultMemory, RootKeyStoreVault } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
-import { nknAddressOfSeed } from '@onderling/core';
+import { nknAddressOfSeed, signNknCardProof, AgentIdentity } from '@onderling/core';
+import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { decodeContactCard } from '../src/v2/contactCardLink.js';
 import { nknAlwaysOn } from './support/nknChoices.js';
+import { bootRealAgentNode, addCardOf, teardown } from './support/pairRealAgents.js';
 
 /** One fake NKN network where a client's address is the one its seed derives, as on real NKN (no identifier). */
 function nknNetwork() {
@@ -84,5 +86,65 @@ describe('two people who swapped cards, NKN only', () => {
     const atA = await until(() => A.inbox.find((e) => e?.payload?.eventId === 'from-b' || e?.eventId === 'from-b'));
     expect(atA, "A got no reply").toBeTruthy();
     expect(A.agent.sa.resolver.provenPubKeyForAddr(atA.from)).toBe(bKey);
+  });
+
+  // the card key alone cannot prove an NKN address: anyone's card could name someone else's, and the bind would take
+  // what arrives from it as theirs. Mallory's card names Alice's address under Mallory's own key's proof; after Bea
+  // takes both cards, a line from Alice's NKN address is still Alice's.
+  it("a card naming someone else's NKN address does not take it over", { timeout: 120_000 }, async () => {
+    const net = nknNetwork();
+    const boot = async () => {
+      const inbox = [];
+      const agent = await createRealHouseholdAgent({ seedHousehold: false, ...deviceStorage(), nknChoices: nknAlwaysOn() });
+      await agent.connectPeerTransport({ nknLib: net, onPeerMessage: (env) => { inbox.push(env); } });
+      return { agent, inbox };
+    };
+    const alice = await boot();
+    const bea = await boot();
+    const aCard = (await alice.agent.callSkill('pinboard', 'getContactShareQr', {}))?.payload;
+    const aKey = decodeContactCard(aCard).webid;
+    const aNkn = decodeContactCard(aCard).nknAddr;
+    const bCard = (await bea.agent.callSkill('pinboard', 'getContactShareQr', {}))?.payload;
+    const bKey = decodeContactCard(bCard).webid;
+    const mallory = await AgentIdentity.generate(new VaultMemory());
+    const mCard = `onderling-contact://${encodeContactCard({
+      webid: mallory.pubKey, pubKey: mallory.pubKey, displayName: 'Mallory', nknAddr: aNkn, nknProof: signNknCardProof(mallory, aNkn),
+    })}`;
+    expect((await alice.agent.callSkill('pinboard', 'addContactFromQr', { payload: bCard }))?.error ?? null).toBeNull();
+    expect((await bea.agent.callSkill('pinboard', 'addContactFromQr', { payload: aCard }))?.error ?? null).toBeNull();
+    expect((await bea.agent.callSkill('pinboard', 'addContactFromQr', { payload: mCard }))?.error ?? null).toBeNull();
+    expect(decodeContactCard(mCard)?.nknAddr ?? null, "Mallory's card does not carry Alice's address").toBeNull();
+
+    alice.agent.sendPeerMessage(bKey, { type: 'p2p-chat', subtype: 'calendar-cancel', eventId: 'from-alice', sentAt: Date.now() }).catch(() => {});
+    const atBea = await until(() => bea.inbox.find((e) => e?.payload?.eventId === 'from-alice' || e?.eventId === 'from-alice'));
+    expect(atBea, 'Bea got nothing').toBeTruthy();
+    expect(atBea.from).toBe(aNkn);
+    expect(bea.agent.sa.resolver.provenPubKeyForAddr(atBea.from), "a line from Alice's NKN address is Alice's").toBe(aKey);
+  });
+
+  // at the consumer, not only the wire: a contact message in the person-to-person thread, each way, over NKN alone (no
+  // relay, no in-process bus), lands in the other's thread for that contact
+  it("a contact message each way over NKN alone lands in the other's thread", { timeout: 120_000 }, async () => {
+    const net = nknNetwork();
+    const boot = async (label) => {
+      const n = await bootRealAgentNode(label, { itemsLane: true, contactChannel: true, agentOpts: { seedHousehold: false, ...deviceStorage(), nknChoices: nknAlwaysOn() } });
+      await n.agent.connectPeerTransport({ nknLib: net, onPeerMessage: (env) => n._routerRef.fn?.(env) });
+      return n;
+    };
+    const ann = await boot('ann');
+    const bo = await boot('bo');
+    try {
+      await addCardOf(ann, bo);
+      await addCardOf(bo, ann);
+      const threadOf = async (n, contactId) => ((await n.contactThreadChannel.rehydrate?.(contactId)) ?? []).map((t) => t.text);
+      await ann.contactThreadChannel.sendTurn({ peerAddr: bo.pubKey, text: 'hoi Bo, over NKN', messageId: 'ann-nkn-1' }).sent;
+      expect(await until(async () => ((await threadOf(bo, ann.pubKey)).includes('hoi Bo, over NKN') ? true : null), 15_000),
+        "Ann's message is not in Bo's thread").toBe(true);
+      await bo.contactThreadChannel.sendTurn({ peerAddr: ann.pubKey, text: 'hoi Ann, terug', messageId: 'bo-nkn-1' }).sent;
+      expect(await until(async () => ((await threadOf(ann, bo.pubKey)).includes('hoi Ann, terug') ? true : null), 15_000),
+        "Bo's reply is not in Ann's thread").toBe(true);
+      // NKN carried both: every send left from a seeded client (no relay, no bus is set up here)
+      expect(net.made.some((c) => c.sent.length > 0)).toBe(true);
+    } finally { await teardown(ann, bo); }
   });
 });

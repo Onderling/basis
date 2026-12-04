@@ -2374,6 +2374,31 @@ signNknCardProof(identity, nknAddr)
 
 The card key's proof of the persona's NKN address (base64url).
 
+### `nknKeyMessage`
+
+**Kind:** function · **Import:** `nknKeyMessage` from `'@onderling/core'`
+
+```js
+nknKeyMessage(cardKey, nknAddr)
+```
+
+What the NKN key signs for the card key: the same pair under its own label (a signature is never reused across roles).
+
+### `signNknKeyProof`
+
+**Kind:** function · **Import:** `signNknKeyProof` from `'@onderling/core'`
+
+```js
+signNknKeyProof(nknSeed, cardKey)
+```
+
+The NKN key's proof that it vouches for the card key (base64url): signed with the persona's NKN seed.
+
+**Parameters**
+
+- `nknSeed` `Uint8Array` — the persona's NKN seed (`derivePersonaNknSeed`)
+- `cardKey` `string` — the card's key (`pubKey` on the card)
+
 ### `cardNknAddressHolds`
 
 **Kind:** function · **Import:** `cardNknAddressHolds` from `'@onderling/core'`
@@ -2382,11 +2407,12 @@ The card key's proof of the persona's NKN address (base64url).
 cardNknAddressHolds(card)
 ```
 
-Whether a card's NKN address is the card's own: the proof verifies against the card's key.
+Whether a card's NKN address is the card's own: the card key's proof verifies against the card's key, AND the NKN
+key's proof verifies against the address (its public key).
 
 **Parameters**
 
-- `card` `{pubKey?: string, nknAddr?: string, nknProof?: string}`
+- `card` `{pubKey?: string, nknAddr?: string, nknProof?: string, nknKeyProof?: string}`
 
 ## `src/identity/profileIds.js`
 

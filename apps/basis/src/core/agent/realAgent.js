@@ -146,7 +146,7 @@ import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.j
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
 import { onEarlierCircleLink, frontier, signMemberProof } from '@onderling/core';
-import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof } from '@onderling/core';   // the persona's NKN address on its card
+import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
 import { makeKeyRail, makeKeyEmitter, KEY_CATCHUP_SUBTYPES } from '../../v2/keyRail.js';   // the group-key lane — sealed key events as signed spine statements
@@ -4026,6 +4026,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const c of rows) {
       const key = c?.pubKey || c?.webid;
       if (c?.hidden || typeof c?.nknAddr !== 'string' || !c.nknAddr || typeof key !== 'string' || !key) continue;
+      // a bind never moves an address bound to another key: the first proven owner keeps it (both card proofs make a
+      // second claim unlikely; this keeps one that slips through from re-pointing a contact's line)
+      let bound = null;
+      try { bound = sa.resolver?.pubKeyForAddr?.(c.nknAddr) ?? null; } catch { bound = null; }
+      if (bound && bound !== key) { console.warn('[realAgent] a contact card names an NKN address already bound to another key: not moved'); continue; }
       try { sa.registerPeerAddress?.(c.nknAddr, key, { proven: true }); } catch { /* the next bind tries again */ }
     }
   };
@@ -8986,7 +8991,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (relays.length) realArgs = { ...realArgs, relays };
         }
         // THE PERSONA'S OWN NKN ADDRESS (personaNkn.js), from its secret root under the NKN label, never from a public key,
-        // with the card key's proof of it: a reader takes it only when the proof verifies. Under the same publication lock,
+        // with the card key's proof of it and the NKN key's proof of the card key: a reader takes it only when both verify. Under the same publication lock,
         // and whether or not this device is on a relay: it is an address of its own.
         {
           const rt = cardPersona ?? persona;
@@ -8995,7 +9000,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (nknSeed && cardKey && typeof cardKey.sign === 'function') {
             try {
               const nknAddr = shareableAddress(nknAddressOfSeed(nknSeed), shareLock);
-              if (nknAddr) realArgs = { ...realArgs, nknAddr, nknProof: signNknCardProof(cardKey, nknAddr) };
+              if (nknAddr) realArgs = { ...realArgs, nknAddr, nknProof: signNknCardProof(cardKey, nknAddr), nknKeyProof: signNknKeyProof(nknSeed, cardKey.pubKey) };
             } catch { /* a card without its NKN address: the other routes stand */ }
           }
         }
@@ -10634,13 +10639,6 @@ export async function createRealHouseholdAgent(opts = {}) {
       let choices = null;
       try { choices = typeof store?.read === 'function' ? await store.read() : null; } catch { choices = null; }
       return { nknAddr: isNknOnForPersona({ personaId: pid, choices }).on ? addr : null, keptOn };
-    },
-    /** The invite ended before its time (revoked, or its one use done): its NKN choice goes at once. */
-    inviteNknEnded: async ({ circleId, inviteId } = {}) => {
-      const store = opts.nknChoices;
-      if (typeof store?.removeInvite !== 'function' || typeof inviteId !== 'string' || !inviteId) return;
-      await store.removeInvite(circlePersonas.get(circleId) ?? primaryId, inviteId);
-      await nknFollow?.refresh().catch(() => {});
     },
     /** The shell's stop: `fn` is called once when a restart is required (at once if it already is). Returns an unsubscribe. */
     onRestartRequired: (fn) => restartState.on(fn),

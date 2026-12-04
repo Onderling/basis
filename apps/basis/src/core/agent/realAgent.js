@@ -11424,6 +11424,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,
     restoreHeld: () => restoreHold.status().held,
+    restoreHoldStatus: () => restoreHold.status(),
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */

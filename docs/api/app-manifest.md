@@ -901,6 +901,38 @@ Does an op's `appliesTo` (type, incl. the `'*'` wildcard, and kind) match this i
 
 ## `src/renderCoverage.js`
 
+### `controlOf`
+
+**Kind:** function · **Import:** `controlOf` from `'@onderling/app-manifest'`
+
+```js
+controlOf(op, screen)
+```
+
+WHERE AN OP'S CONTROL IS, for a person who does not type commands. A generated one the projectors make from
+`surfaces.ui` / `surfaces.page` / a creative verb; a HAND-BUILT one a shell paints itself is invisible to a scan of
+declarations, so the op says so: `control: { handBuilt: '<the screen it is on>' }`. An op that is deliberately
+command-only says why: `control: { none: '<reason>' }`.
+
+**Parameters**
+
+- `op` `object`
+- `screen` `boolean` — the op has a generated screen surface
+
+**Returns:** `'generated'|'hand-built'|'none-declared'|null` — null = nothing says where its control is
+
+### `opReads`
+
+**Kind:** function · **Import:** `opReads` from `'@onderling/app-manifest'`
+
+```js
+opReads(manifest, op)
+```
+
+Does the op only READ? Asked of what the manifest already declares, never a list of verbs kept here: no `writes`
+declaration, and a verb the atoms or the manifest's `domainVerbs` classify as a read (`verbKind`; the scopes guard
+holds every writing op to a `writes`). An unclassified verb is not a read.
+
 ### `renderCoverage`
 
 **Kind:** function · **Import:** `renderCoverage` from `'@onderling/app-manifest'`
@@ -918,6 +950,20 @@ declarations the projectors consume — plus per-surface totals. Pure and declar
 - `manifestOrList` `import('./schema.js').Manifest | import('./schema.js').Manifest[]`
 
 **Returns:** `{ surfaces: Array<{key:string,label:string}>, rows: Array<{app:string, op:string, verb:string, chat:boolean, slash:boolean, gate:boolean, screen:boolean, inline:boolean, gateVerbs:string[]}>, totals: Record<string,number> }`
+
+### `opsWithoutControl`
+
+**Kind:** function · **Import:** `opsWithoutControl` from `'@onderling/app-manifest'`
+
+```js
+opsWithoutControl(coverage)
+```
+
+THE OPS WITHOUT A CONTROL: an op that CHANGES something, has a slash command, and nothing says where its control
+is — so a person who does not type commands cannot do it. A read is never in this list (a read is asked, not
+done), and an op with a declared hand-built control, or a declared reason for having none, is not either.
+
+**Returns:** `Array<{app: string, op: string, verb: string}>`
 
 ### `coverageGaps`
 

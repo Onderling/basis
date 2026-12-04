@@ -31,3 +31,15 @@ The cheapest real thing first: the relay walks and the browser specs run locally
 and a headless browser against the published app catches shell-level regressions before anything is merged.
 A dev box on `development` (`deploy/box`, `BOX_BRANCH=development`, serving its own web app on its own
 hostname) is the planned next step for trying on a phone without shipping.
+
+## Dated tests (`dated-tests.yml`)
+
+A second, small workflow beside `tests`: the basis suite with the clock thirty days ahead
+(`scripts/shifted-clock.mjs`), once a day, and by hand. A test that pins a
+moment and asks the real clock about it expires on that moment and stops every merge; this run turns red a month
+before. It is a warning, not a gate: it blocks no merge and `release:check` does not read it. When it is red, fix
+the test (give it its own `now`), do not move its date.
+
+```
+CLOCK_SHIFT_DAYS=30 NODE_OPTIONS="--import $PWD/scripts/shifted-clock.mjs" npm test --prefix apps/basis
+```

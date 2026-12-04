@@ -216,8 +216,17 @@ export function renderCircleView(container, {
   t,
 } = {}) {
   const tr = translatorOr(t, 'circleView.js');
+  // WHAT THE PERSON WAS TYPING SURVIVES A RENDER of the same circle (a message landing, its settings arriving): the
+  // render below starts from an empty container, and a half-written message went with it. Kept: the text, and the
+  // focus and caret when the composer had them. Never carried into ANOTHER circle; an edit's prefill wins.
+  const kept = (() => {
+    const was = container.querySelector?.('.circle-view__composer-input');
+    if (!was || container.dataset.circleId !== String(circle?.id ?? '')) return null;
+    return { value: was.value, focused: document.activeElement === was, start: was.selectionStart, end: was.selectionEnd };
+  })();
   container.innerHTML = '';
   container.classList.add('circle-view');
+  container.dataset.circleId = String(circle?.id ?? '');
 
   // Header — back · title · more.
   const header = document.createElement('div');
@@ -512,6 +521,10 @@ export function renderCircleView(container, {
     input.placeholder = composerPlaceholder ?? tr('circle.view.composer_placeholder');
     input.setAttribute('aria-label', tr('circle.view.composer_placeholder'));
     if (composerPrefill) { input.value = composerPrefill; setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 0); }
+    else if (kept?.value) {
+      input.value = kept.value;
+      if (kept.focused) setTimeout(() => { try { input.focus(); input.setSelectionRange(kept.start ?? input.value.length, kept.end ?? input.value.length); } catch { /* focus is a courtesy */ } }, 0);
+    }
     form.appendChild(input);
 
     const send = document.createElement('button');
@@ -599,8 +612,9 @@ export function renderCircleView(container, {
       const text = input.value.trim();
       if (!text) return;
       if (history) history.push(text);
-      onSend(text);
+      // cleared BEFORE the send: a send that renders at once must not find the sent text and keep it (above)
       input.value = '';
+      onSend(text);
       paintSuggest([]);
       // Keep focus so a quick burst of messages feels native.
       input.focus();

@@ -358,6 +358,8 @@ export const pinboardManifest = {
     // ── Lend lifecycle ──────────────────────────────────────────────
     {
       id:        'assignLend', visibility: 'authenticated', group: 'admin',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'the noticeboard: lend an offered thing to a member (web and phone)' },
       circleScoped: true,
       verb:      'reassign',  // canonical — assigns the borrower.
       writes: { scope: 'circle', what: 'content' },

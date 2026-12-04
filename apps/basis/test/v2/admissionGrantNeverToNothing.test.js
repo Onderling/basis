@@ -16,7 +16,7 @@ describe('an admission before the producer is built', () => {
     const addMember = vi.fn(async () => ({ added: true }));
     const router = createCircleControlAgentRouter((id) => pods.get(id) ?? null, {
       policyOf: async () => ({ pod: 'shared', storagePosture: 'p2' }),
-      ensureCirclePod: async (gid) => { pods.set(gid, { controlAgent: { addMember } }); return pods.get(gid); },
+      ensureCirclePod: async (gid) => { pods.set(gid, { controlAgent: { addMember }, ownsRoot: true }); return pods.get(gid); },
       notePodAgent: vi.fn(),
     });
     await router.addMember({ groupId: 'c1', webId: 'pk-bram', publicKey: 'seal-bram', podAgent: 'https://pod/bram/profile/card#me' });

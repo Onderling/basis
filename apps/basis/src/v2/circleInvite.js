@@ -42,14 +42,18 @@ import { rulesDocFromAnswer } from './circleRules.js';
  * for back-compat) PLUS the admin's `adminNknAddr` (the NKN native address) when
  * known. A pure-NKN joiner (no relay up) needs the NKN address to reach the admin
  * for the redeem handshake; an invite that carried only the pubKey addressed a
- * string NKN can't route. Additive: an older invite / relay-only admin simply omits
- * `adminNknAddr` and the joiner falls back to the pubKey as today.
+ * string NKN can't route. A relay-only admin simply omits `adminNknAddr`.
  *
- * @param {{ callSkill:Function, circleId:string, adminPeerAddr?:string|null, adminNknAddr?:string|null,
+ * The NKN address is the persona's that admins the circle, and it is ASKED OF THE AGENT (`inviteNkn`, decision
+ * 2026-12-03): no shell computes it. An invite made with no connection point keeps that persona's NKN on until the
+ * invite ends; the answer says so (`nknKeptOn`), for the one line the admin is told.
+ *
+ * @param {{ callSkill:Function, circleId:string, adminPeerAddr?:string|null,
+ *           inviteNkn?:(a:{circleId:string, inviteId:string, until:number|null, noConnectionPoint:boolean})=>Promise<{nknAddr:string|null, keptOn:boolean}>,
  *           capabilities?:object|null, apps?:string[]|null, offeringsMatching?:boolean|null }} a
  * @returns {Promise<{uri:string, expiresAt?:number} | {error:string}>}
  */
-export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr = null, adminNknAddr = null, capabilities = null, apps = null, offeringsMatching = null, podBacked = null, podUrl = null, relayUrl = null, boundTo = null, boundForHours = 24, forFunction = false } = {}) {
+export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr = null, inviteNkn = null, capabilities = null, apps = null, offeringsMatching = null, podBacked = null, podUrl = null, relayUrl = null, boundTo = null, boundForHours = 24, forFunction = false } = {}) {
   if (typeof callSkill !== 'function' || !circleId) return { error: 'missing-args' };
   let res;
   // An invite for ONE person: a fresh code bound to their key, for one use (never the circle's shared code).
@@ -111,6 +115,16 @@ export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr 
     const res = await callSkill('pinboard', 'getGroupRules', { groupId: circleId });
     rules = rulesDocFromAnswer(res);
   } catch { rules = null; }
+  // the admin persona's NKN address, asked of the agent; with no connection point it keeps NKN on until the invite ends
+  let adminNknAddr = null;
+  let nknKeptOn = false;
+  if (typeof inviteNkn === 'function') {
+    try {
+      const n = await inviteNkn({ circleId, inviteId: code, until: Number.isFinite(expiresAt) ? expiresAt : null, noConnectionPoint: !isRelayUrl(relayUrl) });
+      adminNknAddr = typeof n?.nknAddr === 'string' && n.nknAddr ? n.nknAddr : null;
+      nknKeptOn = n?.keptOn === true;
+    } catch { adminNknAddr = null; nknKeptOn = false; }   // an invite without the NKN address: the other routes stand
+  }
   const invite = {
     groupId: circleId, code, expiresAt,
     ...(name  ? { name }  : {}),
@@ -151,6 +165,8 @@ export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr 
     // without telling them anything they need. It rides the RETURN value, for the admin's own screen.
     ...(maxRedemptions  != null ? { maxRedemptions }  : {}),
     ...(redemptionsUsed != null ? { redemptionsUsed } : {}),
+    // the admin's own screen says NKN stays on until this invite ends (never on the wire)
+    ...(nknKeptOn ? { nknKeptOn: true } : {}),
   };
 }
 

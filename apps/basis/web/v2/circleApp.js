@@ -112,7 +112,7 @@ import { leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
 import { removeMemberDoor, changeRulesDoor, changeRoleDoor, changeSettingsDoor, readCircleRules, rulesForSave } from '../../src/v2/governanceDoors.js';
 // "Never share my global address" (Frits, 2026-07-29) — a per-user PUBLICATION lock, distinct from the
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
-import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
+import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
 import {
   createConnectionPoints, pointAddErrorKey, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints, POINT_KIND,
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
@@ -1222,12 +1222,6 @@ const circlePolicyLane = makeCirclePolicyLane({
 // localStorage now; pod io can swap in later without touching callers.
 const recipeStore = localCircleRecipeStore();   // sealed at rest, the recipe and its versions
 
-/** This device's global address, or null when the user refuses to publish it. Read per call —
- *  the LIVE register value (the device-params consolidation; pre-boot reads serve the default). */
-const myShareableNknAddr = () => shareableAddress(
-  circleHouseholdAgent?.peer?.address ?? null,
-  () => circleHouseholdAgent?.getParamValue?.(SHARE_NKN_ADDRESS_PARAM_KEY) !== false,
-);
 
 // D1 (§5A) — per-circle action-frequency counter (the quickActions row).
 // Persists its snapshot on every bump, SEALED (which ops the person uses); the stored snapshot is read once the content
@@ -2479,13 +2473,7 @@ function buildCircleBot(agent) {
   // backend, so a fresh graph over the same store rehydrates automatically.
   // sealed at rest (the contacts' peer graph); built here, after the agent, so the content key exists
   circlePeerGraph = new PeerGraph({ storageBackend: createLocalStoragePeerBackend({ storage: sealedKeyValue(globalThis.localStorage, { name: 'the peer graph', strict: true }) }) });
-  // Phase-2 · Piece-2 (B2 wiring) — hand the app-owned peer registry to the
-  // secure-agent's SHARED RoutingStrategy so the cross-peer send path resolves
-  // the transport-appropriate wire address per peer (relay → pubKey, NKN →
-  // native addr) via `PeerGraph.addressesOf`, instead of using the canonical id
-  // verbatim on every transport. Best-effort: an older agent surface without
-  // the seam just keeps the pre-slice-2 (address === id) behaviour.
-  try { agent.sa?.attachPeerGraph?.(circlePeerGraph); } catch { /* seam optional */ }
+  // the router reads this graph through the agent (`peerGraph` handed at its construction, a getter: built here, later)
   circleCoreAgent = agent.sa?.agent ?? null;   // the core chat agent — discoverA2A's hello/native-upgrade target
   if (typeof window !== 'undefined') {
     window.onderlingCirclePods = circlePods;   // S4 debug / e2e seam
@@ -6046,11 +6034,6 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   // the admin a joiner redeems with is the circle's OWN self (a persona's circle: the persona) — never the default's
   // address in a persona's circle, which the joiner's trail would record as its confirming admin
   const adminPeerAddr = _peerAgent?.circleSelf?.(circleId)?.webid ?? circleHouseholdAgent?.householdSelfAddr ?? null;
-  // the admin's NKN native address (distinct from the pubKey), so a pure-NKN
-  // joiner can route the redeem handshake. Best-effort: null when NKN isn't up.
-  // …gated: with sharing off the invite simply carries no NKN address, and a joiner falls back to the
-  // relay endpoint. An invite is one of the places the address would otherwise travel furthest.
-  const adminNknAddr = myShareableNknAddr();
   // embed the circle's freedom template in the invite so the joiner can review its
   // opt-outable capabilities at join (see circleConsent.js). Best-effort: a missing policy just omits it.
   let invitePolicy = {};
@@ -6081,7 +6064,9 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   let r;
   try {
     r = await buildCircleInviteUri({
-      callSkill: rawCallSkill, circleId, adminPeerAddr, adminNknAddr,
+      callSkill: rawCallSkill, circleId, adminPeerAddr,
+      // the admin persona's NKN address is the agent's answer (under the publication lock); no shell computes it
+      inviteNkn: circleHouseholdAgent?.inviteNkn,
       capabilities: invitePolicy.capabilities,
       apps:         invitePolicy.apps,
       offeringsMatching: inviteOfferingsMatching,
@@ -6115,6 +6100,14 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   const hint = document.createElement('p');
   hint.textContent = t(forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint');
   card.appendChild(hint);
+  // made with no connection point: this persona's NKN stays on until the invite ends, and the admin is told so
+  if (r.nknKeptOn) {
+    const kept = document.createElement('p');
+    kept.dataset.role = 'invite-nkn-kept-on';
+    kept.textContent = t('circle.invite.nkn_kept_on');
+    kept.style.cssText = 'font-size:12px;opacity:.8';
+    card.appendChild(kept);
+  }
   // how many places this invite still has. The admin holding a code is the one person who can
   // act on the number, and until now nothing anywhere said it (web ≡ mobile: same line, same key).
   let used = null;
@@ -10071,6 +10064,9 @@ async function boot() {
 
   try {
     const agent = await createRealHouseholdAgent({
+      // the contacts' peer graph, for the router's per-transport addresses: built after the agent (it is sealed with the
+      // agent's content key), so handed as a getter; the agent attaches it, no shell does
+      peerGraph: () => circlePeerGraph,
       // the key door the boot asked (and, when locked, opened with the person's secret): the agent reads THIS one
       rootKeyStore: keyDoor,
       // the person's NKN choices, sealed at rest: every persona's NKN client runs only while the reader says on

@@ -12,8 +12,9 @@
  * has no connection point, an open invite made with no connection point) is ONE more row there, nothing else.
  *
  * The choices are this device's own, SEALED at rest (they say which contacts a person talks to over which route),
- * under one storage key: `{ [personaId]: { persona?, ownDevices?, contacts?: { [contactId]: choice } } }`, where a
- * choice is `{ period, until }` and `until` is null for always.
+ * under one storage key: `{ [personaId]: { persona?, ownDevices?, contacts?: { [contactId]: choice }, invites?: { [inviteId]:
+ * choice } } }`, where a choice is `{ period, until }` and `until` is null for always. An invite's choice is
+ * `{ period: 'invite', until }`: it always has an end (the invite's own), and it is removed when the invite ends sooner.
  */
 import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { sealedKeyValue, shellContentSeal, jsonKv } from './localStoreSeal.js';
@@ -34,8 +35,16 @@ export function nknChoiceFrom(period, now = Date.now()) {
   return { period, until: ms === null ? null : now + ms };
 }
 
+/** An invite's choice: not a period a person picks; it ends when the invite does. */
+const INVITE_PERIOD = 'invite';
+
 /** A stored value read strictly: a known period with an end that fits it, or nothing. */
 function validChoice(c) {
+  if (c && typeof c === 'object' && c.period === INVITE_PERIOD) {
+    if (!Number.isFinite(c.until)) return null;
+    // the invite's circle: where the device asks whether the invite is still open (it ends sooner when revoked or used)
+    return { period: INVITE_PERIOD, until: c.until, ...(typeof c.circleId === 'string' && c.circleId ? { circleId: c.circleId } : {}) };
+  }
   if (!c || typeof c !== 'object' || !NKN_PERIODS.includes(c.period)) return null;
   if (c.period === 'always') return c.until === null || c.until === undefined ? { period: 'always', until: null } : null;
   return Number.isFinite(c.until) ? { period: c.period, until: c.until } : null;
@@ -64,6 +73,8 @@ export const NKN_ON_REASONS = Object.freeze([
   Object.freeze({ id: 'ownDevices', choices: (entry) => [entry?.ownDevices] }),
   // any contact of the persona
   Object.freeze({ id: 'contact', choices: (entry) => Object.values(entry?.contacts && typeof entry.contacts === 'object' ? entry.contacts : {}) }),
+  // an invite made with no connection point carries the persona's NKN address: on until that invite ends
+  Object.freeze({ id: 'invite', choices: (entry) => Object.values(entry?.invites && typeof entry.invites === 'object' ? entry.invites : {}) }),
 ]);
 
 /**
@@ -113,6 +124,7 @@ export function makeNknChoiceStore(io) {
     const entry = { ...(all[personaId] ?? {}) };
     fn(entry);
     if (entry.contacts && !Object.keys(entry.contacts).length) delete entry.contacts;
+    if (entry.invites && !Object.keys(entry.invites).length) delete entry.invites;
     if (Object.keys(entry).length) all[personaId] = entry; else delete all[personaId];
     await kv.setItem(NKN_CHOICES_KEY, JSON.stringify(all));
   }
@@ -138,6 +150,17 @@ export function makeNknChoiceStore(io) {
     async setOwnDevices(personaId, period, now = Date.now()) {
       const c = pick(period, now);
       await change(personaId, (e) => { if (c) e.ownDevices = c; else delete e.ownDevices; });
+    },
+    /** An invite made with no connection point: NKN on for the persona until `until` (the invite's end); `circleId` is
+     *  where the device asks whether the invite is still open. */
+    async setInvite(personaId, inviteId, until, circleId = null) {
+      if (typeof inviteId !== 'string' || !inviteId) throw new Error('nknChoices: an invite id is needed');
+      if (!Number.isFinite(until)) throw new Error('nknChoices: an invite choice needs the invite\'s end');
+      await change(personaId, (e) => { e.invites = { ...(e.invites ?? {}), [inviteId]: { period: INVITE_PERIOD, until, ...(typeof circleId === 'string' && circleId ? { circleId } : {}) } }; });
+    },
+    /** The invite ended before its time (revoked, or its one use done): its choice goes at once. */
+    async removeInvite(personaId, inviteId) {
+      await change(personaId, (e) => { if (e.invites) { const rest = { ...e.invites }; delete rest[inviteId]; e.invites = rest; } });
     },
     /** The persona itself: always on, or off. */
     async setPersona(personaId, on, now = Date.now()) {

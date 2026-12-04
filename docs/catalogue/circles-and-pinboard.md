@@ -18,6 +18,8 @@ catalogue baseline until it is.
   the kind back on shows it again.
 - Be invited again after a removal (a NEW invite: the old code refuses someone removed) and rejoin: the key follows
   the new join.
+- As the circle's admin, see the current invite code, and what became of an earlier one: still open, superseded by a
+  new code, used up, or expired.
 
 ## Where
 
@@ -45,6 +47,12 @@ catalogue baseline until it is.
   and counted; a read that fails revokes nothing. A recipient-sealed (p3) circle is skipped out loud, once per circle
   per start. The round's line carries counts only. Holders another instance granted wait for a link proof that binds
   the person.
+- **One invite's state** (`pinboard` op `getCurrentMembershipCode {groupId, code?}`): without `code`, the circle's
+  current code (admins, and members when the circle's mode is peer-distributable); with `code`, that code's `state`
+  (open · superseded · used · expired; `no-code` when the circle never issued it), admins only. The device that made
+  an invite with no connection point asks it at each look of its NKN follower and after a rotate or a redeem, and ends
+  the NKN it kept on for that invite when the answer is not open (`apps/basis/src/core/agent/realAgent.js`,
+  `inviteNknEnded`).
 - **Re-driven by**: the roster seed at the next producer start (`seedCircleRoster`), which grants every member on the
   roster by their last join, so a grant that failed after the join stood is made then.
 
@@ -78,4 +86,5 @@ catalogue baseline until it is.
 
 <!-- catalogue-ops
 pinboard: memberStatus
+pinboard: getCurrentMembershipCode
 -->

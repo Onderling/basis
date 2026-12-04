@@ -316,6 +316,9 @@ export async function bootAgentBundle(opts = {}) {
     const createRealHouseholdAgent = await loadCreateRealHouseholdAgent();
     bootMark('agent.module');
     agent = await createRealHouseholdAgent({
+      // the contacts' peer graph, for the router's per-transport addresses: built below, after the agent (it is sealed
+      // with the agent's content key), so handed as a getter; until it exists the agent reads no graph
+      peerGraph: () => peerGraph,
       // the shell's translator (App.js hands it): the agent's own lines follow the person's language
       t: opts.t,
       // the person's one availability record (read here; the launcher's store writes it): away matches no offering

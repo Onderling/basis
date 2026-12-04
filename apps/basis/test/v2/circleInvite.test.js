@@ -15,18 +15,29 @@ describe('buildCircleInviteUri', () => {
     expect(r.uri).toMatch(/^onderling-invite:\/\//);
   });
 
-  it('B2 — carries BOTH addresses (pubKey adminPeerAddr + NKN adminNknAddr) when known; omits nkn otherwise', async () => {
+  it('B2 — carries BOTH addresses: the NKN one is asked of the agent (the persona that admins), never computed by a shell', async () => {
     const callSkill = vi.fn(async (app, op) =>
       (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
     const decode = (uri) => JSON.parse(Buffer.from(
       uri.replace(/^onderling-invite:\/\//, '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
-    const both = await buildCircleInviteUri({ callSkill, circleId: 'c', adminPeerAddr: 'PUBKEY', adminNknAddr: 'nkn-addr' });
+    const asked = [];
+    const inviteNkn = async (a) => { asked.push(a); return { nknAddr: 'nkn-addr', keptOn: !!a.noConnectionPoint }; };
+    // no connection point: the agent keeps NKN on until the invite ends, and the admin's screen is told
+    const both = await buildCircleInviteUri({ callSkill, circleId: 'c', adminPeerAddr: 'PUBKEY', inviteNkn });
     const d = decode(both.uri);
     expect(d.adminPeerAddr).toBe('PUBKEY');
     expect(d.adminNknAddr).toBe('nkn-addr');
-    // relay-only admin (no NKN up) → the nkn field is simply absent (older-invite shape).
+    expect(asked[0]).toEqual({ circleId: 'c', inviteId: 'C', until: 1, noConnectionPoint: true });
+    expect(both.nknKeptOn).toBe(true);
+    // with a connection point the agent is asked without switching anything on
+    const withRelay = await buildCircleInviteUri({ callSkill, circleId: 'c', adminPeerAddr: 'PUBKEY', relayUrl: 'wss://relay.test', inviteNkn });
+    expect(asked[1].noConnectionPoint).toBe(false);
+    expect('nknKeptOn' in withRelay).toBe(false);
+    // the agent has no address (NKN off, the lock on) or none is asked → the nkn field is simply absent
     const relayOnly = await buildCircleInviteUri({ callSkill, circleId: 'c', adminPeerAddr: 'PUBKEY' });
     expect('adminNknAddr' in decode(relayOnly.uri)).toBe(false);
+    const none = await buildCircleInviteUri({ callSkill, circleId: 'c', inviteNkn: async () => ({ nknAddr: null, keptOn: false }) });
+    expect('adminNknAddr' in decode(none.uri)).toBe(false);
   });
 
   it('admin-only is terminal (does not try to mint); missing args rejected', async () => {

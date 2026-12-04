@@ -27,6 +27,9 @@ import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 // Every shell hands the agent its translator; the replies below are read in English.
 import { tEn } from './support/bundleTranslator.js';
 import { nknAlwaysOn } from './support/nknChoices.js';
+import { makeNknChoiceStore } from '../src/v2/nknSwitch.js';
+import { PeerGraph, AgentIdentity } from '@onderling/core';
+import { populateAdminAddressesFromInvite } from '../src/core/wizards/joinGroupState.js';
 
 describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   it("listOpen returns the 3 seed household items via real Agent.invoke roundtrip", async () => {
@@ -296,6 +299,97 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     await a.sa.shutdown();
     await a.connectPeerTransport({ nknLib: counted });
     expect(made).toBe(1);
+  });
+
+  // an invite made with no connection point carries the persona's NKN address and keeps NKN on for that persona until
+  // the invite ends (decision 2026-12-03); the shared invite code asks the agent, no shell computes the address
+  it("an invite with no connection point switches its persona's NKN on, carries the address, and ends with the invite", async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.invite' });
+    let made = 0;
+    const counted = { Client: function (o) { made += 1; return lib.Client.call(this, o); } };
+    const m = new Map();
+    const choices = makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } });
+    const a = await createRealHouseholdAgent({ nknChoices: choices });
+    await a.connectPeerTransport({ nknLib: counted });
+    expect(made).toBe(0);
+    const until = Date.now() + 3600_000;
+    // with a connection point and NKN off: no address, nothing switched on
+    expect(await a.inviteNkn({ circleId: 'circle-x', inviteId: 'code-0', until, noConnectionPoint: false })).toEqual({ nknAddr: null, keptOn: false });
+    expect(made).toBe(0);
+    const r = await a.inviteNkn({ circleId: 'circle-x', inviteId: 'code-1', until, noConnectionPoint: true });
+    expect(r.keptOn).toBe(true);
+    expect(typeof r.nknAddr).toBe('string');
+    await vi.waitFor(() => expect(made).toBe(1)); // the client starts after the answer, in its own time
+    expect((await choices.read()).default.invites).toEqual({ 'code-1': { period: 'invite', until, circleId: 'circle-x' } });
+    // the invite ended (revoked, or its one use done): the choice goes and the client closes
+    await a.inviteNknEnded({ circleId: 'circle-x', inviteId: 'code-1' });
+    expect(await choices.read()).toEqual({});
+    expect(a.peer?.address ?? null).toBeNull();
+  });
+
+  // nothing a person does waits on NKN: the invite's answer comes while the NKN client is still starting (real NKN
+  // takes minutes); the choice is stored and the reader says on, the client comes up in its own time
+  it('an invite with no connection point answers while the NKN start has not finished', async () => {
+    let made = 0;
+    const neverConnects = { Client: function () { made += 1; return { addr: 'app.fake.slow', on() {}, async send() {}, close() {} }; } };
+    const m = new Map();
+    const choices = makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } });
+    const a = await createRealHouseholdAgent({ nknChoices: choices });
+    await a.connectPeerTransport({ nknLib: neverConnects });
+    const until = Date.now() + 3600_000;
+    const answered = a.inviteNkn({ circleId: 'circle-s', inviteId: 'code-s', until, noConnectionPoint: true });
+    const r = await Promise.race([answered, new Promise((res) => setTimeout(() => res('waited'), 1000))]);
+    expect(r).not.toBe('waited');
+    expect(r.keptOn).toBe(true);
+    expect(typeof r.nknAddr).toBe('string');
+    await vi.waitFor(() => expect(made).toBe(1)); // the start is under way, still unfinished
+  });
+
+  // an invite that ends sooner (revoked by a rotation, or its uses spent) ends its NKN choice: the agent asks the code's
+  // state through the waist at each look of its NKN follower and after a rotate or a redeem
+  it("a revoked invite's NKN choice is gone at the next look", async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.revoked' });
+    const m = new Map();
+    const choices = makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } });
+    const a = await createRealHouseholdAgent({ nknChoices: choices });
+    await a.connectPeerTransport({ nknLib: lib });
+    const created = await a.callSkill('pinboard', 'createGroupV2', { groupId: 'circle-r', name: 'R', rules: {} });
+    expect(created?.error ?? null).toBeNull();
+    const code = (await a.callSkill('pinboard', 'getCurrentMembershipCode', { groupId: 'circle-r' }))?.code;
+    expect(typeof code).toBe('string');
+    const r = await a.inviteNkn({ circleId: 'circle-r', inviteId: code, until: Date.now() + 3600_000, noConnectionPoint: true });
+    expect(r.keptOn).toBe(true);
+    expect(Object.keys((await choices.read()).default?.invites ?? {})).toEqual([code]);
+    // the admin rotates: the old code is superseded, so the invite it was in has ended
+    await a.callSkill('pinboard', 'rotateMyGroupCode', { groupId: 'circle-r' });
+    let left = null;
+    for (let i = 0; i < 50; i += 1) {
+      left = await choices.read();
+      if (!left?.default?.invites) break;
+      await new Promise((res) => setTimeout(res, 20));
+    }
+    expect(left?.default?.invites ?? null, 'the ended invite still keeps NKN on').toBeNull();
+    expect(a.peer?.address ?? null).toBeNull();
+  });
+
+  // THE ROUTER'S ONE VIEW OF PEER ADDRESSES: the shell hands its peer graph late (a getter: the graph is sealed with the
+  // agent's own content key, so it is built after the agent) and the agent attaches it to the router. Composed as the
+  // phone composes it (it attached nothing before): a join put the invite's admin addresses in the graph, and a send to
+  // that admin over NKN leaves for the admin's NKN address, not for its key.
+  it("a send to an invite's admin leaves for its NKN address (the shell's graph, handed late)", async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.joiner' });
+    let graph = null;
+    const a = await createRealHouseholdAgent({ nknChoices: nknAlwaysOn(), peerGraph: () => graph, allowAddressFallback: true });
+    graph = new PeerGraph();
+    await a.connectPeerTransport({ nknLib: lib });
+    const adminKey = (await AgentIdentity.generate(new VaultMemory())).pubKey;
+    await populateAdminAddressesFromInvite({ peerGraph: graph, invite: { adminPeerAddr: adminKey, adminNknAddr: 'onderling.admin-nkn-address' } });
+    // a direct send to the admin, its route chosen by the router (address fallback on: no circle or contact names it yet)
+    a.sendPeerMessage(adminKey, { type: 'p2p-chat', subtype: 'calendar-cancel', eventId: 'e1', sentAt: Date.now() }).catch(() => {});   // its delivery answer is not waited for
+    for (let k = 0; k < 100 && !lib._instance.sends.length; k += 1) await new Promise((res) => setTimeout(res, 20));
+    const tos = lib._instance.sends.map((x) => x.to);
+    expect(tos.length, 'nothing left over NKN').toBeGreaterThan(0);
+    expect(tos.every((to) => String(to).includes('onderling.admin-nkn-address')), `left for: ${tos.join(' ')}`).toBe(true);
   });
 
   it('connectPeerTransport requires nknLib OR relayUrl (nothing to connect → throws)', async () => {

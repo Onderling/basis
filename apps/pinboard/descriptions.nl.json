@@ -301,7 +301,7 @@
   },
   "getCurrentMembershipCode": {
     "what": "Laat de code zien om iemand uit te nodigen.",
-    "params": {"groupId": "welke kring"}
+    "params": {"groupId": "welke kring", "code": "welke uitnodiging: hoe het ermee staat"}
   },
   "rotateMyGroupCode": {
     "what": "Maak een nieuwe uitnodigingscode; de oude werkt niet meer.",

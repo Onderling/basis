@@ -220,7 +220,6 @@
     "pinboard.getCircleStoragePolicy",
     "pinboard.getContactShareQr",
     "pinboard.getCurrentGroup",
-    "pinboard.getCurrentMembershipCode",
     "pinboard.getDataLocation",
     "pinboard.getGroupRules",
     "pinboard.getHolidayMode",

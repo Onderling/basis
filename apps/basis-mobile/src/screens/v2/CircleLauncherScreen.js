@@ -92,8 +92,6 @@ import {
   MEMBERSHIP_LANE,
   // the small kind chip on a conversation item (the shared item-kind vocabulary)
   itemKindChip,
-  // "Never share my global address" — the publication lock (web parity).
-  shareableAddress,
   // Taken (tasks) tab — task-store item → stream-row projection (shared web≡mobile).
   buildTaskRows, taskStatusShown,
   // the /transports line (the mode by its label; shared with web)
@@ -156,7 +154,6 @@ import { gateRefusalKey } from '../../../../basis/src/v2/circleActGate.js';   //
 import { buildCapabilityMatrix, renderMobile } from '@onderling/app-manifest';
 // S6.C — per-user surface preference (inline / screen / minimal), shared selector + the mobile store.
 import { selectSurfaceButtons } from '../../../../basis/src/v2/surfacePref.js';
-import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../../../basis/src/v2/addressSharing.js';
 // "only you" vs "whole circle" — message scope (data property; the badge renders it).
 import { scopeForReply } from '../../../../basis/src/v2/messageScope.js';
 import { buildFindExtras } from '@onderling/kring-host/findExtras';
@@ -200,6 +197,8 @@ import {
 // in the kaartjes, instead of routed through the tool-selection prompt (→ null → fallback).
 import { answerHelpViaLlm } from '../../../../basis/src/v2/help/helpLlm.js';
 import { helpCardsDeck as helpDeck } from '../../../../basis/src/v2/help/helpCards.js';   // the site's cards + the app's how-to cards
+// the admin's addresses from the invite go into the peer graph before the redeem (web twin: circleApp's join)
+import { decodeInvite as decodeInviteForPopulate, populateAdminAddressesFromInvite } from '../../../../basis/src/core/wizards/joinGroupState.js';
 // OBJ-2 membership — reuse the classic RN join wizard + the camera scanner + the shared invite glue.
 import JoinGroupWizardModal from '../../../../basis/src/rn/wizards/joinGroupWizardModal.js';
 import CreateGroupWizardModal from '../../../../basis/src/rn/wizards/createGroupWizardModal.js';
@@ -898,6 +897,16 @@ export default function CircleLauncherScreen({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contactLink, bundle]);
   const [joinArgs, setJoinArgs] = useState(null);     // {invite} → JoinGroupWizardModal runs
+  // A join about to run: the admin's relay key and NKN address go into the peer graph first, so the redeem send routes
+  // to the NKN address a relay-less admin's invite carries instead of the bare key NKN cannot route (web: circleApp).
+  useEffect(() => {
+    if (!joinArgs?.invite || !bundle?.peerGraph) return;
+    try {
+      const decoded = {};
+      decodeInviteForPopulate(joinArgs.invite, decoded);
+      if (decoded.invite) populateAdminAddressesFromInvite({ peerGraph: bundle.peerGraph, invite: decoded.invite }).catch(() => {});
+    } catch { /* population must never block the join */ }
+  }, [joinArgs, bundle]);
   const [inviteFor, setInviteFor] = useState(null);   // {circleId, uri, error} → invite-QR modal
   // selected circle's policy (loaded when `selected` changes); used
   // to gate detail action buttons on the Functies axis.
@@ -2175,9 +2184,6 @@ export default function CircleLauncherScreen({
   // endpoint decision — a pasted invite has no deep-link context to learn the relay from). Every read is
   // best-effort: a failure omits the field, never blocks the invite. (`offeringsMatching` stays a listed
   // web-only exception — the board-8 admin draft lives in web localStorage.)
-  // The publication lock, read at invite-build time so a flip takes effect without a remount.
-  // The LIVE register value (device scope, the device-params consolidation) — no bare-key load.
-  const shareNknAddress = bundle?.agent?.getParamValue?.(SHARE_NKN_ADDRESS_PARAM_KEY) !== false;
 
   const openCircleInvite = useCallback(async (circleId, { forFunction = false } = {}) => {
     await askRelayIfNone();   // an invite without a relay gives the person joining none either
@@ -2200,9 +2206,8 @@ export default function CircleLauncherScreen({
         callSkill: bundle?.callSkill, circleId,
         // the circle's OWN self as the admin to redeem with (a persona's circle: the persona) — never the default there
         adminPeerAddr: bundle?.agent?.circleSelf?.(circleId)?.webid ?? bundle?.agent?.householdSelfAddr ?? null,
-        // Gated by the publication lock (J-CS8): with sharing off the invite carries no NKN address.
-        // A lock that held only on web would invite trust on the wrong device.
-        adminNknAddr:  shareableAddress(bundle?.agent?.peer?.address ?? null, shareNknAddress),
+        // the admin persona's NKN address is the agent's answer, under the publication lock; no shell computes it
+        inviteNkn: bundle?.agent?.inviteNkn,
         capabilities: pol.capabilities, apps: pol.apps,
         podBacked, podUrl: podBacked ? (storage?.groupPodUri ?? null) : null,
         relayUrl,
@@ -2214,7 +2219,7 @@ export default function CircleLauncherScreen({
     readInviteUsage({ callSkill: bundle?.callSkill, circleId }).then(({ members }) => {
       setInviteFor((cur) => (cur && cur.circleId === circleId ? { ...cur, before: memberIdsOf(members) } : cur));
     }).catch(() => {});
-  }, [bundle, policyStore, shareNknAddress, askRelayIfNone]);
+  }, [bundle, policyStore, askRelayIfNone]);
   // THE OPEN INVITE KEEPS UP: the membership lane's signal reloads `circles` (onCirclesChanged); an open invite then
   // re-reads its count and names each newcomer — the walk's invite said "0 of 6" while someone joined (web ≡ mobile)
   useEffect(() => {
@@ -2304,6 +2309,10 @@ export default function CircleLauncherScreen({
                   {/* the link itself under the code, selectable, as web shows it: for someone who cannot scan */}
                   <Text style={styles.inviteLink} selectable numberOfLines={3} testID="invite-link">{inviteFor.uri}</Text>
                   <Text style={styles.inviteHint} testID={inviteFor.forFunction ? 'invite-bot-hint' : 'invite-hint'}>{t(inviteFor.forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint')}</Text>
+                  {/* made with no connection point: this persona's NKN stays on until the invite ends (web twin: invite-nkn-kept-on) */}
+                  {inviteFor.nknKeptOn ? (
+                    <Text style={styles.inviteHint} testID="invite-nkn-kept-on">{t('circle.invite.nkn_kept_on')}</Text>
+                  ) : null}
                   {/* B5 — web ≡ mobile: the same "n of m places used" line, from the same key. */}
                   {typeof inviteFor.maxRedemptions === 'number' && typeof inviteFor.redemptionsUsed === 'number' ? (
                     <Text style={styles.inviteHint}>

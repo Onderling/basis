@@ -71,11 +71,32 @@ describe('the one reader: is NKN on for this persona now', () => {
   });
 
   it('a later rule is ONE more value in the reader: every reason sits in one table', () => {
-    expect(NKN_ON_REASONS.map((r) => r.id)).toEqual(['persona', 'ownDevices', 'contact']);
+    expect(NKN_ON_REASONS.map((r) => r.id)).toEqual(['persona', 'ownDevices', 'contact', 'invite']);
+  });
+
+  // an invite made with no connection point keeps its persona's NKN on until the invite ends (decision 2026-12-03)
+  it('an open invite keeps its persona on until the invite ends; each invite on its own', () => {
+    const c = { p1: { invites: { 'code-a': { period: 'invite', until: T0 + HOUR }, 'code-b': { period: 'invite', until: T0 + 3 * HOUR } } } };
+    expect(isNknOnForPersona({ personaId: 'p1', choices: c, now: T0 })).toEqual({ on: true, until: T0 + 3 * HOUR, because: ['invite'] });
+    expect(isNknOnForPersona({ personaId: 'p1', choices: c, now: T0 + 3 * HOUR }).on).toBe(false);
+    // an invite choice has an end, always: one without is no choice
+    expect(isNknOnForPersona({ personaId: 'p1', choices: { p1: { invites: { x: { period: 'invite', until: null } } } }, now: T0 }).on).toBe(false);
   });
 });
 
 describe('the choices are stored sealed, per persona, with the end time', () => {
+  it('an invite is kept under its own id, ending when the invite does; removing it removes only that one', async () => {
+    const st = makeNknChoiceStore(storage());
+    await st.setInvite('p1', 'code-a', T0 + HOUR);
+    await st.setInvite('p1', 'code-b', T0 + 2 * HOUR);
+    expect((await st.read()).p1.invites).toEqual({ 'code-a': { period: 'invite', until: T0 + HOUR }, 'code-b': { period: 'invite', until: T0 + 2 * HOUR } });
+    await st.removeInvite('p1', 'code-a');
+    expect((await st.read()).p1.invites).toEqual({ 'code-b': { period: 'invite', until: T0 + 2 * HOUR } });
+    await st.removeInvite('p1', 'code-b');
+    expect((await st.read()).p1).toBeUndefined();
+    await expect(st.setInvite('p1', 'code-c', null)).rejects.toThrow(/end/);
+  });
+
   it('a contact\'s period is written under its persona and read back; null switches it off', async () => {
     const st = makeNknChoiceStore(storage());
     await st.setContact('p1', 'alice', 'day', T0);

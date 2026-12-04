@@ -1603,13 +1603,18 @@ export async function createSecureAgent(opts = {}) {
   const landingNow = new Set();              // keys whose handler is running: a concurrent copy is the same message
   const repeatSaid = new Set();              // say a dropped repeat once per subtype (never who), count every one
   let repeatsDropped = 0;
-  function inboundMessageKey(from, payload) {
-    if (typeof from !== 'string' || !from || !payload || typeof payload !== 'object') return null;
+  function messageIdOf(payload) {
+    if (!payload || typeof payload !== 'object') return null;
     // A chat turn rides the A2A message shape with its id inside the data part (`nonce`); every other kind is flat.
     const inner = (payload.type === 'message' && Array.isArray(payload.parts))
       ? (payload.parts.find((p) => p && typeof p.data === 'object')?.data ?? null) : null;
     const id = payload.msgId ?? inner?.msgId ?? inner?.nonce ?? null;
-    return (typeof id === 'string' && id) ? `${from}\u0000${id}` : null;
+    return (typeof id === 'string' && id) ? id : null;
+  }
+  function inboundMessageKey(from, payload) {
+    if (typeof from !== 'string' || !from) return null;
+    const id = messageIdOf(payload);
+    return id ? `${from}\u0000${id}` : null;
   }
   function subtypeOf(payload) {
     const inner = (payload?.type === 'message' && Array.isArray(payload.parts)) ? payload.parts.find((p) => p?.data)?.data : null;
@@ -1881,7 +1886,8 @@ export async function createSecureAgent(opts = {}) {
           // over an alias-capable transport, or not at all — silence is retried on the next envelope, a
           // canonical answer is refused AND leaks the alias→identity link the address exists to withhold.
           const aliasAnswer = !!dialledIdentity;
-          const canCarry = (t) => !aliasAnswer
+          // A transport whose OWN address is the one dialled (a persona's NKN client) speaks as it natively: no alias.
+          const canCarry = (t) => !aliasAnswer || (typeof t?.address === 'string' && t.address === env._to)
             || (t?.supportsAliases === true && (typeof t.holdsAddress !== 'function' || t.holdsAddress(env._to)));
           try {
             if (!canCarry(tx)) throw new Error('this transport cannot answer as a per-circle address');
@@ -2034,6 +2040,33 @@ export async function createSecureAgent(opts = {}) {
     if (tx && auditAutoLog) audit('peer.disconnect', null);
   }
 
+  /** One of this device's own addresses speaks as `selfIdentity` (see `registerSelfIdentity`). */
+  function registerSelf(address, selfIdentity, owner = null) {
+    if (typeof agent.security?.addSelfIdentity !== 'function') return false;
+    // `owner`: the persona this address belongs to (its chat key). Absent → the default identity — but only while
+    // no persona exists: once one does, an owner-less identity would route a persona's key as the default's without
+    // anyone noticing, so it is refused and said.
+    if (!owner && selfOwners.size > 0) {
+      if (typeof console !== 'undefined') console.warn(`[secure-agent] refused an identity of ours without an owner (${String(address).slice(0, 16)}…) — a persona exists, so every registration names its owner`);
+      return false;
+    }
+    if (owner && owner !== identity.pubKey) selfOwners.set(address, owner); else selfOwners.delete(address);
+    if (!selfAddressBornAt.has(address)) selfAddressBornAt.set(address, Date.now());
+    return agent.security.addSelfIdentity(address, selfIdentity);
+  }
+  /** The address is no longer one of ours (see `forgetSelfIdentity`). */
+  function forgetSelf(address) {
+    selfOwners.delete(address);
+    selfAddressBornAt.delete(address);
+    // A forgotten address (a rotated-away person key) must leave every socket too: left registered, each
+    // reconnect re-presents it to the relay with a proof this device can no longer sign — a refused
+    // registration per connect for an address nobody should reach here any more.
+    const sockets = [relayTransport, ...extraTransports.values(), ...[...personaTransports.values()].map((p) => p.tx)];
+    for (const t of sockets) { try { t?.removeAddress?.(address); } catch { /* best-effort */ } }
+    if (typeof agent.security?.removeSelfIdentity !== 'function') return false;
+    return agent.security.removeSelfIdentity(address);
+  }
+
   /**
    * A persona's OWN NKN client (decision 2026-12-03, "NKN per persona"): opened at the persona's seed, which the agent
    * derives from the persona's secret and hands in (never one nkn-sdk makes up, never one from a key). Like a persona's
@@ -2050,6 +2083,9 @@ export async function createSecureAgent(opts = {}) {
     const tx = new NknTransport({ identity: personaIdentity, nknLib, seed });
     makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
     await tx.connect();
+    // its NKN address is one of the persona's own: a hello there is answered AS the persona, and what arrives there is
+    // opened with the persona's key (left out, a sibling's send to it fails to open)
+    if (tx.address) registerSelf(tx.address, personaIdentity, personaIdentity.pubKey);
     personaNkn.set(personaIdentity.pubKey, { identity: personaIdentity, tx });
     if (auditAutoLog) audit('peer.persona.add', null);
     return { persona: personaIdentity.pubKey, address: tx.address ?? null };
@@ -2059,6 +2095,7 @@ export async function createSecureAgent(opts = {}) {
     const have = personaNkn.get(pubKey);
     if (!have) return;
     personaNkn.delete(pubKey);
+    if (have.tx.address) forgetSelf(have.tx.address);
     try { await have.tx.disconnect?.(); } catch { /* swallow */ }
     if (auditAutoLog) audit('peer.persona.remove', null);
   }
@@ -2853,10 +2890,21 @@ export async function createSecureAgent(opts = {}) {
       .filter(([, e]) => !speaksAs || (e.tx.addresses ?? []).includes(speaksAs))];
     // The persona's own NKN client (open only while NKN is on for it) LAST, after its relays, as the router ranks relay
     // above NKN: an NKN send cannot tell whether the address is on NKN. Not for a send held to named relays, nor one
-    // spoken as a circle address (a circle rides relays and pods).
+    // spoken as a circle address (a circle rides relays and pods); spoken as the client's OWN address (a hello answered
+    // there), it is the one socket that holds it.
     const nkn = personaNkn.get(owner);
-    if (nkn && !lan.length && !points && !speaksAs) sockets.push([`nkn@${owner}`, { tx: nkn.tx }]);
+    if (nkn && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) sockets.push([`nkn@${owner}`, { tx: nkn.tx }]);
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
+    // MY OWN SEND, COMING BACK. All of a persona's devices open one bare NKN address, and NKN hands a send to every
+    // client there, the sender's own included (probe on real NKN, 2026-12-04). A send to that address is marked TAKEN in
+    // the same record the receive path asks, under the key its return will carry (from that address, this id): the
+    // return is an ordinary repeat, dropped before the app (no row, no unread mark, no notification, nothing fanned
+    // again). A sibling's send has its own id and lands. A host that keeps no record (no `seenInbound`) drops nothing.
+    {
+      const own = personaNkn.get(owner)?.tx?.address ?? null;
+      const echoKey = own && addr === own ? inboundMessageKey(own, payload) : null;
+      if (echoKey && seenInbound) { try { await seenInbound.add(echoKey); } catch { /* the record never breaks a send */ } }
+    }
     // Not sendable now: held on hold-forward, exactly as the general persona's send would be — and every flush re-sends
     // it through `resendHeld`, which keeps it on this persona's own sockets.
     // The owner rides in the held entry: a restored outbox can flush before the personas register again, and a held
@@ -3381,32 +3429,10 @@ export async function createSecureAgent(opts = {}) {
      * @param {object} identity  the AgentIdentity behind it
      * @returns {boolean}
      */
-    registerSelfIdentity(address, selfIdentity, { owner = null } = {}) {
-      if (typeof agent.security?.addSelfIdentity !== 'function') return false;
-      // `owner`: the persona this address belongs to (its chat key). Absent → the default identity — but only while
-      // no persona exists: once one does, an owner-less identity would route a persona's key as the default's without
-      // anyone noticing, so it is refused and said.
-      if (!owner && selfOwners.size > 0) {
-        if (typeof console !== 'undefined') console.warn(`[secure-agent] refused an identity of ours without an owner (${String(address).slice(0, 16)}…) — a persona exists, so every registration names its owner`);
-        return false;
-      }
-      if (owner && owner !== identity.pubKey) selfOwners.set(address, owner); else selfOwners.delete(address);
-      if (!selfAddressBornAt.has(address)) selfAddressBornAt.set(address, Date.now());
-      return agent.security.addSelfIdentity(address, selfIdentity);
-    },
+    registerSelfIdentity(address, selfIdentity, { owner = null } = {}) { return registerSelf(address, selfIdentity, owner); },
 
     /** Stop speaking as the identity at `address` — the circle was left. Idempotent. */
-    forgetSelfIdentity(address) {
-      selfOwners.delete(address);
-      selfAddressBornAt.delete(address);
-      // A forgotten address (a rotated-away person key) must leave every socket too: left registered, each
-      // reconnect re-presents it to the relay with a proof this device can no longer sign — a refused
-      // registration per connect for an address nobody should reach here any more.
-      const sockets = [relayTransport, ...extraTransports.values(), ...[...personaTransports.values()].map((p) => p.tx)];
-      for (const t of sockets) { try { t?.removeAddress?.(address); } catch { /* best-effort */ } }
-      if (typeof agent.security?.removeSelfIdentity !== 'function') return false;
-      return agent.security.removeSelfIdentity(address);
-    },
+    forgetSelfIdentity(address) { return forgetSelf(address); },
 
     /** Diagnostic: the addresses this device holds an identity of its own for. */
     get selfIdentityAddresses() { return agent.security?.selfAddresses ?? []; },

@@ -64,6 +64,36 @@ describe("a persona's send leaves on its own NKN client", () => {
     }
   }, 15_000);
 
+  // THE ECHO. All of a persona's devices open ONE bare address, and NKN hands a send to every client there, the
+  // sender's own included. A message this device SENT (its id known only from sending, never seen inbound) must not be
+  // handed to its own app when it comes back: no second row, no unread mark, no notification, nothing fanned again
+  // all start from that hand-over. The sibling device gets it, once.
+  it('a send to the persona\'s own address reaches the sibling once, and is not handed back to the sender', async () => {
+    const lib = fakeNkn();
+    const atOne = []; const atTwo = [];
+    // the durable record of messages taken, as the app hands it (seenInbound.js); in memory here
+    const record = () => { const k = new Set(); return { has: async (x) => k.has(x), add: async (x) => { k.add(x); } }; };
+    const one = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false, seenInbound: record(), onPeerMessage: (m) => atOne.push(m) });
+    const two = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false, seenInbound: record(), onPeerMessage: (m) => atTwo.push(m) });
+    const vault = new VaultMemory();
+    const p = await AgentIdentity.generate(vault);
+    try {
+      one.registerSelfIdentity(p.pubKey, p, { owner: p.pubKey });
+      two.registerSelfIdentity(p.pubKey, p, { owner: p.pubKey });
+      const seed = new Uint8Array(32).fill(9);
+      const { address: own } = await one.peer.personas.add(p, { seed });
+      await two.peer.personas.add(p, { seed });
+      const r = await one.peer.sendTo(own, { subtype: 'note', text: 'to my other device', msgId: 'echo-1' }, { ...FAST, firstSendTimeoutMs: 2000, sendAs: p.pubKey }).catch((e) => ({ error: e?.message }));
+      await new Promise((res) => setTimeout(res, 100));
+      const mine = (arr) => arr.filter((m) => m.payload?.msgId === 'echo-1');
+      expect(mine(atTwo).length, `the sibling gets it once ${JSON.stringify(r)}`).toBe(1);
+      expect(mine(atOne).length, 'the sender is not handed its own send').toBe(0);
+      expect(one.securityStatus().repeatsDropped, 'dropped as an ordinary repeat').toBeGreaterThan(0);
+    } finally {
+      await one.shutdown(); await two.shutdown();
+    }
+  }, 15_000);
+
   it('a send held to named relays does not take the NKN client', async () => {
     const lib = fakeNkn();
     const sa = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false });

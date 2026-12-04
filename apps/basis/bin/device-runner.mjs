@@ -114,7 +114,7 @@ import { exportFromHost, importHousehold } from '../src/v2/householdExport.js';
 import { createBotFeeds } from '../src/v2/botFeeds.js';
 import { loadFeedCompanion } from '../src/v2/feedCompanion.js';
 import { createCompanionGrants, COMPANION_GRANT_SUBTYPE } from '../src/v2/companionGrant.js';
-import { DataPart, Parts } from '@onderling/core';
+import { DataPart, Parts, PeerGraph } from '@onderling/core';
 import { createExportShelf, EXPORT_KEY_FILE, UNLOCKED_KEY_FILE, unlockedSecret } from '../src/v2/householdExportShelf.js';
 import { REMINDERS_KEY, QUIET_KEY, remindersModeFrom, quietHoursFrom, ROLES_KEY, rolesPresetFrom, HOUSEHOLD_IN_APP_KEY, inAppModeFrom, CALENDAR_FEED_KEY, calendarFeedFrom } from '../src/v2/botSettings.js';
 import { REMINDER_RULES_KEY, reminderRulesFrom, leadOf } from '../src/v2/reminderWords.js';
@@ -387,7 +387,11 @@ onNotReadableChange((list) => {
   const notice = storeNoticeView(list, t);
   if (notice) console.warn(`device-runner: ${notice.text} ${notice.cost} (${list.length} store(s))`);
 });
+// the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
+// them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
+const boxPeerGraph = new PeerGraph();
 const agent = await createRealHouseholdAgent({
+  peerGraph: () => boxPeerGraph,
   // WHICH RELAY EACH CIRCLE RIDES: on a box, the one it is on (every circle it holds is reached there, as its
   // registration below says). The agent reopens a persona's own socket at that point after a restart: a box holding a
   // persona's circle (every device of the person is in every circle of the person) is otherwise silent there.

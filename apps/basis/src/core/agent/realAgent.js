@@ -1167,6 +1167,19 @@ export async function createRealHouseholdAgent(opts = {}) {
     }),
   });
   secureAgentRef.current = sa;
+  // THE ROUTER'S ONE VIEW OF PEER ADDRESSES (decision 2026-12-04): which wire address a peer has on each transport (the
+  // relay by its key, NKN by its own address), read by the send path (`addressesOf`) and filled by it (`upsert`). The
+  // shell's peer graph is handed LATE (`opts.peerGraph`, a getter: the graph is sealed with this agent's content key, so
+  // the shell builds it after the agent); every shell hands it, and no shell attaches one itself. Without a graph the
+  // view knows nothing and a send goes to the bare key, as before.
+  const shellPeerGraph = () => {
+    try { return typeof opts.peerGraph === 'function' ? (opts.peerGraph() ?? null) : (opts.peerGraph ?? null); } catch { return null; }
+  };
+  sa.attachPeerGraph?.(Object.freeze({
+    get: async (id) => (await shellPeerGraph()?.get?.(id)) ?? null,
+    addressesOf: async (id) => (await shellPeerGraph()?.addressesOf?.(id)) ?? {},
+    upsert: async (rec) => (await shellPeerGraph()?.upsert?.(rec)) ?? null,
+  }));
   // THE AGENT'S STOP is the secure agent's shutdown (the phone's agentBundle dispose and the box call it; the web shell
   // never stops its agent, the page's end does): the NKN followers stop FIRST, so
   // no timer, content key or moved root opens a client on a stopped agent afterwards.

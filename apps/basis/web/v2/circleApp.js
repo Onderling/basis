@@ -2473,13 +2473,7 @@ function buildCircleBot(agent) {
   // backend, so a fresh graph over the same store rehydrates automatically.
   // sealed at rest (the contacts' peer graph); built here, after the agent, so the content key exists
   circlePeerGraph = new PeerGraph({ storageBackend: createLocalStoragePeerBackend({ storage: sealedKeyValue(globalThis.localStorage, { name: 'the peer graph', strict: true }) }) });
-  // Phase-2 · Piece-2 (B2 wiring) — hand the app-owned peer registry to the
-  // secure-agent's SHARED RoutingStrategy so the cross-peer send path resolves
-  // the transport-appropriate wire address per peer (relay → pubKey, NKN →
-  // native addr) via `PeerGraph.addressesOf`, instead of using the canonical id
-  // verbatim on every transport. Best-effort: an older agent surface without
-  // the seam just keeps the pre-slice-2 (address === id) behaviour.
-  try { agent.sa?.attachPeerGraph?.(circlePeerGraph); } catch { /* seam optional */ }
+  // the router reads this graph through the agent (`peerGraph` handed at its construction, a getter: built here, later)
   circleCoreAgent = agent.sa?.agent ?? null;   // the core chat agent — discoverA2A's hello/native-upgrade target
   if (typeof window !== 'undefined') {
     window.onderlingCirclePods = circlePods;   // S4 debug / e2e seam
@@ -10070,6 +10064,9 @@ async function boot() {
 
   try {
     const agent = await createRealHouseholdAgent({
+      // the contacts' peer graph, for the router's per-transport addresses: built after the agent (it is sealed with the
+      // agent's content key), so handed as a getter; the agent attaches it, no shell does
+      peerGraph: () => circlePeerGraph,
       // the key door the boot asked (and, when locked, opened with the person's secret): the agent reads THIS one
       rootKeyStore: keyDoor,
       // the person's NKN choices, sealed at rest: every persona's NKN client runs only while the reader says on

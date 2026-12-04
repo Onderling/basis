@@ -95,6 +95,10 @@ export const SEAMS = Object.freeze([
   // invite ends. A shell that computes the address itself, or hands nothing, invites a pure-NKN joiner nobody can reach.
   // A JOIN ROUTES TO THE ADMIN'S ADDRESSES THE INVITE CARRIES: the shell puts them in its peer graph before the redeem.
   // The phone lacked it until 2026-12-04: a phone joining a relay-less admin sent the redeem to a bare key NKN cannot route.
+  // THE ROUTER READS THE SHELL'S PEER GRAPH THROUGH THE AGENT: every shell hands its graph (`peerGraph`, a getter) and
+  // the agent attaches one view of it to the router. Without it a send leaves for the bare key on every transport, so an
+  // admin reachable only over NKN is never reached (the phone and the box handed nothing until 2026-12-04).
+  { id: 'router-peer-graph', pattern: /peerGraph:\s*\(\)\s*=>/, shells: ['web', 'mobile', 'box'], why: 'a send to a peer reachable only over NKN leaves for its key, which NKN cannot route' },
   { id: 'invite-admin-addresses', pattern: /populateAdminAddressesFromInvite\(/, shells: ['web', 'mobile'], why: 'a join to an admin reachable only over NKN sends its redeem to an address nobody routes' },
   { id: 'invite-nkn', pattern: /inviteNkn:\s*[A-Za-z_?.]+\.inviteNkn\b/, shells: ['web', 'mobile'], why: 'an invite made with no connection point carries no reachable admin address, and the admin is never told NKN stays on' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },

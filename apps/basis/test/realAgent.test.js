@@ -28,6 +28,8 @@ import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { tEn } from './support/bundleTranslator.js';
 import { nknAlwaysOn } from './support/nknChoices.js';
 import { makeNknChoiceStore } from '../src/v2/nknSwitch.js';
+import { PeerGraph, AgentIdentity } from '@onderling/core';
+import { populateAdminAddressesFromInvite } from '../src/core/wizards/joinGroupState.js';
 
 describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   it("listOpen returns the 3 seed household items via real Agent.invoke roundtrip", async () => {
@@ -350,6 +352,26 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     }
     expect(left?.default?.invites ?? null, 'the ended invite still keeps NKN on').toBeNull();
     expect(a.peer?.address ?? null).toBeNull();
+  });
+
+  // THE ROUTER'S ONE VIEW OF PEER ADDRESSES: the shell hands its peer graph late (a getter: the graph is sealed with the
+  // agent's own content key, so it is built after the agent) and the agent attaches it to the router. Composed as the
+  // phone composes it (it attached nothing before): a join put the invite's admin addresses in the graph, and a send to
+  // that admin over NKN leaves for the admin's NKN address, not for its key.
+  it("a send to an invite's admin leaves for its NKN address (the shell's graph, handed late)", async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.joiner' });
+    let graph = null;
+    const a = await createRealHouseholdAgent({ nknChoices: nknAlwaysOn(), peerGraph: () => graph, allowAddressFallback: true });
+    graph = new PeerGraph();
+    await a.connectPeerTransport({ nknLib: lib });
+    const adminKey = (await AgentIdentity.generate(new VaultMemory())).pubKey;
+    await populateAdminAddressesFromInvite({ peerGraph: graph, invite: { adminPeerAddr: adminKey, adminNknAddr: 'onderling.admin-nkn-address' } });
+    // a direct send to the admin, its route chosen by the router (address fallback on: no circle or contact names it yet)
+    a.sendPeerMessage(adminKey, { type: 'p2p-chat', subtype: 'calendar-cancel', eventId: 'e1', sentAt: Date.now() }).catch(() => {});   // its delivery answer is not waited for
+    for (let k = 0; k < 100 && !lib._instance.sends.length; k += 1) await new Promise((res) => setTimeout(res, 20));
+    const tos = lib._instance.sends.map((x) => x.to);
+    expect(tos.length, 'nothing left over NKN').toBeGreaterThan(0);
+    expect(tos.every((to) => String(to).includes('onderling.admin-nkn-address')), `left for: ${tos.join(' ')}`).toBe(true);
   });
 
   it('connectPeerTransport requires nknLib OR relayUrl (nothing to connect → throws)', async () => {

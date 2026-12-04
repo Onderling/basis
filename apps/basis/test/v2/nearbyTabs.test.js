@@ -13,7 +13,6 @@ const text = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], b
 const sectionsIn = (out, tab) => out.tabs.find((x) => x.id === tab).sections;
 
 const full = {
-  cardsAtDoor: [{ from: "k9", line: { key: "circle.nearbyScreen.card_at_door", vars: { name: "Mila" } }, actions: ["held-accept"] }],
   chat: [{ id: 'm1', text: 'hoi' }],
   myAsks: [{ ask: { id: 'a1' }, heard: 2, answers: [] }],
   asks: [{ ask: { id: 'a2' } }],
@@ -102,7 +101,8 @@ describe('nearbyTabs', () => {
 
   it('every declared section is reachable: each tab paints its declared screen, and each id shows for some room', () => {
     const hiddenRoom = { ...full, visibility: { publishing: false, levelChosen: true }, quiet: true };
-    const shown = new Set([...nearbyTabs(full).tabs, ...nearbyTabs({ chat: null }).tabs, ...nearbyTabs(hiddenRoom).tabs].flatMap((x) => x.sections));
+    const atDoor = { ...full, cardsAtDoor: [{ from: 'k9', actions: ['held-accept'] }] };   // a card the contact door held
+    const shown = new Set([...nearbyTabs(full).tabs, ...nearbyTabs({ chat: null }).tabs, ...nearbyTabs(hiddenRoom).tabs, ...nearbyTabs(atDoor).tabs].flatMap((x) => x.sections));
     for (const tab of NEARBY_TABS) {
       expect(sectionsOf(tab.screen).length, tab.screen).toBeGreaterThan(0);
       for (const s of sectionsOf(tab.screen)) expect(shown.has(s.id), s.id).toBe(true);

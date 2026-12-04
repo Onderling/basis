@@ -91,12 +91,13 @@ export function nknClientFor({ sa, pid, primaryId, rt, seedOf, nknLib, onPeerMes
 
 /**
  * EVERY PERSONA ON THIS DEVICE FOLLOWS THE READER: one `followNkn` per persona, made the first time it is seen, stopped
- * when the persona is gone. `refresh()` looks again for all (at connect, when the content key arrives, after a choice
+ * when the persona is gone or its root moved (`versionOf`: the root's epoch; the seed, and so the address, follow it:
+ * the new client opens at the new address, the old one closes). `refresh()` looks again for all (at connect, when the content key arrives, after a choice
  * or a persona changed); `stop()` ends them all.
  * @param {{personas: () => Array<[string, object]>, read: () => Promise<object|null>, clientFor: (pid: string, rt: object) => {start: Function, stop: Function}, now?: () => number, setTimer?: Function, clearTimer?: Function}} a
  */
-export function followNknPersonas({ personas, read, clientFor, now, setTimer, clearTimer }) {
-  const followers = new Map();   // pid → { rt, f }
+export function followNknPersonas({ personas, read, clientFor, versionOf = () => null, now, setTimer, clearTimer }) {
+  const followers = new Map();   // pid → { rt, version, f }
   let chain = Promise.resolve();
   // one look at a time: two at once could each make a follower for a new persona
   function refresh() {
@@ -106,14 +107,15 @@ export function followNknPersonas({ personas, read, clientFor, now, setTimer, cl
   async function lookAll() {
     const present = new Map(personas());
     for (const [pid, e] of [...followers]) {
-      if (present.get(pid) === e.rt) continue;
+      const rt = present.get(pid);
+      if (rt === e.rt && versionOf(rt) === e.version) continue;
       followers.delete(pid);
-      await e.f.stop();              // gone, or a new runtime under the same id: the old client closes
+      await e.f.stop();              // gone, a new runtime under the same id, or its root moved: the old client closes
     }
     for (const [pid, rt] of present) {
       if (!followers.has(pid)) {
         const { start, stop } = clientFor(pid, rt);
-        followers.set(pid, { rt, f: followNkn({ personaId: pid, read, start, stop, ...(now ? { now } : {}), ...(setTimer ? { setTimer } : {}), ...(clearTimer ? { clearTimer } : {}) }) });
+        followers.set(pid, { rt, version: versionOf(rt), f: followNkn({ personaId: pid, read, start, stop, ...(now ? { now } : {}), ...(setTimer ? { setTimer } : {}), ...(clearTimer ? { clearTimer } : {}) }) });
       }
     }
     await Promise.all([...followers.values()].map((e) => e.f.refresh()));

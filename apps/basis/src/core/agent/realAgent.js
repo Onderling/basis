@@ -4890,6 +4890,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // and retires it. Spine acts like any other: on a point that has not caught up they wait; on a device that is not the
   // point they go to it. If the revoked device IS the point, the point moves here first.
   const circleRootMovedListeners = new Set();
+  // a persona's NKN seed follows its circle root: a moved root reopens its client at the new address (the card follows)
+  circleRootMovedListeners.add(async () => { await nknFollow?.refresh(); });
   // THE HAND-OVER of the next circle root to the person's SURVIVING full devices: sent only to the device addresses live
   // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
   // among them), over the own-devices lane, held for a device that is away. Each carries, per circle, the root's own
@@ -11016,6 +11018,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (previous) await previous.stop().catch(() => {});
         nknFollow = followNknPersonas({
           personas: () => [...personas.entries()].filter(([, rt]) => rt?.chatId?.pubKey),
+          versionOf: (rt) => rt?.circleRoot?.epoch ?? null,   // a re-key moves the seed: the client reopens at the new address
           read: async () => (typeof opts.nknChoices?.read === 'function' ? opts.nknChoices.read() : {}),
           clientFor: (pid, rt) => {
             const c = nknClientFor({ sa, pid, primaryId, rt, seedOf: personaNknSeed, nknLib, onPeerMessage: routedOnPeerMessage });

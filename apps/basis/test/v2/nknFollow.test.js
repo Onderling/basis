@@ -179,3 +179,23 @@ describe('every persona follows the reader', () => {
     expect(sa.log).toEqual([['add', 'B', 's-b'], ['remove', 'B']]);
   });
 });
+
+describe('a persona whose root moved reopens at the new address', () => {
+  it('a new root epoch closes the old client and opens one at the new seed; the same epoch changes nothing', async () => {
+    const sa = fakeSa();
+    const r = { chatId: { pubKey: 'B' }, seed: 's-1', epoch: 0 };
+    const f = followNknPersonas({
+      personas: () => [['p2', r]],
+      read: async () => ({ p2: { persona: nknChoiceFrom('always', T0) } }),
+      clientFor: (pid, x) => nknClientFor({ sa, pid, primaryId: 'default', rt: x, seedOf, nknLib: {} }),
+      versionOf: (x) => x.epoch,
+      now: () => T0,
+    });
+    await f.refresh();
+    await f.refresh();
+    expect(sa.log).toEqual([['add', 'B', 's-1']]);
+    r.seed = 's-2'; r.epoch = 1;
+    await f.refresh();
+    expect(sa.log).toEqual([['add', 'B', 's-1'], ['remove', 'B'], ['add', 'B', 's-2']]);
+  });
+});

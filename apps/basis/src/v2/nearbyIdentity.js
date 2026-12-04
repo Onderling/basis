@@ -20,7 +20,7 @@ import { decodeContactCard } from './contactCardLink.js';
  *   the contact channel's door for a room card (`cardAtDoor`, contactThreadChannel.js): 'known' or what kept it out
  * @param {(from: string, persona: string|null) => Promise<{accepted: boolean, reason?: string}>} [a.acceptRequest]  the
  *   message request's own accept (`acceptMessageRequest`, messageRequestAccept.js), as the shell composes it
- * @returns {{ myFace: () => Promise<{label: string}|null>, myReachCard: (roomKey: string) => Promise<{card: string, sig: string}|null>, takeReachCard: (card: string, m?: object) => Promise<{ok: boolean, reason?: string}> }}
+ * @returns {{ myFace: () => Promise<{label: string}|null>, myReachCard: (roomKey: string) => Promise<{card: string, sig: string}|{reason: string}>, takeReachCard: (card: string, m?: object) => Promise<{ok: boolean, reason?: string}> }}
  */
 export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs = () => null, door = null, acceptRequest = null } = {}) {
   // the room self's offerings as last read (the screen's shared-skills line reads them synchronously)
@@ -120,22 +120,25 @@ export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs 
     /**
      * What 'deel je kaart' hands over: the CONTACT CARD of the self this device entered the room as (a persona's own
      * card when it is there as a persona, never the general persona's by default), signed by that card's key over the
-     * room key it is shared from. Null = nothing to share: no self entered (none held, or the room still asks), the
-     * self has no card, the card names no address to write to (the publication lock is closed: all-or-nothing), or
-     * this device cannot sign as that self.
+     * room key it is shared from. Nothing to share comes back as `{ reason }`, so the person can be told the true one:
+     * `no-self` (no self entered: none held, or the room still asks), `no-card` (the self has no card), `no-address`
+     * (the card names no address to write to: the publication lock is closed, all-or-nothing), `cannot-sign` (this
+     * device does not hold that self's key).
      * @param {string} roomKey  the room key the card will be sent from
+     * @returns {Promise<{card: string, sig: string}|{reason: 'no-self'|'no-card'|'no-address'|'cannot-sign'}>}
      */
     async myReachCard(roomKey) {
       const self = roomSelf?.() ?? null;
-      if (!self?.id || self.asking === true || typeof roomKey !== 'string' || !roomKey) return null;
+      if (!self?.id || self.asking === true) return { reason: 'no-self' };
+      if (typeof roomKey !== 'string' || !roomKey) return { reason: 'cannot-sign' };   // no room key to sign for
       const id = self.id;
       let card = null;
       try { card = (await callSkill?.('pinboard', 'getContactShareQr', id === 'default' ? {} : { persona: id }))?.payload ?? null; } catch { card = null; }
-      if (typeof card !== 'string' || !card) return null;
-      if (!decodeContactCard(card)?.peerAddr) return null;
+      if (typeof card !== 'string' || !card) return { reason: 'no-card' };
+      if (!decodeContactCard(card)?.peerAddr) return { reason: 'no-address' };
       let sig = null;
       try { sig = signAs?.(id, roomKey, card) ?? null; } catch { sig = null; }
-      return typeof sig === 'string' && sig ? { card, sig } : null;
+      return typeof sig === 'string' && sig ? { card, sig } : { reason: 'cannot-sign' };
     },
     /**
      * A card that arrived in the room (already checked against its sender, nearbyRoomBinding.js) is decided at THE

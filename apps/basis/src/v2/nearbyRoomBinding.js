@@ -86,12 +86,6 @@ export const NEARBY_ROOM_SUBTYPES = Object.freeze([
  * someone else's. So the card's own key signs the room key it is sent from together with the card, and the receiver
  * checks that signature against the key the card names and the wire's sender: a card that is not its sender's is refused.
  */
-/**
- * What the person is told after their card went out (`shareReach`'s answer): whom it went to, by name when the room
- * gave one. `{key, vars}` under circle.nearbyScreen; null when nothing went.
- */
-export const reachSharedNotice = (r) => (!r?.ok ? null
-  : r.name ? { key: 'reach_shared_with', vars: { name: r.name } } : { key: 'reach_shared_you' });
 export const reachCardMessage = (roomKey, card) => `${REACH_DOMAIN}\n${roomKey}\n${card}`;
 
 /**
@@ -144,6 +138,29 @@ export function faceNoticeFor({ choice, result } = {}) {
   return { key: 'face_empty' };
 }
 
+/**
+ * What to tell the person after they pressed Share — the shells' half of `shareReach`'s answer, decided once. A share
+ * that did not leave used to say nothing at all: a person whose address is never shared pressed Share and saw no reason.
+ * Nothing to share has several causes and each gets its TRUE words: no self chosen for the room (go and choose who you
+ * are here), an address that is never shared (the setting, and where it is), and a card this device could not make.
+ * A call nobody pressed (`no-press`) is not the person's act and says nothing.
+ * @param {{ok: boolean, reason?: string, why?: string}|null|undefined} result  `shareReach`'s answer
+ * @returns {{key: string}|null} a `circle.nearbyScreen.*` notice key, or null for "say nothing"
+ */
+export function reachShareNotice(result) {
+  if (!result) return null;
+  // shared: whom it went to, by name when the room gave one (Frits 2026-12-04: the person is told whom their card went to)
+  if (result.ok === true) return result.name ? { key: 'reach_shared_with', vars: { name: result.name } } : { key: 'reach_shared_you' };
+  if (result.reason === 'no-press') return null;
+  if (result.reason === 'nothing-to-share') {
+    if (result.why === 'no-address') return { key: 'reach_not_shared_address' };
+    if (result.why === 'no-self') return { key: 'reach_not_shared_self' };
+    return { key: 'reach_not_shared_card' };   // no card for this self, or this device cannot sign as it
+  }
+  if (result.reason === 'not-in-room') return { key: 'reach_not_shared_room' };
+  return { key: 'reach_not_shared_failed' };
+}
+
 /** A presence payload, rebuilt field by field; `from` from the wire. */
 export function receivePresence(payload, fromAddress, now = () => Date.now()) {
   if (payload?.subtype !== PRESENCE_MESSAGE) return null;
@@ -166,8 +183,9 @@ export function receivePresence(payload, fromAddress, now = () => Date.now()) {
  * @param {(err: Error, phase: string) => void} [deps.onError]
  * @param {{line: Function, card: Function}} [deps.keep]  what this device keeps of a room conversation (nearbyKept.js):
  *   `line({peer, who, text})` (peer = THEIR room key, null for what I said to the room) and `card({peer, address})`
- * @param {(roomKey: string) => Promise<{card: string, sig: string}|null>} [deps.myReachCard]  the room self's contact card,
- *   signed over the room key it is shared from (nearbyIdentity.js); null = nothing to share
+ * @param {(roomKey: string) => Promise<{card: string, sig: string}|{reason: string}|null>} [deps.myReachCard]  the room
+ *   self's contact card, signed over the room key it is shared from (nearbyIdentity.js); `{ reason }` = nothing to
+ *   share and why
  * @param {(card: string, m: {contactId: string, address: string, chosen: boolean}) => Promise<{ok: boolean, reason?: string}>} [deps.takeCard]
  *   a card that arrived: decided at the contact door, then into the book through the one add (nearbyIdentity.js);
  *   `chosen` = I shared my card with that room key in this visit. Without it no card is taken
@@ -510,7 +528,12 @@ export function createNearbyRoomBinding({
       if (!me) { said(false, 'not-in-room'); return { ok: false, reason: 'not-in-room' }; }
       let mine = null;
       try { mine = await (typeof myReachCard === 'function' ? myReachCard(me) : null); } catch { mine = null; }
-      if (!mine?.card || !mine?.sig) { said(false, 'nothing-to-share'); return { ok: false, reason: 'nothing-to-share' }; }
+      // nothing to share, and WHY (the identity names it): the person is told the true cause, not one sentence for four
+      if (!mine?.card || !mine?.sig) {
+        const why = typeof mine?.reason === 'string' && mine.reason ? mine.reason : null;
+        said(false, 'nothing-to-share');
+        return { ok: false, reason: 'nothing-to-share', ...(why ? { why } : {}) };
+      }
       try {
         thisVisit();
         await sendAsRoom(toAddress, { subtype: REACH_MESSAGE, msgId: `reach:${now()}`, reach: { card: mine.card, sig: mine.sig, wantBack } });

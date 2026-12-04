@@ -255,6 +255,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
+import { policyMoved } from '../../src/v2/policyChangeWords.js';   // an open circle drawn again when its policy moved
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
 import { voteFailedLine, enactOutcomeLine } from '../../src/v2/governanceView.js';
 // The lane table both shells (and a headless device) build from one place.
@@ -854,7 +855,7 @@ import { mergeAvailability } from '../../src/v2/memberAvailability.js';
 import { createAvailabilityStore, localStorageAvailabilityIo, podAvailabilityIo, tieredAvailabilityIo } from '../../src/v2/memberAvailability.js';
 import { renderCircleAvailability } from './circleAvailability.js';
 import {
-  onPolicyPostureChange,
+  onPolicyPostureChange, onCirclePolicyChange,
   createCirclePolicyStore, localStoragePolicyIo, localCirclePolicyStore,
   createMemberOverrideStore, localStorageOverrideIo,
 } from '../../src/v2/circlePolicyStore.js';
@@ -863,6 +864,7 @@ import { createCirclePinStore, localStoragePinIo } from '../../src/v2/circlePinS
 // SILENT out-of-circle delivery — the per-user "shared with me" store + adapter, and the inbound handler that
 // lands relayed sealed copies into it (peer router subtype `shared-copy`).
 import { createSharedWithMeStore, localStorageSharedWithMeIo, podSharedWithMeIo, tieredSharedWithMeIo } from '../../src/v2/sharedWithMeStore.js';
+import { inboundRefusal } from '../../src/v2/inboundWiring.js';
 import { makeHandleSharedCopy } from '../../src/core/handlers/sharedCopyReceive.js';
 // SILENT out-of-circle delivery — the "shared with me" VIEW (web DOM projector) + the shared
 // open selector. The nav entry lives on the Mij profile (personal, cross-circle inbox).
@@ -1717,6 +1719,8 @@ function ensureNearbyRoom(agent = _peerAgent) {
     signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
     // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is
     door: (m) => (circleContactChannel?.cardAtDoor ? circleContactChannel.cardAtDoor(m) : 'no-door'),
+    // Accept on the room screen is the message request's own accept (the one every Contacten row uses)
+    acceptRequest: (from, persona) => acceptMessageRequest({ callSkill: rawCallSkill, channel: circleContactChannel, from, ...(persona ? { persona } : {}) }),
   });
   _nearbyRoom = createNearbyRoomBinding({
     sendPeerMessage: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
@@ -1734,6 +1738,7 @@ function ensureNearbyRoom(agent = _peerAgent) {
     myFace: () => _nearbyIdentity.myFace(),
     myReachCard: (roomKey) => _nearbyIdentity.myReachCard(roomKey),
     takeCard: (card, m) => _nearbyIdentity.takeReachCard(card, m),
+    acceptCard: (contactId) => _nearbyIdentity.acceptReachCard(contactId),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
   // An answer to MY ask stays in the room (the Nearby screen shows it under the ask); it opens no thread.
@@ -4439,6 +4444,18 @@ function showNearby() {
     onShareCard: async (from, ev) => {
       const r = await _nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: ev ?? null } });
       notice = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+      draw(nearbyScreen.model());
+    },
+    // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
+    onAcceptCard: async (from, ev) => {
+      const r = await _nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: ev ?? null } });
+      notice = r?.ok || r?.gone ? null : { key: 'card_at_door_failed' };   // a request already gone just leaves
+      draw(nearbyScreen.model());
+    },
+    // a tap on a person (the model's `row.tap`): a contact's thread through the Contacts list's own door; else how to reach them
+    onPersonTap: (tap) => {
+      if (tap?.kind === 'contact') { showContactThread(tap.contactId); return; }
+      notice = tap?.notice ?? null;
       draw(nearbyScreen.model());
     },
     level: roomLevel,
@@ -7769,6 +7786,10 @@ async function showDetail(id) {
 // slash-command parsing land in.
 /** The open circle's Tasks tab follows its change feed through ONE follower (`followCircleChanges`' owner). */
 const TASKS_TAB_FOLLOWER = {};
+/** The open circle follows its policy through ONE listener: opening a circle stops the previous one. */
+let _stopFollowingOpenPolicy = null;
+/** The circle opened again because its policy moved while open, and the tab it was on. */
+let _reopenOnTab = null;
 function showCircle(id, circle, policy) {
   shownCircleId = id ?? null;
   // S6.C deep — scope the bot catalogue (tools + slash-suggest) to the apps THIS
@@ -7846,7 +7867,10 @@ function showCircle(id, circle, policy) {
   })();
   // per-circle bottom tabs derived from policy.features.
   const tabs = buildCircleTabs(policy, t);
-  let activeTab = DEFAULT_CIRCLE_TAB;
+  // opened again because its policy moved while it was open: back on the tab the person was on, while it is still there
+  const reopenTab = _reopenOnTab?.circleId === id ? _reopenOnTab.tab : null;
+  _reopenOnTab = null;
+  let activeTab = reopenTab && tabs.some((x) => x?.id === reopenTab) ? reopenTab : DEFAULT_CIRCLE_TAB;
   // Chat ↔ Screen pill state, persisted per circle. §4 — the
   // admin's policy.view sets the landing surface until the user overrides.
   let viewMode = readViewMode(id, policy);
@@ -8881,6 +8905,38 @@ function showCircle(id, circle, policy) {
       if (activeTab === 'tasks') loadTasks().catch(() => {});
     },
   });
+  // The circle's settings can change while it is open (an admin's save on another device, a vote decided). Its tabs,
+  // gates and "+" are drawn from the policy read on opening, so a change the policy store announces (whichever path
+  // wrote it; the change feed fires earlier, when the statement lands) opens it again on the same tab. Only while this
+  // circle's view is what shows: on another screen (its settings), the way back opens it from the policy anyway. What the
+  // person is doing is kept: the composer's text survives the render (circleView.js), and an open form panel (a task
+  // being filled in) holds the redraw until it closes, since its answer lands through this view.
+  _stopFollowingOpenPolicy?.();
+  let holding = false;
+  const redrawIfMoved = async () => {
+    if (getActiveCircle() !== id) { stopFollowingPolicy(); return; }
+    if (!rootEl?.querySelector?.('.circle-view__more')) return;
+    const panel = document.getElementById('page-panel');
+    if (panel && !panel.hidden) {
+      if (holding) return;
+      holding = true;
+      const watch = new MutationObserver(() => {
+        if (!panel.hidden) return;
+        watch.disconnect(); holding = false;
+        redrawIfMoved().catch(() => {});
+      });
+      watch.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+      return;
+    }
+    let now = null;
+    try { now = await policyStore.get(id); } catch { return; }   // not readable: the circle stays as drawn
+    if (getActiveCircle() !== id || !policyMoved(policy, now)) return;
+    stopFollowingPolicy();
+    _reopenOnTab = { circleId: id, tab: activeTab };
+    showDetail(id).catch(() => {});
+  };
+  const stopFollowingPolicy = onCirclePolicyChange((cid) => { if (cid === id) redrawIfMoved().catch(() => {}); });
+  _stopFollowingOpenPolicy = stopFollowingPolicy;
   // Sender labels (batch 4) — the chat tab needs the roster the moment it paints, not first when
   // the MEMBERS tab is opened. Same lazy loader; it rerenders on completion. Fail-soft.
   loadRoster().catch(() => {});
@@ -10432,6 +10488,9 @@ async function boot() {
         pendingStore: circleRecipePendingStore,
         dedup:        circleRecipeDedup,
         logger:       console,
+        // only from a member of that circle on this device's roster (the shared table's check, until web composes it)
+        isMember:     (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false,
+        onRefused:    inboundRefusal('circle-recipe-broadcast'),
       });
       const sendToPeerForCU = (addr, env) =>
         (typeof agent?.sendPeerMessage === 'function')
@@ -10479,9 +10538,11 @@ async function boot() {
               if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
             },
             publishEvent:  publishEventToLog,
+            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
+            onRefused:     inboundRefusal('calendar-invite'),
           })),
-          'calendar-rsvp':           blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill: rawCallSkill, publishEvent: publishEventToLog })),
-          'calendar-cancel':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill: rawCallSkill, publishEvent: publishEventToLog })),
+          'calendar-rsvp':           blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill: rawCallSkill, publishEvent: publishEventToLog, onRefused: inboundRefusal('calendar-rsvp') })),
+          'calendar-cancel':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill: rawCallSkill, publishEvent: publishEventToLog, onRefused: inboundRefusal('calendar-cancel') })),
           // a peer shared a file → it lands in THAT SENDER's contact thread (durable + live via the
           // same onContactReply glue every DM turn uses). It used to drop a bot bubble into whatever
           // circle happened to be open — a file from a person, announced by nobody's bot, in a room
@@ -10517,6 +10578,8 @@ async function boot() {
           'shared-copy':             blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleSharedCopy({
             store:        sharedWithMeStore,
             publishEvent: publishEventToLog,
+            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
+            onRefused:    inboundRefusal('shared-copy'),
           })),
           // OBJ-2 membership — the no-pod join handshake (shared core, same as the classic shells):
           // admin verifies an incoming redeem + replies; joiner resolves the pending request on response.
@@ -10548,6 +10611,7 @@ async function boot() {
           // the sealing binding AND the authorize snapshot together.
           'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
             agent,
+            onRefused: inboundRefusal('circle-address-announce'),
             // Sealed-circle audience (the custody arc): a proven device address joins the group
             // key's readers when THIS device holds the circle's producer; no-ops otherwise.
             grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({

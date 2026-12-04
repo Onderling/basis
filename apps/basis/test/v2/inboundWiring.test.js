@@ -64,4 +64,19 @@ describe('the inbound wiring', () => {
     buildInboundWiring({ agent, callSkill: vi.fn(), noticeboardLanded: true });
     expect(agent.setNoticeboardLandedHook).toHaveBeenCalledTimes(1);
   });
+
+  it('the door is asked about the PERSON behind the address (a calendar invite, a shared copy), as the file door asks', async () => {
+    // someone I wrote to first is known by their person id (the thread's), not by the address a turn arrives on
+    const asked = [];
+    const channel = { ...contactChannel, knownSender: (contactId, fromAddr) => { asked.push([contactId, fromAddr]); return contactId === 'person-mila'; } };
+    const agent = { identityOfAddress: (a) => (a === 'addr-mila' ? 'person-mila' : a) };
+    const callSkill = vi.fn(async () => ({ ok: true }));
+    const shared = { add: vi.fn(async () => []) };
+    const { handlers } = buildInboundWiring({ agent, callSkill, contactChannel: channel, calendar: { addMainBubble: vi.fn() }, sharedWithMeStore: shared });
+    await handlers['calendar-invite']('addr-mila', { event: { id: 'e1', title: 'Eten', startsAt: '2026-12-05T18:00:00Z' } });
+    await handlers['shared-copy']('addr-mila', { sealed: { ct: 'x' }, itemMeta: {} });
+    expect(asked[0], 'the person, then the address it came on').toEqual(['person-mila', 'addr-mila']);
+    expect(callSkill).toHaveBeenCalledWith('calendar', 'addEvent', expect.objectContaining({ id: 'e1' }));
+    expect(shared.add).toHaveBeenCalled();
+  });
 });

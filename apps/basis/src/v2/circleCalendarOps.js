@@ -20,7 +20,7 @@
 import { reminderLayerFromWords } from './reminderWords.js';
 import { addChildTo } from '@onderling/item-store';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
-import { buildEvent, retimeEvent, eventsInWindow } from '@onderling-app/calendar';
+import { buildEvent, retimeEvent, eventsInWindow, remoteChangeRefused } from '@onderling-app/calendar';
 import { rsvpItem, signedRsvpItem, withAnswers, RSVP_TYPE } from './rsvpItems.js';
 import { calendarManifest } from '../../../calendar/manifest.js';
 import { matchEntry, choicesOf } from './entryRef.js';
@@ -196,6 +196,9 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
       const circleId = circleOf(args);
       const { event, among } = await eventOf(circleId, args?.id);
       if (!event) return missing(among);
+      // a cancel from another device (`from`, the wire's sender) only by the organiser who invited me
+      const refusedCancel = remoteChangeRefused(event, 'cancel', args?.from ?? null);
+      if (refusedCancel) return { ok: false, error: refusedCancel };
       await storeFor(circleId).put({ ...event, state: 'cancelled' }, { by: who(args) });
       return { ok: true, itemId: event.id, title: event.title, startsAt: event.startsAt, message: t('circle.calendar.cancelled', { title: event.title, when: stamp(event) }) };
     },
@@ -206,6 +209,9 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
       const circleId = circleOf(args);
       const { event, among } = await eventOf(circleId, args?.id);
       if (!event) return missing(among);
+      // an answer from another device (`from`, the wire's sender) only to an event I organise, from someone I invited
+      const refusedAnswer = remoteChangeRefused(event, 'answer', args?.from ?? null);
+      if (refusedAnswer) return { ok: false, error: refusedAnswer };
       // the answer is its own item, written as the answering self — the event itself is not touched
       const facts = { eventId: event.id, person: answerer, response };
       const signer = typeof signerFor === 'function' ? await signerFor(circleId).catch(() => null) : null;

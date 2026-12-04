@@ -452,11 +452,12 @@ export function isValidCircleAddressAnnounceEnvelope(p) {
  * @param {object} a
  * @param {object} a.agent
  * @param {{warn?: Function, info?: Function}} [a.logger]
+ * @param {(code: string) => void} [a.onRefused]  the refusal log (a sender not on the circle's roster here)
  * @returns {(fromPeerAddr: string, payload: object) => Promise<{recorded: number, unproven: number, refused?: true}>}
  *   `refused: true` (the receive record's verdict) when a PROVEN announcement could not be recorded yet — its member
  *   not on this device's roster yet — so the copy that comes again after the fold is handed on, not dropped.
  */
-export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null } = {}) {
+export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null, onRefused = null } = {}) {
   return async function onCircleAddressAnnounce(fromPeerAddr, payload) {
     if (!isValidCircleAddressAnnounceEnvelope(payload)) {
       logger?.warn?.('[circle-address] dropping malformed announcement envelope');
@@ -470,6 +471,26 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // announcement is either a bug in a peer or someone trying something.
       logger?.warn?.(`[circle-address] refused ${unproven} unproven announcement(s) for ${circleId}`);
     }
+    // WHO MAY PUT SOMEONE NEW ON MY ROSTER: the record below runs as this device, which may CREATE a member's row, so a
+    // key in no circle of mine would otherwise announce itself onto the roster (and into the authorize snapshot). An
+    // announcement for a member already on the roster here goes on as before (it patches their row); one for someone not
+    // on it is kept only from a sender who is (the admin relaying a newcomer after the join) or from one of my own
+    // devices (carrying what it learned). Otherwise it is answered `refused`, so the copy comes again after the fold.
+    const ask = async (fn, ...a) => { try { return typeof fn === 'function' && (await fn(...a)) === true; } catch { return false; } };
+    let senderMayIntroduce = null;   // asked once, only when needed
+    const admitted = [];
+    for (const one of proven) {
+      if (await ask(agent?.isMemberOf, circleId, one.memberWebid)) { admitted.push(one); continue; }
+      senderMayIntroduce ??= (await ask(agent?.isMemberOf, circleId, fromPeerAddr)) || (await ask(agent?.isOwnDevice, fromPeerAddr));
+      if (senderMayIntroduce) admitted.push(one);
+    }
+    const notAdmitted = proven.length - admitted.length;
+    if (notAdmitted > 0) {
+      logger?.warn?.(`[circle-address] refused ${notAdmitted} announcement(s) for ${circleId}: a member not on its roster here, from a sender who may not introduce one`);
+      try { onRefused?.('not-a-member'); } catch { /* the log never breaks a receive */ }
+      if (admitted.length === 0) return { recorded: 0, unproven, refused: true };
+    }
+    proven.length = 0; proven.push(...admitted);
     let recorded = 0;
     const changed = [];   // recorded AND new or changed here: what the person's other devices may not hold yet
     for (const one of proven) {
@@ -539,6 +560,6 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // …and my other devices learn what changed here (never what a sibling carried here: `from` stops it)
       if (changed.length) await carryToMyDevices({ agent, circleId, announcements: changed, from: fromPeerAddr, logger });
     }
-    return { recorded, unproven, ...(recorded < proven.length ? { refused: true } : {}) };
+    return { recorded, unproven, ...(recorded < proven.length || notAdmitted > 0 ? { refused: true } : {}) };
   };
 }

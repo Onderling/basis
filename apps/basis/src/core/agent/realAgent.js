@@ -295,6 +295,7 @@ import { rosterSnapshot, bodyWithRosters, rostersOf, bootstrapOfferFromRosters }
 import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOfferDevices, offeredDevicesFor, parseEnrollOffer, openOfferEpochs } from '../../v2/enrollOffer.js';
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
+import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
@@ -1290,6 +1291,9 @@ export async function createRealHouseholdAgent(opts = {}) {
    * seen this circle's roster" are the two ways this check can be weaker than it looks, and neither
    * announces itself any other way.
    */
+  // A circle that refused a member's envelope (the key not on its roster yet) is pulled once when its roster next gains
+  // a key (catchUpAfterRefusal.js): the refused envelope is not kept, the line comes back by the lanes' own catch-up.
+  const refusalCatchUp = createCatchUpAfterRefusal();
   const circleSenders = createCircleSenderAuthorization({
     // every self's current person key — the default's and each persona's — is admitted live as our own
     ownKeysLive: () => [personAddress(), ...[...personas].filter(([pid]) => pid !== 'default').map(([, rt]) => rt?.personIdentity?.pubKey)].filter(Boolean),
@@ -1299,7 +1303,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     ),
     // …naming the address it came FROM and the one it was sent TO: a refusal that names only the key sent a
     // diagnosis the wrong way twice (2026-09-19).
-    onRefused: ({ circleId, senderKey, from, ownAddress, pattern, answering, reason }) => console.warn(
+    onRefused: ({ circleId, senderKey, from, ownAddress, pattern, answering, reason }) => (reason === SENDER_REASON.STRANGER && refusalCatchUp.refused(circleId), console.warn(
       (reason === SENDER_REASON.CANONICAL_REFUSED
         ? `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
           + `${String(senderKey).slice(0, 12)}… is a MEMBER's canonical identity, and that member has `
@@ -1307,7 +1311,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         : `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
           + `${String(senderKey).slice(0, 12)}… is not on its roster.`)
       + ` (${pattern ?? 'a message'}${answering ? ' answering ours' : ''} from ${String(from ?? '?').slice(0, 12)}… to ${String(ownAddress ?? '?').slice(0, 12)}…)`,
-    ),
+    )),
     // The transition, said out loud (B6). These members are still accepted on their canonical key
     // because refusing them would make them undeliverable rather than pseudonymous — a shrinking
     // set, not an open door, and the only way to know which it is in practice is to print it.
@@ -1322,7 +1326,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // records (`recordCircleSenders`) and dropped by the same leave (`forgetCircleSenders`), so it is never fresher or
   // staler than who may speak. `peerSend` asks it once per send (peerSendGate.js).
   const circleAddressIndex = createCircleAddressIndex();
-  const forgetCircleRoster = (cid) => { circleAddressIndex.forget(cid); return circleSenders.forgetCircleSenders(cid); };
+  const forgetCircleRoster = (cid) => { circleAddressIndex.forget(cid); refusalCatchUp.forget(cid); return circleSenders.forgetCircleSenders(cid); };
   /**
    * THE ONE WIRE CALL: every peer message this agent sends leaves through here (a fitness test holds that no other
    * `sa.peer.sendTo(` exists in the app). It writes the send's ONE decision record (`@onderling/logger`, codes only):
@@ -10608,6 +10612,21 @@ export async function createRealHouseholdAgent(opts = {}) {
     // did the person KEEP this address (a non-hidden contact, or a contact's other device through the identity link)?
     // The delivery receipt asks it before answering anyone (the contact channel's `isKept`).
     isKeptContact: async (address) => !!(await keptContactOf(address)),
+    // is this address a member of THAT circle, on this device's own roster? (a circle's broadcast to my person address
+    // is not authorized by the wire; the receiver asks this). Fails closed: a circle I am not in has no roster here.
+    isMemberOf: async (circleId, address) => {
+      if (typeof circleId !== 'string' || !circleId || typeof address !== 'string' || !address) return false;
+      let rows = [];
+      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
+      return !!rosterRowNaming(rows, [address, (() => { try { return sa.resolver?.pubKeyForAddr?.(address) ?? null; } catch { return null; } })()].filter(Boolean));
+    },
+    // is this address one of this person's own devices (this one, or a sibling on any self's device list)?
+    isOwnDevice: async (address) => {
+      if (typeof address !== 'string' || !address) return false;
+      try { if (isOwnAddress(address)) return true; } catch { /* below */ }
+      const rows = (await Promise.all([...personas.keys()].map((pid) => deviceSiblingRowsOf(pid).catch(() => [])))).flat();
+      return rows.some((d) => d?.address === address);
+    },
     messageRequests: Object.freeze({
       // BLOCKED (Frits 2026-11-12: a block is about direct contact): on the block list by this address or any address the
       // resolver binds to the same person. Asked FIRST by the direct doors and by a direct send; never by circle traffic.
@@ -11345,6 +11364,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     restoreHoldStatus: () => restoreHold.status(),
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
+    /** The one-circle pull of every lane, handed by the shared lane table: run once after a circle that refused a
+     *  member's envelope gains a key on its roster (catchUpAfterRefusal.js). */
+    setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,
     circleRootSubtype: CIRCLE_ROOT_SUBTYPE,
@@ -11537,7 +11559,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       });
       // THE ROSTER GREW (a member's address learned, by an announce or a seed): what this circle parked is judged now, as
       // after a park's own roster read; the one re-judge it gets is spent on the fuller roster, not on the old one
-      if (recorded > keysBefore) { try { sa.rejudgeParked?.(circleId); } catch { /* the park's own read or its time limit still judges */ } }
+      if (recorded > keysBefore) {
+        try { sa.rejudgeParked?.(circleId); } catch { /* the park's own read or its time limit still judges */ }
+        // …and what this circle refused and DROPPED before the key landed comes back by one pull of its lanes
+        refusalCatchUp.rosterGained(circleId);
+      }
       return recorded;
     },
     /** Drop a circle's authorize snapshot — the circle was left. */

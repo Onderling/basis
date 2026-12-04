@@ -407,6 +407,9 @@ export function buildCircleLanes({
   const catchUps = { gov: withKringFilter(gov), membership: withKringFilter(membership), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), podChat };
   // a held act asks these catch-ups for exactly the lanes it still waits on (restoreHold.js)
   askWith(catchUps, { gov: govRail, membership: agent.membershipRail, key: agent.keyRail, task: agent.itemsRail, chat: agent.chatRail });
+  // A circle that refused a member's envelope because the key was not on its roster yet is pulled once when the roster
+  // gains a key: every lane, since every fan shares that gap (a line, a list item, a vote); catchUpAfterRefusal.js decides when.
+  agent.setCatchUpAfterRefusal?.((circleId) => pullCircleLanes(catchUps, circleId, { callSkill: (...a) => agent.callSkill(...a) }));
 
   return {
     handlers,

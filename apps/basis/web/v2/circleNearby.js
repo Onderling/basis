@@ -60,6 +60,8 @@ export function renderCircleNearby(container, {
   onSay = null,
   onInviteAction = null,
   onShareCard = null,     // (answerFrom, event) — 'deel je kaart' on an answer to my ask; the press goes with it
+  onAcceptCard = null,    // (from, event) — Accept on a card the contact door held; the press goes with it
+  onPersonTap = null,     // (tap) — a tap on a person's row: the model's `row.tap` (a contact's thread, or how to reach them)
   onSetQuiet = null,      // (bool) — "even stil" for this once; the controller's setQuiet (a host with a radio control)
   onSetRadio = null,      // ('on'|'off') — the persisted radio switch; the controller's setRadio
   onHereChoose = null,    // ('visible'|'quiet'|'off') — the gear menu's choice; the host runs `nearbyHereChoose`
@@ -244,6 +246,7 @@ export function renderCircleNearby(container, {
     'nearby-ask-field': paintAskField,
     'nearby-ask-off': paintAskOff,
     'nearby-my-asks': paintMyAsks,
+    'nearby-cards-at-door': paintCardsAtDoor,
     'nearby-asks': paintAsks,
     'nearby-peers': paintPeers,
     'nearby-invites': paintInvites,
@@ -484,6 +487,30 @@ export function renderCircleNearby(container, {
     return block;
   }
 
+  // A card someone here shared, held at the contact door (they were not chosen): the model's line and Accept
+  function paintCardsAtDoor() {
+    const block = document.createElement('div');
+    block.className = 'circle-nearby__cards-at-door';
+    for (const c of Array.isArray(model?.cardsAtDoor) ? model.cardsAtDoor : []) {
+      const row = document.createElement('div');
+      row.className = 'circle-nearby__card-at-door';
+      row.dataset.from = c.from ?? '';
+      const line = document.createElement('div');
+      if (c.line) line.textContent = tr(c.line.key, c.line.vars);
+      row.appendChild(line);
+      if ((c.actions ?? []).includes('held-accept') && typeof onAcceptCard === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cc-btn cc-btn--primary circle-nearby__accept-card';
+        btn.textContent = tr('circle.nearbyScreen.held_accept');
+        btn.addEventListener('click', (ev) => onAcceptCard(c.from, ev));
+        row.appendChild(btn);
+      }
+      block.appendChild(row);
+    }
+    return block;
+  }
+
   function paintMyAsks() {
     const block = document.createElement('div');
     block.className = 'circle-nearby__my-asks';
@@ -601,6 +628,21 @@ export function renderCircleNearby(container, {
       el.className = 'circle-nearby__row';
       if (row.sharesAny) el.classList.add('is-sharing');
       el.dataset.peerId = row.id || '';
+      // a tap on the person does something visible at once (the model's `row.tap`): a contact's thread opens, a stranger
+      // is told how to reach them; a button inside the row keeps its own act
+      if (typeof onPersonTap === 'function' && row.tap) {
+        el.classList.add('is-tappable');
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.addEventListener('click', (ev) => { if (ev.target?.closest?.('button')) return; onPersonTap(row.tap); });
+        // a button is reached by the keyboard too: Enter and Space, with the same guard for a button inside the row
+        el.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'Enter' && ev.key !== ' ') return;
+          if (ev.target?.closest?.('button')) return;
+          ev.preventDefault();
+          onPersonTap(row.tap);
+        });
+      }
 
       const name = document.createElement('div');
       name.className = 'circle-nearby__name';

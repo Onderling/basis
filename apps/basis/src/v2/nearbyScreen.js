@@ -163,6 +163,9 @@ export function nearbyVisibilityKey(visibility) {
  * @param {(onMessage: (m: object) => void) => (() => void)} [deps.subscribeToChat]
  * @param {(onInvite: (i: object) => void) => (() => void)} [deps.subscribeToInvites]
  * @param {object} [deps.invitePublish]  per-circle publish allows `{[circleId]: true}` — off by default
+ * @param {() => Array<{from: string, name?: string|null}>} [deps.cardsAtDoor]  cards the contact door held as a message
+ *   request (nearbyRoomBinding.js): each a line with Accept until a tap
+ * @param {(fn: Function) => (() => void)} [deps.subscribeToCardsAtDoor]  that list changed: the screen re-reads
  * @param {() => string|null} [deps.myRoomAddress]  the ephemeral address I present here
  * @param {() => Promise<Record<string,object>>} [deps.getDrivers]  MY drivers — read on-device, never sent
  * @param {() => Promise<string>} [deps.roomLevel]  the room self's Nearby level (`none` refuses a card)
@@ -180,6 +183,8 @@ export function nearbyVisibilityKey(visibility) {
 export function createNearbyScreen({
   control = null,
   subscribeToPeers = null,
+  // which contact a person in the room is (the room binding's `contactOf`: the card that came from their room key)
+  contactOf = null,
   subscribeToNetwork = null,
   mySkills = () => [],
   myPseudonym = null,
@@ -196,6 +201,8 @@ export function createNearbyScreen({
   subscribeToHeard = null,
   subscribeToAnswers = null,
   myAsks = null,
+  cardsAtDoor = null,
+  subscribeToCardsAtDoor = null,
   invitePublish = null,
   myRoomAddress = () => null,
   // The room KEY's lifecycle (nearbyRoomKey.js): the view opening enters the room, closing it leaves once the room is
@@ -289,6 +296,7 @@ export function createNearbyScreen({
   let unsubscribePresence = null;
   let unsubscribeHeard = null;
   let unsubscribeAnswers = null;
+  let unsubscribeAtDoor = null;
   const chat = createRoomChat();
   let unsubscribeCards = null;
   let unsubscribeChat = null;
@@ -438,7 +446,15 @@ export function createNearbyScreen({
       const actions = Array.isArray(supportedActions)
         ? decided.actions.filter((a) => supportedActions.includes(a))
         : decided.actions;
-      return { ...row, ...decided, actions };
+      // what a tap on the row does, decided here for both shells: a CONTACT opens their thread (by the contact the card
+      // made, never the room key); with NO CARD from them this visit, one line on how to reach them. That line makes no
+      // claim about the person: the room key is per visit, so a contact from an earlier visit has no card here yet.
+      let contactId = null;
+      try { contactId = typeof contactOf === 'function' ? (contactOf(row.id) ?? null) : null; } catch { contactId = null; }
+      const tap = contactId
+        ? { kind: 'contact', contactId, name: row.pseudonym }
+        : { kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: row.pseudonym } } };
+      return { ...row, ...decided, actions, tap };
     });
     // Live asks only, newest first. An expired one is not "greyed out" — it is gone, because the room has
     // moved on and an answer to it would arrive to nobody.
@@ -481,6 +497,12 @@ export function createNearbyScreen({
       rows: withCards,
       asks: askRowsNamed,
       myAsks: myAskRows,
+      // a card the contact door held (a message request): who, and Accept, until a tap (Frits 2026-12-04)
+      cardsAtDoor: safeCall(cardsAtDoor, []).map((h) => ({
+        from: h.from,
+        line: { key: 'circle.nearbyScreen.card_at_door', vars: { name: h.name ?? whoOf(h.from) } },
+        actions: ['held-accept'],
+      })),
       // How many asks this device declined to process, because one sender was flooding. Reported so a
       // surface can be honest about a partial view rather than presenting a filtered room as the room.
       asksIgnored,
@@ -532,6 +554,11 @@ export function createNearbyScreen({
         try { unsubscribeAnswers = subscribeToAnswers(() => emit()) ?? null; }
         catch (err) { unsubscribeAnswers = null; try { onError?.(err, 'subscribeToAnswers'); } catch { /* */ } }
       }
+      // a card held at the contact door arrived or was accepted: the screen re-reads (cardsAtDoor)
+      if (typeof subscribeToCardsAtDoor === 'function' && !unsubscribeAtDoor) {
+        try { unsubscribeAtDoor = subscribeToCardsAtDoor(() => emit()) ?? null; }
+        catch (err) { unsubscribeAtDoor = null; try { onError?.(err, 'subscribeToCardsAtDoor'); } catch { /* */ } }
+      }
       if (typeof subscribeToPresence === 'function' && !unsubscribePresence) {
         try {
           unsubscribePresence = subscribeToPresence((face) => {
@@ -574,7 +601,7 @@ export function createNearbyScreen({
       // strangers needed is a quiet record of where someone has been.
       asks.clear();
       for (const [unsub, name] of [
-        [unsubscribeCards, 'cards'], [unsubscribeChat, 'chat'], [unsubscribeInvites, 'invites'], [unsubscribePresence, 'presence'], [unsubscribeHeard, 'heard'], [unsubscribeAnswers, 'answers'],
+        [unsubscribeCards, 'cards'], [unsubscribeChat, 'chat'], [unsubscribeInvites, 'invites'], [unsubscribePresence, 'presence'], [unsubscribeHeard, 'heard'], [unsubscribeAnswers, 'answers'], [unsubscribeAtDoor, 'atDoor'],
       ]) {
         if (!unsub) continue;
         try { unsub(); } catch (err) { try { onError?.(err, `unsubscribe:${name}`); } catch { /* */ } }
@@ -585,6 +612,7 @@ export function createNearbyScreen({
       unsubscribePresence = null;
       unsubscribeHeard = null;
       unsubscribeAnswers = null;
+      unsubscribeAtDoor = null;
       cards.clear();
       roomInvites.clear();
       chat.clear();     // leaving the room forgets the conversation — there is no history to come back to

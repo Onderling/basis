@@ -328,10 +328,18 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
   // succeeded: the join/leave returned ok and nothing anywhere said the group key had not moved. It
   // also swallowed the throw BEFORE the callers' own reporting could see it, which is why a warning
   // belongs here and not only there. `what` names the operation that did not reach the key.
-  const route = async (groupId, fn, what) => {
+  // ONLY THE DEVICE THAT OWNS THE CIRCLE'S ROOT CHANGES THE KEY ON A MEMBERSHIP EVENT (`ownerOnly`). Every device hears
+  // a join or a leave. A member's device that holds the key could wrap it for the newcomer and write the key file
+  // (members may write the circle's container), and would then fail on the access grant, which only the pod's owner can
+  // make: a key file written by a member, a race the owner's own write can lose, and a warning on every event. So a
+  // device that does not own the root does not try, and says nothing (the same test the audience check uses). This
+  // holds for another admin too: an admission by an admin who is not the owner reaches the key when the OWNER's
+  // device next sees the event.
+  const route = async (groupId, fn, what, { ownerOnly = false } = {}) => {
     if (!groupId || typeof getProducer !== 'function') return null;
     const prod = await getProducer(groupId);
     if (!prod?.controlAgent) return null;            // circle not sealed / producer not live → no-op (null: nothing routed)
+    if (ownerOnly && prod.ownsRoot !== true) return null;   // not the key's owner: not this device's change to make
     // the control agent's own answer — or `{ routed: true }` — so a caller can tell a routed act from no producer
     try {
       const out = await fn(prod.controlAgent);
@@ -378,7 +386,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         const out = await ca.addMember({ webId, publicKey, role, podAgent, isMember });
         if (out?.added) { const prod = await getProducer(groupId); await prod?.keyHolders?.note?.(publicKey, webId); }
         return out;
-      }, `granting ${webId}`);
+      }, `granting ${webId}`, { ownerOnly: true });
     },
     async removeMember({ webId, force, policy, groupId }) {
       if (!webId) return;
@@ -386,7 +394,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         const out = await ca.removeMember({ webId, force, policy });
         if (out?.removed) { const prod = await getProducer(groupId); await prod?.keyHolders?.forgetPerson?.(webId); }
         return out;
-      }, `revoking ${webId}`);
+      }, `revoking ${webId}`, { ownerOnly: true });
     },
     // Device-grained audience surgery (the custody arc): the member stays; one of their devices'
     // sealing keys joins or leaves the group key's audience.

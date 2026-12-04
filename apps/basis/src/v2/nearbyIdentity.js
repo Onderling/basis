@@ -18,9 +18,11 @@ import { decodeContactCard } from './contactCardLink.js';
  *   this device does not hold that self
  * @param {(m: {card: string, contactId: string, fromAddr: string, to: string|null, chosen: boolean}) => Promise<string>} [a.door]
  *   the contact channel's door for a room card (`cardAtDoor`, contactThreadChannel.js): 'known' or what kept it out
+ * @param {(from: string, persona: string|null) => Promise<{accepted: boolean, reason?: string}>} [a.acceptRequest]  the
+ *   message request's own accept (`acceptMessageRequest`, messageRequestAccept.js), as the shell composes it
  * @returns {{ myFace: () => Promise<{label: string}|null>, myReachCard: (roomKey: string) => Promise<{card: string, sig: string}|{reason: string}>, takeReachCard: (card: string, m?: object) => Promise<{ok: boolean, reason?: string}> }}
  */
-export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs = () => null, door = null } = {}) {
+export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs = () => null, door = null, acceptRequest = null } = {}) {
   // the room self's offerings as last read (the screen's shared-skills line reads them synchronously)
   let offeringsNow = [];
   return {
@@ -165,6 +167,19 @@ export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs 
         const r = await callSkill?.('pinboard', 'addContactFromQr', { payload: card, ...(persona ? { persona } : {}) });
         return r?.contact ? { ok: true } : { ok: false, reason: r?.error ?? 'not-added' };
       } catch (err) { return { ok: false, reason: String(err?.message ?? err) }; }
+    },
+    /**
+     * Accept on the room screen for a card the door held: the message request's OWN accept (the card into the book as a
+     * scanned card, the request gone), for the self that was in the room. No accept composed: nothing (fail closed).
+     * @param {string} contactId  the identity the card names (the request's `from`)
+     * @returns {Promise<{accepted: boolean, reason?: string}>}
+     */
+    async acceptReachCard(contactId) {
+      if (typeof acceptRequest !== 'function') return { accepted: false, reason: 'no-accept' };
+      const self = roomSelf?.() ?? null;
+      const persona = self?.id && self.asking !== true && self.id !== 'default' ? self.id : null;
+      try { return (await acceptRequest(contactId, persona)) ?? { accepted: false, reason: 'no-answer' }; }
+      catch (err) { return { accepted: false, reason: String(err?.message ?? err) }; }
     },
   };
 }

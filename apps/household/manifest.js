@@ -428,6 +428,8 @@ export const householdManifest = {
     },
     {
       id:   'pausePersona', visibility: 'private', group: 'device',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'the personas-on-this-device sheet: pause one here (web and phone)' },
       verb: 'pause-persona',
       writes: { scope: 'device', what: 'control' },   // a device entry: which held personas do not run here
       // PAUSE A PERSONA ON THIS DEVICE — local and reversible, no phrase: from the next boot it does not run here (its

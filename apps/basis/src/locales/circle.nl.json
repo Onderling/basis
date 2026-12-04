@@ -4066,6 +4066,10 @@
       "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "how_to_reach": {
+      "text": "Om met {{name}} te praten: stel een vraag in de buurt, of deel je kaartje als die persoon antwoordt.",
+      "doc": "Nearby, a tap on a person with no card from them this visit: how to reach them (no claim about who they are; the room key is per visit)."
+    },
     "ask_sent_left": {
       "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd. Niet bereikt: {{who}}.",
       "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."
@@ -4241,6 +4245,18 @@
     "reach_shared_with": {
       "text": "Je hebt met {{name}} gedeeld hoe je bereikbaar bent.",
       "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
+    "card_at_door": {
+      "text": "{{name}} deelde hoe die bereikbaar is. Dat wacht bij je verzoeken tot je het accepteert.",
+      "doc": "A card shared in the room by someone you did not share yours with: held as a message request, shown here with Accept."
+    },
+    "held_accept": {
+      "text": "Accepteren",
+      "doc": "Accept the card waiting at the door: they go into your contacts."
+    },
+    "card_at_door_failed": {
+      "text": "Die kaart kon niet worden toegevoegd. Hij staat nog bij je verzoeken.",
+      "doc": "Accept on a held card did not go through."
     },
     "reach_ask_back": {
       "text": "{{name}} deelde hoe die bereikbaar is — ook delen?",

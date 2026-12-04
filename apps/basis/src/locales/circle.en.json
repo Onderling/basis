@@ -4217,6 +4217,18 @@
       "text": "You shared how to reach you with {{name}}.",
       "doc": "Notice and thread line after sharing: names whom the card went to."
     },
+    "card_at_door": {
+      "text": "{{name}} shared how to reach them. It waits in your requests until you accept.",
+      "doc": "A card shared in the room by someone you did not share yours with: held as a message request, shown here with Accept."
+    },
+    "held_accept": {
+      "text": "Accept",
+      "doc": "Accept the card waiting at the door: they go into your contacts."
+    },
+    "card_at_door_failed": {
+      "text": "That card could not be added. It is still in your requests.",
+      "doc": "Accept on a held card did not go through."
+    },
     "reach_ask_back": {
       "text": "{{name}} shared how to reach them — share back?",
       "doc": "The bar when their reach asked for one back; declining discloses nothing."

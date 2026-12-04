@@ -171,13 +171,15 @@ export function receivePresence(payload, fromAddress, now = () => Date.now()) {
  * @param {(card: string, m: {contactId: string, address: string, chosen: boolean}) => Promise<{ok: boolean, reason?: string}>} [deps.takeCard]
  *   a card that arrived: decided at the contact door, then into the book through the one add (nearbyIdentity.js);
  *   `chosen` = I shared my card with that room key in this visit. Without it no card is taken
+ * @param {(contactId: string) => Promise<{accepted: boolean, reason?: string}>} [deps.acceptCard]  Accept on a card the
+ *   door held: the message request's own accept (messageRequestAccept.js, through nearbyIdentity.js)
  * @param {(message: string, sig: string, key: string) => boolean} [deps.verify]
  * @param {(record: {kind: 'reach-share', trigger: 'chip'|'reach-back-yes'|'none', ok: boolean, reason?: string, at: number}) => void} [deps.onShare]
  *   every attempt to share how to reach me, with what pressed it (the shell's diagnostics; default: the console)
  */
 export function createNearbyRoomBinding({
   sendPeerMessage, listPeers = () => [], subscribeToPeers = null, myAddress = () => null, myFace = null,
-  now = () => Date.now(), onError = null, deliveryMap: deliveryMapInput = null, myReachCard = null, takeCard = null, verify = AgentIdentity.verify, keep = null,
+  now = () => Date.now(), onError = null, deliveryMap: deliveryMapInput = null, myReachCard = null, takeCard = null, acceptCard = null, verify = AgentIdentity.verify, keep = null,
   onShare = (rec) => { try { console.info(`[reach-share] trigger=${rec.trigger} ok=${rec.ok}${rec.reason ? ` reason=${rec.reason}` : ''}`); } catch { /* diagnostics only */ } },
 } = {}) {
   let deliveryMap = deliveryMapInput;
@@ -218,10 +220,13 @@ export function createNearbyRoomBinding({
   // The room keys I shared my card with in this visit (my room key), by a press: "I wrote to them first", which the
   // contact door counts as chosen when their card comes back (the room knows them by a room key until then)
   const sharedWith = new Set();
+  // Cards the contact door HELD as a message request, by the room key they came from: what the room screen shows with
+  // Accept (Frits 2026-12-04: the card waits on the room screen until a tap). The request is the hold; this is where.
+  const atDoor = new Map();   // from (room key) → { r, payload }
   const visit = { key: null };
   const thisVisit = () => {
     const me = roomAddressNow();
-    if (me !== visit.key) { visit.key = me; sharedWith.clear(); }
+    if (me !== visit.key) { visit.key = me; sharedWith.clear(); atDoor.clear(); }
   };
 
   const sweep = () => {
@@ -288,13 +293,13 @@ export function createNearbyRoomBinding({
   };
 
   // ── Subscribers ───────────────────────────────────────────────────────────────────────────────────────
-  const subs = { ask: new Set(), answer: new Set(), card: new Set(), chat: new Set(), invite: new Set(), presence: new Set(), reach: new Set() };
+  const subs = { ask: new Set(), answer: new Set(), card: new Set(), chat: new Set(), invite: new Set(), presence: new Set(), reach: new Set(), atDoor: new Set() };
   // Chat is LIVE-ONLY on the SCREEN by Frits' call (2026-08-31): "don't record anything, they just miss out." The
   // device's own kept record (Frits 2026-11-09, `keep`, the person's setting) is not a replay: it is shown only in a
   // contact's thread, after a card share.
   const replay = { ask: () => [...heldAsks.values()], card: () => [...heldCards.values()], chat: () => [],
     invite: () => [...heldInvites.values()], presence: () => [...presence.values()], answer: () => [],
-    reach: () => [...pendingReach.values()] };
+    reach: () => [...pendingReach.values()], atDoor: () => [] };
   const subscribe = (kind) => (fn) => {
     if (typeof fn !== 'function') return () => {};
     subs[kind].add(fn);
@@ -370,16 +375,26 @@ export function createNearbyRoomBinding({
         let took = null;
         try { took = typeof takeCard === 'function' ? await takeCard(r.card, { contactId: r.contactId, address: r.address, chosen: sharedWith.has(from) }) : { ok: false, reason: 'no-book' }; }
         catch (err) { took = { ok: false, reason: String(err?.message ?? err) }; }
-        if (took?.ok !== true) { report(new Error(`a shared card was not kept: ${took?.reason ?? 'no-answer'}`), 'receive:reach'); return; }
-        roomKeyOfCard.set(r.contactId, from); roomKeyOfCard.set(r.address, from);
-        kept('card', { peer: from, address: r.address });   // the kept visit now belongs to this person's thread
-        if (r.wantBack) pendingReach.set(from, r);   // only an ask-back needs settling; a plain share is a gift
-        deliver('reach', r);
-        confirm(from, payload);
+        if (took?.ok !== true) {
+          report(new Error(`a shared card was not kept: ${took?.reason ?? 'no-answer'}`), 'receive:reach');
+          // held at the door: it is on their message request; the room screen shows it with Accept until a tap
+          if (took?.reason === 'held') { atDoor.set(from, { r, payload }); deliver('atDoor', cardsAtDoorNow()); }
+          return;
+        }
+        landed(r, from, payload);
       })();
       landings.add(landing); landing.finally(() => landings.delete(landing));
     },
   };
+  /** A card in the book: the contact is known by it from now on, and the thread opens (with the share-back prompt). */
+  function landed(r, from, payload) {
+    roomKeyOfCard.set(r.contactId, from); roomKeyOfCard.set(r.address, from);
+    kept('card', { peer: from, address: r.address });   // the kept visit now belongs to this person's thread
+    if (r.wantBack) pendingReach.set(from, r);   // only an ask-back needs settling; a plain share is a gift
+    deliver('reach', r);
+    confirm(from, payload);
+  }
+  const cardsAtDoorNow = () => [...atDoor.entries()].map(([from, { r }]) => ({ from, name: r.name ?? null, contactId: r.contactId, wantBack: r.wantBack === true }));
 
   // ── Newcomers ─────────────────────────────────────────────────────────────────────────────────────────
   const known = new Set();
@@ -444,6 +459,9 @@ export function createNearbyRoomBinding({
         // an answer to my ask is shown under it (myAsks): the screen re-reads when one lands
         subscribeToAnswers:  this.subscribeToAnswers,
         myAsks:              () => this.myAsks(),
+        // a card the contact door held, shown with Accept until a tap
+        cardsAtDoor:         () => this.cardsAtDoor(),
+        subscribeToCardsAtDoor: (fn) => this.subscribeToCardsAtDoor(fn),
         myRoomAddress:       this.myRoomAddress,
       };
     },
@@ -532,6 +550,28 @@ export function createNearbyRoomBinding({
     pendingReachFrom: (from) => pendingReach.get(roomKeyOfCard.get(from) ?? from) ?? null,
     settleReach: (from) => { pendingReach.delete(roomKeyOfCard.get(from) ?? from); },
     subscribeToReach(fn) { return subscribe('reach')(fn); },
+    /** Cards the contact door held (their message request), shown on the room screen with Accept: `{from, name, contactId, wantBack}`. */
+    cardsAtDoor: () => { thisVisit(); return cardsAtDoorNow(); },
+    /** Called with that list whenever it changes (the room screen re-reads). */
+    subscribeToCardsAtDoor(fn) { return subscribe('atDoor')(fn); },
+    /**
+     * Accept on a held card, from a press: the request's own accept puts the card in the book (no second accept), then
+     * it lands as any taken card does: the thread opens, with the share-back prompt when it asked for one.
+     */
+    async acceptCardAtDoor(from, { press = null } = {}) {
+      if (!pressed(press, ['held-accept'])) return { ok: false, reason: 'no-press' };
+      thisVisit();
+      const held = atDoor.get(from);
+      if (!held) return { ok: false, reason: 'nothing-held' };
+      if (typeof acceptCard !== 'function') return { ok: false, reason: 'no-accept' };
+      let a = null;
+      try { a = await acceptCard(held.r.contactId); } catch (err) { a = { accepted: false, reason: String(err?.message ?? err) }; }
+      if (a?.accepted !== true) return { ok: false, reason: a?.reason ?? 'not-accepted' };
+      atDoor.delete(from);
+      deliver('atDoor', cardsAtDoorNow());
+      landed(held.r, from, held.payload);
+      return { ok: true, name: held.r.name ?? null };
+    },
     /** The shell's receipt sender goes here — the SAME one chat uses. */
     setLandedHook(fn) { landedHook = typeof fn === 'function' ? fn : null; },
     /** The shell's delivery map — the SAME one chat uses; attachable after creation. */
@@ -571,7 +611,7 @@ export function createNearbyRoomBinding({
       try { unsubscribePeers?.(); } catch { /* best-effort */ }
       for (const s of Object.values(subs)) s.clear();
       heldAsks.clear(); heldCards.clear(); heldInvites.clear(); presence.clear(); known.clear();
-      heard.clear(); heardSubs.clear(); pendingReach.clear(); answersToMine.clear(); roomKeyOfCard.clear();
+      heard.clear(); heardSubs.clear(); pendingReach.clear(); answersToMine.clear(); roomKeyOfCard.clear(); atDoor.clear();
     },
   };
 }

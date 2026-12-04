@@ -10612,6 +10612,21 @@ export async function createRealHouseholdAgent(opts = {}) {
     // did the person KEEP this address (a non-hidden contact, or a contact's other device through the identity link)?
     // The delivery receipt asks it before answering anyone (the contact channel's `isKept`).
     isKeptContact: async (address) => !!(await keptContactOf(address)),
+    // is this address a member of THAT circle, on this device's own roster? (a circle's broadcast to my person address
+    // is not authorized by the wire; the receiver asks this). Fails closed: a circle I am not in has no roster here.
+    isMemberOf: async (circleId, address) => {
+      if (typeof circleId !== 'string' || !circleId || typeof address !== 'string' || !address) return false;
+      let rows = [];
+      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
+      return !!rosterRowNaming(rows, [address, (() => { try { return sa.resolver?.pubKeyForAddr?.(address) ?? null; } catch { return null; } })()].filter(Boolean));
+    },
+    // is this address one of this person's own devices (this one, or a sibling on any self's device list)?
+    isOwnDevice: async (address) => {
+      if (typeof address !== 'string' || !address) return false;
+      try { if (isOwnAddress(address)) return true; } catch { /* below */ }
+      const rows = (await Promise.all([...personas.keys()].map((pid) => deviceSiblingRowsOf(pid).catch(() => [])))).flat();
+      return rows.some((d) => d?.address === address);
+    },
     messageRequests: Object.freeze({
       // BLOCKED (Frits 2026-11-12: a block is about direct contact): on the block list by this address or any address the
       // resolver binds to the same person. Asked FIRST by the direct doors and by a direct send; never by circle traffic.

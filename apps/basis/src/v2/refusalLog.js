@@ -39,6 +39,14 @@ export const KEY_REFUSAL_CODES = Object.freeze([...KEY_REFUSAL_CODES_LIST]);
  */
 const LINK_REFUSAL_CODES_LIST = ['earlier-link-proof'];
 
+/**
+ * A direct entry's sender check (the decision of 2026-11-12: someone not chosen may not write first): a calendar invite or
+ * a shared copy from someone not known, an answer or a cancel from someone the event does not name, a circle's broadcast
+ * from someone not on that circle's roster. Nothing is kept; the inbound table writes one of these.
+ */
+const INBOUND_REFUSAL_CODES_LIST = ['sender-not-known', 'not-the-organiser', 'not-invited', 'not-a-member'];
+export const INBOUND_REFUSAL_CODES = Object.freeze([...INBOUND_REFUSAL_CODES_LIST]);
+
 /** The circle policy's code: a joined circle's 'policy pending' mark could not be written (it is held in memory for the run). */
 const POLICY_REFUSAL_CODES_LIST = ['policy-mark-not-written'];
 export const POLICY_REFUSAL_CODES = Object.freeze([...POLICY_REFUSAL_CODES_LIST]);
@@ -71,6 +79,8 @@ export const REFUSAL_CODES = Object.freeze([
   ...KEY_REFUSAL_CODES_LIST,
   // a circle link proof signed over the earlier message (circle + address, no member)
   ...LINK_REFUSAL_CODES_LIST,
+  // a direct entry's sender check (a calendar invite, an answer, a cancel, a shared copy, a circle's broadcast)
+  ...INBOUND_REFUSAL_CODES_LIST,
   // a joined circle's policy-pending mark not written (held in memory for the run)
   ...POLICY_REFUSAL_CODES_LIST,
   // a screen's pairing offer refused, or a pick that did not grant (the screen door)

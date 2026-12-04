@@ -109,8 +109,8 @@ describe('SILENT out-of-circle delivery — send over relay + shared-with-me rec
     // RECEIVE on dave's device: the inbound peer handler lands the copy in dave's shared-with-me store.
     let stored = [];
     const store = createSharedWithMeStore({ load: async () => stored, save: async (v) => { stored = v; } });
-    const handle = makeHandleSharedCopy({ store });
-    handle(dave.publicKey, sent[0].env);          // (fromAddr, payload) — the router's positional call
+    const handle = makeHandleSharedCopy({ store, isKnownSender: () => true });   // from a contact (a stranger's is refused: strangerWrites.test.js)
+    await handle('alice', sent[0].env);           // (fromAddr, payload): the router's positional call, fromAddr = the wire's sender
     await flush();
 
     const received = await store.list();
@@ -180,7 +180,7 @@ describe('SILENT out-of-circle delivery — send over relay + shared-with-me rec
   it('the shared-with-me store is idempotent on redelivery (dedupe by copy id)', async () => {
     let stored = [];
     const store = createSharedWithMeStore({ load: async () => stored, save: async (v) => { stored = v; } });
-    const handle = makeHandleSharedCopy({ store });
+    const handle = makeHandleSharedCopy({ store, isKnownSender: () => true });   // from a contact (a stranger's is refused: strangerWrites.test.js)
     const env = { subtype: 'shared-copy', sealed: { id: 'copy-1', text: 'x' }, itemMeta: { copyId: 'copy-1', sourceType: 'note' }, from: 'alice' };
     handle('addr', env); await flush();
     handle('addr', env); await flush();     // redelivered

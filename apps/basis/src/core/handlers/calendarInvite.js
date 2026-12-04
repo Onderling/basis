@@ -20,21 +20,29 @@
  * @param {(appOrigin: string, opId: string, args: object) => Promise<*>} args.callSkill
  * @param {(bubble: object) => void}                                       args.addMainBubble
  * @param {(event: object) => void}                                        [args.publishEvent]
+ * @param {(contactId: string, fromAddr: string, to: string|null) => Promise<boolean>|boolean} [args.isKnownSender]  the
+ *   contact door's known (an invite from anyone else is not kept)
+ * @param {(code: string) => void}                                         [args.onRefused]  the refusal log
  * @param {{info?, warn?, error?}}                                         [args.logger]
  * @returns {(fromAddr: string, payload: object) => Promise<void>}
  */
 export function makeHandleCalendarInvite({
-  callSkill, addMainBubble, publishEvent, logger = console,
+  callSkill, addMainBubble, publishEvent, isKnownSender = null, onRefused = null, logger = console,
 } = {}) {
   if (typeof callSkill     !== 'function') throw new Error('makeHandleCalendarInvite: callSkill required');
   if (typeof addMainBubble !== 'function') throw new Error('makeHandleCalendarInvite: addMainBubble required');
 
-  return async function handleCalendarInvite(fromAddr, payload) {
+  return async function handleCalendarInvite(fromAddr, payload, ctx = null) {
     const event = payload?.event;
     if (!event?.id || !event?.title || !event?.startsAt) {
       logger.warn?.('[peer] calendar-invite missing fields', payload);
       return;
     }
+    // FROM SOMEONE THE PERSON DID NOT CHOOSE: not kept (the decision of 2026-11-12: someone not chosen may not write
+    // first). `isKnownSender` is the contact channel's `knownSender`; absent, nothing is kept (fail closed).
+    let known = false;
+    try { known = typeof isKnownSender === 'function' && (await isKnownSender(fromAddr, fromAddr, ctx?.to ?? null)) === true; } catch { known = false; }
+    if (!known) { try { onRefused?.('sender-not-known'); } catch { /* the log never breaks a receive */ } return; }
     try {
       await callSkill('calendar', 'addEvent', {
         id:            event.id,

@@ -126,7 +126,7 @@ export function registerCalendarSkills(agent, store, opts = {}) {
   reg('cancelEvent', async ({ parts }) => {
     const a = parts?.[0]?.data ?? {};
     try {
-      await store.cancel({ eventId: a.id, actor: a.actor });
+      await store.cancel({ eventId: a.id, actor: a.actor, from: a.from ?? null });
       publishEvent({
         app: 'calendar', type: 'item-changed',
         actor: a.actor ?? 'webid:local-demo-user',
@@ -213,7 +213,7 @@ async function rsvpHandler({ parts }, response, store, simulateSync, publishEven
   const a = parts?.[0]?.data ?? {};
   const actor = a.actor ?? 'webid:local-demo-user';
   try {
-    const event = await store.rsvp({ eventId: a.id, actor, response });
+    const event = await store.rsvp({ eventId: a.id, actor, response, from: a.from ?? null });
     publishEvent({
       app: 'calendar', type: 'item-changed',
       actor,

@@ -864,6 +864,7 @@ import { createCirclePinStore, localStoragePinIo } from '../../src/v2/circlePinS
 // SILENT out-of-circle delivery — the per-user "shared with me" store + adapter, and the inbound handler that
 // lands relayed sealed copies into it (peer router subtype `shared-copy`).
 import { createSharedWithMeStore, localStorageSharedWithMeIo, podSharedWithMeIo, tieredSharedWithMeIo } from '../../src/v2/sharedWithMeStore.js';
+import { inboundRefusal } from '../../src/v2/inboundWiring.js';
 import { makeHandleSharedCopy } from '../../src/core/handlers/sharedCopyReceive.js';
 // SILENT out-of-circle delivery — the "shared with me" VIEW (web DOM projector) + the shared
 // open selector. The nav entry lives on the Mij profile (personal, cross-circle inbox).
@@ -10481,6 +10482,9 @@ async function boot() {
         pendingStore: circleRecipePendingStore,
         dedup:        circleRecipeDedup,
         logger:       console,
+        // only from a member of that circle on this device's roster (the shared table's check, until web composes it)
+        isMember:     (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false,
+        onRefused:    inboundRefusal('circle-recipe-broadcast'),
       });
       const sendToPeerForCU = (addr, env) =>
         (typeof agent?.sendPeerMessage === 'function')
@@ -10528,9 +10532,11 @@ async function boot() {
               if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
             },
             publishEvent:  publishEventToLog,
+            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
+            onRefused:     inboundRefusal('calendar-invite'),
           })),
-          'calendar-rsvp':           blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill: rawCallSkill, publishEvent: publishEventToLog })),
-          'calendar-cancel':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill: rawCallSkill, publishEvent: publishEventToLog })),
+          'calendar-rsvp':           blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill: rawCallSkill, publishEvent: publishEventToLog, onRefused: inboundRefusal('calendar-rsvp') })),
+          'calendar-cancel':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill: rawCallSkill, publishEvent: publishEventToLog, onRefused: inboundRefusal('calendar-cancel') })),
           // a peer shared a file → it lands in THAT SENDER's contact thread (durable + live via the
           // same onContactReply glue every DM turn uses). It used to drop a bot bubble into whatever
           // circle happened to be open — a file from a person, announced by nobody's bot, in a room
@@ -10566,6 +10572,8 @@ async function boot() {
           'shared-copy':             blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleSharedCopy({
             store:        sharedWithMeStore,
             publishEvent: publishEventToLog,
+            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
+            onRefused:    inboundRefusal('shared-copy'),
           })),
           // OBJ-2 membership — the no-pod join handshake (shared core, same as the classic shells):
           // admin verifies an incoming redeem + replies; joiner resolves the pending request on response.
@@ -10597,6 +10605,7 @@ async function boot() {
           // the sealing binding AND the authorize snapshot together.
           'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
             agent,
+            onRefused: inboundRefusal('circle-address-announce'),
             // Sealed-circle audience (the custody arc): a proven device address joins the group
             // key's readers when THIS device holds the circle's producer; no-ops otherwise.
             grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({

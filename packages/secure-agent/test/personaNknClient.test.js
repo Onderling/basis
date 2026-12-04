@@ -51,12 +51,12 @@ describe("a persona's own NKN client", () => {
     await sa.shutdown();
   });
 
-  it('an identifier, when given, is passed to the client', async () => {
+  it('opens the bare address: no identifier, so each of the persona\'s devices gets every message', async () => {
     const lib = fakeNkn();
     const sa = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib });
     const persona = await AgentIdentity.generate(new VaultMemory());
     await sa.peer.personas.add(persona, { seed: new Uint8Array(32).fill(4), identifier: 'dev1' });
-    expect(lib.made[0].opts.identifier).toBe('dev1');
+    expect(lib.made[0].opts.identifier).toBeUndefined();
     await sa.shutdown();
   });
 

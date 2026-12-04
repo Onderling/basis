@@ -2038,16 +2038,16 @@ export async function createSecureAgent(opts = {}) {
    * A persona's OWN NKN client (decision 2026-12-03, "NKN per persona"): opened at the persona's seed, which the agent
    * derives from the persona's secret and hands in (never one nkn-sdk makes up, never one from a key). Like a persona's
    * relay socket it receives into this one agent and never joins the router, so nothing of another identity leaves on
-   * it. `identifier` (optional) is the NKN sub-address prefix, for one device among the persona's devices.
+   * it. All the persona's devices open the SAME bare address (no identifier): NKN hands every message to each of them.
    */
-  async function addPersonaNkn(personaIdentity, { seed = null, identifier = null, nknLib: lib = null } = {}) {
+  async function addPersonaNkn(personaIdentity, { seed = null, nknLib: lib = null } = {}) {
     if (!personaIdentity?.pubKey) throw new Error('peer.personas.add: a persona identity is needed');
     if (!(seed instanceof Uint8Array) && !(typeof seed === 'string' && seed)) throw new Error('peer.personas.add: the persona seed is needed');
     const have = personaNkn.get(personaIdentity.pubKey);
     if (have) return { persona: personaIdentity.pubKey, address: have.tx.address ?? null };
     const nknLib = lib ?? opts.nknLib;
     if (!nknLib) throw new Error('peer.personas.add: no nknLib');
-    const tx = new NknTransport({ identity: personaIdentity, nknLib, seed, ...(identifier ? { identifier } : {}) });
+    const tx = new NknTransport({ identity: personaIdentity, nknLib, seed });
     makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
     await tx.connect();
     personaNkn.set(personaIdentity.pubKey, { identity: personaIdentity, tx });
@@ -3467,7 +3467,7 @@ export async function createSecureAgent(opts = {}) {
     peer: {
       connect: connectPeer,
       disconnect: disconnectPeer,
-      /** A persona's own NKN client: `add(identity, { seed, identifier? })`, `remove(pubKey)`, `list()`. */
+      /** A persona's own NKN client: `add(identity, { seed })`, `remove(pubKey)`, `list()`. */
       personas: {
         add: addPersonaNkn,
         remove: removePersonaNkn,

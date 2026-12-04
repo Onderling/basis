@@ -85,7 +85,7 @@ export function makeHandleGroupRedeemRequest({
   if (typeof sendPeer  !== 'function') throw new Error('makeHandleGroupRedeemRequest: sendPeer required');
 
   return async function handleGroupRedeemRequest(fromAddr, payload) {
-    const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, personaProperties, rulesAccepted, personKey, profileKind, podWebId } = payload ?? {};
+    const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, memberProof, personaProperties, rulesAccepted, personKey, profileKind, podWebId } = payload ?? {};
     if (!requestId || !groupId || !code) {
       logger.warn?.('[peer] group-redeem-request missing fields', payload);
       return;
@@ -104,6 +104,8 @@ export function makeHandleGroupRedeemRequest({
         // linkage must be provable, never a bare claim a co-member could forge).
         ...(circleAddress ? { circleAddress } : {}),
         ...(circleAddressProof ? { circleAddressProof } : {}),
+        // …and the joiner's own key over that address, kept on the row for the re-tell (checked by the writer)
+        ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}),
         // task #80 — the joiner's acceptance, recorded verbatim onto the admin-signed join statement.
         ...(typeof rulesAccepted === 'string' && rulesAccepted ? { rulesAccepted } : {}),
         // The joiner's FIRST person key (2026-09-16), forwarded verbatim onto the admin-signed join like the acceptance.
@@ -270,6 +272,9 @@ export function makeSendGroupRedeemRequest({
   podWebId = null,
   sendPeer, isPeerConnected, pendingMap, circleAddressFor, signCircleAddress, timeoutMs = REDEEM_WAIT_MS, logger = console,
   retryMs = REDEEM_RETRY_MS,
+  // (groupId, address) => string|null — the joining self's own key over that address (`memberProof`): the admin keeps
+  // it on the row, so a member who missed the join can take the address from anyone's re-tell
+  memberProofFor = null,
   // The agent's invite-exchange registrations (`agent.inviteExchange`): the request to the invite's address may leave on
   // the person key for this redeem's lifetime (the send gate's person-key allowlist), released on answer/timeout/error.
   inviteExchange = null,
@@ -321,7 +326,12 @@ export function makeSendGroupRedeemRequest({
       const own = ownProvenCircleAddress(groupId, { circleAddressFor, signCircleAddress });
       if (own) { circleAddress = own.circleAddress; proof = own.circleAddressProof; }
     }
-    const linkArg = (circleAddress && proof) ? { circleAddress, circleAddressProof: proof } : {};
+    let memberProof = null;
+    if (circleAddress && proof && typeof memberProofFor === 'function') {
+      try { memberProof = memberProofFor(groupId, circleAddress) ?? null; } catch { memberProof = null; }
+    }
+    const linkArg = (circleAddress && proof)
+      ? { circleAddress, circleAddressProof: proof, ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}) } : {};
     let self = null;
     try { self = typeof circleSelfFor === 'function' ? (circleSelfFor(groupId) ?? null) : null; } catch { self = null; }
     const asPersona = typeof self?.sendAs === 'string' && self.sendAs ? self.sendAs : null;

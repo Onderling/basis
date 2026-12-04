@@ -971,6 +971,7 @@ export async function bootAgentBundle(opts = {}) {
     // …and PROVE it: a fresh per-circle address is signed with its own key (source circle == the
     // circle being joined), so the admin records it instead of dropping it as unproven.
     signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
+    memberProofFor: (gid, addr) => agent.memberProofFor?.(gid, addr) ?? null,
     // a pod-backed circle's redeem tells the admitting admin which pod WebID to grant (web parity)
     podWebId: () => opts.podWebId?.() ?? null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)

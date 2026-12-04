@@ -72,8 +72,8 @@ export const WIRE = Object.freeze({
   // a request to MY invite (not a member yet: not circle traffic) and its answer
   'group-redeem-request':  row('direct', {
     type: 'string', requestId: 'string', code: 'string', groupId: 'string', circleAddress: 'string', circleAddressProof: 'string',
-    personKey: 'object', peerDisplay: 'string', shareCard: 'boolean', sentAt: 'number', podWebId: 'string?', profileKind: 'string?', rulesAccepted: 'string?',
-  }, { inMap: true }),
+    memberProof: 'string?', personKey: 'object', peerDisplay: 'string', shareCard: 'boolean', sentAt: 'number', podWebId: 'string?', profileKind: 'string?', rulesAccepted: 'string?',
+  }, { inMap: true, v: 2, additive: 'one optional field (the joiner\'s own key over its address); an older admin ignores it and admits as before, and a re-tell from that row is then taken only where the address is already on the member\'s row' }),
   'group-redeem-response': row('direct', {
     type: 'string', requestId: 'string', sentAt: 'number', ok: 'boolean?', error: 'string?', codeId: 'string?', circleAddress: 'string?',
     circleAddressProof: 'string?', confirmedByDisplay: 'string?', joinStatement: 'object?', validUntil: 'number?',

@@ -137,6 +137,30 @@ describe('a stranger writes nothing on my device but a request', () => {
     } finally { await node.agent?.stop?.(); }
   }, 30_000);
 
+  it('a new address for an existing member, proven only by its own key: the member\'s row is unchanged', async () => {
+    // the address proof is signed by the ADDRESS's key, so anyone can mint one naming any member; only the member's own
+    // key (the row's member key) may give an existing row a new address
+    const anna = await bootRealAgentNode('anna');
+    const bram = await bootRealAgentNode('bram');
+    try {
+      await connectNodesOverBus([anna, bram]);
+      const { groupId } = await pairCircle(anna, bram, { groupId: 'c-bram', handle: 'bram' });
+      const rowOf = async () => ((await anna.agent.callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? [])
+        .find((r) => r.webid === bram.agent.identity?.chat?.pubKey || r.webid === bram.pubKey) ?? null;
+      const before = await rowOf();
+      expect(before, 'bram is on anna\'s roster').toBeTruthy();
+      const seed = new Uint8Array(32).fill(7);
+      const circleAddress = deriveCircleAddress(seed, groupId);
+      const announce = makeCircleAddressAnnouncePeerHandler({ agent: anna.agent, logger: QUIET });
+      await announce(STRANGER, { subtype: 'circle-address-announce', circleId: groupId, announcements: [{
+        circleId: groupId, memberWebid: before.webid, circleAddress, circleAddressProof: signCircleLinkFromSeed(seed, groupId, groupId, circleAddress, before.webid),
+      }] });
+      const after = await rowOf();
+      expect(after.circleAddress, 'the stranger moved bram\'s primary address').toBe(before.circleAddress);
+      expect([after.circleAddress, ...(after.circleAddresses ?? []).map((x) => x?.address ?? x)], 'the stranger\'s address is on bram\'s row').not.toContain(circleAddress);
+    } finally { await anna.agent?.stop?.(); await bram.agent?.stop?.(); }
+  }, 60_000);
+
   it('a real member\'s recipe broadcast still lands: the sender the wire names is on the circle\'s roster here', async () => {
     const anna = await bootRealAgentNode('anna');
     const bea = await bootRealAgentNode('bea');

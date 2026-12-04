@@ -1735,6 +1735,8 @@ holds it, or one made programmatically, can still have it. The two walks pin wha
 
 ## 2026-11-14 — A circle link proof names the member; one address, one member in a circle (Frits, ledger answer; Fable ruled the shape)
 
+*Amended 2026-12-04: the member's key signs the link too; see "A new address for a member needs the member's own signature".*
+
 **Status:** decided and built.
 
 **Context:** the proof that a per-circle address belongs in a circle was a signature by the address's key over the
@@ -2481,3 +2483,41 @@ and can be held when the founder's circle-follow carry wrote the point's registr
 `apps/basis/src/v2/restoreHold.js`, its wiring in realAgent (`mayChain`, the hold's mark), the log line in
 `apps/basis/src/v2/circleEntryRail.js`; pinned by `apps/basis/test/v2/restoreHold.test.js` and
 `apps/basis/test/heldFounderAdmits.relay.test.js`.
+
+## 2026-12-04 — A new address for a member needs the member's own signature (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** the proof that an address belongs to a member in a circle is signed by the ADDRESS's key over circle,
+address and member (2026-11-14). The member's own key signed nothing. So anyone who could reach a device could mint a
+fresh address key, sign a proof naming an existing member, and announce it: the device moved that member's row to the
+new address, sent their messages there, and let that key through as the member. Found while closing the stranger
+writes (the inbound table's read of 2026-12-04); a stranger could no longer make a NEW row, but could still take an
+existing one.
+
+**Decision:** an announcement carries `memberProof`: the member's own key's signature over the same link message. A
+device keeps a NEW address for a member already on its roster only when `memberProof` verifies against the member key
+on that row. The member signs where it states its address: on its own announcement and in its join (the redeem
+request). The roster row keeps the signature beside the address it came with, so a relay built from the row (the
+admin's re-tell to a member who missed the join, a person's other device) carries it on unchanged. Whoever carries
+it, it is checked against the member key: nobody's relay is trusted, the admin's included. An announcement without the
+field is refused for a new address and kept for one the row already holds. A row that does not exist yet keeps its
+own rule: only from a sender on that circle's roster, or one of the person's own devices.
+
+**Why:** the link now holds from both sides: the address says "I am this member's", the member says "this address is
+mine". Either alone can be made by someone else.
+
+**Alternatives:** *a sender rule alone* (only from the member, a co-member, or my own device): it breaks a restored
+device rejoining as its persona (a key nobody knows yet), and it trusts every co-member with every other member's
+row. *The self's device list as the vouch:* only the person's own devices hold it. *The identity link:* it is not
+per circle and names no circle address.
+
+**Alternatives, also:** *the field on the member's own announcement only:* a member who missed a join learns the
+newcomer's address only from the admin's re-tell, so they would wait for the newcomer's next start (four relay walks
+red).
+*The admin's relay counts as a vouch:* a second rule, and an admin's device taken over could move any member.
+
+**Open:** the founder's own address has no join; it reaches others through its own announcement. Pinned by `apps/basis/test/memberKeyOnEveryDevice.test.js` (an enrolled and a restored
+device both hold the member key). The wire changes
+with this (the next release breaks the wire anyway); circles keep their rows, a device on an older build cannot
+announce a new address to a newer one.

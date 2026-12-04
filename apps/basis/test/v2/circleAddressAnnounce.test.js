@@ -14,7 +14,8 @@
  *   • an unprovable announcement causes no write and no refresh at all.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
+import { AgentIdentity, circleLinkMessage, deriveCircleAddress, signCircleLinkFromSeed, signMemberProof } from '@onderling/core';
+import { VaultMemory } from '@onderling/vault';
 import {
   announceOwnCircleAddress, announceOwnCircleAddressIfChanged, announcementsFromRoster,
   propagateCircleAddressesAfterJoin, makeCircleAddressAnnouncePeerHandler, makeThisDevicePrimary,
@@ -27,12 +28,15 @@ const QUIET = { warn() {}, info() {} };
 const seedOf = (n) => new Uint8Array(32).fill(n);
 const addressOf = (n, circle = CIRCLE) => deriveCircleAddress(seedOf(n), circle);
 // the proof names the member whose address it is: seed 3 is Bram's, 4 Cato's, any other this device's (ME)
-const memberOfSeed = (n) => ({ 3: 'pk-bram', 4: 'pk-cato' })[n] ?? 'pk-me';
+// Bram has a REAL key: a new address on his row must carry his own signature over it (`memberProof`)
+const BRAM_ID = await AgentIdentity.generate(new VaultMemory());
+const memberOfSeed = (n) => ({ 3: BRAM_ID.pubKey, 4: 'pk-cato' })[n] ?? 'pk-me';
+const bramSigns = (address, circle = CIRCLE) => signMemberProof(BRAM_ID, circle, address, BRAM_ID.pubKey);
 const proofOf = (n, circle = CIRCLE, member = memberOfSeed(n)) =>
   signCircleLinkFromSeed(seedOf(n), circle, circle, deriveCircleAddress(seedOf(n), circle), member);
 
 const ME = 'pk-me';
-const BRAM = 'pk-bram';
+const BRAM = BRAM_ID.pubKey;
 const CATO = 'pk-cato';
 const MY_SEED = 5;
 const ADMIN = 'pk-admin';   // the circle's admin, on every member's roster: relays a newcomer's address after the join
@@ -185,7 +189,7 @@ describe('receiving an announcement', () => {
     subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, msgId: 'ca-1', ts: Date.now(), announcements,
   });
   const bramAnnouncement = {
-    circleId: CIRCLE, memberWebid: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3),
+    circleId: CIRCLE, memberWebid: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3), memberProof: bramSigns(addressOf(3)),
   };
 
   it('records the address AND refreshes both the binding and the authorize snapshot, from one read', async () => {
@@ -215,10 +219,32 @@ describe('receiving an announcement', () => {
     const { agent, log } = fakeAgent({ rows });
     const handle = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
     await handle(BRAM, { subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId: CIRCLE, announcements: [
-      { circleId: CIRCLE, memberWebid: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3), primary: true },
+      { circleId: CIRCLE, memberWebid: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3), memberProof: bramSigns(addressOf(3)), primary: true },
     ] });
     const rec = log.skills.find((s) => s.op === 'recordCircleAddressAnnouncement');
     expect(rec.args.primary).toBe(true);
+  });
+
+  it('a NEW address for a member on the roster, without the member\'s own signature: not recorded, the refusal logged', async () => {
+    const rows = [{ webid: BRAM, pubKey: BRAM }];
+    const { agent, log } = fakeAgent({ rows });
+    const refused = [];
+    const handle = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET, onRefused: (c) => refused.push(c) });
+    const res = await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: undefined }]));
+    expect(res.recorded).toBe(0);
+    expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+    expect(refused).toEqual(['not-the-member']);
+    // …nor with a signature by another key, over the same message
+    const other = await AgentIdentity.generate(new VaultMemory());
+    await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: signMemberProof(other, CIRCLE, addressOf(3), BRAM) }]));
+    expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+  });
+
+  it('an address ALREADY on the member\'s row passes without the signature (a re-announce changes nothing)', async () => {
+    const rows = [{ webid: BRAM, pubKey: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3) }];
+    const { agent } = fakeAgent({ rows });
+    const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: undefined }]));
+    expect(res.recorded).toBe(1);
   });
 
   it('a proven announcement for someone NOT on the roster here, from a sender who is not on it either: nothing written, answered refused (it comes again after the fold)', async () => {

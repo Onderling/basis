@@ -296,6 +296,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `signDeviceStatement` | function | [`core.md`](core.md#signdevicestatement) |
 | `signEviction` | function | [`core.md`](core.md#signeviction) |
 | `signingEquationName` | function | [`core.md`](core.md#signingequationname) |
+| `signMemberProof` | function | [`core.md`](core.md#signmemberproof) |
 | `signOrigin` | function | [`core.md`](core.md#signorigin) |
 | `signPersonKeyLink` | function | [`core.md`](core.md#signpersonkeylink) |
 | `signReachabilityClaim` | function | [`core.md`](core.md#signreachabilityclaim) |
@@ -353,6 +354,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `verifyEd25519StrictBatch` | function | [`core.md`](core.md#verifyed25519strictbatch) |
 | `verifyEviction` | function | [`core.md`](core.md#verifyeviction) |
 | `verifyGroupProof` | function | [`core.md`](core.md#verifygroupproof) |
+| `verifyMemberProof` | function | [`core.md`](core.md#verifymemberproof) |
 | `verifyOrigin` | function | [`core.md`](core.md#verifyorigin) |
 | `verifyPersonKeyChain` | function | [`core.md`](core.md#verifypersonkeychain) |
 | `verifyReachabilityClaim` | function | [`core.md`](core.md#verifyreachabilityclaim) |

@@ -204,6 +204,9 @@ export function deriveRoster({
         // re-verifies it themselves, so relaying grants the relayer no authority
         // (`circleAddressAnnouncement.js`). Absent on a pre-2026-08-02 trail: the row is unchanged.
         circleAddressProof,
+        // …and the member's own key over that address (`memberProof`), kept by the writer only when it verified: a
+        // re-tell carries it, and the receiver checks it again
+        memberProof: typeof src.memberProof === 'string' && src.memberProof ? src.memberProof : undefined,
         personaProperties: (personaProperties && typeof personaProperties === 'object'
           && Object.keys(personaProperties).length) ? personaProperties : undefined,
       });

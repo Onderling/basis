@@ -44,7 +44,7 @@ const LINK_REFUSAL_CODES_LIST = ['earlier-link-proof'];
  * a shared copy from someone not known, an answer or a cancel from someone the event does not name, a circle's broadcast
  * from someone not on that circle's roster. Nothing is kept; the inbound table writes one of these.
  */
-const INBOUND_REFUSAL_CODES_LIST = ['sender-not-known', 'not-the-organiser', 'not-invited', 'not-a-member'];
+const INBOUND_REFUSAL_CODES_LIST = ['sender-not-known', 'not-the-organiser', 'not-invited', 'not-a-member', 'not-the-member'];
 export const INBOUND_REFUSAL_CODES = Object.freeze([...INBOUND_REFUSAL_CODES_LIST]);
 
 /** The circle policy's code: a joined circle's 'policy pending' mark could not be written (it is held in memory for the run). */

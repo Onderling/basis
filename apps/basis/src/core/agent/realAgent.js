@@ -57,7 +57,8 @@ import { contentSealStrategy } from '../../v2/contentAtRest.js';   // the device
 import { KeyUnreadable, KeyMissing } from './keyUnreadable.js';   // a key that is there but will not read: the boot stops, nothing is minted (L1115)
 import { createSealingBackend } from '@onderling/pseudo-pod';            // the seal above a blind local store
 import { reportNotReadable } from '@onderling/local-store';   // the one register the not-readable notice reads
-import { setShellContentSeal } from '../../v2/localStoreSeal.js';        // hand the content key to the shell's own stores
+import { setShellContentSeal, onShellContentSeal } from '../../v2/localStoreSeal.js';        // hand the content key to the shell's own stores; NKN looks again when it arrives
+import { followNknPersonas, nknClientFor } from '../../v2/nknFollow.js';   // NKN per persona, on while the person has it on
 import { wireEventLogPersistence } from '../../v2/eventLogPersistence.js';   // the device log hydrates HERE, where the key is
 import {
   createHistoryMirror, hydrateHistory, exportHistoryArchive, restoreCheckFor,
@@ -950,6 +951,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   const circlePersonas = new Map();   // circleId → profileId (non-default only)
   let onPersonaStarted = null;   // set once the own store exists: a persona that starts writes its device-map row
   let peerConnected = false;   // the transport is up (connectPeerTransport ran): a persona circle mapped later dials at once
+  // every persona's NKN client following the person's choices; made at connect (`bringNkn`), looked at again when the
+  // content key arrives (the choices are sealed) and when a persona starts
+  let nknFollow = null;
+  onShellContentSeal(() => { nknFollow?.refresh().catch(() => {}); });
   // the relay's answer at the last connect (`relayConnectOutcome`): what a settings line may say "Connected via" from
   let relayOutcome = null;
   const personaOf = (circleId) => personas.get(circlePersonas.get(circleId)) ?? persona;
@@ -1136,6 +1141,17 @@ export async function createRealHouseholdAgent(opts = {}) {
     }),
   });
   secureAgentRef.current = sa;
+  // THE AGENT'S STOP is the secure agent's shutdown (every shell's dispose calls it): the NKN followers stop FIRST, so
+  // no timer, content key or moved root opens a client on a stopped agent afterwards.
+  let agentStopped = false;
+  const saShutdown = sa.shutdown;
+  sa.shutdown = async () => {
+    agentStopped = true;
+    const f = nknFollow;
+    nknFollow = null;
+    if (f) await f.stop().catch(() => {});
+    return saShutdown();
+  };
   registerPersonIdentity();   // the person key speaks on the wire from here (relays take its address when they connect)
   const chatAgent = sa.agent;
   const chatId    = chatAgent.identity;
@@ -2096,6 +2112,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         // as it, never fall back to the default's canonical identity
         await registerPersonaIdentities(id, rt);
         try { onPersonaStarted?.(id); } catch { /* the device map row is written at the next boot */ }
+        nknFollow?.refresh().catch(() => {});   // its NKN follows the reader too
         return rt;
       } catch (err) { console.warn(`[persona] ${id} could not start: ${err?.message ?? err}`); return null; }
     };
@@ -4884,6 +4901,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // and retires it. Spine acts like any other: on a point that has not caught up they wait; on a device that is not the
   // point they go to it. If the revoked device IS the point, the point moves here first.
   const circleRootMovedListeners = new Set();
+  // a persona's NKN seed follows its circle root: a moved root reopens its client at the new address (the card follows)
+  circleRootMovedListeners.add(async () => { await nknFollow?.refresh(); });
   // THE HAND-OVER of the next circle root to the person's SURVIVING full devices: sent only to the device addresses live
   // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
   // among them), over the own-devices lane, held for a device that is away. Each carries, per circle, the root's own
@@ -10992,16 +11011,45 @@ export async function createRealHouseholdAgent(opts = {}) {
       // the alpha's one default transport, was never dialled at all, while the settings panel said
       // "connected". With a relay configured it comes up FIRST, and NKN is brought up beside it without
       // being waited for: its outcome is a log line and, when it does connect, a wider route set. Without a
-      // relay, NKN is awaited as before — the NKN-only walks keep their contract.
+      // relay, NKN is awaited.
+      //
+      // NKN RUNS ONLY WHILE THE PERSON HAS IT ON (decision 2026-12-03, "NKN per persona"): every persona's client
+      // follows the one reader over the person's choices (`opts.nknChoices`, the sealed store the shell hands). The
+      // primary persona's client is the router's slot, every other persona's its own (`nknClientFor`). A start that
+      // fails is said and tried again at the next look; the relay never waits on it.
       let nknUp = false;
+      const routerModeFollows = () => {
+        if (sa.relay?.status !== 'connected') return;
+        try { sa.setTransportMode(nknUp ? 'both' : 'relay'); } catch { /* the mode stays */ }
+      };
       const bringNkn = async () => {
-        if (!nknLib) return;
-        try {
-          await sa.peer.connect({ nknLib, onPeerMessage: routedOnPeerMessage, nknSeed: personaNknSeed(persona) });
-          nknUp = true;
-        } catch (err) {
-          if (typeof console !== 'undefined') console.warn(`[realAgent] nkn connect failed${relayUrl ? ' (the relay carries on)' : ' (no cross-peer wire — nkn was the only transport)'}:`, err?.message ?? err);
-          if (!relayUrl) throw err;
+        if (!nknLib || agentStopped) return;
+        const previous = nknFollow;
+        nknFollow = null;
+        if (previous) await previous.stop().catch(() => {});
+        if (agentStopped) return;   // stopped while the old followers closed
+        nknFollow = followNknPersonas({
+          personas: () => [...personas.entries()].filter(([, rt]) => rt?.chatId?.pubKey),
+          versionOf: (rt) => rt?.circleRoot?.epoch ?? null,   // a re-key moves the seed: the client reopens at the new address
+          read: async () => (typeof opts.nknChoices?.read === 'function' ? opts.nknChoices.read() : {}),
+          clientFor: (pid, rt) => {
+            const c = nknClientFor({ sa, pid, primaryId, rt, seedOf: personaNknSeed, nknLib, onPeerMessage: routedOnPeerMessage });
+            const said = (what) => (err) => {
+              if (typeof console !== 'undefined') console.warn(`[realAgent] nkn ${what} failed for a persona${relayUrl ? ' (the relay carries on)' : ''}:`, err?.message ?? err);
+              throw err;
+            };
+            if (pid !== primaryId) return { start: () => c.start().catch(said('start')), stop: () => c.stop().catch(said('stop')) };
+            return {
+              start: async () => { await c.start().catch(said('start')); nknUp = true; routerModeFollows(); },
+              stop: async () => { nknUp = false; routerModeFollows(); await c.stop().catch(said('stop')); },
+            };
+          },
+          // a period's end is looked at again; the timer never keeps a process alive on its own
+          setTimer: (fn, ms) => { const t = setTimeout(fn, ms); try { t?.unref?.(); } catch { /* a browser timer */ } return t; },
+        });
+        await nknFollow.refresh();
+        if (!relayUrl && !nknUp && typeof console !== 'undefined') {
+          console.warn('[realAgent] no connection point and NKN is off for this persona: nobody can reach this device until one is set or NKN is switched on');
         }
       };
       // T3a (unification / OBJ-1) — when a relay is configured, bring it up. With NKN also up the
@@ -11049,7 +11097,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (relayUrl) {
         await bringRelay();
         // NKN beside it, unawaited: when it connects later the router widens to both routes.
-        bringNkn().then(() => { if (nknUp && sa.relay?.status === 'connected') sa.setTransportMode('both'); }).catch(() => { /* said above */ });
+        bringNkn().catch(() => { /* said above; the router widens to both when the slot opens (routerModeFollows) */ });
       } else {
         await bringNkn();
       }

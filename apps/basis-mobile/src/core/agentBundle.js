@@ -29,6 +29,7 @@
  */
 import { buildShellSealedDataSource } from '../../../basis/src/v2/shellSealedDataSource.js';   // a shell's own store: sealed, never before the key
 import { storageName } from '../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
+import { sealedNknChoiceStore } from '../../../basis/src/v2/nknSwitch.js';   // NKN per persona: the person's choices
 import { composeManifests, buildManifestsByOrigin } from './composeManifests.js';
 import { connectionManifests } from '../../../basis/src/v2/connectionManifests.js';
 import { getCircleVersionStore } from './circleVersioning.js';
@@ -319,6 +320,8 @@ export async function bootAgentBundle(opts = {}) {
       t: opts.t,
       // the person's one availability record (read here; the launcher's store writes it): away matches no offering
       availability: () => makeAvailabilityStoreRN(AsyncStorage).get(),
+      // the person's NKN choices, sealed at rest: every persona's NKN client runs only while the reader says on
+      nknChoices: sealedNknChoiceStore(AsyncStorage),
       // a circle's appointments are that circle's store's items (read and written with its id); no circle → my own calendar
       ...PERSON_NODE_STORE_OPTS,
       // …which is my OWN store (the own-devices scope): sealed, in AsyncStorage, back after a restart

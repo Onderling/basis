@@ -658,6 +658,17 @@ export async function createRealHouseholdAgent(opts = {}) {
     hadHistory: async (circleId) => {
       try { return !!(await readSelfCircleMemberships())?.[circleId]; } catch { return true; }
     },
+    // A POD COPY CAN BE SHORT OR OLD: after the read, a circle with someone else who can answer (the person's own other
+    // device, or another row on its roster) waits the answer window for their catch-up before this device signs there.
+    // Not readable yet (early in the start, the roster unread) → waits: the safe side.
+    settleMs: RESTORE_ANSWER_WAIT_MS,
+    hasOthers: async (circleId) => {
+      if ((await deviceSiblingRowsOf(circlePersonas.get(circleId) ?? primaryId)).some((d) => d?.address)) return true;
+      const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members;
+      if (!Array.isArray(rows)) throw new Error('the roster is not readable');
+      const me = circleSelf(circleId)?.webid ?? null;
+      return rows.some((r) => { const id = r?.webid ?? r?.addr ?? null; return id && id !== me; });
+    },
     founded: Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : [],
     onFounded: (circleId) => {
       restoreHoldFounded.add(circleId);

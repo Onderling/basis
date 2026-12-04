@@ -13,6 +13,7 @@ const text = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], b
 const sectionsIn = (out, tab) => out.tabs.find((x) => x.id === tab).sections;
 
 const full = {
+  cardsAtDoor: [{ from: "k9", line: { key: "circle.nearbyScreen.card_at_door", vars: { name: "Mila" } }, actions: ["held-accept"] }],
   chat: [{ id: 'm1', text: 'hoi' }],
   myAsks: [{ ask: { id: 'a1' }, heard: 2, answers: [] }],
   asks: [{ ask: { id: 'a2' } }],

@@ -60,6 +60,7 @@ export function renderCircleNearby(container, {
   onSay = null,
   onInviteAction = null,
   onShareCard = null,     // (answerFrom, event) — 'deel je kaart' on an answer to my ask; the press goes with it
+  onAcceptCard = null,    // (from, event) — Accept on a card the contact door held; the press goes with it
   onSetQuiet = null,      // (bool) — "even stil" for this once; the controller's setQuiet (a host with a radio control)
   onSetRadio = null,      // ('on'|'off') — the persisted radio switch; the controller's setRadio
   onHereChoose = null,    // ('visible'|'quiet'|'off') — the gear menu's choice; the host runs `nearbyHereChoose`
@@ -244,6 +245,7 @@ export function renderCircleNearby(container, {
     'nearby-ask-field': paintAskField,
     'nearby-ask-off': paintAskOff,
     'nearby-my-asks': paintMyAsks,
+    'nearby-cards-at-door': paintCardsAtDoor,
     'nearby-asks': paintAsks,
     'nearby-peers': paintPeers,
     'nearby-invites': paintInvites,
@@ -481,6 +483,30 @@ export function renderCircleNearby(container, {
 
     // Result of the last action — the real reach of a broadcast, or that an answer just made me visible.
     if (notice) block.appendChild(paintNotice());
+    return block;
+  }
+
+  // A card someone here shared, held at the contact door (they were not chosen): the model's line and Accept
+  function paintCardsAtDoor() {
+    const block = document.createElement('div');
+    block.className = 'circle-nearby__cards-at-door';
+    for (const c of Array.isArray(model?.cardsAtDoor) ? model.cardsAtDoor : []) {
+      const row = document.createElement('div');
+      row.className = 'circle-nearby__card-at-door';
+      row.dataset.from = c.from ?? '';
+      const line = document.createElement('div');
+      if (c.line) line.textContent = tr(c.line.key, c.line.vars);
+      row.appendChild(line);
+      if ((c.actions ?? []).includes('held-accept') && typeof onAcceptCard === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cc-btn cc-btn--primary circle-nearby__accept-card';
+        btn.textContent = tr('circle.nearbyScreen.held_accept');
+        btn.addEventListener('click', (ev) => onAcceptCard(c.from, ev));
+        row.appendChild(btn);
+      }
+      block.appendChild(row);
+    }
     return block;
   }
 

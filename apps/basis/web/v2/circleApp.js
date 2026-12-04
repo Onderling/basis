@@ -1717,6 +1717,8 @@ function ensureNearbyRoom(agent = _peerAgent) {
     signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
     // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is
     door: (m) => (circleContactChannel?.cardAtDoor ? circleContactChannel.cardAtDoor(m) : 'no-door'),
+    // Accept on the room screen is the message request's own accept (the one every Contacten row uses)
+    acceptRequest: (from, persona) => acceptMessageRequest({ callSkill: rawCallSkill, channel: circleContactChannel, from, ...(persona ? { persona } : {}) }),
   });
   _nearbyRoom = createNearbyRoomBinding({
     sendPeerMessage: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
@@ -1734,6 +1736,7 @@ function ensureNearbyRoom(agent = _peerAgent) {
     myFace: () => _nearbyIdentity.myFace(),
     myReachCard: (roomKey) => _nearbyIdentity.myReachCard(roomKey),
     takeCard: (card, m) => _nearbyIdentity.takeReachCard(card, m),
+    acceptCard: (contactId) => _nearbyIdentity.acceptReachCard(contactId),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
   // An answer to MY ask stays in the room (the Nearby screen shows it under the ask); it opens no thread.
@@ -4442,6 +4445,12 @@ function showNearby() {
     onShareCard: async (from, ev) => {
       const r = await _nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: ev ?? null } });
       notice = reachSharedNotice(r);   // whom my card went to
+      draw(nearbyScreen.model());
+    },
+    // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
+    onAcceptCard: async (from, ev) => {
+      const r = await _nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: ev ?? null } });
+      notice = r?.ok ? null : { key: 'card_at_door_failed' };
       draw(nearbyScreen.model());
     },
     level: roomLevel,

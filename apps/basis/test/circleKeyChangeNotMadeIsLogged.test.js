@@ -10,7 +10,7 @@ import { KeyWriteContendedError, MemberUnknownError } from '@onderling/pod-clien
 function routerThrowing(err) {
   const refusals = { note: vi.fn() };
   const controlAgent = { addMember: async () => { throw err; }, grantRecipient: async () => { throw err; } };
-  const router = createCircleControlAgentRouter(() => ({ controlAgent }), { refusals });
+  const router = createCircleControlAgentRouter(() => ({ controlAgent, ownsRoot: true }), { refusals });
   return { router, refusals };
 }
 

@@ -17,6 +17,35 @@
 
 import { CREATIVE_VERBS } from './renderWeb.js';
 import { gateVerbsOf } from './gateVerbs.js';
+import { verbKind } from './atoms.js';
+
+/**
+ * WHERE AN OP'S CONTROL IS, for a person who does not type commands. A generated one the projectors make from
+ * `surfaces.ui` / `surfaces.page` / a creative verb; a HAND-BUILT one a shell paints itself is invisible to a scan of
+ * declarations, so the op says so: `control: { handBuilt: '<the screen it is on>' }`. An op that is deliberately
+ * command-only says why: `control: { none: '<reason>' }`.
+ * @param {object} op
+ * @param {boolean} screen  the op has a generated screen surface
+ * @returns {'generated'|'hand-built'|'none-declared'|null}  null = nothing says where its control is
+ */
+export function controlOf(op, screen) {
+  if (screen) return 'generated';
+  const c = op?.control;
+  if (c && typeof c === 'object') {
+    if (typeof c.handBuilt === 'string' && c.handBuilt.trim()) return 'hand-built';
+    if (typeof c.none === 'string' && c.none.trim()) return 'none-declared';
+  }
+  return null;
+}
+
+/**
+ * Does the op only READ? Asked of what the manifest already declares, never a list of verbs kept here: no `writes`
+ * declaration, and a verb the atoms or the manifest's `domainVerbs` classify as a read (`verbKind`; the scopes guard
+ * holds every writing op to a `writes`). An unclassified verb is not a read.
+ */
+export function opReads(manifest, op) {
+  return op?.writes === undefined && op?.appends === undefined && verbKind(manifest, op?.verb) === 'read';
+}
 
 const SURFACES = [
   { key: 'chat',   label: 'chat',       detect: (s)     => !!s.chat },
@@ -52,6 +81,8 @@ export function renderCoverage(manifestOrList) {
       if (s.internal === true) continue;
       const row = { app, op: op.id, verb: op.verb ?? '' };
       for (const surf of SURFACES) row[surf.key] = !!surf.detect(s, op);
+      row.reads = opReads(m, op);
+      row.control = controlOf(op, row.screen);
       row.gateVerbs = (s.slash && s.slash.match ? gateVerbsOf(m, op) : []).map((v) => v.join(' '));
       rows.push(row);
     }
@@ -75,7 +106,19 @@ export function renderCoverage(manifestOrList) {
   }
   const totals = { ops: rows.length, flows: flows.length };
   for (const surf of SURFACES) totals[surf.key] = rows.filter((r) => r[surf.key]).length;
+  totals.reads = rows.filter((r) => r.reads).length;
+  totals.handBuilt = rows.filter((r) => r.control === 'hand-built').length;
   return { surfaces: SURFACES.map(({ key, label }) => ({ key, label })), rows, flows, totals };
+}
+
+/**
+ * THE OPS WITHOUT A CONTROL: an op that CHANGES something, has a slash command, and nothing says where its control
+ * is — so a person who does not type commands cannot do it. A read is never in this list (a read is asked, not
+ * done), and an op with a declared hand-built control, or a declared reason for having none, is not either.
+ * @returns {Array<{app: string, op: string, verb: string}>}
+ */
+export function opsWithoutControl(coverage) {
+  return coverage.rows.filter((r) => r.slash && !r.reads && r.control === null).map((r) => ({ app: r.app, op: r.op, verb: r.verb }));
 }
 
 /** Ops missing a given surface — the work list for that surface (e.g. coverageGaps(cov, 'gate')). */
@@ -89,18 +132,18 @@ export function formatCoverageMarkdown(coverage, { mark = '✅', blank = '·' } 
   const cell = (b) => (b ? mark : blank);
   const cols = surfaces.map((s) => s.label);
   const out = [
-    `| app | op | verb | ${cols.join(' | ')} | gate verbs |`,
-    `|${'---|'.repeat(cols.length + 4)}`,
+    `| app | op | verb | reads | ${cols.join(' | ')} | control | gate verbs |`,
+    `|${'---|'.repeat(cols.length + 6)}`,
   ];
   let lastApp = null;
   for (const r of rows) {
     const app = r.app !== lastApp ? `**${r.app || '—'}**` : '';
     lastApp = r.app;
     const cells = surfaces.map((s) => cell(r[s.key])).join(' | ');
-    out.push(`| ${app} | \`${r.op}\` | ${r.verb} | ${cells} | ${r.gateVerbs.join(', ')} |`);
+    out.push(`| ${app} | \`${r.op}\` | ${r.verb} | ${r.reads ? 'read' : blank} | ${cells} | ${r.control ?? blank} | ${r.gateVerbs.join(', ')} |`);
   }
-  out.push(`|${'---|'.repeat(cols.length + 4)}`);
-  out.push(`| **totals** | ${totals.ops} ops | | ${surfaces.map((s) => totals[s.key]).join(' | ')} | |`);
+  out.push(`|${'---|'.repeat(cols.length + 6)}`);
+  out.push(`| **totals** | ${totals.ops} ops | | ${totals.reads} | ${surfaces.map((s) => totals[s.key]).join(' | ')} | ${totals.handBuilt} hand-built | |`);
   const flows = coverage.flows ?? [];
   if (flows.length) {
     out.push('', '### Flows', '', '| app | flow | kind | scope | steps | declared effects |', `|${'---|'.repeat(6)}`);

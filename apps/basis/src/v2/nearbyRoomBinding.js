@@ -463,6 +463,13 @@ export function createNearbyRoomBinding({
         cardsAtDoor:         () => this.cardsAtDoor(),
         subscribeToCardsAtDoor: (fn) => this.subscribeToCardsAtDoor(fn),
         myRoomAddress:       this.myRoomAddress,
+        // which contact a person in the room is: the address a card from that room key named (a card RECEIVED makes a
+        // contact; mine shared makes nobody mine), or null — what a tap on their row opens
+        contactOf:           (roomKey) => {
+          let contact = null;
+          for (const [address, key] of roomKeyOfCard) if (key === roomKey) contact = address;   // the newest card wins
+          return contact;
+        },
       };
     },
     /**

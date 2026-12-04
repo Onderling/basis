@@ -70,6 +70,9 @@ export const SCREEN_SECTIONS = Object.freeze({
     Object.freeze({ id: 'nearby-cards-at-door', titleKey: null }),
     Object.freeze({ id: 'nearby-chat',     titleKey: null }),
     Object.freeze({ id: 'nearby-chat-off', titleKey: null }),
+    // who is here, on this tab too (the walk found them only under Questions); a tap on a row: a contact's thread, or
+    // for anyone else one line on how to reach them (`row.tap`, nearbyScreen.js)
+    Object.freeze({ id: 'nearby-peers',    titleKey: null }),
   ]),
   // Questions: the ask field, the person's own asks (who heard it, its answers), the room's asks (why one fits), who is
   // here, and circles offered here.

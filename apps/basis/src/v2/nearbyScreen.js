@@ -183,6 +183,8 @@ export function nearbyVisibilityKey(visibility) {
 export function createNearbyScreen({
   control = null,
   subscribeToPeers = null,
+  // which contact a person in the room is (the room binding's `contactOf`: the card that came from their room key)
+  contactOf = null,
   subscribeToNetwork = null,
   mySkills = () => [],
   myPseudonym = null,
@@ -444,7 +446,15 @@ export function createNearbyScreen({
       const actions = Array.isArray(supportedActions)
         ? decided.actions.filter((a) => supportedActions.includes(a))
         : decided.actions;
-      return { ...row, ...decided, actions };
+      // what a tap on the row does, decided here for both shells: a CONTACT opens their thread (by the contact the card
+      // made, never the room key); with NO CARD from them this visit, one line on how to reach them. That line makes no
+      // claim about the person: the room key is per visit, so a contact from an earlier visit has no card here yet.
+      let contactId = null;
+      try { contactId = typeof contactOf === 'function' ? (contactOf(row.id) ?? null) : null; } catch { contactId = null; }
+      const tap = contactId
+        ? { kind: 'contact', contactId, name: row.pseudonym }
+        : { kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: row.pseudonym } } };
+      return { ...row, ...decided, actions, tap };
     });
     // Live asks only, newest first. An expired one is not "greyed out" — it is gone, because the room has
     // moved on and an answer to it would arrive to nobody.

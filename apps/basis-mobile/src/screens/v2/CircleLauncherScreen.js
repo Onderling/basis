@@ -363,6 +363,7 @@ import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven 
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
 import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
+import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
 import { launcherListPaint } from './launcherListPaint.js';
 import { bootFailureNotice, storedValueRefusedNotice } from '../../../../basis/src/v2/bootFailure.js';
@@ -968,6 +969,13 @@ export default function CircleLauncherScreen({
     try { p = await policyStore.get(selected.id); } catch { /* defaults */ }
     setSelectedPolicy(p ?? {});   // read: {} when the circle has no record (web parity) — null means not read yet
   }, [selected, policyStore]);
+  // …and again when this circle's policy changes while it is open (an admin's save on another device, a vote decided):
+  // the policy store announces every write that moved it (web alike), so the tabs, gates and "+" follow without the
+  // circle being left and opened again. The circle's change feed fires earlier, when the statement lands.
+  useEffect(() => {
+    if (!selected?.id) return undefined;
+    return onCirclePolicyChange((cid) => { if (cid === selected.id) reloadSelectedPolicy().catch(() => {}); });
+  }, [selected?.id, reloadSelectedPolicy]);
   useEffect(() => {
     if (!selected?.id) { setSelectedPolicy(null); return; }
     let alive = true;
@@ -2900,7 +2908,8 @@ export default function CircleLauncherScreen({
           selvesOn={selvesOn}
           onBack={() => setView('list')}
           onAction={handleNearbyAction}
-
+          // a tap on a contact in the room: their thread, through the Contacts list's own door (web parity)
+          onOpenContact={(tap) => openContactThreadById(tap.contactId, { name: tap.name })}
           onJoinInvite={(uri) => setJoinArgs({ invite: uri })}
         />
       </WithTabBar>
@@ -6053,7 +6062,7 @@ function AddRelayForm({ styles, onAdd, addError }) {
 // it is deliberately tied to the React lifecycle rather than to a button, because the failure mode is a
 // user who *thinks* they left. Navigating away, backgrounding, or a crash mid-render all unmount, and all
 // must stop the announcement.
-function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite }) {
+function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite, onOpenContact = null }) {
   const [model, setModel] = useState(null);
   // WHO THIS DEVICE ENTERS THE ROOM AS — the switcher's set decides (nearbyIdentity.js); several ticked: the last answer
   // here, else the one question. The bundle's face reads it through the getter handed in here.
@@ -6273,6 +6282,8 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       onAskAction={askAction}
       onShareCard={shareCard}
       onAcceptCard={acceptCard}
+      // a tap on a person (the model's `row.tap`): a contact's thread; else how to reach them
+      onPersonTap={(tap) => { if (tap?.kind === 'contact') onOpenContact?.(tap); else setNotice(tap?.notice ?? null); }}
       onToggleAllow={toggleAllow}
       onSubmitCard={submitCard}
       onPrefillCard={() => bundle?.nearbyIdentity?.cardPrefill?.() ?? Promise.resolve({})}
@@ -6408,7 +6419,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
 function NearbyScreen({
   model, roomView = null, onPickRoomSelf = null, onBack, onAction, onAskAction, onCompose, composing, notice, onSubmitAsk,
   answering, answeringAsk = null, onSubmitAnswer, onCancel, onToggleAllow, onPrefillCard, level = null, wizard = null, onLevelChange, onSetQuiet, onSetRadio, onSubmitCard, onSay, onInviteAction,
-  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null,
+  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
@@ -6519,10 +6530,13 @@ function NearbyScreen({
       <View testID="nearby-peers">
         <View style={styles.list}>
           {rows.map((row) => (
-            <View
+            <Pressable
               key={row.id || row.pseudonym}
               style={styles.row}
               testID={`nearby-row-${row.id || row.pseudonym}`}
+              accessibilityRole="button"
+              // a tap on the person does something visible at once (the model's `row.tap`); its buttons keep their own act
+              onPress={() => { if (row.tap && typeof onPersonTap === 'function') onPersonTap(row.tap); }}
             >
               <Text style={styles.rowName}>{row.pseudonym}</Text>
               {row.sharedSkills.length ? (
@@ -6549,7 +6563,7 @@ function NearbyScreen({
                   ))}
                 </View>
               ) : null}
-            </View>
+            </Pressable>
           ))}
         </View>
         {rows.some((row) => row.note === 'nearby-not-member') ? (

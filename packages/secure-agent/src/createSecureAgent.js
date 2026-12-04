@@ -3100,6 +3100,15 @@ export async function createSecureAgent(opts = {}) {
       throw Object.assign(new Error(`secure-agent: refused, "${sel.name}" cannot carry the address this send must speak as`),
         { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
     }
+    // NKN speaks only as the identity its client was opened for (the router's slot: the default persona; a persona's
+    // own client: that persona). The main-address fallback is retired for NKN (decision 2026-12-03, "NKN per persona"):
+    // a send speaking as any OTHER address of ours (a circle's, a room's) never leaves on an NKN client, whatever scope
+    // the caller handed; the failover loop moves on to the next transport.
+    const nativeKey = tx.identity?.pubKey ?? identity.pubKey;
+    if (sendAs && kindOf(tx, sel.name) === 'nkn' && sendAs !== nativeKey && sendAs !== tx.address) {
+      throw Object.assign(new Error(`secure-agent: refused, NKN speaks only as its own persona, not as ${String(sendAs).slice(0, 16)}…`),
+        { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
+    }
     const speakAs = (sendingIdentity && !aliasBlind) ? sendAs : null;
     if (sendingIdentity && aliasBlind && typeof console !== 'undefined') {
       console.info(`[secure-agent] "${sel.name}" cannot carry per-circle addresses — speaking as the canonical `

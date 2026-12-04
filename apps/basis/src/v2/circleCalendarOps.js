@@ -21,7 +21,7 @@ import { reminderLayerFromWords } from './reminderWords.js';
 import { addChildTo } from '@onderling/item-store';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
 import { buildEvent, retimeEvent, eventsInWindow, remoteChangeRefused } from '@onderling-app/calendar';
-import { rsvpItem, signedRsvpItem, withAnswers, RSVP_TYPE } from './rsvpItems.js';
+import { rsvpItem, signedRsvpItem, receivedRsvpItem, withAnswers, RSVP_TYPE } from './rsvpItems.js';
 import { calendarManifest } from '../../../calendar/manifest.js';
 import { matchEntry, choicesOf } from './entryRef.js';
 
@@ -214,6 +214,16 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
       if (refusedAnswer) return { ok: false, error: refusedAnswer };
       // the answer is its own item, written as the answering self — the event itself is not touched
       const facts = { eventId: event.id, person: answerer, response };
+      // …except an answer that came from someone else (`from`, checked above: I organise it and invited them): my store
+      // keeps only what I write, so it is kept as a RECEIVED answer, written as me and naming them (rsvpItems.js)
+      if (typeof args?.from === 'string' && args.from) {
+        // kept as the appointment's own maker (the self I organise it as: `remoteChangeRefused` checked that it is mine)
+        const me = (typeof event.createdBy === 'string' && event.createdBy) ? event.createdBy
+          : (typeof localActor === 'function' ? localActor(circleId, null) : localActor);
+        if (!me) return noSelf();
+        await storeFor(circleId).put(receivedRsvpItem({ ...facts, person: args.from }), { by: me });
+        return { ok: true, title: event.title, startsAt: event.startsAt, message: t(`circle.calendar.rsvp_${response}`, { title: event.title, when: stamp(event) }) };
+      }
       const signer = typeof signerFor === 'function' ? await signerFor(circleId).catch(() => null) : null;
       // a circle's answer is signed by the answering self's circle identity; one that cannot be signed is not written
       if (typeof signerFor === 'function' && !(signer?.pubKey && typeof signer.sign === 'function' && typeof encode === 'function')) return noSelf();

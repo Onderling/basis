@@ -24,7 +24,7 @@
  */
 
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
-import { withAnswers, RSVP_TYPE, rosterAnswerRule } from '../../v2/rsvpItems.js';
+import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
 import { TRANSPORT_MODES } from '../../v2/circleSettingsControls.js';
 import {
@@ -9234,13 +9234,17 @@ export async function createRealHouseholdAgent(opts = {}) {
       // the own agenda AS the selves the call is for (`ownSelvesOf`): their appointments only, default-deny
       // (`ownStoreAsSelf`); the own Agenda itself is every self's container. Made per call: the set differs per call.
       const selves = ownSelvesOf(ctx);
+      // …and the answers to them: an answer someone I invited sent me is kept here as the appointment's maker
       const agendaView = ownStoreAsSelf(ownCalendarStore, (row) => row?.defaultChild === 'calendar-event'
-        || (row?.type === 'calendar-event' && selves.has(selfOfOwnItem(row))));
+        || ((row?.type === 'calendar-event' || row?.type === RSVP_TYPE) && selves.has(selfOfOwnItem(row))));
       const ops = makeCircleCalendarOps({
         storeFor: () => agendaView,
         activeCircle: () => OWN_DEVICES_SCOPE,
         t: translatorFor(callLang(ctx?.lang) || null),
         localActor: 'me',
+        // an answer I received counts here only when one of my selves kept it (rsvpItems.js `ownAgendaAnswerRule`)
+        answerRuleFor: async () => ownAgendaAnswerRule((writer) => writer === 'me' || writer === chatId?.pubKey
+          || [...personas.values()].some((rt) => rt?.chatId?.pubKey === writer)),
       });
       // SHARED WITH A CONTACT: a minimal copy in the pair circle of the self the contact is filed under, carried by its
       // lane; the link stays on this side (the source's `shared` mark), so a move or a cancel here re-shares it

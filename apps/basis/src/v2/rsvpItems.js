@@ -32,10 +32,30 @@ export function rsvpItem({ eventId, person, response, at = Date.now() }) {
   return { type: RSVP_TYPE, id: rsvpItemId(eventId, person), event: eventId, by: person, response, at };
 }
 
+/**
+ * An answer someone else sent me (the wire's sender, checked by the calendar: I organise the appointment and invited
+ * them), kept in my OWN store, which keeps only what I write: written as me, naming them, marked `received`. It counts
+ * only on my own agenda, by its own rule (`ownAgendaAnswerRule`); the default rule and a circle's roster rule never
+ * count it, so a co-member cannot write an answer in another's name by marking it received.
+ */
+export function receivedRsvpItem(facts) {
+  return { ...rsvpItem(facts), received: true };
+}
+
 /** Whether an rsvp item speaks for the self that wrote it (else it is ignored, never shown as anyone's answer). */
 export function speaksForItsWriter(it) {
   return it?.type === RSVP_TYPE && typeof it.by === 'string' && !!it.by && it.updatedBy === it.by
     && it.id === rsvpItemId(it.event, it.by) && RSVP_RESPONSES.includes(it.response);
+}
+
+/**
+ * The rule for a person's OWN agenda: my own answers (the local shape), and an answer I received, kept by one of my
+ * selves (`isMine(updatedBy)`). Nowhere else: a circle store keeps the roster's rule.
+ * @param {(writer: string) => boolean} isMine
+ */
+export function ownAgendaAnswerRule(isMine) {
+  return (it) => speaksForItsWriter(it) || (it?.received === true && wellFormed(it)
+    && typeof it.updatedBy === 'string' && !!it.updatedBy && (() => { try { return isMine(it.updatedBy) === true; } catch { return false; } })());
 }
 
 /** The exact words an answer's signature covers. */

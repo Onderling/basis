@@ -15,6 +15,7 @@ import { contactSendRoute } from '../../../../basis/src/v2/contactsSource.js';
 import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
 import { contactSealMark } from '../../../../basis/src/v2/contactSealMark.js';
 import { earlierRoomMessages } from '../../../../basis/src/v2/nearbyKept.js';
+import { reachSharedNotice } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { createComposerCommands } from '../../../../basis/src/v2/composerCommands.js';
 import { t } from '../../core/localisation.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
@@ -130,7 +131,8 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
     if (r?.ok) {
       room?.settleReach?.(peerAddr);
       setPendingReach(null);
-      setMessages((prev) => [...prev, { id: mkId(), origin: 'user', text: t('circle.nearbyScreen.reach_shared_you') }]);
+      const said = reachSharedNotice(r);   // whom my card went to
+      setMessages((prev) => [...prev, { id: mkId(), origin: 'user', text: t(`circle.nearbyScreen.${said.key}`, said.vars) }]);
     }
   };
   // a draft to start with (the feedback door's prefill) — the person reads it, writes on, and sends it themselves

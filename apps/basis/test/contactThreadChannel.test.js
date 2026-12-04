@@ -220,3 +220,39 @@ describe('createContactThreadChannel — the pre-send floor', () => {
     expect(sent[0].text).toBe('bel me op 06 12345678');
   });
 });
+
+describe('createContactThreadChannel — a card shared in the Nearby room, at the same door (cardAtDoor)', () => {
+  // The room hands a card over with no words; it is decided as a first turn carrying that card is (Frits 2026-12-04).
+  const mk = ({ known = [], blocked = [], members = [] } = {}) => {
+    const holds = [];
+    const ch = createContactThreadChannel({
+      sendToPeer: () => {},
+      messageRequests: {
+        isKnown: (k) => known.includes(k), isBlocked: (k) => blocked.includes(k),
+        isMember: ({ contactId }) => members.includes(contactId),
+        hold: async (turn) => { holds.push(turn); return { held: true }; },
+      },
+    });
+    return { ch, holds };
+  };
+  const card = 'onderling-contact://card-of-k';
+  it('known → known; a stranger → held on their request WITH the card; blocked → blocked, nothing held', async () => {
+    const a = mk({ known: ['K'] });
+    expect(await a.ch.cardAtDoor({ card, contactId: 'K', fromAddr: 'K' })).toBe('known');
+    expect(a.holds).toEqual([]);
+    const b = mk();
+    expect(await b.ch.cardAtDoor({ card, contactId: 'S', fromAddr: 'S', messageId: 'reach:1' })).toBe('held');
+    expect(b.holds).toEqual([expect.objectContaining({ from: 'S', card, text: '' })]);
+    const c = mk({ blocked: ['S'] });
+    expect(await c.ch.cardAtDoor({ card, contactId: 'S', fromAddr: 'S', chosen: true })).toBe('blocked');
+    expect(c.holds).toEqual([]);
+  });
+  it('chosen (I shared my card with them in the room first) counts as "I wrote to them first": known; a member is let on, not held', async () => {
+    const a = mk();
+    expect(await a.ch.cardAtDoor({ card, contactId: 'S', fromAddr: 'S', chosen: true })).toBe('known');
+    expect(a.holds).toEqual([]);
+    const m = mk({ members: ['M'] });
+    expect(await m.ch.cardAtDoor({ card, contactId: 'M', fromAddr: 'M' })).toBe('member');
+    expect(m.holds).toEqual([]);
+  });
+});

@@ -285,6 +285,19 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     expect(a.peer?.address ?? null).toBeNull();
   });
 
+  // the agent's stop (the shells' dispose → sa.shutdown) stops the NKN followers: a later look opens nothing
+  it('after the agent stops, a later look opens no NKN client', async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.stop' });
+    let made = 0;
+    const counted = { Client: function (o) { made += 1; return lib.Client.call(this, o); } };
+    const a = await createRealHouseholdAgent({ nknChoices: nknAlwaysOn() });
+    await a.connectPeerTransport({ nknLib: counted });
+    expect(made).toBe(1);
+    await a.sa.shutdown();
+    await a.connectPeerTransport({ nknLib: counted });
+    expect(made).toBe(1);
+  });
+
   it('connectPeerTransport requires nknLib OR relayUrl (nothing to connect → throws)', async () => {
     const a = await createRealHouseholdAgent();
     await expect(a.connectPeerTransport({})).rejects.toThrow(/nknLib and\/or relayUrl/);

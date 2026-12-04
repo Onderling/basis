@@ -1141,6 +1141,17 @@ export async function createRealHouseholdAgent(opts = {}) {
     }),
   });
   secureAgentRef.current = sa;
+  // THE AGENT'S STOP is the secure agent's shutdown (every shell's dispose calls it): the NKN followers stop FIRST, so
+  // no timer, content key or moved root opens a client on a stopped agent afterwards.
+  let agentStopped = false;
+  const saShutdown = sa.shutdown;
+  sa.shutdown = async () => {
+    agentStopped = true;
+    const f = nknFollow;
+    nknFollow = null;
+    if (f) await f.stop().catch(() => {});
+    return saShutdown();
+  };
   registerPersonIdentity();   // the person key speaks on the wire from here (relays take its address when they connect)
   const chatAgent = sa.agent;
   const chatId    = chatAgent.identity;
@@ -11012,10 +11023,11 @@ export async function createRealHouseholdAgent(opts = {}) {
         try { sa.setTransportMode(nknUp ? 'both' : 'relay'); } catch { /* the mode stays */ }
       };
       const bringNkn = async () => {
-        if (!nknLib) return;
+        if (!nknLib || agentStopped) return;
         const previous = nknFollow;
         nknFollow = null;
         if (previous) await previous.stop().catch(() => {});
+        if (agentStopped) return;   // stopped while the old followers closed
         nknFollow = followNknPersonas({
           personas: () => [...personas.entries()].filter(([, rt]) => rt?.chatId?.pubKey),
           versionOf: (rt) => rt?.circleRoot?.epoch ?? null,   // a re-key moves the seed: the client reopens at the new address

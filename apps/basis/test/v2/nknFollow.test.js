@@ -88,6 +88,56 @@ describe('the NKN client follows the reader', () => {
     expect(calls).toEqual(['start', 'start']);
   });
 
+  it('a start that fails is tried again by itself, after a growing wait, until it opens; no one has to look', async () => {
+    const r = { timers: [] };
+    let fails = 3;
+    const calls = [];
+    const f = followNkn({
+      personaId: 'p1',
+      read: async () => ({ p1: { persona: nknChoiceFrom('always', T0) } }),
+      start: async () => { calls.push('start'); if (fails-- > 0) throw new Error('nkn down at boot'); },
+      stop: async () => { calls.push('stop'); },
+      now: () => T0,
+      setTimer: (fn, ms) => { const t = { fn, ms, cleared: false }; r.timers.push(t); return t; },
+      clearTimer: (t) => { if (t) t.cleared = true; },
+      retryMs: 1000, retryMaxMs: 3000,
+    });
+    await f.refresh();
+    expect(f.running()).toBe(false);
+    const waits = [];
+    for (let i = 0; i < 3; i++) {
+      const t = r.timers.filter((x) => !x.cleared).at(-1);
+      waits.push(t.ms);
+      t.cleared = true;
+      await t.fn();
+    }
+    expect(calls).toEqual(['start', 'start', 'start', 'start']);
+    expect(waits).toEqual([1000, 2000, 3000]);
+    expect(f.running()).toBe(true);
+    expect(r.timers.filter((x) => !x.cleared)).toEqual([]);   // "always" has no end: no timer once open
+  });
+
+  it('a retry waiting when the person switches it off does not start it', async () => {
+    let stored = { p1: { persona: nknChoiceFrom('always', T0) } };
+    const timers = [];
+    const calls = [];
+    const f = followNkn({
+      personaId: 'p1',
+      read: async () => stored,
+      start: async () => { calls.push('start'); throw new Error('down'); },
+      stop: async () => { calls.push('stop'); },
+      now: () => T0,
+      setTimer: (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; },
+      clearTimer: (t) => { if (t) t.cleared = true; },
+      retryMs: 1000,
+    });
+    await f.refresh();
+    stored = {};
+    await f.refresh();
+    expect(timers.filter((x) => !x.cleared)).toEqual([]);
+    expect(calls).toEqual(['start']);
+  });
+
   it('stop() at the end stops a running client and no timer fires after', async () => {
     const r = rig({ p1: { contacts: { a: nknChoiceFrom('hour', T0) } } });
     await r.f.refresh();
@@ -162,6 +212,20 @@ describe('every persona follows the reader', () => {
     expect(sa.log.at(-1)).toEqual(['add', 'D', 's-d']);
     await f.stop();
     expect(sa.log.slice(-2).map((x) => x.join(':')).sort()).toEqual(['remove:C', 'remove:D']);
+  });
+
+  it('after stop() nothing opens: a late look (a content key, a moved root) starts no client', async () => {
+    const sa = fakeSa();
+    const f = followNknPersonas({
+      personas: () => [['p2', rt('B', 's-b')]],
+      read: async () => ({ p2: { persona: nknChoiceFrom('always', T0) } }),
+      clientFor: (pid, r) => nknClientFor({ sa, pid, primaryId: 'default', rt: r, seedOf, nknLib: {} }),
+      now: () => T0,
+    });
+    await f.stop();
+    await f.refresh();
+    expect(sa.log).toEqual([]);
+    expect(f.running()).toEqual([]);
   });
 
   it('a persona gone from the device has its client stopped', async () => {

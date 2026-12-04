@@ -4,11 +4,17 @@
  * `refresh()` reads the person's choices and asks `isNknOnForPersona`: on → the client is started (once), off → it is
  * stopped. While a period keeps it on, a timer looks again when that period ends, so an hour's NKN stops after the hour
  * with no one touching it. Choices not known yet (read before the content key: null) change nothing. A start that
- * fails leaves it not running; the next look tries again.
+ * fails leaves it not running and is tried again by itself after a wait that doubles up to a ceiling (NKN down at boot
+ * with "always" on must not stay closed until an unrelated look); a success, an off or the end clears the retry.
  *
  * The agent owns the client and hands `start` / `stop`; this decides only WHEN. One per persona.
  */
 import { isNknOnForPersona } from './nknSwitch.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+
+/** The first wait before a failed NKN start is tried again; each further failure doubles it, up to the ceiling. */
+export const NKN_START_RETRY_MS = param({ key: 'nkn.startRetryMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5_000 });
+export const NKN_START_RETRY_MAX_MS = param({ key: 'nkn.startRetryMaxMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 300_000 });
 
 // a timer never waits longer than this (setTimeout's limit is about 24.8 days); a longer period is looked at again then
 const MAX_WAIT_MS = 24 * 24 * 3600_000;
@@ -22,9 +28,12 @@ const MAX_WAIT_MS = 24 * 24 * 3600_000;
  * @param {() => number} [a.now]
  * @param {(fn: Function, ms: number) => any} [a.setTimer]
  * @param {(t: any) => void} [a.clearTimer]
+ * @param {number} [a.retryMs]     the first wait after a failed start
+ * @param {number} [a.retryMaxMs]  the longest wait
  */
-export function followNkn({ personaId, read, start, stop, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) } = {}) {
+export function followNkn({ personaId, read, start, stop, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t), retryMs = NKN_START_RETRY_MS, retryMaxMs = NKN_START_RETRY_MAX_MS } = {}) {
   let running = false;
+  let nextRetryMs = retryMs;
   let timer = null;
   let ended = false;
   let chain = Promise.resolve();
@@ -37,15 +46,25 @@ export function followNkn({ personaId, read, start, stop, now = () => Date.now()
     const t = now();
     const verdict = isNknOnForPersona({ personaId, choices, now: t });
     clear();
+    let retryIn = null;
     if (verdict.on && !running) {
-      try { await start(); running = true; } catch { running = false; }
-    } else if (!verdict.on && running) {
-      running = false;
-      try { await stop(); } catch { /* stopped as far as this goes */ }
+      try { await start(); running = true; nextRetryMs = retryMs; } catch {
+        running = false;
+        retryIn = nextRetryMs;
+        nextRetryMs = Math.min(nextRetryMs * 2, retryMaxMs);
+      }
+    } else if (!verdict.on) {
+      nextRetryMs = retryMs;
+      if (running) {
+        running = false;
+        try { await stop(); } catch { /* stopped as far as this goes */ }
+      }
     }
-    if (verdict.on && verdict.until !== null && !ended) {
-      timer = setTimer(() => refresh(), Math.min(Math.max(0, verdict.until - t), MAX_WAIT_MS));
-    }
+    if (ended || !verdict.on) return;
+    // the next look: a retry after a failed start, or the end of the period that keeps it on, whichever comes first
+    const untilIn = verdict.until !== null ? Math.max(0, verdict.until - t) : null;
+    const waits = [retryIn, untilIn].filter((x) => x !== null);
+    if (waits.length) timer = setTimer(() => refresh(), Math.min(...waits, MAX_WAIT_MS));
   }
 
   /** Look again now (after a choice changed, at start, when the content key arrives). Calls run one after another. */
@@ -99,12 +118,14 @@ export function nknClientFor({ sa, pid, primaryId, rt, seedOf, nknLib, onPeerMes
 export function followNknPersonas({ personas, read, clientFor, versionOf = () => null, now, setTimer, clearTimer }) {
   const followers = new Map();   // pid → { rt, version, f }
   let chain = Promise.resolve();
+  let ended = false;   // after stop() a late look (a content key, a moved root) opens nothing
   // one look at a time: two at once could each make a follower for a new persona
   function refresh() {
     chain = chain.then(lookAll, lookAll);
     return chain;
   }
   async function lookAll() {
+    if (ended) return;
     const present = new Map(personas());
     for (const [pid, e] of [...followers]) {
       const rt = present.get(pid);
@@ -121,6 +142,7 @@ export function followNknPersonas({ personas, read, clientFor, versionOf = () =>
     await Promise.all([...followers.values()].map((e) => e.f.refresh()));
   }
   async function stop() {
+    ended = true;
     await chain.catch(() => {});
     const all = [...followers.values()];
     followers.clear();

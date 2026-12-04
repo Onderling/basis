@@ -301,7 +301,7 @@
   },
   "getCurrentMembershipCode": {
     "what": "Show the code to invite someone.",
-    "params": {"groupId": "which circle"}
+    "params": {"groupId": "which circle", "code": "which invite: what became of it"}
   },
   "rotateMyGroupCode": {
     "what": "Make a new invite code; the old one stops working.",

@@ -1417,7 +1417,11 @@ export const pinboardManifest = {
     },
     {
       id:   'getCurrentMembershipCode', visibility: 'authenticated', verb: 'get',
-      params: [{ name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY }],
+      params: [
+        { name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY },
+        // one invite's code: what became of it (open · superseded · used · expired), admin-only
+        { name: 'code',    kind: 'string' },
+      ],
       surfaces: {
         chat: { hint: "The circle's current membership code, for sharing an invite." },
         ui:   { control: 'page' },

@@ -2528,6 +2528,9 @@ export function buildSkills({
      *   — Phase 25.4.  Admins always.  Members only when the group's
      *   keyRotationMode is 'peer-distributable'.  Returns the latest
      *   non-expired code so the caller can pass it OOB to a newcomer.
+     *   With `code`: what became of THAT code (`state`: open | superseded | used | expired; `no-code` when the circle
+     *   never issued it), admin-only whatever the mode. The device that made an invite asks it to end what it kept up
+     *   for that invite (its NKN, kept on for an invite with no connection point) when the invite ends sooner.
      */
     defineSkill('getCurrentMembershipCode', async ({ parts, from }) => {
       const a = dataArgs(parts);
@@ -2541,6 +2544,21 @@ export function buildSkills({
           ? await isCircleAdminOfCircle(a.groupId ?? groupId, from) : null);
       }
       if (mode === 'admin-only' && !isAdmin) return { error: 'admin-only' };
+
+      if (typeof a.code === 'string' && a.code) {
+        if (!isAdmin) return { error: 'admin-only' };
+        const item = (await store.listOpen({ type: 'membership-code' }))
+          .find((i) => i?.source?.groupId === a.groupId && i.source?.code === a.code);
+        if (!item) return { error: 'no-code' };
+        let state = 'open';
+        if (typeof item.source.supersededAt === 'number') state = 'superseded';
+        else if (!codeRedeemableNow(item)) state = 'expired';
+        else {
+          const v = await inviteRedemptionVerdict({ store, groupId: a.groupId, codeItem: item, requesterWebid: null });
+          if (Number.isFinite(v.max) && v.used >= v.max) state = 'used';
+        }
+        return { code: a.code, state, expiresAt: item.source.expiresAt };
+      }
 
       const latest = await _findLatestActiveCode(store, a.groupId);
       if (!latest) return { error: 'no-code' };

@@ -113,7 +113,7 @@ export const WIRE = Object.freeze({
   'circle-report-broadcast': row('circle', BROADCAST, { inMap: true }),
   'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true }),
   'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true }),
-  'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object' }, { inMap: true }),   // read from its receiver
+  'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
   'circle-chat-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
   'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, mapKey: 'catchup:batch' }),
   'circle-chat-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, mapKey: 'catchup:offer' }),

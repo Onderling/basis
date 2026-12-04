@@ -49,10 +49,11 @@ describe('mobile shared-copy receiver — handler persists into the RN store; th
 
     // The receive handler the mobile peer router registers under subtype 'shared-copy'.
     let renderedRows = null;
-    const handle = makeHandleSharedCopy({ store, onReceived: (rows) => { renderedRows = rows; } });
+    // from a contact (the door knows alice); a copy from anyone else is not kept (the case below)
+    const handle = makeHandleSharedCopy({ store, onReceived: (rows) => { renderedRows = rows; }, isKnownSender: (c) => c === 'alice' });
 
-    // Deliver the relayed envelope (peer address, payload) — the handler is fire-and-forget internally.
-    handle('peer-alice-addr', {
+    // Deliver the relayed envelope (the wire's sender, payload): the shown sender is the wire's, never the payload's
+    await handle('alice', {
       subtype: 'shared-copy',
       sealed,
       itemMeta: { copyId: 'copy-9', sourceType: 'note', silent: true },
@@ -85,12 +86,21 @@ describe('mobile shared-copy receiver — handler persists into the RN store; th
     const store = makeSharedWithMeStoreRN(mockAsyncStorage());
     const recipient = await AgentIdentity.generate(new VaultMemory());
     const sealed = await sealCopyToNetworkKey({ id: 'copy-1', type: 'note', text: 'x' }, recipient.pubKey);
-    const handle = makeHandleSharedCopy({ store });
+    const handle = makeHandleSharedCopy({ store, isKnownSender: () => true });
     const env = { subtype: 'shared-copy', sealed, itemMeta: { copyId: 'copy-1' }, from: 'alice' };
-    handle('addr', env);
-    await new Promise((r) => setTimeout(r, 0));
-    handle('addr', env);   // redelivery
-    await new Promise((r) => setTimeout(r, 0));
+    await handle('addr', env);
+    await handle('addr', env);   // redelivery
     expect((await store.list()).map((e) => e.id)).toEqual(['copy-1']);
+  });
+
+  it('a copy from someone the door does not know is not kept, and the refusal log hears it', async () => {
+    const store = makeSharedWithMeStoreRN(mockAsyncStorage());
+    const recipient = await AgentIdentity.generate(new VaultMemory());
+    const sealed = await sealCopyToNetworkKey({ id: 'copy-2', type: 'note', text: 'x' }, recipient.pubKey);
+    const refused = [];
+    const handle = makeHandleSharedCopy({ store, isKnownSender: () => false, onRefused: (c) => refused.push(c) });
+    await handle('addr-stranger', { subtype: 'shared-copy', sealed, itemMeta: { copyId: 'copy-2' }, from: 'alice' });
+    expect(await store.list()).toEqual([]);
+    expect(refused).toEqual(['sender-not-known']);
   });
 });

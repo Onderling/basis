@@ -11,7 +11,8 @@
  * @vitest-environment node
  */
 import { describe, it, expect, afterAll } from 'vitest';
-import { bootRealAgentNode, createCircle } from '../support/pairRealAgents.js';
+import { bootRealAgentNode, createCircle, connectNodesOverBus, pairCircle, until } from '../support/pairRealAgents.js';
+import { makeCircleRecipePeerHandler } from '../../src/v2/circleRecipeReceiver.js';
 import { deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
 import { makeCircleAddressAnnouncePeerHandler } from '../../src/v2/circleAddressAnnounce.js';
 import { buildInboundWiring } from '../../src/v2/inboundWiring.js';
@@ -135,4 +136,23 @@ describe('a stranger writes nothing on my device but a request', () => {
       expect(named, 'a stranger announced themselves onto my roster').toEqual([]);
     } finally { await node.agent?.stop?.(); }
   }, 30_000);
+
+  it('a real member\'s recipe broadcast still lands: the sender the wire names is on the circle\'s roster here', async () => {
+    const anna = await bootRealAgentNode('anna');
+    const bea = await bootRealAgentNode('bea');
+    try {
+      await connectNodesOverBus([anna, bea]);
+      const { groupId } = await pairCircle(anna, bea, { groupId: 'c-recipe', handle: 'bea' });
+      await anna.agent.callSkill('pinboard', 'broadcastCircleRecipe', { groupId, recipe: { name: 'Ochtend' }, msgId: 'r-1' });
+      // bea's harness router has no recipe entry: the envelope lands in `received` with the sender the wire names
+      const got = await until(() => bea.received.find((r) => (r.payload?.subtype ?? r.payload?.parts?.[0]?.data?.subtype) === 'circle-recipe-broadcast') ?? null, { timeout: 8000, step: 50 });
+      expect(got, 'the broadcast reached bea').toBeTruthy();
+      const payload = got.payload?.subtype ? got.payload : got.payload.parts[0].data;
+      const kept = [];
+      const handle = makeCircleRecipePeerHandler({ pendingStore: { set: async (cid) => { kept.push(cid); } }, logger: QUIET,
+        isMember: (cid, addr) => bea.agent.isMemberOf(cid, addr) });
+      await handle(got.from, payload);
+      expect(kept, `a member's broadcast (from ${String(got.from).slice(0, 8)}) is kept`).toEqual([groupId]);
+    } finally { await anna.agent?.stop?.(); await bea.agent?.stop?.(); }
+  }, 60_000);
 });

@@ -89,8 +89,9 @@ export function buildInboundWiring({
   // the PERSON behind an address (a code bound to one person, a thread keyed on the person, not the route it came by)
   const personOf = (addr) => agent?.identityOfAddress?.(addr) ?? addr;
   const lanes = buildCircleLanes({ ...laneOpts, agent, sendToPeer: sendPeer });
-  // the contact door's known, for an entry that keeps nothing from anyone else; no channel = nobody is known
-  const knownOnly = (contactId, fromAddr, to) => (contactChannel?.knownSender ? contactChannel.knownSender(contactId, fromAddr, to) : false);
+  // the contact door's known, for an entry that keeps nothing from anyone else; no channel = nobody is known. Asked
+  // about the PERSON behind the address (someone I wrote to first is known by the thread's person id), as the file door is
+  const knownOnly = (_contactId, fromAddr, to) => (contactChannel?.knownSender ? contactChannel.knownSender(personOf(fromAddr), fromAddr, to) : false);
   const handlers = {
     // the signed lanes and the personal ones, from the one lane table
     ...lanes.handlers,

@@ -10535,7 +10535,7 @@ async function boot() {
               if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
             },
             publishEvent:  publishEventToLog,
-            isKnownSender: (contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(contactId, fromAddr, to) : false),
+            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
             onRefused:     inboundRefusal('calendar-invite'),
           })),
           'calendar-rsvp':           blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill: rawCallSkill, publishEvent: publishEventToLog, onRefused: inboundRefusal('calendar-rsvp') })),
@@ -10575,7 +10575,7 @@ async function boot() {
           'shared-copy':             blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleSharedCopy({
             store:        sharedWithMeStore,
             publishEvent: publishEventToLog,
-            isKnownSender: (contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(contactId, fromAddr, to) : false),
+            isKnownSender: (_contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(agent?.identityOfAddress?.(fromAddr) ?? fromAddr, fromAddr, to) : false),   // the person behind the address
             onRefused:    inboundRefusal('shared-copy'),
           })),
           // OBJ-2 membership — the no-pod join handshake (shared core, same as the classic shells):

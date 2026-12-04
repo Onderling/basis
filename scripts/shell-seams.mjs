@@ -175,6 +175,9 @@ export const SEAMS = Object.freeze([
   // self's contact card, signed over the room key; a card that arrives goes into the book): decided once
   // (`src/v2/nearbyIdentity.js`). Both person shells carried the same two functions by copy until 2026-10-16. The box has no room.
   { id: 'nearby-identity', pattern: /createNearbyIdentity\(/, shells: ['web', 'mobile'], why: 'the room learns the same face and the same card from every shell, and every shell keeps an arriving card in the book' },
+  // A card the contact door held waits on the room screen with Accept (Frits 2026-12-04): Accept is the room binding's
+  // `acceptCardAtDoor`, which runs the message request's own accept. A shell that paints the row without it strands the card.
+  { id: 'nearby-accept-at-door', pattern: /acceptCardAtDoor(\?\.)?\(/, shells: ['web', 'mobile'], why: 'a card held at the door can be accepted from the room screen on one shell and only from Contacten on the other' },
   // JOINING AS A PERSONA: the redeem names WHO joins — the circle's persona (`agent.circleSelf`), so it leaves as that
   // persona on its own socket and announces its person key. A shell that built the redeem without it would join every
   // circle as the default, whatever the person picked (2026-10-10).

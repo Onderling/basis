@@ -2019,6 +2019,21 @@ export async function createSecureAgent(opts = {}) {
   }
 
   /**
+   * Stop the NKN client while the agent runs (NKN runs only while the person has it switched on): the client closed,
+   * the router no longer offering it, the state back to idle. A later `connect()` opens a fresh client. No client: nothing.
+   */
+  async function disconnectPeer() {
+    const tx = peerTransport;
+    peerTransport = null;
+    try { routing.removeTransport('nkn'); } catch { /* defensive */ }
+    if (tx) { try { await tx.disconnect?.(); } catch { /* swallow */ } }
+    peerState.status = 'idle';
+    peerState.address = null;
+    peerState.error = null;
+    if (tx && auditAutoLog) audit('peer.disconnect', null);
+  }
+
+  /**
    * A1 (2026-05-23) — connect the optional RelayTransport (WebSocket
    * relay).  Independent of NKN; either can be on alone, or both.
    * sendToPeer() honours `transportMode` to pick which one routes
@@ -3419,6 +3434,7 @@ export async function createSecureAgent(opts = {}) {
 
     peer: {
       connect: connectPeer,
+      disconnect: disconnectPeer,
       sendTo:  sendToPeer,
       invoke:  invokePeer,
       /** The route decision for `addr` under `scope`, described by kind without sending (see `explainRoute`). */

@@ -319,12 +319,30 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     const r = await a.inviteNkn({ circleId: 'circle-x', inviteId: 'code-1', until, noConnectionPoint: true });
     expect(r.keptOn).toBe(true);
     expect(typeof r.nknAddr).toBe('string');
-    expect(made).toBe(1);
+    await vi.waitFor(() => expect(made).toBe(1)); // the client starts after the answer, in its own time
     expect((await choices.read()).default.invites).toEqual({ 'code-1': { period: 'invite', until, circleId: 'circle-x' } });
     // the invite ended (revoked, or its one use done): the choice goes and the client closes
     await a.inviteNknEnded({ circleId: 'circle-x', inviteId: 'code-1' });
     expect(await choices.read()).toEqual({});
     expect(a.peer?.address ?? null).toBeNull();
+  });
+
+  // nothing a person does waits on NKN: the invite's answer comes while the NKN client is still starting (real NKN
+  // takes minutes); the choice is stored and the reader says on, the client comes up in its own time
+  it('an invite with no connection point answers while the NKN start has not finished', async () => {
+    let made = 0;
+    const neverConnects = { Client: function () { made += 1; return { addr: 'app.fake.slow', on() {}, async send() {}, close() {} }; } };
+    const m = new Map();
+    const choices = makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } });
+    const a = await createRealHouseholdAgent({ nknChoices: choices });
+    await a.connectPeerTransport({ nknLib: neverConnects });
+    const until = Date.now() + 3600_000;
+    const answered = a.inviteNkn({ circleId: 'circle-s', inviteId: 'code-s', until, noConnectionPoint: true });
+    const r = await Promise.race([answered, new Promise((res) => setTimeout(() => res('waited'), 1000))]);
+    expect(r).not.toBe('waited');
+    expect(r.keptOn).toBe(true);
+    expect(typeof r.nknAddr).toBe('string');
+    await vi.waitFor(() => expect(made).toBe(1)); // the start is under way, still unfinished
   });
 
   // an invite that ends sooner (revoked by a rotation, or its uses spent) ends its NKN choice: the agent asks the code's

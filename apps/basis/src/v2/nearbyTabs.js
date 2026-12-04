@@ -23,6 +23,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const SHOWS = Object.freeze({
   // the stream only while the person is in the chat AND seen by the room (`nearbyChatOff`); `chat === null` means "not
   // in the chat" — distinct from a joined chat where nobody has said anything yet
+  'nearby-cards-at-door': (m) => list(m.cardsAtDoor).length > 0,
   'nearby-chat':      (m) => nearbyChatOff(m) === null,
   'nearby-chat-off':  (m) => nearbyChatOff(m) !== null,
   // the composer only while the room sees the person; hidden, one line and the way to become visible (`nearbyAskOff`)

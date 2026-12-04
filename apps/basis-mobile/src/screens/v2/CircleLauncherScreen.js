@@ -6180,6 +6180,11 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
     const r = await bundle?.nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: event ?? null } });
     setNotice(reachSharedNotice(r));   // whom my card went to
   }, [bundle]);
+  // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
+  const acceptCard = useCallback(async (from, event) => {
+    const r = await bundle?.nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: event ?? null } });
+    setNotice(r?.ok || r?.gone ? null : { key: 'card_at_door_failed' });   // a request already gone just leaves
+  }, [bundle]);
 
   const lastAsk = useRef(null);
   const submitAsk = useCallback(async (text) => {
@@ -6276,6 +6281,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       onAction={onAction}
       onAskAction={askAction}
       onShareCard={shareCard}
+      onAcceptCard={acceptCard}
       // a tap on a person (the model's `row.tap`): a contact's thread; else how to reach them
       onPersonTap={(tap) => { if (tap?.kind === 'contact') onOpenContact?.(tap); else setNotice(tap?.notice ?? null); }}
       onToggleAllow={toggleAllow}
@@ -6413,7 +6419,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
 function NearbyScreen({
   model, roomView = null, onPickRoomSelf = null, onBack, onAction, onAskAction, onCompose, composing, notice, onSubmitAsk,
   answering, answeringAsk = null, onSubmitAnswer, onCancel, onToggleAllow, onPrefillCard, level = null, wizard = null, onLevelChange, onSetQuiet, onSetRadio, onSubmitCard, onSay, onInviteAction,
-  onShareCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
+  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
@@ -6629,6 +6635,19 @@ function NearbyScreen({
             {t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {})}
           </Text>
         ) : null}
+      </View>
+    ),
+    // a card someone here shared, held at the contact door (they were not chosen): the model's line and Accept (web parity)
+    'nearby-cards-at-door': () => (
+      <View style={styles.nearbyAsks} testID="nearby-cards-at-door">
+        {(model?.cardsAtDoor ?? []).map((c) => (
+          <View key={`door-${c.from}`} style={styles.nearbyAsk} testID={`nearby-card-at-door-${c.from}`}>
+            <Text style={styles.rowName}>{c.line ? t(c.line.key, c.line.vars) : null}</Text>
+            {(c.actions ?? []).includes('held-accept') ? (
+              <Btn variant="primary" onPress={(ev) => onAcceptCard?.(c.from, ev?.nativeEvent ?? null)} testID={`nearby-accept-card-${c.from}`} label={t('circle.nearbyScreen.held_accept')} />
+            ) : null}
+          </View>
+        ))}
       </View>
     ),
     'nearby-my-asks': () => (

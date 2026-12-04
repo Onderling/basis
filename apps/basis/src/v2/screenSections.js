@@ -66,6 +66,8 @@ export const SCREEN_SECTIONS = Object.freeze({
   // question asked here and each circle offered here; the field at the bottom), or — not in it — one line and the way
   // to join it.
   nearbyConversation: Object.freeze([
+    // a card someone here shared that the contact door held (they were not chosen): who, and Accept, until a tap
+    Object.freeze({ id: 'nearby-cards-at-door', titleKey: null }),
     Object.freeze({ id: 'nearby-chat',     titleKey: null }),
     Object.freeze({ id: 'nearby-chat-off', titleKey: null }),
     // who is here, on this tab too (the walk found them only under Questions); a tap on a row: a contact's thread, or

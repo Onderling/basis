@@ -57,7 +57,7 @@ describe('the restore\'s hold', () => {
   });
 
   // A read that answers before any transport is up must not spend the window with nobody able to answer: the window
-  // starts at the later of the read and the first connect (Fable's review of #1702, 2026-12-04).
+  // starts at the later of the read and the first connect.
   it('the window starts at the first connect when the read answered before it', async () => {
     const timers = [];
     const h = createRestoreHold({

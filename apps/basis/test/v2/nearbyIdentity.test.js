@@ -74,18 +74,41 @@ describe('the Nearby identity', () => {
     expect(await createNearbyIdentity({ callSkill: async () => ({ error: 'no-such-persona' }), roomSelf: () => ({ id: 'p-x' }), signAs }).myReachCard('room-1')).toEqual({ reason: 'no-card' });
   });
 
-  it('a card that arrives goes into the book through the one add, recorded under the self that was in the room', async () => {
+  it('a card the door knows goes into the book through the one add, recorded under the self that was in the room', async () => {
+    const KNOWN = async () => 'known';
     const calls = [];
     const book = (answer) => async (app, op, args) => { calls.push([app, op, args]); return answer; };
-    expect(await createNearbyIdentity({ callSkill: book({ contact: { webid: 'w' } }), roomSelf: () => ({ id: 'p-aaaaaaaaaaaa' }) }).takeReachCard('onderling-contact://x')).toEqual({ ok: true });
+    expect(await createNearbyIdentity({ callSkill: book({ contact: { webid: 'w' } }), roomSelf: () => ({ id: 'p-aaaaaaaaaaaa' }), door: KNOWN }).takeReachCard('onderling-contact://x')).toEqual({ ok: true });
     expect(calls.at(-1)).toEqual(['pinboard', 'addContactFromQr', { payload: 'onderling-contact://x', persona: 'p-aaaaaaaaaaaa' }]);
-    expect(await createNearbyIdentity({ callSkill: book({ contact: {} }), roomSelf: () => ({ id: 'default' }) }).takeReachCard('onderling-contact://x')).toEqual({ ok: true });
+    expect(await createNearbyIdentity({ callSkill: book({ contact: {} }), roomSelf: () => ({ id: 'default' }), door: KNOWN }).takeReachCard('onderling-contact://x')).toEqual({ ok: true });
     expect(calls.at(-1)[2]).toEqual({ payload: 'onderling-contact://x', persona: 'default' });
     // no self here: left unrecorded, never defaulted
-    await createNearbyIdentity({ callSkill: book({ contact: {} }), roomSelf: () => null }).takeReachCard('onderling-contact://x');
+    await createNearbyIdentity({ callSkill: book({ contact: {} }), roomSelf: () => null, door: KNOWN }).takeReachCard('onderling-contact://x');
     expect(calls.at(-1)[2]).toEqual({ payload: 'onderling-contact://x' });
     // the book's refusal is passed on by name
-    expect(await createNearbyIdentity({ callSkill: book({ error: 'malformed-card' }), roomSelf: () => ({ id: 'default' }) }).takeReachCard('nope')).toEqual({ ok: false, reason: 'malformed-card' });
-    expect(await createNearbyIdentity({ callSkill: async () => { throw new Error('down'); }, roomSelf: () => ({ id: 'default' }) }).takeReachCard('x')).toEqual({ ok: false, reason: 'down' });
+    expect(await createNearbyIdentity({ callSkill: book({ error: 'malformed-card' }), roomSelf: () => ({ id: 'default' }), door: KNOWN }).takeReachCard('nope')).toEqual({ ok: false, reason: 'malformed-card' });
+    expect(await createNearbyIdentity({ callSkill: async () => { throw new Error('down'); }, roomSelf: () => ({ id: 'default' }), door: KNOWN }).takeReachCard('x')).toEqual({ ok: false, reason: 'down' });
+  });
+
+  it('a card is decided at the contact door first: not known is held as a request, not added; no door, nothing taken', async () => {
+    const calls = []; const asked = [];
+    const mine = 'onderling-contact://' + 'mine';
+    const skills = async (app, op, args) => { calls.push(op); return op === 'getContactShareQr' ? { payload: mine } : { contact: { webid: 'w' } }; };
+    const door = (verdict) => async (m) => { asked.push(m); return verdict; };
+    const mk = (d) => createNearbyIdentity({ callSkill: skills, roomSelf: () => ({ id: 'default' }), door: d });
+    expect(await mk(door('held')).takeReachCard('onderling-contact://x', { contactId: 'K', address: 'A' })).toEqual({ ok: false, reason: 'held' });
+    expect(calls.includes('addContactFromQr'), 'a held card is not in the book').toBe(false);
+    expect(asked[0]).toMatchObject({ card: 'onderling-contact://x', contactId: 'K', fromAddr: 'A', chosen: false });
+    expect(await mk(door('member')).takeReachCard('onderling-contact://x', { contactId: 'K', address: 'A' })).toEqual({ ok: false, reason: 'member' });
+    expect(await mk(door('blocked')).takeReachCard('onderling-contact://x', { contactId: 'K', address: 'A' })).toEqual({ ok: false, reason: 'blocked' });
+    expect(calls.includes('addContactFromQr')).toBe(false);
+    // the room says I shared my card with them first: the door hears it, and its 'known' lets the card in
+    expect(await mk(door('known')).takeReachCard('onderling-contact://x', { contactId: 'K', address: 'A', chosen: true })).toEqual({ ok: true });
+    expect(asked.at(-1).chosen).toBe(true);
+    expect(calls.at(-1)).toBe('addContactFromQr');
+    // no door: nothing writes by itself (fail closed)
+    calls.length = 0;
+    expect(await mk(null).takeReachCard('onderling-contact://x', { contactId: 'K', address: 'A' })).toEqual({ ok: false, reason: 'no-door' });
+    expect(calls).toEqual([]);
   });
 });

@@ -1715,6 +1715,8 @@ function ensureNearbyRoom(agent = _peerAgent) {
     roomSelf: () => nearbyRoomSelfNow().self,
     // the room self's own chat key signs the card it shares (the key that card names)
     signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
+    // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is
+    door: (m) => (circleContactChannel?.cardAtDoor ? circleContactChannel.cardAtDoor(m) : 'no-door'),
   });
   _nearbyRoom = createNearbyRoomBinding({
     sendPeerMessage: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
@@ -1731,7 +1733,7 @@ function ensureNearbyRoom(agent = _peerAgent) {
     // that arrives (into the book), decided once (nearbyIdentity.js).
     myFace: () => _nearbyIdentity.myFace(),
     myReachCard: (roomKey) => _nearbyIdentity.myReachCard(roomKey),
-    takeCard: (card) => _nearbyIdentity.takeReachCard(card),
+    takeCard: (card, m) => _nearbyIdentity.takeReachCard(card, m),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
   // An answer to MY ask stays in the room (the Nearby screen shows it under the ask); it opens no thread.

@@ -775,8 +775,30 @@ export function createContactThreadChannel({
     };
   }
 
+  /**
+   * A CARD SHARED IN THE NEARBY ROOM, AT THIS DOOR (Frits 2026-12-04: an unasked card is a request): the room hands a card over with no
+   * words, and it is decided here as a first turn carrying that card is, by the same door and the same hold. Known →
+   * 'known' (the caller puts it in the book); not known → 'held' on the sender's message request with the card, which
+   * Accept puts in the book; a member of one of the persona's circles → 'member' (their card waits for the person's
+   * answer, as a member's first turn does); a blocked sender → 'blocked'; past the stranger budgets → 'dropped'.
+   * `chosen`: the person shared their own card with this sender in the room first, which is "I wrote to them first"
+   * recorded by the room (the room knows them by a room key until their card names them, so the thread cannot say it).
+   * @param {{card: string, contactId: string, fromAddr: string, to?: string|null, messageId?: string|null, chosen?: boolean}} m
+   * @returns {Promise<'known'|'member'|'held'|'dropped'|'blocked'>}
+   */
+  async function cardAtDoor({ card, contactId, fromAddr, to = null, messageId = null, chosen = false } = {}) {
+    if (await blockedNow(contactId, fromAddr)) return 'blocked';
+    if (chosen === true) return 'known';
+    const verdict = await decideAtDoor({ contactId: resolveId(contactId || fromAddr), fromAddr, text: '', card, messageId, to });
+    if (verdict === 'member' && card) {
+      memberCards.set(resolveId(contactId || fromAddr), { card, fromAddr });
+      while (memberCards.size > MEMBER_CARDS_MAX) memberCards.delete(memberCards.keys().next().value);
+    }
+    return verdict;
+  }
+
   /** What runs when a contact's turn LANDS here (the shells hand it the delivery receipt sender). One; null unsets. */
   function setLandedHook(fn) { landedHook = typeof fn === 'function' ? fn : null; }
 
-  return { sendTurn, persistInbound, persistOutbound, applyOwnDeviceTurn, rehydrate, rehydrateAll, replyHandler, messageHandler, knownSender, setLandedHook, contactOfMessage, subtypes };
+  return { sendTurn, persistInbound, persistOutbound, applyOwnDeviceTurn, rehydrate, rehydrateAll, replyHandler, messageHandler, knownSender, cardAtDoor, setLandedHook, contactOfMessage, subtypes };
 }

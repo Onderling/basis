@@ -16,9 +16,11 @@ import { decodeContactCard } from './contactCardLink.js';
  * @param {(selfId: string, roomKey: string, card: string) => string|null} [a.signAs]  the self's own chat key (the key
  *   its card names) signs this card for this room key, and nothing else (the agent builds the signed message); null when
  *   this device does not hold that self
- * @returns {{ myFace: () => Promise<{label: string}|null>, myReachCard: (roomKey: string) => Promise<{card: string, sig: string}|{reason: string}>, takeReachCard: (card: string) => Promise<{ok: boolean, reason?: string}> }}
+ * @param {(m: {card: string, contactId: string, fromAddr: string, to: string|null, chosen: boolean}) => Promise<string>} [a.door]
+ *   the contact channel's door for a room card (`cardAtDoor`, contactThreadChannel.js): 'known' or what kept it out
+ * @returns {{ myFace: () => Promise<{label: string}|null>, myReachCard: (roomKey: string) => Promise<{card: string, sig: string}|{reason: string}>, takeReachCard: (card: string, m?: object) => Promise<{ok: boolean, reason?: string}> }}
  */
-export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs = () => null } = {}) {
+export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs = () => null, door = null } = {}) {
   // the room self's offerings as last read (the screen's shared-skills line reads them synchronously)
   let offeringsNow = [];
   return {
@@ -137,14 +139,28 @@ export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs 
       return typeof sig === 'string' && sig ? { card, sig } : { reason: 'cannot-sign' };
     },
     /**
-     * A card that arrived in the room (already checked against its sender, nearbyRoomBinding.js) goes INTO THE BOOK the
-     * way a scanned card does: one way to make a contact. Recorded as added through the self that was in the room,
-     * which is the self they met.
+     * A card that arrived in the room (already checked against its sender, nearbyRoomBinding.js) is decided at THE
+     * CONTACT DOOR first (Frits 2026-12-04: nothing writes by itself without the person's permission): from someone
+     * known, or someone the person shared their own card with in the room (`chosen`), it goes INTO THE BOOK the way a
+     * scanned card does, recorded as added through the self that was in the room (the self they met); from anyone else
+     * it is held on their message request (the door's hold), and Accept there puts it in the book. No door: nothing is
+     * taken (fail closed).
      * @param {string} card
+     * @param {{contactId?: string|null, address?: string|null, chosen?: boolean}} [m]  who the card names, and whether I asked
+     * @returns {Promise<{ok: true}|{ok: false, reason: string}>}  reason 'held' / 'member' / 'blocked' / 'dropped': the door's
      */
-    async takeReachCard(card) {
+    async takeReachCard(card, { contactId = null, address = null, chosen = false } = {}) {
       const self = roomSelf?.() ?? null;
       const persona = self?.id && self.asking !== true ? self.id : null;   // no self here: left unrecorded, never defaulted
+      if (typeof door !== 'function') return { ok: false, reason: 'no-door' };
+      // the address the card is for: the room self's own (the door reads the persona's policy from it); none: the door
+      // fails closed to 'request'
+      let to = null;
+      try { to = persona ? decodeContactCard((await callSkill?.('pinboard', 'getContactShareQr', persona === 'default' ? {} : { persona }))?.payload ?? '')?.peerAddr ?? null : null; } catch { to = null; }
+      let verdict = null;
+      try { verdict = await door({ card, contactId: contactId ?? address, fromAddr: address ?? contactId, to, chosen: chosen === true }); }
+      catch (err) { return { ok: false, reason: String(err?.message ?? err) }; }
+      if (verdict !== 'known') return { ok: false, reason: typeof verdict === 'string' ? verdict : 'no-verdict' };
       try {
         const r = await callSkill?.('pinboard', 'addContactFromQr', { payload: card, ...(persona ? { persona } : {}) });
         return r?.contact ? { ok: true } : { ok: false, reason: r?.error ?? 'not-added' };

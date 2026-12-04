@@ -522,6 +522,9 @@ export async function bootAgentBundle(opts = {}) {
     roomSelf: () => nearbyRoomSelfRef.current(),   // set by the Nearby screen (it holds the switcher's set)
     // the room self's own chat key signs the card it shares (the key that card names)
     signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
+    // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is (the channel is
+    // built further down; a card only arrives once the room is open)
+    door: (m) => contactChannel.cardAtDoor(m),
   });
   // The room KEY (nearbyRoomKey.js): the one key this device speaks on the LAN while in the room, a fresh one per
   // entry, owned by the room self; the mesh surface carries it to the LAN transport, never a relay.
@@ -553,7 +556,7 @@ export async function bootAgentBundle(opts = {}) {
     // that arrives (into the book), decided once (nearbyIdentity.js).
     myFace: () => nearbyIdentity.myFace(),
     myReachCard: (roomKey) => nearbyIdentity.myReachCard(roomKey),
-    takeCard: (card) => nearbyIdentity.takeReachCard(card),
+    takeCard: (card, m) => nearbyIdentity.takeReachCard(card, m),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
 

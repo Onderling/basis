@@ -4233,6 +4233,10 @@
       "text": "{{name}} shared how to reach them — you can now reach them from home.",
       "doc": "Thread line when their reach arrived (stored on this device like a business card)."
     },
+    "reach_shared_with": {
+      "text": "You shared how to reach you with {{name}}.",
+      "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
     "reach_ask_back": {
       "text": "{{name}} shared how to reach them — share back?",
       "doc": "The bar when their reach asked for one back; declining discloses nothing."

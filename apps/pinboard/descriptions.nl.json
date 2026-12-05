@@ -125,7 +125,7 @@
   },
   "getContactShareQr": {
     "what": "Laat de code zien waarmee iemand je als contact toevoegt.",
-    "params": {"trust": "hoeveel vertrouwen", "extra-relays": "extra verbindingspunten", "persona": "als welke persona"}
+    "params": {"trust": "hoeveel vertrouwen", "extra-relays": "extra verbindingspunten", "persona": "als welke persona", "routes": "langs welke wegen je bereikbaar bent"}
   },
   "conflictDisputeWizard": {
     "what": "Maak bezwaar in je kring.",

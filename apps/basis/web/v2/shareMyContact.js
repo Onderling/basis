@@ -133,7 +133,7 @@ export function renderShareMyContact(container, { payload = null, link = null, q
       const label = document.createElement('label');
       label.className = 'cc-share__route';
       const box1 = document.createElement('input');
-      box1.type = 'checkbox';
+      box1.type = 'checkbox';   // sets: view — the card shown names only the ticked routes; nothing is saved
       box1.dataset.route = route;
       box1.checked = (ticked ?? available).includes(route);
       box1.disabled = box1.checked && (ticked ?? available).length === 1;

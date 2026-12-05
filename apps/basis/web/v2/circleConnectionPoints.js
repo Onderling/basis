@@ -8,13 +8,15 @@
  * Pure render — the host wires the store, `t`, and the back handler.
  */
 
-import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus } from '../../src/v2/connectionPoints.js';
+import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus, pointCarriesLine } from '../../src/v2/connectionPoints.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { CONTACT_NKN_CHOICES } from '../../src/v2/contactNkn.js';
 
 export function renderConnectionPoints(container, {
   points = [],
   t,
+  /** `(circleId) => name|null`: this device's name for a circle, so the "Carries:" line names circles, never ids. */
+  nameOf = null,
   onBack = null,
   onAdopt = null,
   onRemove = null,
@@ -108,9 +110,7 @@ export function renderConnectionPoints(container, {
     // The both-ways mapping, from this side: what rides this point.
     const carries = document.createElement('div');
     carries.className = 'circle-points__carries';
-    carries.textContent = point.circles.length
-      ? tr('circle.nearbyScreen.point_carries', { circles: point.circles.join(', ') })
-      : tr('circle.nearbyScreen.point_carries_none');
+    carries.textContent = pointCarriesLine(point, { nameOf, t: tr });
     el.appendChild(carries);
 
     const bar = document.createElement('div');

@@ -753,3 +753,26 @@ export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial
   store.setActive?.(url);
   return { adopted: url, say: typeof t === 'function' ? t('circle.nearbyScreen.point_adopted_from', { name }) : null };
 }
+
+/**
+ * THE "CARRIES:" LINE of a point on the points screen: which circles ride it, each by its NAME (the name this device
+ * holds for it), one without a name, or not known here, as the shared "Circle without a name" — never its id, a key a
+ * person cannot read. Both shells paint this string and decide nothing about it.
+ *
+ * @param {{circles?: string[]}} point                 a point as `withRiddenCircles` returns it
+ * @param {object} a
+ * @param {(circleId: string) => (string|null)} a.nameOf  this device's name for a circle
+ * @param {(key: string, params?: object) => string} a.t
+ * @returns {string}
+ */
+export function pointCarriesLine(point, { nameOf, t }) {
+  const ids = Array.isArray(point?.circles) ? point.circles : [];
+  if (!ids.length) return t('circle.nearbyScreen.point_carries_none');
+  const unnamed = t('circle.launcher.unnamed');
+  const names = ids.map((id) => {
+    let n = null;
+    try { n = typeof nameOf === 'function' ? nameOf(id) : null; } catch { n = null; }
+    return typeof n === 'string' && n.trim() && n.trim() !== id ? n.trim() : unnamed;
+  });
+  return t('circle.nearbyScreen.point_carries', { circles: names.join(', ') });
+}

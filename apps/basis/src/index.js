@@ -293,7 +293,7 @@ export {
   adoptExistingRelay, asyncStorageConnectionPointsIo, localStorageConnectionPointsIo,
   bootRelayUrls,
   recordJoinedCirclePoints,
-  withRiddenCircles,
+  withRiddenCircles, pointCarriesLine,
   // the invite's relay and a removed point that was the relay setting (the phone launcher reads both through this entry)
   inviteRelayUrl, removingForgetsRelaySetting,
   handAddedPointRoute,   // how a point added by hand is taken up (the phone's points screen)

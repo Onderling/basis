@@ -4308,6 +4308,8 @@ function showConnectionPoints() {
       circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
       relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
     }),
+    // the "Carries:" line names each circle (pointCarriesLine), from the names this device's circle list holds
+    nameOf: (cid) => (circlesCache ?? []).find((c) => c?.id === cid)?.name ?? null,
     t, removing, addError, nkn, onSetNkn,
     // The LIVE list decides what each row says. The store remembers points; only the agent knows which of
     // them have a socket right now, and since 2026-09-08 that is several at once.

@@ -109,6 +109,10 @@ export const SEAMS = Object.freeze([
   // primary, the circle addresses registered); beside a relay it is added and the addresses are registered again.
   { id: 'hand-added-point-taken-up', pattern: /handAddedPointRoute\(/, shells: ['web', 'mobile'], why: 'a device that started with no relay adds one, shows Connected, and every circle made or joined stays mute until a restart' },
   { id: 'point-removal-forgets-setting', pattern: /removingForgetsRelaySetting\(/, shells: ['web', 'mobile'], why: 'a person who removed their only point is never told nobody can reach them, and the next start dials the removed point' },
+  // THE POINTS SCREEN SAYS WHICH CIRCLES A POINT CARRIES (restore walk 2026-12-05): each point's circles are those recorded
+  // with it plus those riding it now (`withRiddenCircles`), so a circle made on a point added by hand is listed; the box
+  // has no points screen.
+  { id: 'points-ridden-circles', pattern: /withRiddenCircles\(/, shells: ['web', 'mobile'], why: 'a point a circle rides says "No circle uses this yet" when that circle was made on a point added by hand' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
   // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that
   // arrives while it is open (an admin's save elsewhere, a vote decided) is announced by the policy store, and the open

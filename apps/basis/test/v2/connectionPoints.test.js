@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   createConnectionPoints, POINT_SOURCE, POINT_KIND, adoptExistingRelay,
   localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope,
-  withRiddenCircles, riddenRelayUrls,
+  withRiddenCircles, riddenRelayUrls, pointCarriesLine,
 } from '../../src/v2/connectionPoints.js';
 
 const A = 'wss://a.example';
@@ -538,5 +538,24 @@ describe('the circles a point carries: recorded at a join, and riding it now', (
     expect(shown.find((p) => p.url === A).circles).toEqual(['thuis']);
     expect(shown.find((p) => p.url === B).circles.sort()).toEqual(['joined', 'werk']);
     expect(riddenRelayUrls('werk', { relays: [{ url: A }], relaysOf: () => [B] })).toEqual([B]);
+  });
+});
+
+describe('the "Carries:" line names each circle a point carries, never its id', () => {
+  const t = (key, params) => (key === 'circle.nearbyScreen.point_carries' ? `Carries: ${params.circles}`
+    : key === 'circle.nearbyScreen.point_carries_none' ? 'No circle uses this yet'
+      : key === 'circle.launcher.unnamed' ? 'Circle without a name' : key);
+  const names = { 'cid-aaaaaaaaaaaaaaaaaaaaaaaa': 'Buurtmoestuin', 'cid-bbbbbbbbbbbbbbbbbbbbbbbb': '  ' };
+  const nameOf = (id) => names[id] ?? null;
+
+  it('names each circle; one without a name (or not known here) is the shared no-name label', () => {
+    const line = pointCarriesLine({ circles: ['cid-aaaaaaaaaaaaaaaaaaaaaaaa', 'cid-bbbbbbbbbbbbbbbbbbbbbbbb', 'cid-cccccccccccccccccccccccc'] }, { nameOf, t });
+    expect(line).toBe('Carries: Buurtmoestuin, Circle without a name, Circle without a name');
+    expect(line).not.toMatch(/cid-/);
+  });
+
+  it('a point no circle rides says so', () => {
+    expect(pointCarriesLine({ circles: [] }, { nameOf, t })).toBe('No circle uses this yet');
+    expect(pointCarriesLine({}, { nameOf, t })).toBe('No circle uses this yet');
   });
 });

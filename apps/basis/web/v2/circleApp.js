@@ -149,7 +149,7 @@ import {
 import { createInputHistory } from '../../src/v2/commandSuggest.js';
 import { beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp } from '@onderling/kring-host/followUp';
 import { circleReplyText } from '../../src/v2/circleReply.js';
-import { ceremonyOutcomeText, ceremonyFinished } from '../../src/v2/ceremonyOutcome.js';
+import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { personasHereRows } from '../../src/v2/personasHere.js';
 import { oneToOneBotLabel } from '../../src/v2/botChat.js';
 // Telling someone the circle became theirs. The decision (WHO is told, and whether they have signed
@@ -4893,6 +4893,8 @@ async function materializeVandaag() {
       introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
       // the reach card: does this device know any relay (the relay question's own predicate)
       relayKnown: () => relayQuestion.knows(),
+      // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark)
+      retirePending: () => _peerAgent?.restoreHoldStatus?.()?.retirePending === true,
     },
   });
 }
@@ -5211,6 +5213,8 @@ function onScreenAction(action) {
   else if (action?.kind === 'key-later') { onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => _showVandaag()); }
   // the reach card: the connection points, where a relay is added (the question that asks stays quiet after 'Later')
   else if (action?.kind === 'open-points') showConnectionPoints();
+  // the retire card: Retire my other devices again (the one retire screen: the circles, and "I was the only one")
+  else if (action?.kind === 'open-retire') showReplaceDeviceFlow({ onClosed: () => { circleSealStrategies.clear(); _showVandaag(); } });
   else if (action?.kind === 'create-circle') openCreateCircleWizard();
   else if (action?.kind === 'join-circle') showJoinCircle();
   // a card's one action that IS an op (a chore done): through the waist, then the page repaints
@@ -6943,7 +6947,7 @@ function showClaimCompanionFlow({ onClosed, needs = null } = {}) {
     inputName: 'claim', placeholderKey: 'circle.companionClaim.placeholder', rows: 2,
   });
 }
-function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = 'mnemonic', placeholderKey = 'circle.enroll.mnemonic_placeholder', rows = 3, needs = null } = {}) {
+function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = 'mnemonic', placeholderKey = 'circle.enroll.mnemonic_placeholder', rows = 3, needs = null, typedBefore = '' } = {}) {
   // THE ONE PAINTER FOR THE DECLARED DEVICE CEREMONIES (mobile twin: CeremonyFlowModal): revoke ONE device (the
   // My-data device row that opened this names it), REPLACE — retire every other device —, or CLAIM a companion. Each
   // runs on THIS device; the typed thing is the proof and the submit tap the person's consent. A pick a step declares
@@ -6955,7 +6959,7 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
   let inst = null;
   let choices = {};      // a pick's choices (offered, never filled)
   const picked = {};
-  let typed = '';        // what was typed survives a repaint (a pick repaints)
+  let typed = typedBefore;   // what was typed survives a repaint (a pick repaints) and a retry
   const done = () => { close(); try { onClosed?.(); } catch { /* */ } };
   const fetchChoices = makePickerFetcher((app, op, args) => rawCallSkill(app, op, args), 'household', t);
   const step = async (r) => { inst = r; choices = await ceremonyChoices(renderFlow(FLOW, inst, { ops: OPS }).form, fetchChoices); paint(); };
@@ -7015,13 +7019,31 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
     const msg = document.createElement('p');
     msg.textContent = ceremonyOutcomeText({ keyPrefix, outcome, out: inst?.steps?.ceremony?.out, t });
     card.appendChild(msg);
+    // a retire the restore's hold stopped offers what the restore's finish screen offers (one op, one reading): the
+    // missing connection point, and the circles the person was alone in (phone twin: CeremonyFlowModal)
+    const again = () => { close(); showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName, placeholderKey, rows, needs, typedBefore: typed }); };
+    const { alone, noPoint } = ceremonyHeldChoices({ outcome, out: inst?.steps?.ceremony?.out, t });
+    if (noPoint) {
+      const line = document.createElement('p'); line.textContent = t(noPoint.lineKey); card.appendChild(line);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn cc-btn--primary';
+      b.textContent = t(noPoint.buttonKey);
+      b.addEventListener('click', () => { done(); showConnectionPoints(); });
+      card.appendChild(b);
+    }
+    if (alone) {
+      const line = document.createElement('p'); line.textContent = t(alone.lineKey, alone.lineParams); card.appendChild(line);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn cc-btn--primary';
+      b.textContent = t(alone.buttonKey);
+      b.addEventListener('click', async () => { await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids); again(); });
+      card.appendChild(b);
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cc-btn cc-btn--primary';
     btn.textContent = finished ? t('common.close', { defaultValue: 'Sluiten' }) : t('circle.enroll.retry');
     btn.addEventListener('click', () => {
       if (finished) return done();
-      close(); showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName, placeholderKey, rows });
+      again();
     });
     card.appendChild(btn);
     if (!finished) {

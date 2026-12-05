@@ -331,6 +331,7 @@ import { loadContactRoster, sealedContactNameStore } from '../../../../basis/src
 import { circleOfferingDraftIo } from '../../../../basis/src/v2/circleOfferingDraft.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { saveRelaySetting, applyRelaySetting, phonePointTakeUp } from '../../core/relaySettingRN.js';
+import { forgetCircleSealStrategies } from '../../core/circlePods.js';   // a retire re-keys: the seal strategies are read again
 import { showsBotActionsSetting } from '../../../../basis/src/v2/surfacePref.js';
 import CircleNoticeboard from './CircleNoticeboard.js';
 import CircleListsScreen from './CircleListsScreen.js';   // composable lists (web≡mobile)
@@ -1470,6 +1471,8 @@ export default function CircleLauncherScreen({
         introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
         // the reach card: does this device know any relay (the relay question's own predicate, web parity)
         relayKnown: () => relayQuestion.knows(),
+        // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark, web parity)
+        retirePending: () => bundle?.agent?.restoreHoldStatus?.()?.retirePending === true,
         // the circles are known once the list was read: before, the strip says nothing (not "in no circle")
         circlesKnown: () => launcherSettledRef.current },
     });
@@ -2246,6 +2249,8 @@ export default function CircleLauncherScreen({
       {contactLens.sheet}
       <EnrollDeviceModal visible={scanTask?.id === 'enroll-device'} callSkill={bundle?.callSkill} needs={scanTask?.needs ?? null}
         onClose={() => setScanTask(null)} />
+      <CeremonyFlowModal visible={scanTask?.id === 'replace-device'} flowId="replace-device" keyPrefix="replace" callSkill={bundle?.callSkill}
+        onClose={() => { forgetCircleSealStrategies(); setScanTask(null); repaintAfterOwnAct(); }} onOpenPoints={() => setView('points')} />
       <CeremonyFlowModal visible={scanTask?.id === 'claim-companion'} flowId="claim-companion" keyPrefix="companionClaim" inputName="claim"
         placeholderKey="circle.companionClaim.placeholder" callSkill={bundle?.callSkill} needs={scanTask?.needs ?? null}
         onClose={() => setScanTask(null)} />
@@ -2615,6 +2620,8 @@ export default function CircleLauncherScreen({
                 else if (a?.kind === 'key-later') onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => repaintAfterOwnAct());
                 // the reach card: the connection points, where a relay is added (the relay question stays quiet after 'Later')
                 else if (a?.kind === 'open-points') setView('points');
+                // the retire card: Retire my other devices again (the one retire screen, web parity)
+                else if (a?.kind === 'open-retire') setScanTask({ id: 'replace-device' });
                 else if (a?.kind === 'create-circle') setCreating(true);
                 else if (a?.kind === 'join-circle') setJoinScanOpen(true);
                 // a card's one action that IS an op (a chore done): through the waist, then the page repaints

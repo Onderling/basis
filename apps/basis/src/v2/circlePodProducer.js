@@ -360,7 +360,34 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       if (reason) (refusals ?? processRefusalLog()).note({ tag: 'key', lane: 'key', check: String(what).split(' ')[0], reason });
     }
   };
+  // one audience round per circle at a time; a call during a round asks for exactly one more after it
+  const rounds = new Map();   // groupId → { again }
+  const runRound = async (groupId) => {
+    const cur = rounds.get(groupId);
+    if (cur) { cur.again = true; return cur.done; }
+    const state = { again: false, done: null };
+    rounds.set(groupId, state);
+    state.done = (async () => {
+      try {
+        do {
+          state.again = false;
+          const prod = await getProducer(groupId);
+          if (!prod?.controlAgent || prod.ownsRoot !== true) return;
+          try { await audienceCheck(groupId, prod); } catch { /* said inside */ }
+        } while (state.again);
+      } finally { rounds.delete(groupId); }
+    })();
+    return state.done;
+  };
   return {
+    /**
+     * One audience round for a circle, now, on the device that owns its root (elsewhere nothing): what the membership
+     * lane changed without a key call reaching this router (a member's address retired after a lost device).
+     */
+    async audienceRound(groupId) {
+      if (!groupId || typeof getProducer !== 'function' || typeof audienceCheck !== 'function') return;
+      await runRound(groupId);
+    },
     async addMember({ webId, publicKey, role, groupId, podAgent = null, admittedBy = null }) {
       if (!webId || !publicKey) return;
       // AN ADMISSION NEVER ROUTES ITS GRANT TO NOTHING. The producer is built when the circle is opened; an admission
@@ -397,7 +424,9 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       }, `revoking ${webId}`, { ownerOnly: true });
     },
     // Device-grained audience surgery (the custody arc): the member stays; one of their devices'
-    // sealing keys joins or leaves the group key's audience.
+    // sealing keys joins or leaves the group key's audience. Owner-only like a join or a leave: the key container is
+    // the owner's to write (a member holds read there), so a member's device does not try. A member's own new address
+    // reaches the key when the owner's device hears its announce and grants it.
     async grantRecipient({ publicKey, groupId, ownerWebId = null, ownDevice = false }) {
       if (!publicKey) return;
       // a member's DEVICE joins the key's audience only while its OWNER is in (their last join, asked on every compute).
@@ -415,7 +444,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         const out = await ca.grantRecipient?.({ publicKey, isMember });
         if (out?.granted && ownerWebId) { const prod = await getProducer(groupId); await prod?.keyHolders?.note?.(publicKey, ownerWebId); }
         return out;
-      }, 'enrolling a device');
+      }, 'enrolling a device', { ownerOnly: true });
     },
     async revokeRecipient({ publicKey, policy, groupId }) {
       if (!publicKey) return;
@@ -423,7 +452,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         const out = await ca.revokeRecipient?.({ publicKey, policy });
         if (out?.rotated) { const prod = await getProducer(groupId); await prod?.keyHolders?.forget?.(publicKey); }
         return out;
-      }, 'revoking a device');
+      }, 'revoking a device', { ownerOnly: true });
     },
   };
 }

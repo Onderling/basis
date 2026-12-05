@@ -62,7 +62,10 @@ export function createCircleControlAgent({
     // Grant members access to the WHOLE circle container — they need to read both
     // the per-recipient-wrapped group key (`${root}/.keys/`) AND the sealed content
     // (everything's encrypted, so a shared READ is safe) for true multi-device.
+    // They write the content; the key container they only READ: the pod's owner alone writes the group key, so
+    // another app version on a member's device cannot wrap it to a key of its choosing or rotate a holder out.
     containerUri: `${root}/`,
+    keyContainerUri: `${root}/.keys/`,
     keyStore,
     controllerKey,
     modes: ['read', 'write'],

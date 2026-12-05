@@ -11,8 +11,10 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { unwrapGroupKey, generateKeypair } from '@onderling/pod-client';
 import {
-  bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, sealCircleViaProducer, memberSealingPubKey, teardown,
+  bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, sealCircleViaProducer, memberSealingPubKey, teardown, until,
 } from './support/pairRealAgents.js';
+import { Bootstrap, deriveCircleAddress, deriveDeviceSeed } from '@onderling/core';
+import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { runKeyAudienceCheck } from '../src/v2/keyAudienceCheck.js';
 
 const GID = 'audience-follows';
@@ -89,5 +91,44 @@ describe('the key audience follows the membership', () => {
     // C presents B's address: the key is already a recipient, so nothing is written and the note stays B's
     await A.circleControlAgentRouter.addMember({ webId: C.pubKey, publicKey: bKey, role: 'member', groupId: GID3 });
     expect(sealed.keyHolders.of(bKey), 'the first note stands; the presenter gets none').toBe(B.pubKey);
+  }, 120_000);
+
+  // A member's device no longer writes the key file. After a LOST device the member signs only the address revoke: no
+  // announce follows, so no key call reaches the owner's router. The revoke landing on the owner starts the round.
+  it('a member revokes a lost device: the owner bans that device\'s key when the revoke lands, with no other key call', async () => {
+    // nodes WITH a device log, as every shell hands one: the membership rail rides it, so a fanned revoke lands
+    const [O, M] = await Promise.all([bootRealAgentNode('owner', { itemsLane: true }), bootRealAgentNode('member', { itemsLane: true })]);
+    try {
+      await connectNodesOverBus([O, M]);
+      const G = `${GID}-lost`;
+      await createCircle(O, { groupId: G, name: 'Audience lost' });
+      await joinExistingCircle(O, M, { groupId: G, handle: 'em' });
+      const sealed = await sealCircleViaProducer({ admin: O, members: [M], groupId: G });
+      const file = () => sealed.controlAgent.keyStore.read();
+      // M's lost device: its address in this circle derives from M's phrase and the device id, as the ceremony derives it
+      const phrase = (await M.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+      expect(phrase, 'M holds its phrase').toBeTruthy();
+      const deviceId = 'lost-device-of-m';
+      const lostAddress = deriveCircleAddress(deriveDeviceSeed(Bootstrap.fromMnemonic(phrase).deriveAgentSeed('default'), deviceId), G);
+      const lostKey = sealingPublicKeyFromNetworkKey(lostAddress);
+      // while it was M's, the owner granted it with M named (the announce handler's call)
+      await O.circleControlAgentRouter.grantRecipient({ groupId: G, publicKey: lostKey, ownerWebId: M.pubKey });
+      expect((await file()).recipients).toContain(lostKey);
+      expect(sealed.keyHolders.of(lostKey)).toBe(M.pubKey);
+
+      // NO ANNOUNCE FOLLOWS (Fable's case): what reaches the owner is the revoke alone. The ceremony here also moves M to a
+      // next address and announces it, and the owner's grant on that announce would start a round of its own, so the
+      // owner hears no announce in this case; the revoke landing must start the round by itself.
+      const route = O._routerRef.fn;
+      const kindOf = (env) => { const p = env?.payload; return p?.subtype ?? p?.parts?.[0]?.data?.subtype ?? p?.data?.subtype ?? null; };
+      O._routerRef.fn = (env) => (kindOf(env) === 'circle-address-announce' ? undefined : route(env));
+      const r = await M.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId, circleIds: [G] });
+      expect(r?.ok, JSON.stringify(r)).toBe(true);
+      expect(await until(async () => (!(await file()).recipients.includes(lostKey) ? true : null), { timeout: 20_000, step: 200 }),
+        'the lost device still holds the key on the owner').toBe(true);
+      expect(sealed.keyHolders.of(lostKey), 'its note went with it').toBeNull();
+      // (M's next address reaches the key when the owner hears its announce: the announce path, not this case)
+      O._routerRef.fn = route;
+    } finally { await teardown(O, M); }
   }, 120_000);
 });

@@ -6946,6 +6946,13 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (cid && (k === 'leave' || k === 'evict') && a[1]?.body?.subject === circleSelfRef(cid)) {
             circleFollowSync?.foldedOut?.(cid)?.catch?.(() => { /* the next fold landing tries again */ });
           }
+          // A MEMBER RETIRED ONE OF ITS ADDRESSES (a re-key, a lost device): only the key's owner writes the key file, and
+          // after a lost device no announce follows, so no other key call would start the owner's audience round. The
+          // round starts here; it runs only on the device that owns the circle's root and bans only what its own grant
+          // notes tie to that member (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
+          if (cid && k === 'address-revoke') {
+            Promise.resolve(opts.pinboardControlAgent?.audienceRound?.(cid)).catch(() => { /* the next round tries again */ });
+          }
         }
         return r;
       };

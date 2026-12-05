@@ -82,3 +82,65 @@ describe('the audience round', () => {
     expect((await checkKeyAudience({ circleId: 'c', producer: member, storagePosture: 'p2', memberStatusOf: ask, log: quiet })).reason).toBe('not-the-key-owner');
   });
 });
+
+// A member's device no longer writes the key file, so the old address a member moved past (on its own row as retired)
+// is banned by the owner's round, and only where the owner's own grant note holds that key for that same member.
+describe('the audience round: an old address of a member who is in', () => {
+  const keyOf = (a) => `key:${a}`;
+  const run = (p, rows, status, extra = {}) => checkKeyAudience({
+    circleId: 'c', producer: p, storagePosture: 'p2', log: quiet, keyOfAddress: keyOf,
+    memberStatusOf: async (_c, who) => status[who] ?? null, rowsOf: async () => rows, ...extra,
+  });
+
+  it('bans the retired address\'s key when this device granted it to that same member', async () => {
+    const p = fakeProducer(['controller', 'own', 'key:b-old', 'key:b-new'], { 'key:b-old': 'bea', 'key:b-new': 'bea' });
+    const rows = [{ webid: 'bea', circleAddress: 'b-new', retiredAddresses: [{ address: 'b-old', atSeq: 3 }] }];
+    const r = await run(p, rows, { bea: 'in' });
+    expect(p.revoked).toEqual(['key:b-old']);
+    expect(r.counts).toMatchObject({ revoked: 1, retired: 1 });
+    expect(p.notes['key:b-old']).toBeUndefined();
+  });
+
+  it('a member\'s row naming ANOTHER member\'s live address as retired leaves that key where it is', async () => {
+    // M signs an address revoke naming X's live address: the fold puts it on M's row; the key was granted to X
+    const p = fakeProducer(['controller', 'own', 'key:x-live', 'key:m'], { 'key:x-live': 'xan', 'key:m': 'mia' });
+    const rows = [
+      { webid: 'mia', circleAddress: 'm', retiredAddresses: [{ address: 'x-live', atSeq: 9 }] },
+      { webid: 'xan', circleAddress: 'x-live' },
+    ];
+    const r = await run(p, rows, { mia: 'in', xan: 'in' });
+    expect(p.revoked).toEqual([]);
+    expect(r.revoked).toBe(0);
+  });
+
+  it('never an address the row still lists as current, never a key nobody noted, never a member who is not in', async () => {
+    const p = fakeProducer(['controller', 'own', 'key:a1', 'key:a2', 'key:c-old'], { 'key:a1': 'ann', 'key:c-old': 'cas' });
+    const rows = [
+      { webid: 'ann', circleAddress: 'a1', retiredAddresses: [{ address: 'a1' }, { address: 'a2' }] },   // a1 current, a2 unnoted
+      { webid: 'cas', circleAddress: 'c-new', retiredAddresses: [{ address: 'c-old' }] },               // cas cannot be placed
+    ];
+    const r = await run(p, rows, { ann: 'in', cas: null });
+    expect(p.revoked).toEqual([]);
+    expect(r.revoked).toBe(0);
+  });
+
+  it('one rotation per round: an out holder goes first, the old address the round after', async () => {
+    const p = fakeProducer(['controller', 'own', 'key:d', 'key:b-old'], { 'key:d': 'dan', 'key:b-old': 'bea' });
+    const rows = [{ webid: 'bea', circleAddress: 'b-new', retiredAddresses: [{ address: 'b-old' }] }];
+    await run(p, rows, { dan: 'out', bea: 'in' });
+    expect(p.revoked).toEqual(['key:d']);
+    await run(p, rows, { dan: 'out', bea: 'in' });
+    expect(p.revoked).toEqual(['key:d', 'key:b-old']);
+  });
+
+  it('asked again inside the write: an address back on the row as current is not banned', async () => {
+    const p = fakeProducer(['controller', 'own', 'key:b-old'], { 'key:b-old': 'bea' });
+    let reads = 0;
+    const rowsOf = async () => (reads++ === 0
+      ? [{ webid: 'bea', circleAddress: 'b-new', retiredAddresses: [{ address: 'b-old' }] }]
+      : [{ webid: 'bea', circleAddress: 'b-old' }]);
+    const r = await run(p, null, { bea: 'in' }, { rowsOf });
+    expect(p.revoked).toEqual([]);
+    expect(r.revoked).toBe(0);
+  });
+});

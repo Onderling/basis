@@ -431,7 +431,13 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     'group-redeem-response': makeHandleGroupRedeemResponse({ pendingMap, logger: QUIET }),
     // B2 receive half — record an announced per-circle address, then refresh the binding + the
     // authorize snapshot from one roster read.
-    'circle-address-announce': makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET }),
+    // as both shells hand it: a proven device address joins the sealed circle's key on the device that owns its root
+    'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
+      agent, logger: QUIET,
+      grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({
+        groupId: circleId, publicKey: sealingPublicKeyFromNetworkKey(address), ownerWebId,
+      }),
+    }),
     // Sealed circle — the PRODUCTION receive handler records a fanned key-event into the PRODUCTION per-circle
     // key-event log (the none key-chain carrier), de-duped by version. This is the real app's receive path,
     // dispatched by the real `makePeerRouter` — not a harness stand-in. Folding happens on read (`readSealed`).

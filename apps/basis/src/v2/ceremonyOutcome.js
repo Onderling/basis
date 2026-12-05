@@ -1,3 +1,6 @@
+import { HISTORY_LOADING } from './restoreHold.js';
+import { heldRetireView } from './restoreFinishView.js';
+
 /**
  * Whether a ceremony ENDED (done — close, no retry): `ok`, and `partial` — it did what this device can, and its line
  * says what is left to do elsewhere (retrying here would do the same part again and nothing more).
@@ -17,8 +20,22 @@ export function ceremonyOutcomeText({ keyPrefix, outcome = null, out = null, t }
   if (outcome === 'wrong-phrase' || outcome === 'invalid-phrase') return t('circle.enroll.invalid_phrase');
   if (outcome) {
     const key = `circle.${keyPrefix}.outcome_${String(outcome).replace(/-/g, '_')}`;
-    const said = t(key);
+    // a retire the restore's hold stopped names the circles it could not finish in (the finish screen's own reading)
+    const said = t(key, outcome === HISTORY_LOADING ? { circles: heldRetireView(out, { t }).circles } : undefined);
     if (said && said !== key) return said;
   }
   return out?.error ?? t(`circle.${keyPrefix}.failed`);
+}
+
+/**
+ * What a ceremony the restore's hold stopped offers besides "try again", as the restore's finish screen offers it (one op
+ * behind both doors, so one reading): the circles the person may say they were alone in, and the missing connection
+ * point. Both null for any other outcome.
+ * @param {{outcome?: string|null, out?: object|null, t?: Function}} a
+ * @returns {{alone: object|null, noPoint: object|null}}
+ */
+export function ceremonyHeldChoices({ outcome = null, out = null, t = null } = {}) {
+  if (outcome !== HISTORY_LOADING) return { alone: null, noPoint: null };
+  const { alone, noPoint } = heldRetireView(out, { t });
+  return { alone, noPoint };
 }

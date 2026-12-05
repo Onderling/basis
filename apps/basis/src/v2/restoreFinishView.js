@@ -15,6 +15,30 @@
  *   connection point: the shell paints the line and one button that opens the connection points; null otherwise.
  */
 import { HISTORY_LOADING } from './restoreHold.js';
+
+/**
+ * A RETIRE THE RESTORE'S HOLD STOPPED, as both doors to it say it (the restore's finish screen, and Settings, Devices,
+ * Retire my other devices: one op, `replaceDevice`, so one reading of what it answered). The retire signs nothing in a
+ * circle whose history has not answered yet; its line names those circles (by name, never an id) and says the old
+ * device still counts there. It promises no answer: in a circle the person is alone in without a pod, nobody can give one.
+ * @param {object|null} out  the op's answer (`heldCircles`, `aloneCircles`, `noConnectionPoint`)
+ * @param {{ t?: Function }} [o]  the shell's translator, for a circle with no name
+ * @returns {{ circles: string, alone: {ids: string[], lineKey: string, lineParams: object, buttonKey: string}|null,
+ *   noPoint: {lineKey: string, buttonKey: string}|null }}
+ */
+export function heldRetireView(out, { t = null } = {}) {
+  const unnamed = typeof t === 'function' ? t('circle.launcher.unnamed') : '';
+  const namesOf = (list) => list.map((c) => (typeof c?.name === 'string' && c.name.trim() ? c.name.trim() : unnamed)).filter(Boolean).join(', ');
+  const held = Array.isArray(out?.heldCircles) ? out.heldCircles : [];
+  // the ones the recovery file lists with only this person: nobody can ever answer there, so the person may say so
+  const mine = Array.isArray(out?.aloneCircles) ? out.aloneCircles.filter((c) => typeof c?.id === 'string' && c.id) : [];
+  const alone = mine.length ? { ids: mine.map((c) => c.id), lineKey: 'circle.restore_finish.alone_line', lineParams: { circles: namesOf(mine) }, buttonKey: 'circle.restore_finish.alone_button' } : null;
+  // the device has no connection point (none set yet after the restore): the others in those circles cannot reach it, so
+  // no answer will come until one is set; the line says so and where, rather than leaving "try again" to fail again
+  const noPoint = out?.noConnectionPoint === true ? { lineKey: 'circle.restore_finish.no_point_line', buttonKey: 'circle.vandaag.onboarding_reach_add' } : null;
+  return { circles: namesOf(held), alone, noPoint };
+}
+
 export function restoreFinishOutcome(inst, { t = null } = {}) {
   const produces = inst?.produces ?? {};
   const retireOutcome = inst?.steps?.retire?.outcome;
@@ -23,8 +47,6 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
   let messageParams = null;
   let alone = null;
   let noPoint = null;
-  const unnamed = typeof t === 'function' ? t('circle.launcher.unnamed') : '';
-  const namesOf = (list) => list.map((c) => (typeof c?.name === 'string' && c.name.trim() ? c.name.trim() : unnamed)).filter(Boolean).join(', ');
   // "Not now": the flow closes at once, no last screen (the file can be loaded any time from My data's own action)
   if (sourceOutcome === 'later') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true, alone: null, noPoint: null };
   // the web's sign-in navigates away: nothing to say here, the start after it takes the restore on
@@ -36,19 +58,12 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
   else if (produces.intent === 'adding') messageKey = 'circle.restore_finish.done_adding';
   else if (retireOutcome === 'ok') messageKey = produces.intent === 'lost' ? 'circle.restore_finish.done_loud' : 'circle.restore_finish.done_quiet';
   else if (retireOutcome === 'wrong-phrase' || retireOutcome === 'invalid-phrase') messageKey = 'circle.enroll.invalid_phrase';
-  // THE RESTORE'S HOLD (restoreHold.js): the retire signs nothing in a circle whose history has not answered yet; its own
-  // line names those circles (by name, never an id) and says the old device still counts there. It promises no answer:
-  // in a circle the person is alone in without a pod, nobody can give one.
+  // THE RESTORE'S HOLD stopped the retire: the one reading both doors share (`heldRetireView`)
   else if (retireOutcome === HISTORY_LOADING) {
+    const held = heldRetireView(inst?.steps?.retire?.out, { t });
     messageKey = 'circle.restore_finish.err_history_loading';
-    const held = Array.isArray(inst?.steps?.retire?.out?.heldCircles) ? inst.steps.retire.out.heldCircles : [];
-    messageParams = { circles: namesOf(held) };
-    // the ones the recovery file lists with only this person: nobody can ever answer there, so the person may say so
-    const mine = Array.isArray(inst?.steps?.retire?.out?.aloneCircles) ? inst.steps.retire.out.aloneCircles.filter((c) => typeof c?.id === 'string' && c.id) : [];
-    if (mine.length) alone = { ids: mine.map((c) => c.id), lineKey: 'circle.restore_finish.alone_line', lineParams: { circles: namesOf(mine) }, buttonKey: 'circle.restore_finish.alone_button' };
-    // the device has no connection point (none set yet after the restore): the others in those circles cannot reach it, so
-    // no answer will come until one is set; the line says so and where, rather than leaving "try again" to fail again
-    if (inst?.steps?.retire?.out?.noConnectionPoint === true) noPoint = { lineKey: 'circle.restore_finish.no_point_line', buttonKey: 'circle.vandaag.onboarding_reach_add' };
+    messageParams = { circles: held.circles };
+    ({ alone, noPoint } = held);
   }
   else messageKey = 'circle.restore_finish.err_failed';
   const retired = inst?.steps?.retire?.out?.retiredDevices;

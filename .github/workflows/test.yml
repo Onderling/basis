@@ -58,6 +58,12 @@
 # when `tests passed` is green there. That is "branches must be up to date" without bringing each branch
 # up to date by hand. A queue run is the GATE, never the tail: the browser shards still run on the push the
 # landing makes, and `release:check` reads only push and by-hand runs.
+#
+# ONE RUN PER PR (2026-12-05). Each PR still had a separate run by hand for the browser shards before it was queued,
+# then the queue run, then the full push run on the landing: the same gate three times. Now the browser shards run on
+# a pull request into development, so the PR's own run is the whole gate and `tests passed` requires them there. The
+# queue run stays gate-only. The push the landing makes runs only the browser tail (`gated`): the queue run passed
+# the gate on that very commit. A merge outside the queue runs everything, as before.
 # =============================================================================
 
 name: tests
@@ -98,6 +104,7 @@ jobs:
     outputs:
       same: ${{ steps.verdict.outputs.same }}
       leaned: ${{ steps.verdict.outputs.leaned }}
+      gated: ${{ steps.gated.outputs.gated }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,6 +112,17 @@ jobs:
       - id: verdict
         if: github.event_name != 'workflow_dispatch'
         run: node scripts/release-check.mjs --same-bytes "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # THE PUSH A MERGE-QUEUE LANDING MAKES (2026-12-05). The queue lands the very commit its `merge_group` run tested,
+      # so the gate jobs already passed on this commit, minutes ago; only the browser tail has not run on it (it is off in
+      # the queue). On yes the gate jobs skip and the tail runs. Anything else (a merge outside the queue, a failed
+      # lookup) leaves `gated` empty and everything runs.
+      - id: gated
+        if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+        run: |
+          n=$(gh run list --workflow tests --commit "$GITHUB_SHA" --event merge_group --limit 5 --json conclusion -q '[.[]|select(.conclusion=="success")]|length' || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then echo "gated=true" >> "$GITHUB_OUTPUT"; echo "the merge queue's run passed the gate on this commit: only the browser tail runs"; fi
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -132,10 +150,12 @@ jobs:
   # A matrix job skipped by `same bytes?` never expands into its per-suite names, so a branch that requires `basis`,
   # `pinboard`, … by name waits forever on a merge-back whose bytes were tested. This job always runs and says one thing:
   # green when the same bytes passed before, or when every gate job passed now; red otherwise (a skip counts as red
-  # unless the bytes were the same). The browser tail is not here: it does not run on pull requests.
+  # unless the bytes were the same). The browser shards are here since 2026-12-05: on a pull request into development
+  # they must pass (a red shard keeps the PR out of the queue until `gh run rerun <id> --failed` turns it green); in the
+  # queue they are skipped. On the push a queue landing makes, the gate jobs are skipped (`gated`) and the shards decide.
   tests-passed:
     name: tests passed
-    needs: [same-bytes, checks, suites, pod, journeys, lockfile-drift]
+    needs: [same-bytes, checks, suites, pod, journeys, lockfile-drift, browser]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -149,8 +169,22 @@ jobs:
           POD: ${{ needs.pod.result }}
           JOURNEYS: ${{ needs.journeys.result }}
           DRIFT: ${{ needs.lockfile-drift.result }}
+          BROWSER: ${{ needs.browser.result }}
+          GATED: ${{ needs.same-bytes.outputs.gated }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
         run: |
           if [ "$SAME_RESULT" = "success" ] && [ "$SAME" = "true" ]; then echo "same bytes: the gate passed on them before"; exit 0; fi
+          # the browser shards: required on a pull request into development, never skipped there; red is red anywhere
+          if [ "$EVENT" = "pull_request" ] && [ "$BASE" = "development" ]; then
+            [ "$BROWSER" = "success" ] || { echo "not passed: browser=$BROWSER"; exit 1; }
+          else
+            [ "$BROWSER" = "success" ] || [ "$BROWSER" = "skipped" ] || { echo "not passed: browser=$BROWSER"; exit 1; }
+          fi
+          if [ "$GATED" = "true" ]; then
+            [ "$BROWSER" = "success" ] || { echo "not passed: browser=$BROWSER (the gate ran in the merge queue)"; exit 1; }
+            echo "the merge queue's run passed the gate on this commit; the browser tail passed"; exit 0
+          fi
           for r in "checks=$CHECKS" "suites=$SUITES" "pod=$POD" "journeys=$JOURNEYS"; do
             [ "${r#*=}" = "success" ] || { echo "not passed: $r"; exit 1; }
           done
@@ -202,7 +236,7 @@ jobs:
   checks:
     name: guards + doc lint
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' }}
+    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -235,7 +269,7 @@ jobs:
   suites:
     name: ${{ matrix.suite.label }}
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' }}
+    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -319,7 +353,7 @@ jobs:
   pod:
     name: live-pod integration
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' }}
+    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -356,10 +390,11 @@ jobs:
   # SHARDS — each shard is a full environment running its slice serially. Traces on failure only.
   browser:
     name: browser (shard ${{ matrix.shard }}/8)
-    # THE TAIL: after a merge (a push to development or live) and by hand — never on a pull request, never in the
-    # merge queue (the push that lands the queued commit runs it).
+    # On a pull request into development (2026-12-05: the PR's own run is the whole gate, no separate run by hand),
+    # after a merge (a push to development or live: the tail a release reads) and by hand. Never in the merge queue
+    # (the push that lands the queued commit runs it), never on a release PR into live (its bytes have a tail).
     needs: same-bytes
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.same-bytes.outputs.same != 'true' }}
+    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'development')) }}
     # Pinned, not ubuntu-latest: on 2026-11-12 ubuntu-latest became 26.04, and Playwright refuses it
     # ("Playwright does not support chromium on ubuntu26.04-x64"), so every shard failed before a test ran.
     # Move to latest when the Playwright in package.json lists 26.04.
@@ -440,7 +475,7 @@ jobs:
   journeys:
     name: e2e journeys
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' }}
+    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

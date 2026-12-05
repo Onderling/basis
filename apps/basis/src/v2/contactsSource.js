@@ -91,6 +91,8 @@ export function pinboardContactToRow(c) {
     // HOW THEY CAN BE REACHED, as their card said: the connection points, and the NKN address it proved. The thread asks
     // to switch NKN on for a contact whose card names NKN only (`contactNkn.js`).
     points:     Array.isArray(c.points) ? c.points.filter((p) => typeof p === 'string' && p) : [],
+    // which of you this contact knows (`contactPersona.js`): NKN for them is that persona's switch
+    ...(typeof c.persona === 'string' && c.persona ? { persona: c.persona } : {}),
     ...(typeof c.nknAddr === 'string' && c.nknAddr ? { nknAddr: c.nknAddr } : {}),
     // …and when the person DELETED them (L114: hidden + the pair circle left) — the return marker reads it
     ...(Number.isFinite(c.deletedAt) ? { deletedAt: c.deletedAt } : {}),

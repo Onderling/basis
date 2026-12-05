@@ -73,7 +73,7 @@ import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelSta
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
 import { pickRootKeyStore, openKeyDoorAtBoot } from '../../src/core/agent/ownerRootCustody.js';
 import { makeBrowserVault } from '@onderling/secure-agent';
-import { DEFAULT_PERSONA } from '../../src/v2/contactPersona.js';
+import { DEFAULT_PERSONA, personaOfContact } from '../../src/v2/contactPersona.js';
 import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
@@ -274,6 +274,7 @@ import { createPersonClock, webAppState } from '../../src/v2/personClock.js';
 import { personWeekOn, switchPersonWeek } from '../../src/v2/personWeekOverview.js';
 import { contactCardFromLink, loadShareMyContact, sharedLinkState, sharedLinkWords, withdrawSharedLink } from '../../src/v2/contactCardLink.js';
 import { flipCardRoute } from '../../src/v2/cardRoutes.js';
+import { contactNknState, contactNknArgs } from '../../src/v2/contactNkn.js';
 import { buildContactUnread, totalUnread, sealedContactSeenStore } from '../../src/v2/contactUnread.js';
 import { createCircleSeenMarks, circleSeenMarksIo } from '../../src/v2/circleSeenMarks.js';
 import { renderShareMyContact } from './shareMyContact.js';
@@ -3601,6 +3602,17 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   let hidden = (row && !row.isBot) ? row.hidden === true : null;
   // who you are in this thread (the persona this contact knows): the header's avatar, top right; read once, then painted
   let selfHere = null;
+  // NKN FOR THIS PERSON (contactNkn.js): from the agent's one view; a pick goes through household.setNknChoice
+  const nknPersona = personaOfContact(row);
+  const nknPersonaArg = nknPersona && nknPersona !== 'default' ? { persona: nknPersona } : {};
+  let nknHere = null;
+  let nknAskClosed = false;
+  const loadNknHere = async () => {
+    let view = null;
+    try { view = await rawCallSkill('household', 'getNknChoices', nknPersonaArg); } catch { view = null; }
+    nknHere = contactNknState({ row, contactId, view });
+  };
+  await loadNknHere();
 
   // Phase 2 (C3 / the G18 fix): rehydrate the DURABLE thread on open so a reload
   // shows the conversation history (best-effort; ephemeral mode / no history → no-op).
@@ -3720,6 +3732,17 @@ async function showContactThread(contactId, { draft = '' } = {}) {
     onOpenLens: () => { openContactLens(contactId, thread.name).catch(() => {}); },
     self: selfHere,
     deletedAt: row?.deletedAt ?? null,
+    nkn: nknHere,
+    nknAskClosed,
+    onSetNkn: async (choice) => {
+      const args = contactNknArgs({ contactId, choice, persona: nknPersona });
+      if (!args) return;
+      try { await rawCallSkill('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+      await loadNknHere();
+      rerender();
+    },
+    onCloseNknAsk: () => { nknAskClosed = true; rerender(); },
+    onOpenPoints: () => showConnectionPoints(),
     // DELETE (L114): hide + leave the pair circle, asked first — the confirm is the undo
     onDelete: hidden === null ? null : () => { deleteContactWithConfirm(contactId, thread.name).catch(() => {}); },
     onBack: showContacts,

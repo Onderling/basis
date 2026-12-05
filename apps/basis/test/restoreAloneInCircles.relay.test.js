@@ -41,7 +41,8 @@ async function restoreFrom({ phrase, file, relay, label }) {
   expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
   await teardown(pre);
   const node = await bootRealAgentNode(label, { agentOpts: { ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log() } });
-  await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
+  // a restore from phrase + file brings no connection point: `relay: null` is that phone, as it comes out of the restore
+  if (relay) await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
   const imported = await node.agent.callSkill('household', 'importRecoveryFile', { file });
   expect(imported.ok, imported.error).toBe(true);
   return node;
@@ -70,6 +71,7 @@ describe('(a) alone in a circle with no pod: the tap lifts the hold and the reti
     const held = await retire(fresh, phrase);
     expect(held.outcome, JSON.stringify(held)).toBe(HISTORY_LOADING);
     expect(held.aloneCircles?.map((c) => c.id), 'the screen proposes the circle the file lists with only this person').toEqual([S]);
+    expect(held.noConnectionPoint, 'on a relay: no "no connection point" line').toBe(false);
 
     const tap = await confirm(fresh, S);
     expect(tap, JSON.stringify(tap)).toMatchObject({ ok: true, lifted: [S], refused: [] });
@@ -117,4 +119,30 @@ describe('(b) and (c): only a circle the file lists with this person alone, and 
     expect(c, JSON.stringify(c)).toMatchObject({ ok: false, lifted: [], refused: [{ circleId: S2, reason: 'not-held' }] });
     expect((await retire(fresh, phrase)).outcome, 'the circle with Cas still holds the retire').toBe(HISTORY_LOADING);
   }, 300_000);
+});
+
+// THE RESTORED PHONE WITH NO CONNECTION POINT (phone walk 2026-12-05): a recovery file carries no point, so the others in
+// a circle cannot reach the restored phone and its history never answers. The retire's answer says so, so the screen
+// can name the reason ("set a connection point") rather than offer a "try again" that fails the same way.
+describe('(d) restored with no connection point: the held retire says why', () => {
+  const D = 'zonder-punt';
+  let relay; let phone; let fresh;
+  afterAll(async () => { await teardown(phone, fresh); await relay?.close?.(); });
+
+  it('history-loading, with noConnectionPoint', async () => {
+    relay = await startJourneyRelay();
+    phone = await bootPhone('phone-d');
+    await connectNodesOverRelay([phone], { relayUrl: relay.url });
+    await createCircle(phone, { groupId: D, name: 'Zonder punt' });
+    await bindCircleAddresses([phone], D);
+    const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+    expect(exported.ok, JSON.stringify(exported)).toBe(true);
+    await teardown(phone); phone = null;
+
+    fresh = await restoreFrom({ phrase, file: exported.file, relay: null, label: 'fresh-d' });
+    const held = await retire(fresh, phrase);
+    expect(held.outcome, JSON.stringify(held)).toBe(HISTORY_LOADING);
+    expect(held.noConnectionPoint, JSON.stringify(held)).toBe(true);
+  }, 240_000);
 });

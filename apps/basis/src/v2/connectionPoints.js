@@ -71,6 +71,31 @@ export const POINT_STATUS_LABELS = Object.freeze({
 });
 
 /**
+ * THE POINTS A CIRCLE RIDES NOW: its self's relay sockets (`relaysOf(circleId)`, a persona's own), else the device's
+ * live list (`relays`, the default self's). The one answer the recovery file, the pod's registry copy and the points
+ * screen read, so a point added by hand after a circle was made counts the same everywhere.
+ * @returns {string[]} urls
+ */
+export function riddenRelayUrls(circleId, { relays = [], relaysOf = null } = {}) {
+  let list = null;
+  try { list = typeof relaysOf === 'function' ? relaysOf(circleId) : null; } catch { list = null; }
+  return (list ?? relays ?? []).map((r) => (typeof r === 'string' ? r : r?.url)).filter((u) => typeof u === 'string' && u);
+}
+
+/**
+ * The points as the screen shows them: each point's circles are the ones recorded on it (a join) AND every circle that
+ * rides it now (`riddenRelayUrls`). Without the second half a circle made on a point added by hand read "No circle uses
+ * this yet". Pure; `points` as `list()` gives them.
+ */
+export function withRiddenCircles(points, { circleIds = [], relays = [], relaysOf = null } = {}) {
+  const riding = new Map(circleIds.map((c) => [c, new Set(riddenRelayUrls(c, { relays, relaysOf }))]));
+  return (points ?? []).map((p) => ({
+    ...p,
+    circles: [...new Set([...(p.circles ?? []), ...circleIds.filter((c) => riding.get(c)?.has(p.url))])],
+  }));
+}
+
+/**
  * Build the connection-point store.
  *
  * Pure and injectable: `load`/`save` are the host's persistence, so the same model runs on web and mobile
@@ -537,6 +562,21 @@ export function inviteRelayUrl({ circleId, pointsFor = null, saved = null, arg =
 }
 
 /**
+ * HOW A POINT ADDED BY HAND IS TAKEN UP by the running device. With no relay yet (no saved setting, no primary socket)
+ * it BECOMES the relay: through the shell's one set-relay path, which saves it, dials it as the primary and registers the
+ * circle addresses on it. Added beside a primary only (`agent.addRelay`), a device that started without a relay keeps no
+ * primary, so its circle addresses are never registered and a circle made or joined stays mute until a restart (phone
+ * walk 2026-12-05). With a relay already, it is added beside it, and the shell registers the circle addresses again.
+ *
+ * @param {{ saved?: string|null, primaryUrl?: string|null }} a
+ * @returns {'set-relay'|'add'}
+ */
+export function handAddedPointRoute({ saved = null, primaryUrl = null } = {}) {
+  const has = (v) => typeof v === 'string' && !!v.trim();
+  return has(saved) || has(primaryUrl) ? 'add' : 'set-relay';
+}
+
+/**
  * Removing a point that IS the saved relay setting empties that setting too. Otherwise the device still "knows" the
  * relay it was just told to forget: no "nobody can reach you", and the next start dials the removed point again. The
  * shell empties it through its one set-relay path (an empty value = no connection point).
@@ -712,4 +752,27 @@ export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial
   if (!reached) return { adopted: url, say: null };
   store.setActive?.(url);
   return { adopted: url, say: typeof t === 'function' ? t('circle.nearbyScreen.point_adopted_from', { name }) : null };
+}
+
+/**
+ * THE "CARRIES:" LINE of a point on the points screen: which circles ride it, each by its NAME (the name this device
+ * holds for it), one without a name, or not known here, as the shared "Circle without a name" — never its id, a key a
+ * person cannot read. Both shells paint this string and decide nothing about it.
+ *
+ * @param {{circles?: string[]}} point                 a point as `withRiddenCircles` returns it
+ * @param {object} a
+ * @param {(circleId: string) => (string|null)} a.nameOf  this device's name for a circle
+ * @param {(key: string, params?: object) => string} a.t
+ * @returns {string}
+ */
+export function pointCarriesLine(point, { nameOf, t }) {
+  const ids = Array.isArray(point?.circles) ? point.circles : [];
+  if (!ids.length) return t('circle.nearbyScreen.point_carries_none');
+  const unnamed = t('circle.launcher.unnamed');
+  const names = ids.map((id) => {
+    let n = null;
+    try { n = typeof nameOf === 'function' ? nameOf(id) : null; } catch { n = null; }
+    return typeof n === 'string' && n.trim() && n.trim() !== id ? n.trim() : unnamed;
+  });
+  return t('circle.nearbyScreen.point_carries', { circles: names.join(', ') });
 }

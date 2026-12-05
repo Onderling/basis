@@ -23,7 +23,7 @@ import ThemedTextInput from './ThemedTextInput.js';   // every text input's colo
 const FLOW = householdManifest.flows.find((f) => f.id === 'restore-finish');
 const OPS = new Map(householdManifest.operations.map((o) => [o.id, o]));
 
-export default function RestoreFinishModal({ visible, callSkill, onClose }) {
+export default function RestoreFinishModal({ visible, callSkill, onClose, onOpenPoints = null }) {
   const sheetCap = useSheetCap(0.85);   // the card's cap in window pixels (sheetCap.js)
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -118,7 +118,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
     );
   } else if (view) {
     // the one shared decision of which sentence ends which branch (web parity by construction)
-    const { messageKey, messageParams, retry, retiredCount, alone } = restoreFinishOutcome(inst, { t });
+    const { messageKey, messageParams, retry, retiredCount, alone, noPoint } = restoreFinishOutcome(inst, { t });
     const again = () => {
       const runner = runnerRef.current; if (!runner) return finish();
       setPhrase(''); runner.start(FLOW, {}).then((r) => setInst(r)).catch(() => finish());
@@ -127,6 +127,17 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
     body = (
       <View>
         <Text style={styles.body}>{t(messageKey, messageParams ?? undefined)}</Text>
+        {/* why the history could not be checked: no connection point on this device; one button opens the connection points */}
+        {noPoint ? (
+          <View>
+            <Text style={styles.body} testID="restore-finish-no-point">{t(noPoint.lineKey)}</Text>
+            {typeof onOpenPoints === 'function' ? (
+              <View style={styles.row}>
+                <Btn label={t(noPoint.buttonKey)} primary testID="restore-finish-add-point" onPress={() => { finish(); onOpenPoints(); }} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {retiredCount > 0 ? <Text style={styles.muted}>{t('circle.restore_finish.done_devices')} {retiredCount}</Text> : null}
         {alone ? (
           <View>

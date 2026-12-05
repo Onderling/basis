@@ -118,8 +118,8 @@ import {
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
-  createRelayQuestion,
-  inviteRelayUrl, removingForgetsRelaySetting,
+  createRelayQuestion, withRiddenCircles,
+  inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
@@ -4303,7 +4303,14 @@ function showConnectionPoints() {
   loadNkn().then(() => draw()).catch(() => {});
 
   const draw = () => renderConnectionPoints(rootEl, {
-    points: store.list(), t, removing, addError, nkn, onSetNkn,
+    // each point's circles: the ones recorded at a join AND the ones riding it now (one answer with the recovery file)
+    points: withRiddenCircles(store.list(), {
+      circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
+      relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
+    }),
+    // the "Carries:" line names each circle (pointCarriesLine), from the names this device's circle list holds
+    nameOf: (cid) => (circlesCache ?? []).find((c) => c?.id === cid)?.name ?? null,
+    t, removing, addError, nkn, onSetNkn,
     // The LIVE list decides what each row says. The store remembers points; only the agent knows which of
     // them have a socket right now, and since 2026-09-08 that is several at once.
     relays: _peerAgent?.relays?.list?.() ?? [],
@@ -4335,8 +4342,16 @@ function showConnectionPoints() {
     if (!added?.ok) { addError = pointAddErrorKey(added?.reason); redraw(); return; }
     addError = null; redraw();
     try {
-      const r = await _peerAgent?.addRelay?.(url, { awaitReady: true });
-      addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
+      // a device with no relay yet takes the point AS its relay (saved, dialled as the primary, the circle addresses
+      // registered on it); one with a relay adds it beside, and registers the circle addresses again (shared rule)
+      if (handAddedPointRoute({ saved: localStorageRelayIo().load(), primaryUrl: _peerAgent?.relay?.url ?? null }) === 'set-relay') {
+        const r = await applyRelayUrl(url);
+        addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
+      } else {
+        const r = await _peerAgent?.addRelay?.(url, { awaitReady: true });
+        addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
+        registerCirclePresence(_peerAgent);
+      }
     } catch { addError = 'circle.nearbyScreen.point_add_failed'; }
     redraw();
   }
@@ -7093,9 +7108,14 @@ function showRestoreFinishFlow() {
     }
 
     // terminal: say what happened, by the branch that was walked (the one shared decision — `restoreFinishView.js`)
-    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone } = restoreFinishOutcome(inst, { t });
+    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone, noPoint } = restoreFinishOutcome(inst, { t });
     if (closeAtOnce) return finish();   // "Not now": no last screen to tap away
     card.appendChild(para(t(messageKey, messageParams ?? undefined)));
+    // why the history could not be checked: no connection point on this device; one button opens the connection points
+    if (noPoint) {
+      card.appendChild(para(t(noPoint.lineKey)));
+      card.appendChild(button(t(noPoint.buttonKey), () => { finish(); showConnectionPoints(); }, true));
+    }
     if (retiredCount > 0) card.appendChild(para(`${t('circle.restore_finish.done_devices')} ${retiredCount}`, 'muted'));
     // the circles the recovery file lists with only this person: the person's word lifts the hold there, then the retire again
     if (alone) {

@@ -80,7 +80,7 @@ import {
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
   nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting,
+  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute, withRiddenCircles, pointCarriesLine,
   // "My things" private notes-list.
   myThingsFromListFiles,
   // circle-scoped event stream + per-row action chips.
@@ -558,6 +558,7 @@ export default function CircleLauncherScreen({
   onContactLinkDone = null,
   // THE FIRST OPEN's door the welcome chose (basis/src/v2/firstOpen.js), run once the launcher is up, then cleared
   firstOpenDoor = null,
+  openPointsRequest = 0,
   onFirstOpenDoorDone = null,
   // cluster J — the OidcSessionRN ref (App.js:187), the Solid session the pod writer authenticates with.
   sessionRef = null,
@@ -2172,6 +2173,8 @@ export default function CircleLauncherScreen({
     else if (then === 'intro') { setView('screens'); onboardingFlags.markIntroSeen().then(() => setIntroOpen(true)); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstOpenDoor, bundle]);
+  // a screen outside the launcher sent the person to the connection points (the restore finish, no point on this device)
+  useEffect(() => { if (openPointsRequest > 0) setView('points'); }, [openPointsRequest]);
 
   // OBJ-2 — show THIS circle's membership QR (admin-gated by the substrate). Carries the same fields a
   // web-built invite does (invariant 2): the freedom template (join-time consent), the pod disclosure +
@@ -2898,7 +2901,7 @@ export default function CircleLauncherScreen({
   }
   if (view === 'points') {
     // Connection points (Nearby step I). The store is hydrated + migrated by the host component below.
-    return <ConnectionPointsHost bundle={bundle} onBack={() => { setSettingsGroupId('connection'); setView('settingsGroup'); }} />;
+    return <ConnectionPointsHost bundle={bundle} setRelay={(url) => onCircleControl('set-relay', { url })} onBack={() => { setSettingsGroupId('connection'); setView('settingsGroup'); }} />;
   }
   if (view === 'nearby') {
     // Nearby screen. Driven by `createNearbyScreen` (shared with web), fed from the SURFACE — the
@@ -5871,7 +5874,7 @@ async function saveRelaySetting(bundle, url) {
 
 // Owns the connection-point store: hydrate from storage, fold in the OLD single-relay setting, and hold
 // the remove-confirmation state. The store itself decides everything; this is lifecycle only.
-function ConnectionPointsHost({ bundle, onBack }) {
+function ConnectionPointsHost({ bundle, setRelay, onBack }) {
   const [points, setPoints] = useState([]);
   // NKN on this screen (contactNkn.js `nknSettingsState`, web parity): from the agent's one view
   const [nkn, setNknState] = useState(null);
@@ -5892,9 +5895,15 @@ function ConnectionPointsHost({ bundle, onBack }) {
   // Which points have a socket RIGHT NOW. The store remembers; only the agent knows, and since
   // 2026-09-08 it knows about several at once. Re-read whenever the list changes or an add lands.
   const [relays, setRelays] = useState([]);
+  const [circleIds, setCircleIds] = useState([]);
+  const [circleNames, setCircleNames] = useState({});   // this device's names, so the "Carries:" line names circles
   const storeRef = useRef(null);
   const readRelays = useCallback(() => {
     try { setRelays(bundle?.agent?.relays?.list?.() ?? []); } catch { setRelays([]); }
+    // the circles, so each point names the ones riding it now (withRiddenCircles), not only those recorded at a join
+    Promise.resolve(bundle?.callSkill?.('pinboard', 'listMyCircles', {}))
+      .then((r) => { setCircleIds(Array.isArray(r?.circles) ? r.circles : []); setCircleNames(r?.names && typeof r.names === 'object' ? r.names : {}); })
+      .catch(() => {});
     loadNkn();   // "nobody can reach you" follows an added or removed point: the agent's one view is read again
   }, [bundle, loadNkn]);
 
@@ -5923,16 +5932,27 @@ function ConnectionPointsHost({ bundle, onBack }) {
     if (!added?.ok) { setAddError(pointAddErrorKey(added?.reason)); return; }
     setAddError(null);
     try {
-      const r = await bundle?.agent?.addRelay?.(url, { awaitReady: true });
-      setAddError(r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null);
+      // a device with no relay yet takes the point AS its relay (saved, dialled as the primary, the circle addresses
+      // registered on it: the launcher's set-relay); one with a relay adds it beside, and registers the circle addresses
+      // again. Added beside nothing, the circles stayed mute until a restart (shared rule, web twin addRelayByHand).
+      const saved = await asyncStorageRelayIo(AsyncStorage).load();
+      if (handAddedPointRoute({ saved, primaryUrl: bundle?.agent?.relay?.url ?? null }) === 'set-relay' && typeof setRelay === 'function') {
+        const r = await setRelay(url);
+        setAddError(r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null);
+      } else {
+        const r = await bundle?.agent?.addRelay?.(url, { awaitReady: true });
+        setAddError(r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null);
+        bundle?.registerCirclePresence?.();
+      }
     } catch { setAddError('circle.nearbyScreen.point_add_failed'); }
     readRelays();
-  }, [bundle, readRelays]);
+  }, [bundle, setRelay, readRelays]);
 
   return (
     <ConnectionPointsScreen
-      points={points}
+      points={withRiddenCircles(points, { circleIds, relays, relaysOf: (cid) => bundle?.agent?.relaysFor?.(cid) ?? null })}
       relays={relays}
+      nameOf={(cid) => circleNames?.[cid] ?? null}
       agentUp={!!bundle?.agent}
       onBack={onBack}
       onAdopt={(url) => storeRef.current?.adopt(url)}
@@ -5968,7 +5988,7 @@ function ConnectionPointsHost({ bundle, onBack }) {
 // through the warning that mattered.
 function ConnectionPointsScreen({
   points = [], relays = [], agentUp = false, onBack, onAdopt, onRemove, onConfirmRemove, onCancelRemove, removing,
-  onAdd = null, addError = null, nkn = null, onSetNkn = null,
+  onAdd = null, addError = null, nkn = null, onSetNkn = null, nameOf = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
@@ -6008,9 +6028,7 @@ function ConnectionPointsScreen({
                 {t(POINT_SOURCE_LABELS[point.source] ?? POINT_SOURCE_LABELS.manual)}
               </Text>
               <Text style={styles.rowMeta}>
-                {point.circles.length
-                  ? t('circle.nearbyScreen.point_carries', { circles: point.circles.join(', ') })
-                  : t('circle.nearbyScreen.point_carries_none')}
+                {pointCarriesLine(point, { nameOf, t })}
               </Text>
               <View style={styles.nearbyActions}>
                 {!point.adopted ? (

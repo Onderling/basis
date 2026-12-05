@@ -9210,7 +9210,8 @@
     "err_failed": "That did not work.",
     "err_history_loading": "Your old device is not retired yet. This device could not check your history yet in: {{circles}}. Until it can, it signs nothing there, and your old device still counts as you in those circles.",
     "alone_line": "Your recovery file says you were the only one in: {{circles}}. Nobody else can check your history there. If nobody joined since, say so and the retire can go on there.",
-    "alone_button": "I was the only one in these"
+    "alone_button": "I was the only one in these",
+    "no_point_line": "This device has no connection point, and that is how the others in those circles reach it. Set one in Settings, Connection, then try again."
   },
   "replace": {
     "title": "This is my phone now",

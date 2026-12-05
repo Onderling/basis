@@ -48,6 +48,12 @@ describe('the list', () => {
       .toBe('circle.nearbyScreen.point_carries');
   });
 
+  it('the line NAMES each circle a point carries, never its id (a circle with no name is the shared no-name label)', () => {
+    const tt = (k, p) => (k === 'circle.nearbyScreen.point_carries' ? `carries ${p.circles}` : k === 'circle.launcher.unnamed' ? 'unnamed' : k);
+    const el = render({ t: tt, nameOf: (id) => ({ 'cid-tuin': 'Moestuin' })[id] ?? null, points: [point({ circles: ['cid-tuin', 'cid-other'] })] });
+    expect(el.querySelector('.circle-points__carries').textContent).toBe('carries Moestuin, unnamed');
+  });
+
   it('a point nothing uses says so', () => {
     const el = render({ points: [point({ circles: [] })] });
     expect(el.querySelector('.circle-points__carries').textContent)

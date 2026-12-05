@@ -141,6 +141,7 @@ import { boxStores, boxAgentVaultFile, vaultFilesMissing, BOX_REGISTRY_DIR, star
 import { resolveVaultPassphrase } from '../src/v2/boxVaultPassphrase.js';
 import { retentionFromDays } from '../src/v2/retentionPref.js';
 import { stashEnrollOffer, consumeEnrollOffer, consumeCircleEntry, openOfferPersonas, pickByNames, enrolPickArgs, pickPrimary } from '../src/v2/enrollOffer.js';
+import { takeUpPoint } from '../src/v2/connectionPoints.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../src/v2/circleSecurityPriming.js';
 import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { makePeerRouter } from '../src/core/handlers/peerRouter.js';
@@ -994,6 +995,14 @@ if (relayUrl) {
     sendPeerMessage: (to, payload, o) => agent.sendPeerMessage(to, payload, o),
     storage: offerStash,
     registerCirclePresence: (ids) => registerCirclePresence(ids),
+    // the point an offer names for a circle, taken up the one way (connectionPoints.js). The box keeps no points list and
+    // has no set-relay of its own (its relay is its start argument), so a point is added beside its relay and the circle
+    // addresses are registered on it again
+    takeUpPoint: (url) => takeUpPoint(url, {
+      primaryUrl: agent.relay?.url ?? null,
+      addRelay: (u) => agent.addRelay(u, { awaitReady: true }),
+      registerPresence: () => registerCirclePresence(),
+    }),
     contentPulls: (circleId, siblingAddress) => Promise.allSettled([
       lanes.catchUps.task?.requestFrom(siblingAddress, circleId),
       lanes.catchUps.chat?.requestFrom(siblingAddress, circleId),

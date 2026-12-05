@@ -508,7 +508,7 @@ const SEND = { guarantee: 'hold-forward', asPerson: true };
  * to seed the roster from) and `relays` the ones the circle rides. `claimPrimary`: a restore claims the primary
  * device once per consume (the caller says when). Returns the honest row `{circleId, ok, steps, error?}`.
  */
-export async function consumeCircleEntry({ agent, callSkill, sendPeerMessage, registerCirclePresence = null, contentPulls = null, markPolicyPending = null } = {}, c, { claimPrimary = false } = {}) {
+export async function consumeCircleEntry({ agent, callSkill, sendPeerMessage, registerCirclePresence = null, contentPulls = null, markPolicyPending = null, takeUpPoint = null } = {}, c, { claimPrimary = false } = {}) {
   const row = { circleId: c?.id ?? null, ok: true, steps: [] };
   if (!agent || typeof callSkill !== 'function' || typeof sendPeerMessage !== 'function') return { ...row, ok: false, error: 'unwired' };
   if (!c || typeof c.id !== 'string' || !c.id || typeof c.address !== 'string' || !c.address) return { ...row, ok: false, error: 'malformed-entry' };
@@ -516,10 +516,14 @@ export async function consumeCircleEntry({ agent, callSkill, sendPeerMessage, re
   // the policy arrives, so it is marked pending FIRST, as a join's post-step does (writes in it are refused until then)
   if (typeof markPolicyPending === 'function') { try { await markPolicyPending(c.id); } catch { /* the store says a failed mark itself */ } }
   const relays = Array.isArray(c.relays) ? c.relays.filter((u) => typeof u === 'string' && u) : [];
-  // Be where the circle is, before asking anyone anything. Best-effort per url; the primary stays what it is.
+  // Be where the circle is, before asking anyone anything. Best-effort per url. The shell's `takeUpPoint` (the one way a
+  // point is taken up, connectionPoints.js) makes it the relay on a device that has none, registers the circle addresses
+  // and lists it as the circle's point; without it (a composition that hands none) it is added beside the primary.
   for (const url of relays) {
-    try { if (!agent.relays?.has?.(url)) await agent.addRelay?.(url, { awaitReady: true }); }
-    catch { /* an unreachable relay must not stop a circle that rides the one we are on */ }
+    try {
+      if (typeof takeUpPoint === 'function') await takeUpPoint(url, c.id);
+      else if (!agent.relays?.has?.(url)) await agent.addRelay?.(url, { awaitReady: true });
+    } catch { /* an unreachable relay must not stop a circle that rides the one we are on */ }
   }
   // A circle the offer names FOR a persona (the picked personas' circles, opened at the ceremony) is bound to that persona
   // first — the same device op as joining as one — when this device runs it; one it does not run is skipped, never
@@ -757,7 +761,7 @@ export async function consumeCircleEntry({ agent, callSkill, sendPeerMessage, re
  * Best-effort per circle; the stash is CLEARED only when every circle bootstrapped without error,
  * so a half-failed boot retries on the next one. Returns an honest per-circle report.
  */
-export async function consumeEnrollOffer({ agent, callSkill, sendPeerMessage, storage, registerCirclePresence = null, contentPulls = null } = {}) {
+export async function consumeEnrollOffer({ agent, callSkill, sendPeerMessage, storage, registerCirclePresence = null, contentPulls = null, takeUpPoint = null } = {}) {
   if (!agent || typeof callSkill !== 'function' || typeof sendPeerMessage !== 'function' || !storage) {
     return { consumed: false, reason: 'unwired' };
   }
@@ -773,7 +777,7 @@ export async function consumeEnrollOffer({ agent, callSkill, sendPeerMessage, st
   let allOk = true;
   let claimedDevice = false;   // the DM half of the primary contact address: once per consume
   for (const c of offer.circles) {
-    const row = await consumeCircleEntry({ agent, callSkill, sendPeerMessage, registerCirclePresence, contentPulls },
+    const row = await consumeCircleEntry({ agent, callSkill, sendPeerMessage, registerCirclePresence, contentPulls, takeUpPoint },
       { ...c, relays: offer.relays, offeredBy: offer.introduce ?? [] }, { claimPrimary: !claimedDevice });
     if (row.steps.includes('primary-device')) claimedDevice = true;
     if (!row.ok) allOk = false;

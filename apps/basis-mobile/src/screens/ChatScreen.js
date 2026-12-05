@@ -63,6 +63,8 @@ import { buildPhoneInboundWiring } from '../core/phoneInboundWiring.js';
 import { stashEnrollOffer }   from '../../../basis/src/v2/enrollOffer.js';
 import { useTheme }          from './v2/themeContext.js';
 import { consumeEnrollOffer, consumeCircleEntry } from '../../../basis/src/v2/enrollOffer.js';
+import { takeUpPoint } from '../../../basis/src/v2/connectionPoints.js';
+import { phonePointTakeUp } from '../core/relaySettingRN.js';
 import { makeCirclePolicyStoreRN } from '../core/circleStoresRN.js';
 import { makeHandleChatMessage }
                                from '../../../basis/src/core/handlers/chatMessage.js';
@@ -514,6 +516,9 @@ export default function ChatScreen({
         sendPeerMessage: (to, payload, opts2) => bundle.agent.sendPeerMessage(to, payload, opts2),
         storage: AsyncStorage,
         registerCirclePresence: (ids) => bundle.registerCirclePresence?.(ids),
+        // the point a restore's file or an offer names for a circle: taken up as a point added by hand is (with no
+        // relay yet it becomes the relay), and listed as that circle's (web parity)
+        takeUpPoint: async (url, circleId) => takeUpPoint(url, await phonePointTakeUp(bundle, AsyncStorage, { circleId })),
         // The content lanes' targeted pulls (tasks + chat), aimed at the offer's sibling by
         // address — the requestAll kicks walk the roster, still empty on an enrolling boot.
         contentPulls: (circleId, siblingAddress) => Promise.allSettled([

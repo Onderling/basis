@@ -55,7 +55,7 @@ export const WIRE_ADMITS = Object.freeze(['door', 'known', 'my-ask', 'event-part
 /** What a handled entry's handler may write (`writes`): the stores, by what a person would call them. */
 export const WIRE_STORES = Object.freeze([
   'thread', 'book', 'pair-roster', 'requests', 'peer-graph', 'shared-with-me', 'delivery-state', 'calendar', 'roster',
-  'circles', 'screens', 'grants', 'revocations', 'circle-log', 'recipes',
+  'circles', 'screens', 'grants', 'revocations', 'circle-log', 'recipes', 'circle-key',
 ]);
 
 function row(home, fields, extra = {}) {
@@ -133,10 +133,10 @@ export const WIRE = Object.freeze({
   'circle-chat-statement': row('circle', { ...BROADCAST, msgId: 'string', ts: 'number', type: 'string?', fromWebid: 'string?' }, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'CHAT_STATEMENT_BROADCAST' }),
   'circle-key-statement':  row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'KEY_STATEMENT_BROADCAST' }),
   'circle-items-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'ITEMS_BROADCAST' }),
-  'circle-membership-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'MEMBERSHIP_BROADCAST' }),
+  'circle-membership-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log', 'circle-key'], mapKey: 'MEMBERSHIP_BROADCAST' }),
   'circle-report-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
   'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
-  'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true, admits: 'member', writes: ['roster'] }),
+  'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true, admits: 'member', writes: ['roster', 'circle-key'] }),
   'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['recipes'], v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
   'circle-chat-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
   'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch' }),

@@ -119,6 +119,7 @@ import {
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
   createRelayQuestion,
+  inviteRelayUrl, removingForgetsRelaySetting,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
@@ -1122,13 +1123,18 @@ async function registerCirclePresence(agent = _peerAgent, extraCircleIds = []) {
 // In-app relay setting (Settings → Mij): persist the URL, update the resolved value, and RECONNECT the
 // peer transport live so it takes effect without a page reload. Returns `{ ok, effective }` — the URL now
 // in use (the setting, or the env fallback when cleared). web≡mobile (mobile mirrors this in hostOps).
-async function applyRelayUrl(url) {
+/** Save the relay setting (empty = none) without dialling: the half of `applyRelayUrl` a removed point needs too. */
+async function saveRelaySetting(url) {
   const saved = await relayPrefStore.set(url);
   // The bare key stays the PRE-BOOT CACHE (the transport connects before the agent boots); the
   // register is the authority (device-params consolidation). Same-value echoes are idempotent.
   circleHouseholdAgent?.callSkill?.('params', 'set-param', { key: 'relay.url', value: saved ?? '' })
     .catch(() => { /* the cache stands */ });
   CIRCLE_RELAY_URL = resolveRelayUrl(saved, CIRCLE_RELAY_ENV);
+}
+
+async function applyRelayUrl(url) {
+  await saveRelaySetting(url);
   if (_peerAgent) {
     // the person pressed "Save & connect": wait for the relay's socket (bounded), so the line says what it answered
     try { await tryConnectPeerTransport(_peerAgent, _peerRouter, { awaitRelayReady: true }); }
@@ -4311,9 +4317,14 @@ function showConnectionPoints() {
     // claiming one thing while the transport does another — the disagreement this screen exists to end.
     onConfirmRemove: (url) => {
       store.remove(url); removing = null; draw();
-      Promise.resolve(_peerAgent?.relays?.remove?.(url)).catch(() => { /* the point is gone either way */ });
+      // the removed point was the saved relay setting: empty it, or the device still "knows" a relay it was told to forget
+      const forget = removingForgetsRelaySetting({ url, saved: localStorageRelayIo().load() }) ? saveRelaySetting(null) : null;
+      Promise.all([forget, Promise.resolve(_peerAgent?.relays?.remove?.(url))])
+        .catch(() => { /* the point is gone either way */ })
+        // "nobody can reach you" follows: the agent's one view is read again
+        .then(() => loadNkn()).then(() => draw()).catch(() => {});
     },
-    onAdd: (url) => { addRelayByHand(url, store, draw).then(() => { /* draw() inside */ }); },
+    onAdd: (url) => { addRelayByHand(url, store, draw).then(() => loadNkn()).then(() => draw()).catch(() => {}); },
   });
   draw();
 
@@ -6097,11 +6108,15 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   // The RELAY endpoint (invite-carries-endpoint decision): the relay THIS circle rides per the
   // connection-points mapping, else the device's live relay. A pasted invite has no deep-link context,
   // so this is how the joiner learns where the circle lives; rule 1 records it on their device at join.
-  let inviteRelayUrl = null;
+  // A point added by hand counts (shared `inviteRelayUrl`): the device's boot-time relay alone said "no connection point".
+  let relayForInvite = null;
   try {
-    const relayPoint = getConnectionPoints().pointsFor(circleId).find((p) => (p?.kind ?? 'relay') === 'relay');
-    inviteRelayUrl = relayPoint?.url ?? CIRCLE_RELAY_URL ?? null;
-  } catch { inviteRelayUrl = CIRCLE_RELAY_URL ?? null; }
+    const points = getConnectionPoints();
+    relayForInvite = inviteRelayUrl({
+      circleId, pointsFor: (id) => points.pointsFor(id),
+      saved: localStorageRelayIo().load(), arg: CIRCLE_RELAY_ENV, list: points.list(),
+    });
+  } catch { relayForInvite = CIRCLE_RELAY_URL ?? null; }
   let r;
   try {
     r = await buildCircleInviteUri({
@@ -6113,7 +6128,7 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
       offeringsMatching: inviteOfferingsMatching,
       podBacked: invitePodBacked,
       podUrl:    invitePodBacked ? (inviteStorage?.groupPodUri ?? null) : null,
-      relayUrl:  inviteRelayUrl,
+      relayUrl:  relayForInvite,
       ...(forFunction ? { forFunction: true } : {}),
     });
   }

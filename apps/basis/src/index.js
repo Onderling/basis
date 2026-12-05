@@ -293,6 +293,8 @@ export {
   adoptExistingRelay, asyncStorageConnectionPointsIo, localStorageConnectionPointsIo,
   bootRelayUrls,
   recordJoinedCirclePoints,
+  // the invite's relay and a removed point that was the relay setting (the phone launcher reads both through this entry)
+  inviteRelayUrl, removingForgetsRelaySetting,
 } from './v2/connectionPoints.js';
 export {
   createFallbackOffer, fallbackOfferStateIo, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,

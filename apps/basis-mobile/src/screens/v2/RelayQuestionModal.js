@@ -18,7 +18,8 @@ import { t } from '../../core/localisation.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 // What this device knows about relays right now: the saved setting, the build argument, the circles' points.
-const readKnown = async () => ({
+/** What this device knows of a relay right now: the saved setting, the build argument, the points (an invite reads it too). */
+export const readKnownRelay = async () => ({
   saved: await asyncStorageRelayIo(AsyncStorage).load(),
   arg: process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL ?? null,
   list: createConnectionPoints({ initial: await phoneConnectionPointsIo(AsyncStorage).load(), save: () => {} }).list(),
@@ -26,7 +27,7 @@ const readKnown = async () => ({
 
 // One per app session, shared by every screen that asks.
 // exported: Vandaag's reach card asks the same predicate (does this device know a relay at all)
-export const relayQuestion = createRelayQuestion({ read: readKnown });
+export const relayQuestion = createRelayQuestion({ read: readKnownRelay });
 
 /**
  * A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`), through
@@ -47,7 +48,7 @@ export function contactPointAdopter(agent) {
 
 /** The relay this device knows (an add-device offer names it), or null. */
 export async function currentRelayUrl() {
-  try { return knownRelayUrl(await readKnown()); } catch { return null; }
+  try { return knownRelayUrl(await readKnownRelay()); } catch { return null; }
 }
 
 /**

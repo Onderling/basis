@@ -520,6 +520,37 @@ export function knownRelayUrl({ saved = null, arg = null, list = [] } = {}) {
 }
 
 /**
+ * The relay an invite for this circle names: the relay the circle rides (its recorded point), else the relay this
+ * device knows (`knownRelayUrl`: the saved setting, the build argument, else an adopted point, one added by hand too).
+ * Null only when the device knows no relay at all: the invite then keeps NKN on (`circleInvite.js`).
+ *
+ * @param {{ circleId: string, pointsFor?: (id: string) => Array<object>, saved?: string|null, arg?: string|null, list?: Array<object> }} a
+ * @returns {string|null}
+ */
+export function inviteRelayUrl({ circleId, pointsFor = null, saved = null, arg = null, list = [] } = {}) {
+  let mapped = null;
+  try {
+    mapped = (typeof pointsFor === 'function' ? pointsFor(circleId) ?? [] : [])
+      .find((p) => (p?.kind ?? POINT_KIND.RELAY) === POINT_KIND.RELAY && p?.adopted !== false && isUrl(p?.url, POINT_KIND.RELAY))?.url ?? null;
+  } catch { mapped = null; }
+  return mapped ?? knownRelayUrl({ saved, arg, list });
+}
+
+/**
+ * Removing a point that IS the saved relay setting empties that setting too. Otherwise the device still "knows" the
+ * relay it was just told to forget: no "nobody can reach you", and the next start dials the removed point again. The
+ * shell empties it through its one set-relay path (an empty value = no connection point).
+ *
+ * @param {{ url: string, saved?: string|null }} a
+ * @returns {boolean}
+ */
+export function removingForgetsRelaySetting({ url, saved = null } = {}) {
+  const a = typeof url === 'string' ? url.trim().replace(/\/+$/, '') : '';
+  const b = typeof saved === 'string' ? saved.trim().replace(/\/+$/, '') : '';
+  return !!a && a === b;
+}
+
+/**
  * The relay question — asked only when this device knows NO relay at all.
  *
  * There is no default relay: a relay is a setting the person makes, an invite or enroll offer carries one, or the

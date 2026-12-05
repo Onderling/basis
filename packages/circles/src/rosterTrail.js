@@ -21,7 +21,7 @@
 const ROSTER_TRAIL_TYPE = 'membership-redemption';
 
 /** @param {object} item  @returns {boolean} whether a store row is a roster-trail row */
-export function isRosterTrailItem(item) {
+function isRosterTrailItem(item) {
   return !!item && (item.type === ROSTER_TRAIL_TYPE || item.kind === ROSTER_TRAIL_TYPE);
 }
 

@@ -22,6 +22,7 @@ import { saveFileToChosenPlace, fileSaveWords } from '../../core/fileSave.js';
 import { useTheme } from './themeContext.js';
 import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
 import FaceView from './FaceView.js';
+import ChoiceSheet from './ChoiceSheet.js';
 // L125 — "what does this contact see of you?", beside Verbergen (web parity)
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
 import { contactNknState, contactNknArgs, CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../../../basis/src/v2/contactNkn.js';
@@ -90,12 +91,9 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
     try { await bundle?.callSkill?.('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
     await loadNkn();
   }, [bundle, contactId, nknPersona, loadNkn]);
-  const pickNkn = useCallback(() => {
-    Alert.alert(t('circle.nkn.contact_label'), undefined, [
-      ...CONTACT_NKN_CHOICES.map((c) => ({ text: `${c === nkn?.choice ? '✓ ' : ''}${t(`circle.nkn.choice_${c}`)}`, onPress: () => { setNknChoice(c); } })),
-      { text: t('circle.contacts.lens.cancel'), style: 'cancel' },
-    ]);
-  }, [nkn, setNknChoice]);
+  // the ⋯ menu and the NKN period picker: one sheet, painted with every choice (Android's alert holds three buttons)
+  const [sheet, setSheet] = useState(null);   // null | 'more' | 'nkn'
+  const pickNkn = useCallback(() => { setSheet('nkn'); }, []);
   useEffect(() => {
     let live = true;
     const statusFor = bundle?.agent?.contactSeal?.statusFor;
@@ -230,15 +228,15 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   }, [bundle, contact, contactId, onBack]);
   // THE ⋯ (Frits, the UX sitting: "I do like the dot menu"): Hide / Show with what hiding is and is not, and Delete; the
   // platform's own sheet (web: a small menu under the ⋯)
-  const openMore = useCallback(() => {
-    Alert.alert(name, t('circle.contacts.hide_note'), [
-      { text: t(hidden ? 'circle.contacts.unhide' : 'circle.contacts.hide'), onPress: () => { toggleHidden(); } },
+  const openMore = useCallback(() => { setSheet('more'); }, []);
+  const sheetChoices = sheet === 'nkn'
+    ? CONTACT_NKN_CHOICES.map((c) => ({ key: c, label: t(`circle.nkn.choice_${c}`), checked: c === nkn?.choice, onPress: () => { setNknChoice(c); } }))
+    : [
+      { key: 'hide', label: t(hidden ? 'circle.contacts.unhide' : 'circle.contacts.hide'), onPress: () => { toggleHidden(); } },
       // NKN for this person: only when their card names an NKN address (web parity: the menu's switch)
-      ...(nkn ? [{ text: t('circle.nkn.contact_label'), onPress: () => pickNkn() }] : []),
-      { text: t('circle.contacts.delete'), style: 'destructive', onPress: () => confirmDelete() },
-      { text: t('circle.contacts.lens.cancel'), style: 'cancel' },
-    ]);
-  }, [name, hidden, toggleHidden, confirmDelete, nkn, pickNkn]);
+      ...(nkn ? [{ key: 'nkn', label: t('circle.nkn.contact_label'), onPress: () => pickNkn() }] : []),
+      { key: 'delete', label: t('circle.contacts.delete'), destructive: true, onPress: () => confirmDelete() },
+    ];
   const scrollRef = useRef(null);
 
   // Route inbound replies for THIS thread (by threadId echo, else sender addr).
@@ -342,6 +340,10 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
         ) : null}
       </View>
       {lens.sheet}
+      <ChoiceSheet visible={!!sheet} onClose={() => setSheet(null)} choices={sheetChoices}
+        title={sheet === 'nkn' ? t('circle.nkn.contact_label') : name}
+        note={sheet === 'more' ? t('circle.contacts.hide_note') : null}
+        testID={sheet === 'nkn' ? 'contact-thread-nkn' : 'contact-thread-more-sheet'} />
       {floor ? (
         <Text style={styles.floor} testID="contact-thread-floor">{`🛡 ${t('circle.contacts.presend_floor')}`}</Text>
       ) : null}

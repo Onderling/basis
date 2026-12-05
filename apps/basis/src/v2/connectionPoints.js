@@ -545,6 +545,52 @@ export function knownRelayUrl({ saved = null, arg = null, list = [] } = {}) {
 }
 
 /**
+ * The relay an invite for this circle names: the relay the circle rides (its recorded point), else the relay this
+ * device knows (`knownRelayUrl`: the saved setting, the build argument, else an adopted point, one added by hand too).
+ * Null only when the device knows no relay at all: the invite then keeps NKN on (`circleInvite.js`).
+ *
+ * @param {{ circleId: string, pointsFor?: (id: string) => Array<object>, saved?: string|null, arg?: string|null, list?: Array<object> }} a
+ * @returns {string|null}
+ */
+export function inviteRelayUrl({ circleId, pointsFor = null, saved = null, arg = null, list = [] } = {}) {
+  let mapped = null;
+  try {
+    mapped = (typeof pointsFor === 'function' ? pointsFor(circleId) ?? [] : [])
+      .find((p) => (p?.kind ?? POINT_KIND.RELAY) === POINT_KIND.RELAY && p?.adopted !== false && isUrl(p?.url, POINT_KIND.RELAY))?.url ?? null;
+  } catch { mapped = null; }
+  return mapped ?? knownRelayUrl({ saved, arg, list });
+}
+
+/**
+ * HOW A POINT ADDED BY HAND IS TAKEN UP by the running device. With no relay yet (no saved setting, no primary socket)
+ * it BECOMES the relay: through the shell's one set-relay path, which saves it, dials it as the primary and registers the
+ * circle addresses on it. Added beside a primary only (`agent.addRelay`), a device that started without a relay keeps no
+ * primary, so its circle addresses are never registered and a circle made or joined stays mute until a restart (phone
+ * walk 2026-12-05). With a relay already, it is added beside it, and the shell registers the circle addresses again.
+ *
+ * @param {{ saved?: string|null, primaryUrl?: string|null }} a
+ * @returns {'set-relay'|'add'}
+ */
+export function handAddedPointRoute({ saved = null, primaryUrl = null } = {}) {
+  const has = (v) => typeof v === 'string' && !!v.trim();
+  return has(saved) || has(primaryUrl) ? 'add' : 'set-relay';
+}
+
+/**
+ * Removing a point that IS the saved relay setting empties that setting too. Otherwise the device still "knows" the
+ * relay it was just told to forget: no "nobody can reach you", and the next start dials the removed point again. The
+ * shell empties it through its one set-relay path (an empty value = no connection point).
+ *
+ * @param {{ url: string, saved?: string|null }} a
+ * @returns {boolean}
+ */
+export function removingForgetsRelaySetting({ url, saved = null } = {}) {
+  const a = typeof url === 'string' ? url.trim().replace(/\/+$/, '') : '';
+  const b = typeof saved === 'string' ? saved.trim().replace(/\/+$/, '') : '';
+  return !!a && a === b;
+}
+
+/**
  * The relay question — asked only when this device knows NO relay at all.
  *
  * There is no default relay: a relay is a setting the person makes, an invite or enroll offer carries one, or the

@@ -80,7 +80,7 @@ import {
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
   nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, withRiddenCircles,
+  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute, withRiddenCircles,
   // "My things" private notes-list.
   myThingsFromListFiles,
   // circle-scoped event stream + per-row action chips.
@@ -211,7 +211,7 @@ import { SCAN_TARGETS, scanOpResultWords, botAddConfirm } from '../../../../basi
 import { addBotToGraph } from '../../../../basis/src/v2/addBot.js';
 import { opFormOrRun } from '../../../../basis/src/forms/opFormOrRun.js';
 import { makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
-import { contactPointAdopter, useRelayQuestion, relayQuestion } from './RelayQuestionModal.js';
+import { contactPointAdopter, useRelayQuestion, relayQuestion, readKnownRelay } from './RelayQuestionModal.js';
 // basis's own ops on the agent's waist. Mobile has ASSEMBLED this table since the chat era
 // (`hostOps.js`) but only ChatScreen ever held one, so the v2 drawer's rows dispatched
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
@@ -687,13 +687,7 @@ export default function CircleLauncherScreen({
       // swallowed — a swallowed `.set` TypeError is exactly what hid the never-persisted bug
       // (commit 7de8b661). asyncStorageRelayIo is the raw IO { load, save } (NOT { get, set }).
       const io = asyncStorageRelayIo(AsyncStorage);
-      let saveError = null;
-      try { await io.save(args?.clear ? '' : String(args?.url ?? '')); }
-      catch (err) { saveError = err?.message ?? String(err); }
-      // The register is the authority (device-params consolidation); the bare key stays the
-      // pre-boot connect cache. Fire-and-forget — the read-back below reports the cache truth.
-      bundle?.callSkill?.('params', 'set-param', { key: 'relay.url', value: args?.clear ? '' : String(args?.url ?? '') })
-        .catch(() => { /* the cache stands */ });
+      const saveError = await saveRelaySetting(bundle, args?.clear ? '' : String(args?.url ?? ''));
       let effective = '';
       try { effective = resolveRelayUrl(await io.load(), process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL) || ''; }
       catch { /* read-back best-effort */ }
@@ -2199,13 +2193,13 @@ export default function CircleLauncherScreen({
       try { storage = await loadCircleStoragePod({ callSkill: bundle?.callSkill, circleId }); } catch { storage = null; }
       const podBacked = storage?.pod === 'shared' || storage?.pod === 'hybrid';
       // The relay THIS circle rides per the points mapping, else the device's live relay (web parity).
+      // A point added by hand counts (shared `inviteRelayUrl`): the stored setting alone said "no connection point".
       let relayUrl = null;
       try {
-        const io = phoneConnectionPointsIo(AsyncStorage);
-        const store = createConnectionPoints({ initial: await io.load(), save: () => {} });
-        relayUrl = store.pointsFor(circleId).find((p) => (p?.kind ?? 'relay') === 'relay')?.url ?? null;
+        const known = await readKnownRelay();
+        const store = createConnectionPoints({ initial: await phoneConnectionPointsIo(AsyncStorage).load(), save: () => {} });
+        relayUrl = inviteRelayUrl({ circleId, pointsFor: (id) => store.pointsFor(id), ...known });
       } catch { relayUrl = null; }
-      if (!relayUrl) { try { relayUrl = await resolveMobileRelayUrl(); } catch { relayUrl = null; } }
       r = await buildCircleInviteUri({
         callSkill: bundle?.callSkill, circleId,
         // the circle's OWN self as the admin to redeem with (a persona's circle: the persona) — never the default there
@@ -2907,7 +2901,7 @@ export default function CircleLauncherScreen({
   }
   if (view === 'points') {
     // Connection points (Nearby step I). The store is hydrated + migrated by the host component below.
-    return <ConnectionPointsHost bundle={bundle} onBack={() => { setSettingsGroupId('connection'); setView('settingsGroup'); }} />;
+    return <ConnectionPointsHost bundle={bundle} setRelay={(url) => onCircleControl('set-relay', { url })} onBack={() => { setSettingsGroupId('connection'); setView('settingsGroup'); }} />;
   }
   if (view === 'nearby') {
     // Nearby screen. Driven by `createNearbyScreen` (shared with web), fed from the SURFACE — the
@@ -5863,9 +5857,24 @@ function subscribeToNetworkChange(fn) {
   return _netSource(fn);
 }
 
+/**
+ * Save the relay setting (empty = none) without dialling: the half of set-relay a removed point needs too. Web twin:
+ * circleApp.js `saveRelaySetting`. Returns the save's error message, or null.
+ */
+async function saveRelaySetting(bundle, url) {
+  let saveError = null;
+  try { await asyncStorageRelayIo(AsyncStorage).save(url); }
+  catch (err) { saveError = err?.message ?? String(err); }
+  // The register is the authority (device-params consolidation); the bare key stays the
+  // pre-boot connect cache. Fire-and-forget — the read-back reports the cache truth.
+  bundle?.callSkill?.('params', 'set-param', { key: 'relay.url', value: url || '' })
+    .catch(() => { /* the cache stands */ });
+  return saveError;
+}
+
 // Owns the connection-point store: hydrate from storage, fold in the OLD single-relay setting, and hold
 // the remove-confirmation state. The store itself decides everything; this is lifecycle only.
-function ConnectionPointsHost({ bundle, onBack }) {
+function ConnectionPointsHost({ bundle, setRelay, onBack }) {
   const [points, setPoints] = useState([]);
   // NKN on this screen (contactNkn.js `nknSettingsState`, web parity): from the agent's one view
   const [nkn, setNknState] = useState(null);
@@ -5894,7 +5903,8 @@ function ConnectionPointsHost({ bundle, onBack }) {
     Promise.resolve(bundle?.callSkill?.('pinboard', 'listMyCircles', {}))
       .then((r) => setCircleIds(Array.isArray(r?.circles) ? r.circles : []))
       .catch(() => {});
-  }, [bundle]);
+    loadNkn();   // "nobody can reach you" follows an added or removed point: the agent's one view is read again
+  }, [bundle, loadNkn]);
 
   useEffect(() => {
     let alive = true;
@@ -5921,11 +5931,21 @@ function ConnectionPointsHost({ bundle, onBack }) {
     if (!added?.ok) { setAddError(pointAddErrorKey(added?.reason)); return; }
     setAddError(null);
     try {
-      const r = await bundle?.agent?.addRelay?.(url, { awaitReady: true });
-      setAddError(r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null);
+      // a device with no relay yet takes the point AS its relay (saved, dialled as the primary, the circle addresses
+      // registered on it: the launcher's set-relay); one with a relay adds it beside, and registers the circle addresses
+      // again. Added beside nothing, the circles stayed mute until a restart (shared rule, web twin addRelayByHand).
+      const saved = await asyncStorageRelayIo(AsyncStorage).load();
+      if (handAddedPointRoute({ saved, primaryUrl: bundle?.agent?.relay?.url ?? null }) === 'set-relay' && typeof setRelay === 'function') {
+        const r = await setRelay(url);
+        setAddError(r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null);
+      } else {
+        const r = await bundle?.agent?.addRelay?.(url, { awaitReady: true });
+        setAddError(r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null);
+        bundle?.registerCirclePresence?.();
+      }
     } catch { setAddError('circle.nearbyScreen.point_add_failed'); }
     readRelays();
-  }, [bundle, readRelays]);
+  }, [bundle, setRelay, readRelays]);
 
   return (
     <ConnectionPointsScreen
@@ -5940,7 +5960,12 @@ function ConnectionPointsHost({ bundle, onBack }) {
       // claiming one thing while the transport does another — the disagreement this screen exists to end.
       onConfirmRemove={(url) => {
         storeRef.current?.remove(url); setRemoving(null);
-        Promise.resolve(bundle?.agent?.relays?.remove?.(url))
+        // the removed point was the saved relay setting: empty it, or the device still "knows" a relay it was told to forget
+        const forget = (async () => {
+          const saved = await asyncStorageRelayIo(AsyncStorage).load();
+          if (removingForgetsRelaySetting({ url, saved })) await saveRelaySetting(bundle, '');
+        })();
+        Promise.all([forget, Promise.resolve(bundle?.agent?.relays?.remove?.(url))])
           .catch(() => { /* the point is gone either way */ })
           .then(readRelays);
       }}

@@ -294,6 +294,9 @@ export {
   bootRelayUrls,
   recordJoinedCirclePoints,
   withRiddenCircles,
+  // the invite's relay and a removed point that was the relay setting (the phone launcher reads both through this entry)
+  inviteRelayUrl, removingForgetsRelaySetting,
+  handAddedPointRoute,   // how a point added by hand is taken up (the phone's points screen)
 } from './v2/connectionPoints.js';
 export {
   createFallbackOffer, fallbackOfferStateIo, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,

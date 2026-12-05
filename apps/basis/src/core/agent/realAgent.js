@@ -26,6 +26,7 @@
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
+import { keepCardRoutes } from '../../v2/cardRoutes.js';   // the routes a shared card keeps
 import { TRANSPORT_MODES } from '../../v2/circleSettingsControls.js';
 import {
   Agent, AgentIdentity, Bootstrap, InternalBus, InternalTransport, DataPart, Parts, TokenRegistry, CapabilityToken, WIRE_VERSION,
@@ -9007,6 +9008,13 @@ export async function createRealHouseholdAgent(opts = {}) {
         // a FUNCTION profile (a household bot) says so on its card — for display and the add-flow's words only; what a
         // person's app signs to is decided by their own admission, never by this claim
         if (!cardPersona) { try { if ((await myProfileKind()) === 'function') realArgs = { ...realArgs, bot: true }; } catch { /* a person's card */ } }
+        // THE ROUTES THE PERSON TICKED when sharing (cardRoutes.js): the ones left off go; at least one of the card's stays
+        {
+          const kept = keepCardRoutes(realArgs, realArgs.routes);
+          if (kept.error) return { error: kept.error };
+          realArgs = kept.args;
+          delete realArgs.routes;
+        }
         if (typeof console !== 'undefined') {
           console.log('[realAgent] getContactShareQr inject peerAddr=' + (myPeerAddr ? myPeerAddr.slice(0,16)+'…' : 'NONE'));
         }

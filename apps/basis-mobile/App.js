@@ -385,6 +385,7 @@ export default function App() {
   // THE FIRST OPEN's door (basis/src/v2/firstOpen.js): which one was chosen on the welcome, run by the launcher once
   // it is up (the scanner, the introduction); "just continue" asks for nothing more
   const [firstOpenDoor, setFirstOpenDoor] = useState(null);
+  const [openPointsRequest, setOpenPointsRequest] = useState(0);   // bumped to send the launcher to its connection points
   const dismissFirstRun = useCallback((door = 'continue') => {
     markWelcomeDismissed(AsyncStorage).catch(() => { /* non-fatal */ });
     setFirstOpenDoor(typeof door === 'string' ? door : 'continue');
@@ -781,6 +782,8 @@ export default function App() {
           // the first open's door, run once the launcher is up (the welcome chose it before the first boot)
           firstOpenDoor={firstOpenDoor}
           onFirstOpenDoorDone={() => setFirstOpenDoor(null)}
+          // bumped by a screen outside the launcher that sends the person to the connection points (the restore finish)
+          openPointsRequest={openPointsRequest}
           sessionRef={sessionRef}
           podAuth={podAuth}
           eventLog={eventLogRef.current}
@@ -801,6 +804,8 @@ export default function App() {
           visible={restoreFinishPending && !!bundle}
           callSkill={bundle?.callSkill}
           onClose={() => setRestoreFinishPending(false)}
+          // no connection point after a restore: the finish screen's button opens the launcher's connection points
+          onOpenPoints={() => setOpenPointsRequest((n) => n + 1)}
         />
         {/* last, over everything: the stop after a restart-required result — no close, no input */}
         <RestartRequiredScreen visible={restartStop} />

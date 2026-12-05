@@ -558,6 +558,7 @@ export default function CircleLauncherScreen({
   onContactLinkDone = null,
   // THE FIRST OPEN's door the welcome chose (basis/src/v2/firstOpen.js), run once the launcher is up, then cleared
   firstOpenDoor = null,
+  openPointsRequest = 0,
   onFirstOpenDoorDone = null,
   // cluster J — the OidcSessionRN ref (App.js:187), the Solid session the pod writer authenticates with.
   sessionRef = null,
@@ -2178,6 +2179,8 @@ export default function CircleLauncherScreen({
     else if (then === 'intro') { setView('screens'); onboardingFlags.markIntroSeen().then(() => setIntroOpen(true)); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstOpenDoor, bundle]);
+  // a screen outside the launcher sent the person to the connection points (the restore finish, no point on this device)
+  useEffect(() => { if (openPointsRequest > 0) setView('points'); }, [openPointsRequest]);
 
   // OBJ-2 — show THIS circle's membership QR (admin-gated by the substrate). Carries the same fields a
   // web-built invite does (invariant 2): the freedom template (join-time consent), the pod disclosure +

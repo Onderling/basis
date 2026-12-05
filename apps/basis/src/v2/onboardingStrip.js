@@ -8,7 +8,10 @@
  *      (`pinboard.setMyHandle`, which also tells the person's rosters); gone once a handle is set;
  *   2. "Nieuw bij Basis?" — three plain lines and "Lees meer" (the help circle's conversation); gone once seen on THIS
  *      device (a per-device mark), and never shown to a returning person (a handle and a circle: a restored device);
- *   (no connection point) — what waits and how to add one, while this device knows no relay.
+ *   (no connection point) — what waits and how to add one, while this device knows no relay;
+ *   (a retire not finished) — after a restore, retiring the other devices stopped at circles whose history had not
+ *      come back: the old device still counts as the person there. The card says so and opens the retire again (one
+ *      screen for both doors), until a retire goes through; it survives a restart (the restore hold's own mark).
  * TODAY FOLDS THEM (Frits, 2026-11-17): the cards sit in ONE strip, closed, whose line counts what is left ("Nog 3
  * dingen om in te stellen"); a tap opens it. There is no "Begin" card any more: joining is not something to set up,
  * and both doors (make a circle, join with an invitation) are on Circles. A person in no circle (the help circle does
@@ -31,11 +34,14 @@ export function keySnoozeUntil(now = Date.now()) {
  * @param {{handle: string|null, inCircle: boolean, introSeen: boolean, keyPending?: boolean}} s
  * @returns {Array<{id: 'key'|'reach'|'handle'|'intro'}>}
  */
-export function onboardingCards({ handle, inCircle, introSeen, keyPending = false, noRelay = false, nobodyCanReach = false } = {}) {
+export function onboardingCards({ handle, inCircle, introSeen, keyPending = false, noRelay = false, nobodyCanReach = false, retirePending = false } = {}) {
   const hasHandle = typeof handle === 'string' && handle.trim() !== '';
   const returning = hasHandle && inCircle;
   return [
     ...(keyPending ? [{ id: 'key' }] : []),
+    // A RETIRE NOT FINISHED: the old device still counts as the person in some circles; first after the key, it is about
+    // a device that may be in someone else's hands
+    ...(retirePending ? [{ id: 'retire' }] : []),
     // NO CONNECTION POINT: this device knows no relay (there is no baked-in one). Messages wait until it has one; the
     // card says what still works meanwhile (Nearby, a code scanned face to face, a point that comes with an invite)
     // and opens the connection points. A walk (rows 16/9/11) sent messages into nothing with no word about it.
@@ -56,7 +62,7 @@ export function onboardingStripLine(count, t) {
  * @param {{id: string}} block
  * @param {{callSkill: Function, circles?: Array<{id: string}>, allCircles?: Array<{id: string}>, introSeen?: () => Promise<boolean>, keyPending?: () => Promise<boolean>, circlesKnown?: () => boolean}} hostOps
  */
-export async function materializeOnboarding(block, { callSkill, circles = [], allCircles = null, introSeen = async () => false, keyPending = async () => false, relayKnown = null, circlesKnown = null } = {}) {
+export async function materializeOnboarding(block, { callSkill, circles = [], allCircles = null, introSeen = async () => false, keyPending = async () => false, relayKnown = null, circlesKnown = null, retirePending = null } = {}) {
   // A host that does not know the person's circles YET (the phone's first seconds, before its circle list is read) says
   // nothing here: an empty list then is not "in no circle", and the strip would tell a member they are in none (L1051).
   // A host that passes no `circlesKnown` (the web: it paints after its circles are read) is as before.
@@ -84,7 +90,10 @@ export async function materializeOnboarding(block, { callSkill, circles = [], al
   // with no connection point: is NKN off too? Asked of the agent's one view (`household.getNknChoices`); not known = not said
   let nobodyCanReach = false;
   if (noRelay) { try { nobodyCanReach = (await callSkill?.('household', 'getNknChoices', {}))?.nobodyCanReach === true; } catch { nobodyCanReach = false; } }
-  const cards = onboardingCards({ handle, inCircle, introSeen: seen, keyPending: keyDue, noRelay, nobodyCanReach })
+  // a retire the restore's hold stopped (the agent's `restoreHoldStatus().retirePending`); a host that cannot say shows none
+  let retireDue = false;
+  if (typeof retirePending === 'function') { try { retireDue = !!(await retirePending()); } catch { retireDue = false; } }
+  const cards = onboardingCards({ handle, inCircle, introSeen: seen, keyPending: keyDue, noRelay, nobodyCanReach, retirePending: retireDue })
     .map((c) => (c.id === 'handle' && name ? { ...c, name } : c));
   // in no circle: the block keeps one line pointing to Circles, even with every card done
   const noCircle = !inCircle;

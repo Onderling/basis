@@ -666,6 +666,12 @@ function paintOnboardingCards(section, cards, tr, onAction) {
       card.appendChild(p);
       card.appendChild(btn('circle.vandaag.onboarding_key_show', { kind: 'key-show' }));
       card.appendChild(btn('circle.vandaag.onboarding_key_later', { kind: 'key-later' }, ' circle-screen__onb-btn--quiet'));
+    } else if (c.id === 'retire') {
+      // a retire the restore's hold stopped: the old device still counts in some circles; the button opens the retire
+      const p = document.createElement('p');
+      p.textContent = tr('circle.vandaag.onboarding_retire_hint');
+      card.appendChild(p);
+      card.appendChild(btn('circle.vandaag.onboarding_retire_finish', { kind: 'open-retire' }));
     } else if (c.id === 'reach') {
       // no connection point: what waits, what works already, and the way to add one
       const p = document.createElement('p');

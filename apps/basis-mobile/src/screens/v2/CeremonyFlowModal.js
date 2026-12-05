@@ -6,12 +6,14 @@
  * Enroll keeps its own painter: its persona picker is ceremony-specific UI, not a flow form.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
+import { Modal, View, Text, StyleSheet } from 'react-native';
+import Btn from './Btn.js';   // the one button family (lint-mobile-buttons)
 import { createFlowRunner, renderFlow } from '@onderling/app-manifest';
 import { householdManifest } from '../../../../household/manifest.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
-import { ceremonyOutcomeText, ceremonyFinished } from '../../../../basis/src/v2/ceremonyOutcome.js';
+import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../../../basis/src/v2/ceremonyOutcome.js';
+import { confirmAloneIn } from '../../../../basis/src/v2/restoreFinishView.js';
 import { ceremonyChoices, makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -23,7 +25,7 @@ const OPS = new Map(householdManifest.operations.map((o) => [o.id, o]));
  * device (the restore wizard's "this is my phone now"); `flowId: 'claim-companion'` makes the person the owner of a
  * companion node (`inputName: 'claim'`, the line the node prints). `keyPrefix` picks the copy.
  */
-export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClose, flowId = 'revoke-device', keyPrefix = 'revoke', inputName = 'mnemonic', placeholderKey = 'circle.enroll.mnemonic_placeholder', needs = null }) {
+export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClose, onOpenPoints = null, flowId = 'revoke-device', keyPrefix = 'revoke', inputName = 'mnemonic', placeholderKey = 'circle.enroll.mnemonic_placeholder', needs = null }) {
   const FLOW = householdManifest.flows.find((f) => f.id === flowId);
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -82,19 +84,13 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
               {Object.entries(choices).map(([name, list]) => (
                 <View key={name} style={styles.row}>
                   {list.map((c) => (
-                    <Pressable key={c.id} style={[styles.button, picked[name] === c.id && styles.picked]} onPress={() => setPicked((p) => ({ ...p, [name]: c.id }))} testID={`ceremony-pick-${name}-${c.id}`}>
-                      <Text style={styles.buttonText}>{c.label}</Text>
-                    </Pressable>
+                    <Btn key={c.id} variant={picked[name] === c.id ? 'primary' : 'quiet'} label={c.label} onPress={() => setPicked((p) => ({ ...p, [name]: c.id }))} testID={`ceremony-pick-${name}-${c.id}`} />
                   ))}
                 </View>
               ))}
               <View style={styles.row}>
-                <Pressable style={styles.button} onPress={submit} testID="revoke-submit">
-                  <Text style={styles.buttonText}>{t(`circle.${keyPrefix}.submit`)}</Text>
-                </Pressable>
-                <Pressable style={styles.cancel} onPress={() => { runnerRef.current?.cancel(inst); finish(); }}>
-                  <Text style={styles.cancelText}>{t('circle.confirm.cancel', { defaultValue: 'Annuleren' })}</Text>
-                </Pressable>
+                <Btn variant="primary" label={t(`circle.${keyPrefix}.submit`)} onPress={submit} testID="revoke-submit" />
+                <Btn variant="ghost" label={t('circle.confirm.cancel', { defaultValue: 'Annuleren' })} onPress={() => { runnerRef.current?.cancel(inst); finish(); }} />
               </View>
             </View>
           ) : view ? (
@@ -102,23 +98,37 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
               <Text style={styles.body}>
                 {ceremonyOutcomeText({ keyPrefix, outcome, out: inst?.steps?.ceremony?.out, t })}
               </Text>
+              {(() => {
+                // a retire the restore's hold stopped offers what the restore's finish screen offers (one op, one reading):
+                // the circles the person was alone in, and the missing connection point (web parity)
+                const { alone, noPoint } = ceremonyHeldChoices({ outcome, out: inst?.steps?.ceremony?.out, t });
+                const again = () => { const runner = runnerRef.current; if (!runner) return finish(); runner.start(FLOW, { needs: needs ?? {} }).then((r) => setInst(r)).catch(() => finish()); };
+                return (
+                  <View>
+                    {noPoint ? <Text style={styles.body} testID="ceremony-no-point">{t(noPoint.lineKey)}</Text> : null}
+                    {noPoint && typeof onOpenPoints === 'function' ? (
+                      <Btn variant="primary" label={t(noPoint.buttonKey)} testID="ceremony-add-point" onPress={() => { finish(); onOpenPoints(); }} />
+                    ) : null}
+                    {alone ? <Text style={styles.body}>{t(alone.lineKey, alone.lineParams)}</Text> : null}
+                    {alone ? (
+                      <Btn variant="primary" label={t(alone.buttonKey)} testID="ceremony-alone" onPress={() => { confirmAloneIn(callSkill, alone.ids).then(again, again); }} />
+                    ) : null}
+                  </View>
+                );
+              })()}
               <View style={styles.row}>
                 {!ceremonyFinished(outcome) ? (
-                  <Pressable
-                    style={styles.button}
+                  <Btn
+                    label={t('circle.enroll.retry')}
                     onPress={() => {
                       const runner = runnerRef.current;
                       if (!runner) return finish();
-                      setPhrase('');
+                      // the phrase typed stays: a retry asks for it again only if the person changes it
                       runner.start(FLOW, { needs: needs ?? {} }).then((r) => setInst(r)).catch(() => finish());
                     }}
-                  >
-                    <Text style={styles.buttonText}>{t('circle.enroll.retry')}</Text>
-                  </Pressable>
+                  />
                 ) : null}
-                <Pressable style={styles.cancel} onPress={finish} testID="revoke-close">
-                  <Text style={styles.cancelText}>{t('common.close', { defaultValue: 'Sluiten' })}</Text>
-                </Pressable>
+                <Btn variant="ghost" label={t('common.close', { defaultValue: 'Sluiten' })} onPress={finish} testID="revoke-close" />
               </View>
             </View>
           ) : null}
@@ -135,9 +145,4 @@ const makeStyles = (theme) => StyleSheet.create({
   body: { fontSize: 14, color: theme.color.ink, marginBottom: 10 },
   input: { borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, padding: 8, color: theme.color.ink, marginBottom: 8, minHeight: 72, textAlignVertical: 'top' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
-  button: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: theme.color.line },
-  buttonText: { color: theme.color.ink, fontSize: 14 },
-  cancel: { paddingVertical: 8, paddingHorizontal: 6 },
-  picked: { borderColor: theme.color.ink },
-  cancelText: { color: theme.color.inkSoft, fontSize: 14 },
 });

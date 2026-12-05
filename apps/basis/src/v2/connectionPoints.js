@@ -577,6 +577,38 @@ export function handAddedPointRoute({ saved = null, primaryUrl = null } = {}) {
 }
 
 /**
+ * TAKE A POINT UP on the running device, the one way for every door that brings one: a point added by hand, and the
+ * point a restore's file (or an enrol offer) names for a circle. With no relay yet it BECOMES the relay (the shell's
+ * set-relay: saved, dialled as the primary, the circle addresses registered on it); beside a relay it is added and the
+ * circle addresses are registered again (`handAddedPointRoute`). A door that brings it for a circle records it on the
+ * points list as that circle's (`points.addFromJoin`), so the points screen names it. Before this, a restore added the
+ * file's point beside nothing: no primary, the circle addresses never registered ("address-not-held"), the points
+ * screen empty, while the socket counted as a connection point (phone walk 2026-12-05).
+ *
+ * @param {string} url
+ * @param {object} a
+ * @param {string|null} [a.circleId]   the circle the door brings it for; none = added by hand (the caller listed it)
+ * @param {{addFromJoin?: Function}|null} [a.points]  the shell's points list
+ * @param {string|null} [a.saved]      the saved relay setting
+ * @param {string|null} [a.primaryUrl] the primary socket's url
+ * @param {(url: string) => Promise<any>} [a.setRelay]  the shell's set-relay path
+ * @param {(url: string) => Promise<any>} a.addRelay    the agent's `addRelay` (awaiting the socket)
+ * @param {() => any} [a.registerPresence]  registers the circle addresses on every relay again
+ * @returns {Promise<{route: 'set-relay'|'add', ok: boolean, error?: string}>}
+ */
+export async function takeUpPoint(url, { circleId = null, points = null, saved = null, primaryUrl = null, setRelay = null, addRelay, registerPresence = null } = {}) {
+  if (circleId) { try { points?.addFromJoin?.(url, circleId); } catch { /* the list is the screen's; the socket below is what reaches */ } }
+  const route = handAddedPointRoute({ saved, primaryUrl });
+  if (route === 'set-relay' && typeof setRelay === 'function') {
+    const r = await setRelay(url);
+    return { route, ok: !(r && r.ok === false), ...(r?.error ? { error: r.error } : {}) };
+  }
+  const r = await addRelay(url);
+  try { registerPresence?.(); } catch { /* registered again at the next connect */ }
+  return { route: 'add', ok: !(r && r.ok === false), ...(r?.error ? { error: r.error } : {}) };
+}
+
+/**
  * Removing a point that IS the saved relay setting empties that setting too. Otherwise the device still "knows" the
  * relay it was just told to forget: no "nobody can reach you", and the next start dials the removed point again. The
  * shell empties it through its one set-relay path (an empty value = no connection point).

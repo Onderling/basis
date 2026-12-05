@@ -1888,6 +1888,14 @@
       "text": "Verbindingspunt toevoegen",
       "doc": "Opens the connection points."
     },
+    "onboarding_retire_hint": {
+      "text": "Het intrekken van je andere apparaten is nog niet klaar. In sommige kringen telt je oude apparaat nog als jou.",
+      "doc": "Today's set-up card after a restore: retiring the other devices stopped at circles whose history had not come back yet."
+    },
+    "onboarding_retire_finish": {
+      "text": "Intrekken afmaken",
+      "doc": "The retire card's button: opens Retire my other devices again (the circles, and I was the only one in these)."
+    },
     "plus_line_read": {
       "text": "Lees",
       "doc": "The \"+\" sheet: the button beside the free line that reads it (Enter does the same)."
@@ -9217,7 +9225,7 @@
     "submit": "Mijn andere apparaten intrekken",
     "done": "Klaar. Je andere apparaten zijn overal ingetrokken; dit apparaat gaat verder.",
     "failed": "Dat is niet gelukt.",
-    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nJe kringen zien die apparaten nog als jou tot je geschiedenis terug is op dit apparaat: meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw."
+    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nDeze kringen zien die apparaten nog als jou tot je geschiedenis terug is op dit apparaat: {{circles}}. Meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw."
   },
   "revoke": {
     "title": "Apparaat intrekken",

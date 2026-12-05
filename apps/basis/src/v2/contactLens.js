@@ -173,21 +173,29 @@ export async function changeContactLens({
 
 /**
  * Who you are in a contact's thread: the persona this contact knows (the row records it; none recorded is the
- * default), named as the header's avatar shows it (the default persona is "you"). Tapping that avatar opens the lens.
+ * default), named as the header's avatar shows it: a persona by its name, the default persona by the profile's display
+ * name (`ownName`), never the word "You" while there is a name. Tapping that avatar opens the lens.
  * @param {object|null} row  the contact's book row
  * @param {Array<{id: string, name: string}>} personas
- * @param {{t?: Function}} [o]
+ * @param {{t?: Function, ownName?: string|null}} [o]
  * @returns {{id: string, name: string}}
  */
-export function contactThreadSelf(row, personas = [], { t = (k) => k } = {}) {
+export function contactThreadSelf(row, personas = [], { t = (k) => k, ownName = null } = {}) {
   const id = personaOfContact(row) ?? DEFAULT_PERSONA;
   const p = (Array.isArray(personas) ? personas : []).find((x) => x?.id === id);
-  return { id, name: id === DEFAULT_PERSONA ? t('circle.switcher.you') : (p?.name || id) };
+  if (id !== DEFAULT_PERSONA) return { id, name: p?.name || id };
+  // the default persona is the person under their own name (the profile's display name), never the word "You"; only a
+  // profile with no name at all yet leaves the word as the one thing to say
+  const own = typeof ownName === 'string' ? ownName.trim() : '';
+  return { id, name: own || t('circle.switcher.you') };
 }
 
-/** The same, reading the personas through the waist (both shells' header). */
+/** The same, reading the personas and the profile's name through the waist (both shells' header). */
 export async function contactThreadSelfFor({ callSkill, row, t } = {}) {
-  const personas = await loadPersonas({ callSkill }).catch(() => []);
-  return contactThreadSelf(row, personas, { t });
+  const [personas, ownName] = await Promise.all([
+    loadPersonas({ callSkill }).catch(() => []),
+    Promise.resolve(callSkill?.('pinboard', 'getMyProfile', {})).then((r) => r?.entry?.displayName ?? null).catch(() => null),
+  ]);
+  return contactThreadSelf(row, personas, { t, ownName });
 }
 

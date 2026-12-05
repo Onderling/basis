@@ -134,11 +134,25 @@ describe('the pair circle is the roster\'s own', () => {
 });
 
 describe('who you are in a contact thread (the persona button)', () => {
-  it('the persona the row records, by its name; none recorded is "you"', async () => {
+  it('the persona the row records, by its name; the default persona by the profile\'s name, never the word "You"', async () => {
     const { contactThreadSelf } = await import('../../src/v2/contactLens.js');
     const personas = [{ id: 'default', name: 'default' }, { id: 'werk', name: 'Werk' }];
     const t = (k) => k;
     expect(contactThreadSelf({ webid: 'w', persona: 'werk' }, personas, { t })).toEqual({ id: 'werk', name: 'Werk' });
+    // phone walk 2026-12-05: "You are You here" for Tess (Fable's ruling: the profile's display name for the default)
+    expect(contactThreadSelf({ webid: 'w' }, personas, { t, ownName: 'Tess' })).toEqual({ id: 'default', name: 'Tess' });
+    expect(contactThreadSelf({ webid: 'w', persona: 'default' }, personas, { t, ownName: ' Tess ' })).toEqual({ id: 'default', name: 'Tess' });
+    // a profile with no name at all yet: the word stays, as the one thing left to say
     expect(contactThreadSelf({ webid: 'w' }, personas, { t })).toEqual({ id: 'default', name: 'circle.switcher.you' });
+  });
+
+  it('the thread header reads the profile\'s name through the waist (both shells)', async () => {
+    const { contactThreadSelfFor } = await import('../../src/v2/contactLens.js');
+    const callSkill = async (app, op) => {
+      if (app === 'agents' && op === 'listAgents') return { agents: [{ agentId: 'default', role: 'profile' }] };
+      if (app === 'pinboard' && op === 'getMyProfile') return { entry: { displayName: 'Tess', handle: 'tess' } };
+      return null;
+    };
+    expect(await contactThreadSelfFor({ callSkill, row: { webid: 'w' }, t: (k) => k })).toEqual({ id: 'default', name: 'Tess' });
   });
 });

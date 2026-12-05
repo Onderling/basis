@@ -45,7 +45,7 @@ export function renderConnectionPoints(container, {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'cc-btn cc-btn--quiet circle-points__back';
-    back.textContent = tr('circle.back');
+    back.textContent = tr('circle.back_to', { place: tr('circle.settings_home.connection') });   // it returns to Settings › Connection
     back.addEventListener('click', onBack);
     container.appendChild(back);
   }

@@ -54,6 +54,12 @@ describe('the list', () => {
     expect(el.querySelector('.circle-points__carries').textContent).toBe('carries Moestuin, unnamed');
   });
 
+  it('the back link names where it returns to: the Connection settings group, not the circles', () => {
+    const tt = (k, p) => (k === 'circle.back_to' ? `← ${p.place}` : k === 'circle.settings_home.connection' ? 'Connection' : k);
+    const el = render({ t: tt, points: [], onBack: () => {} });
+    expect(el.querySelector('.circle-points__back').textContent).toBe('← Connection');
+  });
+
   it('a point nothing uses says so', () => {
     const el = render({ points: [point({ circles: [] })] });
     expect(el.querySelector('.circle-points__carries').textContent)

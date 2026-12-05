@@ -72,4 +72,38 @@ describe('a producer that does not own the circle root', () => {
     await ownerRouter.addMember({ webId: 'ref:cato', publicKey: cato.publicKey, groupId: 'c1' });
     expect(await recipients()).toContain(cato.publicKey);
   });
+
+  // A DEVICE GRANT OR REVOKE IS THE OWNER'S TOO. A member's device that holds the key could wrap it to any key, or
+  // rotate any holder out, through the device-grained calls: the same write a join is refused. Only the owner's device
+  // changes the key file; a member's new address reaches it through the address announce the owner hears.
+  it('a member\'s device does not grant or revoke a device key in the key file', async () => {
+    const pseudoPod = createPseudoPod({ backend: createMemoryBackend(), mode: 'standalone', deviceId: 'circle-c1' });
+    const clientFor = (writes) => {
+      const client = new PodClient({ podRoot: 'pseudo-pod://circle-c1/', auth: { getAuthHeaders: async () => ({}) }, pseudoPod });
+      const write = client.write.bind(client);
+      client.write = async (uri, ...rest) => { writes.push(uri); return write(uri, ...rest); };
+      return client;
+    };
+    const ownerWrites = []; const memberWrites = [];
+    const owner = await produceWithPair({ circleId: 'c1', storagePosture: 'p2', vault: new MemVault(), generateKeypair, makePodClient: () => clientFor(ownerWrites) });
+    const member = await produceWithPair({ circleId: 'c1', storagePosture: 'p2', vault: new MemVault(), generateKeypair, makePodClient: () => clientFor(memberWrites), ownsRoot: false }, 'bea');
+    const keyFile = async () => { const r = await owner.podClient.read(`${owner.circleRootUri}/.keys/group.json`, { decode: 'text' }); return typeof r === 'string' ? r : r?.content; };
+    const recipients = async () => JSON.parse(await keyFile()).recipients;
+    const ownerRouter = createCircleControlAgentRouter(() => owner);
+    await ownerRouter.addMember({ webId: 'ref:bea', publicKey: member.controllerPublicKey, role: 'member', groupId: 'c1' });
+    const before = await keyFile();
+
+    const memberRouter = createCircleControlAgentRouter(() => member);
+    const stranger = generateKeypair();
+    expect(await memberRouter.grantRecipient({ publicKey: stranger.publicKey, groupId: 'c1', ownerWebId: 'ref:bea' }), 'a grant: not routed').toBeNull();
+    expect(await memberRouter.grantRecipient({ publicKey: stranger.publicKey, groupId: 'c1', ownDevice: true }), 'an own-device grant: not routed').toBeNull();
+    expect(await memberRouter.revokeRecipient({ publicKey: owner.controllerPublicKey, groupId: 'c1', policy: 'ban' }), 'a revoke: not routed').toBeNull();
+    expect(memberWrites.filter((u) => u.includes('/.keys/')), 'the member\'s device wrote no key file').toEqual([]);
+    expect(await keyFile(), 'the key file is as the owner left it').toBe(before);
+
+    // the owner's device makes the same grant
+    const out = await ownerRouter.grantRecipient({ publicKey: stranger.publicKey, groupId: 'c1', ownDevice: true });
+    expect(out?.granted).toBe(true);
+    expect(await recipients()).toContain(stranger.publicKey);
+  });
 });

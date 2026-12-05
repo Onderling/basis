@@ -48,7 +48,8 @@ describe('createCircleControlAgent', () => {
 
     await cca.bootstrap();
     await cca.addMember({ webId: 'did:alice', publicKey: alice.publicKey });
-    expect(sharing.grants).toHaveLength(1);
+    // the content read+write, the key container read only: the owner alone writes the group key
+    expect(sharing.grants.map((g) => [g.containerUri, g.modes])).toEqual([['mem://circle/c1/', ['read', 'write']], ['mem://circle/c1/.keys/', ['read']]]);
     expect(cca.members().map((m) => m.webId)).toContain('did:alice');
 
     // Alice (a current recipient) can resolve the circle's content-sealing strategy.
@@ -60,7 +61,7 @@ describe('createCircleControlAgent', () => {
 
     // Leaving revokes ACL + rotates the key → Alice can no longer unwrap (forward secrecy).
     await cca.removeMember({ webId: 'did:alice' });
-    expect(sharing.revokes).toHaveLength(1);
+    expect(sharing.revokes.map((g) => g.containerUri)).toEqual(['mem://circle/c1/', 'mem://circle/c1/.keys/']);
     expect(cca.members().map((m) => m.webId)).not.toContain('did:alice');
     await expect(cca.sealingStrategy(alice.privateKey)).rejects.toThrow();
   });

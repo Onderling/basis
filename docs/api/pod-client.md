@@ -701,7 +701,7 @@ The roster could not say whether the member is still a member: the join's key ch
 **Kind:** function · **Import:** `createControlAgent` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true })
+createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true })
 ```
 
 Create the household control-agent: applies pod ACL grant/revoke AND group-key rotation together
@@ -716,6 +716,7 @@ remains (`force` bypasses); pure orchestration — pod I/O is injected via `shar
 - `a.keyStore` `{ read: () => any, write: (res:any) => any }` — reads/writes the key resource on the pod
 - `a.controllerKey` `{ publicKey: string, privateKey: string }` — the agent's own keypair (always a recipient)
 - `[a.modes]` `string[]` — ACL modes granted to members (default read+write)
+- `[a.keyContainerUri]` `string` — the container holding the key resource. When given, a member is granted READ ONLY there (after the container grant, so it narrows what the container's grant passes down): only the pod's owner writes the group key, so another app version on a member's device cannot wrap the key to a key of its choosing or rotate a holder out. The pod refuses the write; nothing here has to.
 - `[a.roster]` `Array<{webId,publicKey,role}>` — initial member roster
 - `[a.keyEventLog]` `{ append: (event:object) => any }` — optional log sink — when present, every key establishment/grant/rotation ALSO emits the versioned key AS a log key-event (self-distributing, no-pod). The pod key resource is still written (defence-in-depth); the LOG is the source. Absent → pod-only, unchanged.
 - `[a.groupId]` `string` — circle id stamped onto emitted key-events.

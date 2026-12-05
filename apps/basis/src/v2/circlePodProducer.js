@@ -397,7 +397,9 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       }, `revoking ${webId}`, { ownerOnly: true });
     },
     // Device-grained audience surgery (the custody arc): the member stays; one of their devices'
-    // sealing keys joins or leaves the group key's audience.
+    // sealing keys joins or leaves the group key's audience. Owner-only like a join or a leave: the key container is
+    // the owner's to write (a member holds read there), so a member's device does not try. A member's own new address
+    // reaches the key when the owner's device hears its announce and grants it.
     async grantRecipient({ publicKey, groupId, ownerWebId = null, ownDevice = false }) {
       if (!publicKey) return;
       // a member's DEVICE joins the key's audience only while its OWNER is in (their last join, asked on every compute).
@@ -415,7 +417,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         const out = await ca.grantRecipient?.({ publicKey, isMember });
         if (out?.granted && ownerWebId) { const prod = await getProducer(groupId); await prod?.keyHolders?.note?.(publicKey, ownerWebId); }
         return out;
-      }, 'enrolling a device');
+      }, 'enrolling a device', { ownerOnly: true });
     },
     async revokeRecipient({ publicKey, policy, groupId }) {
       if (!publicKey) return;
@@ -423,7 +425,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         const out = await ca.revokeRecipient?.({ publicKey, policy });
         if (out?.rotated) { const prod = await getProducer(groupId); await prod?.keyHolders?.forget?.(publicKey); }
         return out;
-      }, 'revoking a device');
+      }, 'revoking a device', { ownerOnly: true });
     },
   };
 }

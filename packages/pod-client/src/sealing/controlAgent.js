@@ -55,6 +55,10 @@ const aclAgentOf = (m) => m.podAgent ?? m.webId;
  * @param {{ read: () => any, write: (res:any) => any }} a.keyStore  reads/writes the key resource on the pod
  * @param {{ publicKey: string, privateKey: string }} a.controllerKey  the agent's own keypair (always a recipient)
  * @param {string[]} [a.modes]                                    ACL modes granted to members (default read+write)
+ * @param {string} [a.keyContainerUri]                            the container holding the key resource. When given,
+ *   a member is granted READ ONLY there (after the container grant, so it narrows what the container's grant passes
+ *   down): only the pod's owner writes the group key, so another app version on a member's device cannot wrap the key
+ *   to a key of its choosing or rotate a holder out. The pod refuses the write; nothing here has to.
  * @param {Array<{webId,publicKey,role}>} [a.roster]             initial member roster
  * @param {{ append: (event:object) => any }} [a.keyEventLog]     optional log sink — when present, every key
  *   establishment/grant/rotation ALSO emits the versioned key AS a log key-event (self-distributing, no-pod).
@@ -64,7 +68,7 @@ const aclAgentOf = (m) => m.podAgent ?? m.webId;
  *   (local to this device, never on the roster). A member re-added without one (a reload's roster seed) gets
  *   the saved one back, so a later removal revokes the identity the grant actually named.
  */
-export function createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true }) {
+export function createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true }) {
   if (!sharing || typeof sharing.grant !== 'function' || typeof sharing.revoke !== 'function') {
     throw new Error('createControlAgent: sharing with grant/revoke required');
   }
@@ -75,6 +79,16 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
     throw new Error('createControlAgent: controllerKey { publicKey, privateKey } required');
   }
   const savedPodAgents = { ...(podAgents ?? {}) };
+  // a member's pod access: the circle's container as granted, and the key container read only (the owner alone writes it)
+  const keyModes = ['read'];
+  const grantAccess = async (agent) => {
+    await sharing.grant({ containerUri, agent, modes });
+    if (keyContainerUri) await sharing.grant({ containerUri: keyContainerUri, agent, modes: keyModes });
+  };
+  const revokeAccess = async (agent) => {
+    await sharing.revoke({ containerUri, agent, modes });
+    if (keyContainerUri) await sharing.revoke({ containerUri: keyContainerUri, agent, modes: keyModes });
+  };
   const withSavedPodAgent = (m) => (m.podAgent || !savedPodAgents[m.webId]) ? m : normalizeMember({ ...m, podAgent: savedPodAgents[m.webId] });
   let members = roster.map(normalizeMember).map(withSavedPodAgent);
   const recipientsWithController = (pubs) => [...new Set([...pubs, controllerKey.publicKey])];
@@ -134,8 +148,8 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       if (known) {
         // the one change an existing member can bring: the pod WebID their read grant should name
         if (m.podAgent && known.podAgent !== m.podAgent) {
-          await sharing.grant({ containerUri, agent: m.podAgent, modes });
-          if (known.podAgent) await sharing.revoke({ containerUri, agent: known.podAgent, modes });
+          await grantAccess(m.podAgent);
+          if (known.podAgent) await revokeAccess(known.podAgent);
           members = members.map((x) => (x === known ? { ...x, podAgent: m.podAgent } : x));
         }
         return { keyResource: await keyStore.read(), members: members.slice() };
@@ -166,7 +180,7 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       if (written) await emitKeyEvent(written);   // the new roster's key-event — the added member is now a recipient in the log too
       // the pod access follows the key: granted only once the join stands (a dropped join opens nothing); a retry whose
       // key change was already made still grants it and takes the member in
-      await sharing.grant({ containerUri, agent: aclAgentOf(mm), modes });
+      await grantAccess(aclAgentOf(mm));
       members = [...members, mm];
       // `added`: THIS call's write put the key in the file (it was not a recipient before) — what a holder note may follow
       return { keyResource: written ?? base, members: members.slice(), added: !!written };
@@ -241,7 +255,7 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       if (!force && target.role === 'admin' && adminCount <= 1) {
         throw new Error('control-agent: cannot remove the last admin (≥1-admin invariant)');
       }
-      await sharing.revoke({ containerUri, agent: aclAgentOf(target), modes });
+      await revokeAccess(aclAgentOf(target));
       delete savedPodAgents[target.webId];
       const remaining = members.filter((x) => x.webId !== target.webId);
       // Rotate to EVERY CURRENT KEY-HOLDER minus the departing member — not to the roster alone.

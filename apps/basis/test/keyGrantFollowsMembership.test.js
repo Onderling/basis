@@ -69,7 +69,8 @@ describe('a key grant follows membership', () => {
     const calls = [];
     const controlAgent = { grantRecipient: async (a) => { calls.push(a); return { granted: true }; } };
     const notes = [];
-    const router = createCircleControlAgentRouter(() => ({ controlAgent }), { memberStatusOf: async () => 'in', refusals: { note: (r) => notes.push(r) } });
+    // the key owner's device (a member's device does not change the key at all: circlePodProducerNotOwner)
+    const router = createCircleControlAgentRouter(() => ({ controlAgent, ownsRoot: true }), { memberStatusOf: async () => 'in', refusals: { note: (r) => notes.push(r) } });
     const warn = console.warn; console.warn = () => {};
     try { await router.grantRecipient({ publicKey: 'pk', groupId: 'g' }); } finally { console.warn = warn; }
     expect(calls, 'no owner, no flag: nothing enrolled').toEqual([]);

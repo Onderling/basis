@@ -1493,7 +1493,9 @@ export default function CircleLauncherScreen({
         onCircleChanged: (fn) => agent.onCircleChanged(fn),
         knows: (cid) => knowsNamedCircle(circlesRef.current, cid),   // held AND named: a name that lands re-reads the list
         refresh: () => loadRef.current?.(),
-      }), ...(typeof eventLog?.subscribe === 'function' ? [(fn) => eventLog.subscribe(fn)] : [])],
+      }), ...(typeof eventLog?.subscribe === 'function' ? [(fn) => eventLog.subscribe(fn)] : []),
+      // the restore's hold: the retire card comes and goes with the retire, whichever door ran it (web parity)
+      (fn) => agent.onRestoreHoldChanged?.(fn)],
     });
     const off = head.onUpdate((blocks) => {
       if (viewNow.current !== 'screens') return;

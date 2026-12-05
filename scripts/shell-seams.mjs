@@ -114,6 +114,8 @@ export const SEAMS = Object.freeze([
   // the restore's hold stopped (the circles by name, "I was the only one in these", the missing point), and Today's
   // set-up strip says the retire is unfinished from the agent's own mark until one goes through.
   { id: 'retire-held-choices', pattern: /ceremonyHeldChoices\(/, shells: ['web', 'mobile'], why: 'a person who retires from Settings after a restore gets no circle named and no alone choice, so solo circles never finish' },
+  { id: 'retire-runs-again-after-alone', pattern: /replayFlow\(/, shells: ['web', 'mobile'], why: 'after "I was the only one in these" the person has to find and submit the retire again' },
+  { id: 'retire-card-follows-hold', pattern: /onRestoreHoldChanged\?\.\(fn\)/, shells: ['web', 'mobile'], why: 'the retire card stays on Today after the retire went through (or does not come) until the tab is opened again' },
   { id: 'retire-card', pattern: /retirePending: \(\) =>/, shells: ['web', 'mobile'], why: 'a retire the hold stopped leaves the old device counting as the person, and nothing on Today says so' },
   { id: 'point-removal-forgets-setting', pattern: /removingForgetsRelaySetting\(/, shells: ['web', 'mobile'], why: 'a person who removed their only point is never told nobody can reach them, and the next start dials the removed point' },
   // THE POINTS SCREEN SAYS WHICH CIRCLES A POINT CARRIES (restore walk 2026-12-05): each point's circles are those recorded

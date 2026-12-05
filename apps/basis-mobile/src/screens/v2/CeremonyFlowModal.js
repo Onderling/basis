@@ -13,7 +13,7 @@ import { householdManifest } from '../../../../household/manifest.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
 import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../../../basis/src/v2/ceremonyOutcome.js';
-import { confirmAloneIn } from '../../../../basis/src/v2/restoreFinishView.js';
+import { confirmAloneIn, replayFlow } from '../../../../basis/src/v2/restoreFinishView.js';
 import { ceremonyChoices, makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -34,11 +34,13 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
   const [choices, setChoices] = useState({});   // a pick's choices (offered, never filled)
   const [picked, setPicked] = useState({});
   const runnerRef = useRef(null);
+  const givenRef = useRef({});   // the input each step got: after "I was the only one in these" the retire runs again with it
 
   useEffect(() => {
     if (!visible || typeof callSkill !== 'function') return;
     const runner = createFlowRunner({ ops: OPS, callSkill: (opId, args) => callSkill('household', opId, args) });
     runnerRef.current = runner;
+    givenRef.current = {};
     let alive = true;
     runner.start(FLOW, { needs: needs ?? {} })
       .then((r) => { if (alive) { setInst(r); setPhrase(''); } })
@@ -60,7 +62,9 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
   const submit = () => {
     const runner = runnerRef.current;
     if (!runner || !inst) return;
-    runner.resume(FLOW, inst, { input: { [inputName]: phrase, ...picked, ...(deviceId ? { deviceId } : {}) } })
+    const fed = { [inputName]: phrase, ...picked, ...(deviceId ? { deviceId } : {}) };
+    if (inst?.awaiting?.step) givenRef.current[inst.awaiting.step] = fed;
+    runner.resume(FLOW, inst, { input: fed })
       .then((r) => setInst(r))
       .catch(() => finish());
   };
@@ -102,7 +106,6 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
                 // a retire the restore's hold stopped offers what the restore's finish screen offers (one op, one reading):
                 // the circles the person was alone in, and the missing connection point (web parity)
                 const { alone, noPoint } = ceremonyHeldChoices({ outcome, out: inst?.steps?.ceremony?.out, t });
-                const again = () => { const runner = runnerRef.current; if (!runner) return finish(); runner.start(FLOW, { needs: needs ?? {} }).then((r) => setInst(r)).catch(() => finish()); };
                 return (
                   <View>
                     {noPoint ? <Text style={styles.body} testID="ceremony-no-point">{t(noPoint.lineKey)}</Text> : null}
@@ -111,7 +114,12 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
                     ) : null}
                     {alone ? <Text style={styles.body}>{t(alone.lineKey, alone.lineParams)}</Text> : null}
                     {alone ? (
-                      <Btn variant="primary" label={t(alone.buttonKey)} testID="ceremony-alone" onPress={() => { confirmAloneIn(callSkill, alone.ids).then(again, again); }} />
+                      <Btn variant="primary" label={t(alone.buttonKey)} testID="ceremony-alone" onPress={() => {
+                        // the retire again, by itself, with the phrase given (web parity)
+                        const runner = runnerRef.current; if (!runner) return finish();
+                        confirmAloneIn(callSkill, alone.ids).then(() => replayFlow(runner, FLOW, { needs: needs ?? {}, given: givenRef.current }))
+                          .then((r) => setInst(r)).catch(() => finish());
+                      }} />
                     ) : null}
                   </View>
                 );

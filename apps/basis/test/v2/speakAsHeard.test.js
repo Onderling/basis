@@ -1,0 +1,94 @@
+import { describe, it, expect } from 'vitest';
+import { createSpeakAsHeard } from '../../src/v2/speakAsHeard.js';
+
+const C = 'circle-1';
+const holdsAll = () => true;
+// the scenarios below are re-keys: this device moved off each older address by a switch
+const rekeyed = (s, ...addrs) => { for (const a of addrs) s.moved(C, a); return s; };
+
+describe('a member is spoken to from the address it admits', () => {
+  it('after a re-key, the member that still writes to the old address hears from the old address', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    s.heard(C, 'bob', 'old');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('old');
+  });
+
+  it('once the member writes to the new address, it hears from the new one, and a late envelope to the old does not undo that', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    s.heard(C, 'bob', 'old');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('old');
+    s.heard(C, 'bob', 'new');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
+    s.heard(C, 'bob', 'old');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
+  });
+
+  it('two re-keys in a row: the member that reached the middle address hears from the middle address', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'a0', 'a1');
+    s.heard(C, 'bob', 'a0');
+    expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
+    s.heard(C, 'bob', 'a1');
+    expect(s.speakAs(C, 'bob', 'a2', holdsAll)).toBe('a1');
+  });
+
+  it('an address whose key this device no longer holds is never spoken from: the current one is', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    s.heard(C, 'bob', 'old');
+    expect(s.speakAs(C, 'bob', 'new', (a) => a !== 'old')).toBe('new');
+  });
+
+  it('a member never heard from, another circle, or a forgotten circle: the current address', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    s.heard(C, 'bob', 'old');
+    expect(s.speakAs(C, 'carol', 'new', holdsAll)).toBe('new');
+    expect(s.speakAs('circle-2', 'bob', 'new', holdsAll)).toBe('new');
+    s.forget(C);
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
+  });
+
+  it('an address this device has retired is never spoken from: the next newer one it holds is (the retirement itself left first)', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'a0', 'a1');
+    s.heard(C, 'bob', 'a0');
+    expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
+    s.retired(C, 'a0');
+    expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a1');
+  });
+
+  it('two re-keys while the member is silent: the middle address carries the second, until it is retired too', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'a0', 'a1');
+    s.heard(C, 'bob', 'a0');
+    expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
+    s.retired(C, 'a0');
+    expect(s.speakAs(C, 'bob', 'a2', holdsAll)).toBe('a1');
+    s.retired(C, 'a1');
+    expect(s.speakAs(C, 'bob', 'a2', holdsAll)).toBe('a2');
+  });
+  it('a member that writes to an address AFTER this device retired it has not folded the retirement: it still hears from it', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'a0', 'a1');
+    s.heard(C, 'bob', 'a0');
+    expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
+    s.retired(C, 'a0');
+    s.heard(C, 'bob', 'a0');
+    expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
+  });
+
+  it('the current address is re-introduced to a member still on an older one, at most once per interval', () => {
+    let t = 1000;
+    const s = rekeyed(createSpeakAsHeard({ reintroduceEveryMs: 5000, now: () => t }), 'a0');
+    s.heard(C, 'bob', 'a0');
+    expect(s.reintroduceDue(C, 'bob', 'a1')).toBe(true);
+    expect(s.reintroduceDue(C, 'bob', 'a1')).toBe(false);
+    t += 5001;
+    expect(s.reintroduceDue(C, 'bob', 'a1')).toBe(true);
+    s.heard(C, 'bob', 'a1');
+    t += 10000;
+    expect(s.reintroduceDue(C, 'bob', 'a1'), 'the member writes to the current one: nothing to introduce').toBe(false);
+    expect(s.reintroduceDue(C, 'carol', 'a1'), 'never heard from: nothing to introduce').toBe(false);
+  });
+  it('an older address this device never moved off by a re-key (two addresses live at once) is not spoken from, nor re-introduced over', () => {
+    const s = createSpeakAsHeard();
+    s.heard(C, 'bob', 'device-address');
+    expect(s.speakAs(C, 'bob', 'persona-address', holdsAll)).toBe('persona-address');
+    expect(s.reintroduceDue(C, 'bob', 'persona-address')).toBe(false);
+  });
+});

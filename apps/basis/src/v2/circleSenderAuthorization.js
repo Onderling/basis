@@ -95,6 +95,8 @@ export const SENDER_REASON = Object.freeze({
  *   called when a validly-signed envelope is refused — as a stranger's, or as a member's canonical
  *   key where that member has proved a per-circle one. `reason` says which.
  * @param {(info: {ownAddress: string, circleId: string|null, count: number, of: number}) => void} [a.onCanonicalOnlyMembers]
+ * @param {(info: {ownAddress: string, circleId: string, senderKey: string}) => void} [a.onAdmitted]  a member's envelope was
+ *   admitted at one of our circle addresses: which of our addresses that member holds (speakAsHeard.js)
  *   called when a recorded roster still contains members with no proven per-circle address — the
  *   transitional set, who are therefore still allowed to speak canonically. Fires once per circle
  *   per SIZE: silence means "unchanged", so a set that shrinks says so and a steady one is quiet.
@@ -111,7 +113,7 @@ export const SENDER_REASON = Object.freeze({
  * }}
  */
 export function createCircleSenderAuthorization({
-  onUnknownRoster = null, onRefused = null, onCanonicalOnlyMembers = null,
+  onUnknownRoster = null, onRefused = null, onCanonicalOnlyMembers = null, onAdmitted = null,
   // The keys that are OURS right now, read live: the person's current (rotating) person key — held by every
   // device of the person that took part in, or was handed the result of, the last ceremony, and by no revoked
   // one. A message signed with it is ours in every circle, before any roster is consulted; the static profile key
@@ -281,6 +283,7 @@ export function createCircleSenderAuthorization({
     }
     if (typeof senderKey === 'string' && entry.keys.has(senderKey)) {
       // the circle rides along: a member whose ADDRESS is not bound to this key yet parks under it, never dropped
+      if (entry.circleId) { try { onAdmitted?.({ ownAddress, circleId: entry.circleId, senderKey }); } catch { /* bookkeeping only */ } }
       return allowSender(SENDER_REASON.MEMBER, entry.circleId ?? undefined);
     }
     // A MEMBER, signing as their canonical self in a circle where they have proved a per-circle

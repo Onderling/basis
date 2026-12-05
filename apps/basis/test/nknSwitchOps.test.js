@@ -1,0 +1,55 @@
+/**
+ * THE NKN SWITCHES THROUGH THE WAIST (decision 2026-12-03, "NKN per persona"): a screen flips a switch with
+ * `household.setNknChoice` and reads them with `household.nknChoices`; the persona's NKN client follows the flip at once,
+ * and with no connection point and NKN off the view says nobody can reach the person.
+ */
+import { describe, it, expect } from 'vitest';
+import { createRealHouseholdAgent } from '../src/web/realAgent.js';
+import { makeNknChoiceStore } from '../src/v2/nknSwitch.js';
+
+// a client that connects at once and sends nowhere (as realAgent.test.js's)
+function makeFakeNkn({ address = 'app.fake.test' } = {}) {
+  const instance = {
+    addr: address, sends: [],
+    handlers: { connect: [], message: [], error: [] },
+    on(event, cb) { (this.handlers[event] ??= []).push(cb); },
+    async send(to, payload) { this.sends.push({ to, payload }); },
+    close() {},
+  };
+  return { Client: function () { queueMicrotask(() => { for (const cb of instance.handlers.connect) cb(); }); return instance; } };
+}
+
+const memStore = () => { const m = new Map(); return makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); } }); };
+
+describe('the NKN switches, through the household ops', () => {
+  it('off at first: nobody can reach the person; a contact switched on for an hour opens the client at once', async () => {
+    const lib = makeFakeNkn({ address: 'app.fake.switch' });
+    let made = 0;
+    const counted = { Client: function (o) { made += 1; return lib.Client.call(this, o); } };
+    const a = await createRealHouseholdAgent({ nknChoices: memStore() });
+    await a.connectPeerTransport({ nknLib: counted });
+    const before = await a.callSkill('household', 'nknChoices', {});
+    expect(before).toMatchObject({ known: true, nobodyCanReach: true, verdict: { on: false } });
+    expect(made).toBe(0);
+
+    const r = await a.callSkill('household', 'setNknChoice', { scope: 'contact', contactId: 'anna-key', period: 'hour' });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    expect(r.contacts['anna-key']).toMatchObject({ on: true, period: 'hour', ended: false });
+    expect(r.nobodyCanReach).toBe(false);
+    expect(made, 'the client follows the flip, not the next look').toBe(1);
+
+    const off = await a.callSkill('household', 'setNknChoice', { scope: 'contact', contactId: 'anna-key', period: 'off' });
+    expect(off.verdict.on).toBe(false);
+    expect(off.contacts['anna-key']).toBeUndefined();
+  });
+
+  it('the persona itself is always or off; a contact needs its id', async () => {
+    const a = await createRealHouseholdAgent({ nknChoices: memStore() });
+    expect((await a.callSkill('household', 'setNknChoice', { scope: 'persona', period: 'hour' }))?.error).toBe('persona-is-always-or-off');
+    expect((await a.callSkill('household', 'setNknChoice', { scope: 'contact', period: 'day' }))?.error).toBe('contact-needed');
+    const on = await a.callSkill('household', 'setNknChoice', { scope: 'persona', period: 'always' });
+    expect(on.persona).toMatchObject({ on: true, period: 'always' });
+    const own = await a.callSkill('household', 'setNknChoice', { scope: 'ownDevices', period: 'week' });
+    expect(own.ownDevices).toMatchObject({ on: true, period: 'week' });
+  });
+});

@@ -139,6 +139,14 @@
     "what": "Make an offer to add a new device.",
     "params": {"relayUrl": "through which connection point"}
   },
+  "nknChoices": {
+    "what": "See which ways to reach you are on.",
+    "params": {"persona": "as which profile"}
+  },
+  "setNknChoice": {
+    "what": "Switch NKN on or off, for a contact, your own devices or this profile.",
+    "params": {"scope": "for what", "contactId": "which contact", "period": "for how long", "persona": "as which profile"}
+  },
   "revealOwnerPhrase": {
     "what": "Show your recovery phrase.",
     "params": {}

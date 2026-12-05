@@ -72,6 +72,7 @@ export const householdManifest = {
     'mark-read':        'write',   // the self's own read-marks row (carried to that self's other devices)
     'remove-persona':   'write',   // this device's delegation under one persona, tombstoned; its keys here wiped
     'set-nearby-level': 'write',   // a self's Nearby level, on its disclosure
+    'set-nkn-choice':   'write',   // a self's NKN switch, sealed on this device
     'revoke-device': 'write',
     'claim-companion': 'write',
     'stash-enroll-offer': 'write',   // keeps an add-device offer on this device for the ceremony
@@ -608,6 +609,29 @@ export const householdManifest = {
       params: [],
       // No chat/slash surface, for the same reason as the ceremonies: a phrase does not belong in
       // a transcript. Reached from the my-data screen on both shells.
+      surfaces: {},
+    },
+    {
+      // NKN IS SWITCHED ON BY THE PERSON (decision 2026-12-03, "NKN per persona"): what the switches say for a persona,
+      // the one reader's verdict, and whether nobody can reach the person (no connection point and NKN off). Read by the
+      // contact screen, Settings and the Today card; never a screen's own reading of the store.
+      id:   'nknChoices', visibility: 'private', group: 'device', verb: 'list', reveals: 'none',
+      params: [
+        { name: 'persona', kind: 'string', required: false },   // which of you; absent = the primary
+      ],
+      surfaces: {},
+    },
+    {
+      // A switch flipped: a contact's period, "my own devices", or the persona's own always. The choice is stored sealed on
+      // this device and the persona's NKN client follows it at once.
+      id:   'setNknChoice', visibility: 'private', group: 'device', verb: 'set-nkn-choice',
+      writes: { scope: 'device', what: 'preference' },
+      params: [
+        { name: 'scope', kind: 'enum', of: ['contact', 'ownDevices', 'persona'], required: true },
+        { name: 'contactId', kind: 'string', required: false },   // the contact's key, for scope contact
+        { name: 'period', kind: 'enum', of: ['hour', 'day', 'week', 'always', 'off'], required: true },
+        { name: 'persona', kind: 'string', required: false },
+      ],
       surfaces: {},
     },
     {

@@ -60,7 +60,7 @@ import { createSealingBackend } from '@onderling/pseudo-pod';            // the 
 import { reportNotReadable } from '@onderling/local-store';   // the one register the not-readable notice reads
 import { setShellContentSeal, onShellContentSeal } from '../../v2/localStoreSeal.js';        // hand the content key to the shell's own stores; NKN looks again when it arrives
 import { followNknPersonas, nknClientFor } from '../../v2/nknFollow.js';
-import { isNknOnForPersona, nknChoiceFrom } from '../../v2/nknSwitch.js';   // the one reader, asked by the invite path   // NKN per persona, on while the person has it on
+import { isNknOnForPersona, nknChoiceFrom, nknChoicesView } from '../../v2/nknSwitch.js';   // the one reader, asked by the invite path   // NKN per persona, on while the person has it on
 import { wireEventLogPersistence } from '../../v2/eventLogPersistence.js';   // the device log hydrates HERE, where the key is
 import {
   createHistoryMirror, hydrateHistory, exportHistoryArchive, restoreCheckFor,
@@ -2540,6 +2540,42 @@ export async function createRealHouseholdAgent(opts = {}) {
     try { return [DataPart({ shown: false, mnemonic: ownerRoot.toMnemonic() })]; }
     catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'reveal-failed' })]; }
   }, { visibility: 'private' });   // 2.4b — the master recovery phrase: owner-only
+
+  // THE NKN SWITCHES (decision 2026-12-03, "NKN per persona"): one view for every screen (nknSwitch.js `nknChoicesView`),
+  // over the sealed choices the shell hands; a flip is stored and the persona's client follows it at once.
+  const nknPersonaOf = (p) => (typeof p === 'string' && p && personas.has(p) ? p : primaryId);
+  const hasConnectionPointFor = (pid) => {
+    const rt = personas.get(pid);
+    try { if ((sa.relays?.list?.(pid === primaryId ? undefined : { identity: rt?.chatId?.pubKey }) ?? []).length) return true; } catch { /* none listed */ }
+    return pid === primaryId && !!sa.relay?.url;
+  };
+  const nknViewOf = async (pid) => {
+    const choices = typeof opts.nknChoices?.read === 'function' ? await opts.nknChoices.read().catch(() => null) : null;
+    return nknChoicesView({ personaId: pid, choices, hasConnectionPoint: hasConnectionPointFor(pid) });
+  };
+  hostAgent.register('nknChoices', async ({ parts }) => {
+    const a = parts?.[0]?.data ?? {};
+    return [DataPart(await nknViewOf(nknPersonaOf(a.persona)))];
+  }, { visibility: 'private' });
+  hostAgent.register('setNknChoice', async ({ parts }) => {
+    const a = parts?.[0]?.data ?? {};
+    const store = opts.nknChoices;
+    if (typeof store?.setContact !== 'function') return [DataPart({ ok: false, error: 'no-nkn-choices' })];
+    const pid = nknPersonaOf(a.persona);
+    const period = a.period === 'off' ? null : a.period;
+    try {
+      if (a.scope === 'contact') {
+        if (typeof a.contactId !== 'string' || !a.contactId) return [DataPart({ ok: false, error: 'contact-needed' })];
+        await store.setContact(pid, a.contactId, period);
+      } else if (a.scope === 'ownDevices') await store.setOwnDevices(pid, period);
+      else if (a.scope === 'persona') {
+        if (period !== null && period !== 'always') return [DataPart({ ok: false, error: 'persona-is-always-or-off' })];
+        await store.setPersona(pid, period === 'always');
+      } else return [DataPart({ ok: false, error: 'unknown-scope' })];
+    } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'not-stored' })]; }
+    await nknFollow?.refresh().catch(() => {});   // the client follows the new choice now, not at the next look
+    return [DataPart({ ok: true, ...(await nknViewOf(pid)) })];
+  }, { visibility: 'private' });
 
   /* ─── Remote surfaces: pair-a-view grants ─────────────────────────────────
    * A paired view (a browser tab, a companion node's client) holds a standing SURFACE role —

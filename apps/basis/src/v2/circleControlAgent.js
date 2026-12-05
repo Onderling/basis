@@ -86,6 +86,8 @@ export function createCircleControlAgent({
     agent,
     keyStore,
     bootstrap:    () => agent.bootstrap(),
+    /** The key container made owner-write-only, once per agent: what the key owner's audience round asks at its start. */
+    keysOwnerOnly: () => agent.keysOwnerOnly(),
     /**
      * Put a saved key resource back ONLY where the pod holds none (the in-memory pod after a reload), through the one
      * key-resource write. Where the pod holds a file it wins: a saved copy is never written over it (a copy older than

@@ -24,6 +24,8 @@ import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
 import FaceView from './FaceView.js';
 // L125 — "what does this contact see of you?", beside Verbergen (web parity)
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
+import { contactNknState, contactNknArgs, CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../../../basis/src/v2/contactNkn.js';
+import { personaOfContact } from '../../../../basis/src/v2/contactPersona.js';
 // L114 — delete as a relationship act (hide + leave the pair circle), and the words above a returning turn (web parity)
 import { heldNoteKey } from '../../../../basis/src/v2/heldNote.js';
 import { deleteContact, returnedMarkerKey } from '../../../../basis/src/v2/contactDelete.js';
@@ -40,7 +42,7 @@ import ThemedTextInput from './ThemedTextInput.js';   // every text input's colo
 
 // `onRead` — the host's seen-mark: called for every inbound turn painted while this thread is open (web parity).
 // `deliveryStateMap` — the SHARED per-message map (App.js owns it; receipts land there): my own bubbles read it.
-export default function ContactThreadScreen({ bundle, contact, onBack, onRead, resolvePicture = null, draft = '', deliveryStateMap = null }) {
+export default function ContactThreadScreen({ bundle, contact, onBack, onRead, resolvePicture = null, draft = '', deliveryStateMap = null, onOpenPoints = null }) {
   const onReadRef = useRef(onRead); onReadRef.current = onRead;
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar, as the launcher does
@@ -72,6 +74,28 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   // What a direct message to this contact is sealed to — the agent's own seal resolution, painted in the header
   // (web parity — showContactThread does the same). Decided async after the first paint: no mark until then.
   const [sealedMark, setSealedMark] = useState(null);
+  // NKN FOR THIS PERSON (contactNkn.js, web parity): from the agent's one view; a pick goes through household.setNknChoice
+  const nknPersona = personaOfContact(contact);
+  const [nkn, setNkn] = useState(null);
+  const [nknAskClosed, setNknAskClosed] = useState(false);
+  const loadNkn = useCallback(async () => {
+    let view = null;
+    try { view = await bundle?.callSkill?.('household', 'getNknChoices', nknPersona && nknPersona !== 'default' ? { persona: nknPersona } : {}); } catch { view = null; }
+    setNkn(contactNknState({ row: contact, contactId, view }));
+  }, [bundle, contact, contactId, nknPersona]);
+  useEffect(() => { loadNkn(); }, [loadNkn]);
+  const setNknChoice = useCallback(async (choice) => {
+    const args = contactNknArgs({ contactId, choice, persona: nknPersona });
+    if (!args) return;
+    try { await bundle?.callSkill?.('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+    await loadNkn();
+  }, [bundle, contactId, nknPersona, loadNkn]);
+  const pickNkn = useCallback(() => {
+    Alert.alert(t('circle.nkn.contact_label'), undefined, [
+      ...CONTACT_NKN_CHOICES.map((c) => ({ text: `${c === nkn?.choice ? '✓ ' : ''}${t(`circle.nkn.choice_${c}`)}`, onPress: () => { setNknChoice(c); } })),
+      { text: t('circle.contacts.lens.cancel'), style: 'cancel' },
+    ]);
+  }, [nkn, setNknChoice]);
   useEffect(() => {
     let live = true;
     const statusFor = bundle?.agent?.contactSeal?.statusFor;
@@ -209,10 +233,12 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const openMore = useCallback(() => {
     Alert.alert(name, t('circle.contacts.hide_note'), [
       { text: t(hidden ? 'circle.contacts.unhide' : 'circle.contacts.hide'), onPress: () => { toggleHidden(); } },
+      // NKN for this person: only when their card names an NKN address (web parity: the menu's switch)
+      ...(nkn ? [{ text: t('circle.nkn.contact_label'), onPress: () => pickNkn() }] : []),
       { text: t('circle.contacts.delete'), style: 'destructive', onPress: () => confirmDelete() },
       { text: t('circle.contacts.lens.cancel'), style: 'cancel' },
     ]);
-  }, [name, hidden, toggleHidden, confirmDelete]);
+  }, [name, hidden, toggleHidden, confirmDelete, nkn, pickNkn]);
   const scrollRef = useRef(null);
 
   // Route inbound replies for THIS thread (by threadId echo, else sender addr).
@@ -318,6 +344,29 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
       {lens.sheet}
       {floor ? (
         <Text style={styles.floor} testID="contact-thread-floor">{`🛡 ${t('circle.contacts.presend_floor')}`}</Text>
+      ) : null}
+      {/* NKN for this person: the question when their card names NKN only and it is off for them, else an ended period */}
+      {nkn?.ask && !nknAskClosed ? (
+        <View style={styles.nknAsk} testID="contact-thread-nkn-ask">
+          <Text style={styles.nknAskText}>{t('circle.nkn.ask')}</Text>
+          <View style={styles.nknAskRow}>
+            {CONTACT_NKN_ASK.map((c) => (
+              <Pressable key={c} onPress={() => setNknChoice(c)} accessibilityRole="button" style={styles.nknAskBtn} testID={`contact-thread-nkn-${c}`}>
+                <Text style={styles.nknAskBtnText}>{t(`circle.nkn.choice_${c}`)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {typeof onOpenPoints === 'function' ? (
+            <Pressable onPress={onOpenPoints} accessibilityRole="button" testID="contact-thread-nkn-always">
+              <Text style={styles.nknAskLink}>{t('circle.nkn.ask_always')}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => setNknAskClosed(true)} accessibilityRole="button" testID="contact-thread-nkn-later">
+            <Text style={styles.nknAskLink}>{t('circle.nkn.ask_not_now')}</Text>
+          </Pressable>
+        </View>
+      ) : nkn?.ended ? (
+        <Text style={styles.floor} testID="contact-thread-nkn-ended">{t('circle.nkn.contact_ended')}</Text>
       ) : null}
 
       <ScrollView keyboardShouldPersistTaps="handled"
@@ -504,6 +553,12 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4, paddingRight: PERSONA_BUTTON_SIDE_CLEARANCE },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, rowGap: 2, marginBottom: 8 },
   floor: { fontSize: 12, color: theme.color.inkSoft, paddingHorizontal: 12, paddingVertical: 4 },
+  nknAsk:        { marginHorizontal: 12, marginVertical: 6, padding: 10, borderRadius: 8, backgroundColor: theme.color.paper2 },
+  nknAskText:    { fontSize: 14, color: theme.color.ink, marginBottom: 8 },
+  nknAskRow:     { flexDirection: 'row', flexWrap: 'wrap' },
+  nknAskBtn:     { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: theme.color.accent, marginRight: 8, marginBottom: 6 },
+  nknAskBtnText: { fontSize: 14, fontWeight: '600', color: theme.color.accentContrast },
+  nknAskLink:    { fontSize: 14, color: theme.color.accent, marginTop: 6 },
   sealed: { fontSize: 12, color: theme.color.inkSoft },
   sealedPerson: { color: theme.color.green },   // STATUS colour: sealed to the person
   more: { paddingHorizontal: 8, paddingVertical: 2 },

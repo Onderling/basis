@@ -49,6 +49,7 @@ import { createCircleSeenMarks, circleSeenMarksIo } from '../../../../basis/src/
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import Constants from 'expo-constants';
 import { View, Text, Pressable, ScrollView, StyleSheet, BackHandler, Modal, Alert, findNodeHandle, NativeModules, AppState, Image, Share } from 'react-native';
+import { CONTACT_NKN_CHOICES, nknSettingsState, nknSettingsArgs } from '../../../../basis/src/v2/contactNkn.js';
 import { useTheme } from './themeContext.js';
 import DeliveryChip from '../../rn/DeliveryChip.js';
 import { FAB_CLEARANCE, PERSONA_BUTTON, SETTINGS_BUTTON_GAP } from './fab.js';
@@ -2768,6 +2769,7 @@ export default function CircleLauncherScreen({
             draft={contactThread?.draft ?? ''}
             resolvePicture={circlePictureResolver(contactThread?.pairCircleId)}
             onBack={() => setContactThread(null)}
+            onOpenPoints={() => { setContactThread(null); setView('points'); }}
             onRead={() => {
               // a turn read as it arrives: on every device too (read marks, web parity)
               readMarks.markContact(contactThread?.contactId, contactUnread[contactThread?.contactId]?.unreadIds ?? []).catch(() => {});
@@ -5862,6 +5864,20 @@ function subscribeToNetworkChange(fn) {
 // the remove-confirmation state. The store itself decides everything; this is lifecycle only.
 function ConnectionPointsHost({ bundle, onBack }) {
   const [points, setPoints] = useState([]);
+  // NKN on this screen (contactNkn.js `nknSettingsState`, web parity): from the agent's one view
+  const [nkn, setNknState] = useState(null);
+  const loadNkn = useCallback(async () => {
+    let view = null;
+    try { view = await bundle?.callSkill?.('household', 'getNknChoices', {}); } catch { view = null; }
+    setNknState(nknSettingsState(view));
+  }, [bundle]);
+  useEffect(() => { loadNkn(); }, [loadNkn]);
+  const setNkn = useCallback(async (scope, choice) => {
+    const args = nknSettingsArgs({ scope, choice });
+    if (!args) return;
+    try { await bundle?.callSkill?.('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+    await loadNkn();
+  }, [bundle, loadNkn]);
   const [removing, setRemoving] = useState(null);
   const [addError, setAddError] = useState(null);
   // Which points have a socket RIGHT NOW. The store remembers; only the agent knows, and since
@@ -5923,6 +5939,8 @@ function ConnectionPointsHost({ bundle, onBack }) {
       onAdd={bundle?.agent?.addRelay ? addByHand : null}
       addError={addError}
       removing={removing}
+      nkn={nkn}
+      onSetNkn={setNkn}
     />
   );
 }
@@ -5935,7 +5953,7 @@ function ConnectionPointsHost({ bundle, onBack }) {
 // through the warning that mattered.
 function ConnectionPointsScreen({
   points = [], relays = [], agentUp = false, onBack, onAdopt, onRemove, onConfirmRemove, onCancelRemove, removing,
-  onAdd = null, addError = null,
+  onAdd = null, addError = null, nkn = null, onSetNkn = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
@@ -6022,6 +6040,25 @@ function ConnectionPointsScreen({
         </ScrollView>
       )}
       <AddRelayForm styles={styles} onAdd={onAdd} addError={addError} />
+      {/* NKN on this screen (web parity: circleConnectionPoints' NKN section): this profile always, my own devices */}
+      {nkn && typeof onSetNkn === 'function' ? (
+        <View style={styles.nearbyBanner} testID="points-nkn">
+          <Text style={styles.rowName}>{t('circle.nkn.settings_title')}</Text>
+          {nkn.nobodyCanReach ? <Text style={styles.rowMeta} testID="points-nkn-nobody">{t('circle.vandaag.onboarding_reach_nobody')}</Text> : null}
+          <Pressable onPress={() => onSetNkn('persona', nkn.personaAlways ? 'off' : 'always')} accessibilityRole="switch" accessibilityState={{ checked: nkn.personaAlways === true }} testID="points-nkn-always" style={styles.nearbyAction}>
+            <Text style={styles.nearbyActionText}>{`${nkn.personaAlways ? '☑' : '☐'} ${t('circle.nkn.settings_persona')}`}</Text>
+          </Pressable>
+          <Text style={styles.rowMeta}>{t('circle.nkn.settings_own_devices')}</Text>
+          <View style={styles.nearbyActions}>
+            {CONTACT_NKN_CHOICES.map((c) => (
+              <Pressable key={c} onPress={() => onSetNkn('ownDevices', c)} accessibilityRole="radio" accessibilityState={{ checked: nkn.ownDevices === c }} testID={`points-nkn-own-${c}`} style={styles.nearbyAction}>
+                <Text style={styles.nearbyActionText}>{`${nkn.ownDevices === c ? '● ' : ''}${t(`circle.nkn.choice_${c}`)}`}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {nkn.ownDevicesEnded ? <Text style={styles.rowMeta}>{t('circle.nkn.settings_own_ended')}</Text> : null}
+        </View>
+      ) : null}
     </View>
   );
 }

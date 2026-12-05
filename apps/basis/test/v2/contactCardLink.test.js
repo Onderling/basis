@@ -46,11 +46,11 @@ describe('loadShareMyContact — what the panel shows, for both shells', () => {
     const callSkill = async (app, op) => (app === 'pinboard' && op === 'getContactShareQr' ? { payload: CARD } : {});
     const LINK = `https://onderling.org/basis/#${CONTACT_LINK_PARAM}=eyJ3ZWJpZCI6Ind4In0`;
     // the QR is the LINK when there is one — a camera opens it; the in-app scanner reads it too (2026-09-21)
-    expect(await loadShareMyContact({ callSkill, appUrl: 'https://onderling.org/basis/' })).toEqual({ payload: CARD, link: LINK, qr: LINK, qrEncodes: 'link', token: null });
+    expect(await loadShareMyContact({ callSkill, appUrl: 'https://onderling.org/basis/' })).toEqual({ payload: CARD, link: LINK, qr: LINK, qrEncodes: 'link', token: null, available: [], ticked: [] });
     // …and the raw code without an app url — only the in-app scanner reads that
-    expect(await loadShareMyContact({ callSkill })).toEqual({ payload: CARD, link: null, qr: CARD, qrEncodes: 'code', token: null });
-    expect(await loadShareMyContact({ callSkill: async () => ({ error: 'no identity' }) })).toEqual({ payload: null, link: null, qr: null, qrEncodes: null, token: null });
-    expect(await loadShareMyContact({ callSkill: async () => { throw new Error('down'); } })).toEqual({ payload: null, link: null, qr: null, qrEncodes: null, token: null });
+    expect(await loadShareMyContact({ callSkill })).toEqual({ payload: CARD, link: null, qr: CARD, qrEncodes: 'code', token: null, available: [], ticked: [] });
+    expect(await loadShareMyContact({ callSkill: async () => ({ error: 'no identity' }) })).toEqual({ payload: null, link: null, qr: null, qrEncodes: null, token: null, available: [], ticked: [] });
+    expect(await loadShareMyContact({ callSkill: async () => { throw new Error('down'); } })).toEqual({ payload: null, link: null, qr: null, qrEncodes: null, token: null, available: [], ticked: [] });
   });
 });
 

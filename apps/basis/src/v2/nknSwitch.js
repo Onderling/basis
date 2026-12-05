@@ -105,6 +105,29 @@ export function isNknOnForPersona({ personaId, choices, now = Date.now() } = {})
 }
 
 /**
+ * WHAT THE SCREENS SHOW for one persona: each switch as a view (`nknChoiceView`) and the reader's verdict, and whether
+ * nobody can reach the person (no connection point and NKN off). One answer for the contact screen, Settings and the
+ * plain words, through the household op; never a screen's own reading of the store. A not-known map (null) is `known:
+ * false`: the screens say nothing rather than "off".
+ * @param {{personaId: string, choices: object|null, hasConnectionPoint?: boolean, now?: number}} a
+ */
+export function nknChoicesView({ personaId, choices, hasConnectionPoint = false, now = Date.now() } = {}) {
+  if (choices === null || choices === undefined) return { known: false, persona: null, ownDevices: null, contacts: {}, verdict: { on: false, until: null, because: [] }, nobodyCanReach: false };
+  const entry = choices && typeof choices === 'object' ? (choices[personaId] ?? {}) : {};
+  const contacts = {};
+  for (const [id, c] of Object.entries(entry.contacts && typeof entry.contacts === 'object' ? entry.contacts : {})) contacts[id] = nknChoiceView(c, now);
+  const verdict = isNknOnForPersona({ personaId, choices, now });
+  return {
+    known: true,
+    persona: nknChoiceView(entry.persona, now),
+    ownDevices: nknChoiceView(entry.ownDevices, now),
+    contacts,
+    verdict,
+    nobodyCanReach: !hasConnectionPoint && !verdict.on,
+  };
+}
+
+/**
  * The choices on this device. `io` is `{ getItem, setItem }` (sync or async), or a sealed key-value store. A read that
  * failed is not "all off": `read` gives null and a write writes nothing over the stored choices.
  */

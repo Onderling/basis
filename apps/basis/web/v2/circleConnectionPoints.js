@@ -10,6 +10,7 @@
 
 import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus } from '../../src/v2/connectionPoints.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { CONTACT_NKN_CHOICES } from '../../src/v2/contactNkn.js';
 
 export function renderConnectionPoints(container, {
   points = [],
@@ -29,6 +30,10 @@ export function renderConnectionPoints(container, {
   onAdd = null,
   /** A locale key for what went wrong with the last add, or null. */
   addError = null,
+  /** The NKN section (`nknSettingsState`), or null when NKN cannot be switched here. */
+  nkn = null,
+  /** `(scope, choice) => void`: this profile's always (always · off), or my own devices (off · a period · always). */
+  onSetNkn = null,
 } = {}) {
   const tr = translatorOr(t, 'circleConnectionPoints.js');
   container.innerHTML = '';
@@ -60,6 +65,7 @@ export function renderConnectionPoints(container, {
     empty.textContent = tr('circle.nearbyScreen.points_empty');
     container.appendChild(empty);
     appendAddForm(container, { tr, onAdd, addError });   // …but someone running their own relay may want to.
+    appendNknSection(container, { tr, nkn, onSetNkn });
     return container;
   }
 
@@ -186,7 +192,52 @@ export function renderConnectionPoints(container, {
   }
 
   appendAddForm(container, { tr, onAdd, addError });
+  appendNknSection(container, { tr, nkn, onSetNkn });
   return container;
+}
+
+/** NKN on this screen (decision 2026-12-03): this profile always, my own devices, and nobody-can-reach in plain words. */
+function appendNknSection(container, { tr, nkn, onSetNkn }) {
+  if (!nkn || typeof onSetNkn !== 'function') return;
+  const box = document.createElement('section');
+  box.className = 'circle-points__nkn';
+  const h = document.createElement('h3');
+  h.textContent = tr('circle.nkn.settings_title');
+  box.appendChild(h);
+  if (nkn.nobodyCanReach) {
+    const p = document.createElement('p');
+    p.className = 'circle-points__nkn-nobody';
+    p.textContent = tr('circle.vandaag.onboarding_reach_nobody');
+    box.appendChild(p);
+  }
+  const always = document.createElement('label');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';   // sets: op:setNknChoice — this profile's NKN, always or off
+  cb.className = 'circle-points__nkn-always';
+  cb.checked = nkn.personaAlways === true;
+  cb.addEventListener('change', () => onSetNkn('persona', cb.checked ? 'always' : 'off'));
+  always.append(cb, document.createTextNode(` ${tr('circle.nkn.settings_persona')}`));
+  box.appendChild(always);
+  const own = document.createElement('label');
+  own.append(document.createTextNode(`${tr('circle.nkn.settings_own_devices')} `));
+  const pick = document.createElement('select');
+  pick.className = 'circle-points__nkn-own';
+  for (const choice of CONTACT_NKN_CHOICES) {
+    const o = document.createElement('option');
+    o.value = choice;
+    o.textContent = tr(`circle.nkn.choice_${choice}`);
+    pick.appendChild(o);
+  }
+  pick.value = nkn.ownDevices ?? 'off';
+  pick.addEventListener('change', () => onSetNkn('ownDevices', pick.value));
+  own.appendChild(pick);
+  box.appendChild(own);
+  if (nkn.ownDevicesEnded) {
+    const p = document.createElement('p');
+    p.textContent = tr('circle.nkn.settings_own_ended');
+    box.appendChild(p);
+  }
+  container.appendChild(box);
 }
 
 /**

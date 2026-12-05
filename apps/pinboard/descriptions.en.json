@@ -125,7 +125,7 @@
   },
   "getContactShareQr": {
     "what": "Show the code someone can add you as a contact with.",
-    "params": {"trust": "how much trust", "extra-relays": "extra connection points", "persona": "as which persona"}
+    "params": {"trust": "how much trust", "extra-relays": "extra connection points", "persona": "as which persona", "routes": "which ways to reach you"}
   },
   "conflictDisputeWizard": {
     "what": "Raise an objection in your circle.",

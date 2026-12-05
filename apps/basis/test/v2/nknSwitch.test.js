@@ -8,7 +8,7 @@ import { groupKeyStrategy } from '@onderling/pod-client';
 import { setShellContentSeal } from '../../src/v2/localStoreSeal.js';
 import { storageName } from '../../src/v2/storageRegister.js';
 import {
-  NKN_PERIODS, nknChoiceFrom, nknChoiceView, isNknOnForPersona, NKN_ON_REASONS, makeNknChoiceStore, sealedNknChoiceStore,
+  NKN_PERIODS, nknChoiceFrom, nknChoiceView, isNknOnForPersona, NKN_ON_REASONS, makeNknChoiceStore, sealedNknChoiceStore, nknChoicesView,
 } from '../../src/v2/nknSwitch.js';
 
 afterEach(() => setShellContentSeal(null));
@@ -132,5 +132,29 @@ describe('the choices are stored sealed, per persona, with the end time', () => 
     expect(await st.read()).toBeNull();
     // and the reader answers off for a not-known map without throwing
     expect(isNknOnForPersona({ personaId: 'p1', choices: null, now: T0 }).on).toBe(false);
+  });
+});
+
+describe('what the screens show for a persona', () => {
+  it('each switch as a view, the verdict, and whether nobody can reach the person', () => {
+    const choices = { p1: { contacts: { anna: { period: 'hour', until: T0 - 1 }, bea: { period: 'day', until: T0 + 24 * HOUR } } } };
+    const v = nknChoicesView({ personaId: 'p1', choices, hasConnectionPoint: false, now: T0 });
+    expect(v.known).toBe(true);
+    expect(v.contacts.anna).toEqual({ on: false, period: 'hour', until: T0 - 1, ended: true });
+    expect(v.contacts.bea.on).toBe(true);
+    expect(v.persona.on).toBe(false);
+    expect(v.verdict.on).toBe(true);
+    expect(v.nobodyCanReach, 'NKN on for a contact: reachable over NKN').toBe(false);
+  });
+
+  it('no connection point and NKN off: nobody can reach the person; with a connection point they can be', () => {
+    const off = { p1: { contacts: { anna: { period: 'hour', until: T0 - 1 } } } };
+    expect(nknChoicesView({ personaId: 'p1', choices: off, hasConnectionPoint: false, now: T0 }).nobodyCanReach).toBe(true);
+    expect(nknChoicesView({ personaId: 'p1', choices: off, hasConnectionPoint: true, now: T0 }).nobodyCanReach).toBe(false);
+  });
+
+  it('a not-known map says nothing: not "off", and not "nobody can reach you"', () => {
+    const v = nknChoicesView({ personaId: 'p1', choices: null, hasConnectionPoint: false, now: T0 });
+    expect(v).toMatchObject({ known: false, nobodyCanReach: false });
   });
 });

@@ -51,6 +51,8 @@ export const NEVER_DELEGABLE = Object.freeze(new Set([
   'household.flushHistoryMirror',
   'household.listReceivablePersonas', 'household.receivePersonas',
   'household.listPersonasHere', 'household.pausePersona', 'household.resumePersona', 'household.removePersonaHere', 'household.setNearbyLevel',
+  // which of this person's selves and contacts ride NKN on this device: the person's own routing, never a connection's
+  'household.getNknChoices', 'household.setNknChoice',
   // what the person read, on their own devices: theirs alone, never a connection's to read or to mark
   'household.markRead', 'household.listReadMarks',
   // what this device handed the person's main device and has not seen signed — the device's own pending changes

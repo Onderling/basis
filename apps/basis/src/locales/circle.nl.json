@@ -283,8 +283,8 @@
       },
       "new_persona": {
         "hint": {
-          "text": "Helemaal los, ook voor leden? Doe mee als nieuwe persona.",
-          "doc": "Join wizard: the real separation. A new persona is a different person to everyone, members included."
+          "text": "Een andere naam geldt alleen in deze kring: wie je rechtstreeks een bericht stuurt, ziet je eigen naam. Ook daar helemaal los? Doe mee als nieuwe persona.",
+          "doc": "Join wizard: what another name does not hide (a direct message shows the persona's own name), and the real separation: a new persona is a different person to everyone, members included."
         },
         "button": {
           "text": "Als nieuwe persona",
@@ -1875,6 +1875,10 @@
     "onboarding_reach_title": {
       "text": "Je hebt nog geen verbindingspunt",
       "doc": "Today card when this device knows no relay (there is no baked-in one)."
+    },
+    "onboarding_reach_nobody": {
+      "text": "Niemand kan je nu bereiken: je hebt geen verbindingspunt en NKN staat uit. Voeg een verbindingspunt toe, of zet daar NKN aan voor een contact of voor jezelf.",
+      "doc": "Today card with no connection point AND NKN off for this profile: nobody can reach the person (decision 2026-12-03). Plain words, the button opens the connection points."
     },
     "onboarding_reach_hint": {
       "text": "Berichten wachten tot er een is. Wat nu al werkt: Nearby, een code die je samen scant, en het verbindingspunt dat met een uitnodiging meekomt.",
@@ -7520,8 +7524,8 @@
       "doc": "S5 — reveal-mnemonic warning."
     },
     "mnemonic_none": {
-      "text": "Op dit apparaat is geen herstelzin beschikbaar.",
-      "doc": "S5 — reveal-mnemonic empty state."
+      "text": "Dit apparaat bewaart je herstelzin niet: het is hersteld met je woorden of toegevoegd vanaf een ander apparaat, zodat een telefoon die wordt meegenomen ze niet kan weggeven. De woorden die je hebt opgeschreven werken nog steeds; bewaar ze goed, dit apparaat kan ze niet nog eens tonen.",
+      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored or added; it keeps no seed, by design)."
     },
     "notifications": {
       "text": "Meldingen",
@@ -10579,6 +10583,68 @@
       }
     }
   },
+  "nkn": {
+    "settings_title": {
+      "text": "NKN: elkaar bereiken zonder verbindingspunt",
+      "doc": "Connection points screen: the NKN section's heading (decision 2026-12-03)."
+    },
+    "settings_persona": {
+      "text": "Altijd aan voor dit profiel",
+      "doc": "Connection points: NKN always on for this profile (every contact and device can reach it)."
+    },
+    "settings_own_devices": {
+      "text": "Mijn eigen apparaten",
+      "doc": "Connection points: NKN between this profile's own devices, for a period or always."
+    },
+    "settings_own_ended": {
+      "text": "NKN tussen je eigen apparaten is afgelopen.",
+      "doc": "Connection points: the own-devices period ran out."
+    },
+    "contact_label": {
+      "text": "NKN voor deze persoon",
+      "doc": "Thread menu: the NKN switch for this contact (decision 2026-12-03). NKN reaches them with no connection point."
+    },
+    "choice_off": {
+      "text": "Uit",
+      "doc": "An NKN period: off."
+    },
+    "choice_hour": {
+      "text": "Een uur",
+      "doc": "An NKN period."
+    },
+    "choice_day": {
+      "text": "Een dag",
+      "doc": "An NKN period."
+    },
+    "choice_week": {
+      "text": "Een week",
+      "doc": "An NKN period."
+    },
+    "choice_always": {
+      "text": "Altijd",
+      "doc": "An NKN period."
+    },
+    "contact_ended": {
+      "text": "NKN voor deze persoon is afgelopen. Zet het weer aan om elkaar zonder verbindingspunt te bereiken.",
+      "doc": "Thread: the period the person picked ran out (said, not a switch silently gone dark)."
+    },
+    "ask": {
+      "text": "Deze persoon is alleen via NKN bereikbaar. NKN aanzetten voor deze persoon?",
+      "doc": "Asked on opening a contact whose card names NKN only while NKN is off for them."
+    },
+    "ask_always": {
+      "text": "Altijd aan: bij Verbindingspunten",
+      "doc": "Under the question: always is set with the connection points, not in a thread."
+    },
+    "ask_not_now": {
+      "text": "Nu niet",
+      "doc": "Closes the question; it comes back the next time the thread opens."
+    },
+    "runs_none": {
+      "text": "Dit apparaat gebruikt geen NKN: het is alleen via zijn verbindingspunt bereikbaar.",
+      "doc": "The box (a device with no screen) runs no NKN client: what /nkn and /set-nkn answer there (decision 2026-12-03)."
+    }
+  },
   "shareContact": {
     "title": {
       "text": "Deel mijn kaart",
@@ -10619,6 +10685,22 @@
     "link_withdraw": {
       "text": "Link intrekken",
       "doc": "Button on the share panel: the link stops letting its opener write directly; a new link is shown (Frits 2026-11-12)."
+    },
+    "routes_label": {
+      "text": "Hoe je bereikbaar bent via deze kaart",
+      "doc": "Share panel: above the route ticks, shown when the card can name more than one route (decision 2026-12-03)."
+    },
+    "route_relay": {
+      "text": "Verbindingspunt",
+      "doc": "Share panel tick: the card names the connection point (relay) you are on."
+    },
+    "route_nkn": {
+      "text": "NKN, rechtstreeks zonder verbindingspunt",
+      "doc": "Share panel tick: the card names your profile's own NKN address."
+    },
+    "routes_hint": {
+      "text": "Er blijft er minstens een aan.",
+      "doc": "Share panel, under the route ticks: the last one cannot be switched off."
     }
   },
   "tasks": {

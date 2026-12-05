@@ -669,7 +669,7 @@ function paintOnboardingCards(section, cards, tr, onAction) {
     } else if (c.id === 'reach') {
       // no connection point: what waits, what works already, and the way to add one
       const p = document.createElement('p');
-      p.textContent = tr('circle.vandaag.onboarding_reach_hint');
+      p.textContent = tr(c.nobody ? 'circle.vandaag.onboarding_reach_nobody' : 'circle.vandaag.onboarding_reach_hint');
       card.appendChild(p);
       card.appendChild(btn('circle.vandaag.onboarding_reach_add', { kind: 'open-points' }));
     }

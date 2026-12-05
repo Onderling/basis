@@ -73,7 +73,7 @@ import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelSta
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
 import { pickRootKeyStore, openKeyDoorAtBoot } from '../../src/core/agent/ownerRootCustody.js';
 import { makeBrowserVault } from '@onderling/secure-agent';
-import { DEFAULT_PERSONA } from '../../src/v2/contactPersona.js';
+import { DEFAULT_PERSONA, personaOfContact } from '../../src/v2/contactPersona.js';
 import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
@@ -273,6 +273,8 @@ import { renderPersonCard } from './personCard.js';
 import { createPersonClock, webAppState } from '../../src/v2/personClock.js';
 import { personWeekOn, switchPersonWeek } from '../../src/v2/personWeekOverview.js';
 import { contactCardFromLink, loadShareMyContact, sharedLinkState, sharedLinkWords, withdrawSharedLink } from '../../src/v2/contactCardLink.js';
+import { flipCardRoute } from '../../src/v2/cardRoutes.js';
+import { contactNknState, contactNknArgs, nknSettingsState, nknSettingsArgs } from '../../src/v2/contactNkn.js';
 import { buildContactUnread, totalUnread, sealedContactSeenStore } from '../../src/v2/contactUnread.js';
 import { createCircleSeenMarks, circleSeenMarksIo } from '../../src/v2/circleSeenMarks.js';
 import { renderShareMyContact } from './shareMyContact.js';
@@ -3600,6 +3602,17 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   let hidden = (row && !row.isBot) ? row.hidden === true : null;
   // who you are in this thread (the persona this contact knows): the header's avatar, top right; read once, then painted
   let selfHere = null;
+  // NKN FOR THIS PERSON (contactNkn.js): from the agent's one view; a pick goes through household.setNknChoice
+  const nknPersona = personaOfContact(row);
+  const nknPersonaArg = nknPersona && nknPersona !== 'default' ? { persona: nknPersona } : {};
+  let nknHere = null;
+  let nknAskClosed = false;
+  const loadNknHere = async () => {
+    let view = null;
+    try { view = await rawCallSkill('household', 'getNknChoices', nknPersonaArg); } catch { view = null; }
+    nknHere = contactNknState({ row, contactId, view });
+  };
+  await loadNknHere();
 
   // Phase 2 (C3 / the G18 fix): rehydrate the DURABLE thread on open so a reload
   // shows the conversation history (best-effort; ephemeral mode / no history → no-op).
@@ -3719,6 +3732,17 @@ async function showContactThread(contactId, { draft = '' } = {}) {
     onOpenLens: () => { openContactLens(contactId, thread.name).catch(() => {}); },
     self: selfHere,
     deletedAt: row?.deletedAt ?? null,
+    nkn: nknHere,
+    nknAskClosed,
+    onSetNkn: async (choice) => {
+      const args = contactNknArgs({ contactId, choice, persona: nknPersona });
+      if (!args) return;
+      try { await rawCallSkill('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+      await loadNknHere();
+      rerender();
+    },
+    onCloseNknAsk: () => { nknAskClosed = true; rerender(); },
+    onOpenPoints: () => showConnectionPoints(),
     // DELETE (L114): hide + leave the pair circle, asked first — the confirm is the undo
     onDelete: hidden === null ? null : () => { deleteContactWithConfirm(contactId, thread.name).catch(() => {}); },
     onBack: showContacts,
@@ -4256,9 +4280,24 @@ function showConnectionPoints() {
   const store = getConnectionPoints();
   let removing = null;
   let addError = null;
+  // NKN on this screen (contactNkn.js `nknSettingsState`): this profile always, my own devices; from the agent's one view
+  let nkn = null;
+  const loadNkn = async () => {
+    let view = null;
+    try { view = await rawCallSkill('household', 'getNknChoices', {}); } catch { view = null; }
+    nkn = nknSettingsState(view);
+  };
+  const onSetNkn = async (scope, choice) => {
+    const args = nknSettingsArgs({ scope, choice });
+    if (!args) return;
+    try { await rawCallSkill('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+    await loadNkn();
+    draw();
+  };
+  loadNkn().then(() => draw()).catch(() => {});
 
   const draw = () => renderConnectionPoints(rootEl, {
-    points: store.list(), t, removing, addError,
+    points: store.list(), t, removing, addError, nkn, onSetNkn,
     // The LIVE list decides what each row says. The store remembers points; only the agent knows which of
     // them have a socket right now, and since 2026-09-08 that is several at once.
     relays: _peerAgent?.relays?.list?.() ?? [],
@@ -5233,12 +5272,14 @@ function backToTab() { repaintActiveTab(); }
 // this app's own URL with the card in the fragment; opening it adds the contact (see the boot's `#contact=` hook).
 // Every showing mints a NEW link (L806, Frits 2026-11-12): its first opener reaches me directly, anyone after is a
 // request; the panel says the link's state and offers to withdraw it (a fresh link is shown after).
-async function showShareMyContact() {
+// The route ticks (cardRoutes.js) hold while the panel is open; a flip shows the card again with the routes ticked.
+async function showShareMyContact(routes = null) {
   hideTabBar();
-  const { payload, link, qr, token } = await loadShareMyContact({ callSkill: rawCallSkill, appUrl: `${window.location.origin}${window.location.pathname}` });
+  const { payload, link, qr, token, available, ticked } = await loadShareMyContact({ callSkill: rawCallSkill, appUrl: `${window.location.origin}${window.location.pathname}`, routes });
   const linkState = token ? sharedLinkWords(await sharedLinkState({ callSkill: rawCallSkill, token }), { t, lang: currentLang() }) : null;
-  const onWithdraw = token ? async () => { await withdrawSharedLink({ callSkill: rawCallSkill, token }); await showShareMyContact(); } : null;
-  renderShareMyContact(rootEl, { payload, link, qr, linkState, onWithdraw, t, onBack: backToTab, backLabel: t('circle.back_to', { place: t(settingsBackFor(_activeTab, basisManifest).labelKey) }) });
+  const onWithdraw = token ? async () => { await withdrawSharedLink({ callSkill: rawCallSkill, token }); await showShareMyContact(ticked); } : null;
+  const onFlipRoute = (route) => { showShareMyContact(flipCardRoute(available, ticked, route)); };
+  renderShareMyContact(rootEl, { payload, link, qr, linkState, onWithdraw, available, ticked, onFlipRoute, t, onBack: backToTab, backLabel: t('circle.back_to', { place: t(settingsBackFor(_activeTab, basisManifest).labelKey) }) });
 }
 
 // SILENT out-of-circle delivery — the "shared with me" inbox (a Mij sub-screen). Reads the

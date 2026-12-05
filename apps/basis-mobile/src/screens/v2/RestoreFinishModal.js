@@ -15,7 +15,7 @@ import { householdManifest } from '../../../../household/manifest.js';
 import { forgetCircleSealStrategies } from '../../core/circlePods.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
-import { restoreFinishOutcome, restoreFinishCameFrom } from '../../../../basis/src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn } from '../../../../basis/src/v2/restoreFinishView.js';
 import PodProviderPicker from './PodProviderPicker.js';   // the one provider list + the free address (My data shares it)
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
@@ -118,18 +118,30 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
     );
   } else if (view) {
     // the one shared decision of which sentence ends which branch (web parity by construction)
-    const { messageKey, messageParams, retry, retiredCount } = restoreFinishOutcome(inst, { t });
+    const { messageKey, messageParams, retry, retiredCount, alone } = restoreFinishOutcome(inst, { t });
+    const again = () => {
+      const runner = runnerRef.current; if (!runner) return finish();
+      setPhrase(''); runner.start(FLOW, {}).then((r) => setInst(r)).catch(() => finish());
+    };
     if (!messageKey) return null;   // a branch with no last screen closes in `submit`; never paint an empty key
     body = (
       <View>
         <Text style={styles.body}>{t(messageKey, messageParams ?? undefined)}</Text>
         {retiredCount > 0 ? <Text style={styles.muted}>{t('circle.restore_finish.done_devices')} {retiredCount}</Text> : null}
+        {alone ? (
+          <View>
+            <Text style={styles.body}>{t(alone.lineKey, alone.lineParams)}</Text>
+            <View style={styles.row}>
+              <Btn label={t(alone.buttonKey)} primary testID="restore-finish-alone"
+                onPress={() => { confirmAloneIn(callSkill, alone.ids).then(again, again); }} />
+            </View>
+          </View>
+        ) : null}
         <View style={styles.row}>
           <Btn label={retry ? t('circle.enroll.retry') : t('common.close', { defaultValue: 'Sluiten' })} primary testID="restore-finish-close"
             onPress={() => {
               if (!retry) return finish();
-              const runner = runnerRef.current; if (!runner) return finish();
-              setPhrase(''); runner.start(FLOW, {}).then((r) => setInst(r)).catch(() => finish());
+              again();
             }} />
           {retry ? <Btn label={t('circle.confirm.cancel', { defaultValue: 'Annuleren' })} onPress={finish} /> : null}
         </View>

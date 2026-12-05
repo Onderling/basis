@@ -34,6 +34,11 @@
  * (`connected()`): a read that answers before any transport is up does not spend it with nobody able to answer. When the window ends the hold lifts everywhere: a circle whose others
  * were all offline can still fork (narrowed, not closed), and the way back for a person marked out is the net.
  *
+ * A CIRCLE THE PERSON SAYS THEY WERE ALONE IN (`answerAlone`): nobody can ever answer for a circle with no pod and no
+ * other member, so the person's word lifts it, for that circle only, in every lane. Only for a circle the caller proposed
+ * (the recovery file lists it with only this person) and only while it is still held: the caller checks both. Kept in
+ * the hold's mark like a founding (`alone`, `onAlone`), so a restart does not hold it again.
+ *
  * The hold never drops a person's act in silence: what was held is tried again whenever an answer arrives
  * (`onAnswer`). More ways to lift it (an explicit choice) are one more `lift(reason)` call.
  */
@@ -55,6 +60,8 @@ const LIFTING = new Set(['read']);
  *        history (it is on the registry). Unknown → true: holding is the safe side.
  * @param {string[]} [o.founded]  the circles founded while this hold was on, from its mark (a restart)
  * @param {(circleId: string) => void} [o.onFounded]  a circle was founded while held: keep it in the mark
+ * @param {string[]} [o.alone]  the circles the person said they were alone in, from its mark (a restart)
+ * @param {(circleId: string) => void} [o.onAlone]  the person said so for a circle: keep it in the mark
  * @param {(circleId: string) => Promise<boolean>} [o.hasOthers]  whether anyone else can answer for this circle (a member,
  *        the person's own other device). Unknown (throws) → true: waiting is the safe side.
  * @param {number} [o.settleMs]  after the pod's `read`, how long a circle with others waits for their catch-up; 0 = none
@@ -63,13 +70,14 @@ const LIFTING = new Set(['read']);
  * @param {(fn: Function, ms: number) => any} [o.setTimer]
  * @param {{info?: Function}} [o.logger]
  */
-export function createRestoreHold({ held = false, hadHistory = async () => true, founded = [], onFounded = null, hasOthers = async () => true, settleMs = 0, connected = true, setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t?.unref?.(); return t; }, logger = console } = {}) {
+export function createRestoreHold({ held = false, hadHistory = async () => true, founded = [], onFounded = null, alone = [], onAlone = null, hasOthers = async () => true, settleMs = 0, connected = true, setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t?.unref?.(); return t; }, logger = console } = {}) {
   let on = held === true;
   let settling = false;   // the pod read: circles with others wait the window for their catch-up
   let transportUp = connected === true;   // the window runs from the later of the read and the first connect
   let windowStarted = false;
   let settledBy = null;
   const foundedHere = new Set(Array.isArray(founded) ? founded.filter((c) => typeof c === 'string' && c) : []);
+  const aloneHere = new Set(Array.isArray(alone) ? alone.filter((c) => typeof c === 'string' && c) : []);
   let lastAnswer = null;
   let liftedBy = on ? null : 'not-restored';
   const answered = new Map();   // circleId → Set(lane) — the lanes a catch-up answered in full, while held
@@ -140,12 +148,25 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
     /** One more way the hold lifts everywhere (an explicit choice, later): named, so the log says which. */
     lift,
     /**
+     * The person says they were the only one in this circle: every lane of it is free from now, by name in the log. The
+     * caller has checked that the circle was proposed and is still held. Answers whether this changed anything.
+     */
+    answerAlone(circleId) {
+      if (!on || typeof circleId !== 'string' || !circleId || aloneHere.has(circleId)) return false;
+      aloneHere.add(circleId);
+      logger.info?.(`[restore-hold] ${circleId.slice(0, 12)}: lifted by the person: they were the only one in it`);
+      try { onAlone?.(circleId); } catch { /* lifted for this start at least */ }
+      tell(answerListeners, { circleId, alone: true });
+      return true;
+    },
+    /**
      * Whether a statement may be chained as this device's self in `lane` of `circleId` now. `founding`: the statement
      * is the circle's creation; when it passes, the circle is founded here and no lane of it is held after.
      */
     async mayChain(circleId, lane, { founding = false } = {}) {
       if (!on) return true;
       if (foundedHere.has(circleId)) return true;
+      if (aloneHere.has(circleId)) return true;
       if (laneAnswered(circleId, lane)) return true;
       let had;
       try { had = await hadHistory(circleId); } catch { return false; }
@@ -208,7 +229,7 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
     /** Called on every answer that may free something (`{circleId, lane}` or `{all: true}`): what was held is tried again. */
     onAnswer(cb) { answerListeners.add(cb); return () => answerListeners.delete(cb); },
     status() {
-      return { held: on, answer: lastAnswer, liftedBy, founded: [...foundedHere], answered: Object.fromEntries([...answered].map(([c, s]) => [c, [...s]])) };
+      return { held: on, answer: lastAnswer, liftedBy, founded: [...foundedHere], alone: [...aloneHere], answered: Object.fromEntries([...answered].map(([c, s]) => [c, [...s]])) };
     },
   };
 }

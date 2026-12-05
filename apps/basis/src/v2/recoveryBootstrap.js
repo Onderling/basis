@@ -97,6 +97,25 @@ export function rostersOf(body) {
 }
 
 /**
+ * The circles a recovery file lists with ONLY this person in them: a snapshot whose members are all one of the person's
+ * own refs (`selfRefs`, every self this device runs). A restored device can never have such a circle's hold answered by
+ * anyone (restoreHold.js); the finish screen proposes exactly these, and the person's own tap lifts the hold there. A
+ * circle the file does not carry, or carries without a member list, is not on it: the device cannot say it was alone.
+ * @param {object} body  the opened file
+ * @param {Iterable<string>} selfRefs
+ * @returns {string[]}
+ */
+export function aloneCirclesOf(body, selfRefs) {
+  const mine = new Set([...(selfRefs ?? [])].filter((r) => typeof r === 'string' && r));
+  const out = [];
+  for (const [id, snap] of Object.entries(rostersOf(body))) {
+    const members = Array.isArray(snap?.members) ? snap.members.filter((m) => typeof m?.webid === 'string' && m.webid) : [];
+    if (members.length && members.every((m) => mine.has(m.webid))) out.push(id);
+  }
+  return out;
+}
+
+/**
  * The enrol offer a restored device consumes: one circle per snapshot, naming EVERY other member —
  * an admin first — by their own address (the address a person is greeted at; a restored device speaks
  * to members as the person, out of circle scope). Null when no snapshot names anyone but the owner.

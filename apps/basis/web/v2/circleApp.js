@@ -77,7 +77,7 @@ import { DEFAULT_PERSONA, personaOfContact } from '../../src/v2/contactPersona.j
 import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
-import { restoreFinishOutcome, restoreFinishCameFrom } from '../../src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn } from '../../src/v2/restoreFinishView.js';
 import { createHistoryPodMedium } from '../../src/v2/historyMirror.js';
 import { createRegistryPodMedium } from '../../src/v2/registryCarrier.js';
 import { createPseudoPod } from '@onderling/pseudo-pod';
@@ -7078,10 +7078,18 @@ function showRestoreFinishFlow() {
     }
 
     // terminal: say what happened, by the branch that was walked (the one shared decision — `restoreFinishView.js`)
-    const { messageKey, messageParams, retry, retiredCount, closeAtOnce } = restoreFinishOutcome(inst, { t });
+    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone } = restoreFinishOutcome(inst, { t });
     if (closeAtOnce) return finish();   // "Not now": no last screen to tap away
     card.appendChild(para(t(messageKey, messageParams ?? undefined)));
     if (retiredCount > 0) card.appendChild(para(`${t('circle.restore_finish.done_devices')} ${retiredCount}`, 'muted'));
+    // the circles the recovery file lists with only this person: the person's word lifts the hold there, then the retire again
+    if (alone) {
+      card.appendChild(para(t(alone.lineKey, alone.lineParams)));
+      card.appendChild(button(t(alone.buttonKey), async () => {
+        await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids);
+        close(); showRestoreFinishFlow();
+      }, true));
+    }
     card.appendChild(button(retry ? t('circle.enroll.retry') : t('common.close', { defaultValue: 'Sluiten' }), () => {
       if (!retry) return finish();
       close(); showRestoreFinishFlow();

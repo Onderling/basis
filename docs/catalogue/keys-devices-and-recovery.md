@@ -77,7 +77,19 @@ until the rest of this page is written.
   (`flushHistoryMirror`). Lives in `apps/basis/src/v2/historyMirror.js` and realAgent's `historyMirrorSync`. Proof:
   `apps/basis/test/historyMirrorByDefault.test.js`. A phone lost while offline loses what it did offline.
 
+## Alone in a circle after a restore
+
+- A restored device holds its own statements in a circle until that circle's history answered. A circle with no pod and
+  no other member can never answer, so the retire stayed refused there. The recovery file's import keeps the circles it
+  lists with only this person. A held retire names them (`aloneCircles`), and the finish screen (web and phone) says so
+  with one button, "I was the only one in these". The household op `confirmAloneInCircles` (one circle, also typed as
+  `/alleen`) lifts the hold for that circle only. A circle the file lists with someone else, or one that is no longer
+  held, is refused with the reason. Lives in `apps/basis/src/v2/restoreHold.js` (`answerAlone`),
+  `recoveryBootstrap.js` (`aloneCirclesOf`), `restoreFinishView.js` and realAgent. Proof:
+  `apps/basis/test/restoreAloneInCircles.relay.test.js`.
+
 <!-- catalogue-ops
 household: podSessionReady
 household: flushHistoryMirror
+household: confirmAloneInCircles
 -->

@@ -44,6 +44,8 @@ export const NEVER_DELEGABLE = Object.freeze(new Set([
   // The recovery file, restore, and which personas this device runs: the rest of the household's `device` group
   // (connectionSurfaceAgreement pins that every op of that group is here).
   'household.buildEnrollOffer', 'household.replaceDevice',
+  // the person's word that they were alone in a circle after a restore: lifts this device's own hold, nobody else's to say
+  'household.confirmAloneInCircles',
   'household.exportRecoveryFile', 'household.importRecoveryFile', 'household.listRecoveryCircles',
   'household.restoreStatus', 'household.restoreSource', 'household.restoreIntent', 'household.podSessionReady',
   'household.flushHistoryMirror',

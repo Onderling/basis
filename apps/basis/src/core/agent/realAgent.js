@@ -295,7 +295,7 @@ import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSON
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
 import { createRegistryCarrier, registryPodName, sealRecoveryFile, openRecoveryFile } from '../../v2/registryCarrier.js';
 import { podSpaceName, withinPodSpace } from '../../v2/podSpace.js'; // several people or personas on one pod: each its own space // the registry survives the device
-import { rosterSnapshot, bodyWithRosters, rostersOf, bootstrapOfferFromRosters } from '../../v2/recoveryBootstrap.js';
+import { rosterSnapshot, bodyWithRosters, rostersOf, bootstrapOfferFromRosters, aloneCirclesOf } from '../../v2/recoveryBootstrap.js';
 import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOfferDevices, offeredDevicesFor, parseEnrollOffer, openOfferEpochs } from '../../v2/enrollOffer.js';
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
@@ -489,6 +489,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // this device has hydrated the person's history from the mirror once (the host vault, sealed): the restore's own mark
   const HISTORY_HYDRATED_KEY = 'history-hydrated';
   const RESTORE_HOLD_KEY = 'restore-hold';   // {restoreAt, lifted}: the restore's hold, per restore (restoreHold.js)
+  // the circles the last recovery file listed with only this person in them (aloneCirclesOf): what the retire's finish
+  // screen proposes when nobody can answer for them, and the only circles the person's word may lift
+  const RESTORE_ALONE_KEY = 'restore-alone-offer';
   // how long a held ceremony waits for the catch-up answers it asked for: the window a new point gives its catch-up
   const RESTORE_ANSWER_WAIT_MS = Number(opts.restoreAnswerWaitMs) || 15_000;   // a test that knows nobody answers may shorten it
   let historyMirrorOp = Promise.resolve();
@@ -652,6 +655,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     return mark;
   })();
   const restoreHoldFounded = new Set(Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : []);
+  const restoreHoldAlone = new Set(Array.isArray(restoreHoldMark?.alone) ? restoreHoldMark.alone : []);
+  const restoreHoldMarkNow = () => ({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded], alone: [...restoreHoldAlone] });
   const restoreHold = createRestoreHold({
     held: !!restoreHoldMark && !restoreHoldMark.lifted,
     // A circle on the registry may have history; one that is not has none to fork. The membership's date cannot tell a
@@ -681,11 +686,16 @@ export async function createRealHouseholdAgent(opts = {}) {
     founded: Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : [],
     onFounded: (circleId) => {
       restoreHoldFounded.add(circleId);
-      Promise.resolve(hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded] }))).catch(() => { /* held as founded for this start at least */ });
+      Promise.resolve(hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow()))).catch(() => { /* held as founded for this start at least */ });
+    },
+    alone: [...restoreHoldAlone],
+    onAlone: (circleId) => {
+      restoreHoldAlone.add(circleId);
+      Promise.resolve(hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow()))).catch(() => { /* lifted for this start at least */ });
     },
   });
   restoreHold.onLift(async (by) => {
-    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded], lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
+    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...restoreHoldMarkNow(), lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
   });
   // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
   const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
@@ -4911,6 +4921,33 @@ export async function createRealHouseholdAgent(opts = {}) {
     };
   };
 
+  /** The circles the last recovery file listed with only this person (RESTORE_ALONE_KEY); none when unreadable. */
+  const restoreAloneOffer = async () => {
+    try { const raw = await hostVault.get(RESTORE_ALONE_KEY); const v = raw ? JSON.parse(raw) : []; return Array.isArray(v) ? v.filter((c) => typeof c === 'string' && c) : []; }
+    catch { return []; }
+  };
+  /**
+   * THE PERSON SAYS THEY WERE ALONE IN THESE CIRCLES (the retire's finish screen, one tap): nobody can ever answer the
+   * restore's hold for a circle with no pod and no other member, so the person's word lifts it there, for exactly the
+   * circle named (one per call: the screen calls it for each circle it proposed, a slash names one). Each must be one the recovery file listed with only this person AND still held (a member who answered
+   * meanwhile freed it already, and that answer is the better one); any other is refused with its reason.
+   */
+  hostAgent.register('confirmAloneInCircles', async ({ parts }) => {
+    const one = parts?.[0]?.data?.circleId;
+    const asked = typeof one === 'string' && one ? [one] : [];
+    if (!asked.length) return [DataPart({ ok: false, error: 'circleId-required' })];
+    const offered = new Set(await restoreAloneOffer());
+    const lanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
+    const lifted = [];
+    const refused = [];
+    for (const circleId of asked) {
+      if (!offered.has(circleId)) { refused.push({ circleId, reason: 'not-on-the-file-list' }); continue; }
+      if (!(await restoreHold.heldOf([circleId], lanes)).length) { refused.push({ circleId, reason: 'not-held' }); continue; }
+      if (restoreHold.answerAlone(circleId)) lifted.push(circleId);
+      else refused.push({ circleId, reason: 'not-held' });
+    }
+    return [DataPart({ ok: lifted.length > 0, lifted, refused })];
+  }, { visibility: 'private' });
   hostAgent.register('replaceDevice', async ({ parts }) => {
     // THE REPLACE CEREMONY (one ceremony for both restore intents): this — the NEW — device, restored
     // with the phrase and holding the registry again, retires every other device the registry lists,
@@ -4967,7 +5004,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           let names = {};
           try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
           const heldCircles = still.map((id) => ({ id, name: typeof names[id] === 'string' && names[id] ? names[id] : null }));
-          return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, heldCircles, tombstoned: Object.keys(tombstoned) })];
+          // of those, the ones the recovery file lists with only this person: the screen proposes them (one tap lifts them)
+          const offered = new Set(await restoreAloneOffer());
+          const aloneCircles = heldCircles.filter((c) => offered.has(c.id));
+          return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, heldCircles, aloneCircles, tombstoned: Object.keys(tombstoned) })];
         }
       }
       let historyKeys = 0;
@@ -6141,6 +6181,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE ROSTERS the file carried land through the seed's own ingest (id-preserved, first-write-wins),
       // so the circles have members before anything is asked of anyone.
       const landed = await landCircleSnapshots(rostersOf(body));
+      // the circles this file lists with only this person: the retire's finish screen proposes them if they stay held
+      try {
+        const selfRefs = [chatId.pubKey, ...[...personas.values()].map((p) => p?.chatId?.pubKey)];
+        await hostVault.set(RESTORE_ALONE_KEY, JSON.stringify(aloneCirclesOf(body, selfRefs)));
+      } catch { /* nothing proposed: the hold waits for an answer, as before */ }
       // THE BOOTSTRAP: the members the file named become an enrol offer — the same artefact the
       // add-a-device path consumes (announce this device's fresh address to every member, pull every
       // lane from them; the roster itself is already here, so no seed is asked). Stashed where the

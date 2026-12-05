@@ -1,0 +1,120 @@
+/**
+ * A RESTORED PERSON WHO WAS ALONE IN A CIRCLE CAN FINISH THE RETIRE.
+ *
+ * After a restore, a circle with no pod and no other member can never have the restore's hold answered: nobody holds
+ * its history but the lost phone. The retire then stayed refused with "history-loading" for good (seen on the Samsung,
+ * 2026-12-03). The person's own word lifts the hold there: the finish screen proposes the circles the recovery file
+ * lists with only this person, and one tap (`confirmAloneInCircles`) lifts the hold for exactly that circle.
+ *
+ *   (a) alone, on the file's list, held: the tap lifts it, and the retire finishes
+ *   (b) held, but the file lists someone else in it: refused, with the reason
+ *   (c) on the file's list, but answered meanwhile (a member's catch-up came in full): not held, so refused, not lifted
+ *
+ * (c) sets the answer through the hold's own seam (`restoreCatchUpAnswered`, what the lanes call on a full catch-up):
+ * a member who joined AFTER the file was made is on no roster the restored device holds, so it never asks them, and the
+ * catch-up's answering is its own tested path.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { VaultMemory } from '@onderling/vault';
+import { createMemoryBackend } from '@onderling/pseudo-pod';
+import { EventLog } from '../src/eventLog.js';
+import { startJourneyRelay } from './support/testRelay.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, teardown } from './support/pairRealAgents.js';
+import { HISTORY_LOADING } from '../src/v2/restoreHold.js';
+import { MEMBERSHIP_LANE } from '../src/v2/membershipManifest.js';
+import { KEY_LANE } from '../src/v2/keyManifest.js';
+
+const NO_FALLBACK = { allowAddressFallback: false };
+const log = () => new EventLog({ initial: [], muted: [] });
+
+/** The lost phone: its vaults, a device log, no pod. */
+async function bootPhone(label) {
+  return bootRealAgentNode(label, { agentOpts: {
+    ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log(),
+  } });
+}
+
+/** The new phone, restored from the phrase and the file (no pod): what it answers when the retire is asked. */
+async function restoreFrom({ phrase, file, relay, label }) {
+  const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+  const pre = await bootRealAgentNode(`${label}-pre`, { agentOpts: vaults });
+  expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
+  await teardown(pre);
+  const node = await bootRealAgentNode(label, { agentOpts: { ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log() } });
+  await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
+  const imported = await node.agent.callSkill('household', 'importRecoveryFile', { file });
+  expect(imported.ok, imported.error).toBe(true);
+  return node;
+}
+
+const confirm = (node, circleId) => node.agent.callSkill('household', 'confirmAloneInCircles', { circleId });
+const retire = (node, phrase) => node.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase });
+
+describe('(a) alone in a circle with no pod: the tap lifts the hold and the retire finishes', () => {
+  const S = 'alleen-thuis';
+  let relay; let phone; let fresh;
+  afterAll(async () => { await teardown(phone, fresh); await relay?.close?.(); });
+
+  it('held, proposed, lifted by the tap, then the retire goes through', async () => {
+    relay = await startJourneyRelay();
+    phone = await bootPhone('phone');
+    await connectNodesOverRelay([phone], { relayUrl: relay.url });
+    await createCircle(phone, { groupId: S, name: 'Alleen' });
+    await bindCircleAddresses([phone], S);
+    const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+    expect(exported.ok, JSON.stringify(exported)).toBe(true);
+    await teardown(phone); phone = null;
+
+    fresh = await restoreFrom({ phrase, file: exported.file, relay, label: 'fresh-a' });
+    const held = await retire(fresh, phrase);
+    expect(held.outcome, JSON.stringify(held)).toBe(HISTORY_LOADING);
+    expect(held.aloneCircles?.map((c) => c.id), 'the screen proposes the circle the file lists with only this person').toEqual([S]);
+
+    const tap = await confirm(fresh, S);
+    expect(tap, JSON.stringify(tap)).toMatchObject({ ok: true, lifted: [S], refused: [] });
+    const done = await retire(fresh, phrase);
+    expect(done.outcome, JSON.stringify(done)).not.toBe(HISTORY_LOADING);
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+  }, 240_000);
+});
+
+describe('(b) and (c): only a circle the file lists with this person alone, and only while it is held', () => {
+  const T = 'met-cas';         // Cas was in it when the file was made, and is away for good
+  const S2 = 'ook-alleen';     // alone when the file was made; answered meanwhile
+  let relay; let phone; let cas; let fresh;
+  afterAll(async () => { await teardown(phone, cas, fresh); await relay?.close?.(); });
+
+  it('a circle with someone else in the file is refused; a circle a member answered for is not held, so refused', async () => {
+    relay = await startJourneyRelay();
+    phone = await bootPhone('phone-bc');
+    cas = await bootRealAgentNode('cas', { agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
+    await connectNodesOverRelay([phone, cas], { relayUrl: relay.url });
+    await createCircle(phone, { groupId: T, name: 'Met Cas' });
+    await joinExistingCircle(phone, cas, { groupId: T, handle: 'cas' });
+    await createCircle(phone, { groupId: S2, name: 'Later met Bea' });
+    await bindCircleAddresses([phone, cas], T);
+    await bindCircleAddresses([phone], S2);
+    const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+    expect(exported.ok, JSON.stringify(exported)).toBe(true);
+    await teardown(phone, cas); phone = null; cas = null;
+
+    fresh = await restoreFrom({ phrase, file: exported.file, relay, label: 'fresh-bc' });
+    const held = await retire(fresh, phrase);
+    expect(held.outcome, JSON.stringify(held)).toBe(HISTORY_LOADING);
+    expect(held.heldCircles.map((c) => c.id), 'the circle with Cas is held').toContain(T);
+    expect((held.aloneCircles ?? []).map((c) => c.id), 'a circle the file lists with Cas is never proposed').not.toContain(T);
+
+    // (b) held, not on the file's list
+    const b = await confirm(fresh, T);
+    expect(b, JSON.stringify(b)).toMatchObject({ ok: false, lifted: [], refused: [{ circleId: T, reason: 'not-on-the-file-list' }] });
+
+    // (c) on the file's list, but its catch-up answered in full meanwhile: no longer held, so the word is not taken
+    expect((held.aloneCircles ?? []).map((x) => x.id), 'the circle the file lists alone is proposed').toContain(S2);
+    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) fresh.agent.restoreCatchUpAnswered(S2, lane);
+    const c = await confirm(fresh, S2);
+    expect(c, JSON.stringify(c)).toMatchObject({ ok: false, lifted: [], refused: [{ circleId: S2, reason: 'not-held' }] });
+    expect((await retire(fresh, phrase)).outcome, 'the circle with Cas still holds the retire').toBe(HISTORY_LOADING);
+  }, 300_000);
+});

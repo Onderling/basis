@@ -46,11 +46,24 @@ describe('the NKN switches, through the household ops', () => {
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     expect(r.contacts[annaKey]).toMatchObject({ on: true, period: 'hour', ended: false });
     expect(r.nobodyCanReach).toBe(false);
+    // the client follows the flip on its own (the tap never waits for it), not at the next look
+    for (let i = 0; i < 50 && made < 1; i += 1) await new Promise((r) => { setTimeout(r, 20); });
     expect(made, 'the client follows the flip, not the next look').toBe(1);
 
     const off = await a.callSkill('household', 'setNknChoice', { scope: 'contact', contactId: annaKey, period: 'off' });
     expect(off.verdict.on).toBe(false);
     expect(off.contacts[annaKey]).toBeUndefined();
+  });
+
+  // a tap never waits for an NKN start: the view comes from the stored choices, the client follows on its own
+  it('a flip answers at once even when the NKN client never connects', async () => {
+    const never = { Client: function () { return { addr: 'app.fake.never', on() {}, async send() {}, close() {} }; } };
+    const a = await createRealHouseholdAgent({ nknChoices: memStore() });
+    await a.connectPeerTransport({ nknLib: never }).catch(() => {});
+    const late = new Promise((r) => { setTimeout(() => r('waited'), 1500); });
+    const r = await Promise.race([a.callSkill('household', 'setNknChoice', { scope: 'persona', period: 'always' }), late]);
+    expect(r, 'the tap waited for the NKN start').not.toBe('waited');
+    expect(r.persona).toMatchObject({ on: true, period: 'always' });
   });
 
   it('a contact or persona this device does not hold is refused', async () => {

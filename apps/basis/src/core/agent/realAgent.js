@@ -2584,7 +2584,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         await store.setPersona(pid, period === 'always');
       } else return [DataPart({ ok: false, error: 'unknown-scope' })];
     } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'not-stored' })]; }
-    await nknFollow?.refresh().catch(() => {});   // the client follows the new choice now, not at the next look
+    nknFollow?.refresh().catch(() => {});   // the client follows the new choice now, never awaited: a tap does not wait for an NKN start
     return [DataPart({ ok: true, ...(await nknViewOf(pid)) })];
   }, { visibility: 'private' });
 
@@ -5016,7 +5016,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // point they go to it. If the revoked device IS the point, the point moves here first.
   const circleRootMovedListeners = new Set();
   // a persona's NKN seed follows its circle root: a moved root reopens its client at the new address (the card follows)
-  circleRootMovedListeners.add(async () => { await nknFollow?.refresh(); });
+  // never awaited: a re-key does not wait for an NKN start (the follower reopens on its own)
+  circleRootMovedListeners.add(() => { nknFollow?.refresh().catch(() => {}); });
   // THE HAND-OVER of the next circle root to the person's SURVIVING full devices: sent only to the device addresses live
   // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
   // among them), over the own-devices lane, held for a device that is away. Each carries, per circle, the root's own

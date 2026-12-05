@@ -48,6 +48,10 @@ const skippedOutLoud = new Set();   // circles whose p3 skip was said this start
 export async function checkKeyAudience({ circleId, producer, storagePosture, memberStatusOf, rowsOf = null, keyOfAddress = sealingPublicKeyFromNetworkKey, refusals = null, log = structuredLog } = {}) {
   const ca = producer?.controlAgent;
   if (!circleId || !ca || producer?.ownsRoot !== true) return { checked: false, revoked: 0, reason: 'not-the-key-owner' };
+  // the key container is the owner's alone to write (L1371): a circle whose members were granted before that deny
+  // existed gets it here, at the owner's first round of the session, not only at its next grant. Once per agent; a
+  // refusal is said and the round goes on (the next round, or the next grant, tries again)
+  try { await ca.keysOwnerOnly?.(); } catch { log?.warn?.('key', 'keys-owner-only-unset', { posture: storagePosture ?? null }); }
   if (storagePosture === 'p3') {
     if (!skippedOutLoud.has(circleId)) {
       skippedOutLoud.add(circleId);

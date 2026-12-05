@@ -135,6 +135,11 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
     /** roster ref → pod WebID for every member who gave one: what the host saves locally (never on the roster). */
     podAgents: () => Object.fromEntries(members.filter((x) => x.podAgent).map((x) => [x.webId, x.podAgent])),
     bootstrap,
+    /** Make the key container owner-write-only now, once per agent (the same single write a first grant makes). The key
+     *  owner's audience round calls it at its start, so a circle whose members were all granted before the deny existed
+     *  gets it on the owner's next start, not only at its next grant. Null when there is no key container or no
+     *  `sharing.ownerOnly`; a refusal throws and the next call tries again. */
+    keysOwnerOnly: keysOwnerOnlyOnce,
 
     /**
      * Join: grant ACL + add the member to the group key (O(1) re-wrap, or bootstrap the first key).

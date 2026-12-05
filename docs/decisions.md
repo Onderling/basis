@@ -2552,7 +2552,10 @@ and they could not even leave. A legitimate restore can fork (a restored device 
 **Decision:** an admission of the forked person, signed by someone else and causally after the fork, that names the
 address it admits (the joiner's proven circle address, which an admin's join from a redeem now carries) gives the
 person's voice back for what THAT address signs after the admission. The forked key stays dead: an admission naming
-a key that signed the fork gives it nothing, and the person cannot name their own way back.
+a key that signed the fork gives it nothing, and the person cannot name their own way back. Only an admission the
+fold ACCEPTS counts (a plain member's or a removed person's join names nothing), decided in the fold's own order. An
+address given back that forks in turn is dead from that fork and puts the person out again, as the first fork did; a
+further admission naming another address is the way back again. A key already dead that forks again removes nobody.
 
 **Why:** the circle decides whom to trust again (an admin admits), and the trust goes to a key that did not fork.
 

@@ -10582,6 +10582,22 @@
     }
   },
   "nkn": {
+    "settings_title": {
+      "text": "NKN: elkaar bereiken zonder verbindingspunt",
+      "doc": "Connection points screen: the NKN section's heading (decision 2026-12-03)."
+    },
+    "settings_persona": {
+      "text": "Altijd aan voor dit profiel",
+      "doc": "Connection points: NKN always on for this profile (every contact and device can reach it)."
+    },
+    "settings_own_devices": {
+      "text": "Mijn eigen apparaten",
+      "doc": "Connection points: NKN between this profile's own devices, for a period or always."
+    },
+    "settings_own_ended": {
+      "text": "NKN tussen je eigen apparaten is afgelopen.",
+      "doc": "Connection points: the own-devices period ran out."
+    },
     "contact_label": {
       "text": "NKN voor deze persoon",
       "doc": "Thread menu: the NKN switch for this contact (decision 2026-12-03). NKN reaches them with no connection point."

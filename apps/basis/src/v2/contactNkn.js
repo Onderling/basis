@@ -39,6 +39,29 @@ export function contactNknState({ row = null, contactId, view = null } = {}) {
   return { choice, on, ended, until: on ? (c.until ?? null) : null, nknOnly, ask: nknOnly && !on };
 }
 
+/**
+ * THE CONNECTION POINTS SCREEN'S NKN SECTION: this profile always on, and "my own devices" (off · a period · always),
+ * from the same view; null when NKN cannot be switched here (the box, a view not known).
+ * @returns {null | { personaAlways: boolean, ownDevices: string, ownDevicesEnded: boolean, nobodyCanReach: boolean }}
+ */
+export function nknSettingsState(view) {
+  if (!view || view.known !== true || view.runsNkn === false) return null;
+  const own = view.ownDevices ?? null;
+  return {
+    personaAlways: view.persona?.on === true,
+    ownDevices: own?.on ? own.period : 'off',
+    ownDevicesEnded: own?.ended === true,
+    nobodyCanReach: view.nobodyCanReach === true,
+  };
+}
+
+/** A switch on the connection points screen: the op's args (`persona` always/off, `ownDevices` a choice). */
+export function nknSettingsArgs({ scope, choice, persona = null }) {
+  if (scope === 'persona' && (choice === 'always' || choice === 'off')) return { scope, period: choice, ...(persona && persona !== 'default' ? { persona } : {}) };
+  if (scope === 'ownDevices' && CONTACT_NKN_CHOICES.includes(choice)) return { scope, period: choice, ...(persona && persona !== 'default' ? { persona } : {}) };
+  return null;
+}
+
 /** A choice picked in the thread or the question: the op's args. */
 export function contactNknArgs({ contactId, choice, persona = null }) {
   if (!CONTACT_NKN_CHOICES.includes(choice)) return null;

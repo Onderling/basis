@@ -3,7 +3,7 @@
  * whose card names NKN only while NKN is off for them.
  */
 import { describe, it, expect } from 'vitest';
-import { contactNknState, isNknOnlyContact, contactNknArgs, CONTACT_NKN_ASK } from '../../src/v2/contactNkn.js';
+import { contactNknState, isNknOnlyContact, contactNknArgs, CONTACT_NKN_ASK, nknSettingsState, nknSettingsArgs } from '../../src/v2/contactNkn.js';
 
 const view = (contacts = {}) => ({ known: true, runsNkn: true, contacts });
 const nknOnly = { webid: 'k', nknAddr: 'a'.repeat(64), points: [] };
@@ -35,5 +35,18 @@ describe('NKN for a contact, in the thread', () => {
     expect(contactNknArgs({ contactId: 'k', choice: 'week' })).toEqual({ scope: 'contact', contactId: 'k', period: 'week' });
     expect(contactNknArgs({ contactId: 'k', choice: 'off', persona: 'p2' })).toEqual({ scope: 'contact', contactId: 'k', period: 'off', persona: 'p2' });
     expect(contactNknArgs({ contactId: 'k', choice: 'forever' })).toBeNull();
+  });
+});
+
+describe('the connection points screen\'s NKN section', () => {
+  it('this profile always, my own devices, and nobody-can-reach from the one view', () => {
+    const v = { known: true, runsNkn: true, persona: { on: true, period: 'always' }, ownDevices: { on: false, period: 'day', ended: true }, nobodyCanReach: false };
+    expect(nknSettingsState(v)).toEqual({ personaAlways: true, ownDevices: 'off', ownDevicesEnded: true, nobodyCanReach: false });
+    expect(nknSettingsState({ known: false, runsNkn: false })).toBeNull();
+  });
+  it('a switch is the op\'s args; anything else is nothing', () => {
+    expect(nknSettingsArgs({ scope: 'persona', choice: 'always' })).toEqual({ scope: 'persona', period: 'always' });
+    expect(nknSettingsArgs({ scope: 'persona', choice: 'day' })).toBeNull();
+    expect(nknSettingsArgs({ scope: 'ownDevices', choice: 'week', persona: 'p2' })).toEqual({ scope: 'ownDevices', period: 'week', persona: 'p2' });
   });
 });

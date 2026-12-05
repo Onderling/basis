@@ -236,7 +236,9 @@ for (const [key, param] of mirrors ?? []) {
     const used = writers.filter((w) => names.includes(w) && new RegExp(`\\b${w}\\s*\\(`).test(src));
     const writesThrough = used.some((w) => {
       if (!/(?:Store|Io)$/.test(w)) return true;          // a plain setter: calling it IS the write
-      if (/\.\s*save\(/.test(src)) return true;             // the raw IO, written directly
+      // the raw IO, written directly: `relayIo(storage).save(…)`. Only a save ON this io counts: a file that also saves
+      // other stores (the launcher's connection points, its drafts) and only READS the relay is no writer
+      if (new RegExp(`\\b${w}\\s*\\([^)]*\\)\\s*\\.\\s*save\\(`).test(src)) return true;
       // The usual shape: the factory's result is held in a const, and THAT is what gets `.set()`.
       // Missing this hop is why the guard first passed over the relay half of the very bug it was
       // written for, while catching the language half two functions below it.

@@ -119,7 +119,7 @@ import {
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
   createRelayQuestion, withRiddenCircles,
-  inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute,
+  inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
@@ -1131,6 +1131,17 @@ async function saveRelaySetting(url) {
   circleHouseholdAgent?.callSkill?.('params', 'set-param', { key: 'relay.url', value: saved ?? '' })
     .catch(() => { /* the cache stands */ });
   CIRCLE_RELAY_URL = resolveRelayUrl(saved, CIRCLE_RELAY_ENV);
+}
+
+/** What `takeUpPoint` needs from this shell (its relay setting, its set-relay, its points list): one composition for the
+ *  points screen's Add and for the point a restore's file or an enrol offer names. */
+function pointTakeUp(circleId = null) {
+  return {
+    circleId, points: getConnectionPoints(), saved: localStorageRelayIo().load(), primaryUrl: _peerAgent?.relay?.url ?? null,
+    setRelay: applyRelayUrl,
+    addRelay: (u) => _peerAgent?.addRelay?.(u, { awaitReady: true }),
+    registerPresence: () => registerCirclePresence(_peerAgent),
+  };
 }
 
 async function applyRelayUrl(url) {
@@ -4342,16 +4353,10 @@ function showConnectionPoints() {
     if (!added?.ok) { addError = pointAddErrorKey(added?.reason); redraw(); return; }
     addError = null; redraw();
     try {
-      // a device with no relay yet takes the point AS its relay (saved, dialled as the primary, the circle addresses
-      // registered on it); one with a relay adds it beside, and registers the circle addresses again (shared rule)
-      if (handAddedPointRoute({ saved: localStorageRelayIo().load(), primaryUrl: _peerAgent?.relay?.url ?? null }) === 'set-relay') {
-        const r = await applyRelayUrl(url);
-        addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
-      } else {
-        const r = await _peerAgent?.addRelay?.(url, { awaitReady: true });
-        addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
-        registerCirclePresence(_peerAgent);
-      }
+      // the one way a point is taken up (shared: connectionPoints.js `takeUpPoint`): with no relay yet it becomes the
+      // relay (saved, dialled as the primary, the circle addresses registered on it), else it is added beside it
+      const r = await takeUpPoint(url, pointTakeUp());
+      addError = r.ok ? null : 'circle.nearbyScreen.point_add_failed';
     } catch { addError = 'circle.nearbyScreen.point_add_failed'; }
     redraw();
   }
@@ -10729,6 +10734,9 @@ async function boot() {
           sendPeerMessage: (to, payload, opts2) => agent.sendPeerMessage(to, payload, opts2),
           storage: window.localStorage,
           registerCirclePresence: (ids) => registerCirclePresence(agent, ids),
+          // the point a restore's file or an offer names for a circle: taken up as a point added by hand is (with no
+          // relay yet it becomes the relay), and listed as that circle's
+          takeUpPoint: (url, circleId) => takeUpPoint(url, pointTakeUp(circleId)),
           // The content lanes' targeted pulls (tasks + chat), aimed at the offer's sibling by
           // address — the requestAll kick below walks the roster, still empty on an enrolling boot.
           contentPulls: (circleId, siblingAddress) => Promise.allSettled([

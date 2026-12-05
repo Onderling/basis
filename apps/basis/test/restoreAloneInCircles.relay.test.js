@@ -146,3 +146,53 @@ describe('(d) restored with no connection point: the held retire says why', () =
     expect(held.noConnectionPoint, JSON.stringify(held)).toBe(true);
   }, 240_000);
 });
+
+describe('(e) a retire the hold stopped is remembered as unfinished, across a restart, until a retire goes through', () => {
+  const S = 'alleen-onaf';
+  let relay; let phone; let fresh;
+  afterAll(async () => { await teardown(phone, fresh); await relay?.close?.(); });
+
+  it('retirePending: set by the held retire, kept by a restart, cleared by the retire that finishes', async () => {
+    relay = await startJourneyRelay();
+    phone = await bootPhone('phone-e');
+    await connectNodesOverRelay([phone], { relayUrl: relay.url });
+    await createCircle(phone, { groupId: S, name: 'Onaf' });
+    await bindCircleAddresses([phone], S);
+    const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+    expect(exported.ok, JSON.stringify(exported)).toBe(true);
+    await teardown(phone); phone = null;
+
+    // the new phone keeps its disk across the restart: its vaults (the hold's mark lives in the host vault) and its log
+    const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+    const pre = await bootRealAgentNode('fresh-e-pre', { agentOpts: vaults });
+    expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true });
+    await teardown(pre);
+    const disk = { ...NO_FALLBACK, ...vaults, hostVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() };
+    const boot = async (label) => {
+      const node = await bootRealAgentNode(label, { agentOpts: disk });
+      await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
+      return node;
+    };
+    fresh = await boot('fresh-e');
+    const imported = await fresh.agent.callSkill('household', 'importRecoveryFile', { file: exported.file });
+    expect(imported.ok, imported.error).toBe(true);
+    expect(fresh.agent.restoreHoldStatus().retirePending, 'nothing unfinished before a retire was tried').toBe(false);
+
+    expect((await retire(fresh, phrase)).outcome).toBe(HISTORY_LOADING);
+    expect(fresh.agent.restoreHoldStatus().retirePending, 'the held retire is unfinished').toBe(true);
+
+    await teardown(fresh);
+    fresh = await boot('fresh-e-again');
+    expect(fresh.agent.restoreHoldStatus().retirePending, 'still unfinished after a restart').toBe(true);
+
+    expect(await confirm(fresh, S)).toMatchObject({ ok: true, lifted: [S] });
+    const done = await retire(fresh, phrase);
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+    expect(fresh.agent.restoreHoldStatus().retirePending, 'the retire went through').toBe(false);
+
+    await teardown(fresh);
+    fresh = await boot('fresh-e-third');
+    expect(fresh.agent.restoreHoldStatus().retirePending, 'and stays finished after a restart').toBe(false);
+  }, 240_000);
+});

@@ -1885,6 +1885,14 @@
       "text": "Add a connection point",
       "doc": "Opens the connection points."
     },
+    "onboarding_retire_hint": {
+      "text": "Retiring your other devices is not finished. In some circles your old device still counts as you.",
+      "doc": "Today's set-up card after a restore: retiring the other devices stopped at circles whose history had not come back yet."
+    },
+    "onboarding_retire_finish": {
+      "text": "Finish retiring",
+      "doc": "The retire card's button: opens Retire my other devices again (the circles, and I was the only one in these)."
+    },
     "plus_line_read": {
       "text": "Read",
       "doc": "The \"+\" sheet: the button beside the free line that reads it (Enter does the same)."
@@ -9220,7 +9228,7 @@
     "submit": "Retire my other devices",
     "done": "Done. Your other devices are retired everywhere; this one carries on.",
     "failed": "That did not work.",
-    "outcome_history_loading": "Your own devices and helpers refuse your other devices from now on.\nYour circles still see those devices as you until your history is back on this one: sign in to your pod, or come back online so that the other members' devices can answer, then try again."
+    "outcome_history_loading": "Your own devices and helpers refuse your other devices from now on.\nThese circles still see those devices as you until your history is back on this one: {{circles}}. Sign in to your pod, or come back online so that the other members' devices can answer, then try again."
   },
   "revoke": {
     "title": "Remove a device",

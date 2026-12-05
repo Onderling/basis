@@ -658,7 +658,17 @@ export async function createRealHouseholdAgent(opts = {}) {
   })();
   const restoreHoldFounded = new Set(Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : []);
   const restoreHoldAlone = new Set(Array.isArray(restoreHoldMark?.alone) ? restoreHoldMark.alone : []);
-  const restoreHoldMarkNow = () => ({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded], alone: [...restoreHoldAlone] });
+  // what the mark holds besides its start copy, kept live so a write after a lift never writes the lift away
+  let restoreHoldLifted = restoreHoldMark?.lifted ?? null;
+  // A RETIRE THE HOLD STOPPED (replaceDevice answered history-loading): Today says the retire is unfinished, also after a
+  // restart, until a retire goes through. Kept in the hold's own mark (one record, no store of its own).
+  let restoreRetirePending = restoreHoldMark?.retirePending === true;
+  const restoreHoldMarkNow = () => ({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded], alone: [...restoreHoldAlone], lifted: restoreHoldLifted, retirePending: restoreRetirePending });
+  const markRetirePending = async (pending) => {
+    if (!restoreHoldMark || restoreRetirePending === (pending === true)) return;   // a device not restored has no retire to finish
+    restoreRetirePending = pending === true;
+    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* said for this start at least */ }
+  };
   const restoreHold = createRestoreHold({
     held: !!restoreHoldMark && !restoreHoldMark.lifted,
     // A circle on the registry may have history; one that is not has none to fork. The membership's date cannot tell a
@@ -697,7 +707,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
   });
   restoreHold.onLift(async (by) => {
-    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify({ ...restoreHoldMarkNow(), lifted: { by, at: new Date().toISOString() } })); } catch { /* lifted for this start */ }
+    restoreHoldLifted = { by, at: new Date().toISOString() };
+    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* lifted for this start */ }
   });
   // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
   const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
@@ -5018,6 +5029,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           // no connection point on this device (none set yet after the restore): the others cannot reach it, so the screen
           // says why
           const noConnectionPoint = !hasConnectionPointFor(primaryId);
+          await markRetirePending(true);   // Today says so until a retire goes through
           return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, heldCircles, aloneCircles, noConnectionPoint, tombstoned: Object.keys(tombstoned) })];
         }
       }
@@ -5099,6 +5111,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       }
       const rekey = rekeys[primaryId] ?? null;
       const personaRekeys = Object.fromEntries(Object.entries(rekeys).filter(([pid]) => pid !== primaryId));
+      await markRetirePending(false);
       return [DataPart({
         ok: true, outcome: 'ok',
         retiredDevices: retired.map((r) => r.deviceId).filter(Boolean),
@@ -11766,13 +11779,14 @@ export async function createRealHouseholdAgent(opts = {}) {
     spineOutboxWaiting,
     spineBatchArrived,
     /** THE RESTORE'S HOLD (restoreHold.js): a lane's catch-up answered in full for a circle (circleLanes.js reports it),
-     *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered. */
+     *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered, and `retirePending`:
+     *  a retire the hold stopped that no retire has finished since (Today's set-up strip says so). */
     restoreCatchUpAnswered: (circleId, lane) => restoreHold.answerCircle(circleId, lane),
     // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,
     restoreHeld: () => restoreHold.status().held,
-    restoreHoldStatus: () => restoreHold.status(),
+    restoreHoldStatus: () => ({ ...restoreHold.status(), retirePending: restoreRetirePending }),
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */

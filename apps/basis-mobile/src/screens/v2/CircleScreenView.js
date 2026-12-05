@@ -439,6 +439,12 @@ function OnboardingCards({ block, onAction, styles }) {
                 <OnbBtn labelKey="circle.vandaag.onboarding_key_later" a={{ kind: 'key-later' }} quiet testID="onb-key-later" />
               </View>
             </View>
+          ) : c.id === 'retire' ? (
+            // a retire the restore's hold stopped: the old device still counts in some circles (web parity)
+            <View>
+              <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_retire_hint')}</Text>
+              <OnbBtn labelKey="circle.vandaag.onboarding_retire_finish" a={{ kind: 'open-retire' }} testID="onb-retire-finish" />
+            </View>
           ) : c.id === 'reach' ? (
             // no connection point: what waits, what works already, and the way to add one (web parity)
             <View>

@@ -284,7 +284,33 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     forkAt.set(author, at);
     forkSeed.set(author, seedHash);
   }
-  const live = stmts.filter((s) => !(forkAt.has(s.author) && (depth.get(s.hash) ?? 0) >= forkAt.get(s.author)));
+  // THE WAY BACK AFTER A FORK (Frits 2026-12-04). An admission of the forked person signed by SOMEONE ELSE, causally
+  // past the fork, that names the address it admits (`payload.circleAddress`: the joiner's proven address, as an
+  // admin's join from a redeem carries it) gives the person's voice back for what THAT address signs after the
+  // admission. The forked key stays dead: an admission naming a key that signed the fork gives it nothing, and the
+  // person cannot name their own way back. Matched on the signing key the rail hands beside the ref (`authorKey`).
+  const forkedKeys = new Map();  // author → the signing keys of their forked siblings
+  for (const [author, hashes] of forks) {
+    const keys = new Set();
+    for (const st of stmts) if (st.author === author && hashes.has(st.hash)) keys.add(st.authorKey ?? st.author);
+    forkedKeys.set(author, keys);
+  }
+  const voiceBack = new Map();   // author → Map<address, the admission's causal depth>
+  for (const st of stmts) {
+    if (st.kind !== 'join' || st.author === st.subject || !forkAt.has(st.subject)) continue;
+    const named = st.payload && typeof st.payload === 'object' ? st.payload.circleAddress : undefined;
+    if (typeof named !== 'string' || !named || forkedKeys.get(st.subject)?.has(named)) continue;
+    const at = depth.get(st.hash) ?? 0;
+    if (at <= forkAt.get(st.subject)) continue;   // an admission that has not seen the fork is no way back
+    if (!voiceBack.has(st.subject)) voiceBack.set(st.subject, new Map());
+    const byAddress = voiceBack.get(st.subject);
+    if (!byAddress.has(named) || at < byAddress.get(named)) byAddress.set(named, at);
+  }
+  const heardAgain = (s) => {
+    const admittedAt = voiceBack.get(s.author)?.get(s.authorKey);
+    return admittedAt !== undefined && (depth.get(s.hash) ?? 0) > admittedAt;
+  };
+  const live = stmts.filter((s) => !(forkAt.has(s.author) && (depth.get(s.hash) ?? 0) >= forkAt.get(s.author)) || heardAgain(s));
   // Deterministic total order: causal depth (parents before children), then author, then hash.
   const ordered = [...live].sort((a, b) =>
     (depth.get(a.hash) - depth.get(b.hash)) || (a.author < b.author ? -1 : a.author > b.author ? 1 : 0)

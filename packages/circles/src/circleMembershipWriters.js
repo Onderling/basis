@@ -465,6 +465,9 @@ export async function verifyMembershipCodeForPeer({
     ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
     // The joiner's FIRST person key, forwarded from the redeem request the same way — recorded verbatim.
     ...(joinerKey ? { personKey: joinerKey } : {}),
+    // THE ADDRESS THIS ADMISSION ADMITS, as verified above (its proof checked): for a person whose key forked, the fold
+    // hears again what this address signs from here, and only this address (rosterFold.js, the way back after a fork)
+    ...(verifiedCircleAddress ? { circleAddress: verifiedCircleAddress } : {}),
   } });
   // MEMBERSHIP FIRST, THE KEY FOLLOWS (as in the self redeem): the grant names the join it follows.
   await grantKey({ webId: a.requesterWebid, sealingPublicKey: sealingKeyFor(a, verifiedCircleAddress, deriveSealingKey), groupId: a.groupId, metrics, podAgent: podAgentOf(a), admittedBy: statementHashOf(joinStatement) });

@@ -2539,3 +2539,25 @@ red).
 device both hold the member key). The wire changes
 with this (the next release breaks the wire anyway); circles keep their rows, a device on an older build cannot
 announce a new address to a newer one.
+
+## 2026-12-04 — After a fork, an admission gives the voice back for the new address it names (Frits decided)
+
+**Status:** decided; built with this entry.
+
+**Context:** a key that signs two statements off one parent (a fork) is taken as stolen: the person is removed at the
+fork, and nothing their key signs from there counts (2026-09-25). An admin could admit them again, but the discount
+was by person and had no end: back on the roster, nothing they signed counted, on the forked key or a new device's,
+and they could not even leave. A legitimate restore can fork (a restored device signing before its history arrived).
+
+**Decision:** an admission of the forked person, signed by someone else and causally after the fork, that names the
+address it admits (the joiner's proven circle address, which an admin's join from a redeem now carries) gives the
+person's voice back for what THAT address signs after the admission. The forked key stays dead: an admission naming
+a key that signed the fork gives it nothing, and the person cannot name their own way back.
+
+**Why:** the circle decides whom to trust again (an admin admits), and the trust goes to a key that did not fork.
+
+**Alternatives:** *no way back* (as before): a person put out by a restore stays unheard for good. *Lift the discount
+for the person:* the stolen key would be heard again too.
+
+**Open:** an end-to-end walk (a fork, a re-admission by code, the new device heard on every member's device) is not
+written yet; the fold and the writer are tested on their own.

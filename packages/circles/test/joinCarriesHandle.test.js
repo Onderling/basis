@@ -54,4 +54,16 @@ describe('the signed join carries the handle the joiner chose', () => {
     await redeemMembershipCode(deps(spine), { a: { groupId: GROUP, code: 'ABC' }, from: 'webid:bob' });
     expect('peerDisplay' in (spine.find((s) => s.kind === 'join')?.payload ?? {})).toBe(false);
   });
+
+  // the admission names the address it admits, proven: for a person whose key forked, the fold hears again only what
+  // that address signs (rosterFold.js, the way back after a fork)
+  it('the admin\'s join names the joiner\'s proven circle address, and never an unproven one', async () => {
+    const spine = [];
+    const proven = { ...deps(spine), verifyCircleLink: () => true };
+    await verifyMembershipCodeForPeer(proven, { a: { groupId: GROUP, code: 'ABC', requesterWebid: 'webid:cee', circleAddress: 'addr-cee', circleAddressProof: 'p' }, from: 'webid:anne' });
+    expect(spine.find((s) => s.kind === 'join')?.payload?.circleAddress).toBe('addr-cee');
+    const unproven = [];
+    await verifyMembershipCodeForPeer(deps(unproven), { a: { groupId: GROUP, code: 'ABC', requesterWebid: 'webid:dee', circleAddress: 'addr-dee', circleAddressProof: 'p' }, from: 'webid:anne' });
+    expect('circleAddress' in (unproven.find((s) => s.kind === 'join')?.payload ?? {})).toBe(false);
+  });
 });

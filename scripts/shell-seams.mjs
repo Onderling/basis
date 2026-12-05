@@ -101,6 +101,11 @@ export const SEAMS = Object.freeze([
   { id: 'router-peer-graph', pattern: /peerGraph:\s*\(\)\s*=>/, shells: ['web', 'mobile', 'box'], why: 'a send to a peer reachable only over NKN leaves for its key, which NKN cannot route' },
   { id: 'invite-admin-addresses', pattern: /populateAdminAddressesFromInvite\(/, shells: ['web', 'mobile'], why: 'a join to an admin reachable only over NKN sends its redeem to an address nobody routes' },
   { id: 'invite-nkn', pattern: /inviteNkn:\s*[A-Za-z_?.]+\.inviteNkn\b/, shells: ['web', 'mobile'], why: 'an invite made with no connection point carries no reachable admin address, and the admin is never told NKN stays on' },
+  // THE INVITE'S RELAY AND "NOBODY CAN REACH YOU" FOLLOW THE POINTS (phone walk 2026-12-05): an invite names the relay the
+  // circle rides, else the relay the device knows, a point added by hand included (`inviteRelayUrl`); removing the point
+  // that is the saved relay setting empties the setting (`removingForgetsRelaySetting`), else the device still "knows" it.
+  { id: 'invite-relay', pattern: /inviteRelayUrl\(/, shells: ['web', 'mobile'], why: 'an invite made after a point was added by hand says "no connection point" and keeps NKN on' },
+  { id: 'point-removal-forgets-setting', pattern: /removingForgetsRelaySetting\(/, shells: ['web', 'mobile'], why: 'a person who removed their only point is never told nobody can reach them, and the next start dials the removed point' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
   // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that
   // arrives while it is open (an admin's save elsewhere, a vote decided) is announced by the policy store, and the open

@@ -274,7 +274,7 @@ import { createPersonClock, webAppState } from '../../src/v2/personClock.js';
 import { personWeekOn, switchPersonWeek } from '../../src/v2/personWeekOverview.js';
 import { contactCardFromLink, loadShareMyContact, sharedLinkState, sharedLinkWords, withdrawSharedLink } from '../../src/v2/contactCardLink.js';
 import { flipCardRoute } from '../../src/v2/cardRoutes.js';
-import { contactNknState, contactNknArgs } from '../../src/v2/contactNkn.js';
+import { contactNknState, contactNknArgs, nknSettingsState, nknSettingsArgs } from '../../src/v2/contactNkn.js';
 import { buildContactUnread, totalUnread, sealedContactSeenStore } from '../../src/v2/contactUnread.js';
 import { createCircleSeenMarks, circleSeenMarksIo } from '../../src/v2/circleSeenMarks.js';
 import { renderShareMyContact } from './shareMyContact.js';
@@ -4280,9 +4280,24 @@ function showConnectionPoints() {
   const store = getConnectionPoints();
   let removing = null;
   let addError = null;
+  // NKN on this screen (contactNkn.js `nknSettingsState`): this profile always, my own devices; from the agent's one view
+  let nkn = null;
+  const loadNkn = async () => {
+    let view = null;
+    try { view = await rawCallSkill('household', 'getNknChoices', {}); } catch { view = null; }
+    nkn = nknSettingsState(view);
+  };
+  const onSetNkn = async (scope, choice) => {
+    const args = nknSettingsArgs({ scope, choice });
+    if (!args) return;
+    try { await rawCallSkill('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+    await loadNkn();
+    draw();
+  };
+  loadNkn().then(() => draw()).catch(() => {});
 
   const draw = () => renderConnectionPoints(rootEl, {
-    points: store.list(), t, removing, addError,
+    points: store.list(), t, removing, addError, nkn, onSetNkn,
     // The LIVE list decides what each row says. The store remembers points; only the agent knows which of
     // them have a socket right now, and since 2026-09-08 that is several at once.
     relays: _peerAgent?.relays?.list?.() ?? [],

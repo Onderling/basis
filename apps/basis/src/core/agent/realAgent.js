@@ -33,7 +33,7 @@ import {
   PolicyEngine, anyRevoked, TrustRegistry, deriveCircleAddress, circleAddressSigner, signCircleLinkFromSeed,
   circleIdentity, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId,
   signDeviceRevocation, verifyDeviceRevocation, signDeviceStatement, STATEMENT_DOMAINS,
-  deriveVaultAtRestKeyFrom, ownCircleAddressAnnouncement,
+  deriveVaultAtRestKeyFrom, ownCircleAddressAnnouncement, CIRCLE_ADDRESS_ANNOUNCE_KIND,
   deriveCircleSeed, deriveCircleRoot, ceremonyCommitment, verifyCeremonyReveal, ceremonyRevealFacts, b64decode, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, signCeremonyCommitmentFromSeed, b64encode, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, personKeyFacts, signWithPersonKey, firstDeviceIdFor, signPersonKeyLink, sealToPersonKey, openFromPersonKey } from '@onderling/core';
 import { readKeyChain, foldKeyEvents, rotateKeyEvent } from '@onderling/pod-client';   // the replace ceremony re-reads and re-keys the group-key chain
 import { keyEventsFromRail, KEY_STATEMENT_BROADCAST } from '../../v2/keyRail.js';
@@ -300,6 +300,8 @@ import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOffe
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
+import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
+import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
@@ -1405,6 +1407,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A circle that refused a member's envelope (the key not on its roster yet) is pulled once when its roster next gains
   // a key (catchUpAfterRefusal.js): the refused envelope is not kept, the line comes back by the lanes' own catch-up.
   const refusalCatchUp = createCatchUpAfterRefusal();
+  // which of my circle addresses each member admits — a member is spoken to from the newest it has written to (speakAsHeard.js)
+  const speakAsHeard = createSpeakAsHeard();
   const circleSenders = createCircleSenderAuthorization({
     // every self's current person key — the default's and each persona's — is admitted live as our own
     ownKeysLive: () => [personAddress(), ...[...personas].filter(([pid]) => pid !== 'default').map(([, rt]) => rt?.personIdentity?.pubKey)].filter(Boolean),
@@ -1426,6 +1430,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // The transition, said out loud (B6). These members are still accepted on their canonical key
     // because refusing them would make them undeliverable rather than pseudonymous — a shrinking
     // set, not an open door, and the only way to know which it is in practice is to print it.
+    onAdmitted: ({ circleId, senderKey, ownAddress }) => speakAsHeard.heard(circleId, senderKey, ownAddress),
     onCanonicalOnlyMembers: ({ circleId, count, of }) => console.warn(
       `[realAgent] ${count} of ${of} member(s) of ${circleId ?? 'a circle'} have no PROVEN per-circle `
       + 'address, so their canonical identity key is still accepted there — linkable across circles. '
@@ -1437,7 +1442,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // records (`recordCircleSenders`) and dropped by the same leave (`forgetCircleSenders`), so it is never fresher or
   // staler than who may speak. `peerSend` asks it once per send (peerSendGate.js).
   const circleAddressIndex = createCircleAddressIndex();
-  const forgetCircleRoster = (cid) => { circleAddressIndex.forget(cid); refusalCatchUp.forget(cid); return circleSenders.forgetCircleSenders(cid); };
+  const forgetCircleRoster = (cid) => { circleAddressIndex.forget(cid); refusalCatchUp.forget(cid); speakAsHeard.forget(cid); return circleSenders.forgetCircleSenders(cid); };
   /**
    * THE ONE WIRE CALL: every peer message this agent sends leaves through here (a fitness test holds that no other
    * `sa.peer.sendTo(` exists in the app). It writes the send's ONE decision record (`@onderling/logger`, codes only):
@@ -1466,10 +1471,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   // …and an envelope to one of our circle addresses from a member address whose KEY is not bound here yet ('unbound-sender')
   // waits for the other half of a roster read: binding the members' addresses to their keys (`bindCircleAddressKeysFor`,
   // which records the senders from the same rows). One trigger for both reasons; the re-judge runs the full check.
-  sa.onParked?.((circleId, info) => {
-    const refresh = info?.reason === 'unbound-sender' ? rebindCircleKeys(circleId) : rereadCircleRoster(circleId);
-    Promise.resolve(refresh).catch(() => {}).then(() => sa.rejudgeParked?.(circleId));
+  // The park's one re-judge is spent when the roster GAINS a key (parkedRejudge.js), not straight after this read.
+  const parkedRejudge = makeParkedRejudge({
+    refresh: (circleId, info) => (info?.reason === 'unbound-sender' ? rebindCircleKeys(circleId) : rereadCircleRoster(circleId)),
+    rejudge: (circleId) => sa.rejudgeParked?.(circleId),
   });
+  sa.onParked?.((circleId, info) => parkedRejudge.onParked(circleId, info));
   // what happened to parked input, in the log a person can hand over (codes only: never an address, an id or a circle)
   sa.onParkEvent?.(({ kind, reason, cause } = {}) => {
     try { structuredLog[kind === 'admit' || kind === 'park' ? 'info' : 'warn']('agent', `park.${kind}`, { reason, ...(cause ? { cause } : {}) }); } catch { /* never breaks receive */ }
@@ -4863,6 +4870,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         payload: { by: me, reveal, ...payloadFacts }, actor: me,
       }).catch(() => null);
       if (stmt) revokedIn.push({ circleId, address });
+      // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js)
+      if (stmt) speakAsHeard.retired(circleId, address);
       try {
         // the ban is a key-lane statement on the shared circle key: only the point writes it (handed the ADDRESS — public,
         // on the person's own row — never a key)
@@ -5259,6 +5268,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       } catch { /* a circle with no chain here — nothing to keep */ }
     }
     await rt.switchCircleRoot({ epoch, seed });
+    // a member that has not admitted the new address yet is spoken to from the one this device just left (speakAsHeard.js)
+    for (const c of introduced) { if (before[c]) speakAsHeard.moved(c, before[c]); }
     try {
       installCircleSigningIdentities({
         circleIds: introduced, circleAddressFor, circleIdentityFor,
@@ -7617,10 +7628,29 @@ export async function createRealHouseholdAgent(opts = {}) {
     // `sendAs` is an ADDRESS of ours; the key behind it never leaves the SecurityLayer, and the
     // transport layer below never learns that a circle was involved. Installing here as well as at
     // boot is deliberate: the send path must not depend on a boot step having happened first.
-    const sendAs = await useCircleSigningIdentity({
+    const current = await useCircleSigningIdentity({
       circleId, circleAddressFor, circleIdentityFor,
       registerSelfIdentity: registerCircleSelf,
     });
+    // …from the address THIS member admits: after a re-key, the newest of mine it has written to, while I hold its key
+    const sendAs = speakAsHeard.speakAs(circleId, to, current, (addr) => Boolean(sa.agent.security?.selfIdentityFor?.(addr)));
+    // …and while it is spoken to from an older one, the current address is introduced to it again from there (its first
+    // introduction may have reached it before its door admitted the address that carried it, and was dropped)
+    if (sendAs && current && sendAs !== current && speakAsHeard.reintroduceDue(circleId, to, current)) {
+      try {
+        const ann = ownCircleAddressAnnouncement({
+          circleId, memberWebid: circleSelfRef(circleId), primary: true, circleAddressFor,
+          signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
+          memberProofFor: (c, address) => memberProofFor(c, address),
+          ceremonyCommitmentFor, signCeremonyCommitment,
+        });
+        if (ann) {
+          await sendCircleScoped(to, {
+            subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `reintro:${current}:${to}:${Date.now()}`,
+          }, { circleId }, decision);
+        }
+      } catch (err) { console.warn(`[circle-address] could not introduce my current address again: ${err?.message ?? err}`); }
+    }
     return wireSend(to, envelope, {
       guarantee: 'hold-forward',
       ...rest,
@@ -11928,7 +11958,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // the send gate's index learns the same rows (members' circle addresses only, never my own row)
       try { circleAddressIndex.recordRoster(circleId, members, { selfWebid: chatId.pubKey }); } catch { /* the gate then sends as before */ }
       if (heldSends.size) redriveHeldSends().catch(() => {});   // a roster read may name an address a send waits on
-      const keysBefore = circleSenders.snapshotFor(ownAddress)?.keys?.length ?? 0;
+      const keysBefore = circleSenders.snapshotFor(ownAddress)?.keys ?? [];
       const recorded = circleSenders.recordCircleRoster({
         circleId,
         ownAddress,
@@ -11942,10 +11972,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         // this device's pinboard identity with it. Without this the row reads as a stranger's.
         selfWebid: chatId.pubKey,
       });
-      // THE ROSTER GREW (a member's address learned, by an announce or a seed): what this circle parked is judged now, as
-      // after a park's own roster read; the one re-judge it gets is spent on the fuller roster, not on the old one
-      if (recorded > keysBefore) {
-        try { sa.rejudgeParked?.(circleId); } catch { /* the park's own read or its time limit still judges */ }
+      // THE ROSTER GAINED A KEY (a member's address learned, by an announce or a seed): what this circle parked is judged
+      // now, its one re-judge spent on the fuller roster (parkedRejudge.js)…
+      if (parkedRejudge.afterRecord(circleId, keysBefore, circleSenders.snapshotFor(ownAddress)?.keys ?? [])) {
         // …and what this circle refused and DROPPED before the key landed comes back by one pull of its lanes
         refusalCatchUp.rosterGained(circleId);
       }

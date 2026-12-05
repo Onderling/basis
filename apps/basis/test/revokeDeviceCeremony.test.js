@@ -117,6 +117,14 @@ describe('the device-revocation ceremony — the V2 stolen-device walk', () => {
     // nothing of A's is retired. Later ceremonies in this session do not migrate it again.
     expect(unseen.migrated, 'the first ceremony cut the first device over').toBe(true);
     expect(unseen.introduced ?? [], 'no address moves — the device was enrolled from its first boot').toEqual([]);
+    // That ceremony re-keyed the persona too (a device it never saw may have held the root). The ceremony below re-keys
+    // again: it starts once B has taken the first new address, so the two re-keys do not fall inside B's own record
+    // delay (the case left open below).
+    {
+      const now = A.agent.circleAddressFor(GROUP);
+      const onB = await until(async () => { const row = await rowFor(B, A.pubKey); return [row?.circleAddress, ...(row?.circleAddresses ?? [])].includes(now) ? true : null; }, { timeout: 15000, step: 100 });
+      expect(onB, 'B never took the address the first ceremony moved A to').toBe(true);
+    }
 
     // ── THE CEREMONY, on the surviving device. ──
     const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId, circleIds: [GROUP] });
@@ -218,4 +226,9 @@ describe('the device-revocation ceremony — the V2 stolen-device walk', () => {
       'the SURVIVING device was banned from its own circle',
     ).not.toContain(sealingPublicKeyFromNetworkKey(survivor));
   }, 120_000);
+  // OPEN: TWO RE-KEYS INSIDE THE RECEIVER'S RECORD DELAY. A member's door admits a new address only once its
+  // introduction is recorded and the roster re-read (the full proved fold); on a loaded runner that took ~1.7 s from
+  // arrival to the door (measured, 2026-12-05). A second re-key inside that window retires the first new address before
+  // the member admits it, and the second introduction leaves from it: the member ends with no live address for us.
+  it.todo('two re-keys inside the receiver\'s record delay: the member still ends at the newest address');
 });

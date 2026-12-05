@@ -2564,3 +2564,15 @@ for the person:* the stolen key would be heard again too.
 
 **Open:** an end-to-end walk (a fork, a re-admission by code, the new device heard on every member's device) is not
 written yet; the fold and the writer are tested on their own.
+
+## 2026-12-05 — A restored device does not keep the recovery phrase (Frits decided)
+
+**Decision:** a device restored from the recovery phrase uses the words once and does not keep the seed behind them,
+like a device added from another device. It cannot show the words again; My data says so in plain words, and that
+the written-down words still work. Only a device that holds the owner root shows them (`revealOwnerPhrase`).
+
+**Why:** a phone that is taken while unlocked cannot give the words away. One week before the first testers, nothing
+changes in what a device holds.
+
+**Alternatives:** *a restored device keeps the seed like a first device* and can show the words: one rule for every
+full device, more to lose with the phone. Parked to consider after the alpha.

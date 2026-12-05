@@ -136,7 +136,7 @@ import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
 import { leaveCircleLocally } from '../../v2/circleMembershipHygiene.js';
 import { unregisterCircleAddressesOnRelays } from '../../v2/circleAddressRegistration.js';
-import { isRosterTrailItem, emitMemberProps, memberPropsPerCircle } from '@onderling/circles';
+import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
 import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast } from '../../v2/governanceAppWiring.js';
@@ -1793,8 +1793,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const it of (Array.isArray(items) ? items : [])) {
       // Every head republishes as a signed lane snapshot (the receiver's rail verifies + causally
       // merges — idempotent) — except a roster row, which travels by its own proof-keeping carriers
-      // and would otherwise overwrite the peer's proven addresses with this device's view of them.
-      if (isRosterTrailItem(it)) continue;
+      // and would otherwise overwrite the peer's proven addresses with this device's view of them — and the rules head,
+      // which its own lane carries past an admin check (the emitter refuses both too).
+      if (isLaneCarriedItem(it)) continue;
       try { if (it) itemsEmit.snapshot(id, it); } catch { /* best-effort */ }
     }
   }

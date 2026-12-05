@@ -635,7 +635,11 @@ export function makeItemsEmitter({ rail, fan = null }) {
     return res.statement;
   }
   return {
-    snapshot: (circleId, item) => emit(circleId, 'snapshot', item?.id, { item }),
+    // a roster row and a rules head are never signed onto this lane, whatever path asks (the publish valve, a catch-up
+    // republish, anything added later): their own lanes carry them, and a snapshot of one on this lane's log is a
+    // statement every receiver refuses while the sender's own log keeps it (a phone's republish signed its rules head,
+    // 2026-12-05)
+    snapshot: async (circleId, item) => (isLaneCarriedItem(item) ? null : emit(circleId, 'snapshot', item?.id, { item })),
     remove:   (circleId, id)   => emit(circleId, 'remove', id, { id }),
   };
 }

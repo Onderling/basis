@@ -80,7 +80,7 @@ import {
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
   nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay,
+  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, withRiddenCircles,
   // "My things" private notes-list.
   myThingsFromListFiles,
   // circle-scoped event stream + per-row action chips.
@@ -5886,9 +5886,14 @@ function ConnectionPointsHost({ bundle, onBack }) {
   // Which points have a socket RIGHT NOW. The store remembers; only the agent knows, and since
   // 2026-09-08 it knows about several at once. Re-read whenever the list changes or an add lands.
   const [relays, setRelays] = useState([]);
+  const [circleIds, setCircleIds] = useState([]);
   const storeRef = useRef(null);
   const readRelays = useCallback(() => {
     try { setRelays(bundle?.agent?.relays?.list?.() ?? []); } catch { setRelays([]); }
+    // the circles, so each point names the ones riding it now (withRiddenCircles), not only those recorded at a join
+    Promise.resolve(bundle?.callSkill?.('pinboard', 'listMyCircles', {}))
+      .then((r) => setCircleIds(Array.isArray(r?.circles) ? r.circles : []))
+      .catch(() => {});
   }, [bundle]);
 
   useEffect(() => {
@@ -5924,7 +5929,7 @@ function ConnectionPointsHost({ bundle, onBack }) {
 
   return (
     <ConnectionPointsScreen
-      points={points}
+      points={withRiddenCircles(points, { circleIds, relays, relaysOf: (cid) => bundle?.agent?.relaysFor?.(cid) ?? null })}
       relays={relays}
       agentUp={!!bundle?.agent}
       onBack={onBack}

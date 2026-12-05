@@ -360,7 +360,34 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       if (reason) (refusals ?? processRefusalLog()).note({ tag: 'key', lane: 'key', check: String(what).split(' ')[0], reason });
     }
   };
+  // one audience round per circle at a time; a call during a round asks for exactly one more after it
+  const rounds = new Map();   // groupId → { again }
+  const runRound = async (groupId) => {
+    const cur = rounds.get(groupId);
+    if (cur) { cur.again = true; return cur.done; }
+    const state = { again: false, done: null };
+    rounds.set(groupId, state);
+    state.done = (async () => {
+      try {
+        do {
+          state.again = false;
+          const prod = await getProducer(groupId);
+          if (!prod?.controlAgent || prod.ownsRoot !== true) return;
+          try { await audienceCheck(groupId, prod); } catch { /* said inside */ }
+        } while (state.again);
+      } finally { rounds.delete(groupId); }
+    })();
+    return state.done;
+  };
   return {
+    /**
+     * One audience round for a circle, now, on the device that owns its root (elsewhere nothing): what the membership
+     * lane changed without a key call reaching this router (a member's address retired after a lost device).
+     */
+    async audienceRound(groupId) {
+      if (!groupId || typeof getProducer !== 'function' || typeof audienceCheck !== 'function') return;
+      await runRound(groupId);
+    },
     async addMember({ webId, publicKey, role, groupId, podAgent = null, admittedBy = null }) {
       if (!webId || !publicKey) return;
       // AN ADMISSION NEVER ROUTES ITS GRANT TO NOTHING. The producer is built when the circle is opened; an admission

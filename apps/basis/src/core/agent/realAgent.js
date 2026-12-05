@@ -136,7 +136,7 @@ import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
 import { leaveCircleLocally } from '../../v2/circleMembershipHygiene.js';
 import { unregisterCircleAddressesOnRelays } from '../../v2/circleAddressRegistration.js';
-import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle } from '@onderling/circles';
+import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
 import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast } from '../../v2/governanceAppWiring.js';
@@ -4217,7 +4217,27 @@ export async function createRealHouseholdAgent(opts = {}) {
   // what I said about myself while the restore's hold was on was not signed (the rail answered nothing): said again now
   restoreHold.onAnswer((a) => {
     if (a?.all || a?.lane === membershipRail?.entryKind) tellMyRostersWhatISay().catch(() => {});
+    if (a?.all || a?.alone || a?.lane === membershipRail?.entryKind) signMyHeldJoins(a?.circleId ?? null).catch(() => {});
   });
+  // THE NEWCOMERS THIS DEVICE ADMITTED WHILE HELD: the redeem answered and granted the key, but the hold kept the join
+  // unsigned, and the roster is the fold over signed joins. Each is signed now, once, from its redemption row.
+  async function signMyHeldJoins(onlyCircle) {
+    if (typeof membershipEmit !== 'function' || !membershipRail) return;
+    let items = [];
+    try {
+      const all = await callSkill('pinboard', 'listOpenRequests', { type: 'membership-redemption' });
+      items = Array.isArray(all?.items) ? all.items : (Array.isArray(all) ? all : []);
+    } catch { items = []; }
+    const circles = onlyCircle ? [onlyCircle] : [...new Set(items.map((it) => it?.source?.groupId).filter((c) => typeof c === 'string' && c))];
+    for (const circleId of circles) {
+      const { signed } = await signHeldJoins({
+        rows: async () => items,
+        joinedSubjects: () => (membershipRail.storedStatements(circleId) ?? []).filter((x) => x?.body?.kind === 'join').map((x) => x.body.subject),
+        emitSpine: membershipEmit,
+      }, { circleId, selfRef: circleSelfRef(circleId) });
+      if (signed.length) console.info(`[restore-hold] ${circleId.slice(0, 12)}: signed ${signed.length} join(s) the hold kept back`);
+    }
+  }
   async function tellMyRostersWhatISay() {
     if (typeof membershipEmit !== 'function') return { error: 'no-membership-rail' };
     const me = (await rawPinboard('getMyProfile', {}))?.entry ?? {};

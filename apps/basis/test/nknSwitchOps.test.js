@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { makeNknChoiceStore } from '../src/v2/nknSwitch.js';
+import { contactNknState } from '../src/v2/contactNkn.js';
 
 // a client that connects at once and sends nowhere (as realAgent.test.js's)
 function makeFakeNkn({ address = 'app.fake.test' } = {}) {
@@ -35,6 +36,10 @@ describe('the NKN switches, through the household ops', () => {
     expect(annaKey, JSON.stringify(added)).toBeTruthy();
     const before = await a.callSkill('household', 'getNknChoices', {});
     expect(before).toMatchObject({ known: true, nobodyCanReach: true, verdict: { on: false } });
+    // the thread's state from the book row as the agent lists it: anna has no connection point, so NKN only, and asked
+    const rows = (await a.callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
+    const row = rows.find((c) => c.webid === annaKey);
+    expect(contactNknState({ row, contactId: annaKey, view: before }), JSON.stringify(row)).toMatchObject({ nknOnly: true, ask: true });
     expect(made).toBe(0);
 
     const r = await a.callSkill('household', 'setNknChoice', { scope: 'contact', contactId: annaKey, period: 'hour' });

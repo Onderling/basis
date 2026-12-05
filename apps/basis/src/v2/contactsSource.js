@@ -88,6 +88,10 @@ export function pinboardContactToRow(c) {
     // Hidden (L106): the person took this contact out of their sight. The row stays — their circles, the thread and
     // the pair roster untouched — Contacten folds it away, and their next message brings them back.
     hidden:     c.hidden === true,
+    // HOW THEY CAN BE REACHED, as their card said: the connection points, and the NKN address it proved. The thread asks
+    // to switch NKN on for a contact whose card names NKN only (`contactNkn.js`).
+    points:     Array.isArray(c.points) ? c.points.filter((p) => typeof p === 'string' && p) : [],
+    ...(typeof c.nknAddr === 'string' && c.nknAddr ? { nknAddr: c.nknAddr } : {}),
     // …and when the person DELETED them (L114: hidden + the pair circle left) — the return marker reads it
     ...(Number.isFinite(c.deletedAt) ? { deletedAt: c.deletedAt } : {}),
   };

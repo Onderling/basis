@@ -10585,6 +10585,46 @@
     }
   },
   "nkn": {
+    "contact_label": {
+      "text": "NKN for this person",
+      "doc": "Thread menu: the NKN switch for this contact (decision 2026-12-03). NKN reaches them with no connection point."
+    },
+    "choice_off": {
+      "text": "Off",
+      "doc": "An NKN period: off."
+    },
+    "choice_hour": {
+      "text": "For an hour",
+      "doc": "An NKN period."
+    },
+    "choice_day": {
+      "text": "For a day",
+      "doc": "An NKN period."
+    },
+    "choice_week": {
+      "text": "For a week",
+      "doc": "An NKN period."
+    },
+    "choice_always": {
+      "text": "Always",
+      "doc": "An NKN period."
+    },
+    "contact_ended": {
+      "text": "NKN for this person has ended. Switch it on again to reach each other without a connection point.",
+      "doc": "Thread: the period the person picked ran out (said, not a switch silently gone dark)."
+    },
+    "ask": {
+      "text": "This person can only be reached over NKN. Turn on NKN for this person?",
+      "doc": "Asked on opening a contact whose card names NKN only while NKN is off for them."
+    },
+    "ask_always": {
+      "text": "Always on: under Connection points",
+      "doc": "Under the question: always is set with the connection points, not in a thread."
+    },
+    "ask_not_now": {
+      "text": "Not now",
+      "doc": "Closes the question; it comes back the next time the thread opens."
+    },
     "runs_none": {
       "text": "This device runs no NKN: it is reached through its connection point only.",
       "doc": "The box (a device with no screen) runs no NKN client: what /nkn and /set-nkn answer there (decision 2026-12-03)."

@@ -89,7 +89,9 @@ describe('a circle left on one device is left on the person\'s others', () => {
     expect(await registryHas(A, Y), '…and Y\'s stays').toBe(true);
 
     // A2 FOLLOWS: X leaves its list, its registry, its rosters — and it says nothing on the lane
-    const followed = await until(async () => ((await myCircles(A2)).includes(X) ? null : true), { timeout: 20000, step: 250 });
+    // the follow is done when BOTH halves are: the marker takes the circle off the list first and the registry record
+    // goes in a second step after it, so a slow runner reads the list as left while the record is still there
+    const followed = await until(async () => (((await myCircles(A2)).includes(X) || await registryHas(A2, X)) ? null : true), { timeout: 20000, step: 250 });
     expect(followed, 'A2 never left X').toBe(true);
     expect(await registryHas(A2, X)).toBe(false);
     expect(await myCircles(A2), 'A2 is still in Y').toContain(Y);
@@ -119,7 +121,9 @@ describe('a circle left on one device is left on the person\'s others', () => {
     expect(await myCircles(A2), 'dark: A2 still holds Y').toContain(Y);
     A2._routerRef.fn = live;               // back
     expect((await A2.agent.circleFollowSync.requestFromSiblings()).requested).toBeGreaterThan(0);
-    const followed = await until(async () => ((await myCircles(A2)).includes(Y) ? null : true), { timeout: 20000, step: 250 });
+    // the follow is done when BOTH halves are: the marker takes the circle off the list first and the registry record
+    // goes in a second step after it, so a slow runner reads the list as left while the record is still there
+    const followed = await until(async () => (((await myCircles(A2)).includes(Y) || await registryHas(A2, Y)) ? null : true), { timeout: 20000, step: 250 });
     expect(followed, 'A2 never left Y after asking its siblings').toBe(true);
     expect(await registryHas(A2, Y)).toBe(false);
     expect(yAddress, 'A2 had a per-circle address for Y').toBeTruthy();

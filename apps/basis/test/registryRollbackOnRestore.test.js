@@ -45,7 +45,8 @@ describe('a restored device served an OLD registry copy (L1299 4a)', () => {
     expect(r.agents.some((a) => a.agentId === 'p-werk')).toBe(false);
   });
 
-  // L1299 (4a)(1): proves a RETIRED device comes back as one of the person's own devices on a device restored from an old copy
+  // L1299 (4a)(1): proves a RETIRED device comes back in the merged registry from an old copy. The registry stays so; the
+  // device list answers it (the person's signed retire on a circle's lane wins: retiredDeviceStaysRetired.test.js)
   it.fails('L1299 4a(1): the retired device stays retired', () => {
     expect(deviceDelegationsOf(defaultOf(restoredFrom(OLD)))['old-phone']?.revoked).toBe(true);
   });

@@ -363,6 +363,7 @@ import { parseUntrustedJson } from '@onderling/core';
 import { createTimeSlice } from '@onderling/core';
 import { createInProcessSenderAuthorizer } from '@onderling/core';
 import { seedDemoHousehold, sweepDemoSeedOnce } from './demoHouseholdSeed.js';
+import { readLaneRetirements } from './laneRetirements.js';
 
 
 /**
@@ -2775,6 +2776,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     promise.catch(() => deviceRowsMemo.delete(pid));
     return promise;
   };
+  // THE DEVICES THE PERSON RETIRED ON A CIRCLE'S LANE (late-bound below, beside the ceremonies' tombstone write): read
+  // once per run, null when no circle lists a retired address
+  let laneRetiredCheck = async () => null;
   const deviceSiblingRowsOfNow = async (pid) => {
     const self = personas.get(pid);
     const kit = deviceKitOf(pid);
@@ -2783,6 +2787,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     let entry = null;
     try { entry = await agentsRegistryRef?.lookup?.(pid); } catch { entry = null; }
     const rows = [];
+    let retiredCheck;   // read at the first live sibling, then once for the whole run
     for (const rec of Object.values(deviceDelegationsOf(entry ?? {}))) {
       if (!rec || rec.deviceId === ownId || typeof rec.pubKey !== 'string' || !rec.pubKey) continue;
       // a TOMBSTONED device is unpinned: its address is no key of ours to seal to any more (deny wins)
@@ -2793,6 +2798,12 @@ export async function createRealHouseholdAgent(opts = {}) {
       let bound = false;
       try { bound = await kit.verify({ author: rec.pubKey, ref: self.chatId.pubKey, payload: { delegation: rec } }); } catch { bound = false; }
       if (!bound) continue;
+      // an old registry copy (a restore served one) can bring back a device the person retired: their own signed retire
+      // on a circle's lane says otherwise, and wins
+      if (retiredCheck === undefined) { try { retiredCheck = await laneRetiredCheck(pid); } catch { retiredCheck = null; } }
+      let retiredOnALane = false;
+      try { retiredOnALane = retiredCheck ? await retiredCheck(rec) : false; } catch { retiredOnALane = false; }
+      if (retiredOnALane) continue;
       // A sibling's device address IS its delegation key, which the verified record names: it is pinned as its own key,
       // so the first send to it needs no HI round trip (a first-contact wait of seconds per direction otherwise). Fed only
       // from these verified, live, authority-bound rows; a tombstoned record never reaches this line.
@@ -4826,6 +4837,30 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (props !== (cur.properties ?? {})) await bounded(agentsRegistryRef.register({ ...cur, properties: props }));
     } catch { /* tombstones are best-effort bookkeeping — the statements are the enforcement */ }
     return known;
+  };
+  // A RETIRED DEVICE STAYS RETIRED WHEN AN OLD REGISTRY COPY BRINGS IT BACK. The registry copy is the person's own
+  // bookkeeping and a pod host can serve an older one (a restore takes it in whole); a circle's membership lane holds the
+  // person's own signed `address-revoke`, folded into their row as `retiredAddresses`. A device holding the phrase derives
+  // each delegated device's circle address (as the ceremonies do); one the person retired in any of their circles is
+  // retired here as well: its tombstone is written back (signed by their authority, which no merge undoes), so every
+  // reader of the device map counts it out. The general persona's devices, as the ceremonies retire.
+  laneRetiredCheck = async (pid) => {
+    if (pid !== primaryId || !ownerRoot) return null;
+    const retiredIn = await readLaneRetirements({
+      circleIds: async () => Object.keys(await readSelfCircleMemberships()),
+      ownRowOf: async (circleId) => ((await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [])
+        .find((m) => m?.webid === circleSelfRef(circleId)) ?? null,
+    });
+    if (!retiredIn) return null;   // nothing retired on any lane: no address is derived
+    const agentSeed = ownerRoot.deriveAgentSeed(pid);
+    return async (rec) => {
+      if (typeof rec?.deviceId !== 'string' || !rec.deviceId || rec.revoked === true) return false;
+      const seed = deriveDeviceSeed(agentSeed, rec.deviceId);
+      if (!retiredIn((circleId) => deriveCircleAddress(seed, circleId))) return false;
+      console.info('[device-map] a device the person retired on a circle came back with an old registry copy: retired again');
+      await tombstoneDevices({ root: ownerRoot, deviceIds: [rec.deviceId] });
+      return true;
+    };
   };
 
   hostAgent.register('replaceDevice', async ({ parts }) => {

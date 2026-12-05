@@ -6,13 +6,15 @@
  * own label, so it follows from nothing anyone else holds: until now a seed was made from the identity's PUBLIC key,
  * so anyone with a chat key could open a client at that person's NKN address and see who wrote to them, and when.
  *
- * The contact card carries the persona's NKN address with a proof: the card's key (the persona's chat key, `pubKey` on
- * the card) signs (that key, NKN address). A reader takes the address only when that proof verifies against the card's key, the same
- * binding a per-circle address has to the identity key.
+ * The contact card carries the persona's NKN address with TWO proofs, one each way: the card's key (the persona's chat
+ * key, `pubKey` on the card) signs (that key, NKN address), and the NKN key (the address IS its public key) signs the
+ * same pair under its own label. A reader takes the address only when both verify. The card key's proof alone says
+ * only that the card's holder claims the address: anyone's card could name someone else's, and what then arrives from
+ * that address would be taken as theirs. The NKN key's proof says the address's holder vouches for the card key.
  */
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { ed25519KeyPairFromSeed } from '../crypto/ed25519Sign.js';
+import { ed25519KeyPairFromSeed, ed25519Sign } from '../crypto/ed25519Sign.js';
 import { AgentIdentity } from './AgentIdentity.js';
 import { encode as b64encode } from '../crypto/b64.js';
 
@@ -45,13 +47,35 @@ export function signNknCardProof(identity, nknAddr) {
   return b64encode(identity.sign(nknCardMessage(identity.pubKey, nknAddr)));
 }
 
+/** What the NKN key signs for the card key: the same pair under its own label (a signature is never reused across roles). */
+export function nknKeyMessage(cardKey, nknAddr) {
+  return `onderling-nkn-key-v1|${String(cardKey)}|${String(nknAddr)}`;
+}
+
 /**
- * Whether a card's NKN address is the card's own: the proof verifies against the card's key.
- * @param {{pubKey?: string, nknAddr?: string, nknProof?: string}} card
+ * The NKN key's proof that it vouches for the card key (base64url): signed with the persona's NKN seed.
+ * @param {Uint8Array} nknSeed  the persona's NKN seed (`derivePersonaNknSeed`)
+ * @param {string} cardKey      the card's key (`pubKey` on the card)
+ */
+export function signNknKeyProof(nknSeed, cardKey) {
+  const kp = ed25519KeyPairFromSeed(nknSeed);
+  const nknAddr = nknAddressOfSeed(nknSeed);
+  return b64encode(ed25519Sign(new TextEncoder().encode(nknKeyMessage(cardKey, nknAddr)), kp.secretKey));
+}
+
+const hexToBytes = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)));
+
+/**
+ * Whether a card's NKN address is the card's own: the card key's proof verifies against the card's key, AND the NKN
+ * key's proof verifies against the address (its public key).
+ * @param {{pubKey?: string, nknAddr?: string, nknProof?: string, nknKeyProof?: string}} card
  */
 export function cardNknAddressHolds(card) {
-  const { pubKey, nknAddr, nknProof } = card ?? {};
+  const { pubKey, nknAddr, nknProof, nknKeyProof } = card ?? {};
   if (typeof nknAddr !== 'string' || !/^[0-9a-f]{64}$/.test(nknAddr)) return false;
-  if (typeof pubKey !== 'string' || typeof nknProof !== 'string') return false;
-  try { return AgentIdentity.verify(nknCardMessage(pubKey, nknAddr), nknProof, pubKey) === true; } catch { return false; }
+  if (typeof pubKey !== 'string' || typeof nknProof !== 'string' || typeof nknKeyProof !== 'string') return false;
+  try {
+    if (AgentIdentity.verify(nknCardMessage(pubKey, nknAddr), nknProof, pubKey) !== true) return false;
+    return AgentIdentity.verify(nknKeyMessage(pubKey, nknAddr), nknKeyProof, b64encode(hexToBytes(nknAddr))) === true;
+  } catch { return false; }
 }

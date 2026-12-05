@@ -303,7 +303,7 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
 
   // an invite made with no connection point carries the persona's NKN address and keeps NKN on for that persona until
   // the invite ends (decision 2026-12-03); the shared invite code asks the agent, no shell computes the address
-  it("an invite with no connection point switches its persona's NKN on, carries the address, and ends with the invite", async () => {
+  it("an invite with no connection point switches its persona's NKN on and carries the address", async () => {
     const lib = makeFakeNkn({ address: 'app.fake.invite' });
     let made = 0;
     const counted = { Client: function (o) { made += 1; return lib.Client.call(this, o); } };
@@ -321,10 +321,7 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     expect(typeof r.nknAddr).toBe('string');
     await vi.waitFor(() => expect(made).toBe(1)); // the client starts after the answer, in its own time
     expect((await choices.read()).default.invites).toEqual({ 'code-1': { period: 'invite', until, circleId: 'circle-x' } });
-    // the invite ended (revoked, or its one use done): the choice goes and the client closes
-    await a.inviteNknEnded({ circleId: 'circle-x', inviteId: 'code-1' });
-    expect(await choices.read()).toEqual({});
-    expect(a.peer?.address ?? null).toBeNull();
+    // its end (a revoke, a spent use) is the follower's prune at the next look: the next test
   });
 
   // nothing a person does waits on NKN: the invite's answer comes while the NKN client is still starting (real NKN

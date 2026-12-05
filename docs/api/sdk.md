@@ -202,6 +202,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `newAddressChallenge` | function | [`core.md`](core.md#newaddresschallenge) |
 | `nknAddressOfSeed` | function | [`core.md`](core.md#nknaddressofseed) |
 | `nknCardMessage` | function | [`core.md`](core.md#nkncardmessage) |
+| `nknKeyMessage` | function | [`core.md`](core.md#nknkeymessage) |
 | `normalizeDiscoverability` | function | [`core.md`](core.md#normalizediscoverability) |
 | `offeringMatches` | function | [`core.md`](core.md#offeringmatches) |
 | `OfflineTransport` | class | [`core.md`](core.md#offlinetransport) |
@@ -302,6 +303,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `signingEquationName` | function | [`core.md`](core.md#signingequationname) |
 | `signMemberProof` | function | [`core.md`](core.md#signmemberproof) |
 | `signNknCardProof` | function | [`core.md`](core.md#signnkncardproof) |
+| `signNknKeyProof` | function | [`core.md`](core.md#signnknkeyproof) |
 | `signOrigin` | function | [`core.md`](core.md#signorigin) |
 | `signPersonKeyLink` | function | [`core.md`](core.md#signpersonkeylink) |
 | `signReachabilityClaim` | function | [`core.md`](core.md#signreachabilityclaim) |

@@ -71,6 +71,7 @@ import { withAssistantOps } from '../src/v2/assistantOps.js';
 import { createBotAdmission } from '../src/v2/botAdmission.js';
 import { createInboxDoor } from '../src/v2/inboxDoor.js';
 import { createInboundAdmission } from '../src/v2/inboundAdmission.js';
+import { makeAdmittedCoMember } from '../src/v2/admittedCoMember.js';
 import { makeCarriedTurnLanding } from '../src/v2/contactTurnFan.js';
 import { createPersonReach } from '../src/v2/doorReach.js';
 import { createBotScreens, encodeScreenLaunchLink, SCREEN_CALL_BUDGET, endPreTicketToolboxGrants } from '../src/v2/botScreens.js';
@@ -592,7 +593,10 @@ let inboxDoor = { bridge: null, feed: () => false };
 // A function profile's inbox decides who gets in BEFORE it keeps a turn (createInboundAdmission): set once the door's
 // admission exists; until then (and on a person's node) turns land as before.
 let inboundAdmit = null;
-let pairRoster = null;         // the pair roster for contacts (L105) — composed with the contact channel
+// The person the inbox admitted behind a per-circle address (a threaded answer to the box's circle post leaves on it):
+// set with the admission, on a function profile only. The door's membership question and the answer's landing ask it.
+let admittedCoMemberOf = null;
+let pairRoster = null;        // the pair roster for contacts (L105) — composed with the contact channel
 // A household bot's circles (`/kring`): the join, the leave and "am I still in it" need the wire, composed below; the
 // door that answers `/kring` comes after. A removal the membership lane folds reaches the bot's record through `removed`.
 const circleSeams = { join: null, leave: null, stillIn: null, removed: null, landed: null, rosterChanged: null, reachable: null };
@@ -636,7 +640,9 @@ if (relayUrl) {
     // a turn to a bot this person's identity is linked to (`/koppel`) carries this device's statement over it
     authFor: agent.linkedTurnAuth ?? null,
     // a first message from someone the person did not choose is a request, decided before anything is kept
-    messageRequests: agent.messageRequests ?? null,
+    // On a function profile the membership question is the inbox's: a co-member counts only as the person it admitted.
+    messageRequests: agent.messageRequests ? Object.freeze({ ...agent.messageRequests,
+      isMember: (m) => (admittedCoMemberOf ? admittedCoMemberOf(m?.fromAddr).then((row) => row !== null) : agent.messageRequests.isMember?.(m) ?? false) }) : null,
     // what the door kept from the thread, counted in the walk log (the verdict only, never who)
     onDoor: ({ verdict }) => walkLog({ kind: 'message-request', verdict }),
     sendToPeer: (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload)),
@@ -915,8 +921,12 @@ if (relayUrl) {
       // person's box), and on a function profile, whose door is open, the inbox's own admission decides first, as for
       // a message (the stranger budgets). Nothing of a refused answer is kept.
       'chat-message': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
-        deliverToThread: ({ contactId, fromAddr, text, messageId, ts, replyTo }) =>
-          admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo })),
+        // an answer from a per-circle address the box can tie to a person its inbox admitted lands in THAT person's thread
+        deliverToThread: async ({ contactId, fromAddr, text, messageId, ts, replyTo }) => {
+          const person = admittedCoMemberOf ? await admittedCoMemberOf(fromAddr) : null;
+          if (person) return landTurn({ fromAddr: person.id, text, messageId, ts, replyTo });
+          return admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo }));
+        },
         identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
         noteAnswer: (addr, requestId) => agent.noteAnswer?.(addr, requestId),
         isKnownSender: (contactId, fromAddr, to) => contactChannel.knownSender(contactId, fromAddr, to),
@@ -1169,6 +1179,12 @@ if (tgToken || inboxDoor.bridge) {
       held: async (contactId, { linkedRoot } = {}) => bootstrapUids.includes(contactId)
         || Boolean(await botUsers.find?.('web', contactId, linkedRoot ? { linkedRoot } : {})),
       count: (e) => walkLog(e),   // kind + reason, never who
+    });
+    admittedCoMemberOf = makeAdmittedCoMember({
+      myCircleIds: async () => ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))),
+      rosterOf: async (circleId) => (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [],
+      // the inbox door's people (a Telegram person has no contact thread here to land in)
+      admittedRows: async () => (await botUsers.list()).filter((u) => u.channel === 'web'),
     });
   }
   const inGate = await doorAdmit.atStart().catch((e) => { console.warn(`device-runner: could not put the bot's people in the gate at start: ${e?.message ?? e}`); return null; });

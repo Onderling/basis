@@ -116,9 +116,6 @@ describe('the bot answers its inbox on a function profile', () => {
     expect(log().filter((e) => e.kind === 'stranger-refused' && e.reason !== 'needs-code'), 'an admitted person met a stranger budget').toEqual([]);
   }, 90_000);
 
-  // A threaded answer from the person the door admitted should land, as their message does. Not testable end to end
-  // yet: the door admits the address the person's contact turns leave on, and a threaded answer leaves on another key
-  // of theirs that the box cannot tie to them (measured: chat, person and device keys all differ from it). No current
-  // screen sends a threaded answer to a box; the stranger case is in the stranger walk.
-  it.todo('a threaded answer from the person the door admitted lands (needs the box to know the address it leaves on)');
+  // A threaded answer from the person the door admitted leaves on their address in a circle the box is in: proven in
+  // botJoinsCircle.relay.test.js (it needs a circle with the box in it); the stranger case is in the stranger walk.
 });

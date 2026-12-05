@@ -497,28 +497,32 @@ export async function verifyMembershipCodeForPeer({
  *   device whose history in a circle has not answered signs nothing there (it would fork its address), so a newcomer it
  *   admitted meanwhile got a redemption row and a key but no `join`, and the roster is the fold over signed statements:
  *   every device that folds the lane later misses them. When the hold frees the lane, each redemption row this device
- *   confirmed (`confirmedBy` is its self there) that kept its `joinPayload` and whose redeemer no join on the lane names
- *   yet (by anyone: the joiner's own, another admin's, this one's on a second try) is signed with that same payload. The
- *   rows live in the store, so a restart between the hold and the answer keeps them.
+ *   confirmed (`confirmedBy` is its self there) that kept its `joinPayload` and whose redeemer no join, leave or evict on
+ *   the lane names yet is signed with that same payload. Any of the three: a join by anyone (the joiner's own, another
+ *   admin's, this one's on a second try) means it is done; a leave or an evict means the person left or was removed while
+ *   the join was held, and a late join would come after it and admit them again. The rows live in the store, so a
+ *   restart between the hold and the answer keeps them.
  *
- * @param {{rows: () => Promise<object[]>, joinedSubjects: () => Set<string>|string[], emitSpine: Function}} deps
- *   `rows`: the circle's membership-redemption items; `joinedSubjects`: the subjects of the joins on the lane now
+ * @param {{rows: () => Promise<object[]>, laneBodies: () => object[], emitSpine: Function}} deps
+ *   `rows`: the circle's membership-redemption items; `laneBodies`: the statement bodies on the circle's membership lane now
  * @returns {Promise<{signed: object[]}>}  the join statements signed (the emitter fans them)
  */
-export async function signHeldJoins({ rows, joinedSubjects, emitSpine }, { circleId, selfRef } = {}) {
+const DECIDING_KINDS = new Set(['join', 'leave', 'evict']);
+export async function signHeldJoins({ rows, laneBodies, emitSpine }, { circleId, selfRef } = {}) {
   const signed = [];
   if (typeof circleId !== 'string' || !circleId || typeof selfRef !== 'string' || !selfRef || typeof emitSpine !== 'function') return { signed };
   let items = [];
   try { items = (await rows()) ?? []; } catch { items = []; }
-  const joined = new Set(joinedSubjects() ?? []);
+  // a join, a leave or an evict naming the person: done, or they left or were removed while the join was held
+  const decided = new Set((laneBodies() ?? []).filter((b) => DECIDING_KINDS.has(b?.kind) && typeof b.subject === 'string').map((b) => b.subject));
   for (const it of items) {
     const src = it?.source;
     if (src?.groupId !== circleId || src.confirmedBy !== selfRef) continue;
     const who = src.redeemedBy;
-    if (typeof who !== 'string' || !who || joined.has(who)) continue;
+    if (typeof who !== 'string' || !who || decided.has(who)) continue;
     if (!src.joinPayload || typeof src.joinPayload !== 'object') continue;
     const st = await emitSpine({ kind: 'join', circleId, subject: who, actor: selfRef, payload: { redemptionRef: it.id, ...src.joinPayload } }).catch(() => null);
-    if (st) { signed.push(st); joined.add(who); }
+    if (st) { signed.push(st); decided.add(who); }
   }
   return { signed };
 }

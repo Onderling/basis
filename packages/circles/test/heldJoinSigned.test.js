@@ -41,7 +41,7 @@ describe('a join the restore\'s hold kept back is signed when the lane is freed'
   it('signs it from the redemption row, with the payload it would have had', async () => {
     const rows = await heldRedeem();
     const spine = [];
-    const { signed } = await signHeldJoins({ rows: async () => rows, joinedSubjects: () => [], emitSpine: async (s) => { spine.push(s); return s; } }, { circleId: GROUP, selfRef: 'webid:anne' });
+    const { signed } = await signHeldJoins({ rows: async () => rows, laneBodies: () => [], emitSpine: async (s) => { spine.push(s); return s; } }, { circleId: GROUP, selfRef: 'webid:anne' });
     expect(signed).toHaveLength(1);
     expect(spine[0]).toMatchObject({ kind: 'join', circleId: GROUP, subject: 'webid:dana', actor: 'webid:anne' });
     expect(spine[0].payload).toMatchObject({ redemptionRef: rows[0].id, peerDisplay: 'dana', rulesAccepted: 'v1' });
@@ -52,15 +52,37 @@ describe('a join the restore\'s hold kept back is signed when the lane is freed'
     const rows = await heldRedeem();
     const spine = [];
     const emitSpine = async (s) => { spine.push(s); return s; };
-    expect((await signHeldJoins({ rows: async () => rows, joinedSubjects: () => ['webid:dana'], emitSpine }, { circleId: GROUP, selfRef: 'webid:anne' })).signed).toHaveLength(0);
-    expect((await signHeldJoins({ rows: async () => rows, joinedSubjects: () => [], emitSpine }, { circleId: GROUP, selfRef: 'webid:cas' })).signed).toHaveLength(0);
-    expect((await signHeldJoins({ rows: async () => rows, joinedSubjects: () => [], emitSpine }, { circleId: 'other', selfRef: 'webid:anne' })).signed).toHaveLength(0);
+    expect((await signHeldJoins({ rows: async () => rows, laneBodies: () => [{ kind: 'join', subject: 'webid:dana' }], emitSpine }, { circleId: GROUP, selfRef: 'webid:anne' })).signed).toHaveLength(0);
+    expect((await signHeldJoins({ rows: async () => rows, laneBodies: () => [], emitSpine }, { circleId: GROUP, selfRef: 'webid:cas' })).signed).toHaveLength(0);
+    expect((await signHeldJoins({ rows: async () => rows, laneBodies: () => [], emitSpine }, { circleId: 'other', selfRef: 'webid:anne' })).signed).toHaveLength(0);
     expect(spine).toHaveLength(0);
+  });
+
+  it('signs nothing when the person LEFT while the join was held: a late join would admit them again', async () => {
+    const rows = await heldRedeem();
+    const spine = [];
+    const r = await signHeldJoins({ rows: async () => rows, laneBodies: () => [{ kind: 'leave', subject: 'webid:dana', author: 'dana-address' }], emitSpine: async (s) => { spine.push(s); return s; } }, { circleId: GROUP, selfRef: 'webid:anne' });
+    expect(r.signed).toHaveLength(0);
+    expect(spine).toHaveLength(0);
+  });
+
+  it('signs nothing when another admin EVICTED the person while the join was held', async () => {
+    const rows = await heldRedeem();
+    const spine = [];
+    const r = await signHeldJoins({ rows: async () => rows, laneBodies: () => [{ kind: 'evict', subject: 'webid:dana', author: 'cas-address' }], emitSpine: async (s) => { spine.push(s); return s; } }, { circleId: GROUP, selfRef: 'webid:anne' });
+    expect(r.signed).toHaveLength(0);
+    expect(spine).toHaveLength(0);
+  });
+
+  it('what decides nothing about her membership does not stop it: her member-props, another person\'s leave', async () => {
+    const rows = await heldRedeem();
+    const r = await signHeldJoins({ rows: async () => rows, laneBodies: () => [{ kind: 'member-props', subject: 'webid:dana' }, { kind: 'leave', subject: 'webid:eve' }], emitSpine: async (s) => s }, { circleId: GROUP, selfRef: 'webid:anne' });
+    expect(r.signed).toHaveLength(1);
   });
 
   it('a join still held is not counted as signed, and is tried again on the next answer', async () => {
     const rows = await heldRedeem();
-    expect((await signHeldJoins({ rows: async () => rows, joinedSubjects: () => [], emitSpine: async () => null }, { circleId: GROUP, selfRef: 'webid:anne' })).signed).toHaveLength(0);
-    expect((await signHeldJoins({ rows: async () => rows, joinedSubjects: () => [], emitSpine: async (s) => s }, { circleId: GROUP, selfRef: 'webid:anne' })).signed).toHaveLength(1);
+    expect((await signHeldJoins({ rows: async () => rows, laneBodies: () => [], emitSpine: async () => null }, { circleId: GROUP, selfRef: 'webid:anne' })).signed).toHaveLength(0);
+    expect((await signHeldJoins({ rows: async () => rows, laneBodies: () => [], emitSpine: async (s) => s }, { circleId: GROUP, selfRef: 'webid:anne' })).signed).toHaveLength(1);
   });
 });

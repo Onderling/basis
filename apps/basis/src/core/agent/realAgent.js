@@ -4232,7 +4232,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const circleId of circles) {
       const { signed } = await signHeldJoins({
         rows: async () => items,
-        joinedSubjects: () => (membershipRail.storedStatements(circleId) ?? []).filter((x) => x?.body?.kind === 'join').map((x) => x.body.subject),
+        laneBodies: () => (membershipRail.storedStatements(circleId) ?? []).map((x) => x?.body).filter(Boolean),
         emitSpine: membershipEmit,
       }, { circleId, selfRef: circleSelfRef(circleId) });
       if (signed.length) console.info(`[restore-hold] ${circleId.slice(0, 12)}: signed ${signed.length} join(s) the hold kept back`);

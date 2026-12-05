@@ -26,6 +26,7 @@
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
+import { keepCardRoutes } from '../../v2/cardRoutes.js';   // the routes a shared card keeps
 import { TRANSPORT_MODES } from '../../v2/circleSettingsControls.js';
 import {
   Agent, AgentIdentity, Bootstrap, InternalBus, InternalTransport, DataPart, Parts, TokenRegistry, CapabilityToken, WIRE_VERSION,
@@ -59,7 +60,7 @@ import { createSealingBackend } from '@onderling/pseudo-pod';            // the 
 import { reportNotReadable } from '@onderling/local-store';   // the one register the not-readable notice reads
 import { setShellContentSeal, onShellContentSeal } from '../../v2/localStoreSeal.js';        // hand the content key to the shell's own stores; NKN looks again when it arrives
 import { followNknPersonas, nknClientFor } from '../../v2/nknFollow.js';
-import { isNknOnForPersona, nknChoiceFrom } from '../../v2/nknSwitch.js';   // the one reader, asked by the invite path   // NKN per persona, on while the person has it on
+import { isNknOnForPersona, nknChoiceFrom, nknChoicesView } from '../../v2/nknSwitch.js';   // the one reader, asked by the invite path   // NKN per persona, on while the person has it on
 import { wireEventLogPersistence } from '../../v2/eventLogPersistence.js';   // the device log hydrates HERE, where the key is
 import {
   createHistoryMirror, hydrateHistory, exportHistoryArchive, restoreCheckFor,
@@ -2557,6 +2558,53 @@ export async function createRealHouseholdAgent(opts = {}) {
     catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'reveal-failed' })]; }
   }, { visibility: 'private' });   // 2.4b — the master recovery phrase: owner-only
 
+  // THE NKN SWITCHES (decision 2026-12-03, "NKN per persona"): one view for every screen (nknSwitch.js `nknChoicesView`),
+  // over the sealed choices the shell hands; a flip is stored and the persona's client follows it at once.
+  // the persona asked for: absent = the primary; one this device does not hold = null (refused, never another self)
+  const nknPersonaOf = (p) => (p === undefined || p === null || p === '' ? primaryId : (typeof p === 'string' && personas.has(p) ? p : null));
+  // THE BOX RUNS NO NKN (its shell hands no choices): both ops say so in plain words rather than show a switch
+  const runsNoNkn = () => typeof opts.nknChoices?.read !== 'function';
+  const runsNoNknLine = () => (typeof opts.t === 'function' ? opts.t('circle.nkn.runs_none') : 'circle.nkn.runs_none');
+  const hasConnectionPointFor = (pid) => {
+    const rt = personas.get(pid);
+    try { if ((sa.relays?.list?.(pid === primaryId ? undefined : { identity: rt?.chatId?.pubKey }) ?? []).length) return true; } catch { /* none listed */ }
+    return pid === primaryId && !!sa.relay?.url;
+  };
+  const nknViewOf = async (pid) => {
+    const choices = typeof opts.nknChoices?.read === 'function' ? await opts.nknChoices.read().catch(() => null) : null;
+    return nknChoicesView({ personaId: pid, choices, hasConnectionPoint: hasConnectionPointFor(pid) });
+  };
+  hostAgent.register('getNknChoices', async ({ parts }) => {
+    const a = parts?.[0]?.data ?? {};
+    if (runsNoNkn()) return [DataPart({ known: false, runsNkn: false, line: runsNoNknLine() })];
+    const pid = nknPersonaOf(a.persona);
+    if (!pid) return [DataPart({ ok: false, error: 'persona-not-held-here' })];
+    return [DataPart({ runsNkn: true, ...(await nknViewOf(pid)) })];
+  }, { visibility: 'private' });
+  hostAgent.register('setNknChoice', async ({ parts }) => {
+    const a = parts?.[0]?.data ?? {};
+    const store = opts.nknChoices;
+    if (runsNoNkn() || typeof store?.setContact !== 'function') return [DataPart({ ok: false, error: 'runs-no-nkn', line: runsNoNknLine() })];
+    const pid = nknPersonaOf(a.persona);
+    if (!pid) return [DataPart({ ok: false, error: 'persona-not-held-here' })];
+    const period = a.period === 'off' ? null : a.period;
+    try {
+      if (a.scope === 'contact') {
+        if (typeof a.contactId !== 'string' || !a.contactId) return [DataPart({ ok: false, error: 'contact-needed' })];
+        // only a contact this device holds: switching one on is a decision about a person in the book, not any key typed;
+        // switching off always goes (a contact removed since keeps no choice behind)
+        if (period !== null && !(await keptContactOf(a.contactId))) return [DataPart({ ok: false, error: 'not-a-contact-here' })];
+        await store.setContact(pid, a.contactId, period);
+      } else if (a.scope === 'ownDevices') await store.setOwnDevices(pid, period);
+      else if (a.scope === 'persona') {
+        if (period !== null && period !== 'always') return [DataPart({ ok: false, error: 'persona-is-always-or-off' })];
+        await store.setPersona(pid, period === 'always');
+      } else return [DataPart({ ok: false, error: 'unknown-scope' })];
+    } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'not-stored' })]; }
+    nknFollow?.refresh().catch(() => {});   // the client follows the new choice now, never awaited: a tap does not wait for an NKN start
+    return [DataPart({ ok: true, ...(await nknViewOf(pid)) })];
+  }, { visibility: 'private' });
+
   /* ─── Remote surfaces: pair-a-view grants ─────────────────────────────────
    * A paired view (a browser tab, a companion node's client) holds a standing SURFACE role —
    * one capability token per op the owner picked, issued by the PROFILE's canonical identity
@@ -5019,7 +5067,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // point they go to it. If the revoked device IS the point, the point moves here first.
   const circleRootMovedListeners = new Set();
   // a persona's NKN seed follows its circle root: a moved root reopens its client at the new address (the card follows)
-  circleRootMovedListeners.add(async () => { await nknFollow?.refresh(); });
+  // never awaited: a re-key does not wait for an NKN start (the follower reopens on its own)
+  circleRootMovedListeners.add(() => { nknFollow?.refresh().catch(() => {}); });
   // THE HAND-OVER of the next circle root to the person's SURVIVING full devices: sent only to the device addresses live
   // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
   // among them), over the own-devices lane, held for a device that is away. Each carries, per circle, the root's own
@@ -9058,6 +9107,13 @@ export async function createRealHouseholdAgent(opts = {}) {
         // a FUNCTION profile (a household bot) says so on its card — for display and the add-flow's words only; what a
         // person's app signs to is decided by their own admission, never by this claim
         if (!cardPersona) { try { if ((await myProfileKind()) === 'function') realArgs = { ...realArgs, bot: true }; } catch { /* a person's card */ } }
+        // THE ROUTES THE PERSON TICKED when sharing (cardRoutes.js): the ones left off go; at least one of the card's stays
+        {
+          const kept = keepCardRoutes(realArgs, realArgs.routes);
+          if (kept.error) return { error: kept.error };
+          realArgs = kept.args;
+          delete realArgs.routes;
+        }
         if (typeof console !== 'undefined') {
           console.log('[realAgent] getContactShareQr inject peerAddr=' + (myPeerAddr ? myPeerAddr.slice(0,16)+'…' : 'NONE'));
         }

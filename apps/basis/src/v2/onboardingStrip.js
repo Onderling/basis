@@ -31,7 +31,7 @@ export function keySnoozeUntil(now = Date.now()) {
  * @param {{handle: string|null, inCircle: boolean, introSeen: boolean, keyPending?: boolean}} s
  * @returns {Array<{id: 'key'|'reach'|'handle'|'intro'}>}
  */
-export function onboardingCards({ handle, inCircle, introSeen, keyPending = false, noRelay = false } = {}) {
+export function onboardingCards({ handle, inCircle, introSeen, keyPending = false, noRelay = false, nobodyCanReach = false } = {}) {
   const hasHandle = typeof handle === 'string' && handle.trim() !== '';
   const returning = hasHandle && inCircle;
   return [
@@ -39,7 +39,8 @@ export function onboardingCards({ handle, inCircle, introSeen, keyPending = fals
     // NO CONNECTION POINT: this device knows no relay (there is no baked-in one). Messages wait until it has one; the
     // card says what still works meanwhile (Nearby, a code scanned face to face, a point that comes with an invite)
     // and opens the connection points. A walk (rows 16/9/11) sent messages into nothing with no word about it.
-    ...(noRelay ? [{ id: 'reach' }] : []),
+    // …and with NKN off as well, NOBODY can reach the person (decision 2026-12-03): the card says that in plain words
+    ...(noRelay ? [nobodyCanReach ? { id: 'reach', nobody: true } : { id: 'reach' }] : []),
     ...(hasHandle ? [] : [{ id: 'handle' }]),
     ...(introSeen || returning ? [] : [{ id: 'intro' }]),
   ];
@@ -80,7 +81,10 @@ export async function materializeOnboarding(block, { callSkill, circles = [], al
   // a host that cannot say (no `relayKnown`) shows no reach card, rather than a false one
   let noRelay = false;
   if (typeof relayKnown === 'function') { try { noRelay = !(await relayKnown()); } catch { noRelay = false; } }
-  const cards = onboardingCards({ handle, inCircle, introSeen: seen, keyPending: keyDue, noRelay })
+  // with no connection point: is NKN off too? Asked of the agent's one view (`household.getNknChoices`); not known = not said
+  let nobodyCanReach = false;
+  if (noRelay) { try { nobodyCanReach = (await callSkill?.('household', 'getNknChoices', {}))?.nobodyCanReach === true; } catch { nobodyCanReach = false; } }
+  const cards = onboardingCards({ handle, inCircle, introSeen: seen, keyPending: keyDue, noRelay, nobodyCanReach })
     .map((c) => (c.id === 'handle' && name ? { ...c, name } : c));
   // in no circle: the block keeps one line pointing to Circles, even with every card done
   const noCircle = !inCircle;

@@ -1873,6 +1873,10 @@
       "text": "You have no connection point yet",
       "doc": "Today card when this device knows no relay (there is no baked-in one)."
     },
+    "onboarding_reach_nobody": {
+      "text": "Nobody can reach you now: you have no connection point and NKN is off. Add a connection point, or switch NKN on there for a contact or for yourself.",
+      "doc": "Today card with no connection point AND NKN off for this profile: nobody can reach the person (decision 2026-12-03). Plain words, the button opens the connection points."
+    },
     "onboarding_reach_hint": {
       "text": "Messages wait until there is one. What works already: Nearby, a code you scan together, and the connection point that comes with an invite.",
       "doc": "What waits, and what works already without a relay. Plain sentences, no dash constructions."
@@ -10580,6 +10584,68 @@
       }
     }
   },
+  "nkn": {
+    "settings_title": {
+      "text": "NKN: reach each other without a connection point",
+      "doc": "Connection points screen: the NKN section's heading (decision 2026-12-03)."
+    },
+    "settings_persona": {
+      "text": "Always on for this profile",
+      "doc": "Connection points: NKN always on for this profile (every contact and device can reach it)."
+    },
+    "settings_own_devices": {
+      "text": "My own devices",
+      "doc": "Connection points: NKN between this profile's own devices, for a period or always."
+    },
+    "settings_own_ended": {
+      "text": "NKN between your own devices has ended.",
+      "doc": "Connection points: the own-devices period ran out."
+    },
+    "contact_label": {
+      "text": "NKN for this person",
+      "doc": "Thread menu: the NKN switch for this contact (decision 2026-12-03). NKN reaches them with no connection point."
+    },
+    "choice_off": {
+      "text": "Off",
+      "doc": "An NKN period: off."
+    },
+    "choice_hour": {
+      "text": "For an hour",
+      "doc": "An NKN period."
+    },
+    "choice_day": {
+      "text": "For a day",
+      "doc": "An NKN period."
+    },
+    "choice_week": {
+      "text": "For a week",
+      "doc": "An NKN period."
+    },
+    "choice_always": {
+      "text": "Always",
+      "doc": "An NKN period."
+    },
+    "contact_ended": {
+      "text": "NKN for this person has ended. Switch it on again to reach each other without a connection point.",
+      "doc": "Thread: the period the person picked ran out (said, not a switch silently gone dark)."
+    },
+    "ask": {
+      "text": "This person can only be reached over NKN. Turn on NKN for this person?",
+      "doc": "Asked on opening a contact whose card names NKN only while NKN is off for them."
+    },
+    "ask_always": {
+      "text": "Always on: under Connection points",
+      "doc": "Under the question: always is set with the connection points, not in a thread."
+    },
+    "ask_not_now": {
+      "text": "Not now",
+      "doc": "Closes the question; it comes back the next time the thread opens."
+    },
+    "runs_none": {
+      "text": "This device runs no NKN: it is reached through its connection point only.",
+      "doc": "The box (a device with no screen) runs no NKN client: what /nkn and /set-nkn answer there (decision 2026-12-03)."
+    }
+  },
   "shareContact": {
     "title": {
       "text": "Share my card",
@@ -10620,6 +10686,22 @@
     "link_withdraw": {
       "text": "Withdraw this link",
       "doc": "Button on the share panel: the link stops letting its opener write directly; a new link is shown (Frits 2026-11-12)."
+    },
+    "routes_label": {
+      "text": "Ways to reach you on this card",
+      "doc": "Share panel: above the route ticks, shown when the card can name more than one route (decision 2026-12-03)."
+    },
+    "route_relay": {
+      "text": "Connection point",
+      "doc": "Share panel tick: the card names the connection point (relay) you are on."
+    },
+    "route_nkn": {
+      "text": "NKN, direct without a connection point",
+      "doc": "Share panel tick: the card names your profile's own NKN address."
+    },
+    "routes_hint": {
+      "text": "At least one stays on.",
+      "doc": "Share panel, under the route ticks: the last one cannot be switched off."
     }
   },
   "tasks": {

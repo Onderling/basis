@@ -139,6 +139,14 @@
     "what": "Maak een aanbod om een nieuw apparaat toe te voegen.",
     "params": {"relayUrl": "via welk verbindingspunt"}
   },
+  "getNknChoices": {
+    "what": "Zie welke wegen om je te bereiken aan staan.",
+    "params": {"persona": "als welk profiel"}
+  },
+  "setNknChoice": {
+    "what": "Zet NKN aan of uit, voor een contact, je eigen apparaten of dit profiel.",
+    "params": {"scope": "waarvoor", "contactId": "welk contact", "period": "hoe lang", "persona": "als welk profiel"}
+  },
   "revealOwnerPhrase": {
     "what": "Laat je herstelzin zien.",
     "params": {}

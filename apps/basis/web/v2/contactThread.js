@@ -17,6 +17,7 @@ import { translatorOr } from '../../src/locales/translatorOr.js';
 import { returnedMarkerKey } from '../../src/v2/contactDelete.js';
 import { heldNoteKey } from '../../src/v2/heldNote.js';
 import { paintFace } from './faceView.js';
+import { CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../src/v2/contactNkn.js';
 import { buildAttachControl } from './attachControl.js';
 
 // Privacy-badge palette (§10c) — the discrete states map to Onderling status tokens (mirrors
@@ -75,6 +76,11 @@ export function renderContactThread(container, {
   onDelete = null,         // L114: () => void — delete this contact (the shell confirms first); a person's thread only
   self = null,             // who you are in this thread (`contactThreadSelf`: `{id, name}`); its avatar, top right, opens the lens
   deletedAt = null,        // L114: when this contact was deleted — a return after it says "verwijderd", not "verborgen"
+  nkn = null,              // NKN for this person (`contactNknState`): the period, ended, and whether to ask; null = nothing to switch
+  onSetNkn = null,         // (choice) => void — a period or 'off', through household.setNknChoice
+  nknAskClosed = false,    // the person closed the question for this open ("Not now")
+  onCloseNknAsk = null,
+  onOpenPoints = null,     // "always" is set under the connection points
 } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'contactThread.js');
@@ -188,6 +194,24 @@ export function renderContactThread(container, {
     });
     menuItems.push(hide);
   }
+  // NKN FOR THIS PERSON (contactNkn.js): a period, off, or always; only when their card names an NKN address
+  if (nkn && typeof onSetNkn === 'function') {
+    const wrap = document.createElement('label');
+    wrap.className = 'cc-cthread__nkn';
+    wrap.append(document.createTextNode(`${tr('circle.nkn.contact_label')} `));
+    const pick = document.createElement('select');
+    pick.className = 'cc-cthread__nkn-pick';
+    for (const choice of CONTACT_NKN_CHOICES) {
+      const o = document.createElement('option');
+      o.value = choice;
+      o.textContent = tr(`circle.nkn.choice_${choice}`);
+      pick.appendChild(o);
+    }
+    pick.value = nkn.choice;
+    pick.addEventListener('change', () => onSetNkn(pick.value));
+    wrap.appendChild(pick);
+    menuItems.push(wrap);
+  }
   // DELETE (L114): hide + leave the pair circle, a relationship act. The shell asks first (the confirm is the undo).
   if (typeof hidden === 'boolean' && typeof onDelete === 'function') {
     const del = document.createElement('button');
@@ -220,6 +244,46 @@ export function renderContactThread(container, {
     const note = document.createElement('div');
     note.className = 'cc-cthread__floor';
     note.textContent = `🛡 ${floor.label}`;
+    container.appendChild(note);
+  }
+  // NKN FOR THIS PERSON, said under the header: the question when their card names NKN only and it is off for them (an
+  // hour, a day, a week; always lives under the connection points), else a period that ran out, said as ended
+  if (nkn && typeof onSetNkn === 'function' && nkn.ask && !nknAskClosed) {
+    const box = document.createElement('div');
+    box.className = 'cc-cthread__nkn-ask';
+    const q = document.createElement('p');
+    q.textContent = tr('circle.nkn.ask');
+    box.appendChild(q);
+    for (const choice of CONTACT_NKN_ASK) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cc-btn';
+      b.dataset.nkn = choice;
+      b.textContent = tr(`circle.nkn.choice_${choice}`);
+      b.addEventListener('click', () => onSetNkn(choice));
+      box.appendChild(b);
+    }
+    if (typeof onOpenPoints === 'function') {
+      const always = document.createElement('button');
+      always.type = 'button';
+      always.className = 'cc-btn cc-btn--quiet';
+      always.textContent = tr('circle.nkn.ask_always');
+      always.addEventListener('click', () => onOpenPoints());
+      box.appendChild(always);
+    }
+    if (typeof onCloseNknAsk === 'function') {
+      const later = document.createElement('button');
+      later.type = 'button';
+      later.className = 'cc-btn cc-btn--quiet';
+      later.textContent = tr('circle.nkn.ask_not_now');
+      later.addEventListener('click', () => onCloseNknAsk());
+      box.appendChild(later);
+    }
+    container.appendChild(box);
+  } else if (nkn?.ended) {
+    const note = document.createElement('div');
+    note.className = 'cc-cthread__floor';
+    note.textContent = tr('circle.nkn.contact_ended');
     container.appendChild(note);
   }
 

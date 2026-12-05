@@ -41,6 +41,12 @@ catalogue's baseline and moves here as it is written up.
   agent's one view of peer addresses, `realAgent.js`), and the agent binds it to the card's key, proven, at connect and
   after a card is taken (`addContactFromQr`, `acceptMessageRequest`), so a line from it is that contact's. A bind never
   moves an address already bound to another key.
+- NKN is switched on by the person (decision 2026-12-03): per contact for an hour, a day, a week or always, for "my own
+  devices" with the same periods, and for the persona itself always. The choices are this device's own, sealed
+  (`nknSwitch.js`); one reader says whether NKN is on for a persona, and the persona's client follows it
+  (`nknFollow.js`). Screens read and flip them through `household.getNknChoices` and `household.setNknChoice`, which also
+  say when nobody can reach the person (no connection point and NKN off). Sharing a card, each route on it is a tick and
+  one stays (`cardRoutes.js`, `getContactShareQr`'s `routes`).
 - Requests: `message-request` rows on the same store, beside the book and never in it, one per (self, sender):
   `apps/pinboard/src/lib/MessageRequests.js`. The type (`packages/item-types/src/types/messageRequest.js`) is an
   own-devices type; its held turns are a set that grows by union between the person's devices (keyed by message id,
@@ -71,6 +77,7 @@ catalogue's baseline and moves here as it is written up.
 <!-- catalogue-ops
 pinboard: holdMessageRequest listMessageRequests acceptMessageRequest ignoreMessageRequest removeMessageRequest
 pinboard: mintSharedCard listSharedCards withdrawSharedCard useSharedCard clearContactLinkToken
+household: getNknChoices setNknChoice
 -->
 
 ## Proof

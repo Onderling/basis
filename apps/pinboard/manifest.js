@@ -859,6 +859,9 @@ export const pinboardManifest = {
         { name: 'extra-relays', kind: 'string', required: false },
         // WHICH OF YOU the card introduces: a persona's id — its own key, address, person key and relays; absent = the default
         { name: 'persona', kind: 'string', required: false },
+        // THE ROUTES THE CARD KEEPS (comma list of relay · nkn; absent = every route it has): a person sharing leaves a
+        // route off, and at least one stays (a card naming none is refused)
+        { name: 'routes', kind: 'string', required: false },
       ],
       surfaces: {
         slash: { command: '/share-my-contact', body: 'flags' },

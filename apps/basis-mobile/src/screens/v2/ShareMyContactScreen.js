@@ -15,6 +15,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Share, useWindowDimensio
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QrCodeView } from '@onderling/react-native/qr/view';
 import { loadShareMyContact, sharedLinkState, sharedLinkWords, withdrawSharedLink, CONTACT_QR } from '../../../../basis/src/v2/contactCardLink.js';
+import { flipCardRoute } from '../../../../basis/src/v2/cardRoutes.js';
 import { t, lang } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
@@ -28,6 +29,8 @@ export default function ShareMyContactScreen({ callSkill, onBack, backLabel = nu
   const [state, setState] = useState({ loading: true, payload: null, link: null, qr: null, token: null, linkState: null });
   // every showing mints a NEW link (L806): a withdraw shows a fresh one, so it reloads like a new showing
   const [showing, setShowing] = useState(0);
+  // the route ticks (cardRoutes.js): null = every route the card can name; a flip shows the card again
+  const [routes, setRoutes] = useState(null);
   // A tap enlarges the QR to the screen's width, for a camera across the table; a second tap brings it back.
   const [large, setLarge] = useState(false);
   const { width: screenW } = useWindowDimensions();
@@ -36,12 +39,13 @@ export default function ShareMyContactScreen({ callSkill, onBack, backLabel = nu
   useEffect(() => {
     let alive = true;
     (async () => {
-      const r = typeof callSkill === 'function' ? await loadShareMyContact({ callSkill, appUrl }) : { payload: null, link: null, qr: null, token: null };
+      const r = typeof callSkill === 'function' ? await loadShareMyContact({ callSkill, appUrl, routes }) : { payload: null, link: null, qr: null, token: null, available: [], ticked: [] };
       const linkState = r.token ? sharedLinkWords(await sharedLinkState({ callSkill, token: r.token }), { t, lang: lang() }) : null;
       if (alive) setState({ loading: false, ...r, linkState });
     })();
     return () => { alive = false; };
-  }, [callSkill, appUrl, showing]);
+  }, [callSkill, appUrl, showing, routes]);
+  const flipRoute = (route) => setRoutes(flipCardRoute(state.available, state.ticked, route));
 
   const withdraw = async () => {
     if (!state.token) return;
@@ -87,6 +91,22 @@ export default function ShareMyContactScreen({ callSkill, onBack, backLabel = nu
               ) : null}
             </View>
           ) : null}
+          {/* the route ticks: only when the card can name more than one route; the last one cannot go off */}
+          {(state.available ?? []).length > 1 ? (
+            <View testID="share-contact-routes">
+              <Text style={styles.label}>{t('circle.shareContact.routes_label')}</Text>
+              {state.available.map((route) => {
+                const on = (state.ticked ?? state.available).includes(route);
+                const last = on && (state.ticked ?? state.available).length === 1;
+                return (
+                  <Pressable key={route} onPress={() => flipRoute(route)} disabled={last} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: last }} testID={`share-contact-route-${route}`}>
+                    <Text style={styles.route}>{`${on ? '☑' : '☐'} ${t(`circle.shareContact.route_${route}`)}`}</Text>
+                  </Pressable>
+                );
+              })}
+              <Text style={styles.label}>{t('circle.shareContact.routes_hint')}</Text>
+            </View>
+          ) : null}
           <Pressable style={styles.button} onPress={share} accessibilityRole="button" testID="share-contact-share">
             <Text style={styles.buttonText}>{t('circle.shareContact.share')}</Text>
           </Pressable>
@@ -110,4 +130,5 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   button:     { marginTop: 16, alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: theme.color.accent },
   buttonText: { fontSize: 14, fontWeight: '600', color: theme.color.accentContrast },
   withdraw:   { fontSize: 14, color: theme.color.accent, marginTop: 8 },
+  route:      { fontSize: 14, color: theme.color.ink, marginTop: 6 },
 });

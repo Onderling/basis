@@ -105,6 +105,9 @@ export const SEAMS = Object.freeze([
   // circle rides, else the relay the device knows, a point added by hand included (`inviteRelayUrl`); removing the point
   // that is the saved relay setting empties the setting (`removingForgetsRelaySetting`), else the device still "knows" it.
   { id: 'invite-relay', pattern: /inviteRelayUrl\(/, shells: ['web', 'mobile'], why: 'an invite made after a point was added by hand says "no connection point" and keeps NKN on' },
+  // A POINT ADDED BY HAND IS TAKEN UP: on a device with no relay it becomes the relay (set-relay: saved, dialled as the
+  // primary, the circle addresses registered); beside a relay it is added and the addresses are registered again.
+  { id: 'hand-added-point-taken-up', pattern: /handAddedPointRoute\(/, shells: ['web', 'mobile'], why: 'a device that started with no relay adds one, shows Connected, and every circle made or joined stays mute until a restart' },
   { id: 'point-removal-forgets-setting', pattern: /removingForgetsRelaySetting\(/, shells: ['web', 'mobile'], why: 'a person who removed their only point is never told nobody can reach them, and the next start dials the removed point' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
   // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that

@@ -119,7 +119,7 @@ import {
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
   createRelayQuestion,
-  inviteRelayUrl, removingForgetsRelaySetting,
+  inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
@@ -4335,8 +4335,16 @@ function showConnectionPoints() {
     if (!added?.ok) { addError = pointAddErrorKey(added?.reason); redraw(); return; }
     addError = null; redraw();
     try {
-      const r = await _peerAgent?.addRelay?.(url, { awaitReady: true });
-      addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
+      // a device with no relay yet takes the point AS its relay (saved, dialled as the primary, the circle addresses
+      // registered on it); one with a relay adds it beside, and registers the circle addresses again (shared rule)
+      if (handAddedPointRoute({ saved: localStorageRelayIo().load(), primaryUrl: _peerAgent?.relay?.url ?? null }) === 'set-relay') {
+        const r = await applyRelayUrl(url);
+        addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
+      } else {
+        const r = await _peerAgent?.addRelay?.(url, { awaitReady: true });
+        addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
+        registerCirclePresence(_peerAgent);
+      }
     } catch { addError = 'circle.nearbyScreen.point_add_failed'; }
     redraw();
   }

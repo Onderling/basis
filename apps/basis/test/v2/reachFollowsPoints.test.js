@@ -6,7 +6,7 @@
  * relay" from the saved setting first (`knownRelayUrl`), and the invite's fallback skipped a point added by hand.
  */
 import { describe, it, expect } from 'vitest';
-import { createConnectionPoints, knownRelayUrl, inviteRelayUrl, removingForgetsRelaySetting } from '../../src/v2/connectionPoints.js';
+import { createConnectionPoints, knownRelayUrl, inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute } from '../../src/v2/connectionPoints.js';
 
 const P = 'wss://relay.test';
 const Q = 'wss://other.relay.test';
@@ -41,5 +41,12 @@ describe('the relay a device knows follows the points it adds and removes', () =
     expect(inviteRelayUrl({ circleId: 'c1', pointsFor, saved: P, list: [] })).toBe(Q);
     expect(inviteRelayUrl({ circleId: 'c2', pointsFor, saved: P, list: [] })).toBe(P);
     expect(inviteRelayUrl({ circleId: 'c2', pointsFor, saved: null, list: [] })).toBe(null);
+  });
+
+  it('a point added by hand on a device with no relay becomes its relay (a primary, the circle addresses on it)', () => {
+    expect(handAddedPointRoute({ saved: null, primaryUrl: null })).toBe('set-relay');
+    expect(handAddedPointRoute({ saved: '  ', primaryUrl: null })).toBe('set-relay');
+    expect(handAddedPointRoute({ saved: P, primaryUrl: null }), 'a saved relay: added beside it').toBe('add');
+    expect(handAddedPointRoute({ saved: null, primaryUrl: P }), 'a live primary: added beside it').toBe('add');
   });
 });

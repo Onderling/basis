@@ -370,6 +370,30 @@ export async function verifyMembershipCodeForPeer({
     };
   }
 
+  // THE JOIN THIS ADMISSION SIGNS, built once: signed below, and kept on the redemption row, so a join the restore's hold
+  // kept back (a restored device whose history has not answered) is signed from the row when it does (`signHeldJoins`)
+  const joinerKey = personKeyAnnouncement(a.personKey);
+  const joinPayload = {
+    // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
+    // as a shown hint only; nothing decides on it
+    at: now,
+    // A FUNCTION PROFILE, stated by THIS admin: only for a code the admin minted for a bot, and only when the
+    // redeemer says it runs one. The fold reads it from this admin-signed join; a claim on an ordinary code says nothing.
+    ...(valid?.source?.forFunction === true && a.profileKind === 'function' ? { kind: 'function' } : {}),
+    // The handle the joiner presented, so every device that folds this join can name them — the redemption
+    // row above carries it too, but only the admitting device ever holds that row. Self-asserted, like the
+    // circle address; uniqueness within the circle is enforced at redemption, before this is emitted.
+    ...(typeof a.peerDisplay === 'string' && a.peerDisplay ? { peerDisplay: a.peerDisplay } : {}),
+    // The remote joiner's acceptance, forwarded from the redeem request (task #80). The admin signs the
+    // join; the acceptance value is the joiner's — recorded verbatim, refused-at-fold when absent on a
+    // rules-gated circle.
+    ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
+    // The joiner's FIRST person key, forwarded from the redeem request the same way — recorded verbatim.
+    ...(joinerKey ? { personKey: joinerKey } : {}),
+    // THE ADDRESS THIS ADMISSION ADMITS, as verified above (its proof checked): for a person whose key forked, the fold
+    // hears again what this address signs from here, and only this address (rosterFold.js, the way back after a fork)
+    ...(verifiedCircleAddress ? { circleAddress: verifiedCircleAddress } : {}),
+  };
   // SERIALISED per (circle, name), so the bot-name check below and the write cannot interleave with a second
   // joiner of the same name; unrelated joins still run concurrently.
   const claimed = await withHandleClaim(store, a.groupId, a.peerDisplay, async () => {
@@ -394,6 +418,8 @@ export async function verifyMembershipCodeForPeer({
         codeId:         valid.id,
         redeemedBy:     a.requesterWebid,
         redeemedAt:     now,
+        // the join this admission signs (below), kept so a join the restore's hold kept back is signed later (`signHeldJoins`)
+        joinPayload,
         expiresAt:      valid.source.expiresAt,
         confirmedBy:    from,
         channel:        'peer',
@@ -446,28 +472,9 @@ export async function verifyMembershipCodeForPeer({
   // ADMIN's device confirming a REMOTE joiner, who is not here to sign — so the ADMIN signs `join` with their
   // own identity (author = admin, subject = the joiner). Admin authorship is sound: the admin is the authority
   // that validated the code + enforced the ceiling, and a join needs no authority in the fold anyway. Additive.
-  const joinerKey = personKeyAnnouncement(a.personKey);
   const joinStatement = await emitSpine?.({ kind: 'join', circleId: a.groupId, subject: a.requesterWebid, actor: from, payload: {
     redemptionRef: item.id,
-    // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
-    // as a shown hint only; nothing decides on it
-    at: now,
-    // A FUNCTION PROFILE, stated by THIS admin: only for a code the admin minted for a bot, and only when the
-    // redeemer says it runs one. The fold reads it from this admin-signed join; a claim on an ordinary code says nothing.
-    ...(valid?.source?.forFunction === true && a.profileKind === 'function' ? { kind: 'function' } : {}),
-    // The handle the joiner presented, so every device that folds this join can name them — the redemption
-    // row above carries it too, but only the admitting device ever holds that row. Self-asserted, like the
-    // circle address; uniqueness within the circle is enforced at redemption, before this is emitted.
-    ...(typeof a.peerDisplay === 'string' && a.peerDisplay ? { peerDisplay: a.peerDisplay } : {}),
-    // The remote joiner's acceptance, forwarded from the redeem request (task #80). The admin signs the
-    // join; the acceptance value is the joiner's — recorded verbatim, refused-at-fold when absent on a
-    // rules-gated circle.
-    ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
-    // The joiner's FIRST person key, forwarded from the redeem request the same way — recorded verbatim.
-    ...(joinerKey ? { personKey: joinerKey } : {}),
-    // THE ADDRESS THIS ADMISSION ADMITS, as verified above (its proof checked): for a person whose key forked, the fold
-    // hears again what this address signs from here, and only this address (rosterFold.js, the way back after a fork)
-    ...(verifiedCircleAddress ? { circleAddress: verifiedCircleAddress } : {}),
+    ...joinPayload,
   } });
   // MEMBERSHIP FIRST, THE KEY FOLLOWS (as in the self redeem): the grant names the join it follows.
   await grantKey({ webId: a.requesterWebid, sealingPublicKey: sealingKeyFor(a, verifiedCircleAddress, deriveSealingKey), groupId: a.groupId, metrics, podAgent: podAgentOf(a), admittedBy: statementHashOf(joinStatement) });
@@ -482,6 +489,42 @@ export async function verifyMembershipCodeForPeer({
     ...(joinStatement && typeof joinStatement === 'object' && joinStatement.body && joinStatement.sig ? { joinStatement } : {}),
     _sync:        simulateSync(),
   };
+}
+
+/**
+ * signHeldJoins(deps, {circleId, selfRef})
+ *   — the joins this device admitted in `circleId` whose signing the restore's hold kept back, signed now. A restored
+ *   device whose history in a circle has not answered signs nothing there (it would fork its address), so a newcomer it
+ *   admitted meanwhile got a redemption row and a key but no `join`, and the roster is the fold over signed statements:
+ *   every device that folds the lane later misses them. When the hold frees the lane, each redemption row this device
+ *   confirmed (`confirmedBy` is its self there) that kept its `joinPayload` and whose redeemer no join, leave or evict on
+ *   the lane names yet is signed with that same payload. Any of the three: a join by anyone (the joiner's own, another
+ *   admin's, this one's on a second try) means it is done; a leave or an evict means the person left or was removed while
+ *   the join was held, and a late join would come after it and admit them again. The rows live in the store, so a
+ *   restart between the hold and the answer keeps them.
+ *
+ * @param {{rows: () => Promise<object[]>, laneBodies: () => object[], emitSpine: Function}} deps
+ *   `rows`: the circle's membership-redemption items; `laneBodies`: the statement bodies on the circle's membership lane now
+ * @returns {Promise<{signed: object[]}>}  the join statements signed (the emitter fans them)
+ */
+const DECIDING_KINDS = new Set(['join', 'leave', 'evict']);
+export async function signHeldJoins({ rows, laneBodies, emitSpine }, { circleId, selfRef } = {}) {
+  const signed = [];
+  if (typeof circleId !== 'string' || !circleId || typeof selfRef !== 'string' || !selfRef || typeof emitSpine !== 'function') return { signed };
+  let items = [];
+  try { items = (await rows()) ?? []; } catch { items = []; }
+  // a join, a leave or an evict naming the person: done, or they left or were removed while the join was held
+  const decided = new Set((laneBodies() ?? []).filter((b) => DECIDING_KINDS.has(b?.kind) && typeof b.subject === 'string').map((b) => b.subject));
+  for (const it of items) {
+    const src = it?.source;
+    if (src?.groupId !== circleId || src.confirmedBy !== selfRef) continue;
+    const who = src.redeemedBy;
+    if (typeof who !== 'string' || !who || decided.has(who)) continue;
+    if (!src.joinPayload || typeof src.joinPayload !== 'object') continue;
+    const st = await emitSpine({ kind: 'join', circleId, subject: who, actor: selfRef, payload: { redemptionRef: it.id, ...src.joinPayload } }).catch(() => null);
+    if (st) { signed.push(st); decided.add(who); }
+  }
+  return { signed };
 }
 
 /**

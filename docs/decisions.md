@@ -2571,8 +2571,7 @@ written yet; the fold and the writer are tested on their own.
 like a device added from another device. It cannot show the words again; My data says so in plain words, and that
 the written-down words still work. Only a device that holds the owner root shows them (`revealOwnerPhrase`).
 
-**Why:** a phone that is taken while unlocked cannot give the words away. One week before the first testers, nothing
-changes in what a device holds.
+**Why:** a phone that is taken while unlocked cannot give the words away.
 
 **Alternatives:** *a restored device keeps the seed like a first device* and can show the words: one rule for every
 full device, more to lose with the phone. Parked to consider after the alpha.

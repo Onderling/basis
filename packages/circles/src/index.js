@@ -56,7 +56,7 @@ export { createGroupWithRules, createGroupV2 } from './circleCreate.js';
 // `revokeKey` hook, so circles never holds the key custodian (`controlAgent`). Pinboard binds the hook to
 // `grant/revokePodAccess`.
 export {
-  redeemMembershipCode, verifyMembershipCodeForPeer, leaveGroup, removeMember, acceptGroupRules,
+  redeemMembershipCode, verifyMembershipCodeForPeer, leaveGroup, removeMember, acceptGroupRules, signHeldJoins,
   emitMemberProps, memberPropsPerCircle, MEMBER_PROPS_FIELDS,
 } from './circleMembershipWriters.js';
 export { hasHumanRules } from './circleRulesDoc.js';

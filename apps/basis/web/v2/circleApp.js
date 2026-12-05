@@ -273,6 +273,7 @@ import { renderPersonCard } from './personCard.js';
 import { createPersonClock, webAppState } from '../../src/v2/personClock.js';
 import { personWeekOn, switchPersonWeek } from '../../src/v2/personWeekOverview.js';
 import { contactCardFromLink, loadShareMyContact, sharedLinkState, sharedLinkWords, withdrawSharedLink } from '../../src/v2/contactCardLink.js';
+import { flipCardRoute } from '../../src/v2/cardRoutes.js';
 import { buildContactUnread, totalUnread, sealedContactSeenStore } from '../../src/v2/contactUnread.js';
 import { createCircleSeenMarks, circleSeenMarksIo } from '../../src/v2/circleSeenMarks.js';
 import { renderShareMyContact } from './shareMyContact.js';
@@ -5233,12 +5234,14 @@ function backToTab() { repaintActiveTab(); }
 // this app's own URL with the card in the fragment; opening it adds the contact (see the boot's `#contact=` hook).
 // Every showing mints a NEW link (L806, Frits 2026-11-12): its first opener reaches me directly, anyone after is a
 // request; the panel says the link's state and offers to withdraw it (a fresh link is shown after).
-async function showShareMyContact() {
+// The route ticks (cardRoutes.js) hold while the panel is open; a flip shows the card again with the routes ticked.
+async function showShareMyContact(routes = null) {
   hideTabBar();
-  const { payload, link, qr, token } = await loadShareMyContact({ callSkill: rawCallSkill, appUrl: `${window.location.origin}${window.location.pathname}` });
+  const { payload, link, qr, token, available, ticked } = await loadShareMyContact({ callSkill: rawCallSkill, appUrl: `${window.location.origin}${window.location.pathname}`, routes });
   const linkState = token ? sharedLinkWords(await sharedLinkState({ callSkill: rawCallSkill, token }), { t, lang: currentLang() }) : null;
-  const onWithdraw = token ? async () => { await withdrawSharedLink({ callSkill: rawCallSkill, token }); await showShareMyContact(); } : null;
-  renderShareMyContact(rootEl, { payload, link, qr, linkState, onWithdraw, t, onBack: backToTab, backLabel: t('circle.back_to', { place: t(settingsBackFor(_activeTab, basisManifest).labelKey) }) });
+  const onWithdraw = token ? async () => { await withdrawSharedLink({ callSkill: rawCallSkill, token }); await showShareMyContact(ticked); } : null;
+  const onFlipRoute = (route) => { showShareMyContact(flipCardRoute(available, ticked, route)); };
+  renderShareMyContact(rootEl, { payload, link, qr, linkState, onWithdraw, available, ticked, onFlipRoute, t, onBack: backToTab, backLabel: t('circle.back_to', { place: t(settingsBackFor(_activeTab, basisManifest).labelKey) }) });
 }
 
 // SILENT out-of-circle delivery — the "shared with me" inbox (a Mij sub-screen). Reads the

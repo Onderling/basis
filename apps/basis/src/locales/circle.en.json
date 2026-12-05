@@ -10620,6 +10620,22 @@
     "link_withdraw": {
       "text": "Withdraw this link",
       "doc": "Button on the share panel: the link stops letting its opener write directly; a new link is shown (Frits 2026-11-12)."
+    },
+    "routes_label": {
+      "text": "Ways to reach you on this card",
+      "doc": "Share panel: above the route ticks, shown when the card can name more than one route (decision 2026-12-03)."
+    },
+    "route_relay": {
+      "text": "Connection point",
+      "doc": "Share panel tick: the card names the connection point (relay) you are on."
+    },
+    "route_nkn": {
+      "text": "NKN, direct without a connection point",
+      "doc": "Share panel tick: the card names your profile's own NKN address."
+    },
+    "routes_hint": {
+      "text": "At least one stays on.",
+      "doc": "Share panel, under the route ticks: the last one cannot be switched off."
     }
   },
   "tasks": {

@@ -10617,6 +10617,22 @@
     "link_withdraw": {
       "text": "Link intrekken",
       "doc": "Button on the share panel: the link stops letting its opener write directly; a new link is shown (Frits 2026-11-12)."
+    },
+    "routes_label": {
+      "text": "Hoe je bereikbaar bent via deze kaart",
+      "doc": "Share panel: above the route ticks, shown when the card can name more than one route (decision 2026-12-03)."
+    },
+    "route_relay": {
+      "text": "Verbindingspunt",
+      "doc": "Share panel tick: the card names the connection point (relay) you are on."
+    },
+    "route_nkn": {
+      "text": "NKN, rechtstreeks zonder verbindingspunt",
+      "doc": "Share panel tick: the card names your profile's own NKN address."
+    },
+    "routes_hint": {
+      "text": "Er blijft er minstens een aan.",
+      "doc": "Share panel, under the route ticks: the last one cannot be switched off."
     }
   },
   "tasks": {

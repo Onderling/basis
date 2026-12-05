@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
-import { decodeContactCard } from '../src/v2/contactCardLink.js';
+import { decodeContactCard, loadShareMyContact } from '../src/v2/contactCardLink.js';
 import { cardRoutesOf, flipCardRoute } from '../src/v2/cardRoutes.js';
 
 describe('the routes a shared card keeps', () => {
@@ -45,6 +45,17 @@ describe('the routes a shared card keeps', () => {
 
   it('a choice that leaves no route is refused, not a card that names nobody', async () => {
     expect(await card({ routes: 'nothing-known' })).toEqual({ error: 'one-route-stays' });
+  });
+
+  it('the share screen\'s loader (both shells): the routes there are, and the card with only the ticked ones', async () => {
+    const callSkill = (app, op, args) => anna.agent.callSkill(app, op, args);
+    const full = await loadShareMyContact({ callSkill });
+    expect(full.available).toEqual(['relay', 'nkn']);
+    expect(full.ticked).toEqual(['relay', 'nkn']);
+    const nknOnly = await loadShareMyContact({ callSkill, routes: ['nkn'] });
+    expect(nknOnly.available, 'the ticks still show both routes').toEqual(['relay', 'nkn']);
+    expect(nknOnly.ticked).toEqual(['nkn']);
+    expect(cardRoutesOf(decodeContactCard(nknOnly.payload))).toEqual(['nkn']);
   });
 
   it('the ticks: the last one cannot be taken off', () => {

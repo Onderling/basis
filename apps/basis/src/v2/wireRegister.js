@@ -14,6 +14,9 @@
  *   - `blockList: false` marks a direct row that is NOT refused to a blocked address (kept as it was; ruled per row).
  *   - `inMap` marks a row the shells key in a handler map that the block-list fitness tests read; `mapKey` is the name
  *     that map keys it by when it is not the wire value (an imported constant's NAME, or the catch-up trio's role).
+ *   - `admits` and `writes` on every `inMap` row: who that entry lets write on this device (`WIRE_ADMITS`) and which
+ *     stores its handler writes (`WIRE_STORES`); what someone else's message may write without a tap, declared once
+ *     (test/fitness/wireAdmission.test.js; the doors themselves are held by the door tests).
  *
  * Under test, the one wire call (`wireSend` in realAgent) refuses a payload whose subtype has no row here or whose keys
  * and kinds are not the row's (test/support/wireShapeCheck.setup.js), so the whole suite walks every real send path
@@ -35,9 +38,30 @@ export const wireShapeCheckSet = () => shapeCheck !== null;
 export const WIRE_HOMES = Object.freeze(['direct', 'circle', 'own']);
 export const VALUE_KINDS = Object.freeze(['string', 'number', 'boolean', 'list', 'object']);
 
+/**
+ * Who a handled entry lets write on this device (`admits`). There is no "anyone": a first message from someone the
+ * person did not choose is a request, and every other entry names who may write.
+ *   door         the contact door: a sender the person knows goes on; anyone else is held as a request, nothing else kept
+ *   known        only a sender the contact door counts as known; nothing at all is kept from anyone else
+ *   my-ask       an answer to something this device sent (its message id, its pending join, a screen it offered)
+ *   event-party  the party my event names: an invited person's answer, the organiser's cancel
+ *   code         someone holding an invite code of mine, checked against it
+ *   member       a member of that circle on this device's roster (signed statements, checked against the roster)
+ *   own          one of this person's own devices
+ *   companion    a companion this box keeps as a contact
+ *   root-signed  a statement the linked person's root signed (any party may deliver it)
+ */
+export const WIRE_ADMITS = Object.freeze(['door', 'known', 'my-ask', 'event-party', 'code', 'member', 'own', 'companion', 'root-signed']);
+/** What a handled entry's handler may write (`writes`): the stores, by what a person would call them. */
+export const WIRE_STORES = Object.freeze([
+  'thread', 'book', 'pair-roster', 'requests', 'peer-graph', 'shared-with-me', 'delivery-state', 'calendar', 'roster',
+  'circles', 'screens', 'grants', 'revocations', 'circle-log', 'recipes', 'circle-key',
+]);
+
 function row(home, fields, extra = {}) {
   if (!WIRE_HOMES.includes(home)) throw new Error(`wireRegister: unknown home '${home}'`);
-  return Object.freeze({ home, v: 1, fields: Object.freeze({ subtype: 'string', ...fields }), ...extra });
+  const writes = Array.isArray(extra.writes) ? { writes: Object.freeze([...extra.writes]) } : {};
+  return Object.freeze({ home, v: 1, fields: Object.freeze({ subtype: 'string', ...fields }), ...extra, ...writes });
 }
 
 // The fields a circle lane's statement broadcast and its catch-up carry (chat, items, key, membership, governance,
@@ -60,29 +84,29 @@ const DEVICE_CLAIM = { deviceId: 'string', at: 'number' };
 /** Every wire subtype, by its wire value. */
 export const WIRE = Object.freeze({
   // ── direct: a person's messages, files and answers ──────────────────────────────────────────────────────────────
-  'contact-msg':           row('direct', CONTACT, { inMap: true }),
-  'contact-reply':         row('direct', CONTACT, { inMap: true }),   // read from its receiver (contactThreadChannel.js): no test sends one
-  'chat-message':          row('direct', { type: 'string', body: 'string', msgId: 'string?', sentAt: 'number?', threadId: 'string?', nonce: 'string?', fromWebid: 'string?', fromStableId: 'string?' }, { inMap: true }),
-  'file-share':            row('direct', { type: 'string', file: 'object', sealed: 'object?', msgId: 'string?', sentAt: 'number?' }, { inMap: true }),
-  'shared-copy':           row('direct', { sealed: 'object', itemMeta: 'object', from: 'string' }, { inMap: true }),
-  'delivery-receipt':      row('direct', { messageId: 'string' }, { inMap: true }),
-  'calendar-invite':       row('direct', { type: 'string', event: 'object', sentAt: 'number' }, { inMap: true }),
-  'calendar-rsvp':         row('direct', { type: 'string', eventId: 'string', response: 'string', sentAt: 'number' }, { inMap: true }),
-  'calendar-cancel':       row('direct', { type: 'string', eventId: 'string', title: 'string?', sentAt: 'number' }, { inMap: true }),
+  'contact-msg':           row('direct', CONTACT, { inMap: true, admits: 'door', writes: ['thread', 'book', 'pair-roster', 'requests'] }),
+  'contact-reply':         row('direct', CONTACT, { inMap: true, admits: 'door', writes: ['thread', 'book', 'pair-roster', 'requests'] }),   // read from its receiver (contactThreadChannel.js): no test sends one
+  'chat-message':          row('direct', { type: 'string', body: 'string', msgId: 'string?', sentAt: 'number?', threadId: 'string?', nonce: 'string?', fromWebid: 'string?', fromStableId: 'string?' }, { inMap: true, admits: 'known', writes: ['thread', 'peer-graph'] }),
+  'file-share':            row('direct', { type: 'string', file: 'object', sealed: 'object?', msgId: 'string?', sentAt: 'number?' }, { inMap: true, admits: 'known', writes: ['thread', 'peer-graph'] }),
+  'shared-copy':           row('direct', { sealed: 'object', itemMeta: 'object', from: 'string' }, { inMap: true, admits: 'known', writes: ['shared-with-me'] }),
+  'delivery-receipt':      row('direct', { messageId: 'string' }, { inMap: true, admits: 'my-ask', writes: ['delivery-state'] }),
+  'calendar-invite':       row('direct', { type: 'string', event: 'object', sentAt: 'number' }, { inMap: true, admits: 'known', writes: ['calendar'] }),
+  'calendar-rsvp':         row('direct', { type: 'string', eventId: 'string', response: 'string', sentAt: 'number' }, { inMap: true, admits: 'event-party', writes: ['calendar'] }),
+  'calendar-cancel':       row('direct', { type: 'string', eventId: 'string', title: 'string?', sentAt: 'number' }, { inMap: true, admits: 'event-party', writes: ['calendar'] }),
   // a request to MY invite (not a member yet: not circle traffic) and its answer
   'group-redeem-request':  row('direct', {
     type: 'string', requestId: 'string', code: 'string', groupId: 'string', circleAddress: 'string', circleAddressProof: 'string',
     memberProof: 'string?', personKey: 'object', peerDisplay: 'string', shareCard: 'boolean', sentAt: 'number', podWebId: 'string?', profileKind: 'string?', rulesAccepted: 'string?',
-  }, { inMap: true, v: 2, additive: 'one optional field (the joiner\'s own key over its address); an older admin ignores it and admits as before, and a re-tell from that row is then taken only where the address is already on the member\'s row' }),
+  }, { inMap: true, admits: 'code', writes: ['roster'], v: 2, additive: 'one optional field (the joiner\'s own key over its address); an older admin ignores it and admits as before, and a re-tell from that row is then taken only where the address is already on the member\'s row' }),
   'group-redeem-response': row('direct', {
     type: 'string', requestId: 'string', sentAt: 'number', ok: 'boolean?', error: 'string?', codeId: 'string?', circleAddress: 'string?',
     circleAddressProof: 'string?', confirmedByDisplay: 'string?', joinStatement: 'object?', validUntil: 'number?',
-  }, { inMap: true }),
+  }, { inMap: true, admits: 'my-ask', writes: ['circles'] }),
   // the box's doors a person reaches directly, and what the box answers a screen
-  'screen-offer':          row('direct', { offer: 'object?', launch: 'object?' }, { inMap: true, mapKey: 'SCREEN_OFFER_SUBTYPE' }),
-  'screen-waiting':        row('direct', {}, { inMap: true, mapKey: 'SCREEN_WAITING_SUBTYPE' }),
-  'companion-grant':       row('direct', { tokens: 'list' }, { inMap: true, mapKey: 'COMPANION_GRANT_SUBTYPE' }),
-  'identity-link-revoke':  row('direct', { revocation: 'object' }, { inMap: true, mapKey: 'IDENTITY_LINK_REVOKE_SUBTYPE' }),
+  'screen-offer':          row('direct', { offer: 'object?', launch: 'object?' }, { inMap: true, admits: 'my-ask', writes: ['screens'], mapKey: 'SCREEN_OFFER_SUBTYPE' }),
+  'screen-waiting':        row('direct', {}, { inMap: true, admits: 'my-ask', writes: [], mapKey: 'SCREEN_WAITING_SUBTYPE' }),
+  'companion-grant':       row('direct', { tokens: 'list' }, { inMap: true, admits: 'companion', writes: ['grants'], mapKey: 'COMPANION_GRANT_SUBTYPE' }),
+  'identity-link-revoke':  row('direct', { revocation: 'object' }, { inMap: true, admits: 'root-signed', writes: ['revocations'], mapKey: 'IDENTITY_LINK_REVOKE_SUBTYPE' }),
   'screen-nudge':          row('direct', {}),
   'surface-lane-nudge':    row('direct', { laneId: 'string' }),
   // the Nearby room's lines (people in the same room: direct contact)
@@ -106,20 +130,20 @@ export const WIRE = Object.freeze({
   'surface-grant-offer':   row('direct', { nonce: 'string', tokens: 'list', label: 'string?' }, { blockList: false }),
 
   // ── circle: a circle's traffic ──────────────────────────────────────────────────────────────────────────────────
-  'circle-chat-statement': row('circle', { ...BROADCAST, msgId: 'string', ts: 'number', type: 'string?', fromWebid: 'string?' }, { inMap: true, mapKey: 'CHAT_STATEMENT_BROADCAST' }),
-  'circle-key-statement':  row('circle', BROADCAST, { inMap: true, mapKey: 'KEY_STATEMENT_BROADCAST' }),
-  'circle-items-broadcast': row('circle', BROADCAST, { inMap: true, mapKey: 'ITEMS_BROADCAST' }),
-  'circle-membership-broadcast': row('circle', BROADCAST, { inMap: true, mapKey: 'MEMBERSHIP_BROADCAST' }),
-  'circle-report-broadcast': row('circle', BROADCAST, { inMap: true }),
-  'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true }),
-  'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true }),
-  'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
-  'circle-chat-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
-  'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, mapKey: 'catchup:batch' }),
-  'circle-chat-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, mapKey: 'catchup:offer' }),
-  'circle-items-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
-  'circle-items-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, mapKey: 'catchup:batch' }),
-  'circle-items-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, mapKey: 'catchup:offer' }),
+  'circle-chat-statement': row('circle', { ...BROADCAST, msgId: 'string', ts: 'number', type: 'string?', fromWebid: 'string?' }, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'CHAT_STATEMENT_BROADCAST' }),
+  'circle-key-statement':  row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'KEY_STATEMENT_BROADCAST' }),
+  'circle-items-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'ITEMS_BROADCAST' }),
+  'circle-membership-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log', 'circle-key'], mapKey: 'MEMBERSHIP_BROADCAST' }),
+  'circle-report-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
+  'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
+  'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true, admits: 'member', writes: ['roster', 'circle-key'] }),
+  'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['recipes'], v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
+  'circle-chat-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
+  'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch' }),
+  'circle-chat-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),
+  'circle-items-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
+  'circle-items-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch' }),
+  'circle-items-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),
   'circle-key-catchup-request':   row('circle', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
   'circle-key-catchup-batch':     row('circle', CATCHUP_BATCH),
   'circle-membership-catchup-request': row('circle', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
@@ -128,7 +152,7 @@ export const WIRE = Object.freeze({
   'circle-governance-catchup-batch':   row('circle', CATCHUP_BATCH),
 
   // ── own: between this person's own devices ──────────────────────────────────────────────────────────────────────
-  'device-grants-broadcast': row('own', { event: 'object', scope: 'string?' }, { inMap: true, mapKey: 'GRANTS_BROADCAST' }),
+  'device-grants-broadcast': row('own', { event: 'object', scope: 'string?' }, { inMap: true, admits: 'own', writes: ['grants'], mapKey: 'GRANTS_BROADCAST' }),
   'device-grants-catchup-request': row('own', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
   'device-grants-catchup-batch':   row('own', CATCHUP_BATCH),
   'device-contact-turn':     row('own', { turn: 'object' }),

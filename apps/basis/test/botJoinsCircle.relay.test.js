@@ -222,4 +222,37 @@ describe('the bot joins a circle on its admin\'s word', () => {
     await new Promise((r) => setTimeout(r, 6000));
     expect(botLines(ann).length).toBe(m);
   }, 300_000);
+
+  it('a threaded answer from a per-circle address: the admitted person\'s lands in their thread; a co-member the inbox did not admit stays unknown', async () => {
+    const BLUE = 'huize-blauw';
+    await createCircle(ann, { groupId: BLUE, name: 'Huize Blauw', purpose: 'de vierde kring' });
+    const bj = await joinExistingCircle(ann, bob, { groupId: BLUE, handle: 'bob' });
+    expect(bj.joined?.ok, `Bob's join: ${JSON.stringify(bj.joined ?? bj.error)}`).toBe(true);
+    await bindCircleAddresses([ann, bob], BLUE);
+    await Promise.all([ann, bob].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: BLUE })));
+    const invite = await buildCircleInviteUri({ callSkill: (a, o, x) => ann.agent.callSkill(a, o, x), circleId: BLUE, adminPeerAddr: ann.pubKey });
+    const before = (await botTurns(ann)).length;
+    await send(`/kring ${invite.uri}`);
+    const question = await until(async () => (await botTurns(ann)).slice(before).find((t) => /\/kring ja \S+/.test(t.text ?? '')) ?? null, { timeout: 30_000, step: 500 });
+    await send(/\/kring ja \S+/.exec(question.text)[0].replace(/\)$/, ''));
+    const botRow = await until(async () => (await readRoster(ann, BLUE)).find((m) => /^huisbot/.test(String(m.handle ?? '')) && m.circleAddress) ?? null, { timeout: 60_000, step: 500 });
+    expect(botRow, 'the bot did not join the fourth circle').toBeTruthy();
+    await Promise.all([ann, bob].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: BLUE })));
+    // the box must have folded both members' addresses before it can tie an answer to one of them
+    await new Promise((r) => setTimeout(r, 3000));
+
+    const answer = (node, body, nonce) => node.agent.sendPeerMessage(botRow.circleAddress,
+      { type: 'chat-message', subtype: 'chat-message', body, threadId: 'post-van-de-bot', nonce, sentAt: Date.now() }, { circleId: BLUE });
+    const landed = (text) => walkLog(dataDir).some((e) => e.kind === 'contact-turn' && e.text === text);
+    const ANN = 'antwoord van ann in de draad';
+    const BOB = 'antwoord van bob in de draad';
+    await answer(bob, BOB, 'bob-1');
+    const annIn = await until(async () => { if (landed(ANN)) return true; await answer(ann, ANN, `ann-${Date.now()}`); return null; }, { timeout: 45_000, step: 3000 });
+    expect(annIn, `Ann's threaded answer did not land. Walk log: ${JSON.stringify(walkLog(dataDir).filter((e) => /contact-turn|stranger|unrouted|refused/.test(e.kind)).slice(-10))}`).toBe(true);
+    // in Ann's own thread on the box: the key her messages to the box land under, not her address in the circle
+    const annTurn = walkLog(dataDir).find((e) => e.kind === 'contact-turn' && e.text === ANN);
+    const annMsgTurn = walkLog(dataDir).find((e) => e.kind === 'contact-turn' && e.text !== ANN && e.text !== BOB);
+    expect(annTurn.from).toBe(annMsgTurn.from);
+    expect(landed(BOB), 'a co-member the inbox did not admit was let in').toBe(false);
+  }, 300_000);
 });

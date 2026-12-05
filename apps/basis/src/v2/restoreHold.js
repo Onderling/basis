@@ -26,6 +26,14 @@
  * next start (`founded`), so a restart between the creation and the first invite does not hold the founder again.
  * A creation for a circle the registry already lists is no founding: it is held like any other statement.
  *
+ * A POD COPY CAN BE SHORT OR OLD (the lost phone signed after its last flush; a host serves an earlier copy): with a
+ * settle window (`settleMs`, the answer window), the pod's `read` does not lift at once. For that window a circle with
+ * someone else who can answer (`hasOthers`: a member, or the person's own other device) stays held per lane until their
+ * catch-up answered it, so the first act there chains from the newer head they bring; a circle nobody else can answer
+ * for is free at once (the pod is all there is). The window runs from the later of the read and the first connect
+ * (`connected()`): a read that answers before any transport is up does not spend it with nobody able to answer. When the window ends the hold lifts everywhere: a circle whose others
+ * were all offline can still fork (narrowed, not closed), and the way back for a person marked out is the net.
+ *
  * The hold never drops a person's act in silence: what was held is tried again whenever an answer arrives
  * (`onAnswer`). More ways to lift it (an explicit choice) are one more `lift(reason)` call.
  */
@@ -47,10 +55,20 @@ const LIFTING = new Set(['read']);
  *        history (it is on the registry). Unknown → true: holding is the safe side.
  * @param {string[]} [o.founded]  the circles founded while this hold was on, from its mark (a restart)
  * @param {(circleId: string) => void} [o.onFounded]  a circle was founded while held: keep it in the mark
+ * @param {(circleId: string) => Promise<boolean>} [o.hasOthers]  whether anyone else can answer for this circle (a member,
+ *        the person's own other device). Unknown (throws) → true: waiting is the safe side.
+ * @param {number} [o.settleMs]  after the pod's `read`, how long a circle with others waits for their catch-up; 0 = none
+ * @param {boolean} [o.connected]  a transport is up already. false = the window waits for `connected()`: a read that
+ *        answered before the first connect does not spend the window with nobody able to answer
+ * @param {(fn: Function, ms: number) => any} [o.setTimer]
  * @param {{info?: Function}} [o.logger]
  */
-export function createRestoreHold({ held = false, hadHistory = async () => true, founded = [], onFounded = null, logger = console } = {}) {
+export function createRestoreHold({ held = false, hadHistory = async () => true, founded = [], onFounded = null, hasOthers = async () => true, settleMs = 0, connected = true, setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t?.unref?.(); return t; }, logger = console } = {}) {
   let on = held === true;
+  let settling = false;   // the pod read: circles with others wait the window for their catch-up
+  let transportUp = connected === true;   // the window runs from the later of the read and the first connect
+  let windowStarted = false;
+  let settledBy = null;
   const foundedHere = new Set(Array.isArray(founded) ? founded.filter((c) => typeof c === 'string' && c) : []);
   let lastAnswer = null;
   let liftedBy = on ? null : 'not-restored';
@@ -66,6 +84,7 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
   function lift(reason) {
     if (!on) return false;
     on = false;
+    settling = false;
     liftedBy = String(reason || 'lifted');
     logger.info?.(`[restore-hold] lifted: ${liftedBy}`);
     const w = waiters; waiters = [];
@@ -75,15 +94,37 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
     return true;
   }
 
+  // the window starts once the read answered AND a transport is up, whichever came last; once
+  function startWindow() {
+    if (windowStarted || !settling || !transportUp || !on) return;
+    windowStarted = true;
+    const by = settledBy;
+    logger.info?.(`[restore-hold] the history read answered ${by}: circles with others wait ${settleMs} ms for their catch-up`);
+    setTimer(() => { lift(`answer:${by}`); }, settleMs);
+  }
+
   const laneAnswered = (circleId, lane) => answered.get(circleId)?.has(lane) === true;
 
   return {
     /** The pod's answer: `read` lifts the hold everywhere; `empty`, `failed` (or anything else) keep it. */
     answer(outcome) {
       lastAnswer = outcome;
-      if (LIFTING.has(outcome)) return lift(`answer:${outcome}`);
+      if (LIFTING.has(outcome)) {
+        if (!(settleMs > 0) || !on) return lift(`answer:${outcome}`);
+        if (settling) return false;   // a second read in the window: the window already runs
+        settling = true;
+        settledBy = outcome;
+        startWindow();
+        tell(answerListeners, { all: true, by: `settling:${outcome}` });   // what has nobody else to wait for is tried again
+        return false;
+      }
       if (on) logger.info?.(`[restore-hold] still held: the history read answered ${outcome}`);
       return false;
+    },
+    /** A transport is up: the settle window may start (at the later of this and the pod's read). Again = nothing. */
+    connected() {
+      transportUp = true;
+      startWindow();
     },
     /** A catch-up answered this lane of this circle in full: statements by this author there now chain from the real head. */
     answerCircle(circleId, lane) {
@@ -108,6 +149,11 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
       if (laneAnswered(circleId, lane)) return true;
       let had;
       try { had = await hadHistory(circleId); } catch { return false; }
+      if (had && settling) {
+        let others = true;
+        try { others = await hasOthers(circleId); } catch { others = true; }
+        return others === false;   // free only when nobody else can answer for certain
+      }
       if (had) return false;
       if (founding === true && typeof circleId === 'string' && circleId && !foundedHere.has(circleId)) {
         foundedHere.add(circleId);

@@ -31,6 +31,77 @@ describe('the restore\'s hold', () => {
     expect(await h.mayChain('c1', 'key-event')).toBe(true);
   });
 
+  // A POD COPY CAN BE SHORT (the lost phone signed after its last flush) or OLD (a host serving an earlier copy): after
+  // the read, a circle with someone else who can answer waits the answer window for their catch-up, and takes the newer
+  // head it brings, before this device signs there. A circle nobody else can answer for is not held by it (the pod is all
+  // there is); when the window ends the hold lifts everywhere, as before (an all-offline circle can still fork: narrowed).
+  it('after the read, a circle with others waits the window for their catch-up; one with nobody else does not', async () => {
+    const timers = [];
+    const h = createRestoreHold({
+      held: true, hadHistory: onRegistry(['shared', 'solo']), logger: quiet,
+      hasOthers: async (c) => c === 'shared',
+      settleMs: 15_000,
+      setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+    });
+    expect(h.answer('read')).toBe(false);   // not lifted yet: the window runs
+    expect(await h.mayChain('solo', 'membership'), 'nobody else to answer: the pod read is all there is').toBe(true);
+    expect(await h.mayChain('shared', 'membership'), 'a member may hold a newer head').toBe(false);
+    h.answerCircle('shared', 'membership');
+    expect(await h.mayChain('shared', 'membership'), 'their catch-up answered that lane').toBe(true);
+    expect(await h.mayChain('shared', 'key-event'), 'another lane still waits').toBe(false);
+    expect(timers.map((t) => t.ms)).toEqual([15_000]);
+    timers[0].fn();   // the window ends: nobody answered the key lane
+    expect(h.status().held).toBe(false);
+    expect(h.status().liftedBy).toBe('answer:read');
+    expect(await h.mayChain('shared', 'key-event')).toBe(true);
+  });
+
+  // A read that answers before any transport is up must not spend the window with nobody able to answer: the window
+  // starts at the later of the read and the first connect.
+  it('the window starts at the first connect when the read answered before it', async () => {
+    const timers = [];
+    const h = createRestoreHold({
+      held: true, hadHistory: onRegistry(['shared', 'solo']), logger: quiet,
+      hasOthers: async (c) => c === 'shared',
+      settleMs: 15_000, connected: false,
+      setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+    });
+    h.answer('read');
+    expect(timers, 'no transport yet: the window has not started').toEqual([]);
+    expect(await h.mayChain('solo', 'membership'), 'nobody else to answer: free at the read').toBe(true);
+    expect(await h.mayChain('shared', 'membership')).toBe(false);
+    h.connected();   // the transport comes up, long after the window's length
+    expect(timers.map((t) => t.ms)).toEqual([15_000]);
+    expect(await h.mayChain('shared', 'membership'), 'an act right after the connect still waits for the catch-up').toBe(false);
+    h.connected();   // a reconnect starts no second window
+    expect(timers.length).toBe(1);
+    timers[0].fn();
+    expect(h.status().held).toBe(false);
+  });
+
+  it('connected before the read: the window starts at the read', async () => {
+    const timers = [];
+    const h = createRestoreHold({
+      held: true, hadHistory: onRegistry(['shared']), logger: quiet, hasOthers: async () => true,
+      settleMs: 15_000, connected: false,
+      setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+    });
+    h.connected();
+    expect(timers).toEqual([]);
+    h.answer('read');
+    expect(timers.map((t) => t.ms)).toEqual([15_000]);
+  });
+
+  it('who else can answer, not known: the circle waits (the safe side)', async () => {
+    const h = createRestoreHold({
+      held: true, hadHistory: onRegistry(['c1']), logger: quiet,
+      hasOthers: async () => { throw new Error('roster not readable'); },
+      settleMs: 15_000, setTimer: () => null,
+    });
+    h.answer('read');
+    expect(await h.mayChain('c1', 'membership')).toBe(false);
+  });
+
   it('a catch-up lifts ONE lane of ONE circle', async () => {
     const h = createRestoreHold({ held: true, hadHistory: onRegistry(['c1', 'c2']), logger: quiet });
     h.answerCircle('c1', 'membership');

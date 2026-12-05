@@ -660,6 +660,22 @@ export async function createRealHouseholdAgent(opts = {}) {
     hadHistory: async (circleId) => {
       try { return !!(await readSelfCircleMemberships())?.[circleId]; } catch { return true; }
     },
+    // A POD COPY CAN BE SHORT OR OLD: after the read, a circle with someone else who can answer (the person's own other
+    // device, or another row on its roster) waits the answer window for their catch-up before this device signs there.
+    // Not readable yet (early in the start, the roster unread) → waits: the safe side. Every own device with an address
+    // counts, the lost phone too (its row stays until the retire): the hold cannot tell it from a live tablet, so a
+    // restore nearly always waits ONE window, and what it held is tried again by itself when the window ends.
+    settleMs: RESTORE_ANSWER_WAIT_MS,
+    // the window starts at the later of the read and the first transport that answered: a read before any connect
+    // does not spend it with nobody able to answer (connectPeerTransport calls `connected()`)
+    connected: false,
+    hasOthers: async (circleId) => {
+      if ((await deviceSiblingRowsOf(circlePersonas.get(circleId) ?? primaryId)).some((d) => d?.address)) return true;
+      const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members;
+      if (!Array.isArray(rows)) throw new Error('the roster is not readable');
+      const me = circleSelf(circleId)?.webid ?? null;
+      return rows.some((r) => { const id = r?.webid ?? r?.addr ?? null; return id && id !== me; });
+    },
     founded: Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : [],
     onFounded: (circleId) => {
       restoreHoldFounded.add(circleId);
@@ -11143,9 +11159,11 @@ export async function createRealHouseholdAgent(opts = {}) {
               if (typeof console !== 'undefined') console.warn(`[realAgent] nkn ${what} failed for a persona${relayUrl ? ' (the relay carries on)' : ''}:`, err?.message ?? err);
               throw err;
             };
-            if (pid !== primaryId) return { start: () => c.start().catch(said('start')), stop: () => c.stop().catch(said('stop')) };
+            // any persona's client up is a transport up: the restore's settle window runs from the later of the pod
+            // read and the first transport up (this, or the relay's)
+            if (pid !== primaryId) return { start: async () => { await c.start().catch(said('start')); restoreHold.connected(); }, stop: () => c.stop().catch(said('stop')) };
             return {
-              start: async () => { await c.start().catch(said('start')); nknUp = true; routerModeFollows(); },
+              start: async () => { await c.start().catch(said('start')); nknUp = true; restoreHold.connected(); routerModeFollows(); },
               stop: async () => { nknUp = false; routerModeFollows(); await c.stop().catch(said('stop')); },
             };
           },
@@ -11174,7 +11192,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           // A connect that did not wait is "not yet", never connected.
           const answered = sa.relay?.socketOpen === true;
           relayOutcome = { url: relayUrl, ok: answered, waited: !!awaitRelayReady, status: sa.relay?.status ?? null, at: Date.now() };
-          const sayConnected = () => { if (typeof console !== 'undefined') console.info(`[realAgent] relay connected — routing across {${nknUp ? 'nkn, relay' : 'relay'}}`); };
+          const sayConnected = () => { restoreHold.connected(); if (typeof console !== 'undefined') console.info(`[realAgent] relay connected — routing across {${nknUp ? 'nkn, relay' : 'relay'}}`); };
           if (answered) sayConnected();
           else {
             if (typeof console !== 'undefined') console.warn(`[realAgent] relay ${relayUrl} dialled, ${awaitRelayReady ? 'NOT reached' : 'not answered yet'} (status ${sa.relay?.status ?? 'unknown'})`);
@@ -11567,12 +11585,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,
     restoreHeld: () => restoreHold.status().held,
+    restoreHoldStatus: () => restoreHold.status(),
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */
     restoreAwaitAnswers: (circleIds, lanes) => awaitRestoreAnswers(circleIds, lanes),
     setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
-    restoreHoldStatus: () => restoreHold.status(),
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     /** The one-circle pull of every lane, handed by the shared lane table: run once after a circle that refused a
      *  member's envelope gains a key on its roster (catchUpAfterRefusal.js). */

@@ -20,8 +20,8 @@ class MemPodClient {
   async write(uri, content) { this.#m.set(uri, String(content)); }
 }
 function mockSharing() {
-  const grants = []; const revokes = [];
-  return { grant: async (o) => { grants.push(o); }, revoke: async (o) => { revokes.push(o); }, grants, revokes };
+  const grants = []; const revokes = []; const ownerOnly = [];
+  return { grant: async (o) => { grants.push(o); }, revoke: async (o) => { revokes.push(o); }, ownerOnly: async (o) => { ownerOnly.push(o.containerUri); }, grants, revokes, ownerOnlyOf: ownerOnly };
 }
 
 describe('createCircleControlAgent', () => {
@@ -48,8 +48,9 @@ describe('createCircleControlAgent', () => {
 
     await cca.bootstrap();
     await cca.addMember({ webId: 'did:alice', publicKey: alice.publicKey });
-    // the content read+write, the key container read only: the owner alone writes the group key
-    expect(sharing.grants.map((g) => [g.containerUri, g.modes])).toEqual([['mem://circle/c1/', ['read', 'write']], ['mem://circle/c1/.keys/', ['read']]]);
+    // the content read+write; the key container is the owner's alone to write, made so before the first grant
+    expect(sharing.grants.map((g) => [g.containerUri, g.modes])).toEqual([['mem://circle/c1/', ['read', 'write']]]);
+    expect(sharing.ownerOnlyOf).toEqual(['mem://circle/c1/.keys/']);
     expect(cca.members().map((m) => m.webId)).toContain('did:alice');
 
     // Alice (a current recipient) can resolve the circle's content-sealing strategy.
@@ -61,7 +62,7 @@ describe('createCircleControlAgent', () => {
 
     // Leaving revokes ACL + rotates the key → Alice can no longer unwrap (forward secrecy).
     await cca.removeMember({ webId: 'did:alice' });
-    expect(sharing.revokes.map((g) => g.containerUri)).toEqual(['mem://circle/c1/', 'mem://circle/c1/.keys/']);
+    expect(sharing.revokes.map((g) => g.containerUri)).toEqual(['mem://circle/c1/']);
     expect(cca.members().map((m) => m.webId)).not.toContain('did:alice');
     await expect(cca.sealingStrategy(alice.privateKey)).rejects.toThrow();
   });

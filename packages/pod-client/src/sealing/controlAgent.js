@@ -50,15 +50,16 @@ const aclAgentOf = (m) => m.podAgent ?? m.webId;
  * remains (`force` bypasses); pure orchestration — pod I/O is injected via `sharing` + `keyStore`.
  *
  * @param {object} a
- * @param {{ grant: Function, revoke: Function }} a.sharing       ACL grant/revoke (createClientSharing)
+ * @param {{ grant: Function, revoke: Function, ownerOnly?: Function }} a.sharing  ACL grant/revoke (createClientSharing);
+ *   `ownerOnly({ containerUri })`, when the sharing has it, makes a container writable by the pod's owner alone
  * @param {string} a.containerUri                                 the circle's shared container
  * @param {{ read: () => any, write: (res:any) => any }} a.keyStore  reads/writes the key resource on the pod
  * @param {{ publicKey: string, privateKey: string }} a.controllerKey  the agent's own keypair (always a recipient)
  * @param {string[]} [a.modes]                                    ACL modes granted to members (default read+write)
  * @param {string} [a.keyContainerUri]                            the container holding the key resource. When given,
- *   a member is granted READ ONLY there (after the container grant, so it narrows what the container's grant passes
- *   down): only the pod's owner writes the group key, so another app version on a member's device cannot wrap the key
- *   to a key of its choosing or rotate a holder out. The pod refuses the write; nothing here has to.
+ *   it is made writable by the pod's owner alone (`sharing.ownerOnly`, once, before the first grant): a member reads
+ *   the key through the container's grant but cannot write it, so another app version on a member's device cannot
+ *   wrap the key to a key of its choosing or rotate a holder out. The pod refuses the write; nothing here has to.
  * @param {Array<{webId,publicKey,role}>} [a.roster]             initial member roster
  * @param {{ append: (event:object) => any }} [a.keyEventLog]     optional log sink — when present, every key
  *   establishment/grant/rotation ALSO emits the versioned key AS a log key-event (self-distributing, no-pod).
@@ -79,16 +80,21 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
     throw new Error('createControlAgent: controllerKey { publicKey, privateKey } required');
   }
   const savedPodAgents = { ...(podAgents ?? {}) };
-  // a member's pod access: the circle's container as granted, and the key container read only (the owner alone writes it)
-  const keyModes = ['read'];
+  // A member's pod access is the circle's container as granted. The key container is the owner's alone to write: an
+  // allow on it cannot narrow what the container's grant passes down (allows add up), so the sharing writes ONE deny of
+  // write there for every agent but the owner, before this agent grants anyone anything (idempotent; a failure throws,
+  // so no member is let in while a member could still write the key).
+  let keysOwnerOnly = null;
+  const keysOwnerOnlyOnce = () => {
+    if (!keyContainerUri || typeof sharing.ownerOnly !== 'function') return null;
+    if (!keysOwnerOnly) keysOwnerOnly = Promise.resolve(sharing.ownerOnly({ containerUri: keyContainerUri })).catch((e) => { keysOwnerOnly = null; throw e; });
+    return keysOwnerOnly;
+  };
   const grantAccess = async (agent) => {
+    await keysOwnerOnlyOnce();
     await sharing.grant({ containerUri, agent, modes });
-    if (keyContainerUri) await sharing.grant({ containerUri: keyContainerUri, agent, modes: keyModes });
   };
-  const revokeAccess = async (agent) => {
-    await sharing.revoke({ containerUri, agent, modes });
-    if (keyContainerUri) await sharing.revoke({ containerUri: keyContainerUri, agent, modes: keyModes });
-  };
+  const revokeAccess = (agent) => sharing.revoke({ containerUri, agent, modes });
   const withSavedPodAgent = (m) => (m.podAgent || !savedPodAgents[m.webId]) ? m : normalizeMember({ ...m, podAgent: savedPodAgents[m.webId] });
   let members = roster.map(normalizeMember).map(withSavedPodAgent);
   const recipientsWithController = (pubs) => [...new Set([...pubs, controllerKey.publicKey])];

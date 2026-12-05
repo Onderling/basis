@@ -15,8 +15,9 @@
  * rather than over-exposed), but silently, which is its own defect: the app believes
  * the circle is shared. `assertAcpPod` below turns that into a loud error.
  *
- * Implements the `{ grant, revoke }` shape `controlAgent` calls:
- *   grant({ containerUri, agent, modes })  · revoke({ containerUri, agent, modes })
+ * Implements the `{ grant, revoke, ownerOnly }` shape `controlAgent` calls:
+ *   grant({ containerUri, agent, modes })  · revoke({ containerUri, agent, modes })  · ownerOnly({ containerUri })
+ * (`ownerOnly`: the circle's key container, which only the owner writes; see `buildAcr`).
  *
  * It writes ONE `.acr` per granted container with: the OWNER's full control + an
  * `acl:Read` (or read+write) policy per member webid, applied to the container AND
@@ -61,8 +62,10 @@ export function createCirclePodSharing({ fetch, ownerWebId, logger = console } =
   // Per-container member roster (agent webid → modes); each change rewrites the
   // whole .acr (ACP, like WAC, has no incremental "add one policy").
   const rosters = new Map();   // containerUri → Map(agentWebId → modes[])
+  // containers only the owner writes (a circle's key container): their .acr carries one deny of write for everyone else
+  const ownerOnlyContainers = new Set();
 
-  function buildAcr(roster) {
+  function buildAcr(roster, { ownerOnly = false } = {}) {
     const lines = [
       `@prefix acp: <${ACP}>.`,
       `@prefix acl: <${ACL}>.`,
@@ -80,6 +83,15 @@ export function createCirclePodSharing({ fetch, ownerWebId, logger = console } =
       );
       policies.push(`<#mPolicy${i}>`);
       i += 1;
+    }
+    if (ownerOnly) {
+      // ONE deny for every agent but the owner, not one per member: a member missed by a list would be a hole. A deny
+      // wins over any allow, also the allow the parent container passes down to everything in it.
+      lines.push(
+        `<#everyone> a acp:Matcher; acp:agent acp:PublicAgent, acp:AuthenticatedAgent.`,
+        `<#notOwnerWrites> a acp:Policy; acp:deny acl:Write, acl:Append; acp:anyOf <#everyone>; acp:noneOf <#ownerMatcher>.`,
+      );
+      policies.push('<#notOwnerWrites>');
     }
     const applied = policies.join(', ');
     lines.push(
@@ -124,7 +136,7 @@ export function createCirclePodSharing({ fetch, ownerWebId, logger = console } =
     await assertAcpPod(containerUri);
     const roster = rosters.get(containerUri) ?? new Map();
     const res = await fetch(acrUriFor(containerUri), {
-      method: 'PUT', headers: { 'content-type': 'text/turtle' }, body: buildAcr(roster),
+      method: 'PUT', headers: { 'content-type': 'text/turtle' }, body: buildAcr(roster, { ownerOnly: ownerOnlyContainers.has(containerUri) }),
     });
     if (!res.ok) {
       throw new Error(`createCirclePodSharing: writing .acr for "${containerUri}" failed [${res.status}]`);
@@ -137,6 +149,12 @@ export function createCirclePodSharing({ fetch, ownerWebId, logger = console } =
       const roster = rosters.get(containerUri) ?? new Map();
       roster.set(String(agent), modes);
       rosters.set(containerUri, roster);
+      await writeAcr(containerUri);
+    },
+    /** Only the owner writes this container and what is in it; everyone else, a member too, at most reads. Idempotent. */
+    async ownerOnly({ containerUri }) {
+      if (!containerUri) return;
+      ownerOnlyContainers.add(containerUri);
       await writeAcr(containerUri);
     },
     async revoke({ containerUri, agent }) {

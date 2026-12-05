@@ -2768,6 +2768,7 @@ export default function CircleLauncherScreen({
             draft={contactThread?.draft ?? ''}
             resolvePicture={circlePictureResolver(contactThread?.pairCircleId)}
             onBack={() => setContactThread(null)}
+            onOpenPoints={() => { setContactThread(null); setView('points'); }}
             onRead={() => {
               // a turn read as it arrives: on every device too (read marks, web parity)
               readMarks.markContact(contactThread?.contactId, contactUnread[contactThread?.contactId]?.unreadIds ?? []).catch(() => {});

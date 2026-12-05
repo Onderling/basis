@@ -1888,6 +1888,10 @@
       "text": "Verbindingspunt toevoegen",
       "doc": "Opens the connection points."
     },
+    "onboarding_retire_title": {
+      "text": "Je oude apparaat telt nog als jou",
+      "doc": "Today's set-up card title after a restore whose retire of the other devices stopped part way."
+    },
     "onboarding_retire_hint": {
       "text": "Het intrekken van je andere apparaten is nog niet klaar. In sommige kringen telt je oude apparaat nog als jou.",
       "doc": "Today's set-up card after a restore: retiring the other devices stopped at circles whose history had not come back yet."

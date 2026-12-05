@@ -103,3 +103,22 @@ export function restoreFinishCameFrom(inst) {
   if (source?.outcome === 'ok' && source?.out?.source === 'pod') return 'circle.restore_finish.status_pod';
   return inst?.steps?.status?.out?.carrier === 'pod' ? 'circle.restore_finish.status_pod' : 'circle.restore_finish.status_local';
 }
+
+/**
+ * RUN THE RETIRE AGAIN WITH WHAT WAS GIVEN: after "I was the only one in these" the retire runs again by itself, with
+ * the input each step got before (the intent, the phrase), on both doors (the restore's finish and Settings, Devices).
+ * It stops at a step it holds nothing for, where the form shows as it would; each step is fed at most once.
+ * @param {{start: Function, resume: Function}} runner  the flow runner (`createFlowRunner`)
+ * @param {object} flow
+ * @param {{needs?: object, given?: Record<string, object>}} [a]  `given`: the input each step was resumed with, by step id
+ */
+export async function replayFlow(runner, flow, { needs = {}, given = {} } = {}) {
+  let inst = await runner.start(flow, { needs });
+  const fed = new Set();
+  while (inst?.status === 'awaiting-input' && inst.awaiting?.step && given[inst.awaiting.step] && !fed.has(inst.awaiting.step)) {
+    const step = inst.awaiting.step;
+    fed.add(step);
+    inst = await runner.resume(flow, inst, { input: given[step] });
+  }
+  return inst;
+}

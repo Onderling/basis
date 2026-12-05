@@ -664,10 +664,14 @@ export async function createRealHouseholdAgent(opts = {}) {
   // restart, until a retire goes through. Kept in the hold's own mark (one record, no store of its own).
   let restoreRetirePending = restoreHoldMark?.retirePending === true;
   const restoreHoldMarkNow = () => ({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded], alone: [...restoreHoldAlone], lifted: restoreHoldLifted, retirePending: restoreRetirePending });
+  // who hears the hold change (a retire left unfinished or finished, the hold lifted): Today's head, whichever door acted
+  const restoreHoldListeners = new Set();
+  const restoreHoldChanged = () => { for (const fn of restoreHoldListeners) { try { fn(); } catch { /* one listener never stops another */ } } };
   const markRetirePending = async (pending) => {
     if (!restoreHoldMark || restoreRetirePending === (pending === true)) return;   // a device not restored has no retire to finish
     restoreRetirePending = pending === true;
     try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* said for this start at least */ }
+    restoreHoldChanged();
   };
   const restoreHold = createRestoreHold({
     held: !!restoreHoldMark && !restoreHoldMark.lifted,
@@ -709,6 +713,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   restoreHold.onLift(async (by) => {
     restoreHoldLifted = { by, at: new Date().toISOString() };
     try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* lifted for this start */ }
+    restoreHoldChanged();
   });
   // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
   const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
@@ -12047,6 +12052,15 @@ export async function createRealHouseholdAgent(opts = {}) {
      * Hear that the agent registry changed — a profile's facts, a persona, a device (its own writes, and a sibling's facts
      * landing through them). `fn()`; returns the unsubscribe. Mij's head listens: those facts are no circle's items.
      */
+    /**
+     * Hear that the restore's hold changed: a retire it stopped (unfinished), a retire that went through, the hold lifted.
+     * `fn()`; returns the unsubscribe. Today's head listens: the retire card is no circle's item and no log entry.
+     */
+    onRestoreHoldChanged: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      restoreHoldListeners.add(fn);
+      return () => { restoreHoldListeners.delete(fn); };
+    },
     onRegistryChanged: (fn) => {
       if (typeof fn !== 'function' || typeof agentsRegistryRef?.onChanged !== 'function') return () => {};
       return agentsRegistryRef.onChanged(fn);

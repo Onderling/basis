@@ -155,9 +155,10 @@ describe('the items lane: a changed sender, three devices that end equal, and a 
     await D.itemsCatchUp.requestCircle(CIRCLE, { callSkill: callOf(D) });
     await waitFor(() => hasText(D, 'made while adding was on'), 'the joiner gets the existing row of a type whose ADD is off');
     // the heads the members SERVED for it were taken (only an asked batch lands one on the log); the members' re-fan to a
-    // new member may also bring the original statement, judged as the act it was (behind the line: allowed)
-    const served = D.agent.itemsRail.storedStatements(CIRCLE).filter((s) => s.body.subject === oldId && s.body.payload?.served === true);
-    expect(served.length, 'served heads, taken in answer to D\'s own ask').toBeGreaterThan(0);
+    // new member may also bring the original statement, judged as the act it was (behind the line: allowed). That re-fan
+    // can bring the row BEFORE the asked batch lands, so the served heads are waited for, not read at the row's arrival
+    const servedOf = () => D.agent.itemsRail.storedStatements(CIRCLE).filter((s) => s.body.subject === oldId && s.body.payload?.served === true);
+    await waitFor(() => servedOf().length > 0, 'served heads, taken in answer to D\'s own ask');
     expect(await rowsOf(D)).toEqual(ra);
   }, 180_000);
 });

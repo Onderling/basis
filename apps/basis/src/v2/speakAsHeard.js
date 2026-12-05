@@ -1,0 +1,120 @@
+/**
+ * SPEAK TO A MEMBER FROM THE ADDRESS THEY ADMIT.
+ *
+ * A re-key moves this device to a new circle address: it introduces the new address from the old one, switches, and
+ * signs what follows with the new key. A member admits an envelope by its sender address (the door), and admits the new
+ * address only once the introduction has been recorded on its side. On a loaded device that takes longer than the
+ * ceremony: the statements after the switch reached the member from an address it did not admit yet and were dropped;
+ * an introduction sent that way (a second re-key's, from the first new address) was never sent again; and the catch-up
+ * the member then asked for was answered from the newest address, which it could not know (the re-key ceremony lost on
+ * a loaded runner).
+ *
+ * The door stays as strict as it is. What changes is who the envelope comes FROM, and only after a re-key (an address
+ * this device MOVED OFF by a switch; two addresses live at once, as in the move to one address per persona, are not that):
+ *  - a member is spoken to from the NEWEST of this device's addresses that the member has itself addressed us at, while
+ *    this device holds that address's key. An address this device retired is skipped for a member last heard BEFORE the
+ *    retirement (it may have folded it and would refuse); a member that writes to it after the retirement has not.
+ *    Skipping walks forward to the next newer address, never past the current one;
+ *  - while a member is spoken to from an older address, the CURRENT address is introduced to it again from that older
+ *    one, at most once per member per interval, until the member writes to the current one.
+ * The statements inside are judged by their own signatures; the envelope's address only admits them. A catch-up answer
+ * follows by itself: the request arrived at the address the asker holds.
+ *
+ * In memory only: after a restart the member is spoken to from the current address, as before.
+ */
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+
+/** How often, at most, the current address is introduced again to one member still writing to an older one. */
+export const REINTRODUCE_EVERY_MS = param({ key: 'circle.reintroduceAddressEveryMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5_000 });
+
+/**
+ * @param {object} [a]
+ * @param {number} [a.reintroduceEveryMs]
+ * @param {() => number} [a.now]
+ * @returns {{
+ *   heard: (circleId: string, memberKey: string, ownAddress: string) => void,
+ *   speakAs: (circleId: string, memberKey: string, current: string|null, holds: (address: string) => boolean) => string|null,
+ *   moved: (circleId: string, address: string) => void,     this device switched off this address (a re-key)
+ *   retired: (circleId: string, address: string) => void,   this device retired its own address (its address-revoke left)
+ *   reintroduceDue: (circleId: string, memberKey: string, current: string) => boolean,   true at most once per interval
+ *   forget: (circleId: string) => void,
+ * }}
+ */
+export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, now = () => Date.now() } = {}) {
+  let seq = 0;                // one clock for "heard" and "retired": which came first
+  const order = new Map();    // circleId → this device's own addresses there, in the order first seen (older first)
+  const heardAt = new Map();  // circleId → Map(memberKey → { address, at }) the newest own address that member wrote to
+  const gone = new Map();     // circleId → Map(own address → when this device retired it)
+  const introduced = new Map(); // circleId → Map(memberKey → { current, at }) the last re-introduction
+  const movedOff = new Map();   // circleId → Set of own addresses this device switched off by a re-key
+
+  const rankOf = (circleId, address) => {
+    let list = order.get(circleId);
+    if (!list) { list = []; order.set(circleId, list); }
+    let i = list.indexOf(address);
+    if (i < 0) { list.push(address); i = list.length - 1; }
+    return i;
+  };
+  const sub = (map, circleId) => {
+    let m = map.get(circleId);
+    if (!m) { m = new Map(); map.set(circleId, m); }
+    return m;
+  };
+  const isStr = (v) => typeof v === 'string' && v.length > 0;
+
+  return {
+    heard(circleId, memberKey, ownAddress) {
+      if (![circleId, memberKey, ownAddress].every(isStr)) return;
+      const rank = rankOf(circleId, ownAddress);
+      const members = sub(heardAt, circleId);
+      const was = members.get(memberKey);
+      // never back: a late envelope to an older address does not undo that the member reached a newer one
+      if (was && rankOf(circleId, was.address) > rank) return;
+      seq += 1;
+      members.set(memberKey, { address: ownAddress, at: seq });
+    },
+    speakAs(circleId, memberKey, current, holds) {
+      if (isStr(current)) rankOf(circleId, current);
+      const heard = heardAt.get(circleId)?.get(memberKey) ?? null;
+      if (!heard || heard.address === current) return current ?? null;
+      const retiredAt = (a) => gone.get(circleId)?.get(a) ?? null;
+      const usable = (a) => {
+        if (!movedOff.get(circleId)?.has(a)) return false;   // never a re-key's predecessor: not a fallback
+        const r = retiredAt(a);
+        // the address the member last wrote to is skipped only when retired AFTER that; a newer one it never wrote to,
+        // once retired at all
+        if (r !== null && (a !== heard.address || r > heard.at)) return false;
+        try { return typeof holds === 'function' && holds(a) === true; } catch { return false; }
+      };
+      const list = order.get(circleId) ?? [];
+      for (let i = list.indexOf(heard.address); i >= 0 && i < list.length; i += 1) {
+        if (list[i] === current) break;
+        if (usable(list[i])) return list[i];
+      }
+      return current ?? null;
+    },
+    moved(circleId, address) {
+      if (!isStr(circleId) || !isStr(address)) return;
+      rankOf(circleId, address);
+      let set = movedOff.get(circleId);
+      if (!set) { set = new Set(); movedOff.set(circleId, set); }
+      set.add(address);
+    },
+    retired(circleId, address) {
+      if (!isStr(circleId) || !isStr(address)) return;
+      seq += 1;
+      sub(gone, circleId).set(address, seq);
+    },
+    reintroduceDue(circleId, memberKey, current) {
+      if (![circleId, memberKey, current].every(isStr)) return false;
+      const heard = heardAt.get(circleId)?.get(memberKey) ?? null;
+      if (!heard || heard.address === current || !movedOff.get(circleId)?.has(heard.address)) return false;
+      const last = introduced.get(circleId)?.get(memberKey) ?? null;
+      const t = now();
+      if (last && last.current === current && t - last.at < reintroduceEveryMs) return false;
+      sub(introduced, circleId).set(memberKey, { current, at: t });
+      return true;
+    },
+    forget(circleId) { order.delete(circleId); heardAt.delete(circleId); gone.delete(circleId); introduced.delete(circleId); movedOff.delete(circleId); },
+  };
+}

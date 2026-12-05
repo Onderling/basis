@@ -284,9 +284,42 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     forkAt.set(author, at);
     forkSeed.set(author, seedHash);
   }
-  const live = stmts.filter((s) => !(forkAt.has(s.author) && (depth.get(s.hash) ?? 0) >= forkAt.get(s.author)));
+  // THE WAY BACK AFTER A FORK (Frits 2026-12-04). An admission of the forked person signed by SOMEONE ELSE, causally
+  // past the fork, that names the address it admits (`payload.circleAddress`: the joiner's proven address, as an
+  // admin's join from a redeem carries it) gives the person's voice back for what THAT address signs after the
+  // admission. The forked key stays dead: an admission naming a key that signed the fork gives it nothing, and the
+  // person cannot name their own way back. Matched on the signing key the rail hands beside the ref (`authorKey`).
+  //
+  // DECIDED INSIDE THE ORDERED FOLD: only an admission the fold ACCEPTS gives the voice back (recorded where the join
+  // folds, below), so a join the fold refuses (a plain member's, a removed person's) names nothing. A statement past
+  // its author's fork is weighed at its own depth, after every shallower admission has been decided.
+  //
+  // PER SIGNING KEY, a key that forks is dead from its own fork on: the original key at the first fork, and an
+  // address given back that forks in turn from that fork. The second fork removes the person again (as the first
+  // did), but only when it is an address the circle was hearing; a dead key forking again changes nothing.
+  const keyForkAt = new Map();   // `${author}\n${signing key}` → the causal depth of that key's first fork
+  const keyForkSeed = new Map(); // the same key → its smallest forked sibling hash
+  for (const [author, hashes] of forks) {
+    for (const st of stmts) {
+      if (st.author !== author || !hashes.has(st.hash)) continue;
+      const k = `${author}\n${st.authorKey ?? st.author}`;
+      const d = depth.get(st.hash) ?? Infinity;
+      if (!keyForkAt.has(k) || d < keyForkAt.get(k)) keyForkAt.set(k, d);
+      if (!keyForkSeed.has(k) || st.hash < keyForkSeed.get(k)) keyForkSeed.set(k, st.hash);
+    }
+  }
+  const admittedAt = new Map();  // `${person}\n${address}` → the depth of the first ACCEPTED admission naming it
+  const pastFork = (s) => forkAt.has(s.author) && (depth.get(s.hash) ?? 0) >= forkAt.get(s.author);
+  // heard: an accepted admission named this address at a shallower depth, and the address has not forked by now
+  const voiced = (s) => {
+    if (!pastFork(s)) return true;
+    const k = `${s.author}\n${s.authorKey ?? s.author}`;
+    const at = depth.get(s.hash) ?? 0;
+    const admitted = admittedAt.get(k);
+    return admitted !== undefined && at > admitted && !(keyForkAt.get(k) <= at);
+  };
   // Deterministic total order: causal depth (parents before children), then author, then hash.
-  const ordered = [...live].sort((a, b) =>
+  const ordered = [...stmts].sort((a, b) =>
     (depth.get(a.hash) - depth.get(b.hash)) || (a.author < b.author ? -1 : a.author > b.author ? 1 : 0)
     || (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0),
   );
@@ -388,9 +421,9 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   // of its evictor (the demotion sees the eviction, so folds deeper) stays applied. Only genuinely CONCURRENT
   // acts (a demotion and an evict at the same depth, neither seeing the other) resolve by deny-wins here.
   // …the fork depths are batches too: a key that forks at a depth where nothing else lands is still removed there.
-  const depths = [...new Set([...ordered.map((s) => depth.get(s.hash)), ...[...forkAt.values()].filter(Number.isFinite)])].sort((a, b) => a - b);
+  const depths = [...new Set([...ordered.map((s) => depth.get(s.hash)), ...[...forkAt.values(), ...keyForkAt.values()].filter(Number.isFinite)])].sort((a, b) => a - b);
   for (const d of depths) {
-    const batch = ordered.filter((s) => depth.get(s.hash) === d);
+    const batch = ordered.filter((s) => depth.get(s.hash) === d && voiced(s));
     const adminBefore = new Set(admins);
     const memberBefore = new Set(members);
     const canAct = (author) => adminBefore.has(author) && memberBefore.has(author);
@@ -448,12 +481,21 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     for (const [author, at] of forkAt) {
       if (at === d) { removed.add(author); removedBy.set(author, forkSeed.get(author)); removedHow.set(author, 'evict'); }
     }
+    // …and an address given back that forks in turn, here (the first fork's own key is handled just above)
+    for (const [k, at] of keyForkAt) {
+      if (at !== d) continue;
+      const author = k.slice(0, k.indexOf('\n'));
+      const admitted = admittedAt.get(k);
+      if (at === forkAt.get(author) || admitted === undefined || admitted >= at) continue;
+      removed.add(author); removedBy.set(author, keyForkSeed.get(k)); removedHow.set(author, 'evict');
+    }
     for (const s of batch) {
       if (s.kind === 'leave' && s.author === s.subject) { removed.add(s.subject); removedBy.set(s.subject, s.hash); if (!removedHow.has(s.subject)) removedHow.set(s.subject, 'leave'); }
       else if (s.kind === 'evict' && canEvict(s.author) && !founderSet.has(s.subject) && governed(s, adminBefore)) { removed.add(s.subject); removedBy.set(s.subject, s.hash); removedHow.set(s.subject, 'evict'); }
     }
     const joined = new Set();
     const joinedBy = new Map();   // subject → the hash of the join that admits them at this depth
+    const acceptedJoins = [];     // every join that took effect at this depth (the way back reads these)
     for (const s of batch) {
       if (s.kind !== 'join' || !joinPassesGate(s)) continue;
       // A join signed by SOMEONE ELSE — an admin confirming a remote joiner — stands on that author's authority AT
@@ -463,6 +505,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
       if (s.author !== s.subject && !canAuthorise(s.author)) continue;
       joined.add(s.subject);
       joinedBy.set(s.subject, s.hash);
+      acceptedJoins.push(s);
       // The acceptance rides the join's signed payload — record it with the membership it establishes.
       const v = s.payload && typeof s.payload === 'object' ? s.payload.rulesAccepted : undefined;
       if (typeof v === 'string' && v) rulesAccepted[s.subject] = v;
@@ -476,6 +519,15 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     // Apply: removals win over same-depth joins/promotes (deny-wins).
     for (const x of removed)  { members.delete(x); admins.delete(x); adminVia.delete(x); delete rulesAccepted[x]; delete handles[x]; delete props[x]; delete kinds[x]; lastExit[x] = removedHow.get(x) ?? 'evict'; if (removedBy.get(x)) lastExitBy[x] = removedBy.get(x); }
     for (const x of joined)   if (!removed.has(x)) { members.add(x); if (joinedBy.get(x)) lastJoinBy[x] = joinedBy.get(x); }
+    // THE WAY BACK, decided here: an admission the fold just ACCEPTED, signed by someone else, past the person's fork,
+    // names the address that is heard again from the next depth on (see `voiced` above)
+    for (const s of acceptedJoins) {
+      if (s.author === s.subject || !forkAt.has(s.subject) || d <= forkAt.get(s.subject) || removed.has(s.subject)) continue;
+      const named = s.payload && typeof s.payload === 'object' ? s.payload.circleAddress : undefined;
+      if (typeof named !== 'string' || !named) continue;
+      const k = `${s.subject}\n${named}`;
+      if (!admittedAt.has(k)) admittedAt.set(k, d);
+    }
     for (const x of promoted) if (!removed.has(x)) { members.add(x); admins.add(x); adminVia.set(x, 'role'); }
     for (const x of demoted)  { admins.delete(x); adminVia.delete(x); }
 

@@ -1,6 +1,6 @@
 /**
- * The way back for a person whose key forked (two statements off one parent): what the roster fold does TODAY when
- * the circle wants that person in again. A fork removes the person from the fork on and discounts everything their key
+ * The way back for a person whose key forked (two statements off one parent): what the roster fold does when the
+ * circle wants that person in again. A fork removes the person from the fork on and discounts everything their key
  * signs from there; these tests say what that leaves an admin, the person, and a circle whose only founder forked.
  */
 import { describe, it, expect } from 'vitest';
@@ -45,28 +45,91 @@ describe('the way back after a fork', () => {
     expect(r.members).not.toContain(bob.pubKey);
   });
 
-  // TODAY: the discount is by PERSON and has no end. An admin's new admission puts the person on the roster again, but
-  // nothing they sign from the fork on counts, on the forked key or on a new device's key: a member nobody hears. Whether
-  // an admission after the fork should restore their voice is an open decision; this pins what the fold does until then.
-  it('back in, the person is still not heard: what they sign after the admission does not count, on any of their keys', async () => {
+  // THE WAY BACK (Frits 2026-12-04): an admission after the fork gives the person's voice back for the NEW address the
+  // admission names; the forked key stays dead. Without a named address the person is back on the roster and unheard.
+  it('back in with no address named: the person is still not heard, on any of their keys', async () => {
     const { founder, bob, forkA, forkB, upToFork } = await bobForked();
     const readmit = body(founder, 'join', bob, { payload: { peerDisplay: 'bob' }, deps: [forkA.hash, forkB.hash] });
-    const sameKey = body(bob, 'member-props', bob, { parent: forkA.hash, deps: [readmit.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob again' } });
-    const onSameKey = foldRoster([...upToFork, readmit, sameKey], { founders: [founder.pubKey] });
-    expect(onSameKey.members).toContain(bob.pubKey);
-    expect(onSameKey.props[bob.pubKey]?.displayName).toBeUndefined();
-    // a new device of the same person: its own signing key, its own chain (no parent), the same person as author
     const newDevice = { ...body(bob, 'member-props', bob, { deps: [readmit.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob, new phone' } }), authorKey: 'a-new-device-key' };
-    const onNewKey = foldRoster([...upToFork.map((s) => ({ ...s, authorKey: 'the-forked-key' })), readmit, newDevice], { founders: [founder.pubKey] });
-    expect(onNewKey.members).toContain(bob.pubKey);
-    expect(onNewKey.props[bob.pubKey]?.displayName).toBeUndefined();
-    // the control: the same statement from a new device counts for a person whose key never forked
+    const r = foldRoster([...upToFork.map((s) => ({ ...s, authorKey: 'the-forked-key' })), readmit, newDevice], { founders: [founder.pubKey] });
+    expect(r.members).toContain(bob.pubKey);
+    expect(r.props[bob.pubKey]?.displayName).toBeUndefined();
+  });
+
+  it('back in at a new address the admission names: what that address signs counts; the forked key stays dead', async () => {
+    const { founder, bob, forkA, forkB, upToFork } = await bobForked();
+    const forked = upToFork.map((s) => ({ ...s, authorKey: 'the-forked-key' }));
+    const readmit = body(founder, 'join', bob, { payload: { peerDisplay: 'bob', circleAddress: 'a-new-device-key' }, deps: [forkA.hash, forkB.hash] });
+    const newDevice = { ...body(bob, 'member-props', bob, { deps: [readmit.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob, new phone' } }), authorKey: 'a-new-device-key' };
+    const heard = foldRoster([...forked, readmit, newDevice], { founders: [founder.pubKey] });
+    expect(heard.members).toContain(bob.pubKey);
+    expect(heard.props[bob.pubKey]?.displayName, 'the new address the admission named is heard').toBe('Bob, new phone');
+    // the forked key stays dead, after the admission as before it
+    const sameKey = { ...body(bob, 'member-props', bob, { parent: forkA.hash, deps: [readmit.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob again' } }), authorKey: 'the-forked-key' };
+    expect(foldRoster([...forked, readmit, sameKey], { founders: [founder.pubKey] }).props[bob.pubKey]?.displayName).toBeUndefined();
+    // an admission that names the forked key itself gives it nothing
+    const readmitForked = body(founder, 'join', bob, { payload: { peerDisplay: 'bob', circleAddress: 'the-forked-key' }, deps: [forkA.hash, forkB.hash] });
+    const viaForked = { ...body(bob, 'member-props', bob, { parent: forkA.hash, deps: [readmitForked.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob again' } }), authorKey: 'the-forked-key' };
+    expect(foldRoster([...forked, readmitForked, viaForked], { founders: [founder.pubKey] }).props[bob.pubKey]?.displayName).toBeUndefined();
+    // the person cannot name their own way back: a self-join naming a new address does not count
+    const selfNamed = body(bob, 'join', bob, { payload: { peerDisplay: 'bob', circleAddress: 'a-new-device-key' }, parent: forkA.hash });
+    const viaSelf = { ...body(bob, 'member-props', bob, { deps: [selfNamed.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob, new phone' } }), authorKey: 'a-new-device-key' };
+    const notBack = foldRoster([...forked, { ...selfNamed, authorKey: 'the-forked-key' }, viaSelf], { founders: [founder.pubKey] });
+    expect(notBack.members).not.toContain(bob.pubKey);
+    // and from the new address they can leave
+    const leave = { ...body(bob, 'leave', bob, { parent: newDevice.hash }), authorKey: 'a-new-device-key' };
+    expect(foldRoster([...forked, readmit, newDevice, leave], { founders: [founder.pubKey] }).members).not.toContain(bob.pubKey);
+  });
+
+  // ONLY AN ADMISSION THE FOLD ACCEPTS gives the voice back: a refused join names nothing, even when it names an address
+  it('a join the fold refuses gives no voice back: a plain member names a key for a person an admin re-admitted unheard', async () => {
+    const { founder, bob, forkA, forkB, upToFork } = await bobForked();
+    const carol = await person();
+    const joinCarol = body(founder, 'join', carol, { payload: { peerDisplay: 'carol' } });
+    const forked = upToFork.map((s) => ({ ...s, authorKey: 'the-forked-key' }));
+    const readmit = body(founder, 'join', bob, { parent: joinCarol.hash, payload: { peerDisplay: 'bob' }, deps: [forkA.hash, forkB.hash] });
+    const carolNames = body(carol, 'join', bob, { payload: { peerDisplay: 'bob', circleAddress: 'a-key-carol-names' }, deps: [readmit.hash] });
+    const viaCarol = { ...body(bob, 'member-props', bob, { deps: [carolNames.hash], payload: { authorRef: bob.pubKey, displayName: 'not Bob' } }), authorKey: 'a-key-carol-names' };
+    const r = foldRoster([joinCarol, ...forked, readmit, carolNames, viaCarol], { founders: [founder.pubKey] });
+    expect(r.members, 'the admin re-admitted bob').toContain(bob.pubKey);
+    expect(r.props[bob.pubKey]?.displayName, 'a plain member cannot name the address bob is heard at').toBeUndefined();
+  });
+
+  it('the address given back forks in turn: dead from that fork, the person out again; a further admission naming another address is heard', async () => {
+    const { founder, bob, forkA, forkB, upToFork } = await bobForked();
+    const forked = upToFork.map((s) => ({ ...s, authorKey: 'the-forked-key' }));
+    const readmit = body(founder, 'join', bob, { payload: { peerDisplay: 'bob', circleAddress: 'second-key' }, deps: [forkA.hash, forkB.hash] });
+    const heard = { ...body(bob, 'member-props', bob, { deps: [readmit.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob 2' } }), authorKey: 'second-key' };
+    const fork2A = { ...body(bob, 'member-props', bob, { parent: heard.hash, payload: { authorRef: bob.pubKey, displayName: 'Bob 2a' } }), authorKey: 'second-key' };
+    const fork2B = { ...body(bob, 'member-props', bob, { parent: heard.hash, payload: { authorRef: bob.pubKey, displayName: 'Bob 2b' } }), authorKey: 'second-key' };
+    const upToSecondFork = [...forked, readmit, heard, fork2A, fork2B];
+    const out = foldRoster(upToSecondFork, { founders: [founder.pubKey] });
+    expect(out.members, 'the second fork puts bob out again').not.toContain(bob.pubKey);
+    // the second address is dead from its fork on, even after a new admission
+    const readmit2 = body(founder, 'join', bob, { parent: readmit.hash, payload: { peerDisplay: 'bob', circleAddress: 'third-key' }, deps: [fork2A.hash, fork2B.hash] });
+    const fromSecond = { ...body(bob, 'member-props', bob, { parent: fork2A.hash, deps: [readmit2.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob 2 again' } }), authorKey: 'second-key' };
+    const fromThird = { ...body(bob, 'member-props', bob, { deps: [readmit2.hash], payload: { authorRef: bob.pubKey, displayName: 'Bob 3' } }), authorKey: 'third-key' };
+    expect(foldRoster([...upToSecondFork, readmit2, fromSecond], { founders: [founder.pubKey] }).props[bob.pubKey]?.displayName).toBeUndefined();
+    const back = foldRoster([...upToSecondFork, readmit2, fromThird], { founders: [founder.pubKey] });
+    expect(back.members).toContain(bob.pubKey);
+    expect(back.props[bob.pubKey]?.displayName, 'the further admission\'s address is heard').toBe('Bob 3');
+  });
+
+  it('the first forked key forking again later removes nobody: a dead key cannot put the person out', async () => {
+    const { founder, bob, forkA, forkB, upToFork } = await bobForked();
+    const forked = upToFork.map((s) => ({ ...s, authorKey: 'the-forked-key' }));
+    const readmit = body(founder, 'join', bob, { payload: { peerDisplay: 'bob', circleAddress: 'second-key' }, deps: [forkA.hash, forkB.hash] });
+    const deadA = { ...body(bob, 'member-props', bob, { parent: forkB.hash, deps: [readmit.hash], payload: { authorRef: bob.pubKey, displayName: 'x' } }), authorKey: 'the-forked-key' };
+    const deadB = { ...body(bob, 'member-props', bob, { parent: forkB.hash, deps: [readmit.hash], payload: { authorRef: bob.pubKey, displayName: 'y' } }), authorKey: 'the-forked-key' };
+    expect(foldRoster([...forked, readmit, deadA, deadB], { founders: [founder.pubKey] }).members).toContain(bob.pubKey);
+  });
+
+  // the control: the same statement from a new device counts for a person whose key never forked
+  it('control: a new device of a person who never forked is heard', async () => {
+    const { founder, bob, upToFork } = await bobForked();
     const freshFromNewDevice = { ...body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Bob, new phone' } }), authorKey: 'a-new-device-key' };
     const control = foldRoster([upToFork[0], freshFromNewDevice], { founders: [founder.pubKey] });
-    expect(control.props[bob.pubKey]?.displayName, 'the control does not count either: the pin above proves nothing').toBe('Bob, new phone');
-    // and they cannot leave either: their own leave is discounted like the rest
-    const leave = body(bob, 'leave', bob, { parent: forkA.hash, deps: [readmit.hash] });
-    expect(foldRoster([...upToFork, readmit, leave], { founders: [founder.pubKey] }).members).toContain(bob.pubKey);
+    expect(control.props[bob.pubKey]?.displayName).toBe('Bob, new phone');
   });
 
   it('the only founder forks in a circle with another member: the founder is out, that member becomes caretaker and can admit the founder again', async () => {

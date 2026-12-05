@@ -6,7 +6,7 @@
  * relay" from the saved setting first (`knownRelayUrl`), and the invite's fallback skipped a point added by hand.
  */
 import { describe, it, expect } from 'vitest';
-import { createConnectionPoints, knownRelayUrl, inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute } from '../../src/v2/connectionPoints.js';
+import { createConnectionPoints, knownRelayUrl, inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute, takeUpPoint } from '../../src/v2/connectionPoints.js';
 
 const P = 'wss://relay.test';
 const Q = 'wss://other.relay.test';
@@ -48,5 +48,27 @@ describe('the relay a device knows follows the points it adds and removes', () =
     expect(handAddedPointRoute({ saved: '  ', primaryUrl: null })).toBe('set-relay');
     expect(handAddedPointRoute({ saved: P, primaryUrl: null }), 'a saved relay: added beside it').toBe('add');
     expect(handAddedPointRoute({ saved: null, primaryUrl: P }), 'a live primary: added beside it').toBe('add');
+  });
+
+  it('takeUpPoint: with no relay the point becomes the relay; beside one it is added and the addresses registered; a circle\'s is listed as its point', async () => {
+    const calls = [];
+    const deps = (over = {}) => ({
+      setRelay: async (u) => { calls.push(['set', u]); return { ok: true }; },
+      addRelay: async (u) => { calls.push(['add', u]); return { ok: true }; },
+      registerPresence: () => calls.push(['register']),
+      ...over,
+    });
+    const points = createConnectionPoints({ initial: [], save: () => {} });
+    expect(await takeUpPoint(P, deps({ circleId: 'c1', points }))).toEqual({ route: 'set-relay', ok: true });
+    expect(calls).toEqual([['set', P]]);
+    expect(points.pointsFor('c1').map((p) => p.url), 'a restore\'s point is listed as the circle\'s').toEqual([P]);
+    calls.length = 0;
+    expect(await takeUpPoint(Q, deps({ circleId: 'c2', points, saved: P, primaryUrl: P }))).toEqual({ route: 'add', ok: true });
+    expect(calls).toEqual([['add', Q], ['register']]);
+    calls.length = 0;
+    // no set-relay to hand (the box): added beside, never left untaken
+    expect((await takeUpPoint(Q, deps({ setRelay: null }))).route).toBe('add');
+    // a failed dial says so
+    expect(await takeUpPoint(Q, deps({ setRelay: async () => ({ ok: false, error: 'unreachable' }) }))).toEqual({ route: 'set-relay', ok: false, error: 'unreachable' });
   });
 });

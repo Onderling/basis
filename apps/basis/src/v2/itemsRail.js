@@ -296,6 +296,9 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     const waiting = parkedIn(circleId);
     let applied = 0;
     for (const [rowId, list] of byRow) {
+      // A ROW ANOTHER LANE CARRIES (the rules head, a roster row) is never this lane's to rebuild: it never puts one on the
+      // head, so a rebuild that deleted it first could only lose it (a circle's rules head, after a restart's re-judge)
+      if (await laneCarriedRow(circleId, store, rowId, list)) { for (const b of list) waiting.delete(b.hash); continue; }
       // in arrival order: whether the row is held at a statement follows from the ones taken before it, and the first
       // one here is the act it was when it arrived (kept; a change: the row was held before it)
       const first = list[0];
@@ -415,11 +418,21 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     return false;
   }
 
+  /** Is this row one another lane carries (a statement of it names one, or the row held here is one)? */
+  async function laneCarriedRow(circleId, store, rowId, list) {
+    if (list.some((b) => b?.kind === 'snapshot' && isLaneCarriedItem(itemOf(circleId, b)))) return true;
+    let held = null;
+    try { held = (await store.get?.(rowId)) ?? null; } catch { held = null; }
+    return isLaneCarriedItem(held);
+  }
+
   /** Whether a remove may not take the row away here: whose it is (its maker, or an admin, for an 'author' type). */
   async function removeRefused(circleId, store, id, body) {
     let held = null;
     try { held = (await store.get?.(id)) ?? null; } catch { held = null; }
     if (!held) return false;
+    // a row another lane carries (the rules head, a roster row) is never taken away by this one, as it is never put here
+    if (isLaneCarriedItem(held)) return true;
     const whose = await whoseRefusal(circleId, null, body, held, { remove: true });
     if (whose) { sayWhoseRefusal(circleId, body.payload?.authorRef, whose); return true; }
     return false;

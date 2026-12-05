@@ -283,8 +283,8 @@
       },
       "new_persona": {
         "hint": {
-          "text": "Fully separate, also for members? Join as a new persona.",
-          "doc": "Join wizard: the real separation. A new persona is a different person to everyone, members included."
+          "text": "Another name holds in this circle only: someone you message directly sees your own name. Fully separate, also there? Join as a new persona.",
+          "doc": "Join wizard: what another name does not hide (a direct message shows the persona's own name), and the real separation: a new persona is a different person to everyone, members included."
         },
         "button": {
           "text": "As a new persona",
@@ -7518,8 +7518,8 @@
       "doc": "S5 — reveal-mnemonic warning."
     },
     "mnemonic_none": {
-      "text": "No recovery phrase is available on this device.",
-      "doc": "S5 — reveal-mnemonic empty state."
+      "text": "This device does not keep your recovery phrase: it was restored from your words or added from another device, so a phone that is taken cannot give them away. The words you wrote down still work; keep them safe, this device cannot show them again.",
+      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored or added; it keeps no seed, by design)."
     },
     "notifications": {
       "text": "Notifications",

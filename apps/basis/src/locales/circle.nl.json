@@ -283,8 +283,8 @@
       },
       "new_persona": {
         "hint": {
-          "text": "Helemaal los, ook voor leden? Doe mee als nieuwe persona.",
-          "doc": "Join wizard: the real separation. A new persona is a different person to everyone, members included."
+          "text": "Een andere naam geldt alleen in deze kring: wie je rechtstreeks een bericht stuurt, ziet je eigen naam. Ook daar helemaal los? Doe mee als nieuwe persona.",
+          "doc": "Join wizard: what another name does not hide (a direct message shows the persona's own name), and the real separation: a new persona is a different person to everyone, members included."
         },
         "button": {
           "text": "Als nieuwe persona",
@@ -7520,8 +7520,8 @@
       "doc": "S5 — reveal-mnemonic warning."
     },
     "mnemonic_none": {
-      "text": "Op dit apparaat is geen herstelzin beschikbaar.",
-      "doc": "S5 — reveal-mnemonic empty state."
+      "text": "Dit apparaat bewaart je herstelzin niet: het is hersteld met je woorden of toegevoegd vanaf een ander apparaat, zodat een telefoon die wordt meegenomen ze niet kan weggeven. De woorden die je hebt opgeschreven werken nog steeds; bewaar ze goed, dit apparaat kan ze niet nog eens tonen.",
+      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored or added; it keeps no seed, by design)."
     },
     "notifications": {
       "text": "Meldingen",

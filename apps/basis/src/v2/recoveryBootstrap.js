@@ -90,6 +90,31 @@ export function bodyWithRosters({ body, rosters } = {}) {
   return out;
 }
 
+/**
+ * EACH CIRCLE'S RECORD NAMES THE POINT IT RIDES, in the file being written. A membership is recorded with the relays
+ * known at the join; a point added later (by hand, on a device that joined with none) is what the circle rides now,
+ * and without it a restored device has nobody to reach. Only the selves (the default, each persona); a record that
+ * names its relays keeps them. The device's own registry is not changed: the copy is the file's.
+ * @param {object} a
+ * @param {object} a.body                       the registry body
+ * @param {(circleId: string) => string[]} a.riddenFor  the points the circle rides on this device now
+ */
+export function bodyWithRiddenRelays({ body, riddenFor } = {}) {
+  const isSelf = (id) => id === 'default' || /^p-[0-9a-f]{12}$/.test(String(id ?? ''));
+  const agents = (body?.agents ?? []).map((a) => {
+    const cur = a?.properties?.circleMemberships;
+    if (!isSelf(a?.agentId) || cur?.mode !== 'own' || !cur.value || typeof cur.value !== 'object') return a;
+    const value = {};
+    for (const [circleId, rec] of Object.entries(cur.value)) {
+      const has = Array.isArray(rec?.relays) && rec.relays.length > 0;
+      const ridden = has ? null : (riddenFor?.(circleId) ?? []).filter((u) => typeof u === 'string' && u);
+      value[circleId] = ridden?.length ? { ...rec, relays: ridden } : rec;
+    }
+    return { ...a, properties: { ...a.properties, circleMemberships: { ...cur, value } } };
+  });
+  return body?.agents ? { ...body, agents } : body;
+}
+
 /** The roster section of an opened file, or `{}`. */
 export function rostersOf(body) {
   const r = body?.[ROSTERS_KEY];

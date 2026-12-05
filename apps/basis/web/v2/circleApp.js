@@ -7078,9 +7078,14 @@ function showRestoreFinishFlow() {
     }
 
     // terminal: say what happened, by the branch that was walked (the one shared decision — `restoreFinishView.js`)
-    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone } = restoreFinishOutcome(inst, { t });
+    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone, noPoint } = restoreFinishOutcome(inst, { t });
     if (closeAtOnce) return finish();   // "Not now": no last screen to tap away
     card.appendChild(para(t(messageKey, messageParams ?? undefined)));
+    // why the history could not be checked: no connection point on this device; one button opens the connection points
+    if (noPoint) {
+      card.appendChild(para(t(noPoint.lineKey)));
+      card.appendChild(button(t(noPoint.buttonKey), () => { finish(); showConnectionPoints(); }, true));
+    }
     if (retiredCount > 0) card.appendChild(para(`${t('circle.restore_finish.done_devices')} ${retiredCount}`, 'muted'));
     // the circles the recovery file lists with only this person: the person's word lifts the hold there, then the retire again
     if (alone) {

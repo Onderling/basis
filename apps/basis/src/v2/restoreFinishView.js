@@ -11,7 +11,8 @@
  *   `retry` — a retire ran and did not succeed: offer to try again; `retiredCount` — the devices a LOST-phone retire
  *   took out (said under the message; 0 otherwise); `alone` — of the circles nobody could answer for, the ones the
  *   recovery file lists with only this person: the shell paints the line and one button that runs `confirmAloneIn`,
- *   then retries; null when there are none.
+ *   then retries; null when there are none. `noPoint` — the history could not be checked because this device has no
+ *   connection point: the shell paints the line and one button that opens the connection points; null otherwise.
  */
 import { HISTORY_LOADING } from './restoreHold.js';
 export function restoreFinishOutcome(inst, { t = null } = {}) {
@@ -21,12 +22,13 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
   let messageKey;
   let messageParams = null;
   let alone = null;
+  let noPoint = null;
   const unnamed = typeof t === 'function' ? t('circle.launcher.unnamed') : '';
   const namesOf = (list) => list.map((c) => (typeof c?.name === 'string' && c.name.trim() ? c.name.trim() : unnamed)).filter(Boolean).join(', ');
   // "Not now": the flow closes at once, no last screen (the file can be loaded any time from My data's own action)
-  if (sourceOutcome === 'later') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true, alone: null };
+  if (sourceOutcome === 'later') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true, alone: null, noPoint: null };
   // the web's sign-in navigates away: nothing to say here, the start after it takes the restore on
-  if (sourceOutcome === 'pod-opening') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true, alone: null };
+  if (sourceOutcome === 'pod-opening') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true, alone: null, noPoint: null };
   if (sourceOutcome === 'not-your-file') messageKey = 'circle.restore_finish.err_not_yours';
   else if (sourceOutcome === 'unreadable-file') messageKey = 'circle.restore_finish.err_unreadable';
   else if (sourceOutcome === 'pod-empty') messageKey = 'circle.restore_finish.err_pod_empty';
@@ -44,11 +46,14 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
     // the ones the recovery file lists with only this person: nobody can ever answer there, so the person may say so
     const mine = Array.isArray(inst?.steps?.retire?.out?.aloneCircles) ? inst.steps.retire.out.aloneCircles.filter((c) => typeof c?.id === 'string' && c.id) : [];
     if (mine.length) alone = { ids: mine.map((c) => c.id), lineKey: 'circle.restore_finish.alone_line', lineParams: { circles: namesOf(mine) }, buttonKey: 'circle.restore_finish.alone_button' };
+    // the device has no connection point (a recovery file carries none): the others in those circles cannot reach it, so
+    // no answer will come until one is set; the line says so and where, rather than leaving "try again" to fail again
+    if (inst?.steps?.retire?.out?.noConnectionPoint === true) noPoint = { lineKey: 'circle.restore_finish.no_point_line', buttonKey: 'circle.vandaag.onboarding_reach_add' };
   }
   else messageKey = 'circle.restore_finish.err_failed';
   const retired = inst?.steps?.retire?.out?.retiredDevices;
   const retiredCount = retireOutcome === 'ok' && produces.intent === 'lost' && Array.isArray(retired) ? retired.length : 0;
-  return { messageKey, messageParams, retry: !!retireOutcome && retireOutcome !== 'ok', retiredCount, closeAtOnce: false, alone };
+  return { messageKey, messageParams, retry: !!retireOutcome && retireOutcome !== 'ok', retiredCount, closeAtOnce: false, alone, noPoint };
 }
 
 /**

@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { setCircleMembership } from '@onderling/agent-registry';
 import {
+  bodyWithRiddenRelays,
   rosterSnapshot, projectMemberRow, bodyWithRosters, rostersOf, bootstrapOfferFromRosters, ROSTERS_KEY,
 } from '../../src/v2/recoveryBootstrap.js';
 import { parseEnrollOffer } from '../../src/v2/enrollOffer.js';
@@ -67,5 +68,27 @@ describe('the offer the import builds', () => {
     expect(parsed.relays).toEqual(['wss://r']);
     expect(parsed.circles).toEqual([{ id: 'huis', handle: 'an', address: 'bea', others: ['cas'], member: true }]);
     expect(bootstrapOfferFromRosters({ body: { agents: [] }, selfPubKey: ME })).toBeNull();
+  });
+});
+
+describe('the recovery file carries the point each circle rides', () => {
+  const entry = (agentId, map) => ({ agentId, properties: { circleMemberships: { mode: 'own', value: map } } });
+  it('a membership recorded with no relay takes the point the circle rides now (a point added by hand after the join)', () => {
+    const body = { agents: [
+      entry('default', { c1: { handle: 'a', address: 'x1' }, c2: { handle: 'a', address: 'x2', relays: ['wss://kept.test'] } }),
+      entry('p-0123456789ab', { c3: { handle: 'p', address: 'x3', relays: [] } }),
+      entry('some-app', { c4: { handle: 'q', address: 'x4' } }),
+    ] };
+    const out = bodyWithRiddenRelays({ body, riddenFor: () => ['wss://relay.test'] });
+    const m = (i) => out.agents[i].properties.circleMemberships.value;
+    expect(m(0).c1.relays).toEqual(['wss://relay.test']);
+    expect(m(0).c2.relays, 'a recorded point is kept').toEqual(['wss://kept.test']);
+    expect(m(1).c3.relays, 'a persona\'s circle too').toEqual(['wss://relay.test']);
+    expect(m(2).c4.relays, 'only the selves').toBeUndefined();
+    expect(body.agents[0].properties.circleMemberships.value.c1.relays, 'the device\'s own registry is not changed').toBeUndefined();
+  });
+  it('no point ridden: the record stays as it is', () => {
+    const body = { agents: [entry('default', { c1: { handle: 'a', address: 'x1' } })] };
+    expect(bodyWithRiddenRelays({ body, riddenFor: () => [] }).agents[0].properties.circleMemberships.value.c1.relays).toBeUndefined();
   });
 });

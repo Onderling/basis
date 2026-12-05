@@ -9207,7 +9207,8 @@
     "err_failed": "Dat is niet gelukt.",
     "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, ondertekent het daar niets, en geldt je oude apparaat in die kringen nog als jij.",
     "alone_line": "Volgens je herstelbestand was je de enige in: {{circles}}. Niemand anders kan daar je geschiedenis nakijken. Is er sindsdien niemand bijgekomen, zeg dat dan, en dan kan het buiten gebruik zetten daar doorgaan.",
-    "alone_button": "Ik was de enige in deze kringen"
+    "alone_button": "Ik was de enige in deze kringen",
+    "no_point_line": "Dit apparaat heeft geen verbindingspunt, en daarlangs bereiken de anderen in die kringen het. Stel er een in bij Instellingen, Verbinding, en probeer het dan opnieuw."
   },
   "replace": {
     "title": "Dit is nu mijn telefoon",

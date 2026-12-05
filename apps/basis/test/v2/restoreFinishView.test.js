@@ -29,6 +29,23 @@ describe('restoreFinishOutcome', () => {
     expect(r.retry).toBe(true);
     expect(JSON.stringify(r), 'an id reached the words').not.toMatch(/01ABC|02DEF/);
   });
+  // A restore from phrase + file leaves a phone with no connection point (the file carries none): nobody in a circle
+  // with members can answer, and the screen said only "could not check your history yet" (phone walk 2026-12-05).
+  it('HISTORY-LOADING on a device with no connection point says so, and offers to add one', () => {
+    const r = restoreFinishOutcome({
+      steps: { retire: { outcome: 'history-loading', out: { heldCircles: [{ id: 'c1', name: 'Deel1205' }], noConnectionPoint: true } } },
+      produces: { intent: 'lost' },
+    });
+    expect(r.noPoint).toEqual({ lineKey: 'circle.restore_finish.no_point_line', buttonKey: 'circle.vandaag.onboarding_reach_add' });
+    expect(r.retry).toBe(true);
+    const held = restoreFinishOutcome({ steps: { retire: { outcome: 'history-loading', out: { heldCircles: [] } } }, produces: {} });
+    expect(held.noPoint, 'with a point, no line and no button').toBe(null);
+    expect(restoreFinishOutcome(inst({ retire: 'ok', intent: 'broken' })).noPoint).toBe(null);
+    for (const lang of ['en', 'nl']) {
+      const loc = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8'));
+      expect(loc.restore_finish.no_point_line, `${lang}: the line is missing`).toEqual(expect.any(String));
+    }
+  });
   it('the catch-all failure no longer sends the person to My data, and the history line promises no answer from members', () => {
     for (const lang of ['en', 'nl']) {
       const loc = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8'));

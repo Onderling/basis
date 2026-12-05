@@ -20,9 +20,14 @@
  */
 export function makeParkedRejudge({ refresh, rejudge }) {
   return {
-    /** An envelope was parked in this circle: read its roster; the record judges it if a key was gained. */
+    /**
+     * An envelope was parked in this circle: read its roster; the record judges it if a key was gained. An UNBOUND
+     * sender (its key already on the roster, its address not bound to it yet) gains no key by the rebind, so it is
+     * judged right after the rebind, as before.
+     */
     onParked(circleId, info) {
-      Promise.resolve().then(() => refresh(circleId, info)).catch(() => { /* the time limit still judges */ });
+      const refreshed = Promise.resolve().then(() => refresh(circleId, info)).catch(() => { /* the time limit still judges */ });
+      if (info?.reason === 'unbound-sender') refreshed.then(() => rejudge(circleId)).catch(() => {});
     },
     /** The circle's sender keys were recorded again; `before`/`after` are its key lists. True when it gained a key. */
     afterRecord(circleId, before, after) {

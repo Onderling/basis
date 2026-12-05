@@ -33,4 +33,11 @@ describe('a parked envelope is judged again when the roster GAINED a key, not af
     expect(p.afterRecord('c1', ['a', 'b'], ['a'])).toBe(false);
     expect(rejudged).toEqual([]);
   });
+  it('an UNBOUND sender (its key already on the roster, its address not bound yet) is judged right after the rebind: no key is gained there', async () => {
+    const rejudged = [];
+    const p = makeParkedRejudge({ refresh: async () => {}, rejudge: (c) => rejudged.push(c) });
+    p.onParked('c1', { reason: 'unbound-sender' });
+    await settle(); await settle();
+    expect(rejudged).toEqual(['c1']);
+  });
 });

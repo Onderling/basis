@@ -5997,7 +5997,7 @@ function ConnectionPointsScreen({
     <View style={styles.page} testID="circle-points">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-points-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{t('circle.back_to', { place: t('circle.settings_home.connection') })}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.nearbyScreen.points_title')}</Text>

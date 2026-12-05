@@ -12074,7 +12074,7 @@
   },
   "back_to": {
     "text": "← {{place}}",
-    "doc": "Back link to the tab the person came from, named by that tab (the settings home, share my card, shared with me)."
+    "doc": "Back link to the tab or settings group the person came from, named by it (the settings home, share my card, shared with me; the connection points screen names its settings group, Connection)."
   },
   "assistant": {
     "tab_conversation": {

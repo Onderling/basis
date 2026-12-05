@@ -83,6 +83,10 @@
     "what": "Laat de persona's op dit apparaat zien.",
     "params": {}
   },
+  "confirmAloneInCircles": {
+    "what": "Zeg dat je na een herstel de enige was in een kring, zodat het buiten gebruik zetten daar door kan.",
+    "params": {"circleId": "welke kring"}
+  },
   "pausePersona": {
     "what": "Zet een persona op dit apparaat even stil.",
     "params": {"personaId": "welke persona"}

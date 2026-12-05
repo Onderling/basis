@@ -66,6 +66,7 @@ export const householdManifest = {
     help: 'read',
     register: 'write',
     'enroll-device': 'write',
+    'confirm-alone': 'write',
     'receive-personas': 'write',   // the picked personas' keys, into this install's sealed slots
     'pause-persona':    'write',   // a device entry: which held personas do not run here
     'resume-persona':   'write',

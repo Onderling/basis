@@ -83,6 +83,10 @@
     "what": "Show the personas on this device.",
     "params": {}
   },
+  "confirmAloneInCircles": {
+    "what": "Say you were the only one in a circle after a restore, so the retire can go on there.",
+    "params": {"circleId": "which circle"}
+  },
   "pausePersona": {
     "what": "Pause a persona on this device.",
     "params": {"personaId": "which persona"}

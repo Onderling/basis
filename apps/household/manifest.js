@@ -615,11 +615,13 @@ export const householdManifest = {
       // NKN IS SWITCHED ON BY THE PERSON (decision 2026-12-03, "NKN per persona"): what the switches say for a persona,
       // the one reader's verdict, and whether nobody can reach the person (no connection point and NKN off). Read by the
       // contact screen, Settings and the Today card; never a screen's own reading of the store.
-      id:   'nknChoices', visibility: 'private', group: 'device', verb: 'list', reveals: 'none',
+      // Typed as `/nkn` on this device; NOT an assistant tool (a route goes on by the person's own tap). On the box (its
+      // shell hands no choices) it says plainly that it runs no NKN.
+      id:   'getNknChoices', visibility: 'private', group: 'device', verb: 'list', reveals: 'none',
       params: [
-        { name: 'persona', kind: 'string', required: false },   // which of you; absent = the primary
+        { name: 'persona', kind: 'string', required: false },   // which of you; absent = the primary; one not held is refused
       ],
-      surfaces: {},
+      surfaces: { slash: { command: '/nkn' } },
     },
     {
       // A switch flipped: a contact's period, "my own devices", or the persona's own always. The choice is stored sealed on
@@ -632,7 +634,8 @@ export const householdManifest = {
         { name: 'period', kind: 'enum', of: ['hour', 'day', 'week', 'always', 'off'], required: true },
         { name: 'persona', kind: 'string', required: false },
       ],
-      surfaces: {},
+      // typed as `/set-nkn`; a persona or contact this device does not hold is refused; `off` removes the choice
+      surfaces: { slash: { command: '/set-nkn', body: 'flags' } },
     },
     {
       id:   'restoreOwnerPhrase', visibility: 'private', group: 'device',

@@ -1876,6 +1876,10 @@
       "text": "Je hebt nog geen verbindingspunt",
       "doc": "Today card when this device knows no relay (there is no baked-in one)."
     },
+    "onboarding_reach_nobody": {
+      "text": "Niemand kan je nu bereiken: je hebt geen verbindingspunt en NKN staat uit. Voeg een verbindingspunt toe, of zet daar NKN aan voor een contact of voor jezelf.",
+      "doc": "Today card with no connection point AND NKN off for this profile: nobody can reach the person (decision 2026-12-03). Plain words, the button opens the connection points."
+    },
     "onboarding_reach_hint": {
       "text": "Berichten wachten tot er een is. Wat nu al werkt: Nearby, een code die je samen scant, en het verbindingspunt dat met een uitnodiging meekomt.",
       "doc": "What waits, and what works already without a relay. Plain sentences, no dash constructions."
@@ -10575,6 +10579,12 @@
         "text": "andere gegevens",
         "doc": "A store kind nobody classed: other data on this device."
       }
+    }
+  },
+  "nkn": {
+    "runs_none": {
+      "text": "Dit apparaat gebruikt geen NKN: het is alleen via zijn verbindingspunt bereikbaar.",
+      "doc": "The box (a device with no screen) runs no NKN client: what /nkn and /set-nkn answer there (decision 2026-12-03)."
     }
   },
   "shareContact": {

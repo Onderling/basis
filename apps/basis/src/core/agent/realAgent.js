@@ -2543,7 +2543,11 @@ export async function createRealHouseholdAgent(opts = {}) {
 
   // THE NKN SWITCHES (decision 2026-12-03, "NKN per persona"): one view for every screen (nknSwitch.js `nknChoicesView`),
   // over the sealed choices the shell hands; a flip is stored and the persona's client follows it at once.
-  const nknPersonaOf = (p) => (typeof p === 'string' && p && personas.has(p) ? p : primaryId);
+  // the persona asked for: absent = the primary; one this device does not hold = null (refused, never another self)
+  const nknPersonaOf = (p) => (p === undefined || p === null || p === '' ? primaryId : (typeof p === 'string' && personas.has(p) ? p : null));
+  // THE BOX RUNS NO NKN (its shell hands no choices): both ops say so in plain words rather than show a switch
+  const runsNoNkn = () => typeof opts.nknChoices?.read !== 'function';
+  const runsNoNknLine = () => (typeof opts.t === 'function' ? opts.t('circle.nkn.runs_none') : 'circle.nkn.runs_none');
   const hasConnectionPointFor = (pid) => {
     const rt = personas.get(pid);
     try { if ((sa.relays?.list?.(pid === primaryId ? undefined : { identity: rt?.chatId?.pubKey }) ?? []).length) return true; } catch { /* none listed */ }
@@ -2553,19 +2557,26 @@ export async function createRealHouseholdAgent(opts = {}) {
     const choices = typeof opts.nknChoices?.read === 'function' ? await opts.nknChoices.read().catch(() => null) : null;
     return nknChoicesView({ personaId: pid, choices, hasConnectionPoint: hasConnectionPointFor(pid) });
   };
-  hostAgent.register('nknChoices', async ({ parts }) => {
+  hostAgent.register('getNknChoices', async ({ parts }) => {
     const a = parts?.[0]?.data ?? {};
-    return [DataPart(await nknViewOf(nknPersonaOf(a.persona)))];
+    if (runsNoNkn()) return [DataPart({ known: false, runsNkn: false, line: runsNoNknLine() })];
+    const pid = nknPersonaOf(a.persona);
+    if (!pid) return [DataPart({ ok: false, error: 'persona-not-held-here' })];
+    return [DataPart({ runsNkn: true, ...(await nknViewOf(pid)) })];
   }, { visibility: 'private' });
   hostAgent.register('setNknChoice', async ({ parts }) => {
     const a = parts?.[0]?.data ?? {};
     const store = opts.nknChoices;
-    if (typeof store?.setContact !== 'function') return [DataPart({ ok: false, error: 'no-nkn-choices' })];
+    if (runsNoNkn() || typeof store?.setContact !== 'function') return [DataPart({ ok: false, error: 'runs-no-nkn', line: runsNoNknLine() })];
     const pid = nknPersonaOf(a.persona);
+    if (!pid) return [DataPart({ ok: false, error: 'persona-not-held-here' })];
     const period = a.period === 'off' ? null : a.period;
     try {
       if (a.scope === 'contact') {
         if (typeof a.contactId !== 'string' || !a.contactId) return [DataPart({ ok: false, error: 'contact-needed' })];
+        // only a contact this device holds: switching one on is a decision about a person in the book, not any key typed;
+        // switching off always goes (a contact removed since keeps no choice behind)
+        if (period !== null && !(await keptContactOf(a.contactId))) return [DataPart({ ok: false, error: 'not-a-contact-here' })];
         await store.setContact(pid, a.contactId, period);
       } else if (a.scope === 'ownDevices') await store.setOwnDevices(pid, period);
       else if (a.scope === 'persona') {

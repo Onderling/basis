@@ -139,7 +139,7 @@
     "what": "Make an offer to add a new device.",
     "params": {"relayUrl": "through which connection point"}
   },
-  "nknChoices": {
+  "getNknChoices": {
     "what": "See which ways to reach you are on.",
     "params": {"persona": "as which profile"}
   },

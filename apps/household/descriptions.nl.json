@@ -139,7 +139,7 @@
     "what": "Maak een aanbod om een nieuw apparaat toe te voegen.",
     "params": {"relayUrl": "via welk verbindingspunt"}
   },
-  "nknChoices": {
+  "getNknChoices": {
     "what": "Zie welke wegen om je te bereiken aan staan.",
     "params": {"persona": "als welk profiel"}
   },

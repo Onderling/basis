@@ -1873,6 +1873,10 @@
       "text": "You have no connection point yet",
       "doc": "Today card when this device knows no relay (there is no baked-in one)."
     },
+    "onboarding_reach_nobody": {
+      "text": "Nobody can reach you now: you have no connection point and NKN is off. Add a connection point, or switch NKN on there for a contact or for yourself.",
+      "doc": "Today card with no connection point AND NKN off for this profile: nobody can reach the person (decision 2026-12-03). Plain words, the button opens the connection points."
+    },
     "onboarding_reach_hint": {
       "text": "Messages wait until there is one. What works already: Nearby, a code you scan together, and the connection point that comes with an invite.",
       "doc": "What waits, and what works already without a relay. Plain sentences, no dash constructions."
@@ -10578,6 +10582,12 @@
         "text": "other data",
         "doc": "A store kind nobody classed: other data on this device."
       }
+    }
+  },
+  "nkn": {
+    "runs_none": {
+      "text": "This device runs no NKN: it is reached through its connection point only.",
+      "doc": "The box (a device with no screen) runs no NKN client: what /nkn and /set-nkn answer there (decision 2026-12-03)."
     }
   },
   "shareContact": {

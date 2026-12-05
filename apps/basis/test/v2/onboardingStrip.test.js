@@ -90,6 +90,18 @@ describe('the reach card', () => {
     expect((await m(async () => true)).content.cards.map((c) => c.id)).not.toContain('reach');
     expect((await m(null)).content.cards.map((c) => c.id)).not.toContain('reach');
   });
+
+  // NKN off as well (decision 2026-12-03): the card says nobody can reach the person, from the agent's one view
+  it('says nobody can reach the person when NKN is off too, and not when NKN is on or the view cannot say', async () => {
+    const m = (view) => materializeOnboarding({ id: 'o' }, {
+      callSkill: async (app, op) => (app === 'household' && op === 'getNknChoices' ? view : { entry: { handle: 'ann' } }),
+      circles: [{ id: 'k' }], introSeen: async () => true, relayKnown: async () => false,
+    });
+    const reach = async (view) => (await m(view)).content.cards.find((c) => c.id === 'reach');
+    expect(await reach({ known: true, nobodyCanReach: true })).toEqual({ id: 'reach', nobody: true });
+    expect(await reach({ known: true, nobodyCanReach: false })).toEqual({ id: 'reach' });
+    expect(await reach(null)).toEqual({ id: 'reach' });
+  });
 });
 
 // Today folds the set-up cards into ONE closed strip (Frits, 2026-11-17): its line counts what is left; the begin card

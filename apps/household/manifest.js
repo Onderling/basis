@@ -562,6 +562,17 @@ export const householdManifest = {
       surfaces: {},
     },
     {
+      id:   'confirmAloneInCircles', visibility: 'private', group: 'device',
+      verb: 'confirm-alone',
+      writes: { scope: 'device', what: 'control' },   // the restore's hold on this device, nothing leaves it
+      // THE PERSON SAYS THEY WERE THE ONLY ONE IN A CIRCLE (the retire's finish screen, one tap): after a restore, a
+      // circle with no pod and no other member can never have its hold answered, so the retire never finishes there. The
+      // person's word lifts the hold for that one circle, only where the recovery file lists the circle with only this
+      // person and the circle is still held; otherwise refused with the reason (not on the file's list, not held).
+      params: [ { name: 'circleId', kind: 'string', required: true } ],
+      surfaces: { slash: { command: '/alleen' } },   // a device op: on no bot's door, never delegable
+    },
+    {
       id:   'enrollDevice', visibility: 'private', group: 'device',
       verb: 'enroll-device',
       writes: { scope: 'person', what: 'keys' },   // this install's delegation, sealed to the person's owner root

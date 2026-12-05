@@ -5,10 +5,13 @@
  *
  * @param {object} inst   the flow instance at its end
  * @param {{ t?: Function }} [o]  the shell's translator, for a circle with no name in `messageParams`
- * @returns {{ messageKey: string|null, messageParams: object|null, retry: boolean, retiredCount: number, closeAtOnce: boolean }}
+ * @returns {{ messageKey: string|null, messageParams: object|null, retry: boolean, retiredCount: number, closeAtOnce: boolean,
+ *   alone: {ids: string[], lineKey: string, lineParams: object, buttonKey: string}|null }}
  *   `closeAtOnce` — the branch ends with no last screen ("Not now"): the shell closes the flow, `messageKey` is null;
  *   `retry` — a retire ran and did not succeed: offer to try again; `retiredCount` — the devices a LOST-phone retire
- *   took out (said under the message; 0 otherwise).
+ *   took out (said under the message; 0 otherwise); `alone` — of the circles nobody could answer for, the ones the
+ *   recovery file lists with only this person: the shell paints the line and one button that runs `confirmAloneIn`,
+ *   then retries; null when there are none.
  */
 import { HISTORY_LOADING } from './restoreHold.js';
 export function restoreFinishOutcome(inst, { t = null } = {}) {
@@ -17,10 +20,13 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
   const sourceOutcome = inst?.steps?.source?.outcome;
   let messageKey;
   let messageParams = null;
+  let alone = null;
+  const unnamed = typeof t === 'function' ? t('circle.launcher.unnamed') : '';
+  const namesOf = (list) => list.map((c) => (typeof c?.name === 'string' && c.name.trim() ? c.name.trim() : unnamed)).filter(Boolean).join(', ');
   // "Not now": the flow closes at once, no last screen (the file can be loaded any time from My data's own action)
-  if (sourceOutcome === 'later') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true };
+  if (sourceOutcome === 'later') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true, alone: null };
   // the web's sign-in navigates away: nothing to say here, the start after it takes the restore on
-  if (sourceOutcome === 'pod-opening') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true };
+  if (sourceOutcome === 'pod-opening') return { messageKey: null, messageParams: null, retry: false, retiredCount: 0, closeAtOnce: true, alone: null };
   if (sourceOutcome === 'not-your-file') messageKey = 'circle.restore_finish.err_not_yours';
   else if (sourceOutcome === 'unreadable-file') messageKey = 'circle.restore_finish.err_unreadable';
   else if (sourceOutcome === 'pod-empty') messageKey = 'circle.restore_finish.err_pod_empty';
@@ -34,13 +40,34 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
   else if (retireOutcome === HISTORY_LOADING) {
     messageKey = 'circle.restore_finish.err_history_loading';
     const held = Array.isArray(inst?.steps?.retire?.out?.heldCircles) ? inst.steps.retire.out.heldCircles : [];
-    const unnamed = typeof t === 'function' ? t('circle.launcher.unnamed') : '';
-    messageParams = { circles: held.map((c) => (typeof c?.name === 'string' && c.name.trim() ? c.name.trim() : unnamed)).filter(Boolean).join(', ') };
+    messageParams = { circles: namesOf(held) };
+    // the ones the recovery file lists with only this person: nobody can ever answer there, so the person may say so
+    const mine = Array.isArray(inst?.steps?.retire?.out?.aloneCircles) ? inst.steps.retire.out.aloneCircles.filter((c) => typeof c?.id === 'string' && c.id) : [];
+    if (mine.length) alone = { ids: mine.map((c) => c.id), lineKey: 'circle.restore_finish.alone_line', lineParams: { circles: namesOf(mine) }, buttonKey: 'circle.restore_finish.alone_button' };
   }
   else messageKey = 'circle.restore_finish.err_failed';
   const retired = inst?.steps?.retire?.out?.retiredDevices;
   const retiredCount = retireOutcome === 'ok' && produces.intent === 'lost' && Array.isArray(retired) ? retired.length : 0;
-  return { messageKey, messageParams, retry: !!retireOutcome && retireOutcome !== 'ok', retiredCount, closeAtOnce: false };
+  return { messageKey, messageParams, retry: !!retireOutcome && retireOutcome !== 'ok', retiredCount, closeAtOnce: false, alone };
+}
+
+/**
+ * The person's tap on "I was the only one in these": the household op once per proposed circle (it refuses what is
+ * not on the file's list or no longer held, and says why). The shell then runs the retire again.
+ * @param {(app: string, op: string, args: object) => Promise<any>} callSkill
+ * @param {string[]} ids  `restoreFinishOutcome(...).alone.ids`
+ * @returns {Promise<{lifted: string[], refused: Array<{circleId: string, reason: string}>}>}
+ */
+export async function confirmAloneIn(callSkill, ids) {
+  const lifted = []; const refused = [];
+  for (const circleId of Array.isArray(ids) ? ids : []) {
+    try {
+      const r = await callSkill('household', 'confirmAloneInCircles', { circleId });
+      lifted.push(...(r?.lifted ?? []));
+      refused.push(...(r?.refused ?? []));
+    } catch { refused.push({ circleId, reason: 'failed' }); }
+  }
+  return { lifted, refused };
 }
 
 /**

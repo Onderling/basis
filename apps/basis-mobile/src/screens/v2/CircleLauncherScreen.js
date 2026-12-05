@@ -80,7 +80,7 @@ import {
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
   nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute, withRiddenCircles,
+  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, handAddedPointRoute, withRiddenCircles, pointCarriesLine,
   // "My things" private notes-list.
   myThingsFromListFiles,
   // circle-scoped event stream + per-row action chips.
@@ -5896,12 +5896,13 @@ function ConnectionPointsHost({ bundle, setRelay, onBack }) {
   // 2026-09-08 it knows about several at once. Re-read whenever the list changes or an add lands.
   const [relays, setRelays] = useState([]);
   const [circleIds, setCircleIds] = useState([]);
+  const [circleNames, setCircleNames] = useState({});   // this device's names, so the "Carries:" line names circles
   const storeRef = useRef(null);
   const readRelays = useCallback(() => {
     try { setRelays(bundle?.agent?.relays?.list?.() ?? []); } catch { setRelays([]); }
     // the circles, so each point names the ones riding it now (withRiddenCircles), not only those recorded at a join
     Promise.resolve(bundle?.callSkill?.('pinboard', 'listMyCircles', {}))
-      .then((r) => setCircleIds(Array.isArray(r?.circles) ? r.circles : []))
+      .then((r) => { setCircleIds(Array.isArray(r?.circles) ? r.circles : []); setCircleNames(r?.names && typeof r.names === 'object' ? r.names : {}); })
       .catch(() => {});
     loadNkn();   // "nobody can reach you" follows an added or removed point: the agent's one view is read again
   }, [bundle, loadNkn]);
@@ -5951,6 +5952,7 @@ function ConnectionPointsHost({ bundle, setRelay, onBack }) {
     <ConnectionPointsScreen
       points={withRiddenCircles(points, { circleIds, relays, relaysOf: (cid) => bundle?.agent?.relaysFor?.(cid) ?? null })}
       relays={relays}
+      nameOf={(cid) => circleNames?.[cid] ?? null}
       agentUp={!!bundle?.agent}
       onBack={onBack}
       onAdopt={(url) => storeRef.current?.adopt(url)}
@@ -5986,7 +5988,7 @@ function ConnectionPointsHost({ bundle, setRelay, onBack }) {
 // through the warning that mattered.
 function ConnectionPointsScreen({
   points = [], relays = [], agentUp = false, onBack, onAdopt, onRemove, onConfirmRemove, onCancelRemove, removing,
-  onAdd = null, addError = null, nkn = null, onSetNkn = null,
+  onAdd = null, addError = null, nkn = null, onSetNkn = null, nameOf = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
@@ -6026,9 +6028,7 @@ function ConnectionPointsScreen({
                 {t(POINT_SOURCE_LABELS[point.source] ?? POINT_SOURCE_LABELS.manual)}
               </Text>
               <Text style={styles.rowMeta}>
-                {point.circles.length
-                  ? t('circle.nearbyScreen.point_carries', { circles: point.circles.join(', ') })
-                  : t('circle.nearbyScreen.point_carries_none')}
+                {pointCarriesLine(point, { nameOf, t })}
               </Text>
               <View style={styles.nearbyActions}>
                 {!point.adopted ? (

@@ -113,6 +113,8 @@ export const SEAMS = Object.freeze([
   // with it plus those riding it now (`withRiddenCircles`), so a circle made on a point added by hand is listed; the box
   // has no points screen.
   { id: 'points-ridden-circles', pattern: /withRiddenCircles\(/, shells: ['web', 'mobile'], why: 'a point a circle rides says "No circle uses this yet" when that circle was made on a point added by hand' },
+  // …by NAME (pointCarriesLine, called by each painter): the host hands the painter this device's names for its circles
+  { id: 'points-carries-names', pattern: /nameOf[:=]\s*\{?\(cid\)\s*=>/, shells: ['web', 'mobile'], why: 'the points screen says which circles a point carries by their ids, a key a person cannot read' },
   { id: 'kept-picture', pattern: /keptPictureView\(/, shells: ['web', 'mobile'], why: 'an early read made before the circles are known paints "nothing" over the kept picture and is kept as the next start\'s picture' },
   // AN OPEN CIRCLE FOLLOWS ITS POLICY: its tabs, gates and "+" are drawn from the policy read on opening; a change that
   // arrives while it is open (an admin's save elsewhere, a vote decided) is announced by the policy store, and the open

@@ -46,7 +46,7 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
     // the ones the recovery file lists with only this person: nobody can ever answer there, so the person may say so
     const mine = Array.isArray(inst?.steps?.retire?.out?.aloneCircles) ? inst.steps.retire.out.aloneCircles.filter((c) => typeof c?.id === 'string' && c.id) : [];
     if (mine.length) alone = { ids: mine.map((c) => c.id), lineKey: 'circle.restore_finish.alone_line', lineParams: { circles: namesOf(mine) }, buttonKey: 'circle.restore_finish.alone_button' };
-    // the device has no connection point (a recovery file carries none): the others in those circles cannot reach it, so
+    // the device has no connection point (none set yet after the restore): the others in those circles cannot reach it, so
     // no answer will come until one is set; the line says so and where, rather than leaving "try again" to fail again
     if (inst?.steps?.retire?.out?.noConnectionPoint === true) noPoint = { lineKey: 'circle.restore_finish.no_point_line', buttonKey: 'circle.vandaag.onboarding_reach_add' };
   }

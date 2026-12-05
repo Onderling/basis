@@ -29,7 +29,7 @@ describe('restoreFinishOutcome', () => {
     expect(r.retry).toBe(true);
     expect(JSON.stringify(r), 'an id reached the words').not.toMatch(/01ABC|02DEF/);
   });
-  // A restore from phrase + file leaves a phone with no connection point (the file carries none): nobody in a circle
+  // A restore from phrase + file can leave a phone with no connection point (none set yet): nobody in a circle
   // with members can answer, and the screen said only "could not check your history yet" (phone walk 2026-12-05).
   it('HISTORY-LOADING on a device with no connection point says so, and offers to add one', () => {
     const r = restoreFinishOutcome({

@@ -8,9 +8,9 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { AgentIdentity, Bootstrap } from '@onderling/core';
 import { circleMembershipsOf } from '@onderling/agent-registry';
-import { bootRealAgentNode, createCircle, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, createCircle, teardown, until } from './support/pairRealAgents.js';
 import { startJourneyRelay } from './support/testRelay.js';
-import { openRecoveryFile } from '../src/v2/registryCarrier.js';
+import { openRecoveryFile, createRegistryPodMedium } from '../src/v2/registryCarrier.js';
 import { settingsSealStrategyForIdentity } from '../src/v2/sharedCopyOpener.js';
 
 function makeFakeNkn({ address = 'app.fake.ridden' } = {}) {
@@ -24,9 +24,20 @@ function makeFakeNkn({ address = 'app.fake.ridden' } = {}) {
   return { Client: function () { queueMicrotask(() => { for (const cb of instance.handlers.connect) cb(); }); return instance; } };
 }
 
+function memoryPodSource(store = new Map()) {
+  const notFound = () => Object.assign(new Error('not found'), { code: 'NOT_FOUND', status: 404 });
+  return {
+    store,
+    async read(uri) { if (!store.has(uri)) throw notFound(); return { content: store.get(uri) }; },
+    async write(uri, content) { store.set(uri, String(content)); return {}; },
+    async delete(uri) { store.delete(uri); },
+    async list() { return { entries: [...store.keys()] }; },
+  };
+}
+
 describe('the recovery file carries the point a circle rides', () => {
-  let relay; let A;
-  afterAll(async () => { await teardown(A); await relay?.close?.(); });
+  let relay; let A; let B;
+  afterAll(async () => { await teardown(A, B); await relay?.close?.(); });
 
   it('a circle made with no point, a point added after: the file names it', async () => {
     relay = await startJourneyRelay();
@@ -46,5 +57,31 @@ describe('the recovery file carries the point a circle rides', () => {
     const rec = circleMembershipsOf((body.agents ?? []).find((a) => a?.agentId === 'default'))['ridden'];
     expect(rec, 'the circle is in the file').toBeTruthy();
     expect(rec.relays, 'the file names the point the circle rides').toEqual([relay.url]);
+  }, 120_000);
+
+  it('the pod\'s registry copy names it too (a restore from the pod, not the file)', async () => {
+    const pod = memoryPodSource();
+    let strategy = null;
+    B = await bootRealAgentNode('B-ridden', { agentOpts: { provisionRegistryMedium: async (s) => { strategy = s; return createRegistryPodMedium({ podSource: pod, strategy: s }); } } });
+    const nknLib = makeFakeNkn({ address: 'app.fake.ridden-b' });
+    const onPeerMessage = (env) => B._routerRef.fn?.(env);
+    await B.agent.connectPeerTransport({ nknLib, onPeerMessage });
+    await createCircle(B, { groupId: 'ridden-pod', name: 'Ridden pod' });
+    await B.agent.connectPeerTransport({ nknLib, onPeerMessage, relayUrl: relay.url, awaitRelayReady: true });
+    // a registry write after the point came up: the pod copy goes up again
+    await B.agent.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'ridden-pod', handle: 'bee' });
+    expect(strategy, 'the pod medium was provisioned').toBeTruthy();
+    const medium = await createRegistryPodMedium({ podSource: pod, strategy });
+    let rec = null;
+    await until(async () => {
+      for (const key of pod.store.keys()) {
+        let body = null;
+        try { const raw = await medium.read(key); body = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { body = null; }
+        const found = circleMembershipsOf((body?.agents ?? []).find((a) => a?.agentId === 'default'))?.['ridden-pod'];
+        if (found?.relays?.length) { rec = found; return true; }
+      }
+      return null;
+    }, { timeout: 10_000, step: 100 }).catch(() => null);
+    expect(rec?.relays, 'the pod copy names the point the circle rides').toEqual([relay.url]);
   }, 120_000);
 });

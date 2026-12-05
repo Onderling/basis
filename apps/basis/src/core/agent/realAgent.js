@@ -51,7 +51,7 @@ import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js'
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
 import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../v2/addressSharing.js';
-import { contactRelayScope, isRelayUrl } from '../../v2/connectionPoints.js';
+import { contactRelayScope, isRelayUrl, riddenRelayUrls } from '../../v2/connectionPoints.js';
 import { createParamsService, basisParamRegistry } from '../../v2/paramsService.js';   // #36 — settable params surface
 import { settingsSealStrategyForIdentity, sealStrategyForRecipients } from '../../v2/sharedCopyOpener.js'; // seal-to-self for settings + recipient-widened seal for view lanes
 import { contentSealStrategy } from '../../v2/contentAtRest.js';   // the device's content-at-rest key — a person's own words on their own disk
@@ -1962,12 +1962,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         medium, name: medium ? registryPodName(recoverySealIdentity) : null,
         onKeyMismatch: () => opts.onRegistryKeyMismatch?.(),
         warn: (m) => { if (typeof console !== 'undefined') console.warn(m); },
-        // THE CIRCLES' OWN ROWS ride the pod copy (one path with the recovery file, circleSnapshotsOf): the rules rows
-        // always, the member list only when the person's `pod.carriesMemberLists` says so (off by default)
-        decorateUpload: async (body) => bodyWithRosters({
-          body,
-          rosters: (await circleSnapshotsOf(body, { carriesMembers: () => paramsService.register.valueOf('pod.carriesMemberLists') === true })).rosters,
-        }),
+        // THE CIRCLES' OWN ROWS and the point each rides ride the pod copy (one path with the recovery file,
+        // recoveryBodyOf): the rules rows always, the member list only when the person's `pod.carriesMemberLists` says so
+        // (off by default)
+        decorateUpload: async (body) => (await recoveryBodyOf(body, { carriesMembers: () => paramsService.register.valueOf('pod.carriesMemberLists') === true })).body,
       });
       registryPodSnapshots = () => carrier.podSnapshots();
       await carrier.attach();
@@ -5007,7 +5005,8 @@ export async function createRealHouseholdAgent(opts = {}) {
           // of those, the ones the recovery file lists with only this person: the screen proposes them (one tap lifts them)
           const offered = new Set(await restoreAloneOffer());
           const aloneCircles = heldCircles.filter((c) => offered.has(c.id));
-          // no connection point (a recovery file carries none): the others cannot reach this device, so the screen says why
+          // no connection point on this device (none set yet after the restore): the others cannot reach it, so the screen
+          // says why
           const noConnectionPoint = !hasConnectionPointFor(primaryId);
           return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, heldCircles, aloneCircles, noConnectionPoint, tombstoned: Object.keys(tombstoned) })];
         }
@@ -6043,6 +6042,18 @@ export async function createRealHouseholdAgent(opts = {}) {
    * where `carriesMembers(circleId)` says so.
    * @returns {Promise<{circleIds: string[], rosters: object, carried: object}>}
    */
+  /** The connection points a circle rides NOW (a point added by hand after the join included): its self's relay sockets. */
+  function riddenRelaysFor(circleId) {
+    try { return riddenRelayUrls(circleId, { relays: sa.relays?.list?.() ?? [], relaysOf: relaysFor }); } catch { return []; }
+  }
+  /**
+   * THE BODY THE RECOVERY FILE AND THE POD'S REGISTRY COPY CARRY (one wrapper, so a restore from either names the same):
+   * each circle's own rows (circleSnapshotsOf) and, on each circle's record, the point it rides now.
+   */
+  async function recoveryBodyOf(body, opts) {
+    const snapshots = await circleSnapshotsOf(body, opts);
+    return { ...snapshots, body: bodyWithRosters({ body: bodyWithRiddenRelays({ body, riddenFor: riddenRelaysFor }), rosters: snapshots.rosters }) };
+  }
   async function circleSnapshotsOf(body, { carriesMembers = () => true } = {}) {
     // every SELF's circles: the default's and each persona's (a restored device that is handed a persona later finds
     // that persona's circles' rosters in the same file — read here as that persona, through the waist)
@@ -6105,15 +6116,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // roster; all of them unless the caller says otherwise (`rosters`: the ticked circle ids). The rules rows go for
       // every circle. One snapshot function for the file and the pod's registry copy (circleSnapshotsOf).
       const ticked = Array.isArray(parts?.[0]?.data?.rosters) ? new Set(parts[0].data.rosters) : null;
-      const { circleIds, rosters, carried } = await circleSnapshotsOf(body, { carriesMembers: (id) => !ticked || ticked.has(id) });
-      // each circle's record names the point it rides now (a point added by hand after the join included)
-      const riddenFor = (cid) => {
-        try {
-          const list = relaysFor(cid) ?? sa.relays?.list?.() ?? [];
-          return list.map((r) => (typeof r === 'string' ? r : r?.url)).filter((u) => typeof u === 'string' && u);
-        } catch { return []; }
-      };
-      const file = sealRecoveryFile({ strategy, body: bodyWithRosters({ body: bodyWithRiddenRelays({ body, riddenFor }), rosters }) });
+      const { circleIds, carried, body: carriedBody } = await recoveryBodyOf(body, { carriesMembers: (id) => !ticked || ticked.has(id) });
+      const file = sealRecoveryFile({ strategy, body: carriedBody });
       return [DataPart({ ok: true, file, circles: circleIds.length, rosters: carried })];
     } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'export-failed' })]; }
   }, { visibility: 'private' });   // the sealed circle list: owner-only

@@ -8,7 +8,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   createConnectionPoints, POINT_SOURCE, POINT_KIND, adoptExistingRelay,
-  localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope
+  localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope,
+  withRiddenCircles, riddenRelayUrls,
 } from '../../src/v2/connectionPoints.js';
 
 const A = 'wss://a.example';
@@ -517,5 +518,25 @@ describe('contactRelayScope — a message to a PERSON rides the relays of the kr
     // A card naming nothing usable (a pod url, junk) adds nothing.
     expect(withCard('carla', ['https://pod.example', '', null])).toBeNull();
     expect(withCard('anna', ['nonsense'])).toEqual({ points: ['ws://mine:1', 'ws://theirs:2'] });
+  });
+});
+
+describe('the circles a point carries: recorded at a join, and riding it now', () => {
+  it('a circle made on a point added by hand is carried by it (the screen said "No circle uses this yet")', () => {
+    const store = build();
+    store.addManually(A);
+    const shown = withRiddenCircles(store.list(), { circleIds: ['punt1525'], relays: [{ url: A }] });
+    expect(shown.find((p) => p.url === A).circles).toEqual(['punt1525']);
+  });
+  it('a persona\'s circle rides the persona\'s own sockets, not the default list; a joined record stays', () => {
+    const store = build();
+    store.addManually(A); store.addManually(B);
+    recordJoinedCirclePoints({ store, invite: { relayUrl: B }, circleId: 'joined' });
+    const shown = withRiddenCircles(store.list(), {
+      circleIds: ['werk', 'thuis'], relays: [{ url: A }], relaysOf: (c) => (c === 'werk' ? [{ url: B }] : null),
+    });
+    expect(shown.find((p) => p.url === A).circles).toEqual(['thuis']);
+    expect(shown.find((p) => p.url === B).circles.sort()).toEqual(['joined', 'werk']);
+    expect(riddenRelayUrls('werk', { relays: [{ url: A }], relaysOf: () => [B] })).toEqual([B]);
   });
 });

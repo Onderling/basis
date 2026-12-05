@@ -71,6 +71,31 @@ export const POINT_STATUS_LABELS = Object.freeze({
 });
 
 /**
+ * THE POINTS A CIRCLE RIDES NOW: its self's relay sockets (`relaysOf(circleId)`, a persona's own), else the device's
+ * live list (`relays`, the default self's). The one answer the recovery file, the pod's registry copy and the points
+ * screen read, so a point added by hand after a circle was made counts the same everywhere.
+ * @returns {string[]} urls
+ */
+export function riddenRelayUrls(circleId, { relays = [], relaysOf = null } = {}) {
+  let list = null;
+  try { list = typeof relaysOf === 'function' ? relaysOf(circleId) : null; } catch { list = null; }
+  return (list ?? relays ?? []).map((r) => (typeof r === 'string' ? r : r?.url)).filter((u) => typeof u === 'string' && u);
+}
+
+/**
+ * The points as the screen shows them: each point's circles are the ones recorded on it (a join) AND every circle that
+ * rides it now (`riddenRelayUrls`). Without the second half a circle made on a point added by hand read "No circle uses
+ * this yet". Pure; `points` as `list()` gives them.
+ */
+export function withRiddenCircles(points, { circleIds = [], relays = [], relaysOf = null } = {}) {
+  const riding = new Map(circleIds.map((c) => [c, new Set(riddenRelayUrls(c, { relays, relaysOf }))]));
+  return (points ?? []).map((p) => ({
+    ...p,
+    circles: [...new Set([...(p.circles ?? []), ...circleIds.filter((c) => riding.get(c)?.has(p.url))])],
+  }));
+}
+
+/**
  * Build the connection-point store.
  *
  * Pure and injectable: `load`/`save` are the host's persistence, so the same model runs on web and mobile

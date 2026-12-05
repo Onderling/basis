@@ -293,6 +293,7 @@ export {
   adoptExistingRelay, asyncStorageConnectionPointsIo, localStorageConnectionPointsIo,
   bootRelayUrls,
   recordJoinedCirclePoints,
+  withRiddenCircles,
 } from './v2/connectionPoints.js';
 export {
   createFallbackOffer, fallbackOfferStateIo, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,

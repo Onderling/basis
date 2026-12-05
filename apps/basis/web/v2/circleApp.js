@@ -118,7 +118,7 @@ import {
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
-  createRelayQuestion,
+  createRelayQuestion, withRiddenCircles,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
@@ -4297,7 +4297,12 @@ function showConnectionPoints() {
   loadNkn().then(() => draw()).catch(() => {});
 
   const draw = () => renderConnectionPoints(rootEl, {
-    points: store.list(), t, removing, addError, nkn, onSetNkn,
+    // each point's circles: the ones recorded at a join AND the ones riding it now (one answer with the recovery file)
+    points: withRiddenCircles(store.list(), {
+      circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
+      relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
+    }),
+    t, removing, addError, nkn, onSetNkn,
     // The LIVE list decides what each row says. The store remembers points; only the agent knows which of
     // them have a socket right now, and since 2026-09-08 that is several at once.
     relays: _peerAgent?.relays?.list?.() ?? [],

@@ -35,15 +35,13 @@ import { ownActionsLines, OWN_RECORD_KEY } from '../../../../basis/src/ownAction
 // CONNECTIONS — the same shared projections the web shell paints from, so the two shells cannot
 // drift on what a connection may see or do (invariant 2: web ≡ mobile by construction).
 import {
-  connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice,
+  connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles,
 } from '../../../../basis/src/v2/connections.js';
 import { createAppScreenPairing } from '../../../../basis/src/v2/appScreenPairing.js';
 import QrScannerModal from '../../rn/QrScannerModal.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../../../basis/src/v2/syncSelection.js';
 import { makeThisDevicePrimary, makePrimaryResultWords } from '../../../../basis/src/v2/circleAddressAnnounce.js';
 import { CONNECTION_MANIFESTS } from '../../../../basis/src/v2/connectionManifests.js';
-import { loadCircles } from '../../../../basis/src/v2/circleModel.js';
-import { circleSourcesFromAgent } from '../../../../basis/src/v2/circleSources.js';
 import UserLlmSettings from './UserLlmSettings.js';
 import RestoreFromMnemonicWizardModal from '../../../../basis/src/rn/wizards/restoreFromMnemonicWizardModal.js';
 import { DEFAULT_ISSUER } from '@onderling/oidc-session-rn';   // the one provider list (the settings wizard reads it too)
@@ -73,7 +71,7 @@ import ThemedTextInput from './ThemedTextInput.js';   // every text input's colo
 
 const CHAT_AI_KEY = { on: 'chat_ai_on', 'circle-off': 'chat_ai_circle_off', 'no-llm': 'chat_ai_no_llm', 'no-provider': 'chat_ai_no_provider' };
 
-export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTaken = null, selvesOn = null, showBotActions = false, callSkill, resolveSkill = null, onBack, chatAi, userLlm, onSaveUserLlm, validateUserLlm, onSetRelay, onReconnectPeer, agent = null,
+export default function CircleMyDataScreen({ circles = [], screenOffer = null, onScreenOfferTaken = null, selvesOn = null, showBotActions = false, callSkill, onBack, chatAi, userLlm, onSaveUserLlm, validateUserLlm, onSetRelay, onReconnectPeer, agent = null,
   eventLog = null,
   // what this person used most, per circle, ON THIS DEVICE (`usageRows`) — never synced; `onClearFrequent` forgets it
   frequent = [], onClearFrequent = null,
@@ -184,7 +182,10 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
   const [pickedSelf, setPickedSelf] = useState(null);
   const [selfMissing, setSelfMissing] = useState(false);
   const [pickedSections, setPickedSections] = useState([]); // what it may SEE
-  const [circlesForConnections, setCirclesForConnections] = useState([]);
+  // The circles a connection can be granted sight of, and the sync choice per circle: the LAUNCHER's own list, handed
+  // down, so this screen shows what the launcher shows and follows it when the circles change (web parity: the web
+  // reads the launcher's `circlesCache` the same way). It used to load its own list once, at open and after a sign-in.
+  const circlesForConnections = useMemo(() => connectionCircles(circles), [circles]);
   // The SHARED list, not this shell's dispatch catalogue. Reusing the catalogue here made the mobile menu a
   // different set from web's — including pinboard, whose manifest declares 92 ops — so the same person
   // pairing the same screen was offered materially different authority depending on which shell they
@@ -374,20 +375,7 @@ export default function CircleMyDataScreen({ screenOffer = null, onScreenOfferTa
     // registry and the acting door reads THAT, so a stale list can only look stale.
     const conns = await callSkill('household', 'listSurfaceGrants', {}).catch(() => null);
     setConnections(Array.isArray(conns?.surfaces) ? conns.surfaces : []);
-    // The circles a connection can be granted sight of — through the SAME loader the launcher
-    // uses, not a hand-rolled skill call. (`pinboard.listGroups` looks like the op for this and is
-    // not one: the only listGroups is a core GroupManager method, so calling it would have left
-    // this list silently empty forever — the exact `screens/**` trap the gotchas file names.)
-    // The sources call the 2-argument RESOLVING waist (`resolveSkill`, op → its app); this screen's `callSkill` is the
-    // targeted 3-argument one, which took the op name for an app and left the list empty ("No circles yet." beside a
-    // circle). test/fitness/circleSourcesGetTheResolver.test.js holds every reader to the resolver.
-    try {
-      const cs = typeof resolveSkill === 'function'
-        ? await loadCircles(circleSourcesFromAgent({ callSkill: resolveSkill, unnamedCircleName: () => t('circle.launcher.unnamed') }))
-        : null;
-      if (Array.isArray(cs)) setCirclesForConnections(cs.map((c) => ({ id: c.id, name: c.name ?? c.label ?? c.id })).filter((c) => c.id));
-    } catch { /* leave the previous list rather than blanking it on a transient */ }
-  }, [callSkill, resolveSkill]);
+  }, [callSkill]);
 
   useEffect(() => { load(); }, [load]);
 

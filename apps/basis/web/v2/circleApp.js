@@ -220,7 +220,7 @@ import { renderCircleAdminPanel } from './circleAdminPanel.js';
 import { renderCircleMyData, podIssuerField } from './circleMyData.js';
 import { renderSettingsHome, renderCircleSettingsChooser } from './circleSettingsHome.js';
 import { settingsGroupFor, settingsGroupForAction, settingsBackFor } from '../../src/v2/settingsHome.js';
-import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice } from '../../src/v2/connections.js';
+import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles } from '../../src/v2/connections.js';
 import { createAppScreenPairing } from '../../src/v2/appScreenPairing.js';
 import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
@@ -1509,7 +1509,7 @@ async function refreshConnections() {
 // `householdManifest` (realAgent returns it verbatim), so it only ever added a duplicate.
 const connectionManifestSources = () => CONNECTION_MANIFESTS;
 /** The circles a connection can be granted sight of — the same list the rest of the shell renders. */
-const circleListForConnections = () => circlesCache.filter(Boolean).map((c) => ({ id: c.id, name: c.name ?? c.label ?? c.id }));
+const circleListForConnections = () => connectionCircles(circlesCache);   // the launcher's own list (connections.js)
 let sources = {};
 // The 2-arg RESOLVING waist — named apart from the targeted 3-arg `rawCallSkill` on purpose: the two
 // shared the name `callSkill` in most scopes, differing only in arity, and a caller picking the wrong

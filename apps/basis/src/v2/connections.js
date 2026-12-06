@@ -71,19 +71,25 @@ export function connectionOpChoices({ manifests = [] } = {}) {
 }
 
 /**
+ * The circles a connection can be granted sight of, as `{id, name}`: from the list the shell's LAUNCHER already holds
+ * (both shells), so My data shows the circles the launcher shows and follows it when they change — never a second read.
+ *
+ * @returns {Array<{id:string, name:string}>}
+ */
+export function connectionCircles(circles = []) {
+  return (Array.isArray(circles) ? circles : [])
+    .filter((c) => c && ((typeof c.id === 'string' && c.id) || (typeof c.groupId === 'string' && c.groupId)))
+    .map((c) => ({ id: c.id ?? c.groupId, name: c.name ?? c.label ?? c.id ?? c.groupId }));
+}
+
+/**
  * The SEE menu: the sections a person can grant — their circles, plus device settings.
  * `circles` is whatever the shell already holds for the circle list ({id,name} shaped).
  *
  * @returns {Array<{id:string, kind:'circle'|'device', label:string}>}
  */
 export function connectionSectionChoices({ circles = [] } = {}) {
-  const rows = circles
-    .filter((c) => c && (typeof c.id === 'string' || typeof c.groupId === 'string'))
-    .map((c) => ({
-      id: c.id ?? c.groupId,
-      kind: 'circle',
-      label: c.name ?? c.label ?? c.id ?? c.groupId,
-    }));
+  const rows = connectionCircles(circles).map((c) => ({ id: c.id, kind: 'circle', label: c.name }));
   rows.push({ id: DEVICE_SECTION, kind: 'device', label: null });   // label comes from t() at paint
   return rows;
 }

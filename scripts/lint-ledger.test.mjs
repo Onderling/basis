@@ -303,3 +303,39 @@ describe('the row rules for new rows', () => {
     expect(run().code).toBe(1);
   });
 });
+
+describe('a time is read from the clock, never guessed', () => {
+  /** Run the guard as if the clock read `now` (a local ISO time). */
+  const runAt = (now) => {
+    const r = spawnSync('node', [GUARD], { encoding: 'utf8', env: { ...process.env, LEDGER_LINT_ROOT: root, LEDGER_LINT_NOW: now } });
+    return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
+  };
+  const row = (stamp) => `1. **[L1] Should we do the thing?** STATUS ${stamp} (Opus): read.`;
+
+  it('fails on a stamp dated today that lies later than the clock (a guessed hour)', () => {
+    write('REMAINING-WORK.md', ledger(row('2026-12-06 15:20')));
+    baseline();
+    const { code, out } = runAt('2026-12-06T14:57:00');
+    expect(code).toBe(1);
+    expect(out).toMatch(/L1 carries "2026-12-06 15:20", later than the clock \(14:57\)/);
+  });
+
+  it('fails on a closed row too: a close is stamped as well', () => {
+    write('REMAINING-WORK.md', ledger('1. **[L1] ✅ CLOSED 2026-12-06 17:30 (Opus) — merged.** Should we do the thing?'));
+    baseline();
+    expect(runAt('2026-12-06T17:00:00').code).toBe(1);
+  });
+
+  it('passes the time the clock shows, an earlier one, and the minute of slack', () => {
+    write('REMAINING-WORK.md', ledger(row('2026-12-06 14:58')));
+    baseline();
+    expect(runAt('2026-12-06T14:57:00').code).toBe(0);
+    expect(runAt('2026-12-06T16:00:00').code).toBe(0);
+  });
+
+  it('judges only today\'s dated stamps: another day\'s hour and a bare hour pass (they cannot be told from a guess)', () => {
+    write('REMAINING-WORK.md', ledger('1. **[L1] Should we do the thing?** STATUS 2026-12-05 23:10 (Fable); READ 22:00 (Opus).'));
+    baseline();
+    expect(runAt('2026-12-06T09:00:00').code).toBe(0);
+  });
+});

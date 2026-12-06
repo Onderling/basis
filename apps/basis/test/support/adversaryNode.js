@@ -79,6 +79,25 @@ export async function bootAdversaryNode(label = 'adversary', opts = {}) {
       for (const [addr, key] of keys) agent.sa.agent.security.registerPeer(addr, key);
       return sendCircleChat(node, { groupId: circleId, msgId, text });
     },
+
+    /**
+     * WRITES ON A CIRCLE LANE IT IS NO LONGER IN (items, key, membership, governance): signs a statement with the lane's
+     * own rail (`rail.append`, the one write path, which stores it here and fans nothing) and sends it straight to each
+     * of `to` in the lane's wire shape (`{ subtype, circleId, event }`, every circle lane's). Call `keepTalkingAfterRevoke`
+     * or `rememberCircle` + its rebind first when the node was removed, or nothing leaves it.
+     * @returns {Promise<{statement: object|null, sent: number}>}
+     */
+    async writeOnLane({ circleId, rail, subtype, kind, subject, payload, to }) {
+      const res = await rail.append(circleId, { kind, subject, payload });
+      const statement = res?.statement ?? null;
+      if (!statement) throw new Error(`adversary: the ${subtype} rail signed nothing (no circle signer here?)`);
+      const msgId = `adv-${subtype}-${String(statement.body?.hash ?? '').slice(0, 12)}`;
+      let sent = 0;
+      for (const addr of to ?? []) {
+        try { await agent.sendPeerMessage(addr, { subtype, circleId, event: statement, msgId, ts: Date.now() }, { circleId }); sent += 1; } catch { /* counted as not sent */ }
+      }
+      return { statement, sent };
+    },
   };
   return node;
 }

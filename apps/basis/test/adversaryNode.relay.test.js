@@ -9,11 +9,15 @@
  *     the address proof (`makeCircleAddressAnnouncePeerHandler`), the record's own check of it (`recordCircleAddress`),
  *     the record's refusal of an address another member's row holds (`address-held-by-another-member`), and the roster
  *     fold's re-check of every link proof (`deriveRoster`). Taking one out is not a hole; this journey is what says so.
+ *   - forks its key chain (an admin, who may rotate): two contradictory rotations off one parent, both sent to a member.
+ *     Both arrive and are stored (the sender is a member: no sender check refuses it); the member's key chain trusts
+ *     neither, and keeps what came before the split. Gate: the key lane's fork detection (`keyEventsFromRail`).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown, sealCircleViaProducer } from './support/pairRealAgents.js';
+import { keyEventsFromRail } from '../src/v2/keyRail.js';
 import { bootAdversaryNode } from './support/adversaryNode.js';
 
 const G = 'adversary-node';
@@ -74,5 +78,38 @@ describe('the adversary node: the malicious clients\' cases as journeys', () => 
     } finally { olga._routerRef.fn = route; }
     expect(addressesOf(await rowOf(olga, mal.pubKey)), 'Olga put Bea\'s address on the adversary\'s row').not.toContain(beas);
     expect(addressesOf(await rowOf(olga, bea.pubKey)), 'Bea lost her own address at Olga').toContain(beas);
+  }, 60_000);
+});
+
+describe('the adversary node forks its key chain', () => {
+  const C = 'adversary-fork';
+  let relay; let mal; let bea;
+
+  beforeAll(async () => {
+    relay = await startJourneyRelay();
+    mal = await bootAdversaryNode('mal-admin', { agentOpts: log() });
+    bea = await bootRealAgentNode('bea-fork', { agentOpts: log() });
+    await connectNodesOverRelay([mal, bea], { relayUrl: relay.url });
+    await createCircle(mal, { groupId: C, name: 'Vork' });
+    await joinExistingCircle(mal, bea, { groupId: C, handle: 'bea' });
+    await bindCircleAddresses([mal, bea], C);
+    await sealCircleViaProducer({ admin: mal, members: [bea], groupId: C });
+  }, 180_000);
+
+  afterAll(async () => {
+    await teardown(mal, bea);
+    await relay?.close?.();
+  });
+
+  it('two rotations off one parent reach Bea; her key chain trusts neither and keeps what came before', async () => {
+    const held = (hash) => (bea.agent.keyRail.storedStatements(C) ?? []).some((st) => st?.body?.hash === hash);
+    const { a, b, parent, sent } = await mal.adversary.forkKeyChain({ circleId: C, to: [bea.agent.circleAddressFor(C)] });
+    expect(sent, 'the fork was not sent: the case proves nothing').toBe(2);
+    expect(await until(() => (held(a.body.hash) && held(b.body.hash) ? true : null), { timeout: 20_000, step: 200 }),
+      'both halves of the fork never reached Bea\'s key lane: the case proves nothing').toBe(true);
+    expect(held(parent), 'Bea does not hold the statement the fork splits from').toBe(true);
+    const events = await keyEventsFromRail(bea.agent.keyRail, C);
+    expect(events.filter((e) => e?.fork), `Bea's key chain trusts a half of the fork: ${JSON.stringify(events.map((e) => [e?.version, e?.fork ?? null]))}`).toEqual([]);
+    expect(events.length, 'Bea dropped what came before the fork too').toBeGreaterThan(0);
   }, 60_000);
 });

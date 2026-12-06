@@ -8,7 +8,7 @@
  * Pure render — the host wires the store, `t`, and the back handler.
  */
 
-import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus, pointCarriesLine } from '../../src/v2/connectionPoints.js';
+import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus, pointCarriesLine, pointRemoveImpactLines } from '../../src/v2/connectionPoints.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { CONTACT_NKN_CHOICES } from '../../src/v2/contactNkn.js';
 
@@ -139,21 +139,21 @@ export function renderConnectionPoints(container, {
       warn.className = 'circle-points__impact';
       warn.setAttribute('role', 'alert');
 
-      const cutOff = removing.losesReachability ?? [];
-      const stillOk = removing.stillReachable ?? [];
+      // each circle by its name, as the "Carries:" line gives it (connectionPoints.js), never its id
+      const lines = pointRemoveImpactLines(removing, { nameOf, t: tr });
 
       // Rendered as two statements. A circle left with no other point is CUT OFF; one with an alternative
       // is merely inconvenienced, and collapsing them would let the severe case hide inside the mild one.
-      if (cutOff.length) {
+      if (lines.cutOff) {
         const bad = document.createElement('div');
         bad.className = 'circle-points__impact-cutoff';
-        bad.textContent = tr('circle.nearbyScreen.remove_cuts_off', { circles: cutOff.join(', ') });
+        bad.textContent = lines.cutOff;
         warn.appendChild(bad);
       }
-      if (stillOk.length) {
+      if (lines.stillOk) {
         const ok = document.createElement('div');
         ok.className = 'circle-points__impact-ok';
-        ok.textContent = tr('circle.nearbyScreen.remove_still_ok', { circles: stillOk.join(', ') });
+        ok.textContent = lines.stillOk;
         warn.appendChild(ok);
       }
       // Removing the live point drops the connection until another is chosen — its own event, even when
@@ -164,7 +164,7 @@ export function renderConnectionPoints(container, {
         wasActive.textContent = tr('circle.nearbyScreen.remove_was_active');
         warn.appendChild(wasActive);
       }
-      if (!cutOff.length && !stillOk.length && !removing.wasActive) {
+      if (!lines.cutOff && !lines.stillOk && !removing.wasActive) {
         const none = document.createElement('div');
         none.className = 'circle-points__impact-none';
         none.textContent = tr('circle.nearbyScreen.remove_nothing');

@@ -800,11 +800,33 @@ export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial
 export function pointCarriesLine(point, { nameOf, t }) {
   const ids = Array.isArray(point?.circles) ? point.circles : [];
   if (!ids.length) return t('circle.nearbyScreen.point_carries_none');
+  return t('circle.nearbyScreen.point_carries', { circles: circleNamesList(ids, { nameOf, t }) });
+}
+
+/** Circles by the name this device holds for each, one without a name (or not known here) as the shared no-name label. */
+function circleNamesList(ids, { nameOf, t }) {
   const unnamed = t('circle.launcher.unnamed');
-  const names = ids.map((id) => {
+  return ids.map((id) => {
     let n = null;
     try { n = typeof nameOf === 'function' ? nameOf(id) : null; } catch { n = null; }
     return typeof n === 'string' && n.trim() && n.trim() !== id ? n.trim() : unnamed;
-  });
-  return t('circle.nearbyScreen.point_carries', { circles: names.join(', ') });
+  }).join(', ');
+}
+
+/**
+ * THE REMOVE WARNING of a point, in place: the circles it CUTS OFF (no other point) and those still reachable another
+ * way, each by its name as the "Carries:" line gives it, never its id. Two statements, so the severe case never hides
+ * in the mild one; a side with no circles has no line (null). Both shells paint these strings and decide nothing.
+ *
+ * @param {{losesReachability?: string[], stillReachable?: string[]}|null} removing  the impact preview of the removal
+ * @param {{nameOf: (circleId: string) => (string|null), t: (key: string, params?: object) => string}} a
+ * @returns {{cutOff: string|null, stillOk: string|null}}
+ */
+export function pointRemoveImpactLines(removing, { nameOf, t }) {
+  const cut = Array.isArray(removing?.losesReachability) ? removing.losesReachability : [];
+  const ok = Array.isArray(removing?.stillReachable) ? removing.stillReachable : [];
+  return {
+    cutOff: cut.length ? t('circle.nearbyScreen.remove_cuts_off', { circles: circleNamesList(cut, { nameOf, t }) }) : null,
+    stillOk: ok.length ? t('circle.nearbyScreen.remove_still_ok', { circles: circleNamesList(ok, { nameOf, t }) }) : null,
+  };
 }

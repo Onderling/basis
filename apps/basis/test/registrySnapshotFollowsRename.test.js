@@ -23,11 +23,11 @@ function memoryPodSource(store = new Map()) {
   };
 }
 // the pod medium as the shells make it, wrapped to keep the last body the carrier wrote (before the medium seals it)
-const boot = ({ vaults, podSource, lastBody }) => createRealHouseholdAgent({
-  seedHousehold: false, seedDemoData: false,
+const boot = ({ vaults, podSource, lastBody = { current: null }, deviceLog = new EventLog({ initial: [], muted: [] }) }) => createRealHouseholdAgent({
+  seedHousehold: false, seedDemoData: false, restoreAnswerWaitMs: 60_000,
   ownerRootVault: vaults.owner, chatVault: vaults.chat,
   registryBackend: createMemoryBackend(),
-  deviceLog: new EventLog({ initial: [], muted: [] }),
+  deviceLog,
   provisionRegistryMedium: async (strategy) => {
     const medium = await createRegistryPodMedium({ podSource, strategy });
     return { ...medium, write: async (n, text) => { lastBody.current = JSON.parse(text); return medium.write(n, text); } };
@@ -59,5 +59,40 @@ describe('a rename reaches the pod copy without a registry write', () => {
     expect(await until(async () => podRulesNames(lastBody, 'k1').includes('Nieuw')), `the pod copy still says ${JSON.stringify(podRulesNames(lastBody, 'k1'))}`).toBe(true);
     expect(pod.writes() - before, 'one upload for the rename').toBe(1);
     await phone.shutdown?.();
+  }, 60_000);
+
+  // A RESTORE'S CATCH-UP lands every statement of every circle: no upload for those while the restore's hold is on (the
+  // device is still learning what its circles hold); the next registry write, or a statement after the lift, carries it
+  it('a restored device still held uploads nothing for a statement that lands; an unheld one does', async () => {
+    const anna = { owner: new VaultMemory(), chat: new VaultMemory() };
+    const pod = memoryPodSource();
+    const old = await boot({ vaults: anna, podSource: pod });
+    await old.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'k1', handle: 'anna', address: 'relay:anna-k1' });
+    expect(await until(async () => pod.writes() > 0)).toBe(true);
+    const { mnemonic } = await old.callSkill('household', 'revealOwnerPhrase', {});
+    await old.shutdown?.();
+
+    // the unheld device first: a statement landing on its log asks for an upload
+    const log1 = new EventLog({ initial: [], muted: [] });
+    const unheld = await boot({ vaults: anna, podSource: pod, deviceLog: log1 });
+    await new Promise((r) => setTimeout(r, 2_500));
+    let before = pod.writes();
+    log1.append({ id: 'g-1', type: 'governance', circleId: 'k1', ts: Date.now() });
+    expect(await until(async () => pod.writes() > before, 5_000), 'an unheld device did not upload for a landed statement').toBe(true);
+    await unheld.shutdown?.();
+
+    // a new phone restored with the phrase: held until its history is back
+    const vaults = { owner: new VaultMemory(), chat: new VaultMemory() };
+    const pre = await boot({ vaults, podSource: pod });
+    expect((await pre.callSkill('household', 'restoreOwnerPhrase', { mnemonic })).ok).toBe(true);
+    await pre.shutdown?.();
+    const log2 = new EventLog({ initial: [], muted: [] });
+    const held = await boot({ vaults, podSource: pod, deviceLog: log2 });
+    expect(held.restorePending(), 'the restore left its note').toBe(true);
+    await new Promise((r) => setTimeout(r, 2_500));
+    before = pod.writes();
+    log2.append({ id: 'g-2', type: 'governance', circleId: 'k1', ts: Date.now() });
+    expect(await until(async () => pod.writes() > before, 3_500), 'a held device uploaded for a statement its catch-up landed').toBe(false);
+    await held.shutdown?.();
   }, 60_000);
 });

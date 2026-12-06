@@ -2005,13 +2005,18 @@ export async function createRealHouseholdAgent(opts = {}) {
       // member list when the person lets the pod carry it) is built at upload, so a statement on the governance lane (a
       // rules change: the making's v1, an edit, one that landed) or on the membership lane asks for another upload
       // (`touch`, debounced; nothing while no pod is attached). A rename then survives a restore.
+      // NOT WHILE THE RESTORE'S HOLD IS ON: its catch-up lands every statement of every circle while this device is still
+      // learning what they hold, so it waits, and the lift asks for one upload. (A registry write in the hold still goes
+      // up, as it always did; the upload keeps the pod's snapshot for whatever this device has less of, mergeSnapshots.)
+      const touchUnlessHeld = () => { if (restoreHold.status().held !== true) carrier.touch().catch(() => { /* the next registry write carries it */ }); };
       try {
         opts.deviceLog?.subscribe?.((e) => {
           const rules = e?.type === GOVERNANCE_LANE;
           const roster = e?.type === MEMBERSHIP_LANE && paramsService.register.valueOf('pod.carriesMemberLists') === true;
-          if (rules || roster) carrier.touch().catch(() => { /* the next registry write carries it */ });
+          if (rules || roster) touchUnlessHeld();
         });
       } catch { /* a log without subscribers: the snapshot goes up with the next registry write, as before */ }
+      restoreHold.onLift(() => { touchUnlessHeld(); });
       await carrier.attach();
       registryCarrierStatus = carrier.status;
       attachRegistryLater = async () => {

@@ -2001,6 +2001,17 @@ export async function createRealHouseholdAgent(opts = {}) {
         decorateUpload: async (body) => (await recoveryBodyOf(body, { carriesMembers: () => paramsService.register.valueOf('pod.carriesMemberLists') === true })).body,
       });
       registryPodSnapshots = () => carrier.podSnapshots();
+      // THE POD COPY FOLLOWS A CIRCLE'S RULES AND ROSTER, not only a registry write: its snapshot (the rules rows, and the
+      // member list when the person lets the pod carry it) is built at upload, so a statement on the governance lane (a
+      // rules change: the making's v1, an edit, one that landed) or on the membership lane asks for another upload
+      // (`touch`, debounced; nothing while no pod is attached). A rename then survives a restore.
+      try {
+        opts.deviceLog?.subscribe?.((e) => {
+          const rules = e?.type === GOVERNANCE_LANE;
+          const roster = e?.type === MEMBERSHIP_LANE && paramsService.register.valueOf('pod.carriesMemberLists') === true;
+          if (rules || roster) carrier.touch().catch(() => { /* the next registry write carries it */ });
+        });
+      } catch { /* a log without subscribers: the snapshot goes up with the next registry write, as before */ }
       await carrier.attach();
       registryCarrierStatus = carrier.status;
       attachRegistryLater = async () => {

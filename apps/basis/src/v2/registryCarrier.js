@@ -31,6 +31,7 @@
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 import { parseUntrustedJson } from '@onderling/core';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { registryResourceUri, withRegistryWriteLock, circleLeavesOf, CIRCLE_LEFT_KEY, HANDLE_KEY } from '@onderling/agent-registry';
 import { probeSettingsMediumDetailed } from './settingsRestoreGate.js';
 import { opaquePodName } from './podSpace.js';
@@ -198,6 +199,12 @@ export function unionTombstones(into, from) {
   return changed ? { ...into, agents } : into;
 }
 
+/**
+ * How long the pod copy waits after a circle's rules or roster changed before it goes up again (`touch`): the change's
+ * own rows land just after the statement that announces it, and several changes close together make one upload.
+ */
+export const REGISTRY_TOUCH_DELAY_MS = param({ key: 'pod.registryTouchDelayMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2_000 });
+
 export function createRegistryCarrier({ backend, deviceId, medium: initialMedium = null, name: initialName = null, onKeyMismatch = null, warn = null, decorateUpload = null } = {}) {
   if (typeof deviceId !== 'string' || !deviceId) throw new Error('createRegistryCarrier: deviceId is required');
   if (initialMedium && !initialName) throw new Error('createRegistryCarrier: a pod name is required with a medium');
@@ -317,10 +324,34 @@ export function createRegistryCarrier({ backend, deviceId, medium: initialMedium
     return attach();
   }
 
+  /**
+   * UPLOAD THE POD COPY AGAIN, with the circles' snapshot built now (`decorateUpload`), without a registry write: a
+   * circle's rules or roster changed, and the snapshot is otherwise built only when the registry itself is written.
+   * Touches within `delayMs` of the first make one upload. Nothing happens while the carrier mirrors no pod.
+   * @returns {Promise<boolean>} whether the upload it joined went through
+   */
+  let touchTimer = null;
+  let touchWaiters = [];
+  function touch({ delayMs = REGISTRY_TOUCH_DELAY_MS } = {}) {
+    if (state.mode !== 'cache') return Promise.resolve(false);
+    return new Promise((resolve) => {
+      touchWaiters.push(resolve);
+      if (touchTimer) return;
+      touchTimer = setTimeout(async () => {
+        touchTimer = null;
+        const waiting = touchWaiters; touchWaiters = [];
+        let ok = false;
+        // in the registry's own mutation queue, so a register in flight cannot interleave with it
+        try { await withRegistryWriteLock(pseudoPod, resourceUri, () => pseudoPod.flush(resourceUri)); ok = true; } catch { ok = false; }
+        for (const w of waiting) w(ok);
+      }, Math.max(0, Number(delayMs) || 0));
+    });
+  }
+
   /** The circle snapshots the pod's copy carried at the last pull or merge, taken once (the device lands them). */
   const podSnapshots = () => { const s = (state.pulled || state.merged) ? lastPodSnapshots : null; lastPodSnapshots = null; return s; };
 
-  return { pseudoPod, resourceUri, attach, attachMedium, podSnapshots, status: () => ({ ...state }) };
+  return { pseudoPod, resourceUri, attach, attachMedium, podSnapshots, touch, status: () => ({ ...state }) };
 }
 
 // ── THE RECOVERY FILE — the pod-less carrier of the same fact ───────────────────────────────────────

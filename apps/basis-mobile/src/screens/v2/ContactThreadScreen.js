@@ -111,6 +111,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
 
   // A thread may open WITH its first lines — the ask that was answered and the answer (Nearby).
   const [messages, setMessages] = useState(() => (Array.isArray(contact?.seed) ? contact.seed : []));
+  const seeded = Array.isArray(contact?.seed) ? contact.seed.length : 0;
   // Rehydrate the DURABLE thread on open (web parity — showContactThread does the same): without it a
   // received file existed in the store and the screen opened empty. BOTH keys, because an unsolicited
   // inbound (a peer-wire file, a first DM) persists under the sender's ADDRESS while turns echo the
@@ -127,7 +128,8 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
         let earlier = [];
         try { earlier = earlierRoomMessages(bundle?.agent?.earlierInTheRoom?.(peerAddr ?? contactId) ?? [], t); } catch { earlier = []; }
         if (!alive || (durable.length === 0 && earlier.length === 0)) return;
-        setMessages((prev) => (prev.length ? prev : [...earlier, ...durable].map((m) => ({
+        // the history goes ABOVE the lines the thread opened with (its seed); a thread already written in stays as it is
+        const fromDisk = [...earlier, ...durable].map((m) => ({
           id: mkId(), origin: m.origin, text: m.text ?? '',
           ...(m.messageId ? { messageId: m.messageId } : {}),   // the id the turn was sent under: what its chip is keyed by
           ...(m.buttons ? { buttons: m.buttons } : {}),
@@ -135,11 +137,12 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
           ...(m.file ? { file: m.file } : {}),
           ...(m.returned ? { returned: true } : {}),
           ...(m.held ? { held: m.held } : {}),   // a turn held after a refusal: what it could not keep (heldNote.js)
-        }))));
+        }));
+        setMessages((prev) => (prev.length > seeded ? prev : [...fromDisk, ...prev]));
       } catch { /* best-effort — an empty thread is the honest fallback */ }
     })();
     return () => { alive = false; };
-  }, [channel, contactId, peerAddr]);
+  }, [channel, contactId, peerAddr, seeded]);
   // Rung 4 (nearby threads): "share how to reach me" + the other side's ask-back bar.
   const room = bundle?.nearbyRoom ?? null;
   const [pendingReach, setPendingReach] = useState(() => room?.pendingReachFrom?.(peerAddr) ?? null);

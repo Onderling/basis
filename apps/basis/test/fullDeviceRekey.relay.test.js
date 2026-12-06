@@ -16,6 +16,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
+import { asAdversary, refusedAtSenderCheck } from './support/adversaryNode.js';
 
 const CIRCLE = 'full-device-rekey';
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
@@ -68,6 +69,7 @@ async function setup(circle) {
 
 describe('revoking a full device re-keys the persona', () => {
   let relay; let A; let B; let A2; let phrase; let oldAddr;
+  let revokedAt = 0;   // when the phone revoked the box (the backdating step stamps before it)
   afterAll(async () => { await teardown(A, B, A2); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the phone revokes the box: a new persona address in the circle, the old one retired, and the box opens nothing sealed after', async () => {
@@ -79,6 +81,10 @@ describe('revoking a full device re-keys the persona', () => {
     const beaKeyIngests = [];
     { const rail = B.agent.keyRail; const orig = rail.ingest.bind(rail);
       rail.ingest = async (cid, st) => { const r = await orig(cid, st); beaKeyIngests.push(`${String(st?.body?.author).slice(0, 6)}:${r?.ok ? 'ok' : r?.reason}`); return r; }; }
+    // the box will misbehave after its revoke (the backdating step below): it keeps what it knows of Bea now
+    asAdversary(A2);
+    expect(await A2.adversary.rememberCircle(CIRCLE), 'the box kept no key of Bea\'s: the backdating step proves nothing').toBeGreaterThan(0);
+    revokedAt = Date.now();
     // the phone revokes the box
     const boxId = A2.agent.persona('default').enrolledDevice?.deviceId;
     expect(boxId, 'the box has no device id').toBeTruthy();
@@ -109,6 +115,21 @@ describe('revoking a full device re-keys the persona', () => {
     try { leaked = openAcrossKeyChain(env, boxChain); } catch { leaked = null; }
     expect(leaked, 'the revoked box\'s root opened a message sealed after the re-key').not.toBe('na de nieuwe sleutel');
   }, 240_000);
+
+  it('the revoked box BACKDATES a line to before its revoke, signed with the retired address: Bea refuses it', async () => {
+    // The writer's stamp is the box's to choose; Bea judges the line by where it lands in her own log, after the
+    // retirement. Gates: Bea's sender check (the retired address is on no roster row any more), then the chat lane's
+    // binding, which binds a retired address only for what landed before its retirement (retiredAddressCut).
+    expect(revokedAt, 'the revoke step did not run').toBeGreaterThan(0);
+    const before = revokedAt - 60_000;
+    await refusedAtSenderCheck({
+      receiver: B, circleId: CIRCLE, lane: 'backdated chat',
+      send: () => A2.adversary.keepTalkingAfterRevoke({ circleId: CIRCLE, text: 'van voor de intrekking', msgId: 'box-backdated', ts: before }),
+      isOurs: (p) => p?.msgId === 'box-backdated',
+    });
+    const texts = B.chatRail.storedStatements(CIRCLE).map((st) => st?.body?.payload?.text).filter(Boolean);
+    expect(texts, 'Bea shows the revoked box\'s backdated line').not.toContain('van voor de intrekking');
+  }, 90_000);
 });
 
 describe('a re-key run on a device that was not the point', () => {

@@ -30,7 +30,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from '../support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, readRoster, until, teardown, sendCircleChat } from '../support/pairRealAgents.js';
-import { bootAdversaryNode } from '../support/adversaryNode.js';
+import { bootAdversaryNode, refusedAtSenderCheck } from '../support/adversaryNode.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { removeCircleMember } from '../../src/v2/circleMembershipHygiene.js';
@@ -75,34 +75,8 @@ describe('a removed member is refused by every member\'s device', () => {
     try { await relay?.stop?.(); } catch { /* */ }
   });
 
-  /**
-   * `send` is a removed member's write; assert it REACHED bram's device (refused or parked at its sender check, or handed
-   * to its router: neither = it never left cato, an honest app's own refusal, and a clean bram would prove nothing), and
-   * then that bram's sender authorization refused it: parked (in case the roster here were behind) and dropped at its
-   * re-judge, never admitted, never routed. The walk asks for the re-judge through the seam the park's one-minute expiry
-   * takes, rather than wait the minute. `isOurs(payload)` picks the write out of what bram's router hears.
-   */
-  async function refusedAtBramsSenderCheck(lane, send, isOurs) {
-    const sa = bram.agent.sa;
-    const refusedAtSenderCheck = () => sa.agent.security.refusedUnauthorizedSenders + (sa.parkStats?.droppedAfterRejudge ?? 0);
-    const parked = () => sa.parkStats?.parked ?? 0;
-    const admitted = () => sa.parkStats?.deliveredAfterRejudge ?? 0;
-    const [refusedBefore, parkedBefore, admittedBefore] = [refusedAtSenderCheck(), parked(), admitted()];
-    let routed = 0;
-    const route = bram._routerRef.fn;
-    bram._routerRef.fn = (env) => { if (isOurs(env?.payload)) routed += 1; return route(env); };
-    try {
-      await send();
-      expect(await until(() => ((refusedAtSenderCheck() > refusedBefore || parked() > parkedBefore || routed > 0) ? true : null), { timeout: 20_000, step: 200 }),
-        `${lane}: the removed member's write never reached bram's device: the case proves nothing (park ${JSON.stringify(sa.parkStats)})`).toBe(true);
-      await settle(2000);
-      await sa.rejudgeParked?.(CIRCLE);
-      expect(await until(() => (refusedAtSenderCheck() > refusedBefore ? true : null), { timeout: 20_000, step: 200 }),
-        `${lane}: bram's sender authorization still admits the removed member (park ${JSON.stringify(sa.parkStats)})`).toBe(true);
-    } finally { bram._routerRef.fn = route; }
-    expect(admitted(), `${lane}: bram parked the write and then let it through`).toBe(admittedBefore);
-    expect(routed, `${lane}: the removed member's write reached bram's router: only the lane's own ingest check stood in the way`).toBe(0);
-  }
+  /** A removed member's write `send`: it reached bram's device and bram's sender check refused it (adversaryNode.js). */
+  const refusedAtBramsSenderCheck = (lane, send, isOurs) => refusedAtSenderCheck({ receiver: bram, circleId: CIRCLE, lane, send, isOurs });
 
   it('control: while cato is a member, cato\'s line reaches bram', async () => {
     await sendStraight(cato, bram, 'nog lid', 'cato-before');

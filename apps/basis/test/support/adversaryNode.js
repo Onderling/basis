@@ -10,7 +10,9 @@
  * Every behaviour returns what it sent, so a journey can name it in a failure. A journey that uses one is only worth
  * something if it goes red when its gate is removed: each was seen red that way once, and the journey says which gate.
  */
-import { bootRealAgentNode, bindCircleAddresses, sendCircleChat } from './pairRealAgents.js';
+import { expect } from 'vitest';
+import { signSpine } from '@onderling/core';
+import { bootRealAgentNode, bindCircleAddresses, sendCircleChat, until } from './pairRealAgents.js';
 import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../../src/v2/circleAddressAnnounce.js';
 
 /**
@@ -19,7 +21,15 @@ import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../../src/v2/c
  * @param {object} [opts]  as `bootRealAgentNode` takes them
  */
 export async function bootAdversaryNode(label = 'adversary', opts = {}) {
-  const node = await bootRealAgentNode(label, opts);
+  return asAdversary(await bootRealAgentNode(label, opts));
+}
+
+/**
+ * Give a node already booted (an enrolled device, say, booted the way its journey boots it) the adversary's behaviours
+ * (`node.adversary`). The node is otherwise untouched.
+ * @param {object} node  a `bootRealAgentNode` node
+ */
+export function asAdversary(node) {
   const agent = node.agent;
   const remembered = new Map();   // circleId → [[co-member address, key]] (rememberCircle)
   node.adversary = {
@@ -69,15 +79,24 @@ export async function bootAdversaryNode(label = 'adversary', opts = {}) {
     /**
      * KEEPS TALKING AFTER ITS REVOKE: removed from `circleId`, it undoes what its own device did on the removal (binds
      * its circle address on the relay again, puts back the co-member keys `rememberCircle` kept) and sends a chat line
-     * the way the product does (`sendCircleChat`: the chat rail's signed statement through the circle fan).
+     * the way the product does (`sendCircleChat`: the chat rail's signed statement through the circle fan). BACKDATES when
+     * given `ts`: the line's own stamp says it was written then (before the revoke, say); a receiver must judge it by where
+     * it lands in its own log, never by what the writer stamped.
      * @returns {Promise<object>} the fan's result
      */
-    async keepTalkingAfterRevoke({ circleId, text, msgId }) {
+    async keepTalkingAfterRevoke({ circleId, text, msgId, ts = Date.now() }) {
       const keys = remembered.get(circleId);
       if (!keys?.length) throw new Error('adversary: rememberCircle first, while still a member');
       await bindCircleAddresses([node], circleId);
       for (const [addr, key] of keys) agent.sa.agent.security.registerPeer(addr, key);
-      return sendCircleChat(node, { groupId: circleId, msgId, text });
+      const honest = await sendCircleChat(node, { groupId: circleId, msgId, text, ts });
+      if (honest?.error !== 'event-required') return honest;
+      // its own app HELD the line unsigned (the restore hold: a device whose history has not answered never chains from
+      // nothing). The adversary ignores its hold: it signs the same `message` statement with the circle key it still holds
+      const identity = await agent.circleIdentityFor?.(circleId);
+      if (!identity?.pubKey) throw new Error('adversary: no circle key left to sign with');
+      const statement = signSpine(identity, { kind: 'message', circleId, subject: msgId, payload: { msgId, ts, text, authorRef: node.pubKey } });
+      return agent.callSkill('pinboard', 'broadcastCircleChatStatement', { groupId: circleId, event: statement, msgId, ts });
     },
 
     /**
@@ -100,4 +119,34 @@ export async function bootAdversaryNode(label = 'adversary', opts = {}) {
     },
   };
   return node;
+}
+
+/**
+ * `send` is an adversary's write to `receiver` (a member's device). Assert it REACHED that device (refused or parked at
+ * its sender check, or handed to its router: neither = it never left the adversary, an honest app's own refusal, and a
+ * clean receiver would prove nothing), and then that the receiver's sender authorization refused it: parked (in case the
+ * roster there were behind) and dropped at its re-judge, never admitted, never routed. The re-judge is asked for through
+ * the seam the park's one-minute expiry takes, rather than waiting the minute. `isOurs(payload)` picks the write out of
+ * what the receiver's router hears.
+ */
+export async function refusedAtSenderCheck({ receiver, circleId, lane, send, isOurs }) {
+  const sa = receiver.agent.sa;
+  const refused = () => sa.agent.security.refusedUnauthorizedSenders + (sa.parkStats?.droppedAfterRejudge ?? 0);
+  const parked = () => sa.parkStats?.parked ?? 0;
+  const admitted = () => sa.parkStats?.deliveredAfterRejudge ?? 0;
+  const [refusedBefore, parkedBefore, admittedBefore] = [refused(), parked(), admitted()];
+  let routed = 0;
+  const route = receiver._routerRef.fn;
+  receiver._routerRef.fn = (env) => { if (isOurs(env?.payload)) routed += 1; return route(env); };
+  try {
+    await send();
+    expect(await until(() => ((refused() > refusedBefore || parked() > parkedBefore || routed > 0) ? true : null), { timeout: 20_000, step: 200 }),
+      `${lane}: the adversary's write never reached the receiver's device: the case proves nothing (park ${JSON.stringify(sa.parkStats)})`).toBe(true);
+    await new Promise((r) => setTimeout(r, 2000));
+    await sa.rejudgeParked?.(circleId);
+    expect(await until(() => (refused() > refusedBefore ? true : null), { timeout: 20_000, step: 200 }),
+      `${lane}: the receiver's sender authorization still admits the adversary (park ${JSON.stringify(sa.parkStats)})`).toBe(true);
+  } finally { receiver._routerRef.fn = route; }
+  expect(admitted(), `${lane}: the receiver parked the write and then let it through`).toBe(admittedBefore);
+  expect(routed, `${lane}: the adversary's write reached the receiver's router: only the lane's own ingest check stood in the way`).toBe(0);
 }

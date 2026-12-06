@@ -3,16 +3,25 @@
  *
  * The admin's device re-records its authorize snapshot when it removes someone (`removeCircleMember`). Another
  * member's device only folds the removal when it lands. The question this walk answers: does that other device then
- * refuse what the removed member still sends? A removed member who keeps talking is not using a well-behaved app, so
- * the send here goes straight to the wire (the removed member's own app signs it, then sends it past its own gate).
+ * refuse what the removed member still sends? A removed member who keeps talking is not using a well-behaved app:
+ * cato is an adversary node (test/support/adversaryNode.js). Its own device, folding the removal, drops its circle
+ * address and the co-members' keys, so the honest app refuses to send at all (`address-not-held`, then
+ * `UNKNOWN_RECIPIENT`); the adversary kept both (`rememberCircle`) and puts them back (`keepTalkingAfterRevoke`).
  *
  * Three devices over a real relay with the real factory: admin, bram and cato in one circle. Control: cato's line
- * reaches bram while cato is a member. Then the admin removes cato; bram's roster no longer names cato; cato signs
- * a line and sends it straight to bram's circle address. Acceptance: bram never shows it.
+ * reaches bram while cato is a member. Then the admin removes cato; bram's roster no longer names cato; cato sends a
+ * line anyway. The walk first proves it REACHED bram's device (refused by its sender authorization, or handed to its
+ * router), then the acceptance: bram never shows it.
+ *
+ * WHICH GATE (seen with each taken out): the chat rail's ingest binding (`bindingOk`: no roster row, no landing). With
+ * it out the walk goes red, even with the security layer's roster authorize left in: on a co-member's device that
+ * authorize still admits the removed member's key once its roster has dropped them. So a lane whose ingest does not
+ * check the roster itself would take what a removed member sends; this walk holds the chat lane only.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from '../support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, readRoster, until, teardown, sendCircleChat } from '../support/pairRealAgents.js';
+import { bootAdversaryNode } from '../support/adversaryNode.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { removeCircleMember } from '../../src/v2/circleMembershipHygiene.js';
@@ -38,7 +47,7 @@ describe('a removed member is refused by every member\'s device', () => {
   beforeAll(async () => {
     relay = await startJourneyRelay();
     const opts = () => ({ agentOpts: { allowAddressFallback: false, deviceLog: new EventLog({ initial: [], muted: [] }) } });
-    [admin, bram, cato] = await Promise.all(['admin', 'bram', 'cato'].map((n) => bootRealAgentNode(n, opts())));
+    [admin, bram, cato] = await Promise.all([bootRealAgentNode('admin', opts()), bootRealAgentNode('bram', opts()), bootAdversaryNode('cato', opts())]);
     await connectNodesOverRelay([admin, bram, cato], { relayUrl: relay.url });
     await createCircle(admin, { groupId: CIRCLE, name: 'R' });
     await settleMember(admin, CIRCLE);
@@ -62,21 +71,22 @@ describe('a removed member is refused by every member\'s device', () => {
   }, 60_000);
 
   it('after the admin removes cato, bram refuses what cato still sends', async () => {
+    expect(await cato.adversary.rememberCircle(CIRCLE), 'cato kept no co-member key: the case proves nothing').toBeGreaterThan(0);
     const r = await removeCircleMember({ agent: admin.agent, callSkill: (...a) => admin.agent.callSkill(...a), circleId: CIRCLE, memberWebid: cato.pubKey });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(await until(async () => ((await readRoster(bram, CIRCLE)).some((m) => m?.webid === cato.pubKey) ? null : true), { timeout: 20_000, step: 300 }), 'bram\'s roster no longer names cato').toBe(true);
-    // record what cato's device actually puts on the wire to bram after its removal (the branch this test takes)
-    const toBram = [];
-    const peer = cato.agent.peer; const orig = peer.sendTo.bind(peer);
-    const bramAddr = bram.agent.circleAddressFor(CIRCLE);
-    peer.sendTo = (to, env, o) => { if (to === bramAddr) toBram.push(env?.subtype ?? env?.type ?? null); return orig(to, env, o); };
-    let sendErr = null;
-    try { await sendStraight(cato, bram, 'na verwijdering', 'cato-after'); } catch (e) { sendErr = e?.message ?? String(e); }
-    finally { peer.sendTo = orig; }
-    await settle(5000);
-    // the branch: cato's device DID put the line on the wire to bram (else bram had nothing to refuse)
-    expect(sendErr).toBeNull();
-    expect(toBram, 'cato\'s device sent the line to bram after its removal').toContain('circle-chat-statement');
+    // what reaches bram's DEVICE: refused at its sender authorization, or handed to its router. Neither = the line
+    // never left cato (an honest app's own refusal), and a clean chat would prove nothing.
+    const refusedBefore = bram.agent.sa.agent.security.refusedUnauthorizedSenders;
+    let routed = 0;
+    const route = bram._routerRef.fn;
+    bram._routerRef.fn = (env) => { if (env?.payload?.msgId === 'cato-after') routed += 1; return route(env); };
+    try {
+      await cato.adversary.keepTalkingAfterRevoke({ circleId: CIRCLE, text: 'na verwijdering', msgId: 'cato-after' });
+      expect(await until(() => ((bram.agent.sa.agent.security.refusedUnauthorizedSenders > refusedBefore || routed > 0) ? true : null), { timeout: 20_000, step: 200 }),
+        'cato\'s line never reached bram\'s device: the case proves nothing').toBe(true);
+      await settle(2000);
+    } finally { bram._routerRef.fn = route; }
     expect(textsIn(bram), 'bram never shows a line from a removed member').not.toContain('na verwijdering');
   }, 90_000);
 });

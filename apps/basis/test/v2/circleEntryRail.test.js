@@ -338,19 +338,25 @@ describe('a read gives the thread back: checking never holds it for long (fast s
     const writer = railFor(log, alice);
     for (let i = 0; i < 6; i++) await writer.append(CIRCLE, { kind: 'propose', subject: `s-${i}`, payload: { action: 'x', subject: {}, by: alice.ref, at: i } });
     const busy = (ms) => { const end = Date.now() + ms; while (Date.now() < end) { /* a slow phone's check */ } };
-    const memo = createSignatureMemo({ verify: (m, s, k) => { busy(30); return AgentIdentity.verify(m, s, k); } });
+    // Counted, not timed: how many checks ran between two turns of the event loop. A wall-clock bound on the gap
+    // measured the machine (it failed once under the whole suite's load and passed alone). Each check here takes at
+    // least 30 ms and the slice gives the thread back once a stretch has run its 50 ms budget, so a stretch holds at
+    // most two checks however loaded the machine is (load only lengthens a check, which yields sooner); unsliced, the
+    // read holds all six in one stretch (~180 ms, past the 100 ms start target).
+    let inStretch = 0; let worst = 0; let checks = 0;
+    const memo = createSignatureMemo({ verify: (m, s, k) => { busy(30); checks += 1; inStretch += 1; worst = Math.max(worst, inStretch); return AgentIdentity.verify(m, s, k); } });
     const reader = railFor(log, alice, { signatureMemo: memo });
-    let last = Date.now(); let worst = 0; let running = true;
-    const tick = () => { const t = Date.now(); worst = Math.max(worst, t - last); last = t; if (running) setTimeout(tick, 0); };
+    let running = true;
+    const tick = () => { inStretch = 0; if (running) setTimeout(tick, 0); };
     setTimeout(tick, 0);
     await new Promise((r) => { setTimeout(r, 5); });
-    last = Date.now();
+    inStretch = 0;
     await reader.readVerified(CIRCLE);
     await reader.readVerifiedBodies(CIRCLE);
     running = false;
     await new Promise((r) => { setTimeout(r, 5); });
-    // the slice's budget is 50 ms per stretch; unsliced this read held the thread ~227 ms. 150 leaves room for a loaded runner
-    expect(worst, 'the read held the thread').toBeLessThan(150);
+    expect(checks, 'the read checked every statement').toBeGreaterThanOrEqual(6);
+    expect(worst, 'checks in one stretch without the event loop running').toBeLessThanOrEqual(2);
   });
 });
 

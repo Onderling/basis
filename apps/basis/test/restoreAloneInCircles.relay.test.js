@@ -179,17 +179,25 @@ describe('(e) a retire the hold stopped is remembered as unfinished, across a re
     expect(imported.ok, imported.error).toBe(true);
     expect(fresh.agent.restoreHoldStatus().retirePending, 'nothing unfinished before a retire was tried').toBe(false);
 
+    // Today's head listens to the hold: the card comes and goes without a new landing, whichever door ran the retire
+    let heard = 0;
+    const off = fresh.agent.onRestoreHoldChanged(() => { heard += 1; });
     expect((await retire(fresh, phrase)).outcome).toBe(HISTORY_LOADING);
     expect(fresh.agent.restoreHoldStatus().retirePending, 'the held retire is unfinished').toBe(true);
+    expect(heard, 'the held retire is heard').toBeGreaterThan(0);
+    off();
 
     await teardown(fresh);
     fresh = await boot('fresh-e-again');
     expect(fresh.agent.restoreHoldStatus().retirePending, 'still unfinished after a restart').toBe(true);
 
     expect(await confirm(fresh, S)).toMatchObject({ ok: true, lifted: [S] });
+    let heardDone = 0;
+    fresh.agent.onRestoreHoldChanged(() => { heardDone += 1; });
     const done = await retire(fresh, phrase);
     expect(done.ok, JSON.stringify(done)).toBe(true);
     expect(fresh.agent.restoreHoldStatus().retirePending, 'the retire went through').toBe(false);
+    expect(heardDone, 'the finished retire is heard').toBeGreaterThan(0);
 
     await teardown(fresh);
     fresh = await boot('fresh-e-third');

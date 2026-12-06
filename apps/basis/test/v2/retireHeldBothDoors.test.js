@@ -56,3 +56,47 @@ describe('Today says a retire is unfinished', () => {
     expect(onboardingCards({ handle: 'noor', inCircle: true, introSeen: true }).map((c) => c.id)).toEqual([]);
   });
 });
+
+describe('every card the strip can show has its title in both languages', () => {
+  // the shells paint `circle.vandaag.onboarding_<id>_title`, a key built from the card's id that no key guard can see;
+  // the retire card shipped without one and the phone painted the raw key (walk 2026-12-05 21:26)
+  it('each id, with every flag on, has onboarding_<id>_title in en and nl', async () => {
+    const all = onboardingCards({ handle: null, inCircle: false, introSeen: false, keyPending: true, noRelay: true, retirePending: true });
+    expect(all.map((c) => c.id).sort()).toEqual(['handle', 'intro', 'key', 'reach', 'retire']);
+    for (const lang of ['en', 'nl']) {
+      const { default: d } = await import(`../../src/locales/circle.${lang}.json`, { with: { type: 'json' } });
+      for (const c of all) expect(d.vandaag[`onboarding_${c.id}_title`]?.text, `${lang}: onboarding_${c.id}_title`).toBeTruthy();
+    }
+  });
+});
+
+describe('after "I was the only one in these" the retire runs again by itself', () => {
+  // walk 2026-12-05 21:26: the alone tap reopened the form and the person had to submit again
+  const fakeRunner = (steps) => {
+    const calls = [];
+    return {
+      calls,
+      start: async () => ({ status: 'awaiting-input', awaiting: { step: steps[0] }, at: 0 }),
+      resume: async (_flow, inst, { input }) => {
+        calls.push({ step: inst.awaiting.step, input });
+        const next = inst.at + 1;
+        return next < steps.length ? { status: 'awaiting-input', awaiting: { step: steps[next] }, at: next } : { status: 'done', at: next };
+      },
+    };
+  };
+
+  it('re-feeds each step the input it was given, in order, to the end', async () => {
+    const { replayFlow } = await import('../../src/v2/restoreFinishView.js');
+    const r = fakeRunner(['intent', 'retire']);
+    const out = await replayFlow(r, {}, { given: { intent: { intent: 'broken' }, retire: { mnemonic: 'w1 w2' } } });
+    expect(out.status).toBe('done');
+    expect(r.calls).toEqual([{ step: 'intent', input: { intent: 'broken' } }, { step: 'retire', input: { mnemonic: 'w1 w2' } }]);
+  });
+
+  it('stops at a step it holds nothing for: the form shows there', async () => {
+    const { replayFlow } = await import('../../src/v2/restoreFinishView.js');
+    const r = fakeRunner(['intent', 'retire']);
+    const out = await replayFlow(r, {}, { given: { intent: { intent: 'broken' } } });
+    expect(out).toMatchObject({ status: 'awaiting-input', awaiting: { step: 'retire' } });
+  });
+});

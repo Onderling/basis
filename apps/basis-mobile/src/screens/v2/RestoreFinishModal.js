@@ -15,7 +15,7 @@ import { householdManifest } from '../../../../household/manifest.js';
 import { forgetCircleSealStrategies } from '../../core/circlePods.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
-import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn } from '../../../../basis/src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow } from '../../../../basis/src/v2/restoreFinishView.js';
 import PodProviderPicker from './PodProviderPicker.js';   // the one provider list + the free address (My data shares it)
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
@@ -34,11 +34,14 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
   // which pod to sign in to: after a wipe nothing is known, so the picker starts empty (no default guessed)
   const [issuer, setIssuer] = useState('');
   const runnerRef = useRef(null);
+  // the input each step got (never the file: a replay does not import it again), for the retire after the alone tap
+  const givenRef = useRef({});
 
   useEffect(() => {
     if (!visible || typeof callSkill !== 'function') return;
     const runner = createFlowRunner({ ops: OPS, callSkill: (opId, args) => callSkill('household', opId, args) });
     runnerRef.current = runner;
+    givenRef.current = {};
     let alive = true;
     runner.start(FLOW, {})
       .then((r) => { if (alive) { setInst(r); setPhrase(''); setFileText(null); setFileName(null); } })
@@ -52,6 +55,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
   const submit = (input) => {
     const runner = runnerRef.current;
     if (!runner || !inst) return;
+    if (inst?.awaiting?.step && inst.awaiting.step !== 'source') givenRef.current[inst.awaiting.step] = input;
     // "Not now" ends with no last screen: the flow closes at once (the shared decision, web parity)
     runner.resume(FLOW, inst, { input }).then((r) => (restoreFinishOutcome(r).closeAtOnce ? finish() : setInst(r))).catch(() => finish());
   };
@@ -144,7 +148,12 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
             <Text style={styles.body}>{t(alone.lineKey, alone.lineParams)}</Text>
             <View style={styles.row}>
               <Btn label={t(alone.buttonKey)} primary testID="restore-finish-alone"
-                onPress={() => { confirmAloneIn(callSkill, alone.ids).then(again, again); }} />
+                onPress={() => {
+                  // the retire again, by itself, with the intent and phrase given (web parity)
+                  const runner = runnerRef.current; if (!runner) return finish();
+                  confirmAloneIn(callSkill, alone.ids).then(() => replayFlow(runner, FLOW, { given: givenRef.current }))
+                    .then((r) => setInst(r)).catch(() => finish());
+                }} />
             </View>
           </View>
         ) : null}

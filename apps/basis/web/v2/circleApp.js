@@ -77,7 +77,7 @@ import { DEFAULT_PERSONA, personaOfContact } from '../../src/v2/contactPersona.j
 import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
-import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn } from '../../src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow } from '../../src/v2/restoreFinishView.js';
 import { createHistoryPodMedium } from '../../src/v2/historyMirror.js';
 import { createRegistryPodMedium } from '../../src/v2/registryCarrier.js';
 import { createPseudoPod } from '@onderling/pseudo-pod';
@@ -4678,7 +4678,9 @@ function vandaagHead() {
       onCircleChanged: (fn) => circleHouseholdAgent.onCircleChanged(fn),
       knows: (cid) => knowsNamedCircle(circlesCache, cid),   // held AND named: a name that lands re-reads the list
       refresh: async () => { circlesCache = await loadLauncherCircles(); repaintLauncherIfShown(); },   // a name that landed paints on the list too
-    }), (fn) => eventLog.subscribe(fn)],
+    }), (fn) => eventLog.subscribe(fn),
+    // the restore's hold: the retire card comes and goes with the retire, whichever door ran it (phone parity)
+    (fn) => circleHouseholdAgent.onRestoreHoldChanged?.(fn)],
   });
   _vandaagHead.onUpdate((blocks) => { if (_activeTab === 'screens' && getActiveCircle() == null) paintVandaagBlocks(blocks); });
   return _vandaagHead;
@@ -4894,7 +4896,7 @@ async function materializeVandaag() {
       // the reach card: does this device know any relay (the relay question's own predicate)
       relayKnown: () => relayQuestion.knows(),
       // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark)
-      retirePending: () => _peerAgent?.restoreHoldStatus?.()?.retirePending === true,
+      retirePending: () => circleHouseholdAgent?.restoreHoldStatus?.()?.retirePending === true,   // the agent, relay or none
     },
   });
 }
@@ -6955,6 +6957,7 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
   const FLOW = householdManifest.flows.find((f) => f.id === flowId);
   const OPS = new Map(householdManifest.operations.map((o) => [o.id, o]));
   const runner = createFlowRunner({ ops: OPS, callSkill: (opId, args) => rawCallSkill('household', opId, args) });
+  const given = {};   // the input each step got: after "I was the only one in these" the retire runs again with it
   const { card, close } = _restoreOverlay();
   let inst = null;
   let choices = {};      // a pick's choices (offered, never filled)
@@ -7000,7 +7003,9 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
       go.className = 'cc-btn cc-btn--primary';
       go.textContent = t(`circle.${keyPrefix}.submit`);
       go.addEventListener('click', () => {
-        runner.resume(FLOW, inst, { input: { [inputName]: input.value, ...picked, ...(deviceId ? { deviceId } : {}) } })
+        const fed = { [inputName]: input.value, ...picked, ...(deviceId ? { deviceId } : {}) };
+        if (inst?.awaiting?.step) given[inst.awaiting.step] = fed;
+        runner.resume(FLOW, inst, { input: fed })
           .then(step).catch(() => done());
       });
       card.appendChild(go);
@@ -7034,7 +7039,10 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
       const line = document.createElement('p'); line.textContent = t(alone.lineKey, alone.lineParams); card.appendChild(line);
       const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn cc-btn--primary';
       b.textContent = t(alone.buttonKey);
-      b.addEventListener('click', async () => { await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids); again(); });
+      b.addEventListener('click', async () => {
+        await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids);
+        replayFlow(runner, FLOW, { needs: needs ?? {}, given }).then(step).catch(() => done());   // the retire again, by itself
+      });
       card.appendChild(b);
     }
     const btn = document.createElement('button');
@@ -7072,7 +7080,12 @@ function showRestoreFinishFlow() {
   const { card, close } = _restoreOverlay();
   let inst = null;
   const finish = () => { close(); circleSealStrategies.clear(); };
-  const submit = (input) => runner.resume(FLOW, inst, { input }).then((r) => { inst = r; paint(); }).catch(() => finish());
+  // the input each step got (never the file: a replay does not import it again), for the retire after the alone tap
+  const given = {};
+  const submit = (input) => {
+    if (inst?.awaiting?.step && inst.awaiting.step !== 'source') given[inst.awaiting.step] = input;
+    return runner.resume(FLOW, inst, { input }).then((r) => { inst = r; paint(); }).catch(() => finish());
+  };
   const button = (label, onClick, primary = false) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
     if (primary) b.className = 'cc-wizard-btn cc-wizard-btn-primary';
@@ -7149,7 +7162,7 @@ function showRestoreFinishFlow() {
       card.appendChild(para(t(alone.lineKey, alone.lineParams)));
       card.appendChild(button(t(alone.buttonKey), async () => {
         await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids);
-        close(); showRestoreFinishFlow();
+        replayFlow(runner, FLOW, { given }).then((r) => { inst = r; paint(); }).catch(() => finish());   // the retire again, by itself
       }, true));
     }
     card.appendChild(button(retry ? t('circle.enroll.retry') : t('common.close', { defaultValue: 'Sluiten' }), () => {

@@ -32,7 +32,7 @@ export function keySnoozeUntil(now = Date.now()) {
 
 /**
  * @param {{handle: string|null, inCircle: boolean, introSeen: boolean, keyPending?: boolean}} s
- * @returns {Array<{id: 'key'|'reach'|'handle'|'intro'}>}
+ * @returns {Array<{id: 'key'|'retire'|'reach'|'handle'|'intro'}>}  (each id has `onboarding_<id>_title` in every locale)
  */
 export function onboardingCards({ handle, inCircle, introSeen, keyPending = false, noRelay = false, nobodyCanReach = false, retirePending = false } = {}) {
   const hasHandle = typeof handle === 'string' && handle.trim() !== '';

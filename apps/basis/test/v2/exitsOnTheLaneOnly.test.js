@@ -70,8 +70,10 @@ describe('a leave and a removal are statements on the lane, not rows in a pile',
 
     // C, removed by the admin: out of "my circles" (the security half ran: the address is off the relay), listed only as
     // removed — what a person's shells show read-only until they close it — and a line from C does not land on A
+    // the evict reaches C on its own fan: wait for C's fold, as for B's and A's above (A folding C out says nothing of C)
+    expect(await until(async () => (!(await mine(C)).includes(CIRCLE) ? true : null), { timeout: 8000, step: 100 }),
+      'C\'s circles no longer hold the circle').toBe(true);
     const cMine = await C.agent.callSkill('pinboard', 'listMyCircles', {});
-    expect(cMine?.circles ?? [], 'C\'s circles no longer hold the circle').not.toContain(CIRCLE);
     expect((cMine?.removed ?? []).map((r) => r.id), 'C sees it as removed').toContain(CIRCLE);
     expect(cAddress, 'C had a per-circle address').toBeTruthy();
     expect(await until(async () => (removedAddrs.includes(cAddress) ? true : null), { timeout: 8000, step: 100 }),

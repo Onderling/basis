@@ -36,23 +36,27 @@ export function createScreenHead({ materialize, subscribe = [], debounceMs = SCR
   let blocks;
   let fresh = false;
   let shown = false;
-  let inFlight = null;          // { key, promise }
+  let inFlight = null;          // { key, gen, promise }
+  // Every change counts up. A read is shared only with a landing after no change, and it makes the head fresh only when
+  // nothing changed while it was out: on a slow phone a change during a read was lost (the read had already looked).
+  let gen = 0;
   let timer = null;
   const updates = new Set();
 
   const read = (k) => {
-    if (inFlight && inFlight.key === k) return inFlight.promise;
+    if (inFlight && inFlight.key === k && inFlight.gen === gen) return inFlight.promise;
+    const started = gen;
     const promise = (async () => {
       try {
         if (!reader) throw new TypeError('screenHead: no reader (pass materialize, or land(key, reader))');
         const out = await reader(k);
-        if (key === k) { blocks = out; fresh = true; }
+        if (key === k && started === gen) { blocks = out; fresh = true; }
         return out;
       } finally {
         if (inFlight?.promise === promise) inFlight = null;
       }
     })();
-    inFlight = { key: k, promise };
+    inFlight = { key: k, gen: started, promise };
     return promise;
   };
 
@@ -67,6 +71,7 @@ export function createScreenHead({ materialize, subscribe = [], debounceMs = SCR
   };
 
   const stale = () => {
+    gen += 1;
     fresh = false;
     if (!shown || timer) return;
     timer = setTimeout(refold, debounceMs);

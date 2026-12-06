@@ -87,19 +87,19 @@ describe('a change during a read is not lost (a slow phone read; the retire card
   const slow = () => {
     const listeners = new Set();
     let world = 'before';
-    let release = null;
+    const pending = [];
     let runs = 0;
     const materialize = async () => {
       runs += 1;
       const seen = world;   // what the read saw when it started
-      await new Promise((r) => { release = r; });
+      await new Promise((r) => { pending.push(r); });
       return [seen];
     };
     const head = createScreenHead({ materialize, subscribe: [(fn) => { listeners.add(fn); return () => listeners.delete(fn); }], debounceMs: 5 });
     return {
       head,
       change: (next) => { world = next; for (const fn of listeners) fn(); },
-      finish: () => { const r = release; release = null; r?.(); },
+      finish: () => { for (const r of pending.splice(0)) r(); },   // every read that is out comes back
       runs: () => runs,
     };
   };

@@ -28,6 +28,7 @@
 import { processRefusalLog } from './refusalLog.js';
 import { chainOfBodies, judgePolicyChain, judgeRulesWrites, judgeWithProposals, proposalsOn } from './governanceReceiverGate.js';
 import { denyWinsMerge, POLICY_UPDATE_KIND } from './policyUpdateLane.js';
+import { forkedActJudge } from './forkedKeyActs.js';
 
 /**
  * The write half: append + fan one rules-update statement. Built by the host (realAgent) over its
@@ -119,7 +120,14 @@ export async function applyRulesUpdates({ rail, callSkill, circleId, readPolicy 
   if (!present) return { applied: false };
 
   let bodies = [];
-  try { bodies = (await rail.readVerifiedBodies(circleId))?.bodies ?? []; } catch { return { applied: false }; }
+  let forkedKeys = null;
+  try { ({ bodies = [], forkedKeys = null } = (await rail.readVerifiedBodies(circleId)) ?? {}); } catch { return { applied: false }; }
+  // A FORKED KEY'S CHANGES (forkedKeyActs.js): a rules or settings change signed by a key at or after its fork does not
+  // count; the forks of both lanes where the rail can read them (`forkView`), this lane's own where it cannot
+  let view = null;
+  try { view = typeof rail.forkView === 'function' ? await rail.forkView(circleId) : null; } catch { view = null; }
+  const stands = forkedActJudge(view ?? { forkedKeys, statements: bodies });
+  bodies = bodies.filter((b) => (b?.kind === 'rules-update' || b?.kind === POLICY_UPDATE_KIND) ? stands(b) : true);
   const updates = bodies.filter((b) => b?.kind === 'rules-update'
     && b.payload && typeof b.payload === 'object'
     && b.payload.rules && typeof b.payload.rules === 'object'

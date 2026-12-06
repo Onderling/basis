@@ -187,8 +187,17 @@ describe('a restored device served a history mirror with the newest batches with
     expect(rulesOnBea, 'Bea did not apply the change at all: the pin below would fail for another reason').toBe('applied');
   }, 60_000);
 
-  // L1321: proves a person whose key forked on a non-membership statement keeps an admin's power over the circle's rules
-  it.fails('L1321: Bea does not apply a rules change by a person her rail holds as disputed', () => {
-    expect(rulesOnBea).toBe('not applied');
+  // L1321, AS DECIDED (2026-12-06): the dispute is on the KEY that forked, and the retire ceremony's new address is clean.
+  // Here the fork is the restore's own (the old address's member-props against its retire), and the rules change above
+  // was signed by the NEW address, so Bea rightly applies it. A change the old key signed after its fork would not count
+  // (forkedKeyRulesChange.test.js; the roster's acts on others, forkedKeyRosterActs.test.js).
+  it('L1321: Bea names the old key as forked, not the new address; the new address\'s rules change counts (the retire lifts it)', async () => {
+    expect(rulesOnBea).toBe('applied');
+    const { forkedKeys } = await bea.agent.membershipRail.readVerifiedBodies(CIRCLE);
+    const oldKey = props.author;
+    expect([...forkedKeys.keys()], 'Bea does not name the old address as forked').toContain(oldKey);
+    const newKey = newPhone.agent.circleAddressFor?.(CIRCLE) ?? null;
+    expect(newKey && newKey !== oldKey, 'the new phone has no address of its own in the circle').toBe(true);
+    expect([...forkedKeys.keys()], 'the new address is named as forked').not.toContain(newKey);
   });
 });

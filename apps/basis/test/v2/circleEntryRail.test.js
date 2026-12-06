@@ -177,6 +177,27 @@ describe('the rail — verified read (the receiver-enforced half)', () => {
     expect(fold.proposals[0].votes).toHaveLength(0);                     // the equivocator's votes discounted
   });
 
+  it('a FORK names the forked KEY and the parent it forked off, in both reads; one statement is no fork', async () => {
+    const log = fakeEventLog();
+    const alice = await member('webid:alice');
+    const bob   = await member('webid:bob');
+    const rail = railFor(log, alice, {
+      verifyBinding: async ({ author, ref }) => (author === bob.identity.pubKey && ref === bob.ref),
+    });
+    await rail.append(CIRCLE, { kind: 'propose', subject: 'p1', payload: { action: 'removeMember', subject: 'webid:mel', by: alice.ref, at: 1 } });
+    const v1 = signSpine(bob.identity, { kind: 'vote', circleId: CIRCLE, subject: 'p1', payload: { voter: bob.ref, choice: 'yes', at: 2, authorRef: bob.ref }, parent: null });
+    expect((await rail.ingest(CIRCLE, v1)).ok).toBe(true);
+    expect((await rail.readVerified(CIRCLE)).forkedKeys.size, 'one statement is no fork').toBe(0);
+    const v2 = signSpine(bob.identity, { kind: 'vote', circleId: CIRCLE, subject: 'p1', payload: { voter: bob.ref, choice: 'no',  at: 3, authorRef: bob.ref }, parent: v1.body.hash });
+    const v3 = signSpine(bob.identity, { kind: 'vote', circleId: CIRCLE, subject: 'p1', payload: { voter: bob.ref, choice: 'yes', at: 4, authorRef: bob.ref }, parent: v1.body.hash });
+    expect((await rail.ingest(CIRCLE, v2)).ok).toBe(true);
+    expect((await rail.ingest(CIRCLE, v3)).ok).toBe(true);
+    for (const read of [await rail.readVerified(CIRCLE), await rail.readVerifiedBodies(CIRCLE)]) {
+      expect([...read.forkedKeys.keys()]).toEqual([bob.identity.pubKey]);
+      expect([...read.forkedKeys.get(bob.identity.pubKey)], 'the fork is off his first vote').toEqual([v1.body.hash]);
+    }
+  });
+
   it('ingest refuses: tampered signature · undeclared kind · missing authorRef · unverifiable binding', async () => {
     const log = fakeEventLog();
     const alice = await member('webid:alice');

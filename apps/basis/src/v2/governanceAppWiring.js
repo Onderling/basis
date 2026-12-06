@@ -18,7 +18,8 @@ import { denyWinsMerge } from './policyUpdateLane.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests } from '@onderling/item-store';
 import { governanceManifest, GOVERNANCE_LANE } from './governanceManifest.js';
-import { rosterBindingVerifier } from './membershipRail.js';
+import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
+import { forkViewOf } from './forkedKeyActs.js';
 import { memberLabel } from './mandate.js';
 import { SETTINGS_ENUM_AXES } from './circlePolicy.js';
 import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
@@ -48,7 +49,7 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
   // refused as "unverifiable key-ref binding" wherever a composition relied on the default
   // (found 2026-08-20 while putting rules-updates on this lane; the harness had been supplying
   // the binding explicitly, which is why node repros passed).
-  return makeCircleEntryRail({
+  const rail = makeCircleEntryRail({
     mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
@@ -58,6 +59,17 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
     // resolution's author an admin — checked here, at ingest, so a live fan and a catch-up batch are held to it alike
     verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill), callSkill),
   });
+  // A FORKED KEY'S ACTS ON OTHERS (forkedKeyActs.js): the rules and settings lanes judge what a key signed by its causal
+  // place against the forks it made on EITHER lane, so this rail reads the membership lane beside its own (read only,
+  // over the same device log, with that lane's own binding rule). Never from inside a roster read: it reads the roster.
+  let membershipSide = null;
+  if (rail) {
+    rail.forkView = (circleId) => {
+      membershipSide ??= makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, mayChain });
+      return forkViewOf([rail, membershipSide], circleId);
+    };
+  }
+  return rail;
 }
 
 /**

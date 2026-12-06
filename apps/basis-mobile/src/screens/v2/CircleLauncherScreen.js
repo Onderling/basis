@@ -1477,6 +1477,8 @@ export default function CircleLauncherScreen({
         circlesKnown: () => launcherSettledRef.current },
     });
   }, [bundle, eventLog, forYouHostOpsNow, mijSources, availabilityStore]);   // eslint-disable-line react-hooks/exhaustive-deps -- onboardingFlags is a stable memo declared further down (read at call time, never during render)
+  const materializeVandaagNowRef = useRef(materializeVandaagNow);
+  materializeVandaagNowRef.current = materializeVandaagNow;
   // VANDAAG'S HEAD (`screenHead.js`, web parity): the blocks as last read for the landing's key, kept current by the
   // circles' item changes and the event log — a tab landing on a fresh head reads nothing
   const vandaagHead = useRef(null);
@@ -1487,7 +1489,7 @@ export default function CircleLauncherScreen({
     const agent = bundle?.agent;
     if (typeof agent?.onCircleChanged !== 'function') return undefined;
     const head = createScreenHead({
-      materialize: () => materializeVandaagNow(),
+      materialize: () => materializeVandaagNowRef.current(),   // the reader as it is now: a new one never rebuilds the head
       // a change in a circle the list does not hold yet (joined elsewhere, through an offer, by an op) re-reads the list first
       subscribe: [watchCircleChanges({
         onCircleChanged: (fn) => agent.onCircleChanged(fn),
@@ -1506,7 +1508,11 @@ export default function CircleLauncherScreen({
     });
     vandaagHead.current = head;
     return () => { off(); head.dispose(); if (vandaagHead.current === head) vandaagHead.current = null; };
-  }, [bundle, eventLog, materializeVandaagNow]);
+  }, [bundle, eventLog]);
+  // A new reader (its inputs moved) makes the head stale, never a new head: a rebuilt head is not shown until Today lands
+  // again, so while Today stood on screen every change went unread (the retire card after a refused retire, phone walk
+  // 2026-12-06: eight rebuilds in 48 s). Stale, a shown head refolds; a hidden one reads at the next landing.
+  useEffect(() => { vandaagHead.current?.invalidate(); }, [materializeVandaagNow]);
   // the circles-with-news block counts what is not yet seen, and the marks live in AsyncStorage, not in a store
   useEffect(() => { vandaagHead.current?.invalidate(); mijHead?.invalidate(); }, [seenAt, readTick, contactTurns]);   // eslint-disable-line react-hooks/exhaustive-deps
   // MIJ'S HEAD (web parity): Me's blocks kept current by the circles' items, the event log and the agent registry (a

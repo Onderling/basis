@@ -2592,7 +2592,10 @@ honest restored admin would have lost authority for good.
 it forked off. What that key signs **acting on others** (a rules or settings change, an admission, a removal, a role
 change) counts only when it is the fork's parent or a causal ancestor of it (through parents and deps, on any lane).
 Concurrent with or after either sibling, it does not count. This is read from the statements alone, so every device
-that holds them judges the same. The person stays on the roster; their own acts stand. **What lifts it:** the
+that holds them judges the same. So that an honest act on one lane can be placed before a fork on the other, a statement
+on the membership or governance lane also names its author's own head on the other lane, in its signed payload
+(`laneHeads`). It is not a parent (`deps` stays this lane's own: the fold's depth and the gap ask read those), so a
+receiver asks nobody for it. Statements signed before this link stay unplaceable across lanes. The person stays on the roster; their own acts stand. **What lifts it:** the
 person's next address, admitted by the retire ceremony (it takes the phrase, which a thief does not have), never
 forked, so what it signs counts. Votes are still discounted by the person's ref (`disputed`). A fork the roster fold
 sees still removes the author there (2026-09-25, 2026-12-04).

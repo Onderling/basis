@@ -5,7 +5,7 @@
  * forked off). A stolen key, or a restore that chained from an older head, both look like this. From the fork on,
  * what that key signs does not count where it acts on OTHERS: a rules or settings change, a removal, a role change,
  * an admission. What it signed BEFORE the fork stands: a statement that is the fork's parent or one of its causal
- * ancestors (through `parentHash` and `deps`, on any lane). Concurrent with or after either sibling, the siblings
+ * ancestors (through `parentHash`, `deps` and the author's own heads on the linked lanes, `payload.laneHeads`). Concurrent with or after either sibling, the siblings
  * included, it does not. Read from the statements alone, so every device that holds them judges the same.
  *
  * What lifts it: the person's next address. The retire ceremony admits a new key (it takes the phrase, which a thief
@@ -47,7 +47,9 @@ export function forkedActJudge({ forkedKeys, statements = [] } = {}) {
     while (queue.length) {
       const s = byHash.get(queue.pop());
       if (!s) continue;
-      for (const next of [s.parentHash, ...(Array.isArray(s.deps) ? s.deps : [])]) {
+      // its own parent, this lane's deps, and its author's heads on the linked lanes (`payload.laneHeads`, circleEntryRail)
+      const laneHeads = Array.isArray(s.payload?.laneHeads) ? s.payload.laneHeads : [];
+      for (const next of [s.parentHash, ...(Array.isArray(s.deps) ? s.deps : []), ...laneHeads]) {
         if (typeof next === 'string' && next && !seen.has(next)) { seen.add(next); queue.push(next); }
       }
     }

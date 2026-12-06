@@ -29,6 +29,9 @@ describe('a forked key\'s acts, judged by causal place', () => {
     expect(stands(s3)).toBe(false);
   });
 
+  // the membership and governance rails link each statement to its author's own head on the other lane
+  // (circleEntryRail `crossLanes`), so an honest act from before the fork is an ancestor there; an UNLINKED one (signed
+  // before that link existed, or on a lane not linked) cannot be placed and does not stand
   it('on another lane: an ancestor of the fork\'s parent through deps stands; one after a sibling, or unlinked, does not', () => {
     // g1 is no ancestor of a2 (a2 does not dep on it): it is concurrent with the fork → skips
     expect(stands(g1)).toBe(false);

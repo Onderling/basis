@@ -19,6 +19,7 @@ import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests } from '@onderling/item-store';
 import { governanceManifest, GOVERNANCE_LANE } from './governanceManifest.js';
 import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
+import { MEMBERSHIP_LANE } from './membershipManifest.js';
 import { forkViewOf } from './forkedKeyActs.js';
 import { memberLabel } from './mandate.js';
 import { SETTINGS_ENUM_AXES } from './circlePolicy.js';
@@ -52,6 +53,8 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
   const rail = makeCircleEntryRail({
     mayChain,
     eventLog,
+    // …and names its author's own head on the membership lane (the mirror of the membership rail's link)
+    crossLanes: [MEMBERSHIP_LANE],
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: GOVERNANCE_KIND,
     declaredKinds: GOVERNANCE_RAIL_KINDS,

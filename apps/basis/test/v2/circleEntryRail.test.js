@@ -226,6 +226,43 @@ describe('the rail — verified read (the receiver-enforced half)', () => {
 });
 
 // ── TOMBSTONES (L121) — the fold names dead member-props; the rail keeps the chain edge and sheds the bytes ──
+describe('a statement names its author\'s own heads on the circle\'s linked lanes (signed, beside its parents)', () => {
+  // an honest person: a rules change on one lane, later a statement on the other, then a fork there (a restore). The
+  // rules change came BEFORE the fork; only the cross-lane link lets every device see that from the statements alone.
+  it('the later statement on the other lane names the earlier one, so the fork judge keeps the earlier act', async () => {
+    const { forkedActJudge, forkViewOf } = await import('../../src/v2/forkedKeyActs.js');
+    const log = fakeEventLog();
+    const anna = await member('webid:anna');
+    const binds = { verifyBinding: async ({ author, ref }) => author === anna.identity.pubKey && ref === anna.ref };
+    const gov = railFor(log, anna, { entryKind: 'gov-lane', declaredKinds: ['rules-update'], crossLanes: ['mem-lane'], ...binds });
+    const mem = railFor(log, anna, { entryKind: 'mem-lane', declaredKinds: ['member-props'], crossLanes: ['gov-lane'], ...binds });
+    const rules = (await gov.append(CIRCLE, { kind: 'rules-update', subject: CIRCLE, payload: { version: 2 } })).statement;
+    const props = (await mem.append(CIRCLE, { kind: 'member-props', subject: anna.ref, payload: { displayName: 'A' } })).statement;
+    expect(props.body.payload.laneHeads, 'the membership statement does not name her rules change').toContain(rules.body.hash);
+    expect(props.body.deps ?? [], 'a hash from another lane is no parent here (a gap would ask for it)').not.toContain(rules.body.hash);
+    // the fork: two siblings off `props` (a restore that chained from it twice)
+    for (const name of ['B', 'C']) {
+      const sib = signSpine(anna.identity, { kind: 'member-props', circleId: CIRCLE, subject: anna.ref, payload: { displayName: name, authorRef: anna.ref }, parent: props.body.hash });
+      expect((await mem.ingest(CIRCLE, sib)).ok).toBe(true);
+    }
+    const view = await forkViewOf([gov, mem], CIRCLE);
+    expect([...view.forkedKeys.get(anna.identity.pubKey)]).toEqual([props.body.hash]);
+    const stands = forkedActJudge(view);
+    const rulesBody = view.statements.find((b) => b.hash === rules.body.hash);
+    expect(stands(rulesBody), 'her rules change from before the fork no longer counts').toBe(true);
+  });
+
+  it('a lane with no linked lanes names no heads, as before', async () => {
+    const log = fakeEventLog();
+    const anna = await member('webid:anna');
+    const gov = railFor(log, anna, { entryKind: 'gov-lane', declaredKinds: ['rules-update'] });
+    const mem = railFor(log, anna, { entryKind: 'mem-lane', declaredKinds: ['member-props'] });
+    await gov.append(CIRCLE, { kind: 'rules-update', subject: CIRCLE, payload: { version: 2 } });
+    const props = (await mem.append(CIRCLE, { kind: 'member-props', subject: anna.ref, payload: {} })).statement;
+    expect(props.body.payload.laneHeads).toBeUndefined();
+  });
+});
+
 describe('the rail — compact (tombstones on the fold\'s word)', () => {
   function fakeEventLogWithCompact() {
     const log = fakeEventLog();

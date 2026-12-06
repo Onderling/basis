@@ -64,7 +64,7 @@ function forkTracker() {
   return { forkedKeys, keySiblings };
 }
 
-export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
+export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, crossLanes = [], signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.appendSilentEntry !== 'function') {
     throw new Error('circleEntryRail: an eventLog with query + appendSilentEntry is required');
   }
@@ -152,9 +152,24 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);
+    // …and the author's OWN heads on the circle's linked lanes (`crossLanes`), in the signed payload as `laneHeads`: what
+    // this key signed there came before this statement, and only a link in the signed statement lets every device read
+    // that order. A fork judge keeps a forked key's acts from before its fork by it (forkedKeyActs.js). Not in `deps`:
+    // those are this lane's parents (the fold's depth, a gap's ask), and a hash from another lane is never here.
+    const laneHeads = [];
+    for (const lane of Array.isArray(crossLanes) ? crossLanes : []) {
+      if (typeof lane !== 'string' || !lane || lane === entryKind) continue;
+      let theirs = [];
+      try {
+        theirs = (typeof eventLog.entriesOf === 'function' ? eventLog.entriesOf(lane, circleId) : eventLog.query({}))
+          .filter((e) => e && e.type === lane && e.circleId === circleId && e.payload?.body).map((e) => e.payload.body);
+      } catch { theirs = []; }
+      const head = authorHead(theirs, identity.pubKey);
+      if (head && !laneHeads.includes(head)) laneHeads.push(head);
+    }
     // The member ref rides the SIGNED payload — the read side verifies the binding, never trusts the claim.
     const statement = signSpine(identity, {
-      kind, circleId, subject, payload: { ...(payload ?? {}), authorRef: ref }, parent, deps,
+      kind, circleId, subject, payload: { ...(payload ?? {}), ...(laneHeads.length ? { laneHeads } : {}), authorRef: ref }, parent, deps,
     });
     const entry = eventLog.appendSilentEntry({
       circleId, kind: entryKind, payload: statement, id: entryId(statement), actor: actor ?? ref,

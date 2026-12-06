@@ -9391,6 +9391,10 @@
         "text": "Loading the file did not work. Try again.",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
+      "file_name": {
+        "text": "recovery",
+        "doc": "the word in a recovery file's name (onderling-<word>-<local time>.json); letters, digits and dashes only."
+      },
       "err_needs_phrase": {
         "text": "Type your recovery phrase once on this device (My data → Personas on this device, tick nothing); after that it makes backups again.",
         "doc": "export refused on a device that has no recovery seal yet (enrolled before it existed): how to get it."

@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { PeerGraph } from '@onderling/core';
+import { contactNknState } from '../src/v2/contactNkn.js';
 import {
   listContacts, peerToContactRow, pinboardContactToRow, mergeContacts, splitShownHidden, nameContactsFromRosters, loadContactRoster, markLookalikes, markRenames, makeContactNameStore,
 } from '../src/v2/contactsSource.js';
@@ -140,6 +141,30 @@ describe('mergeContacts — the peer graph wins the row, the book keeps the NAME
     // A peer row that HAS a name (a bot, a peer that introduced itself) keeps it.
     const [named] = mergeContacts([{ contactId: 'LE1n', name: 'Wil the bot', isBot: true }], pinboardRows);
     expect(named.name).toBe('Wil the bot');
+  });
+});
+
+describe('mergeContacts — what the card said rides the merged row (the thread\'s NKN switch reads it)', () => {
+  it('a contact who is also in the peer graph keeps the card\'s NKN address, points, persona and tags', () => {
+    // Phone walk 2026-12-06: Noor, a co-member in two circles (so in the peer graph), added from her card with NKN
+    // ticked. The peer row won the merge whole, the card's NKN address was lost, and the thread offered no
+    // "NKN for this person" (contactNknState answers null for a row without nknAddr).
+    const peerRows = [{ contactId: 'h-qJ', name: 'Noor', isBot: false, peerAddr: 'h-qJ', reachable: true }];
+    const pinboardRows = [{
+      contactId: 'h-qJ', name: 'Noor', isBot: false, source: 'contact', peerAddr: 'h-qJ',
+      nknAddr: 'nkn-noor', points: ['wss://relay.test'], persona: 'werk', tags: ['buren'],
+    }];
+    const [row] = mergeContacts(peerRows, pinboardRows);
+    expect(row.nknAddr, 'the card\'s NKN address was lost in the merge').toBe('nkn-noor');
+    expect(row.points).toEqual(['wss://relay.test']);
+    expect(row.persona).toBe('werk');
+    expect(row.tags).toEqual(['buren']);
+    expect(contactNknState({ row, contactId: 'h-qJ', view: { known: true, runsNkn: true, contacts: {} } }), 'the thread offers no NKN switch').not.toBe(null);
+  });
+  it('a card without them adds nothing to the peer row', () => {
+    const [row] = mergeContacts([{ contactId: 'x', name: 'X', peerAddr: 'x' }], [{ contactId: 'x', name: 'X', source: 'contact', points: [], tags: [] }]);
+    expect('nknAddr' in row).toBe(false);
+    expect('persona' in row).toBe(false);
   });
 });
 

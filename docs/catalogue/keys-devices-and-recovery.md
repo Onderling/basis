@@ -88,6 +88,17 @@ until the rest of this page is written.
   `recoveryBootstrap.js` (`aloneCirclesOf`), `restoreFinishView.js` and realAgent. Proof:
   `apps/basis/test/restoreAloneInCircles.relay.test.js`.
 
+## A recovery file older than a re-key
+
+- A re-key moves the person's per-circle addresses to the next epoch, and the members keep the old ones as retired. A
+  device restored from a file written before that comes back at the old epoch: the members refuse what it sends and it
+  does not hear what they send, so its history never answers. In the retire and revoke ceremonies (the phrase is in
+  hand), a circle with other members that did not answer is asked again from each later epoch in turn, up to
+  `circle.restoreEpochSeekSteps`. The device stops at the first epoch a member answers at, and the ceremony then
+  re-keys above it. When no epoch answers, it goes back to the epoch it started from. Lives in
+  `apps/basis/src/v2/restoreEpochSeek.js` and realAgent (`seekMembersEpoch`). Proof:
+  `apps/basis/test/restoreFromFileBeforeRekey.relay.test.js`.
+
 <!-- catalogue-ops
 household: podSessionReady
 household: flushHistoryMirror

@@ -306,6 +306,7 @@ import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@o
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
 import { createRestoreHold, HISTORY_LOADING } from '../../v2/restoreHold.js';
+import { createRestoreEpochSeek, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
 import { KEY_LANE } from '../../v2/keyManifest.js';
@@ -725,14 +726,22 @@ export async function createRealHouseholdAgent(opts = {}) {
    * A HELD CEREMONY WAITS FOR ITS ANSWERS: the circles of `circleIds` still held in the lanes it signs in (membership for
    * the revokes, the key lane for the rotations) are asked now, and the ceremony waits the catch-up's window for them.
    * Returns the circles still held after that: none → it may sign; any → it signs nothing and says why.
+   * With the owner `root` (a ceremony: the phrase is in hand), circles nobody answered are asked again from the later
+   * epochs of the circle root (restoreEpochSeek.js): a recovery file older than a re-key names a retired epoch.
    */
-  const awaitRestoreAnswers = async (circleIds, lanes) => {
+  const awaitRestoreAnswers = async (circleIds, lanes, { root = null } = {}) => {
     const held = await restoreHold.heldOf(circleIds, lanes);
     if (!held.length) return held;
     hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
     for (const c of held) askHeldCircle(c, lanes);
+    const left = await restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
+    // nobody answered: the recovery file may name an epoch the members have retired (restoreEpochSeek.js)
+    if (!left.length || !root || !(await seekMembersEpoch(left, root))) return left;
+    for (const c of left) askHeldCircle(c, lanes);
     return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
   };
+  // set beside the re-key, where the persona's move lives: true when a later epoch answered and was kept
+  let seekMembersEpoch = async () => false;
   /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
    *  member walk never asks them), then the members. Never waits. */
   async function askHeldCircle(c, lanes) {
@@ -5041,7 +5050,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const signedLanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
       if ((await restoreHold.heldOf(circles, signedLanes)).length) {
         const tombstoned = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
-        const still = await awaitRestoreAnswers(circles, signedLanes);
+        const still = await awaitRestoreAnswers(circles, signedLanes, { root });
         if (still.length) {
           console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
           // the held circles by name, for the finish screen's own line (the one name read: listMyCircles' names)
@@ -5250,6 +5259,62 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return hi;
   };
+  /** A RESTORED DEVICE FINDS THE EPOCH ITS MEMBERS HOLD (restoreEpochSeek.js). Only in a ceremony: the later epochs'
+   *  roots derive from the phrase, which a restored device does not keep. Per persona, the held circles that have another
+   *  member are asked from each later epoch in turn; the device speaks and listens there while it asks. */
+  const epochSeeking = new Map();   // pid → the running seek, one at a time
+  const epochSeekExhaustedAt = new Map();   // pid → when a seek last found no epoch (RESTORE_EPOCH_SEEK_AGAIN_MS)
+  seekMembersEpoch = async (heldCircles, root) => {
+    if (restoreHold.status().held !== true || typeof root?.deriveAgentSeed !== 'function') return false;
+    const byPersona = new Map();
+    for (const c of heldCircles) {
+      let rows = null;
+      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members; } catch { rows = null; }
+      const me = circleSelfRef(c);
+      if (!Array.isArray(rows) || !rows.some((r) => { const id = r?.webid ?? r?.addr ?? r?.ref ?? null; return id && id !== me; })) continue;
+      const pid = pidOf(c);
+      byPersona.set(pid, [...(byPersona.get(pid) ?? []), c]);
+    }
+    let kept = false;
+    for (const [pid, circles] of byPersona) {
+      const rt = personas.get(pid);
+      if (!rt?.circleRoot || typeof rt.switchCircleRoot !== 'function') continue;
+      if (!epochSeeking.has(pid) && Date.now() - (epochSeekExhaustedAt.get(pid) ?? -Infinity) < RESTORE_EPOCH_SEEK_AGAIN_MS) continue;
+      const profileSeed = root.deriveAgentSeed(pid);
+      const mine = new Set(circles);
+      // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
+      let all = [];
+      try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); } catch { all = []; }
+      const moved = [...new Set([...all, ...circles])];
+      if (!epochSeeking.has(pid)) {
+        const seek = createRestoreEpochSeek({
+          moveTo: async (epoch) => {
+            await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch });
+            try {
+              installCircleSigningIdentities({
+                circleIds: moved, circleAddressFor, circleIdentityFor,
+                registerSelfIdentity: registerCircleSelf,
+                onFailed: (cid) => console.warn(`[restore-epoch] no per-circle signing identity for ${cid} at epoch ${epoch}`),
+              });
+            } catch (err) { console.warn(`[restore-epoch] the per-circle identities were not installed: ${err?.message ?? err}`); }
+            await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: moved }); } catch { /* a shell's re-registration is best-effort */ } }));
+          },
+          answeredAt: () => new Promise((resolve) => {
+            let done = false;
+            let t = null;
+            const off = restoreHold.onAnswer((a) => { if (a?.circleId && a?.lane && mine.has(a.circleId)) finish(true); });
+            function finish(v) { if (done) return; done = true; off(); clearTimeout(t); resolve(v); }
+            t = setTimeout(() => finish(false), RESTORE_ANSWER_WAIT_MS);
+            for (const c of mine) askHeldCircle(c, [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE]);
+          }),
+        });
+        epochSeeking.set(pid, seek.seek(rt.circleRoot.epoch).finally(() => epochSeeking.delete(pid)));
+      }
+      const { found, tried } = await epochSeeking.get(pid);
+      if (found !== null) { kept = true; epochSeekExhaustedAt.delete(pid); } else if (tried.length) epochSeekExhaustedAt.set(pid, Date.now());
+    }
+    return kept;
+  };
   const rekeyPersona = async ({ root, pid = primaryId, circleIds, revokedDeviceId = null, claimPoint = false }) => {
     const rt = personas.get(pid);
     if (!rt?.circleRoot || typeof rt.switchCircleRoot !== 'function') return { ok: false, reason: 'no-circle-root' };
@@ -5373,7 +5438,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     {
       const named = Array.isArray(parts?.[0]?.data?.circleIds) ? parts[0].data.circleIds : [];
       const mine = Object.keys(await readSelfCircleMemberships().catch(() => ({})));
-      const still = await awaitRestoreAnswers([...new Set([...mine, ...named])], [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean));
+      const still = await awaitRestoreAnswers([...new Set([...mine, ...named])], [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean), { root });
       if (still.length) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, noConnectionPoint: !hasConnectionPointFor(primaryId) })];
     }
     try {

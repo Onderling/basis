@@ -110,12 +110,49 @@ export function asAdversary(node) {
       const res = await rail.append(circleId, { kind, subject, payload });
       const statement = res?.statement ?? null;
       if (!statement) throw new Error(`adversary: the ${subtype} rail signed nothing (no circle signer here?)`);
-      const msgId = `adv-${subtype}-${String(statement.body?.hash ?? '').slice(0, 12)}`;
+      return { statement, sent: await node.adversary.sendSigned({ circleId, subtype, statement, to }) };
+    },
+
+    /** Send a statement it signed straight to each of `to`, in the circle lanes' wire shape. @returns {Promise<number>} */
+    async sendSigned({ circleId, subtype, statement, to }) {
+      const msgId = `adv-${subtype}-${String(statement?.body?.hash ?? '').slice(0, 12)}`;
       let sent = 0;
       for (const addr of to ?? []) {
         try { await agent.sendPeerMessage(addr, { subtype, circleId, event: statement, msgId, ts: Date.now() }, { circleId }); sent += 1; } catch { /* counted as not sent */ }
       }
-      return { statement, sent };
+      return sent;
+    },
+
+    /**
+     * FORKS ITS KEY CHAIN (an admin, who may rotate): two contradictory `key-rotate` statements off the SAME parent, its
+     * own newest key statement, each a copy of that statement's key event under the next version and a mark of its own
+     * (`fork: 'a'` / `'b'`), signed with its circle key and sent to each of `to`, after its own honest chain up to that
+     * parent (the agreed prefix). Two members told different keys is the point of a fork; a receiver that holds both must
+     * trust neither, and keep the prefix.
+     * @returns {Promise<{a: object, b: object, parent: string, sent: number}>}
+     */
+    async forkKeyChain({ circleId, to }) {
+      const identity = await agent.circleIdentityFor?.(circleId);
+      if (!identity?.pubKey) throw new Error('adversary: no circle key to sign with');
+      const mine = (agent.keyRail.storedStatements(circleId) ?? []).filter((st) => st?.body?.author === identity.pubKey);
+      const parentOf = (st) => st?.body?.parent ?? st?.body?.parentHash ?? null;
+      const named = new Set(mine.map(parentOf).filter(Boolean));
+      const head = mine.find((st) => !named.has(st.body.hash));   // its newest: the one no other names as its parent
+      if (!head) throw new Error('adversary: no key statement of its own to fork from (seal the circle first)');
+      // its honest chain first, oldest first, as the lane would have carried it: the agreed prefix a receiver must keep
+      const chain = [];
+      for (let at = head; at; at = mine.find((st) => st.body.hash === parentOf(at))) chain.unshift(at);
+      for (const st of chain) await node.adversary.sendSigned({ circleId, subtype: 'circle-key-statement', statement: st, to });
+      const event = head.body.payload?.event ?? {};
+      const authorRef = head.body.payload?.authorRef ?? node.pubKey;
+      const sign = (fork) => signSpine(identity, {
+        kind: 'key-rotate', circleId, subject: `${circleId}:fork-${fork}`,
+        payload: { event: { ...event, version: (Number(event.version) || 1) + 1, fork }, authorRef }, parent: head.body.hash,
+      });
+      const [a, b] = [sign('a'), sign('b')];
+      const sent = (await node.adversary.sendSigned({ circleId, subtype: 'circle-key-statement', statement: a, to }))
+        + (await node.adversary.sendSigned({ circleId, subtype: 'circle-key-statement', statement: b, to }));
+      return { a, b, parent: head.body.hash, sent };
     },
   };
   return node;

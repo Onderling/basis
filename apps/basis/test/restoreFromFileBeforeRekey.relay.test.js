@@ -17,11 +17,12 @@ import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, pairCircle, createCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
 const CIRCLE = 'thuis-file-before-rekey';
+const ALONE = 'alleen-file-before-rekey';   // the person alone: lifted by one tap, then moved with the persona
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -47,6 +48,8 @@ describe('a restore from a recovery file made before a re-key', () => {
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
     await pairCircle(phone, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE);
+    await createCircle(phone, { groupId: ALONE, name: 'Alleen' });
+    await bindCircleAddresses([phone], ALONE);
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     // 1 · the file, at the first epoch
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
@@ -81,7 +84,7 @@ describe('a restore from a recovery file made before a re-key', () => {
     expect(imported.ok, imported.error).toBe(true);
     const storage = memStorage();
     expect((await stashEnrollOffer(storage, imported.bootstrap.offer)).ok).toBe(true);
-    await bindCircleAddresses([newPhone], CIRCLE);
+    await bindCircleAddresses([newPhone], [CIRCLE, ALONE]);
     await consumeEnrollOffer({
       agent: newPhone.agent,
       callSkill: (app, op, args) => newPhone.agent.callSkill(app, op, args),
@@ -89,6 +92,8 @@ describe('a restore from a recovery file made before a re-key', () => {
       storage,
       contentPulls: (circleId, address) => newPhone.chatCatchUp.requestFrom(address, circleId),
     });
+    // the circle the person was alone in is lifted by the one tap, before the retire moves the persona
+    expect((await newPhone.agent.callSkill('household', 'confirmAloneInCircles', { circleId: ALONE }))?.ok, 'the alone circle was not lifted').toBe(true);
     // the retire finds the epoch Bea holds (the phrase is in hand there), finishes, and re-keys above it
     let r = null;
     const done = await until(async () => {
@@ -103,6 +108,12 @@ describe('a restore from a recovery file made before a re-key', () => {
       return row && (row.circleAddress === now || (row.circleAddresses ?? []).includes(now)) ? true : null;
     }, { timeout: 30_000, step: 250 });
     expect(admitted, 'Bea never admitted the restored phone\'s new address').toBe(true);
+    // the alone circle moved with the persona: a line there is signed by the address it presents, which its row holds
+    await sendCircleChat(newPhone, { groupId: ALONE, msgId: 'alone-1', text: 'nog steeds van mij' });
+    const aloneNow = newPhone.agent.circleAddressFor(ALONE);
+    const aloneLine = await until(async () => (newPhone.chatRail.storedStatements(ALONE) ?? []).find((st) => st?.body?.payload?.text === 'nog steeds van mij') ?? null, { timeout: 15_000, step: 250 });
+    expect(aloneLine, 'the line in the alone circle was not stored').toBeTruthy();
+    expect(aloneLine.body.author, 'the alone circle signed from another address than it presents').toBe(aloneNow);
     // a line both ways
     const textsIn = (node) => (node.chatRail.storedStatements(CIRCLE) ?? []).map((st) => st?.body?.payload?.text).filter(Boolean);
     await sendCircleChat(newPhone, { groupId: CIRCLE, msgId: 'restored-1', text: 'weer terug' });

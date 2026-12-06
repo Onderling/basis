@@ -5282,18 +5282,22 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (!epochSeeking.has(pid) && Date.now() - (epochSeekExhaustedAt.get(pid) ?? -Infinity) < RESTORE_EPOCH_SEEK_AGAIN_MS) continue;
       const profileSeed = root.deriveAgentSeed(pid);
       const mine = new Set(circles);
+      // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
+      let all = [];
+      try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); } catch { all = []; }
+      const moved = [...new Set([...all, ...circles])];
       if (!epochSeeking.has(pid)) {
         const seek = createRestoreEpochSeek({
           moveTo: async (epoch) => {
             await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch });
             try {
               installCircleSigningIdentities({
-                circleIds: [...mine], circleAddressFor, circleIdentityFor,
+                circleIds: moved, circleAddressFor, circleIdentityFor,
                 registerSelfIdentity: registerCircleSelf,
                 onFailed: (cid) => console.warn(`[restore-epoch] no per-circle signing identity for ${cid} at epoch ${epoch}`),
               });
             } catch (err) { console.warn(`[restore-epoch] the per-circle identities were not installed: ${err?.message ?? err}`); }
-            await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: [...mine] }); } catch { /* a shell's re-registration is best-effort */ } }));
+            await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: moved }); } catch { /* a shell's re-registration is best-effort */ } }));
           },
           answeredAt: () => new Promise((resolve) => {
             let done = false;

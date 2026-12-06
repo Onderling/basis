@@ -2578,8 +2578,10 @@ full device, more to lose with the phone. Parked to consider after the alpha.
 
 ## 2026-12-06 — A forked key's acts on others count only from before its fork; the retire's new address is clean (Fable ruled, on Opus's read)
 
-**Status:** decided; built with this entry for the rules and settings lanes and the roster read. The items lane's
-admin moderation is not covered yet (that lane has no causal link to the membership lane).
+**Status:** decided; built for the rules and settings lanes, the roster read and the items lane's admin moderation (an
+admin's change or removal of someone else's row). A fork is read from the spine lanes only (membership, governance),
+where one device per person signs; the items lane is any-device under the persona's one circle key, so two siblings
+there are two devices, not a fork.
 
 **Context:** two checks of a fork disagreed. The membership rail marks a person disputed for two statements off one
 parent of any kind, but only from statements whose binding to the person still holds. The roster fold removes the
@@ -2593,7 +2595,7 @@ it forked off. What that key signs **acting on others** (a rules or settings cha
 change) counts only when it is the fork's parent or a causal ancestor of it (through parents and deps, on any lane).
 Concurrent with or after either sibling, it does not count. This is read from the statements alone, so every device
 that holds them judges the same. So that an honest act on one lane can be placed before a fork on the other, a statement
-on the membership or governance lane also names its author's own head on the other lane, in its signed payload
+on the membership or governance lane also names its author's own heads on the other one and on the items lane, in its signed payload
 (`laneHeads`). It is not a parent (`deps` stays this lane's own: the fold's depth and the gap ask read those), so a
 receiver asks nobody for it. Statements signed before this link stay unplaceable across lanes. The person stays on the roster; their own acts stand. **What lifts it:** the
 person's next address, admitted by the retire ceremony (it takes the phrase, which a thief does not have), never

@@ -19,7 +19,8 @@ import { signSpine, authorHead, frontier } from '@onderling/core';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests } from '@onderling/item-store';
 import { itemsManifest, ITEMS_LANE } from './itemsManifest.js';
-import { rosterBindingVerifier } from './membershipRail.js';
+import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
+import { forkedActJudge, forkViewOf } from './forkedKeyActs.js';
 import { judgeItemStatement } from './contentJudge.js';
 import { linksIndex } from './contentLine.js';
 import { keptPolicyChangesOf, onKeptPolicyChanges, requestKeptPolicyChanges } from './keptPolicyChanges.js';
@@ -198,7 +199,28 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
    * items line, so "an admin at the statement's own place" has no causal answer yet (a cross-lane frontier: later); a
    * device that first judges an old admin act after the demotion (a late joiner) refuses it (enforceability.md).
    */
+  // A FORKED KEY'S MODERATION (forkedKeyActs.js): an admin act on someone else's row, signed by a key that forked on the
+  // SPINE (membership, governance), counts only from before the fork. Only the spine: one device per person (the point)
+  // signs there, so two siblings are a fork; items are any-device (docs/decisions.md, the persona's one circle key), and
+  // two full devices signing items off one head is ordinary. Read only when an admin act is judged, over read-only rails
+  // on this same log; asked ahead of a kept verdict, so a fork that landed since is never outvoted by it.
+  let forkRails = null;
+  const forkRailsFor = async () => {
+    if (forkRails) return forkRails;
+    const { makeGovernanceRail } = await import('./governanceAppWiring.js');
+    const args = { eventLog, circleIdentityFor, myRef, callSkill, mayChain };
+    forkRails = [makeMembershipRail(args), makeGovernanceRail(args)].filter(Boolean);
+    return forkRails;
+  };
+  async function forkedKeyStands(circleId, body) {
+    if (isOwn(circleId) || typeof body?.hash !== 'string') return true;
+    let view = null;
+    try { view = await forkViewOf(await forkRailsFor(), circleId); } catch { view = null; }
+    if (!view?.forkedKeys?.size) return true;
+    return forkedActJudge(view)({ ...body, authorKey: body.authorKey ?? body.author });
+  }
   async function adminAuthority(circleId, author, body) {
+    if (!(await forkedKeyStands(circleId, body))) return false;
     const hash = body?.hash;
     const kept = judging && typeof hash === 'string' && hash ? judgmentsOf(circleId) : null;
     if (kept?.adminTaken?.(hash)) return true;

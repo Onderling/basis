@@ -7,7 +7,7 @@
 Every guard is one machine-checked **design claim**. This index IS the map of what the system is
 designed to be — a claim without a guard is exactly where the code silently drifts from the design.
 
-## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 90
+## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 91
 
 | Guard | Id | Pins (the design claim) |
 |---|---|---|
@@ -69,6 +69,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `op-owners` | — | one owner per op. The op ids two or more composed manifests BOTH declare are a baseline that only |
 | `plans-structure` | — | the private plans/ folder keeps the shape it was sorted into (2026-09-25) |
 | `platform-exceptions-declared` | — | a surface one shell paints on purpose and the other does not is DECLARED in |
+| `pod-acp-default` | — | every deploy file that gives the pod server a default configuration gives it ACP |
 | `rails-named-verifier` | — | every signed rail is constructed with a NAMED binding verifier, and the name agrees |
 | `register-bypass` | — | a settable value has ONE home, and it is the register |
 | `resolution-policy` | G-L23 | the DECLARATION LAYER is complete + has no SECOND ordering mechanism |

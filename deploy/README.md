@@ -95,11 +95,9 @@ The relay is the linchpin — everything else points at it. Deploy in this order
 3. Set env from `css-pod/.env.example`. **Critical:** `CSS_BASE_URL` must equal the
    service's **public URL** (CSS bakes it into every WebID). Set the domain first,
    then set `CSS_BASE_URL=https://<pod-domain>/`, then deploy.
-4. **Pod-target decision (yours):**
-   - **WAC** (default): `CSS_CONFIG=@css:config/file.json` — the repo's proven-green
-     path (`universalAccess` works).
-   - **ACP**: `CSS_CONFIG=@css:config/file-acp.json` — the Inrupt/ACP posture; the
-     repo has a proven **direct `.acr` writer** for it (`css-acp-writer-harness.mjs`).
+4. **Pod access control is ACP only** (`docs/decisions.md`, 2026-08-27):
+   `CSS_CONFIG=@css:config/file-acp.json`, set before first boot and never switched on a
+   running pod (DEPLOY-RUNBOOK B6). A WAC pod grants a circle's members nothing.
 
 ### 3. Companion node (attaches to the relay)
 
@@ -171,7 +169,7 @@ attach volumes for the companion (`/data/companion`) and pod (`/data/pod`);
 ## What Frits still needs to provide
 
 - **A PaaS account** (Railway) + a **domain** (or use the generated `*.railway.app`).
-- **The pod-target decision** — WAC vs ACP (step 2.4).
+- **The pod set to ACP before first boot** (step 2.4).
 - **An R2 bucket** + S3 creds (for the media edge) — `R2_*` in `relay/.env.example`.
 - **One push credential** (Expo token) — only if enabling push wake.
 - **`BLOB_GATE_UPLOADERS`** — the actor ids allowed to upload media (deny-by-default).

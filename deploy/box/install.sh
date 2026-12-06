@@ -115,8 +115,8 @@ BOX_DIR=$BOX_DIR
 RELAY_DOMAIN=$RELAY_DOMAIN
 POD_DOMAIN=$POD_DOMAIN
 ACME_EMAIL=$ACME_EMAIL
-# pod: WAC (default) or ACP — decide before first boot (runbook B6): @css:config/file-acp.json
-CSS_CONFIG=
+# pod: ACP only (docs/decisions.md, 2026-08-27); set before first boot, never changed after (runbook B6)
+CSS_CONFIG=@css:config/file-acp.json
 # companion: the relay it dials (empty = this box's own relay); its owner CLAIMS it with the code in its log
 COMPANION_RELAY_URL=$COMPANION_RELAY_URL
 # personal: the assistant's Telegram bot + who may talk to it

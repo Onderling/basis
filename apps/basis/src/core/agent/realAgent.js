@@ -11881,6 +11881,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */
     restoreAwaitAnswers: (circleIds, lanes) => awaitRestoreAnswers(circleIds, lanes),
+    // the restore's hold as a lane asks it, and its answers (restoreHold.js): for a chat lane composed beside the agent's,
+    // as a test harness does, so it holds and then signs what it held exactly as the agent's own lane does
+    restoreMayChain: mayChain,
+    onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
     setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     /** The one-circle pull of every lane, handed by the shared lane table: run once after a circle that refused a

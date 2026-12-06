@@ -235,6 +235,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   // A test probing binding FAILURE overrides with `verifyChatBinding`.
   const rosterBinding = rosterBindingVerifier(callSkill);
   const chatRail = makeChatRail({
+    // the restore's hold, as the agent's own lane asks it: a restored node signs no line until its history answered
+    mayChain: agent.restoreMayChain ?? null,
     eventLog: chatEventLog,
     circleIdentityFor: agent.circleIdentityFor,
     myRef: agent.identity.chat.pubKey,
@@ -273,6 +275,12 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       // three-party walk's receive half: three OS processes, one relay, no shared registry.
       try { return await rosterBinding(q); } catch { return false; }
     }),
+  });
+  // …and what it held goes out as the hold's answers free it, as the agent's own lane does (realAgent: chatRail.signHeld)
+  agent.onRestoreAnswer?.(async () => {
+    for (const { circleId, statement } of await chatRail.signHeld()) {
+      callSkill('pinboard', 'broadcastCircleChatStatement', { groupId: circleId, event: statement, msgId: statement.body.subject, ts: Date.now() }).catch(() => {});
+    }
   });
   // ── The contact thread (opt-in) ────────────────────────────────────────────────────────────────
   // Composed the way a shell composes it: the shared channel over the shared DM store, handed the

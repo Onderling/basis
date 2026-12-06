@@ -247,10 +247,12 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     signCeremonyCommitmentFromSeed(deriveCircleSeed(circleSeed, circleId), { circleId, circleAddress: address, commitment });
 
   /** THE RE-KEY: the persona's circle root moves to a later epoch (a full device was revoked). Kept in the slot first, then
-   *  every per-circle key derives from it — the memoised identities and addresses are dropped, so the next read is the new. */
-  const switchCircleRoot = async ({ epoch, seed }) => {
+   *  every per-circle key derives from it — the memoised identities and addresses are dropped, so the next read is the new.
+   *  `back` is for a restored device that tried a later epoch and found no member there (restoreEpochSeek.js): it signed
+   *  nothing meanwhile (the restore's hold), so going back to where it started takes nothing back. Never sideways. */
+  const switchCircleRoot = async ({ epoch, seed, back = false }) => {
     if (!Number.isInteger(epoch) || epoch < 0 || !(seed instanceof Uint8Array) || seed.length !== 32) throw new Error('switchCircleRoot: an epoch and a 32-byte seed are required');
-    if (circleRoot && epoch <= circleRoot.epoch) return false;   // never back, never sideways
+    if (circleRoot && (back ? epoch === circleRoot.epoch : epoch <= circleRoot.epoch)) return false;   // never sideways; back only when asked
     await vault.set(CIRCLE_ROOT_VAULT_KEY, JSON.stringify({ epoch, seed: seedToString(seed) }));
     circleRoot = { epoch, seed };
     circleSeed = seed;

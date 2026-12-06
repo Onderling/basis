@@ -10,14 +10,14 @@
  *   1  the phone and Bea share a circle; the phone exports its recovery file
  *   2  the phone retires its other devices: a re-key, the phone moves to the next epoch, Bea admits the new address
  *   3  the phone is lost; a new phone is restored with the phrase and the OLDER file, Bea online
- *   4  the new phone's retire goes through, and it speaks at the epoch Bea holds
+ *   4  the new phone's retire finds the epoch Bea holds, goes through and re-keys above it; a line goes both ways
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
@@ -70,11 +70,11 @@ describe('a restore from a recovery file made before a re-key', () => {
   }, 300_000);
   afterAll(async () => { await teardown(phone, bea, newPhone); await relay?.close?.(); });
 
-  it('the restored phone finishes the retire and speaks at the epoch the members hold', async () => {
+  it('the restored phone finishes the retire, re-keys above the members\' epoch, and a line goes both ways', async () => {
     const pre = await bootRealAgentNode('new-rk-pre', { agentOpts: vaults });
     expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
     await teardown(pre);
-    newPhone = await bootRealAgentNode('new-rk', { agentOpts: { ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log() }, verifyChatBinding: productionBinding(newRef) });
+    newPhone = await bootRealAgentNode('new-rk', { agentOpts: { ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log(), restoreAnswerWaitMs: 3000 }, verifyChatBinding: productionBinding(newRef) });
     newRef.node = newPhone;
     await newPhone.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => newPhone._routerRef.fn?.(env), awaitRelayReady: true });
     const imported = await newPhone.agent.callSkill('household', 'importRecoveryFile', { file });
@@ -89,14 +89,25 @@ describe('a restore from a recovery file made before a re-key', () => {
       storage,
       contentPulls: (circleId, address) => newPhone.chatCatchUp.requestFrom(address, circleId),
     });
-    // the address it speaks from is one Bea does not hold as retired
-    const speaks = await until(async () => (newPhone.agent.circleAddressFor(CIRCLE) !== before ? true : null), { timeout: 30_000, step: 500 });
-    expect(speaks, `the restored phone speaks from the retired address ${String(before).slice(0, 12)}…`).toBe(true);
+    // the retire finds the epoch Bea holds (the phrase is in hand there), finishes, and re-keys above it
     let r = null;
     const done = await until(async () => {
       r = await newPhone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: [CIRCLE] });
       return r?.ok ? true : null;
-    }, { timeout: 30_000, step: 1000 });
+    }, { timeout: 90_000, step: 1000 });
     expect(done, `the retire never went through: ${JSON.stringify(r)}`).toBe(true);
+    const now = newPhone.agent.circleAddressFor(CIRCLE);
+    expect([before, after], 'the retire did not re-key above the epoch Bea held').not.toContain(now);
+    const admitted = await until(async () => {
+      const row = await personRowAtBea(bea, new Set([before, after, now]));
+      return row && (row.circleAddress === now || (row.circleAddresses ?? []).includes(now)) ? true : null;
+    }, { timeout: 30_000, step: 250 });
+    expect(admitted, 'Bea never admitted the restored phone\'s new address').toBe(true);
+    // a line both ways
+    const textsIn = (node) => (node.chatRail.storedStatements(CIRCLE) ?? []).map((st) => st?.body?.payload?.text).filter(Boolean);
+    await sendCircleChat(newPhone, { groupId: CIRCLE, msgId: 'restored-1', text: 'weer terug' });
+    expect(await until(async () => (textsIn(bea).includes('weer terug') ? true : null), { timeout: 30_000, step: 250 }), 'the restored phone\'s line never reached Bea').toBe(true);
+    await sendCircleChat(bea, { groupId: CIRCLE, msgId: 'bea-1', text: 'welkom terug' });
+    expect(await until(async () => (textsIn(newPhone).includes('welkom terug') ? true : null), { timeout: 30_000, step: 250 }), 'Bea\'s line never reached the restored phone').toBe(true);
   }, 240_000);
 });

@@ -301,20 +301,12 @@ describe('deriveRoster', () => {
       expect('circleAddresses' in b).toBe(false);
     });
 
-    it('maxDevicesPerMember caps the projected set — earliest devices keep their place', () => {
-      const redemptions = [
-        redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1) }),
-        redemption({ redeemedBy: 'B', circleAddress: addrOf(2), circleAddressProof: proofOf(2) }),
-        redemption({ redeemedBy: 'B', circleAddress: addrOf(3), circleAddressProof: proofOf(3) }),
-      ];
-      const capped = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 2 } });
-      expect(capped.find((m) => m.webid === 'B').circleAddresses).toEqual([addrOf(1), addrOf(2)]);
-      // cap 1 = the "no multiple devices" circle: only the primary projects
-      const single = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 1 } });
-      expect(single.find((m) => m.webid === 'B').circleAddresses).toEqual([addrOf(1)]);
-      // no cap declared (or nonsense) → unlimited, exactly as before
-      const open = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 0 } });
-      expect(open.find((m) => m.webid === 'B').circleAddresses).toEqual([addrOf(1), addrOf(2), addrOf(3)]);
+    it('no rule of the circle\'s cuts a member\'s addresses: one address per persona per circle, so there is no device count to cap', () => {
+      // A circle once capped each member's devices (`maxDevicesPerMember`). Since one address per persona per circle
+      // (decisions.md 2026-10-31) a person's devices share the address, so the cap counted nothing; it was removed.
+      const redemptions = [1, 2, 3].map((i) => redemption({ redeemedBy: 'B', circleAddress: addrOf(i), circleAddressProof: proofOf(i) }));
+      const row = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 1 } }).find((m) => m.webid === 'B');
+      expect(row.circleAddresses).toEqual([addrOf(1), addrOf(2), addrOf(3)]);
     });
   });
 

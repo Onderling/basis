@@ -870,7 +870,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     }
   };
   // The circle's policy blob rides the same read: the LATEST rules item's `source.rules`
-  // (same tie-break as _findLatestGroupRules) feeds the fold's maxDevicesPerMember cap.
+  // (same tie-break as _findLatestGroupRules) feeds the fold's rules gate on joins.
   let latestRulesItem = null;
   try {
     const rules = await store.listOpen({ type: 'group-rules' });
@@ -884,7 +884,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         }
       }
       // NOTHING here confers founder authority any more — this read is for the POLICY BLOB alone
-      // (`latestRulesItem`, whose `rules` feeds the fold's device cap and rules gate).
+      // (`latestRulesItem`, whose `rules` feeds the fold's rules gate).
       //
       // What used to be here: `addedBy` off every rules item, plus a mirror's `updatedBy`. On a
       // mirrored store `addedBy` is the local recorder rather than the author, so a device could

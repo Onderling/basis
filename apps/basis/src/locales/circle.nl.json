@@ -9388,6 +9388,10 @@
         "text": "Het laden is niet gelukt. Probeer het opnieuw.",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
+      "file_name": {
+        "text": "herstel",
+        "doc": "the word in a recovery file's name (onderling-<word>-<local time>.json); letters, digits and dashes only."
+      },
       "err_needs_phrase": {
         "text": "Typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken); daarna maakt het weer back-ups.",
         "doc": "export refused on a device that has no recovery seal yet (enrolled before it existed): how to get it."

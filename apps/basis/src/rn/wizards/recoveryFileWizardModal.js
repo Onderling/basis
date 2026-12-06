@@ -27,9 +27,9 @@ export default function RecoveryFileWizardModal({ visible, theme = null, mode = 
 
   const doExport = useCallback(async () => {
     const next = { ...state, submitting: true, submitError: null }; setState(next);
-    const after = await submitExport({ state: next, callSkill }); setState({ ...after });
+    const after = await submitExport({ state: next, callSkill, t }); setState({ ...after });
     if (after.file && typeof onDispatched === 'function') { try { onDispatched({ ok: true }); } catch {} }
-  }, [state, callSkill, onDispatched]);
+  }, [state, callSkill, onDispatched, t]);
 
   const doSave = useCallback(async () => {
     // the screen saves (where the person chooses) and answers the line to show: where it went, or why not

@@ -6,12 +6,13 @@
  *   A stranger holding her file cannot open it; a random file is refused as not a recovery file.
  *   Plus the shared wizard state over a stub callSkill.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { circleMembershipsOf } from '@onderling/agent-registry';
+import { initLocalisation, t } from '../src/localisation.js';
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
-import { submitExport, submitImport, initialExportState, initialImportState, importErrorKey } from '../src/core/wizards/recoveryFileState.js';
+import { submitExport, submitImport, initialExportState, initialImportState, importErrorKey, recoveryFilename } from '../src/core/wizards/recoveryFileState.js';
 
 const CIRCLE = 'circle-oosterpoort';
 const boot = (vaults) => createRealHouseholdAgent({
@@ -66,12 +67,28 @@ describe('the shared wizard state', () => {
     };
     const ex = await submitExport({ state: initialExportState(), callSkill });
     expect(ex).toMatchObject({ file: '{"kind":"x"}', circles: 2, submitting: false });
-    expect(ex.filename).toMatch(/^onderling-herstel-.*\.json$/);
+    expect(ex.filename).toMatch(/^onderling-[a-z-]+-.*\.json$/);
     const bad = await submitImport({ state: { ...initialImportState(), fileText: 'bad' }, callSkill });
     expect(bad.submitError).toBe('not-your-file');
     expect(importErrorKey(bad.submitError)).toBe('circle.wizard.recovery.err_not_yours');
     const good = await submitImport({ state: { ...initialImportState(), fileText: 'good' }, callSkill });
     expect(good.result).toEqual({ agents: 1, circles: ['c'], bootstrap: null });   // no roster in the file: nothing to bootstrap from
     expect(calls.every(([app]) => app === 'household')).toBe(true);
+  });
+});
+
+describe('the recovery file is named in the phone\'s language (phone walk 2026-12-06: "onderling-herstel-…" on an English phone)', () => {
+  beforeAll(async () => { await initLocalisation('en'); });
+  const at = new Date(2026, 11, 6, 12, 26, 49);
+
+  it('English names it a recovery file, Dutch a herstel file, both by the local clock', () => {
+    expect(recoveryFilename(at, { t: (k) => t(k, undefined, 'en') })).toBe('onderling-recovery-2026-12-06T12-26-49.json');
+    expect(recoveryFilename(at, { t: (k) => t(k, undefined, 'nl') })).toBe('onderling-herstel-2026-12-06T12-26-49.json');
+  });
+
+  it('the export takes the translator it is given', async () => {
+    const callSkill = async () => ({ ok: true, file: '{"kind":"x"}', circles: 1 });
+    const ex = await submitExport({ state: initialExportState(), callSkill, t: (k) => t(k, undefined, 'en') });
+    expect(ex.filename).toMatch(/^onderling-recovery-.*\.json$/);
   });
 });

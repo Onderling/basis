@@ -80,7 +80,7 @@ import {
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
   nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint, withRiddenCircles, pointCarriesLine,
+  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint, withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
   // "My things" private notes-list.
   myThingsFromListFiles,
   // circle-scoped event stream + per-row action chips.
@@ -6025,14 +6025,15 @@ function ConnectionPointsScreen({
               </View>
               {removing?.url === point.url ? (
                 <View style={styles.nearbyBannerAlert} accessibilityRole="alert" testID={`point-impact-${point.url}`}>
-                  {removing.losesReachability?.length ? (
+                  {/* each circle by its name, as the "Carries:" line gives it (connectionPoints.js), never its id */}
+                  {pointRemoveImpactLines(removing, { nameOf, t }).cutOff ? (
                     <Text style={styles.rowName} testID="point-impact-cutoff">
-                      {t('circle.nearbyScreen.remove_cuts_off', { circles: removing.losesReachability.join(', ') })}
+                      {pointRemoveImpactLines(removing, { nameOf, t }).cutOff}
                     </Text>
                   ) : null}
-                  {removing.stillReachable?.length ? (
+                  {pointRemoveImpactLines(removing, { nameOf, t }).stillOk ? (
                     <Text style={styles.rowMeta}>
-                      {t('circle.nearbyScreen.remove_still_ok', { circles: removing.stillReachable.join(', ') })}
+                      {pointRemoveImpactLines(removing, { nameOf, t }).stillOk}
                     </Text>
                   ) : null}
                   {removing.wasActive ? (

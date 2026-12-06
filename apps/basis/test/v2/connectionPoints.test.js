@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   createConnectionPoints, POINT_SOURCE, POINT_KIND, adoptExistingRelay,
   localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope,
-  withRiddenCircles, riddenRelayUrls, pointCarriesLine,
+  withRiddenCircles, riddenRelayUrls, pointCarriesLine, pointRemoveImpactLines,
 } from '../../src/v2/connectionPoints.js';
 
 const A = 'wss://a.example';
@@ -557,5 +557,25 @@ describe('the "Carries:" line names each circle a point carries, never its id', 
   it('a point no circle rides says so', () => {
     expect(pointCarriesLine({ circles: [] }, { nameOf, t })).toBe('No circle uses this yet');
     expect(pointCarriesLine({}, { nameOf, t })).toBe('No circle uses this yet');
+  });
+});
+
+describe('the remove warning names the circles it cuts off, never their ids (phone walk 2026-12-06)', () => {
+  const t = (key, params) => (key === 'circle.nearbyScreen.remove_cuts_off' ? `Removing this cuts off: ${params.circles}`
+    : key === 'circle.nearbyScreen.remove_still_ok' ? `Still reachable another way: ${params.circles}`
+      : key === 'circle.launcher.unnamed' ? 'Circle without a name' : key);
+  const names = { '0431870588954d01e92a312c': 'NknAan1419', '20c4b1f9ffaa3b1b3d2535d2': 'Start1932', 'cid-help': 'Help' };
+  const nameOf = (id) => names[id] ?? null;
+
+  it('both lines take the names the Carries line uses; a circle not known here is the no-name label', () => {
+    const lines = pointRemoveImpactLines({ losesReachability: ['0431870588954d01e92a312c', '20c4b1f9ffaa3b1b3d2535d2'], stillReachable: ['cid-help', 'cid-unknown'] }, { nameOf, t });
+    expect(lines.cutOff).toBe('Removing this cuts off: NknAan1419, Start1932');
+    expect(lines.stillOk).toBe('Still reachable another way: Help, Circle without a name');
+    expect(`${lines.cutOff} ${lines.stillOk}`).not.toMatch(/[0-9a-f]{24}|cid-/);
+  });
+
+  it('a side with no circles has no line', () => {
+    expect(pointRemoveImpactLines({ losesReachability: [], stillReachable: [] }, { nameOf, t })).toEqual({ cutOff: null, stillOk: null });
+    expect(pointRemoveImpactLines(null, { nameOf, t })).toEqual({ cutOff: null, stillOk: null });
   });
 });

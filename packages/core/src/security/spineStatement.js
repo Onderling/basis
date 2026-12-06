@@ -50,6 +50,13 @@ import { hashHex }             from '../hashHex.js';
 export const SPINE_STMT_VERSION = 'onderling/spine.v2';
 
 /**
+ * The payload fields the RAIL writes into every statement, beside what the statement says: `authorRef` (the member the
+ * author speaks as) and `laneHeads` (the author's own heads on the circle's linked lanes, read by the fork judge). A
+ * reader of what a statement SAYS (an allowlist, a projection) sets these aside; they are never one of its fields.
+ */
+export const RAIL_PAYLOAD_FIELDS = Object.freeze(['authorRef', 'laneHeads']);
+
+/**
  * ONE canonical form, sorted at EVERY depth (today's envelope `canonicalize` sorts the top level only): the same
  * statement is the same bytes, whatever order its nested payload keys were written in. Arrays keep their order;
  * `undefined` members are left out as JSON leaves them out.

@@ -14,6 +14,7 @@ import { verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_K
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { membershipManifest, MEMBERSHIP_LANE } from './membershipManifest.js';
+import { GOVERNANCE_LANE } from './governanceManifest.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
 
 /** The statement kinds the membership lane carries — DERIVED from the manifest's declared appends. */
@@ -262,6 +263,9 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     return bodies;
   };
   const rail = makeCircleEntryRail({
+    // a statement here also names its author's own head on the governance lane: their rules and settings changes came
+    // before it, readably on every device (a forked key's earlier acts stand by that order, forkedKeyActs.js)
+    crossLanes: [GOVERNANCE_LANE],
     mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),

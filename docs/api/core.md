@@ -4895,6 +4895,14 @@ TWO signer modes:
 
 Version of the signed spine body — a self-describing namespaced STRING (docs/conventions/signed-bodies.md).
 
+### `RAIL_PAYLOAD_FIELDS`
+
+**Kind:** constant · **Import:** `RAIL_PAYLOAD_FIELDS` from `'@onderling/core'`
+
+The payload fields the RAIL writes into every statement, beside what the statement says: `authorRef` (the member the
+author speaks as) and `laneHeads` (the author's own heads on the circle's linked lanes, read by the fork judge). A
+reader of what a statement SAYS (an allowlist, a projection) sets these aside; they are never one of its fields.
+
 ### `canonicalDeep`
 
 **Kind:** function · **Import:** `canonicalDeep` from `'@onderling/core'`

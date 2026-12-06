@@ -261,6 +261,15 @@ describe('foldRoster — the deterministic membership head', () => {
     expect(r.props[bob.pubKey]?.handle).toBe('bob');
   });
 
+  it('a member-props that also names its author\'s heads on the linked lanes (the rail\'s `laneHeads`) still lands: the rail\'s own fields are not said', async () => {
+    const { founder, bob } = await ids();
+    const join = body(bob, 'join', bob, { payload: { peerDisplay: 'bob' } });
+    const props = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, laneHeads: ['h-rules'], displayName: 'Robert' }, parent: join.hash });
+    const r = foldRoster([join, props], { founders: [founder.pubKey] });
+    expect(r.props[bob.pubKey]?.displayName, 'the rename was refused whole for the rail\'s field').toBe('Robert');
+    expect(r.props[bob.pubKey]?.laneHeads, 'a rail field is never one of the row\'s properties').toBeUndefined();
+  });
+
   it('a fork is not a fork until there are two: a clean chain keeps everything (unchanged)', async () => {
     const { founder, bob, mallory } = await ids();
     const joinBob = body(bob, 'join', bob);

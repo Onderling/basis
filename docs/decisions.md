@@ -2575,3 +2575,34 @@ the written-down words still work. Only a device that holds the owner root shows
 
 **Alternatives:** *a restored device keeps the seed like a first device* and can show the words: one rule for every
 full device, more to lose with the phone. Parked to consider after the alpha.
+
+## 2026-12-06 — A forked key's acts on others count only from before its fork; the retire's new address is clean (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry for the rules and settings lanes and the roster read. The items lane's
+admin moderation is not covered yet (that lane has no causal link to the membership lane).
+
+**Context:** two checks of a fork disagreed. The membership rail marks a person disputed for two statements off one
+parent of any kind, but only from statements whose binding to the person still holds. The roster fold removes the
+author of a fork it sees. A restore that chains from an older head forks the old address, and its retire moves the
+person to a new one. On the next read the old sibling no longer binds, so neither check saw the fork, and a key that
+had forked kept an admin's reach over the rules. The dispute was also by person with no end. Applied as it was, an
+honest restored admin would have lost authority for good.
+
+**Decision:** the rail names the **forked key** from the signatures alone (whatever it binds to now), with each parent
+it forked off. What that key signs **acting on others** (a rules or settings change, an admission, a removal, a role
+change) counts only when it is the fork's parent or a causal ancestor of it (through parents and deps, on any lane).
+Concurrent with or after either sibling, it does not count. This is read from the statements alone, so every device
+that holds them judges the same. So that an honest act on one lane can be placed before a fork on the other, a statement
+on the membership or governance lane also names its author's own head on the other lane, in its signed payload
+(`laneHeads`). It is not a parent (`deps` stays this lane's own: the fold's depth and the gap ask read those), so a
+receiver asks nobody for it. Statements signed before this link stay unplaceable across lanes. The person stays on the roster; their own acts stand. **What lifts it:** the
+person's next address, admitted by the retire ceremony (it takes the phrase, which a thief does not have), never
+forked, so what it signs counts. Votes are still discounted by the person's ref (`disputed`). A fork the roster fold
+sees still removes the author there (2026-09-25, 2026-12-04).
+
+**Why:** a fork proves the key, not the person, is no longer trusted. A causal cut keeps what the key did before the
+fork (an old removal stays a removal) and is the same on every device. Arrival order would differ per device for good.
+
+**Alternatives:** *skip every act the forked key ever signed:* an honest restorer's old removals undone, the removed
+back in. *Skip by arrival order:* devices fold differently for good. *Only membership-kind forks count* (the old
+reading): a forked key keeps its reach over the rules.

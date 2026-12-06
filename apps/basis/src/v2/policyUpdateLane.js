@@ -31,6 +31,7 @@ import { GOVERNANCE_ACTIONS, GOVERNANCE_CLASSES, mergeCirclePolicy } from './cir
 import { processRefusalLog } from './refusalLog.js';
 import { sealedKeyValue, jsonKv } from './localStoreSeal.js';
 import { noteKeptPolicyChanges, provideKeptPolicyChanges } from './keptPolicyChanges.js';
+import { forkedActJudge } from './forkedKeyActs.js';
 
 export const POLICY_UPDATE_KIND = 'policy-update';
 
@@ -212,7 +213,12 @@ export async function applyPolicyUpdates({ rail, circleId, membersOf = null, adm
   // no settings change held for the circle: known, and empty (the content judge has nothing to judge by)
   if (!present) { noteKeptPolicyChanges(rail.deviceLog, circleId, []); return { applied: false }; }
   let bodies = [];
-  try { bodies = (await rail.readVerifiedBodies(circleId))?.bodies ?? []; } catch { return { applied: false }; }
+  let forkedKeys = null;
+  try { ({ bodies = [], forkedKeys = null } = (await rail.readVerifiedBodies(circleId)) ?? {}); } catch { return { applied: false }; }
+  // a settings change signed by a forked key at or after its fork does not count (forkedKeyActs.js)
+  let view = null;
+  try { view = typeof rail.forkView === 'function' ? await rail.forkView(circleId) : null; } catch { view = null; }
+  const stands = forkedActJudge(view ?? { forkedKeys, statements: bodies });
   let members = [];
   try {
     members = typeof membersOf === 'function'
@@ -225,7 +231,7 @@ export async function applyPolicyUpdates({ rail, circleId, membersOf = null, adm
   // change counts only with the proposal that decided it, and one that skipped it stays on the lane, never applied.
   let policy = {};
   try { policy = (typeof readPolicy === 'function' ? await readPolicy(circleId) : null) ?? {}; } catch { policy = {}; }
-  const changes = bodies.filter((b) => b?.kind === POLICY_UPDATE_KIND && admins.has(b.author));
+  const changes = bodies.filter((b) => b?.kind === POLICY_UPDATE_KIND && admins.has(b.author) && stands(b));
   const { kept, skipped } = await judgeWithProposals(
     (proposals, need) => judgePolicyChain({ bodies: changes, members, proposals, merge: denyWinsMerge, need }),
     () => proposalsOn({ rail, circleId, policy, members }),

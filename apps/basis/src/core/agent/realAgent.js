@@ -71,6 +71,7 @@ import {
   computeSettingsConflicts, SETTINGS_SHARED_PROBE_PATH,
 } from '../../v2/settingsRestoreGate.js'; // #36/#44 — probe-before-flush (no cross-key clobber) + the restore choices
 import { MEMBERSHIP_LANE } from '../../v2/membershipManifest.js';
+import { forkedActJudge } from '../../v2/forkedKeyActs.js';
 import { GOVERNANCE_LANE } from '../../v2/governanceManifest.js';
 import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, addressBindsOnRow, whenCreateStored, railHoldsCreate } from '../../v2/membershipRail.js';
 import { makeLateRecipientRetell } from '../../v2/membershipLateRecipient.js'; // the membership rider — statements ride the device log
@@ -7434,6 +7435,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     };
     // the ceremony retirements alone — what the spineless roster folds (they bind by the root's reveal, no recursion)
     membershipRead.ceremony = (circleId) => membershipRail.readVerifiedBodies(circleId, { kinds: ['address-revoke'] });
+    // a forked key's acts on others are judged by causal place (forkedKeyActs.js); the roster read applies it
+    membershipRead.forkedActJudge = forkedActJudge;
     // The fold's compaction verdict comes back the same road the statements went out on (L121): pinboard hands
     // `rosterFold.superseded` to this and the rail drops those entries. A property on the reader, so nothing
     // between here and the fold has to learn a new name.

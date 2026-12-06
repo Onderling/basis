@@ -1016,9 +1016,15 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     //     admin AT THAT CAUSAL POINT (`canAct`, as for role and evict — Frits 2026-09-24, L127: any admin may
     //     re-admit someone who left). This was founders-only, so a promoted admin could never re-admit anyone.
     try {
-      const { bodies } = await membershipRead(groupId);
+      const { bodies, forkedKeys } = await membershipRead(groupId);
       addGenesisFounders(bodies);          // creation first: the join filter below reads the result
+      // A FORKED KEY'S ACTS ON OTHERS (an admission, a removal, a role change) signed at or after its fork do not count;
+      // the person stays, their own acts stand. Judged by causal place, so every device folds the same (the rail names
+      // the forked keys and the parents they forked off; the host's judge reads the place).
+      const stands = typeof membershipRead.forkedActJudge === 'function'
+        ? membershipRead.forkedActJudge({ forkedKeys, statements: bodies ?? [] }) : () => true;
       spineStatements = (bodies ?? []).filter((b) => {
+        if (b.author !== b.subject && !stands(b)) return false;
         if (b.kind !== 'join') return true;
         if (b.author === b.subject) {
           const ref = b.payload?.redemptionRef;

@@ -239,6 +239,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `publish` | function | [`core.md`](core.md#publish) |
 | `publishes` | function | [`core.md`](core.md#publishes) |
 | `pullPeerList` | function | [`core.md`](core.md#pullpeerlist) |
+| `RAIL_PAYLOAD_FIELDS` | constant | [`core.md`](core.md#rail_payload_fields) |
 | `reachability` | function | [`core.md`](core.md#reachability) |
 | `REACHABILITY_ORACLE_TOPIC` | constant | [`core.md`](core.md#reachability_oracle_topic) |
 | `REACHABILITY_TIERS` | constant | [`core.md`](core.md#reachability_tiers) |

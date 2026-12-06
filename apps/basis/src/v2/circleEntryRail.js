@@ -41,7 +41,30 @@ import { signSpine, verifySpine, authorHead, frontier, isCeremonyKind, processSi
  * `member-props` today). A tombstone of any other kind is never made here, so one found in the log was planted: the
  * read side drops it. Empty by default: a lane that never compacts takes no tombstone at all.
  */
-export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
+/**
+ * A FORK NAMES ITS KEY. Beside the disputed refs (the person, which the vote count discounts), each read names the SIGNING
+ * KEY that forked and each parent it forked off (`null`: its first slot). Content alone, so every device that holds both
+ * siblings names the same; what the key signed is then judged by its causal place against those parents
+ * (forkedKeyActs.js). A person's next address, admitted by the retire ceremony, is another key and is not named.
+ */
+function forkTracker() {
+  const forkedKeys = new Map();
+  const seen = new Map();   // `${key}|${parent}` → Set(hash)
+  const keySiblings = (b) => {
+    if (typeof b?.author !== 'string' || !b.author || typeof b.hash !== 'string') return;
+    const k = `${b.author}|${b.parentHash ?? ''}`;
+    const set = seen.get(k) ?? new Set();
+    set.add(b.hash);
+    seen.set(k, set);
+    if (set.size < 2) return;
+    const parents = forkedKeys.get(b.author) ?? new Set();
+    parents.add(b.parentHash ?? null);
+    forkedKeys.set(b.author, parents);
+  };
+  return { forkedKeys, keySiblings };
+}
+
+export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, crossLanes = [], signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.appendSilentEntry !== 'function') {
     throw new Error('circleEntryRail: an eventLog with query + appendSilentEntry is required');
   }
@@ -129,9 +152,24 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);
+    // …and the author's OWN heads on the circle's linked lanes (`crossLanes`), in the signed payload as `laneHeads`: what
+    // this key signed there came before this statement, and only a link in the signed statement lets every device read
+    // that order. A fork judge keeps a forked key's acts from before its fork by it (forkedKeyActs.js). Not in `deps`:
+    // those are this lane's parents (the fold's depth, a gap's ask), and a hash from another lane is never here.
+    const laneHeads = [];
+    for (const lane of Array.isArray(crossLanes) ? crossLanes : []) {
+      if (typeof lane !== 'string' || !lane || lane === entryKind) continue;
+      let theirs = [];
+      try {
+        theirs = (typeof eventLog.entriesOf === 'function' ? eventLog.entriesOf(lane, circleId) : eventLog.query({}))
+          .filter((e) => e && e.type === lane && e.circleId === circleId && e.payload?.body).map((e) => e.payload.body);
+      } catch { theirs = []; }
+      const head = authorHead(theirs, identity.pubKey);
+      if (head && !laneHeads.includes(head)) laneHeads.push(head);
+    }
     // The member ref rides the SIGNED payload — the read side verifies the binding, never trusts the claim.
     const statement = signSpine(identity, {
-      kind, circleId, subject, payload: { ...(payload ?? {}), authorRef: ref }, parent, deps,
+      kind, circleId, subject, payload: { ...(payload ?? {}), ...(laneHeads.length ? { laneHeads } : {}), authorRef: ref }, parent, deps,
     });
     const entry = eventLog.appendSilentEntry({
       circleId, kind: entryKind, payload: statement, id: entryId(statement), actor: actor ?? ref,
@@ -267,6 +305,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const events = [];
     const seenByAuthorParent = new Map();   // `${author}|${parent}` → Set(hash) — fork detection
     const disputedRefs = new Set();
+    const { forkedKeys, keySiblings } = forkTracker();   // the signing key that forked → the parents it forked off
     const stored = storedEntries(circleId);
     await checkAhead(stored, circleId);
     const slice = createTimeSlice();   // a read of many statements gives the thread back between checks
@@ -277,6 +316,9 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       if (!v.ok) continue;
       const b = v.body;
       if (!declaredKinds.includes(b.kind)) continue;
+      // THE KEY FORKED whatever it is bound to now: its signature on both siblings is the proof (a statement whose
+      // binding no longer holds, a retired address's, still shows that this key signed it)
+      keySiblings(b);
       const ref = b.payload?.authorRef;
       if (typeof ref !== 'string' || !ref) continue;
       const actor = b.payload.voter ?? b.payload.by ?? null;
@@ -287,12 +329,12 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       set.add(b.hash);
       seenByAuthorParent.set(forkKey, set);
       if (set.size > 1) disputedRefs.add(ref);                    // the self-verifying fork-proof
-      const { authorRef, ...payload } = b.payload;
+      const { authorRef, laneHeads, ...payload } = b.payload;   // the rail's own fields (RAIL_PAYLOAD_FIELDS) are not said
       // `hash` + `parentHash` ride into the projection so a fold can order one AUTHOR's statements by
       // their own chain (a revote supersedes by ancestry, never by a writer-stamped wall clock).
       events.push({ ...payload, kind: entryKind, event: b.kind, proposalId: b.subject, hash: b.hash, parentHash: b.parentHash ?? null, atSeq });
     }
-    return { events, disputed: disputedRefs };
+    return { events, disputed: disputedRefs, forkedKeys };
   }
 
   /**
@@ -306,6 +348,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const bodies = [];
     const seenByAuthorParent = new Map();
     const disputed = new Set();
+    const { forkedKeys, keySiblings } = forkTracker();
     const stored = storedEntries(circleId);
     await checkAhead(Array.isArray(kinds) ? stored.filter(({ statement: s }) => kinds.includes(s?.body?.kind)) : stored, circleId);
     const slice = createTimeSlice();
@@ -335,6 +378,9 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       if (!v.ok) continue;
       const b = v.body;
       if (!declaredKinds.includes(b.kind)) continue;
+      // THE KEY FORKED whatever it is bound to now: its signature on both siblings is the proof (a statement whose
+      // binding no longer holds, a retired address's, still shows that this key signed it)
+      keySiblings(b);
       const ref = b.payload?.authorRef;
       if (typeof ref !== 'string' || !ref) continue;
       // The read side verifies with the SAME kind-aware rule as ingest (decided 2026-08-20): what
@@ -353,7 +399,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       // one person are two chains, not one author equivocating).
       bodies.push({ ...b, author: ref, authorKey: b.author, atSeq });
     }
-    return { bodies, disputed };
+    return { bodies, disputed, forkedKeys };
   }
 
   /**

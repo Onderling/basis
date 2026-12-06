@@ -133,7 +133,7 @@ export async function run({ relayUrl }) {
     // ── Scenario 1 — DETERMINISM: two devices given the SAME statements fold the IDENTICAL roster ──
     // mel self-signs a join; alpha (founder) signs a role-promote of nobody-new — just a plain member set.
     resetSpines();
-    const joinMel = signSpine(mel.id, { kind: 'join', circleId: CIRCLE, subject: mel.id.pubKey });
+    const joinMel = signSpine(mel.id, { kind: 'join', circleId: CIRCLE, subject: mel.id.pubKey, payload: { redemptionRef: 'invite-mel-1' } });
     // Deliver the same one statement to BOTH founder-devices over the relay.
     await ship(mel, alpha, joinMel);
     await ship(mel, beta,  joinMel);
@@ -160,7 +160,8 @@ export async function run({ relayUrl }) {
 
     // ── Scenario 3 — RE-JOIN re-admits: a later join by the evicted member (chained deeper) folds AFTER
     // the eviction and re-admits them (removal is a request, not permanent). ──
-    const rejoinMel = signSpine(mel.id, { kind: 'join', circleId: CIRCLE, subject: mel.id.pubKey, parent: joinMel.body.hash });
+    // a way back is a NEW invite (a redemption admits once): the re-join names its own redemption
+    const rejoinMel = signSpine(mel.id, { kind: 'join', circleId: CIRCLE, subject: mel.id.pubKey, parent: joinMel.body.hash, payload: { redemptionRef: 'invite-mel-2' } });
     await ship(mel, alpha, rejoinMel);
     await ship(mel, beta,  rejoinMel);
     await wait(900);
@@ -189,9 +190,9 @@ export async function run({ relayUrl }) {
     // A wall-clock / last-writer-wins merge would let alpha see join-then-evict and beta see evict-then-join
     // and DIVERGE. The causal depth-fold ignores arrival order and converges — that is what the spine buys.
     resetSpines();
-    const jMel   = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey });
+    const jMel   = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey, payload: { redemptionRef: 'invite-mel-1' } });
     const eMel   = signSpine(alpha.id, { kind: 'evict', circleId: CIRCLE, subject: mel.id.pubKey });
-    const rMel   = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey, parent: jMel.body.hash });
+    const rMel   = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey, parent: jMel.body.hash, payload: { redemptionRef: 'invite-mel-2' } });
     // alpha hears them in causal order; beta hears them REVERSED (evict, re-join, then the original join).
     for (const s of [jMel, eMel, rMel]) { await ship(mel, alpha, s); await wait(80); }
     for (const s of [rMel, eMel, jMel]) { await ship(mel, beta,  s); await wait(80); }
@@ -279,10 +280,10 @@ export async function run({ relayUrl }) {
     // spine's causal fold (the re-join deps-on the evict) concludes mel is IN (right). Same statements, opposite
     // verdicts — that gap is exactly what the causal coordinate buys over a clock. ──
     resetSpines();
-    const j9 = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey });
+    const j9 = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey, payload: { redemptionRef: 'invite-mel-1' } });
     const e9 = signSpine(alpha.id, { kind: 'evict', circleId: CIRCLE, subject: mel.id.pubKey, deps: [j9.body.hash] });
     // mel SAW the evict (deps) but her skewed clock stamps the re-join EARLIER than the evict it follows.
-    const r9 = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey, parent: j9.body.hash, deps: [e9.body.hash] });
+    const r9 = signSpine(mel.id,   { kind: 'join',  circleId: CIRCLE, subject: mel.id.pubKey, parent: j9.body.hash, deps: [e9.body.hash], payload: { redemptionRef: 'invite-mel-2' } });
     const wallClock = new Map([[j9.body.hash, 1000], [e9.body.hash, 3000], [r9.body.hash, 2000]]);   // r9 skewed early
     for (const s of [j9, e9, r9]) { await ship(mel, alpha, s); await ship(mel, beta, s); }
     await wait(900);

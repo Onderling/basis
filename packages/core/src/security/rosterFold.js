@@ -343,6 +343,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   // fork's removal). Kept when they are back — membership answers "in or out"; this answers "how did they last go",
   // which a rejoin on an invite they hold is decided by (left → may; removed → needs a new invite).
   const lastExit = Object.create(null);
+  const usedRedemptions = new Map();   // subject → the redemption rows their joins have named (a redemption admits once)
   // subject → the HASH of the statement that made their latest exit, in the same fold order (a fork's removal: the
   // forked sibling it was seeded from). With `causalPlace` a reader can ask "did this exit come AFTER that admission?"
   const lastExitBy = Object.create(null);
@@ -503,6 +504,15 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
       // readmit someone who left"; a concurrently demoted admin admits nobody — L127 review). A self-signed join needs no authority here: it stands on its redemption row,
       // which the roster read checks where the rows are.
       if (s.author !== s.subject && !canAuthorise(s.author)) continue;
+      // A REDEMPTION ADMITS ONCE. A self-signed join stands on the redemption row it names (`payload.redemptionRef`, which
+      // the roster read checks exists); after an exit, a self-signed join that names no row, or a row an earlier join of
+      // theirs already named, admits nobody. A removed member keeps their old row, and the lane that carries their join
+      // binds by the trail rows (it cannot judge by the roster it makes), so without this their own join was their way
+      // back. The real way back is a new invite: a new row, or the admin's own join for them.
+      const ref = s.payload && typeof s.payload === 'object' ? s.payload.redemptionRef : undefined;
+      if (s.author === s.subject && lastExit[s.subject]
+        && (typeof ref !== 'string' || !ref || usedRedemptions.get(s.subject)?.has(ref))) continue;
+      if (typeof ref === 'string' && ref) usedRedemptions.set(s.subject, (usedRedemptions.get(s.subject) ?? new Set()).add(ref));
       joined.add(s.subject);
       joinedBy.set(s.subject, s.hash);
       acceptedJoins.push(s);

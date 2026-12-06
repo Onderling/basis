@@ -65,9 +65,9 @@ describe('robustness 2 — duplicate statements (redelivery)', () => {
 describe('robustness 3 — a gap that fills later (offline catch-up), and deny-favouring omission', () => {
   it('re-folding once the missing statement arrives converges to the complete answer', async () => {
     const { founder, bob } = await ids();
-    const join   = body(bob, 'join', bob);
+    const join   = body(bob, 'join', bob, { payload: { redemptionRef: 'r1' } });
     const evict  = body(founder, 'evict', bob, { deps: [join.hash] });
-    const rejoin = body(bob, 'join', bob, { parent: join.hash, deps: [evict.hash] });
+    const rejoin = body(bob, 'join', bob, { parent: join.hash, deps: [evict.hash], payload: { redemptionRef: 'r2' } });   // a new invite
     const complete = foldRoster([join, evict, rejoin], { founders: [founder.pubKey] });
     expect(complete.members).toContain(bob.pubKey);   // the causally-later re-join re-admits
     // A device that missed the re-join, then receives it: the re-fold equals the never-gapped fold.

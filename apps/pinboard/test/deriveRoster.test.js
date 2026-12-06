@@ -333,6 +333,39 @@ describe('deriveRoster', () => {
       expect(ids).not.toContain(bea.pubKey);
     });
 
+    it('a REMOVED member\'s later statements are stored but change nothing: no role, no evict, no way back in by its own join', async () => {
+      // The membership lane does not refuse by today's roster (that lane is where the roster comes from, and a statement
+      // made before a removal that lands late must still count): so the fold is where a removed author has no effect.
+      const founder = await AgentIdentity.generate(new VaultMemory());
+      const bea = await AgentIdentity.generate(new VaultMemory());
+      const cor = await AgentIdentity.generate(new VaultMemory());
+      const base = {
+        redemptions: [
+          redemption({ redeemedBy: bea.pubKey, signingPublicKey: bea.pubKey }),
+          redemption({ redeemedBy: cor.pubKey, signingPublicKey: cor.pubKey }),
+        ],
+        founderWebids: [founder.pubKey],
+      };
+      // bea came in as every member does since the membership rider: her own join, naming her redemption row
+      const beaJoin = signSpine(bea, { kind: 'join', circleId: 'g1', subject: bea.pubKey, payload: { redemptionRef: 'r-bea' } }).body;
+      const removed = [beaJoin, signSpine(founder, { kind: 'evict', circleId: 'g1', subject: bea.pubKey, deps: [beaJoin.hash] }).body];
+      const shape = (r) => r.map((m) => [m.webid, m.role ?? null]).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+      const before = shape(deriveRoster({ ...base, spineStatements: removed }));
+      for (const [kind, subject, payload] of [
+        ['role', bea.pubKey, { role: 'admin' }],
+        ['role', cor.pubKey, { role: 'admin' }],
+        ['evict', cor.pubKey, undefined],
+        ['join', bea.pubKey, { redemptionRef: 'r-bea' }],   // her OLD row again: a redemption admits once
+        ['join', bea.pubKey, {}],
+        ['member-props', bea.pubKey, { handle: 'still here' }],
+      ]) {
+        // signed AFTER the evict, having seen it (a dep on it): it folds at a greater depth, not concurrently (where a
+        // removal would win anyway and prove nothing)
+        const late = signSpine(bea, { kind, circleId: 'g1', subject, parent: beaJoin.hash, deps: [removed[1].hash], ...(payload ? { payload } : {}) }).body;
+        expect(shape(deriveRoster({ ...base, spineStatements: [...removed, late] })), `the removed member's ${kind} on ${subject === bea.pubKey ? 'itself' : 'cor'} changed the roster`).toEqual(before);
+      }
+    });
+
     it('the AUTHORITATIVE fold admits a folded-in member ahead of their trail row (the rider cutover)', async () => {
       // The membership-rider cutover: the statements handed to deriveRoster are VERIFIED with their key-ref
       // bindings resolved (the rail's read / the store path's resolver) — unverifiable/foreign statements

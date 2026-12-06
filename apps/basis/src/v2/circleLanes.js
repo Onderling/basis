@@ -106,6 +106,25 @@ export function restoreHoldHooks(agent) {
  *   `handlers` is spread into the router; `catchUps` holds `{gov, membership, key, task, chat, podChat}`
  *   for the connect-time kicks, each null when its rail is absent.
  */
+/**
+ * WHAT EVERY DEVICE DOES WHEN A MEMBERSHIP CHANGE LANDS in a circle (live, by catch-up, or carried by a sibling): the
+ * cached roster reads go, and who may speak in the circle is recorded again from the new fold, so a removed member's
+ * key is refused at this device's sender check from then on and a joiner's admitted. Before, only the device that
+ * made the change re-recorded: a co-member kept admitting a removed key, and only each lane's own ingest check stood
+ * in the way. `shellReaction` is a shell's own addition on top; this part is not its choice, which is why it is the
+ * default rather than a hook. The lane table uses it, and so does the test harness that composes the lanes itself.
+ * @param {object} agent
+ * @param {((circleId: string) => void)|null} [shellReaction]
+ * @returns {(circleId: string) => void}
+ */
+export function membershipLanded(agent, shellReaction = null) {
+  return (circleId) => {
+    try { agent?.rosterReads?.invalidate(circleId); } catch { /* a cache that will not clear is not fatal */ }
+    try { agent?.rereadCircleSenders?.(circleId)?.catch?.(() => {}); } catch { /* the next park or boot reads it again */ }
+    try { shellReaction?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
+  };
+}
+
 export function buildCircleLanes({
   agent,
   sendToPeer = null,
@@ -130,12 +149,7 @@ export function buildCircleLanes({
   // of it here, or the device that rotated keeps sealing from a key chain without its own new version
   if (keyChange !== NOOP) agent.onOwnKeyStatement?.(keyChange);
 
-  // A landed membership batch changes the roster, so the cached reads must go. A shell may add its own
-  // reaction on top; this part is not its choice, which is why it is the default rather than a hook.
-  const onMembership = (circleId) => {
-    try { agent.rosterReads?.invalidate(circleId); } catch { /* a cache that will not clear is not fatal */ }
-    try { membershipChange?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
-  };
+  const onMembership = membershipLanded(agent, membershipChange);
 
   // ── the catch-ups ────────────────────────────────────────────────────────────────────────────
   // Where a request goes: each other member's PER-CIRCLE address from the derived roster; the global key only when

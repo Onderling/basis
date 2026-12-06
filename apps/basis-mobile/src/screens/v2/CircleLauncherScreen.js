@@ -3096,7 +3096,9 @@ export default function CircleLauncherScreen({
         // …and GO there. A contact thread only paints under the contacts view (the circle-detail
         // branch renders instead while one is open), so setting the thread alone left the replier
         // looking at the noticeboard with nothing to show for their reply (walked on a phone).
-        onOpenContact={(c) => { setContactThread(c); setView('contacten'); }}
+        // The row comes from the contacts list (the card's NKN address, points, persona), the same row a tap in the
+        // list opens; the reply or the person tap only names who.
+        onOpenContact={(c) => openContactThreadById(c?.contactId, { name: c?.name ?? null })}
         onReportMessage={(row) => { if (row?.id) fileCircleReportMobile('message', row.id, (row?.event?.payload?.text || '').slice(0, 48)); }}
         onMine={() => setView('override')}
         onViewAs={async () => {

@@ -10,7 +10,7 @@
  * Every behaviour returns what it sent, so a journey can name it in a failure. A journey that uses one is only worth
  * something if it goes red when its gate is removed: each was seen red that way once, and the journey says which gate.
  */
-import { bootRealAgentNode } from './pairRealAgents.js';
+import { bootRealAgentNode, bindCircleAddresses, sendCircleChat } from './pairRealAgents.js';
 import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../../src/v2/circleAddressAnnounce.js';
 
 /**
@@ -21,6 +21,7 @@ import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../../src/v2/c
 export async function bootAdversaryNode(label = 'adversary', opts = {}) {
   const node = await bootRealAgentNode(label, opts);
   const agent = node.agent;
+  const remembered = new Map();   // circleId → [[co-member address, key]] (rememberCircle)
   node.adversary = {
     /**
      * ANNOUNCES AN ADDRESS IT DOES NOT HOLD: its own, honestly built announcement for `circleId`, with the address
@@ -43,6 +44,40 @@ export async function bootAdversaryNode(label = 'adversary', opts = {}) {
         try { await agent.sendPeerMessage(addr, envelope, { circleId }); sent += 1; } catch { /* counted as not sent */ }
       }
       return { announcement, sent };
+    },
+
+    /**
+     * Remember what a member's device knows about a circle's other members, while it is still one: their circle
+     * addresses and the keys this device sealed to them with. An honest device forgets both when it folds its own
+     * removal (its alias goes, the keys go: its own app then refuses to send); an adversary keeps a copy.
+     * @returns {number} how many co-member keys it kept
+     */
+    async rememberCircle(circleId) {
+      const rows = (await agent.callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
+      const keys = [];
+      for (const r of rows) {
+        if (r?.webid === node.pubKey) continue;
+        for (const addr of new Set([r?.circleAddress, ...(r?.circleAddresses ?? [])].filter(Boolean))) {
+          const key = agent.sa.agent.security.getPeerKey(addr);
+          if (key) keys.push([addr, key]);
+        }
+      }
+      remembered.set(circleId, keys);
+      return keys.length;
+    },
+
+    /**
+     * KEEPS TALKING AFTER ITS REVOKE: removed from `circleId`, it undoes what its own device did on the removal (binds
+     * its circle address on the relay again, puts back the co-member keys `rememberCircle` kept) and sends a chat line
+     * the way the product does (`sendCircleChat`: the chat rail's signed statement through the circle fan).
+     * @returns {Promise<object>} the fan's result
+     */
+    async keepTalkingAfterRevoke({ circleId, text, msgId }) {
+      const keys = remembered.get(circleId);
+      if (!keys?.length) throw new Error('adversary: rememberCircle first, while still a member');
+      await bindCircleAddresses([node], circleId);
+      for (const [addr, key] of keys) agent.sa.agent.security.registerPeer(addr, key);
+      return sendCircleChat(node, { groupId: circleId, msgId, text });
     },
   };
   return node;

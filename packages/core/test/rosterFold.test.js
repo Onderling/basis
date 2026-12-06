@@ -35,13 +35,27 @@ describe('foldRoster — the deterministic membership head', () => {
 
   it('an admin evicts a member; a re-join after re-admits (removal is not permanent)', async () => {
     const { founder, mallory } = await ids();
-    const join1 = body(mallory, 'join', mallory);
+    const join1 = body(mallory, 'join', mallory, { payload: { redemptionRef: 'r1' } });
     const evict = body(founder, 'evict', mallory);
-    const rejoin = body(mallory, 'join', mallory, { parent: join1.hash });   // deeper → folded after the evict
+    // a NEW invite redeemed: a new redemption row, named by the re-join
+    const rejoin = body(mallory, 'join', mallory, { parent: join1.hash, payload: { redemptionRef: 'r2' } });   // deeper → folded after the evict
     const afterEvict = foldRoster([join1, evict], { founders: [founder.pubKey] });
     expect(afterEvict.members).toEqual([founder.pubKey]);                    // mallory out
     const afterRejoin = foldRoster([join1, evict, rejoin], { founders: [founder.pubKey] });
     expect(afterRejoin.members).toEqual([founder.pubKey, mallory.pubKey].sort());   // re-admitted
+  });
+
+  it('a removed member\'s own join on the OLD redemption (or on none) does not bring them back: a redemption admits once', async () => {
+    const { founder, mallory } = await ids();
+    const join1 = body(mallory, 'join', mallory, { payload: { redemptionRef: 'r1' } });
+    const evict = body(founder, 'evict', mallory);
+    for (const payload of [{ redemptionRef: 'r1' }, {}]) {
+      const again = body(mallory, 'join', mallory, { parent: join1.hash, deps: [evict.hash], payload });   // on her own chain, having seen the evict
+      expect(foldRoster([join1, evict, again], { founders: [founder.pubKey] }).members, JSON.stringify(payload)).toEqual([founder.pubKey]);
+    }
+    // …while the admin's own join for them (a remote redeem) still readmits
+    const byAdmin = body(founder, 'join', mallory, { parent: evict.hash });
+    expect(foldRoster([join1, evict, byAdmin], { founders: [founder.pubKey] }).members).toEqual([founder.pubKey, mallory.pubKey].sort());
   });
 
   // ── WHO MAY ADMIT SOMEONE ELSE (Frits 2026-09-24, ledger L127: "any admin should be able to readmit someone who
@@ -575,10 +589,10 @@ describe('foldRoster — the handle a member chose rides the join', () => {
 
   it('a join without one yields no handle; a later re-join with one wins; an evicted member leaves none', async () => {
     const { founder, bob } = await ids();
-    const plain = body(bob, 'join', bob);
+    const plain = body(bob, 'join', bob, { payload: { redemptionRef: 'r1' } });
     expect(foldRoster([plain], { founders: [founder.pubKey] }).handles?.[bob.pubKey]).toBeUndefined();
     const evict  = body(founder, 'evict', bob);
-    const rejoin = body(bob, 'join', bob, { payload: { peerDisplay: 'bee2' }, parent: plain.hash, deps: [evict.hash] });
+    const rejoin = body(bob, 'join', bob, { payload: { peerDisplay: 'bee2', redemptionRef: 'r2' }, parent: plain.hash, deps: [evict.hash] });   // a new invite
     const r = foldRoster([plain, evict, rejoin], { founders: [founder.pubKey] });
     expect(r.members).toContain(bob.pubKey);
     expect(r.handles?.[bob.pubKey]).toBe('bee2');

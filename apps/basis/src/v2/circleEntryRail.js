@@ -257,6 +257,11 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
    * Projection contract (governance): statement kind → `event`, statement subject → `proposalId`, the payload
    * carries the rest; the statement's own `authorRef` must BE the claimed actor (`voter` ?? `by`) — a valid
    * signature does not let a member act as someone else.
+   *
+   * VERIFIED IS NOT AUTHORISED: a statement lists here when it is signed, of a declared kind, and its key is bound to a
+   * row the circle's trail holds. That row outlives a removal, so a removed member's later statements list here too
+   * (the lane cannot judge by the roster it builds, and a statement made before a removal that lands late must count).
+   * Whether one TAKES EFFECT is the fold's: the author's authority at its causal point, deny-wins, a redemption admits once.
    */
   async function readVerified(circleId) {
     const events = [];
@@ -295,6 +300,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
    * flat-event projection above. Same gates: verify, declared kind, actor==authorRef when claimed, the
    * key↔ref binding — and the AUTHOR IS RESOLVED TO ITS REF, because those folds' authority rules
    * (founders, self-authored leave, admin evict) live in ref space. Returns the disputed ref set alongside.
+   * Verified, not authorised: see readVerified.
    */
   async function readVerifiedBodies(circleId, { kinds = null } = {}) {
     const bodies = [];

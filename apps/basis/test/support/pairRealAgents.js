@@ -651,7 +651,9 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     registerPresence: (cid) => pairSeams.bindSelf?.(cid),
     keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
-    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current };
+    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current,
+    // the governance rail itself (proposals, votes, rules, reports), for a walk that signs on it
+    govRail: govRailRef.current };
   nodeRef.current = node;
   // SIBLINGS FOLLOW A CIRCLE as every shell composes it: a circle another device of the person founded or joined is taken
   // up here by the same per-circle step (registry record, presence, roster seed)

@@ -209,6 +209,13 @@ export function mergeContacts(peerRows = [], pinboardRows = []) {
       ...(nameless && book.name && book.name !== book.contactId ? { name: book.name } : {}),
       ...(book.trustLevel && !r.trustLevel ? { trustLevel: book.trustLevel } : {}),
       ...(book.pairCircleId ? { pairCircleId: book.pairCircleId } : {}),
+      // WHAT THE CARD SAID: how they are reached (its points, the NKN address it proved), which of you they know, and the
+      // person's own tags. The graph never knows these; a co-member in the graph lost them and with them the thread's
+      // "NKN for this person" (phone walk 2026-12-06).
+      ...(Array.isArray(book.points) && book.points.length ? { points: book.points } : {}),
+      ...(typeof book.nknAddr === 'string' && book.nknAddr ? { nknAddr: book.nknAddr } : {}),
+      ...(typeof book.persona === 'string' && book.persona ? { persona: book.persona } : {}),
+      ...(Array.isArray(book.tags) && book.tags.length ? { tags: book.tags } : {}),
       // the hidden mark is the book's alone — a graph row (a greeting, a first message) never un-hides what the person
       // hid — and a row the book knows says so (`source`), which is what makes it hideable at all
       source: 'contact',

@@ -119,6 +119,7 @@ export {
   SPINE_STMT_VERSION,
   spineSignedMessage,
   canonicalDeep,
+  RAIL_PAYLOAD_FIELDS,
 }                                            from './security/spineStatement.js';
 // The WRITE side: append a signed spine statement to a circle's store, chained to its author's own frontier.
 export { createSpineAppender, SPINE_STATEMENT_ITEM } from './security/spineAppender.js';

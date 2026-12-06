@@ -35,7 +35,7 @@ export function makeCircleGovernancePeerHandler({ eventLog, onChange, notify, ra
         if (isNew && typeof onLanded === 'function') { try { await onLanded(circleId, statement, fromPeerAddr); } catch { /* best-effort */ } }
         if (isNew && typeof notify === 'function' && statement.body.kind === 'propose') {
           // notify gets the flat event shape the legacy path passed (a decision OPENED nudge).
-          const { authorRef, ...flat } = statement.body.payload ?? {};
+          const { authorRef, laneHeads, ...flat } = statement.body.payload ?? {};
           try { notify(circleId, { ...flat, event: statement.body.kind, proposalId: statement.body.subject }); } catch { /* best-effort */ }
         }
         return undefined;

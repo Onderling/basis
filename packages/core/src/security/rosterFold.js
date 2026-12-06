@@ -28,6 +28,7 @@ import { parentsOf } from './authorChain.js';
 
 /** Kinds this fold understands; anything else is ignored (a future kind folds where its own head does). */
 import { hashHex } from '../hashHex.js';
+import { RAIL_PAYLOAD_FIELDS } from './spineStatement.js';
 
 /**
  * THE caretaker succession order — one implementation, exported so nothing computes a second one.
@@ -557,7 +558,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
       const p = s.payload && typeof s.payload === 'object' ? s.payload : null;
       if (!p || p.authorRef !== s.subject) continue;                       // self-only
       if (!members.has(s.subject)) continue;                                // members only
-      const keys = Object.keys(p).filter((k) => k !== 'authorRef');
+      const keys = Object.keys(p).filter((k) => !RAIL_PAYLOAD_FIELDS.includes(k));   // the rail's own fields are not said
       if (keys.length === 0 || keys.some((k) => !MEMBER_PROPS_FIELD_SET.has(k))) continue;   // the allowlist: refused whole
       if ('personaProperties' in p && !isPlainMap(p.personaProperties)) continue;          // a map or nothing — refused whole
       if ('kind' in p && !MEMBER_KINDS.includes(p.kind)) continue;                         // one of the two words — refused whole

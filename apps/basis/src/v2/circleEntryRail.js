@@ -324,7 +324,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       set.add(b.hash);
       seenByAuthorParent.set(forkKey, set);
       if (set.size > 1) disputedRefs.add(ref);                    // the self-verifying fork-proof
-      const { authorRef, ...payload } = b.payload;
+      const { authorRef, laneHeads, ...payload } = b.payload;   // the rail's own fields (RAIL_PAYLOAD_FIELDS) are not said
       // `hash` + `parentHash` ride into the projection so a fold can order one AUTHOR's statements by
       // their own chain (a revote supersedes by ancestry, never by a writer-stamped wall clock).
       events.push({ ...payload, kind: entryKind, event: b.kind, proposalId: b.subject, hash: b.hash, parentHash: b.parentHash ?? null, atSeq });

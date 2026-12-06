@@ -31,7 +31,7 @@ design preserves it.
 | BLE-only campsite circles (no internet) | Pseudo-pod replication ring travels over BLE skill calls — no relay needed; substrate is transport-agnostic |
 | Mnemonic restore reconstructing identity locally | No-pod users: restore is local-only; vault lives in pseudo-pod, replicated across user's own devices. Pod-having users: vault lives at `<pod>/private/identity-vault` — a documented limitation in the interim (web console in Hub track handles edge cases) |
 | Conflict resolution without a central authority | Phase 52.14 Q-D — Lamport-style `_v` per resource + 3-way `writeFromPeer` compare. No central coordinator needed |
-| Sharing without OIDC | Cap-token issuance via `PodCapabilityToken` stays as the no-pod sharing primitive (Phase 52.16). ACP/WAC is the **upgrade** for pod-having users, never the **replacement** |
+| Sharing without OIDC | Cap-token issuance via `PodCapabilityToken` stays as the no-pod sharing primitive (Phase 52.16). ACP is the **upgrade** for pod-having users, never the **replacement** |
 
 ## What's NOT constrained by this principle
 

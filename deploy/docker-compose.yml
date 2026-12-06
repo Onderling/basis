@@ -5,7 +5,7 @@
 #   docker compose -f deploy/docker-compose.yml up --build
 #
 #   relay      ws://localhost:8787          (messaging; add R2_* env for media)
-#   pod (CSS)  http://localhost:3000/       (WAC; swap CSS_CONFIG for ACP)
+#   pod (CSS)  http://localhost:3000/       (ACP: pod access is ACP only)
 #   companion  connects out to relay        (hosts folio agent over the mesh)
 #
 # Build context for relay + companion is the repo ROOT (the pnpm workspace); the
@@ -35,8 +35,8 @@ services:
     ports:
       - "3000:3000"
     environment:
-      # WAC (default) — swap to @css:config/file-acp.json for ACP.
-      CSS_CONFIG: "@css:config/file.json"
+      # ACP only (docs/decisions.md, 2026-08-27): a WAC pod grants a circle nothing.
+      CSS_CONFIG: "@css:config/file-acp.json"
       CSS_BASE_URL: "http://localhost:3000/"
       CSS_ROOT_FILE_PATH: "/data/pod"
       CSS_PORT: "3000"

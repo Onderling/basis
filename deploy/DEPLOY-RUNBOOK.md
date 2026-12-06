@@ -33,7 +33,7 @@ code changes. Env var names below are quoted verbatim from the per-service
 |---|---|---|
 | **Path C** | nothing — `cloudflared`/`ngrok` installed + your machine up; (optional) free CF account for a stable pod URL | local `up -d`, the tunnel command, client wiring |
 | **Path A** | Koyeb account (asks for payment info); (optional) R2 creds, Expo token | repo/image deploy, env, TLS, the `wss://` URL |
-| **Path B** | Oracle account + CC; a domain + DNS A-records; (optional) R2 creds, Expo token; the WAC-vs-ACP pod choice | Docker + compose install, `up -d`, Caddy TLS, service wiring |
+| **Path B** | Oracle account + CC; a domain + DNS A-records; (optional) R2 creds, Expo token; the pod set to ACP before first boot | Docker + compose install, `up -d`, Caddy TLS, service wiring |
 
 Everything after the account/provisioning/domain/secrets is the copy-paste
 commands here.
@@ -216,22 +216,24 @@ nano .env
 `deploy/` and injects the values into Caddy (`RELAY_DOMAIN`, `POD_DOMAIN`,
 `ACME_EMAIL`) and the relay (the optional `R2_*` / push keys).
 
-### B6. Pod choice — WAC vs ACP (decide before first boot)
+### B6. Pod access control — ACP only (set before first boot)
 
-`deploy/css-pod/.env.example` / the compose file default to **WAC**:
+Pod access control is **ACP and only ACP** (`docs/decisions.md`, 2026-08-27): a circle grants
+its members by writing Access Control Resources (`.acr`), and the circle's key folder is
+closed to everyone but its owner by an ACP deny. On a WAC-served pod those writes are stored
+as plain files and grant nothing, so members cannot read their own circle. Every deploy file
+defaults to `CSS_CONFIG=@css:config/file-acp.json` (`lint-pod-acp-default` fails on any other
+default); leave it that way.
 
-- **WAC** (`CSS_CONFIG=@css:config/file.json`) — the repo's proven-green path,
-  `universalAccess` works. Simplest; use this unless you specifically need ACP.
-- **ACP** (`CSS_CONFIG=@css:config/file-acp.json`) — the Inrupt/ACP posture; the
-  repo ships a proven direct `.acr` writer for it.
-
-To switch to ACP, override `CSS_CONFIG` on the `pod` service (add it to the
-`pod.environment` block in `docker-compose.tls.yml`, or export it before `up`).
+**Set it before first boot and never switch a running pod.** A pod whose data was made under
+WAC holds `.acl` files and no `.acr` ones: restarted as ACP it no longer grants what it did.
+On an existing box, check what it runs (`docker compose config | grep CSS_CONFIG`) before an
+update that could change the value: an empty `CSS_CONFIG=` in `.env` now falls through to ACP.
 
 > **Inrupt pods are HOSTED, not self-hosted.** If you want an Inrupt-ecosystem
 > pod you **sign up at Inrupt PodSpaces** (start.inrupt.com) — there is no Inrupt
 > pod server to run here. The "CSS + Inrupt" mix means: self-host the CSS pod with
-> this compose (WAC or ACP), and separately register an Inrupt-hosted pod. This
+> this compose (ACP), and separately register an Inrupt-hosted pod. This
 > runbook self-hosts CSS.
 
 ### B7. Bring the stack up with TLS
@@ -411,8 +413,8 @@ endpoint (e.g. Privatemode). Full detail: `deploy/llm-proxy/README.md`.
 - **Path A (Koyeb):** a Koyeb account. Optional: R2 creds (media), Expo token
   (push). Everything else — build, env, TLS, the `wss://` URL — is above.
 - **Path B (Oracle VM):** an Oracle account + credit card (verification only), a
-  **domain** with A-records for `RELAY_DOMAIN`/`POD_DOMAIN`, and the WAC-vs-ACP
-  pod decision. Optional: R2 creds, Expo token. The provision→deploy→TLS→wiring
+  **domain** with A-records for `RELAY_DOMAIN`/`POD_DOMAIN`, and the pod set to
+  ACP before first boot (B6). Optional: R2 creds, Expo token. The provision→deploy→TLS→wiring
   commands are all above.
 - **Path C (local + tunnel):** *nothing* — no account, no card. Just `cloudflared`
   (or `ngrok`) installed and your machine up for the test run. Optional free

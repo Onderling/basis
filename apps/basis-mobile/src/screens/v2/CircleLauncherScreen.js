@@ -43,7 +43,7 @@ import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../..
 import { nearbyTabs } from '../../../../basis/src/v2/nearbyTabs.js';
 import { nearbyStream, nearbyTabNews } from '../../../../basis/src/v2/nearbyStream.js';
 import { nearbyMenu, nearbyHereChoose } from '../../../../basis/src/v2/nearbyMenu.js';
-import { pushContactReply, subscribeContactReplies } from '../../core/contactReplyInbox.js';
+import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
 import { buildContactUnread, totalUnread, sealedContactSeenStore } from '../../../../basis/src/v2/contactUnread.js';
 import { createCircleSeenMarks, circleSeenMarksIo } from '../../../../basis/src/v2/circleSeenMarks.js';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -1874,11 +1874,12 @@ export default function CircleLauncherScreen({
     return sub((r) => {
       if (!r?.contactId) return;
       const face = r.name ?? bundle?.nearbyRoom?.presenceOf?.(r.from)?.label ?? r.contactId.slice(0, 8);
-      setContactThread({ contactId: r.contactId, name: face, peerAddr: r.address, seed: [] });
-      setView('contacten');
-      pushContactReply({ fromAddr: r.address, text: t('circle.nearbyScreen.reach_received', { name: face }) });
+      // the contacts list's row (what the card said), and the thread opens WITH the line: a line pushed to the reply
+      // inbox before the thread is mounted reaches nobody (web parity: showContactThread puts it into the thread)
+      openContactThreadById(r.contactId, { name: face, handed: { contactId: r.contactId, name: face, peerAddr: r.address,
+        seed: [{ id: `reach-${r.contactId}-${Date.now()}`, origin: 'bot', text: t('circle.nearbyScreen.reach_received', { name: face }) }] } }).catch(() => {});
     });
-  }, [bundle]);
+  }, [bundle, openContactThreadById]);
 
   // Nearby row actions (Nearby step E, host wiring).
   //

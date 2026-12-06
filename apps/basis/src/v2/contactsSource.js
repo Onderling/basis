@@ -385,6 +385,22 @@ export function contactSendRoute(row, fallback = null) {
 }
 
 /** The book's rows, through the one row mapper. */
+/**
+ * THE ROW A CONTACT THREAD OPENS WITH, whatever way it is opened (a list tap, a reply, a person tap, Today): the
+ * contacts list's row wins, since it carries what the person's card said (NKN address, points, persona); what the opener
+ * handed fills in under it, and is the whole row for someone not in the list (a reply from a non-contact keeps its
+ * key and address).
+ *
+ * @param {object[]|null} rows       the contacts list (loadContactRoster)
+ * @param {string} contactId
+ * @param {object|null} [handed]     the row the opener had
+ * @returns {object}
+ */
+export function threadRowFor(rows, contactId, handed = null) {
+  const row = Array.isArray(rows) ? rows.find((c) => c?.contactId === contactId) ?? null : null;
+  return { ...(handed ?? {}), ...(row ?? {}), contactId };
+}
+
 export async function loadBookRows(callSkill) {
   if (typeof callSkill !== 'function') return [];
   try {

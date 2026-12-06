@@ -2579,7 +2579,9 @@ full device, more to lose with the phone. Parked to consider after the alpha.
 ## 2026-12-06 — A forked key's acts on others count only from before its fork; the retire's new address is clean (Fable ruled, on Opus's read)
 
 **Status:** decided; built for the rules and settings lanes, the roster read and the items lane's admin moderation (an
-admin's change or removal of someone else's row).
+admin's change or removal of someone else's row). A fork is read from the spine lanes only (membership, governance),
+where one device per person signs; the items lane is any-device under the persona's one circle key, so two siblings
+there are two devices, not a fork.
 
 **Context:** two checks of a fork disagreed. The membership rail marks a person disputed for two statements off one
 parent of any kind, but only from statements whose binding to the person still holds. The roster fold removes the

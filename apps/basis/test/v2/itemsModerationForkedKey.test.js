@@ -3,7 +3,8 @@
  * key's acts on others). Yara is an admin; her circle key signs two statements off one parent on the membership lane
  * (a fork: a stolen key, or a restore). A removal of Xavi's note she signs AFTER that is refused on Xavi's device; one
  * the fork's parent names as before it (`payload.laneHeads`) is taken. A removal by a key that never forked is taken as
- * before. The judge reads the forks of the membership, governance and items lanes (forkedKeyActs.js).
+ * before. The judge reads the forks of the spine lanes only (membership and governance, signed by the person's point):
+ * the items lane is any-device, so two full devices of one person signing items off one head is no fork there.
  */
 import { describe, it, expect } from 'vitest';
 import { AgentIdentity, signSpine } from '@onderling/core';
@@ -18,8 +19,8 @@ import { allManifests } from '../../src/v2/manifestSources.js';
 const CIRCLE = 'circle:forked-moderation';
 const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setTimeout(r, 0)); };
 
-async function device(ref, roster, wire) {
-  const cid = await AgentIdentity.generate(new VaultMemory());
+async function device(ref, roster, wire, { identity = null } = {}) {
+  const cid = identity ?? await AgentIdentity.generate(new VaultMemory());
   const eventLog = new EventLog({ initial: [], muted: [] });
   roster.find((m) => m.webid === ref).circleAddress = cid.pubKey;
   const callSkill = async (app, op) => (app === 'pinboard' && op === 'listGroupMembers' ? { members: roster.map((m) => ({ ...m })) } : {});
@@ -101,5 +102,25 @@ describe('an admin\'s removal of a member\'s note, by a key that forked', () => 
     const removal = wire.find((w) => w.from === 'webid:yara')?.statement?.body?.hash;
     const said = await yara.membership.append(CIRCLE, { kind: 'member-props', subject: yara.ref, payload: { displayName: 'Y' } });
     expect(said?.statement?.body?.payload?.laneHeads, 'the membership statement does not name her removal').toContain(removal);
+  });
+
+  it('two FULL devices of one admin post items at once (one shared circle key, one head): no fork, her moderation still counts', async () => {
+    const { wire, xavi, yara, note } = await setup();
+    const roster = [{ webid: 'webid:yara', role: 'admin' }];
+    const laptop = await device('webid:yara', roster, wire, { identity: yara.cid });   // her second full device
+    const [a, b] = await Promise.all([
+      yara.store.put({ type: 'note', text: 'from the phone', body: 'p' }, { by: 'webid:yara' }),
+      laptop.store.put({ type: 'note', text: 'from the laptop', body: 'l' }, { by: 'webid:yara' }),
+    ]);
+    await settle();
+    const sent = wire.filter((w) => w.from === 'webid:yara').map((w) => w.statement.body);
+    expect(sent.length, 'both devices signed').toBeGreaterThanOrEqual(2);
+    expect(new Set(sent.map((x) => x.author)).size, 'one shared key').toBe(1);
+    await deliver(wire, xavi);
+    expect(await xavi.store.get(a.id)).not.toBeNull();
+    expect(await xavi.store.get(b.id)).not.toBeNull();
+    await yara.store.delete(note.id);
+    await settle(); await deliver(wire, xavi);
+    expect(await xavi.store.get(note.id), 'a multi-device admin lost her moderation').toBeNull();
   });
 });

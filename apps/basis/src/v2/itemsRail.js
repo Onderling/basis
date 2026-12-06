@@ -200,14 +200,16 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
    * device that first judges an old admin act after the demotion (a late joiner) refuses it (enforceability.md).
    */
   // A FORKED KEY'S MODERATION (forkedKeyActs.js): an admin act on someone else's row, signed by a key that forked on the
-  // membership, governance or items lane, counts only from before the fork. Read only when an admin act is judged, over
-  // read-only rails on this same log; asked ahead of a kept verdict, so a fork that landed since is never outvoted by it.
+  // SPINE (membership, governance), counts only from before the fork. Only the spine: one device per person (the point)
+  // signs there, so two siblings are a fork; items are any-device (docs/decisions.md, the persona's one circle key), and
+  // two full devices signing items off one head is ordinary. Read only when an admin act is judged, over read-only rails
+  // on this same log; asked ahead of a kept verdict, so a fork that landed since is never outvoted by it.
   let forkRails = null;
   const forkRailsFor = async () => {
     if (forkRails) return forkRails;
     const { makeGovernanceRail } = await import('./governanceAppWiring.js');
     const args = { eventLog, circleIdentityFor, myRef, callSkill, mayChain };
-    forkRails = [base, makeMembershipRail(args), makeGovernanceRail(args)].filter(Boolean);
+    forkRails = [makeMembershipRail(args), makeGovernanceRail(args)].filter(Boolean);
     return forkRails;
   };
   async function forkedKeyStands(circleId, body) {

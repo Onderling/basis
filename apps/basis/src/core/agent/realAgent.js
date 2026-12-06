@@ -12117,6 +12117,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     circleStoreFor: (circleId) => householdService.stores.getStore(circleId),
     /** The circle a shell has on screen: its roster is read next (the start queue calls it first). */
     readCircleRosterFirst: (circleId) => readCircleRosterFirst(circleId),
+    /** A membership change landed in `circleId`: record again who may speak there (the sender check's half of a roster
+     *  read, now; never the peer bindings). On EVERY device, not only the one that made the change. */
+    rereadCircleSenders: (circleId) => rereadCircleRoster(circleId),
     /** Diagnostics for `/security-status`: how strong this device's membership check actually is. */
     circleSenderAuthorization: () => ({
       installed:               !!sa.senderAuthorizerInstalled,

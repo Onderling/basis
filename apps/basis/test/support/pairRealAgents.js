@@ -80,7 +80,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { carryLandedStatement, restoreHoldHooks, pullCircleLanes } from '../../src/v2/circleLanes.js';
+import { carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
@@ -375,8 +375,10 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   const podChatCatchUp = podCustody ? makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }) : null;
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
   // walk can run the pull a fresh joiner makes (`requestCircle`) instead of replaying the admin's spine by hand.
+  // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
+  const onMembershipLanded = membershipLanded(agent);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, ...hold.held, onBatchFrom: (cid, from) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from); } })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, onBatchFrom: (cid, from) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from); } })
     : null;
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
@@ -561,7 +563,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     // the "two green tests flanking a dead seam" shape.
     ...(membershipCatchUp ? {
       // the gap ask, as the shells' lanes compose it (L1299)
-      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail, onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) }),
+      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail, onChange: onMembershipLanded, onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) }),
       [membershipCatchUp.subtypes.request]: membershipCatchUp.onRequest,
       [membershipCatchUp.subtypes.batch]:   membershipCatchUp.onBatch,
     } : {}),

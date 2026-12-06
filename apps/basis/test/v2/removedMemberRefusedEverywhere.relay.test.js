@@ -10,13 +10,14 @@
  *
  * Three devices over a real relay with the real factory: admin, bram and cato in one circle. Control: cato's line
  * reaches bram while cato is a member. Then the admin removes cato; bram's roster no longer names cato; cato sends a
- * line anyway. The walk first proves it REACHED bram's device (refused by its sender authorization, or handed to its
- * router), then the acceptance: bram never shows it.
+ * line anyway. The walk first proves it REACHED bram's device (refused or parked-and-dropped by its sender authorization, or
+ * handed to its router), then the acceptance: bram never shows it.
  *
- * WHICH GATE (seen with each taken out): the chat rail's ingest binding (`bindingOk`: no roster row, no landing). With
- * it out the walk goes red, even with the security layer's roster authorize left in: on a co-member's device that
- * authorize still admits the removed member's key once its roster has dropped them. So a lane whose ingest does not
- * check the roster itself would take what a removed member sends; this walk holds the chat lane only.
+ * TWO GATES. The first is bram's sender authorization: the snapshot of who may speak follows every membership change
+ * that lands on any member's device (`onMembership` in circleLanes.js re-reads it), so cato's key is refused before
+ * any lane sees the line; this walk pins that it is THAT gate (the refusal count grows, the router never gets it).
+ * Before, only the admin's device re-recorded on a removal: a co-member admitted the removed key, and only the chat
+ * rail's own ingest binding (`bindingOk`) kept the line out. That second gate stays, for every lane.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from '../support/testRelay.js';
@@ -77,16 +78,32 @@ describe('a removed member is refused by every member\'s device', () => {
     expect(await until(async () => ((await readRoster(bram, CIRCLE)).some((m) => m?.webid === cato.pubKey) ? null : true), { timeout: 20_000, step: 300 }), 'bram\'s roster no longer names cato').toBe(true);
     // what reaches bram's DEVICE: refused at its sender authorization, or handed to its router. Neither = the line
     // never left cato (an honest app's own refusal), and a clean chat would prove nothing.
-    const refusedBefore = bram.agent.sa.agent.security.refusedUnauthorizedSenders;
+    // bram's sender check refuses outright (a refusal counted) or parks the line and drops it at its re-judge
+    const refusedAtSenderCheck = () => bram.agent.sa.agent.security.refusedUnauthorizedSenders + (bram.agent.sa.parkStats?.droppedAfterRejudge ?? 0);
+    const admittedAfterPark = () => bram.agent.sa.parkStats?.deliveredAfterRejudge ?? 0;
+    const parkedNow = () => bram.agent.sa.parkStats?.parked ?? 0;
+    const parkedBefore = parkedNow();
+    const refusedBefore = refusedAtSenderCheck();
+    const admittedBefore = admittedAfterPark();
     let routed = 0;
     const route = bram._routerRef.fn;
     bram._routerRef.fn = (env) => { if (env?.payload?.msgId === 'cato-after') routed += 1; return route(env); };
     try {
       await cato.adversary.keepTalkingAfterRevoke({ circleId: CIRCLE, text: 'na verwijdering', msgId: 'cato-after' });
-      expect(await until(() => ((bram.agent.sa.agent.security.refusedUnauthorizedSenders > refusedBefore || routed > 0) ? true : null), { timeout: 20_000, step: 200 }),
-        'cato\'s line never reached bram\'s device: the case proves nothing').toBe(true);
+      expect(await until(() => ((refusedAtSenderCheck() > refusedBefore || parkedNow() > parkedBefore || routed > 0) ? true : null), { timeout: 20_000, step: 200 }),
+        `cato's line never reached bram's device: the case proves nothing (park ${JSON.stringify(bram.agent.sa.parkStats)})`).toBe(true);
       await settle(2000);
     } finally { bram._routerRef.fn = route; }
+    // the FIRST gate: bram's own sender authorization, re-recorded when bram folded the removal, refuses cato's key
+    // before any lane sees the line (it was the admin's device alone that re-recorded, once)
+    // (a line from a key not on the roster is parked first, in case the roster here is behind: it is judged again when
+    // the roster gains a key, else when its park expires (a minute). The walk asks for that judgement now, through the
+    // same seam the expiry takes, rather than wait the minute)
+    await bram.agent.sa.rejudgeParked?.(CIRCLE);
+    expect(await until(() => (refusedAtSenderCheck() > refusedBefore ? true : null), { timeout: 20_000, step: 200 }),
+      `bram's sender authorization still admits the removed member (park ${JSON.stringify(bram.agent.sa.parkStats)})`).toBe(true);
+    expect(admittedAfterPark(), 'bram parked the line and then let it through').toBe(admittedBefore);
+    expect(routed, 'the removed member\'s line reached bram\'s router: only a lane\'s own ingest check stood between it and bram').toBe(0);
     expect(textsIn(bram), 'bram never shows a line from a removed member').not.toContain('na verwijdering');
   }, 90_000);
 });

@@ -2,7 +2,7 @@
  * The restore's hold, on its own: what lifts it, per circle and lane, and what never does.
  */
 import { describe, it, expect } from 'vitest';
-import { createRestoreHold } from '../../src/v2/restoreHold.js';
+import { createRestoreHold, isHandedFounding } from '../../src/v2/restoreHold.js';
 import { ownAsk } from '../../src/v2/ownAsk.js';
 
 const quiet = { info() {} };
@@ -162,6 +162,27 @@ describe('the restore\'s hold', () => {
     const h = createRestoreHold({ held: true, hadHistory: onRegistry([]), onFounded: (id) => kept.push(id), logger: quiet });
     expect(await h.mayChain('c9', 'membership')).toBe(true);
     expect(kept).toEqual([]);
+  });
+
+  it('a founding a SIBLING handed over is free also when the circle is already on the registry (its carry came first), and kept in the mark', async () => {
+    const kept = [];
+    const h = createRestoreHold({ held: true, hadHistory: onRegistry(['sib']), onFounded: (id) => kept.push(id), logger: quiet });
+    expect(await h.mayChain('sib', 'membership', { founding: true }), 'the registry row the carry wrote holds the creation').toBe(false);
+    h.foundedBySibling('sib');
+    expect(await h.mayChain('sib', 'membership', { founding: true })).toBe(true);
+    expect(await h.mayChain('sib', 'governance')).toBe(true);
+    expect(kept).toEqual(['sib']);
+    expect(h.status().held, 'the founding was exempt, not the device').toBe(true);
+  });
+
+  it('a handed act is a founding only as a marked creation, for a circle the point\'s own lane holds nothing of', () => {
+    const create = { kind: 'create', circleId: 'c1', founding: true };
+    expect(isHandedFounding(create, [])).toBe(true);
+    expect(isHandedFounding(create, [{ body: { kind: 'create' } }]), 'the point\'s lane has entries there: no founding, the hold judges it').toBe(false);
+    expect(isHandedFounding({ ...create, founding: undefined }, []), 'an unmarked creation').toBe(false);
+    expect(isHandedFounding({ ...create, kind: 'join' }, []), 'not a creation').toBe(false);
+    expect(isHandedFounding({ ...create, circleId: '' }, [])).toBe(false);
+    expect(isHandedFounding(create, undefined), 'an unreadable lane is not an empty one').toBe(false);
   });
 });
 

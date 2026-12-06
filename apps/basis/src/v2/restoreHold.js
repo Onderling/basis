@@ -43,6 +43,18 @@
  * (`onAnswer`). More ways to lift it (an explicit choice) are one more `lift(reason)` call.
  */
 
+/**
+ * Whether a membership act another device of this person handed the point is a FOUNDING the hold lets through: a
+ * creation its sender marked as founded there and then, for a circle the point's own lane holds nothing of. The caller
+ * has checked the sender is one of the person's own devices (a flag alone founds nothing).
+ * @param {object} act  the handed act ({ kind, circleId, founding })
+ * @param {Array} laneStatements  what the point's own membership lane holds for that circle
+ */
+export function isHandedFounding(act, laneStatements) {
+  return act?.kind === 'create' && act?.founding === true && typeof act?.circleId === 'string' && act.circleId !== ''
+    && Array.isArray(laneStatements) && laneStatements.length === 0;
+}
+
 /** The code an act answers with while the hold is on; the ceremonies word it (`circle.<ceremony>.outcome_history_loading`). */
 export const HISTORY_LOADING = 'history-loading';
 
@@ -112,6 +124,13 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
   }
 
   const laneAnswered = (circleId, lane) => answered.get(circleId)?.has(lane) === true;
+  /** `circleId` is founded here: no lane of it is held from now on, and the mark keeps it past a restart. */
+  function found(circleId, how) {
+    if (foundedHere.has(circleId)) return;
+    foundedHere.add(circleId);
+    logger.info?.(`[restore-hold] ${circleId.slice(0, 12)}: ${how}, so not held`);
+    try { onFounded?.(circleId); } catch { /* kept for this start at least */ }
+  }
 
   return {
     /** The pod's answer: `read` lifts the hold everywhere; `empty`, `failed` (or anything else) keep it. */
@@ -176,12 +195,19 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
         return others === false;   // free only when nobody else can answer for certain
       }
       if (had) return false;
-      if (founding === true && typeof circleId === 'string' && circleId && !foundedHere.has(circleId)) {
-        foundedHere.add(circleId);
-        logger.info?.(`[restore-hold] ${circleId.slice(0, 12)}: founded here while held, so not held`);
-        try { onFounded?.(circleId); } catch { /* kept for this start at least */ }
-      }
+      if (founding === true && typeof circleId === 'string' && circleId) found(circleId, 'founded here while held');
       return true;
+    },
+    /**
+     * A circle's creation that ANOTHER DEVICE OF THIS PERSON founded and handed to this point to sign. The registry
+     * check of `mayChain` cannot judge it: that device's "I am in this circle now" can write the registry row before the
+     * creation arrives, and the founding would then be held as if it had history. The caller vouches for the two things
+     * that make it a founding: the act came from one of the person's own devices, and this device's own lane holds
+     * nothing for the circle. From then on it is founded here, like a founding of this device's own.
+     */
+    foundedBySibling(circleId) {
+      if (!on || typeof circleId !== 'string' || !circleId) return;
+      found(circleId, 'founded by a sibling device while held');
     },
     /** The circles of `circleIds` where any of `lanes` is held now. */
     async heldOf(circleIds, lanes) {

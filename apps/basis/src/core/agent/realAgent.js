@@ -305,7 +305,7 @@ import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { createRestoreHold, HISTORY_LOADING } from '../../v2/restoreHold.js';
+import { createRestoreHold, HISTORY_LOADING, isHandedFounding } from '../../v2/restoreHold.js';
 import { createRestoreEpochSeek, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
@@ -3535,10 +3535,26 @@ export async function createRealHouseholdAgent(opts = {}) {
     const me = circleSelfRef(act.circleId);
     const named = [act.actor, act.payload?.by, act.payload?.voter, act.payload?.authorRef].filter((x) => x !== undefined && x !== null);
     if (named.some((x) => x !== me)) return;
+    // A FOUNDING HANDED BY ONE OF THE PERSON'S OWN DEVICES (checked above), for a circle this device's own lane holds
+    // nothing of: the restore's hold lets it through, also when the sibling's carry already put the circle on the registry
+    if (isHandedFounding(act, membershipRail?.storedStatements?.(act.circleId))) restoreHold.foundedBySibling(act.circleId);
     // as the circle's own SELF — never an actor the forwarding device named
-    try { const res = await localMembershipEmitRef.current({ kind: act.kind, circleId: act.circleId, subject: act.subject, payload: act.payload, actor: circleSelfRef(act.circleId) }); await done(res?.body?.hash ?? res?.statement?.body?.hash ?? null); }   // the emit returns the signed statement itself
-    catch { /* the sibling's act is retried by nothing: it said 'forwarded' — the next act shows the roster as it is */ }
+    try {
+      const res = await localMembershipEmitRef.current({ kind: act.kind, circleId: act.circleId, subject: act.subject, payload: act.payload, actor: circleSelfRef(act.circleId) });
+      // NOTHING SIGNED (the restore's hold kept it): no ack, so the sibling keeps the act in its outbox and its screen says
+      // it waits; this point tries it again when the hold answers
+      if (!res) { spineHeldByRestore.set(actId ?? `held-${spineHeldByRestore.size}-${Date.now()}`, { fromAddr, payload }); return; }
+      await done(res?.body?.hash ?? res?.statement?.body?.hash ?? null);   // the emit returns the signed statement itself
+    } catch { /* the sibling's act is retried by nothing: it said 'forwarded' — the next act shows the roster as it is */ }
   };
+  // a sibling's act the restore's hold kept unsigned on this point: tried again whenever the hold answers or lifts
+  const spineHeldByRestore = new Map();   // actId → { fromAddr, payload }
+  restoreHold.onAnswer(async () => {
+    for (const [actId, p] of [...spineHeldByRestore]) {
+      spineHeldByRestore.delete(actId);
+      await spineActHandler(p.fromAddr, p.payload).catch(() => {});
+    }
+  });
   const localMembershipEmitRef = { current: null };
   // THE KEY LANE FROM THE POINT TOO: a circle's group key is produced, wrapped and its key event signed only on the point.
   // Another device of the person hands the point the ACT — add or remove a member — and never key material: the point
@@ -7335,8 +7351,10 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (act?.circleId && isPointDevice(act.circleId) && !spineOpen(act.circleId)) { const { signer: _s, ...kept } = act; return queueOwnSpineAct('membership', kept); }   // eslint-disable-line no-unused-vars
       if (!act?.circleId || signsHere(act.circleId)) return localMembershipEmit(act);
       const { signer: _signer, ...plain } = act;   // eslint-disable-line no-unused-vars
-      // `held`: the point is not online — the act waits for it (the screen says so)
-      const handed = await sendSpineAct('membership', plain);
+      // `held`: the point is not online — the act waits for it (the screen says so). A creation founded HERE NOW says so:
+      // the point may be under the restore's hold, and this device's "I am in this circle now" can reach it first and
+      // put the circle on its registry, which the hold would read as history (the point checks its own lane too)
+      const handed = await sendSpineAct('membership', foundsNow ? { ...plain, founding: true } : plain);
       // a CREATION handed over: this device is no admin there until it lands back here — remembered for the one caller
       // that must wait for it (`circleCreateLanded`: a pair circle founded here, whose invite is asked right after)
       if (act?.kind === 'create') { createsHandedOver.set(act.circleId, { held: handed?.held === true }); createsHandedOver.prune(); }

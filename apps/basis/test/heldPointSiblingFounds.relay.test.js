@@ -34,6 +34,7 @@ describe('a held point signs a circle its sibling founds', () => {
   const nodes = [];
   const pointHeard = [];   // subtypes reaching the point's router, in order (the carry before or after the act)
   let delaySpineActs = 0;  // ms the point's router holds a handed spine act back (case 3)
+  let unmarkFor = null;    // a circle whose handed creation reaches the point WITHOUT its founding mark (an older sender)
 
   beforeAll(async () => {
     relay = await startJourneyRelay();
@@ -59,8 +60,11 @@ describe('a held point signs a circle its sibling founds', () => {
 
     const spineActSubtype = point.agent.spineActSubtype;
     const prior = point._routerRef.fn;
-    point._routerRef.fn = (env) => {
-      const sub = env?.payload?.subtype ?? env?.payload?.type ?? '?';
+    point._routerRef.fn = (envIn) => {
+      const sub = envIn?.payload?.subtype ?? envIn?.payload?.type ?? '?';
+      const env = sub === spineActSubtype && unmarkFor && envIn.payload?.act?.circleId === unmarkFor
+        ? { ...envIn, payload: { ...envIn.payload, act: { ...envIn.payload.act, founding: undefined } } }
+        : envIn;
       pointHeard.push(`${sub}@${Date.now() % 100000}`);
       if (sub === spineActSubtype && delaySpineActs > 0) {
         setTimeout(() => { pointHeard.push(`${sub}:released@${Date.now() % 100000}`); prior?.(env); }, delaySpineActs);
@@ -117,5 +121,34 @@ describe('a held point signs a circle its sibling founds', () => {
       expect(carry >= 0 && carry < act, `the carry did not land first: the case proves nothing — ${JSON.stringify(heard)}`).toBe(true);
     } finally { delaySpineActs = 0; }
     expect(point.agent.restoreHeld(), 'nothing here lifts the hold').toBe(true);
+  }, 120_000);
+
+  it('a founding mark from an address that is not one of the person\'s devices founds nothing (the sibling check binds, not the flag)', async () => {
+    const G = 'held-point-forged';
+    await point.agent.spineActHandler('not-a-device-of-anna', {
+      subtype: point.agent.spineActSubtype, lane: 'membership', actId: 'forged-founding-1',
+      act: { kind: 'create', circleId: G, founding: true, payload: {} },
+    });
+    expect(point.agent.restoreHoldStatus().founded, 'a stranger\'s flag founded a circle on the point').not.toContain(G);
+    expect(creationOn(point, G), 'the point signed a stranger\'s creation').toBeNull();
+  }, 30_000);
+
+  it('an UNMARKED creation the hold keeps is not acked as done: it waits in the phone\'s outbox, and is signed once the hold answers', async () => {
+    const G = 'held-point-unmarked';
+    unmarkFor = G;
+    delaySpineActs = 4000;
+    try {
+      await createCircle(phone, { groupId: G, name: 'Zonder vlag' });
+      await new Promise((r) => setTimeout(r, 7000));   // past the delayed act (4 s) and the point's answer to it
+      expect(creationOn(point, G), 'the hold let an unmarked creation through after the carry: the case proves nothing').toBeNull();
+      const waiting = (await phone.agent.spineOutboxWaiting()).waiting.filter((w) => w.circleId === G);
+      expect(waiting.length, `the phone dropped the held creation as done: ${JSON.stringify(await phone.agent.spineOutboxWaiting())}`).toBeGreaterThan(0);
+      expect(waiting.every((w) => !w.acked), 'the point acked a creation it never signed').toBe(true);
+    } finally { delaySpineActs = 0; unmarkFor = null; }
+    // the history answers that lane: the point tries what it kept again, signs it, and the phone's outbox lets it go
+    point.agent.restoreCatchUpAnswered(G, 'membership');
+    expect(await until(() => creationOn(point, G), { timeout: 20000, step: 200 }), 'the point never signed the kept creation after the answer').toBeTruthy();
+    expect(await until(async () => ((await phone.agent.spineOutboxWaiting()).waiting.some((w) => w.circleId === G) ? null : true), { timeout: 20000, step: 200 }),
+      `the phone still waits after the point signed: ${JSON.stringify(await phone.agent.spineOutboxWaiting())}`).toBe(true);
   }, 120_000);
 });

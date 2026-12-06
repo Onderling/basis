@@ -4,6 +4,14 @@ import { foldRoster, verifyCircleLink, foldPersonKeys, createTimeSlice } from '@
 // the pure check, keyed by the exact signed bytes — whether the address is still the member's, still proven for THIS
 // circle, still not retired, is decided again on every derivation.
 import { hasHumanRules } from '@onderling/circles';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+
+/**
+ * How many of one member's devices a NEW circle lists on their row (`maxDevicesPerMember` in its rules, set where the
+ * circle is made; the fold below cuts at it). A listing rule over a person's own devices, not a gate against a hostile
+ * one: a device past it is unaddressed and unprojected, not unable to read. A circle made before keeps its rules.
+ */
+export const DEVICES_PER_MEMBER_DEFAULT = param({ key: 'pinboard.devicesPerMemberDefault', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 12 });
 
 /**
  * deriveRoster — project a circle's membership FROM the durable, signed

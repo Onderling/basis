@@ -109,7 +109,7 @@ const _reportAddressFallback = makeFallbackReporter(undefined, {
 import { getPrivacyNotice } from '../lib/privacyNotice.js';
 import { categoryFor, TAXONOMY } from '../lib/offeringsMatch.js';
 import { findNearDuplicate } from '../lib/dupCheck.js';
-import { deriveRoster, proveLinksAhead } from '../lib/deriveRoster.js';
+import { deriveRoster, proveLinksAhead, DEVICES_PER_MEMBER_DEFAULT } from '../lib/deriveRoster.js';
 // B4 — who has LEFT or been REMOVED from ONE circle. The rule lives in one place so the roster
 // projection, the fan-out roster and the legacy MemberMap fallback cannot disagree about who is in.
 // B5 — how many people ONE invite may admit: circle ceiling → per-invite choice → system cap,
@@ -2344,7 +2344,7 @@ export function buildSkills({
       // optional chain over an absent bundle — legacy/test setups where podRouting isn't wired).
       return createGroupV2({
         store, members, metrics, simulateSync, emitSpine, currentPersonKey, rulesUpdateEmit,
-        clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP,
+        clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP, DEVICES_PER_MEMBER_DEFAULT,
         validateStoragePolicy: _validateStoragePolicy,
         buildStoragePolicy:    _buildStoragePolicy,
         freshMembershipCode:   _freshMembershipCode,

@@ -73,7 +73,7 @@ export async function createGroupWithRules({ store, simulateSync, emitSpine = nu
  *
  * The pinboard-local storage/code helpers, the invite-ceiling clamp + cap, and the best-effort pod-routing policy
  * push are INJECTED so this module stays pure (imports nothing from apps/core):
- *   `deps = {store, members, metrics, simulateSync, clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP,
+ *   `deps = {store, members, metrics, simulateSync, clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP, DEVICES_PER_MEMBER_DEFAULT,
  *            validateStoragePolicy, buildStoragePolicy, freshMembershipCode, setCirclePolicy}`.
  *
  * @returns {Promise<object|{error:string}>}  `{groupId, rulesId, codeId, code, expiresAt, keyRotationMode,
@@ -82,6 +82,8 @@ export async function createGroupWithRules({ store, simulateSync, emitSpine = nu
 export async function createGroupV2({
   store, members, metrics, simulateSync,
   clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP,
+  // the per-member device cap a new circle lists, unless its rules name their own (the host's parameter)
+  DEVICES_PER_MEMBER_DEFAULT = null,
   validateStoragePolicy, buildStoragePolicy, freshMembershipCode, setCirclePolicy,
   // The circle's creation statement — see `createGroupWithRules` above for what it is and why a
   // receiver cannot be crowned by one.
@@ -115,6 +117,9 @@ export async function createGroupV2({
 
   const rulesWithRotation = {
     ...a.rules, keyRotationMode, rotationDays, inviteExpiresInHours, inviteMaxRedemptions, storage, version: 1,
+    // how many of one member's devices the roster lists (the fold cuts at it): the creator's number, else the default
+    ...((Number.isInteger(a.rules?.maxDevicesPerMember) && a.rules.maxDevicesPerMember > 0)
+      ? {} : (Number.isInteger(DEVICES_PER_MEMBER_DEFAULT) && DEVICES_PER_MEMBER_DEFAULT > 0 ? { maxDevicesPerMember: DEVICES_PER_MEMBER_DEFAULT } : {})),
     // the circle's name lives in its rules doc (circleName.js): a rules change keeps it, a rename is a rules change
     name: a.name,
   };

@@ -122,11 +122,18 @@ describe('the key audience follows the membership', () => {
       const route = O._routerRef.fn;
       const kindOf = (env) => { const p = env?.payload; return p?.subtype ?? p?.parts?.[0]?.data?.subtype ?? p?.data?.subtype ?? null; };
       O._routerRef.fn = (env) => (kindOf(env) === 'circle-address-announce' ? undefined : route(env));
+      const versionBefore = (await file()).version;
       const r = await M.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId, circleIds: [G] });
       expect(r?.ok, JSON.stringify(r)).toBe(true);
       expect(await until(async () => (!(await file()).recipients.includes(lostKey) ? true : null), { timeout: 20_000, step: 200 }),
         'the lost device still holds the key on the owner').toBe(true);
       expect(sealed.keyHolders.of(lostKey), 'its note went with it').toBeNull();
+      // WHAT IS SEALED AFTER THE REVOKE, THE LOST DEVICE CANNOT OPEN: the group key moved to a new version (content sealed
+      // from now on is under a key the lost device never had), and with the ban the history was re-sealed without it,
+      // so its key is nowhere in the file: no version, current or older, is wrapped to it
+      const after = await file();
+      expect(after.version, 'the revoke left the group key where it was: content sealed after it opens on the lost device').toBeGreaterThan(versionBefore);
+      expect(JSON.stringify(after), 'the lost device\'s key is still wrapped somewhere in the key file (a version, or the history)').not.toContain(lostKey);
       // (M's next address reaches the key when the owner hears its announce: the announce path, not this case)
       O._routerRef.fn = route;
     } finally { await teardown(O, M); }

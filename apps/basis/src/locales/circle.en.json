@@ -9237,7 +9237,7 @@
   "revoke": {
     "title": "Remove a device",
     "ceremony": "Revoking the device",
-    "body": "Type the recovery phrase to remove this device everywhere. Its keys stop being accepted in all your circles; the device itself becomes an island.",
+    "body": "Type the recovery phrase to remove this device everywhere. Its keys stop being accepted in all your circles; the device itself becomes an island. What it already opened stays on it: no app can take that back. If it was signed in to your pod, change your pod password with your pod provider.",
     "submit": "Remove this device",
     "done": "Device removed. Every circle now refuses its keys.",
     "failed": "Removing failed.",

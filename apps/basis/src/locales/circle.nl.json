@@ -9234,7 +9234,7 @@
   "revoke": {
     "title": "Apparaat intrekken",
     "ceremony": "Apparaat wordt ingetrokken",
-    "body": "Typ de herstelzin om dit apparaat overal in te trekken. Zijn sleutels worden in al je kringen geweigerd; het apparaat zelf wordt een eiland.",
+    "body": "Typ de herstelzin om dit apparaat overal in te trekken. Zijn sleutels worden in al je kringen geweigerd; het apparaat zelf wordt een eiland. Wat het al heeft geopend, blijft erop staan: geen app kan dat terughalen. Was het bij je pod ingelogd, verander dan je podwachtwoord bij je podaanbieder.",
     "submit": "Dit apparaat intrekken",
     "done": "Apparaat ingetrokken. Elke kring weigert nu zijn sleutels.",
     "failed": "Intrekken is mislukt.",

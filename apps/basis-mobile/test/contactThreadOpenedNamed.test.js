@@ -18,7 +18,7 @@ const src = readFileSync(fileURLToPath(new URL('../src/screens/v2/CircleLauncher
 
 describe('a thread opened from a notice', () => {
   it('is opened by id through the row Contacten paints, never as a bare id with no name', () => {
-    expect(src).toMatch(/const openContactThreadById = useCallback\(async \(contactId, \{ draft = null, name = null \} = \{\}\) => \{/);
+    expect(src).toMatch(/const openContactThreadById = useCallback\(async \(contactId, \{ draft = null, name = null, handed = null \} = \{\}\) => \{/);
     expect(src).not.toMatch(/openContactThread\(\{ contactId: [^}]*name: null \}\)/);
     expect(src).not.toMatch(/openContactThread\(\{ contactId: a\.row\.open\.id/);
     // the banner, Today's "new for you" row and the feedback door all take the one path

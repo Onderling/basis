@@ -23,4 +23,10 @@ describe('mobile: a contact thread is opened through the contacts list row', () 
       expect(line, line).not.toMatch(/setContactThread\(/);
     }
   });
+
+  it('the thread row is the shared rule (threadRowFor): the list row wins, what the opener handed stays under it', () => {
+    expect(launcher).toMatch(/threadRowFor\(rows, contactId, handed \?\? \{ contactId, name \}\)/);
+    // a reply from someone not in the list keeps its key and address: the circle opener hands its whole row
+    expect(launcher).toMatch(/onOpenContact=\{\(c\) => openContactThreadById\(c\?\.contactId, \{ handed: c \}\)\}/);
+  });
 });

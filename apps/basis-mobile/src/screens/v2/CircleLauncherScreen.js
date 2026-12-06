@@ -327,7 +327,7 @@ import ContactsScreen from './ContactsScreen.js';
 import { contactOpenTarget, tileCircles, helpDoorTarget } from '../../../../basis/src/v2/helpContact.js';
 import ContactThreadScreen from './ContactThreadScreen.js';
 // objective L · Phase 2 — the Contacten roster feeds CircleShareScreen's out-of-circle recipient picker.
-import { loadContactRoster, sealedContactNameStore } from '../../../../basis/src/v2/contactsSource.js';
+import { loadContactRoster, sealedContactNameStore, threadRowFor } from '../../../../basis/src/v2/contactsSource.js';
 import { circleOfferingDraftIo } from '../../../../basis/src/v2/circleOfferingDraft.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { saveRelaySetting, applyRelaySetting, phonePointTakeUp } from '../../core/relaySettingRN.js';
@@ -790,13 +790,14 @@ export default function CircleLauncherScreen({
   // A THREAD OPENED BY ID (a notice, Today's "new for you" row, the feedback door): through the row Contacten paints, so
   // it is titled and faced as the person tapped it there (web parity: showContactThread). `name` is the caller's own
   // words for when no row names them; `draft` goes into the composer.
-  const openContactThreadById = useCallback(async (contactId, { draft = null, name = null } = {}) => {
-    let row = null;
+  // `handed`: the row the opener had (a reply's key and address); the contacts list's row wins over it (threadRowFor).
+  const openContactThreadById = useCallback(async (contactId, { draft = null, name = null, handed = null } = {}) => {
+    let rows = null;
     try {
-      const rows = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames });
-      row = rows.find((c) => c.contactId === contactId) ?? null;
-    } catch { row = null; }
-    openContactThread({ ...(row ?? { contactId, name }), ...(draft != null ? { draft } : {}) });
+      rows = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames });
+    } catch { rows = null; }
+    const row = threadRowFor(rows, contactId, handed ?? { contactId, name });
+    openContactThread({ ...row, ...(draft != null ? { draft } : {}) });
     setView('contacten');
   }, [bundle, contactNames, openContactThread]);
   // the feedback door: the contact's thread, opened with the draft in the composer
@@ -3098,7 +3099,7 @@ export default function CircleLauncherScreen({
         // looking at the noticeboard with nothing to show for their reply (walked on a phone).
         // The row comes from the contacts list (the card's NKN address, points, persona), the same row a tap in the
         // list opens; the reply or the person tap only names who.
-        onOpenContact={(c) => openContactThreadById(c?.contactId, { name: c?.name ?? null })}
+        onOpenContact={(c) => openContactThreadById(c?.contactId, { handed: c })}
         onReportMessage={(row) => { if (row?.id) fileCircleReportMobile('message', row.id, (row?.event?.payload?.text || '').slice(0, 48)); }}
         onMine={() => setView('override')}
         onViewAs={async () => {

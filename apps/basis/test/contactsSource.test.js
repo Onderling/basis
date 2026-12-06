@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { PeerGraph } from '@onderling/core';
 import { contactNknState } from '../src/v2/contactNkn.js';
 import {
-  listContacts, peerToContactRow, pinboardContactToRow, mergeContacts, splitShownHidden, nameContactsFromRosters, loadContactRoster, markLookalikes, markRenames, makeContactNameStore,
+  listContacts, peerToContactRow, pinboardContactToRow, mergeContacts, splitShownHidden, nameContactsFromRosters, loadContactRoster, markLookalikes, markRenames, makeContactNameStore, threadRowFor,
 } from '../src/v2/contactsSource.js';
 
 describe('peerToContactRow', () => {
@@ -363,5 +363,24 @@ describe('loadContactRoster — the name markers ride the one read', () => {
     expect(by.bb22.lookalike && by.cc33.lookalike, 'both Beas are told apart').toBeTruthy();
     expect((await names.read()).bb22.name, 'a row with no marker is remembered as painted').toBe('Bea');
     expect((await names.read()).aa11.name, 'a row still to be acknowledged keeps the OLD name').toBe('Frits');
+  });
+});
+
+describe('the row a contact thread opens with: the contacts list wins, the row the opener handed is the fallback', () => {
+  const listRow = { contactId: 'pk-noor', name: 'Noor', nknAddr: 'nkn-noor', points: ['wss://relay.test'], persona: 'p1' };
+
+  it('a person in the list opens with the list row, over what the opener handed', () => {
+    const row = threadRowFor([listRow], 'pk-noor', { contactId: 'pk-noor', name: 'pk-noor', peerAddr: 'addr-noor' });
+    expect(row).toMatchObject({ contactId: 'pk-noor', name: 'Noor', nknAddr: 'nkn-noor', peerAddr: 'addr-noor' });
+  });
+
+  it('a reply from a non-contact keeps all the opener handed (its key and address), not only id and name', () => {
+    const handed = { contactId: 'pk-cas', peerAddr: 'addr-cas', name: 'Cas', seed: [] };
+    expect(threadRowFor([listRow], 'pk-cas', handed)).toEqual(handed);
+  });
+
+  it('nothing handed and not in the list: the id alone', () => {
+    expect(threadRowFor([], 'pk-x')).toEqual({ contactId: 'pk-x' });
+    expect(threadRowFor(null, 'pk-x', { name: 'X' })).toEqual({ contactId: 'pk-x', name: 'X' });
   });
 });

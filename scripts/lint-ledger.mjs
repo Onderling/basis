@@ -259,6 +259,27 @@ for (const line of openItems) {
     errors.push(`L${n} is ${line.length} characters, over the ${prior.rowLengthLimit} limit for an open row. Where: the row in REMAINING-WORK.md. Instead: keep the head and the newest STATUS; move the rest to REMAINING-WORK-archive/history/L${n}.md with a pointer (plans/tools/archive-ledger-rows.mjs --trim).`);
   }
 }
+// A TIME FROM `date`, NEVER FROM MEMORY: every stamp on a row is read from the clock first, and still both agents wrote
+// guessed hours (twice on one day, 2026-12-06, an hour off). A stamp dated TODAY that lies in the future is a guess, so
+// it fails, on any row, closed ones too (a close is stamped as well). Only dated stamps are judged: a bare "16:52" on a
+// row touched today may be an earlier day's, so it cannot be told from a guess. One minute of slack for the edit itself.
+// LEDGER_LINT_NOW (an ISO time) stands in for the clock in this guard's own tests.
+{
+  const now = process.env.LEDGER_LINT_NOW ? new Date(process.env.LEDGER_LINT_NOW) : new Date();
+  const pad = (x) => String(x).padStart(2, '0');
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const nowMinute = now.getHours() * 60 + now.getMinutes();
+  const STAMP = new RegExp(`\\b${today}[ T](\\d{2}):(\\d{2})\\b`, 'g');
+  for (const line of openItems) {
+    const [n] = idsIn(line);
+    for (const m of line.matchAll(STAMP)) {
+      const at = Number(m[1]) * 60 + Number(m[2]);
+      if (at > nowMinute + 1) {
+        errors.push(`L${n ?? '?'} carries "${m[0]}", later than the clock (${pad(now.getHours())}:${pad(now.getMinutes())}): a guessed time. Where: the row in REMAINING-WORK.md. Instead: run \`date\` and write the time it prints.`);
+      }
+    }
+  }
+}
 if (oldQuestions.length) warnings.push(`${oldQuestions.length} older "? Needs Frits" row(s) lack "Recommend:"/"Meanwhile:" (fill them when you touch them): ${oldQuestions.join(' ')}`);
 if (!prior.rowLengthLimit) {
   const long = openItems.filter((l) => !isClosed(l) && l.length > 1500).length;

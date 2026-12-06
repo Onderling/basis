@@ -116,10 +116,7 @@ export function deriveRoster({
   // exit rule retires. FALSE (legacy store path / compositions where author==ref is the global-identity
   // convention) keeps the pre-rider semantics: the strengthen-only spine overlay.
   foldAuthoritative = false,
-  // The circle's `group-rules` blob (latest, or null). Read for `maxDevicesPerMember` — the
-  // per-member device ceiling, a CIRCLE policy ("some circles disallow multiple devices"),
-  // enforced HERE because the fold is where the address set becomes authoritative: an address
-  // beyond the cap simply never projects, on every member's device, whatever software announced it.
+  // The circle's `group-rules` blob (latest, or null). Read for the rules gate on joins (below).
   rules = null,
   // task #80 — the circle's CURRENT rules version (see the caller). Only read to build the fold's
   // rules gate below; `null` (no rules item / legacy caller) leaves joins ungated.
@@ -473,13 +470,6 @@ export function deriveRoster({
       for (const a of revoked.keys()) if (!retired.some((r) => r.address === a)) retired.push(retiredOf(a));
       if (retired.length) merged.retiredAddresses = retired;
     }
-    // maxDevicesPerMember — the circle's per-member device ceiling. Deterministic on every fold:
-    // primary first, then set insertion order (trail order), truncated at the cap — so the
-    // EARLIEST-proven devices keep their place and a device beyond the cap never projects.
-    // No cap declared → unlimited (the default; the knob is the circle's to set).
-    const cap = Number.isInteger(rules?.maxDevicesPerMember) && rules.maxDevicesPerMember > 0
-      ? rules.maxDevicesPerMember : null;
-    if (cap && addressSet.length > cap) addressSet.length = cap;
     if (addressSet.length) merged.circleAddresses = addressSet;
     else delete merged.circleAddresses;
     const pk = personKeys.get(rec.webid);

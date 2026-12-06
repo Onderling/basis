@@ -41,7 +41,7 @@
  *   - Zip-with-manifest alternative format is deferred (Q-C.3 lists it as
  *     the alternative; primary is the LDP archive shipped here).
  *   - ACL re-establishment is OUT OF SCOPE; PodImporter writes resource
- *     bytes only.  Solid ACP/WAC handling is a follow-up.
+ *     bytes only.  Solid ACP handling is a follow-up.
  *   - Content history is not preserved (latest-only, per Track-C plan).
  *
  * TODO(C3-followup): zip alternative + ACL re-establishment.

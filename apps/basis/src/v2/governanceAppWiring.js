@@ -40,8 +40,11 @@ export const GOVERNANCE_RAIL_KINDS = entryKindRegistryFromManifests(governanceMa
  * ends verify against the same declaration + binding rules. `circleIdentityFor` is the per-circle
  * signer resolver (realAgent's surface); `myRef` the member ref it represents. The key↔ref binding
  * for FOREIGN statements verifies against the roster's proof-checked circleAddress rows.
+ *
+ * @param {(circleId: string) => Iterable<string>} [a.adminsOf]  with `verifyBinding`, for a rail read from inside a
+ *   roster read: the admins from the rows that caller holds, so no check on this rail asks the roster
  */
-export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null }) {
+export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, adminsOf = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   // The default binding is the SAME set-aware verifier the membership rail uses (the derived
@@ -61,7 +64,7 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
     declaredKinds: GOVERNANCE_RAIL_KINDS,
     // …and a REPORT statement lands only as its rule says (`reportLane.js`): a filed report's `by` is its author, a
     // resolution's author an admin — checked here, at ingest, so a live fan and a catch-up batch are held to it alike
-    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill), callSkill),
+    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill), callSkill, adminsOf),
   });
   // A FORKED KEY'S ACTS ON OTHERS (forkedKeyActs.js): the rules and settings lanes judge what a key signed by its causal
   // place against the forks it made on EITHER lane, so this rail reads the membership lane beside its own (read only,
@@ -94,10 +97,10 @@ export function makeGovernanceBroadcast(callSkill) {
 }
 
 /** The rail's key↔ref binding, then — for a report kind only — its admission rule. */
-function withReportAdmission(bind, callSkill) {
+function withReportAdmission(bind, callSkill, adminsOf = null) {
   return (q) => {
     if (!isReportStatementKind(q?.kind)) return bind(q);   // every other kind: the binding alone, unchanged
-    return Promise.resolve(bind(q)).then((ok) => (ok ? reportStatementAdmissible(q, { callSkill }) : false));
+    return Promise.resolve(bind(q)).then((ok) => (ok ? reportStatementAdmissible(q, { callSkill, adminsOf }) : false));
   };
 }
 import { makeCircleReports } from './reportHost.js';

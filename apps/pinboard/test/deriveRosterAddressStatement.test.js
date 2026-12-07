@@ -5,7 +5,7 @@
  * address never comes back through it (deny-wins).
  */
 import { describe, it, expect } from 'vitest';
-import { deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
+import { deriveCircleAddress, signCircleLinkFromSeed, verifyCircleLink } from '@onderling/core';
 import { deriveRoster, linkProofsOf } from '../src/lib/deriveRoster.js';
 
 const seedOf  = (n) => new Uint8Array(32).fill(n);
@@ -58,6 +58,30 @@ describe('a member\'s own address statement', () => {
     const b = rowOf({ spineStatements: [said(2, { payload: { address: addrOf(2), proof: proofOf(2) } })] });
     expect(b.circleAddress).toBe(addrOf(1));
     expect(b.circleAddresses).toEqual([addrOf(1), addrOf(2)]);
+  });
+
+  it('two re-keys folded in either order give the same row, and its proof is its own address\'s', () => {
+    const rekeys = [said(2), { kind: 'address-revoke', author: 'B', subject: addrOf(1) }, said(3), { kind: 'address-revoke', author: 'B', subject: addrOf(2) }];
+    const orders = [rekeys, [rekeys[2], rekeys[3], rekeys[0], rekeys[1]], [...rekeys].reverse()];
+    for (const spineStatements of orders) {
+      const b = rowOf({ spineStatements });
+      expect(b.circleAddress).toBe(addrOf(3));
+      expect(b.circleAddresses).toEqual([addrOf(3)]);
+      expect(verifyCircleLink({ groupId: 'g1', address: b.circleAddress, memberRef: 'B', proof: b.circleAddressProof }), 'the row carries a proof of another address').toBe(true);
+    }
+  });
+
+  it('a primary statement whose own proof fails moves nothing, though its address was proven another way', () => {
+    const b = rowOf({ spineStatements: [said(2, { payload: { address: addrOf(2), proof: proofOf(2) } }),
+      said(2, { payload: { address: addrOf(2), proof: 'not-a-proof', primary: true } })] });
+    expect(b.circleAddress).toBe(addrOf(1));
+    expect(b.circleAddressProof).toBe(proofOf(1));
+  });
+
+  it('the takeover after a retired primary carries the surviving address\'s own proof', () => {
+    const b = rowOf({ spineStatements: [said(2, { payload: { address: addrOf(2), proof: proofOf(2) } }), { kind: 'address-revoke', author: 'B', subject: addrOf(1) }] });
+    expect(b.circleAddress).toBe(addrOf(2));
+    expect(b.circleAddressProof).toBe(proofOf(2));
   });
 
   it('its proof is checked ahead of the fold with the rest', () => {

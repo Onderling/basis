@@ -161,16 +161,24 @@ export function deriveRoster({
    * the set beyond itself.
    */
   const provenAddresses = new Map();
+  // webid → Map(address → proof): the proof that verified each proven address. Wherever the fold SETS a row's primary
+  // (a said primary, the takeover after a retirement) the row's proof comes from here, or is left out: a proof on a row
+  // stands for its check, so it is never one nobody checked, nor another address's (circleAddressKeys.js)
+  const provenProofs = new Map();
   // webid → { handle?, displayName?, avatarRef? } — what a member SAID about themselves on the lane (`member-props`)
   let saidByWebid = Object.create(null);
   const addProvenAddress = (webid, groupId, address, proof) => {
-    if (typeof webid !== 'string' || !webid) return;
-    if (typeof address !== 'string' || !address) return;
+    if (typeof webid !== 'string' || !webid) return false;
+    if (typeof address !== 'string' || !address) return false;
     // the proof must name THIS member (link proof v2): a copy of another member's proof is refused here
-    if (!verifyCircleLink({ groupId, address, memberRef: webid, proof })) return;   // unproven ⇒ refused, never stored
+    if (!verifyCircleLink({ groupId, address, memberRef: webid, proof })) return false;   // unproven ⇒ refused, never stored
     let set = provenAddresses.get(webid);
     if (!set) provenAddresses.set(webid, (set = new Set()));
     set.add(address);
+    let proofs = provenProofs.get(webid);
+    if (!proofs) provenProofs.set(webid, (proofs = new Map()));
+    if (!proofs.has(address)) proofs.set(address, proof);
+    return true;
   };
 
   const upsert = (webid, role, trailFields = {}) => {
@@ -400,14 +408,13 @@ export function deriveRoster({
   // (away, or its door not ready) still learns it from the lane's catch-up. Self-subject, and the address enters only
   // when its proof verifies (the same gate as every other address); a statement for a row that is not on the roster adds
   // no row. `primary` moves the primary slot: the last such statement in the fold's order wins. The retirements below
-  // apply after this, deny-wins: a retired address never comes back through it.
-  const saidPrimary = new Map();   // webid → { address, proof } its latest primary statement names (the proof travels with it)
+  // apply after this, deny-wins: a retired address never comes back through it. A primary statement counts only on its
+  // OWN proof verifying (an address already proven another way does not lend it that), and the row's proof is that one.
+  const saidPrimary = new Map();   // webid → { address, proof } its latest primary statement names, its own proof verified
   for (const st of addressStatementsOf(spineStatements)) {
     if (!roster.has(st.subject)) continue;
-    const before = provenAddresses.get(st.subject)?.has(st.payload.address) ?? false;
-    addProvenAddress(st.subject, st.circleId, st.payload.address, st.payload.proof);
-    const proven = before || (provenAddresses.get(st.subject)?.has(st.payload.address) ?? false);
-    if (proven && st.payload.primary === true) saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
+    const ownProofVerifies = addProvenAddress(st.subject, st.circleId, st.payload.address, st.payload.proof);
+    if (ownProofVerifies && st.payload.primary === true) saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
   }
 
   // ── ADDRESS REVOCATION (device revocation — the eviction machinery pointed inward) ────────────────
@@ -497,8 +504,11 @@ export function deriveRoster({
       addressSet = addressSet.filter((a) => !revoked.has(a));
       if (primary && revoked.has(primary)) {
         if (!retired.some((r) => r.address === primary)) retired.push(retiredOf(primary));
-        if (addressSet.length) merged.circleAddress = addressSet[0];
-        else delete merged.circleAddress;
+        if (addressSet.length) {
+          merged.circleAddress = addressSet[0];
+          const p = provenProofs.get(rec.webid)?.get(addressSet[0]);
+          if (p) merged.circleAddressProof = p; else delete merged.circleAddressProof;
+        } else { delete merged.circleAddress; delete merged.circleAddressProof; }
       }
       // …and every other address of theirs that a revocation names, though the row no longer lists it (a re-key's trail
       // row moved to the new address): what it signed before it stopped still binds through this entry

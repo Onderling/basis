@@ -29,6 +29,7 @@ export const membershipManifest = Object.freeze({
     // A member's OWN address, said on the lane (decision 2026-10-25): self-subject, the address and its link proof, and
     // whether it is now the primary. The fold admits it only on a verified proof. A re-key says the address it moves to
     // here before retiring the old one, so a member that missed the live announce learns it from catch-up.
+    // no `acceptedFrom` yet, on purpose: its mark (['self']) and its hostile entry come with the ops that act on others
     { id: 'membership.address', description: "A member states one of their OWN circle addresses with its link proof (self-subject; admitted only when the proof verifies; `primary` moves the primary).", writes: { scope: 'circle', what: 'keys' }, appends: [{ lane: MEMBERSHIP_LANE, kind: 'address' }] },
     { id: 'membership.addressRevoke', description: "A member revokes one of their OWN device addresses (self-subject; deny-wins — the revoked address never re-enters the row's set).", writes: { scope: 'circle', what: 'keys' }, appends: [{ lane: MEMBERSHIP_LANE, kind: 'address-revoke' }] },
     // Re-acceptance after a rules change: a member signs that they stand on the circle's CURRENT rules

@@ -841,6 +841,7 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
         transport: port, relayUrl: g.url, circleIds: g.ids,
         circleAddressFor: (cid) => n.agent?.circleAddressFor?.(cid) ?? null,
         circleAddressSignerFor: (cid) => n.agent?.circleAddressSignerFor?.(cid) ?? null,
+        formerAddressesFor: (cid) => n.agent?.formerCircleAddressesFor?.(cid) ?? [],
         alsoAddresses: n.agent?.ownAddressBindingsFor?.(g.ids[0]) ?? [],
       });
     }
@@ -852,6 +853,7 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
       circleIds: rest,
       circleAddressFor: (cid) => n.agent?.circleAddressFor?.(cid) ?? null,
       circleAddressSignerFor: (cid) => n.agent?.circleAddressSignerFor?.(cid) ?? null,
+      formerAddressesFor: (cid) => n.agent?.formerCircleAddressesFor?.(cid) ?? [],
       alsoAddresses: n.agent?.ownAddressBindings?.() ?? [],   // the person address, as the shells register it
     });
     // …and on EVERY other relay socket the node holds, as the shells register (`registerCircleAddressesOnRelays` over
@@ -864,6 +866,7 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
         transport: r.port, relayUrl: r.url, circleIds: rest,
         circleAddressFor: (cid) => n.agent?.circleAddressFor?.(cid) ?? null,
         circleAddressSignerFor: (cid) => n.agent?.circleAddressSignerFor?.(cid) ?? null,
+      formerAddressesFor: (cid) => n.agent?.formerCircleAddressesFor?.(cid) ?? [],
         alsoAddresses: n.agent?.ownAddressBindings?.() ?? [],
       });
     }

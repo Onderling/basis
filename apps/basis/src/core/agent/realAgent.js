@@ -1044,6 +1044,14 @@ export async function createRealHouseholdAgent(opts = {}) {
   const circleSeedFor = (circleId) => personaOf(circleId).circleSeed;
   const circleIdentityFor = (circleId) => personaOf(circleId).circleIdentityFor(circleId);
   const circleAddressFor = (circleId) => personaOf(circleId).circleAddressFor(circleId);
+  // The address this persona's previous root gives the circle (personaRuntime.js: one previous root, kept to the next
+  // re-key), when it is not the current one: listened at and spoken from only to hand a member over, never signed as.
+  const formerCircleAddressFor = (circleId) => {
+    const p = personaOf(circleId);
+    let a = null;
+    try { a = p.previousCircleAddressFor?.(circleId) ?? null; } catch { a = null; }
+    return a && a !== p.circleAddressFor(circleId) ? a : null;
+  };
   const circleSealingKeyPairFor = (circleId) => personaOf(circleId).circleSealingKeyPairFor(circleId);
   const ceremonyCommitmentFor = (circleId) => personaOf(circleId).ceremonyCommitmentFor(circleId);
   const signCeremonyCommitment = (circleId, address, commitment) => personaOf(circleId).signCeremonyCommitment(circleId, address, commitment);
@@ -1456,7 +1464,16 @@ export async function createRealHouseholdAgent(opts = {}) {
     // The transition, said out loud (B6). These members are still accepted on their canonical key
     // because refusing them would make them undeliverable rather than pseudonymous — a shrinking
     // set, not an open door, and the only way to know which it is in practice is to print it.
-    onAdmitted: ({ circleId, senderKey, ownAddress }) => speakAsHeard.heard(circleId, senderKey, ownAddress),
+    onAdmitted: ({ circleId, senderKey, ownAddress }) => {
+      speakAsHeard.heard(circleId, senderKey, ownAddress);
+      // A member that writes to an address this device moved off is handed over at once, not only when this device
+      // next has something for it: after a restart nothing may be on its way to it (what was held died with the run)
+      let current = null;
+      try { current = circleAddressFor(circleId); } catch { current = null; }
+      if (current && ownAddress && ownAddress !== current && speakAsHeard.reintroduceDue(circleId, senderKey, current)) {
+        introduceCurrentAgain(circleId, senderKey, current).catch(() => {});
+      }
+    },
     onCanonicalOnlyMembers: ({ circleId, count, of }) => console.warn(
       `[realAgent] ${count} of ${of} member(s) of ${circleId ?? 'a circle'} have no PROVEN per-circle `
       + 'address, so their canonical identity key is still accepted there — linkable across circles. '
@@ -5322,7 +5339,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (!epochSeeking.has(pid)) {
         const seek = createRestoreEpochSeek({
           moveTo: async (epoch) => {
-            await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch });
+            // a seek keeps no previous root: this device spoke from neither (the restore's hold), so nothing to hand over
+            await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch, seek: true });
             try {
               installCircleSigningIdentities({
                 circleIds: moved, circleAddressFor, circleIdentityFor,
@@ -7738,6 +7756,24 @@ export async function createRealHouseholdAgent(opts = {}) {
     await registerPersonAddressOnRelays();
     return sendCircleScoped(targetAddress, payload, { ...rest, sendAs: pa }, decision);
   }
+  /** The current address of a circle, introduced again to one member (sent through `sendCircleScoped`, so from the older
+   *  address that member admits): the hand-over of speakAsHeard.js. Best-effort. */
+  async function introduceCurrentAgain(circleId, to, current, decision = null) {
+    try {
+      const ann = ownCircleAddressAnnouncement({
+        circleId, memberWebid: circleSelfRef(circleId), primary: true, circleAddressFor,
+        signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
+        memberProofFor: (c, address) => memberProofFor(c, address),
+        ceremonyCommitmentFor, signCeremonyCommitment,
+      });
+      if (ann) {
+        await sendCircleScoped(to, {
+          subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `reintro:${current}:${to}:${Date.now()}`,
+        }, { circleId }, decision);
+      }
+    } catch (err) { console.warn(`[circle-address] could not introduce my current address again: ${err?.message ?? err}`); }
+  }
+
   async function sendCircleScoped(to, envelope, sendOpts = {}, decision = null) {
     // Circle-scoped routing (2026-07-29): map the circle to its CONNECTION POINTS and hand those down.
     // The app owns points; the transport layer owns transports; neither learns the other's vocabulary.
@@ -7790,19 +7826,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // …and while it is spoken to from an older one, the current address is introduced to it again from there (its first
     // introduction may have reached it before its door admitted the address that carried it, and was dropped)
     if (sendAs && current && sendAs !== current && speakAsHeard.reintroduceDue(circleId, to, current)) {
-      try {
-        const ann = ownCircleAddressAnnouncement({
-          circleId, memberWebid: circleSelfRef(circleId), primary: true, circleAddressFor,
-          signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
-          memberProofFor: (c, address) => memberProofFor(c, address),
-          ceremonyCommitmentFor, signCeremonyCommitment,
-        });
-        if (ann) {
-          await sendCircleScoped(to, {
-            subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `reintro:${current}:${to}:${Date.now()}`,
-          }, { circleId }, decision);
-        }
-      } catch (err) { console.warn(`[circle-address] could not introduce my current address again: ${err?.message ?? err}`); }
+      await introduceCurrentAgain(circleId, to, current, decision);
     }
     return wireSend(to, envelope, {
       guarantee: 'hold-forward',
@@ -12039,15 +12063,36 @@ export async function createRealHouseholdAgent(opts = {}) {
     forgetSelfIdentity:   (address) => sa.forgetSelfIdentity?.(address) ?? false,
     /** A persona's circle root moved (a re-key): the host registers the new per-circle addresses on its relays. */
     onCircleRootMoved: (fn) => { if (typeof fn !== 'function') return () => {}; circleRootMovedListeners.add(fn); return () => circleRootMovedListeners.delete(fn); },
-    installCircleIdentities: (circleIds) => installCircleSigningIdentities({
-      circleIds,
-      circleAddressFor,
-      circleIdentityFor,
-      registerSelfIdentity: registerCircleSelf,
-      onFailed: (cid) => console.warn(`[realAgent] no per-circle signing identity for ${cid} — this `
-        + 'device signs that circle as its global identity, and messages sealed to its per-circle '
-        + 'address cannot be opened.'),
-    }),
+    installCircleIdentities: async (circleIds) => {
+      const out = await installCircleSigningIdentities({
+        circleIds,
+        circleAddressFor,
+        circleIdentityFor,
+        registerSelfIdentity: registerCircleSelf,
+        onFailed: (cid) => console.warn(`[realAgent] no per-circle signing identity for ${cid} — this `
+          + 'device signs that circle as its global identity, and messages sealed to its per-circle '
+          + 'address cannot be opened.'),
+      });
+      // …and the address the previous root gives each circle, after a restart too: a member who was away through the
+      // re-key knows only that one. Its key opens what is sealed to it and signs the envelope of a hand-over from it
+      // (speakAsHeard.js); every statement is still signed by the current per-circle identity.
+      for (const cid of Array.isArray(circleIds) ? circleIds : []) {
+        const former = formerCircleAddressFor(cid);
+        if (!former) continue;
+        try {
+          const identity = await personaOf(cid).previousCircleIdentityFor(cid);
+          if (identity && registerCircleSelf(former, identity, { circleId: cid })) speakAsHeard.moved(cid, former);
+        } catch (err) { console.warn(`[realAgent] the previous address of ${cid} is not listened at: ${err?.message ?? err}`); }
+      }
+      return out;
+    },
+    /** The previous root's address of a circle with its signer (`[]` without one): the shells register it on the relays
+     *  that circle rides, beside the current (`registerCircleAddresses`' `formerAddressesFor`). */
+    formerCircleAddressesFor: (circleId) => {
+      const address = formerCircleAddressFor(circleId);
+      const sign = address ? (personaOf(circleId).previousCircleAddressSignerFor?.(circleId) ?? null) : null;
+      return address && sign ? [{ address, sign }] : [];
+    },
     // G12 — bind a member's PER-CIRCLE address to their identity key, so this device can seal to it.
     // Without this, routing to a per-circle address (G13 step C) throws `No pubKey registered` above the
     // transport and every message holds. The shells call it with the circle roster, which already carries

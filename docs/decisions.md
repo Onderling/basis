@@ -2675,6 +2675,37 @@ against the roles fold) makes every device agree; that is a row (L1430), for set
 demoted admin could still close what comes after the demotion. *The closer's role from the close's own `counted`:*
 the closer signs that list itself.
 
+## 2026-12-07 — A device keeps the one circle root it moved off, so a member who missed a re-key reaches it after a restart (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** a re-key moves this device to a new address in each circle. A member who was away through it knows only
+the old one. While the device runs, it keeps listening at the old address and hands the member over (it speaks to
+it from there and introduces the new address again). A restart ended that: the vault slot held only the current
+root, so the restarted device held no key for the old address. It could neither listen there nor speak from it,
+and what it had held for the away member died with the run. In a circle of two, no one else carries the new address
+over.
+
+**Decision:** the persona's vault slot keeps exactly ONE previous root `{epoch, seed}` beside the current one,
+sealed the same way, never logged or mirrored. The next re-key replaces it; a step back to an earlier epoch and a
+restore keep none. With it, after a restart the device:
+
+- re-installs the previous root's per-circle identities (so what is sealed to the old address opens);
+- registers the old address on the relays that circle rides, beside the current one, never on another circle's;
+- hands a member that writes there over to the current address at once.
+
+It signs nothing in the circle with the old key; only the envelope of the hand-over is.
+
+**Why:** the hand-over is the only path for the member of a two-person circle, and a restart is ordinary (a phone
+that is closed). The seed adds no exposure: the revoked device that the re-key answered knew it already.
+
+**Path through a third member (kept):** a device without the previous root (restored, fresh) still reaches the
+member through the lane: the next address is said there as a `membership.address` statement, which a third member's
+catch-up carries over.
+
+**Not done here:** after a circle is left, the old address stays registered on its relay (traffic to it meets no
+roster and is refused) until the next re-key replaces it. Taking it off would add it to every leave path.
+
 ## 2026-12-07 — A retired address's key version binds when the live chain builds on it (Fable ruled, on Opus's finding)
 
 **Context:** a retired address binds on content lanes by position: what landed on a device before the retirement did.
@@ -2687,7 +2718,7 @@ unreadable there.
 retired descends from it, through parents (its author's `parentHash` and its `deps`), among the statements the lane
 holds. Never a tip with no such descendant. The authority rule (who may establish, who may rotate) is applied first, the
 same as for any version. A version refused only because its live descendant has not landed yet is kept by the rail, in
-memory and bounded per circle (`keys.keptAwaitingDescendantPerCircle`), and judged again each time a statement lands; a
+memory and bounded per circle (`keys.keptAwaitingDescendantPerCircle`, 16: each landing judges every kept one again), and judged again each time a statement lands; a
 restart loses it, and the lane's catch-up brings it again. Chat, items and grants keep the position rule.
 
 **Why:** the key chain is what every later message is opened with; losing a version loses what was sealed under it.

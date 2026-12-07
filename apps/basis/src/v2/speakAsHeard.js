@@ -96,9 +96,17 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
     },
     moved(circleId, address) {
       if (!isStr(circleId) || !isStr(address)) return;
-      rankOf(circleId, address);
       let set = movedOff.get(circleId);
       if (!set) { set = new Set(); movedOff.set(circleId, set); }
+      // an address moved off is OLDER than every address not moved off, also when it is first seen after one of them:
+      // after a restart an envelope to the current address can land before the previous root's address is marked here,
+      // and ranked after it the old address would read as newer, keeping a handed-over member on it ("never back")
+      let list = order.get(circleId);
+      if (!list) { list = []; order.set(circleId, list); }
+      if (!list.includes(address)) {
+        const firstLive = list.findIndex((a) => !set.has(a));
+        if (firstLive < 0) list.push(address); else list.splice(firstLive, 0, address);
+      }
       set.add(address);
     },
     retired(circleId, address) {

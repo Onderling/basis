@@ -223,8 +223,9 @@ export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, ver
 }
 
 /** How many refused retired-address versions the key rail keeps per circle while their live descendant has not landed.
- *  A circle holds a few versions per re-key; the bound only stops a holder of a retired key filling memory. */
-export const KEY_KEPT_PER_CIRCLE = param({ key: 'keys.keptAwaitingDescendantPerCircle', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 64 });
+ *  A circle holds a few versions per re-key. The bound is also the COST per landing: each landing judges every kept
+ *  statement again, each with a full roster read, and a holder of a retired key can keep the set full. */
+export const KEY_KEPT_PER_CIRCLE = param({ key: 'keys.keptAwaitingDescendantPerCircle', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 16 });
 
 /**
  * The emit half the key-event SINK calls: wrap a raw key-event as a signed lane statement and

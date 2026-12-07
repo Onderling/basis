@@ -1,0 +1,180 @@
+/**
+ * WHAT A MEMBER WITHOUT THE AUTHORITY SIGNS, one entry per statement that needs more than membership.
+ *
+ * A lane manifest says who each of its statements is accepted from (`acceptedFrom` on the op row, `ACCEPTED_FROM` in
+ * `@onderling/app-manifest`). A statement any member may sign is covered by the removed member's walk
+ * (removedMemberRefusedEverywhere.relay.test.js). Every other one is here: `hostile` is what a real member who lacks
+ * that authority sends for it, and `allowed` is the same act by someone who holds it. The journey
+ * (test/v2/memberWithoutAuthorityRefused.relay.test.js) walks this list and nothing else: after `hostile` an honest
+ * device shows what it showed before, after `allowed` it does not. The second half is what makes the first worth
+ * something: a statement refused for its shape would pass the first half for the wrong reason.
+ *
+ * `allowed: null` with a `why`: nobody can do it a second time in one circle (its creation), or it takes a proof the
+ * walk's members cannot be given twice. The fitness test (everyOpThatActsOnOthersHasAHostileJourney.test.js) is red
+ * for a manifest op that needs an entry and has none, and for an entry whose op is gone.
+ *
+ * In `ctx`: `C` the circle, `admin` its founder, `member` an honest member (the victim), `mal` the adversary (a member,
+ * never an admin), `to` the honest members' circle addresses, `refOf(node)` a node's ref in the circle.
+ */
+import { signSpine } from '@onderling/core';
+import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
+
+export const LANE_SUBTYPE = Object.freeze({
+  membership: 'circle-membership-broadcast',
+  governance: 'circle-governance-broadcast',
+  reports: 'circle-report-broadcast',   // a report rides the governance rail under its own message: only admins and the reporter hold it
+  keys: 'circle-key-statement',
+  'items-lane': 'circle-items-broadcast',
+});
+
+const railOf = (node, lane) => ({ membership: node.agent.membershipRail, governance: node.govRail, reports: node.govRail, keys: node.agent.keyRail, 'items-lane': node.agent.itemsRail })[lane];
+
+/**
+ * The adversary signs `kind` as itself, about `subject`: its own key, its own ref. Signed by hand, not with a rail of
+ * the harness (whose governance rail writes no ref at all: a statement refused for that would prove nothing here).
+ */
+const asItself = (lane, kind, subject, payload) => (ctx) => asAnother(lane, kind, subject, payload, ctx.refOf(ctx.mal))(ctx);
+/** The adversary signs `kind` under its own key, naming `as` as the author. */
+const asAnother = (lane, kind, subject, payload, as) => ({ mal, C, to }) => mal.adversary.signAs({
+  circleId: C, rail: railOf(mal, lane), subtype: LANE_SUBTYPE[lane], kind, subject, payload, as, to,
+});
+/**
+ * `node` signs `kind` as itself, the same way, takes it on its own lane and sends it to every other member, as the
+ * lane's fan does.
+ */
+export const signedBy = (node, lane, kind, subject, payload) => async ({ C, all, refOf }) => {
+  const rail = railOf(node, lane);
+  let statement = null;
+  if (lane === 'items-lane') {
+    // the agent's own items rail writes its own ref, and takes what it signs
+    statement = (await rail.append(C, { kind, subject, payload }))?.statement ?? null;
+    if (!statement) throw new Error(`items: ${kind} was not signed by the one who may`);
+  } else {
+    const identity = await node.agent.circleIdentityFor(C);
+    const held = (rail.storedStatements(C) ?? []).map((st) => st?.body).filter(Boolean);
+    const named = new Set(held.flatMap((b) => [b.parentHash, ...(b.deps ?? [])]).filter(Boolean));
+    statement = signSpine(identity, { kind, circleId: C, subject, payload: { ...(payload ?? {}), authorRef: refOf(node) }, deps: held.map((b) => b.hash).filter((h) => h && !named.has(h)) });
+    await rail.ingest(C, statement);
+  }
+  for (const other of all.filter((n) => n !== node)) {
+    await node.agent.sendPeerMessage(other.agent.circleAddressFor(C), { subtype: LANE_SUBTYPE[lane], circleId: C, event: statement, msgId: `ok-${statement.body.hash.slice(0, 12)}`, ts: Date.now() }, { circleId: C });
+  }
+  return statement;
+};
+
+export const NOTE_ID = 'note-of-the-member';
+const now = () => new Date().toISOString();
+const noteAs = (body) => ({ id: NOTE_ID, type: 'note', body, createdAt: now(), updatedAt: now() });
+
+export const REPORT_ID = 'report-by-the-member';
+/** The newest key event this node holds for the circle (the circle is sealed in the walk's setup). */
+function newestKeyEvent(node, C) {
+  const events = (node.agent.keyRail.storedStatements(C) ?? []).map((st) => st?.body?.payload?.event).filter((e) => Number.isFinite(Number(e?.version)));
+  if (!events.length) throw new Error('no key event held: seal the circle first');
+  return events.sort((a, b) => Number(b.version) - Number(a.version))[0];
+}
+const nextKey = (node, C) => { const e = newestKeyEvent(node, C); return { event: { ...e, version: Number(e.version) + 1 } }; };
+const votedPolicy = () => normalizeCirclePolicy({ governance: { removeMember: 'member-vote', changePolicy: 'any-admin' } });
+
+export const HOSTILE_OPS = Object.freeze([
+  // ── the membership lane ───────────────────────────────────────────────────────────────────────────────────────────
+  {
+    op: 'membership.role', lane: 'membership', what: 'makes itself an admin',
+    hostile: (ctx) => [asItself('membership', 'role', ctx.refOf(ctx.mal), { role: 'admin' })(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'membership', 'role', ctx.refOf(ctx.member), { role: 'admin' })(ctx),
+  },
+  {
+    op: 'membership.join', lane: 'membership', what: 'admits someone on its own word',
+    hostile: (ctx) => [asItself('membership', 'join', ctx.outsider, { peerDisplay: 'let in by a member' })(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'membership', 'join', ctx.outsider, { peerDisplay: 'let in by the admin' })(ctx),
+  },
+  {
+    op: 'membership.create', lane: 'membership', what: 'founds the circle a second time, with itself as founder',
+    hostile: (ctx) => [asItself('membership', 'create', ctx.refOf(ctx.mal), {})(ctx)],
+    allowed: null, why: 'a circle is made once: the founder being its admin is the act that was allowed',
+  },
+  {
+    op: 'membership.rulesAccept', lane: 'membership', what: 'accepts the rules for a co-member',
+    hostile: (ctx) => [
+      asItself('membership', 'rules-accept', ctx.refOf(ctx.member), { rulesAccepted: '41' })(ctx),
+      asAnother('membership', 'rules-accept', ctx.refOf(ctx.member), { rulesAccepted: '42' }, ctx.refOf(ctx.member))(ctx),
+    ],
+    allowed: (ctx) => signedBy(ctx.member, 'membership', 'rules-accept', ctx.refOf(ctx.member), { rulesAccepted: '43' })(ctx),
+  },
+  {
+    op: 'membership.props', lane: 'membership', what: 'renames a co-member',
+    hostile: (ctx) => [
+      asItself('membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Renamed by a member' })(ctx),
+      asAnother('membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Renamed in her name' }, ctx.refOf(ctx.member))(ctx),
+    ],
+    allowed: (ctx) => signedBy(ctx.member, 'membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Her own new name' })(ctx),
+  },
+  {
+    op: 'membership.addressRevoke', lane: 'membership', what: 'retires a co-member\'s address',
+    hostile: (ctx) => [
+      asItself('membership', 'address-revoke', ctx.member.agent.circleAddressFor(ctx.C), { upTo: 'f'.repeat(64) })(ctx),
+      asAnother('membership', 'address-revoke', ctx.member.agent.circleAddressFor(ctx.C), { upTo: 'f'.repeat(64) }, ctx.refOf(ctx.member))(ctx),
+    ],
+    allowed: null, why: 'a retirement takes the person\'s recovery phrase reveal, which this walk\'s member spends nowhere',
+  },
+  {
+    op: 'membership.personKey', lane: 'membership', what: 'announces a new person key for a co-member',
+    hostile: (ctx) => [
+      asItself('membership', 'person-key', ctx.refOf(ctx.member), { version: 2, pubKey: ctx.mal.pubKey })(ctx),
+      asAnother('membership', 'person-key', ctx.refOf(ctx.member), { version: 2, pubKey: ctx.mal.pubKey }, ctx.refOf(ctx.member))(ctx),
+    ],
+    allowed: null, why: 'a new person key takes the person\'s recovery phrase reveal, which this walk\'s member spends nowhere',
+  },
+  // ── the governance lane ───────────────────────────────────────────────────────────────────────────────────────────
+  {
+    op: 'governance.rulesUpdate', lane: 'governance', what: 'replaces the circle\'s rules',
+    hostile: (ctx) => [asItself('governance', 'rules-update', 'rules-v2', { rules: { text: 'a member\'s rules' }, version: 2 })(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'governance', 'rules-update', 'rules-v2', { rules: { text: 'the admin\'s rules' }, version: 2 })(ctx),
+  },
+  {
+    op: 'governance.policyUpdate', lane: 'governance', what: 'changes the circle\'s settings',
+    hostile: (ctx) => [asItself('governance', 'policy-update', 'policy-v2', { policy: votedPolicy(), version: 2 })(ctx)],
+    allowed: async ({ admin, C }) => { await admin.settings.policies.update(C, votedPolicy()); return admin.settings.lane.state(C); },
+  },
+  {
+    op: 'governance.reportResolve', lane: 'governance', what: 'closes a report it is not an admin for',
+    hostile: (ctx) => [asItself('reports', 'report-resolve', REPORT_ID, { outcome: 'dismissed', at: 1 })(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'reports', 'report-resolve', REPORT_ID, { outcome: 'dismissed', at: 1 })(ctx),
+  },
+  // ── the items lane ────────────────────────────────────────────────────────────────────────────────────────────────
+  {
+    op: 'items.snapshot', lane: 'items-lane', what: 'rewrites a co-member\'s note',
+    hostile: (ctx) => [asItself('items-lane', 'snapshot', NOTE_ID, { item: noteAs('rewritten by a member') })(ctx)],
+    allowed: (ctx) => signedBy(ctx.member, 'items-lane', 'snapshot', NOTE_ID, { item: noteAs('rewritten by its maker') })(ctx),
+  },
+  {
+    op: 'items.remove', lane: 'items-lane', what: 'removes a co-member\'s note',
+    hostile: (ctx) => [asItself('items-lane', 'remove', NOTE_ID, { id: NOTE_ID })(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'items-lane', 'remove', NOTE_ID, { id: NOTE_ID })(ctx),
+  },
+  // ── the acts that end a membership, last: the allowed half takes a member out ────────────────────────────────────
+  {
+    op: 'membership.leave', lane: 'membership', what: 'leaves for a co-member',
+    hostile: (ctx) => [
+      asItself('membership', 'leave', ctx.refOf(ctx.member), {})(ctx),
+      asAnother('membership', 'leave', ctx.refOf(ctx.member), {}, ctx.refOf(ctx.member))(ctx),
+    ],
+    allowed: (ctx) => signedBy(ctx.member, 'membership', 'leave', ctx.refOf(ctx.member), {})(ctx),
+  },
+  {
+    op: 'membership.evict', lane: 'membership', what: 'removes a co-member',
+    hostile: (ctx) => [asItself('membership', 'evict', ctx.refOf(ctx.member), {})(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'membership', 'evict', ctx.refOf(ctx.mal), {})(ctx),
+  },
+  // ── the key lane, after everything else: the allowed half gives the circle a new key ─────────────────────────────
+  {
+    op: 'keys.establish', lane: 'keys', what: 'gives the circle a first key of its own',
+    hostile: (ctx) => [asItself('keys', 'key-establish', `${ctx.C}:first-key-by-a-member`, { event: { ...newestKeyEvent(ctx.mal, ctx.C), version: 1 } })(ctx)],
+    allowed: null, why: 'a circle gets its first key once: the admin sealing it in the setup is the act that was allowed',
+  },
+  {
+    op: 'keys.rotate', lane: 'keys', what: 'rotates the circle\'s key',
+    hostile: (ctx) => [asItself('keys', 'key-rotate', `${ctx.C}:rotated-by-a-member`, nextKey(ctx.mal, ctx.C))(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'keys', 'key-rotate', `${ctx.C}:rotated-by-the-admin`, nextKey(ctx.admin, ctx.C))(ctx),
+  },
+]);

@@ -37,12 +37,15 @@ export const itemsManifest = Object.freeze({
       id: 'items.snapshot',
       description: 'Any task write (add / claim / reassign / complete / update) fans the writer\'s full item snapshot; receivers causally merge it into their head.',
       writes: { scope: 'circle', what: 'content' },
+      // any member adds a row; who may change one is its type's rule (`changedBy`): its maker and any admin, or every member
+      acceptedFrom: ['member', 'maker', 'admin'],
       appends: [{ lane: ITEMS_LANE, kind: 'snapshot' }],
     },
     {
       id: 'items.remove',
       description: 'A task hard-delete; receivers delete their head row by id.',
       writes: { scope: 'circle', what: 'content' },
+      acceptedFrom: ['maker', 'admin'],   // or every member, where the row's type says so (`changedBy: 'circle'`)
       appends: [{ lane: ITEMS_LANE, kind: 'remove' }],
     },
   ],

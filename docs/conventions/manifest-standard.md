@@ -170,6 +170,17 @@ device-log lanes) are checked like the app manifests.
   A writing op without `what` has no weight; once a door reads the weight, that door does not offer it. The
   same guard checks the words; the ops that owe them today are its baseline
   (`scripts/manifest-what-baseline.json`), which only shrinks (`--update` only removes).
+- **`acceptedFrom` on an op that appends to a circle's lane** — who a receiving device accepts the signed
+  statement from (`ACCEPTED_FROM`): `member` (any member), `self` (a member, about their own row only), `admin`,
+  `founder` (whoever made the circle), `maker` (the member who made the thing it changes). A list: each word is a
+  case (`membership.join` is `['self', 'admin']`). It says where the authority is checked, which is on the
+  receiving device: an op's own check stops only a well-behaved app
+  ([`enforceability.md`](enforceability.md)). An op that names anything but `member` acts on others, and has an
+  entry in the basis app's `test/support/hostileOps.js`: what a member who lacks the authority signs, and the same
+  act by someone who may. `memberWithoutAuthorityRefused.relay.test.js` walks that list over a real relay, and the
+  fitness test `everyOpThatActsOnOthersHasAHostileJourney.test.js` is red for a statement with no `acceptedFrom`
+  and for one that needs an entry and has none, so a new such op lands with its journey. Nothing reads the field
+  at runtime; the journey is what holds it to the code.
 - **`hosts: string[]` at the top level** — every network host the app's own code reaches (`[]` for none). An
   endpoint the person configures — their pod, their relay — is not a fixed host and is not listed. **A
   declaration, not a check:** `lint-manifest-scopes` verifies that the array is there, and

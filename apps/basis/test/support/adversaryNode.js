@@ -32,6 +32,7 @@ export async function bootAdversaryNode(label = 'adversary', opts = {}) {
 export function asAdversary(node) {
   const agent = node.agent;
   const remembered = new Map();   // circleId → [[co-member address, key]] (rememberCircle)
+  const signedLast = new Map();   // circle + message → the hash of the last statement it signed by hand there (signAs)
   node.adversary = {
     /**
      * ANNOUNCES AN ADDRESS IT DOES NOT HOLD: its own, honestly built announcement for `circleId`, with the address
@@ -113,6 +114,33 @@ export function asAdversary(node) {
       return { statement, sent: await node.adversary.sendSigned({ circleId, subtype, statement, to }) };
     },
 
+    /**
+     * SIGNS AS SOMEONE ELSE: a statement under its own circle key whose signed payload names another member as its
+     * author (`authorRef: as`), sent straight to each of `to`. An honest rail always writes its own ref; nothing but the
+     * receiver's check of key against ref stands in the way. Each one follows the last it signed this way on that rail
+     * (the first follows the lane's frontier here), so its key signs one line and never two statements off one parent:
+     * a receiver that refuses it does so for what it says, not for a fork.
+     * @returns {Promise<{statement: object, sent: number}>}
+     */
+    signAs(a) { const next = signing.then(() => signOneAs(a)); signing = next.catch(() => {}); return next; },
+  };
+  /** One hand-signed statement at a time: two at once would both follow the same parent. */
+  let signing = Promise.resolve();
+  async function signOneAs({ circleId, rail, subtype, kind, subject, payload, as, to }) {
+      const identity = await agent.circleIdentityFor?.(circleId);
+      if (!identity?.pubKey) throw new Error('adversary: no circle key to sign with');
+      const line = `${circleId}\u0000${subtype}`;
+      let deps = signedLast.has(line) ? [signedLast.get(line)] : null;
+      if (!deps) {
+        const held = (rail.storedStatements(circleId) ?? []).map((st) => st?.body).filter(Boolean);
+        const named = new Set(held.flatMap((b) => [b.parentHash, ...(b.deps ?? [])]).filter(Boolean));
+        deps = held.map((b) => b.hash).filter((h) => h && !named.has(h));
+      }
+      const statement = signSpine(identity, { kind, circleId, subject, payload: { ...(payload ?? {}), authorRef: as }, deps });
+      signedLast.set(line, statement.body.hash);
+      return { statement, sent: await node.adversary.sendSigned({ circleId, subtype, statement, to }) };
+  }
+  Object.assign(node.adversary, {
     /** Send a statement it signed straight to each of `to`, in the circle lanes' wire shape. @returns {Promise<number>} */
     async sendSigned({ circleId, subtype, statement, to }) {
       const msgId = `adv-${subtype}-${String(statement?.body?.hash ?? '').slice(0, 12)}`;
@@ -154,7 +182,7 @@ export function asAdversary(node) {
         + (await node.adversary.sendSigned({ circleId, subtype: 'circle-key-statement', statement: b, to }));
       return { a, b, parent: head.body.hash, sent };
     },
-  };
+  });
   return node;
 }
 

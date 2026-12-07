@@ -219,6 +219,22 @@ export const WRITE_WHATS = Object.freeze(['content', 'preference', 'control', 'k
 export const REVEALS = Object.freeze(['keys', 'none']);
 
 /**
+ * WHO A SIGNED STATEMENT IS ACCEPTED FROM, by every device that receives it: `acceptedFrom` on an op row that appends
+ * to a circle's lane (`appends`), a list of one or more of:
+ *   • `member`  — any member of the circle, about anything the lane carries;
+ *   • `self`    — a member, about their own row only (their leaving, their name, their own keys);
+ *   • `admin`   — an admin of the circle;
+ *   • `founder` — whoever made the circle;
+ *   • `maker`   — the member who made the thing it changes (an item type may open its rows to every member).
+ * It says where the authority is CHECKED: on the receiving device, because an op's own check stops only a
+ * well-behaved app. A statement that names anything but `member` acts on others in some case; each has a journey in
+ * which a member who lacks the authority signs it and an honest device does not take it (the basis app's
+ * `test/support/hostileOps.js`, held by its fitness test).
+ * @type {ReadonlyArray<'member'|'self'|'admin'|'founder'|'maker'>}
+ */
+export const ACCEPTED_FROM = Object.freeze(['member', 'self', 'admin', 'founder', 'maker']);
+
+/**
  * How heavy an op is: a number from 1 to 6 that FOLLOWS from what the row declares, never declared itself.
  *   1 reads · 2 writes my own content or preference (person/device) · 3 writes a circle's content or preference ·
  *   4 writes my own control · 5 writes a circle's control · 6 writes keys, or any op that `reveals: 'keys'` (its

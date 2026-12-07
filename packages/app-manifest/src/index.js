@@ -59,6 +59,7 @@ export {
   // How heavy an op is (L977): what it writes beside where, what a read hands out, and the 1-6 that follows.
   WRITE_WHATS,
   REVEALS,
+  ACCEPTED_FROM,
   opWeight,
 } from './atoms.js';
 

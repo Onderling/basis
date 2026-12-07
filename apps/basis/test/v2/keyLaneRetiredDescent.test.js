@@ -16,7 +16,7 @@ import { describe, it, expect } from 'vitest';
 import { AgentIdentity, signSpine } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { EventLog } from '../../src/eventLog.js';
-import { makeKeyRail, keyBindingVerifier, keyEventsFromRail } from '../../src/v2/keyRail.js';
+import { makeKeyRail, keyEventsFromRail, KEY_KEPT_PER_CIRCLE } from '../../src/v2/keyRail.js';
 import { KEY_EVENT_KIND } from '@onderling/pod-client';
 
 const CIRCLE = 'key-lane-retired-descent';
@@ -46,16 +46,15 @@ async function scene() {
     eventLog: new EventLog({ initial: [], muted: [] }),
     circleIdentityFor: async () => me,
     myRef: 'ref-me',
-    verifyBinding: keyBindingVerifier(rosterSkill([admin, member])),
+    callSkill: rosterSkill([admin, member]),   // the rail's own verifier, as the agent builds it
   });
-  return { rail, establish, grant, rotate, forged };
+  return { rail, establish, grant, rotate, forged, old, sign };
 }
 
-/** Deliver in `order`, then the lane's pull-all catch-up: every statement the sender holds, the receiver lacks, again. */
-async function deliver(rail, order, senderHolds) {
+/** Deliver in `order`, as the fan does, one at a time: no catch-up. A version refused for want of its live descendant is
+ *  kept by the rail and judged again when a statement lands. */
+async function deliver(rail, order) {
   for (const st of order) await rail.ingest(CIRCLE, st);
-  const held = new Set(rail.storedStatements(CIRCLE).map((s) => s.body.hash));
-  for (const st of senderHolds) if (!held.has(st.body.hash)) await rail.ingest(CIRCLE, st);
 }
 
 const versionsOf = async (rail) => (await keyEventsFromRail(rail, CIRCLE)).map((e) => `v${e.version}:${(e.recipients ?? []).join('+')}`).sort();
@@ -64,13 +63,13 @@ const EXPECTED = ['v1:r-admin', 'v1:r-admin+r-me', 'v2:r-admin+r-me'];
 describe('a retired address\'s key statements bind when a live version descends from them', () => {
   it('the old chain first, then the live rotation (a member catching up after the re-key)', async () => {
     const s = await scene();
-    await deliver(s.rail, [s.establish, s.grant, s.rotate], [s.establish, s.grant, s.rotate]);
+    await deliver(s.rail, [s.establish, s.grant, s.rotate]);
     expect(await versionsOf(s.rail)).toEqual(EXPECTED);
   });
 
   it('the live rotation first, then the old chain it builds on', async () => {
     const s = await scene();
-    await deliver(s.rail, [s.rotate, s.establish, s.grant], [s.establish, s.grant, s.rotate]);
+    await deliver(s.rail, [s.rotate, s.establish, s.grant]);
     expect(await versionsOf(s.rail)).toEqual(EXPECTED);
   });
 
@@ -78,9 +77,10 @@ describe('a retired address\'s key statements bind when a live version descends 
     for (const order of [[s0 => s0.forged, s0 => s0.establish, s0 => s0.grant, s0 => s0.rotate], [s0 => s0.establish, s0 => s0.grant, s0 => s0.rotate, s0 => s0.forged]]) {
       const s = await scene();
       const sts = order.map((f) => f(s));
-      await deliver(s.rail, sts, sts);
+      await deliver(s.rail, sts);
       const held = s.rail.storedStatements(CIRCLE).map((st) => st.body.hash);
       expect(held, 'the forgery landed').not.toContain(s.forged.body.hash);
+      expect(s.rail.keptAwaitingDescendant(CIRCLE), 'only the forgery is left waiting').toEqual([s.forged.body.hash]);
       const { disputed } = await s.rail.readVerified(CIRCLE);
       expect([...(disputed ?? [])], 'the forgery made the old chain a fork').toEqual([]);
       expect(await versionsOf(s.rail)).toEqual(EXPECTED);
@@ -89,7 +89,31 @@ describe('a retired address\'s key statements bind when a live version descends 
 
   it('a retired address\'s tip with no live descendant is not taken', async () => {
     const s = await scene();
-    await deliver(s.rail, [s.establish, s.grant], [s.establish, s.grant]);
+    await deliver(s.rail, [s.establish, s.grant]);
     expect(await versionsOf(s.rail)).toEqual([]);
+    expect(s.rail.keptAwaitingDescendant(CIRCLE).length, 'kept, to be judged again when its descendant lands').toBe(2);
+  });
+
+  it('a revoked device signing as the retired address cannot flood the kept set: capped per circle, the oldest out', async () => {
+    const s = await scene();
+    const flood = [];
+    let parent = s.establish.body.hash;
+    for (let i = 0; i < KEY_KEPT_PER_CIRCLE + 5; i += 1) {
+      const st = s.sign(s.old, 'key-rotate', { ...evt(2, [`r-thief-${i}`]) }, parent);
+      flood.push(st); parent = st.body.hash;
+    }
+    await deliver(s.rail, flood);
+    const kept = s.rail.keptAwaitingDescendant(CIRCLE);
+    expect(kept.length).toBe(KEY_KEPT_PER_CIRCLE);
+    expect(kept, 'the oldest stayed').not.toContain(flood[0].body.hash);
+    expect(kept, 'the newest went').toContain(flood[flood.length - 1].body.hash);
+    expect(await versionsOf(s.rail), 'a flooded statement landed').toEqual([]);
+  });
+
+  it('only a retired address\'s statement is kept: a stranger\'s refusal is not', async () => {
+    const s = await scene();
+    const stranger = await AgentIdentity.generate(new VaultMemory());
+    await deliver(s.rail, [s.sign(stranger, 'key-rotate', evt(2, ['r-x']), null)]);
+    expect(s.rail.keptAwaitingDescendant(CIRCLE)).toEqual([]);
   });
 });

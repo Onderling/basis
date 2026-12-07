@@ -2674,3 +2674,31 @@ against the roles fold) makes every device agree; that is a row (L1430), for set
 **Alternatives:** *today's admins alone:* reopens every proposal an admin closed and left. *Any former admin:* a
 demoted admin could still close what comes after the demotion. *The closer's role from the close's own `counted`:*
 the closer signs that list itself.
+
+## 2026-12-07 — A retired address's key version binds when the live chain builds on it (Fable ruled, on Opus's finding)
+
+**Context:** a retired address binds on content lanes by position: what landed on a device before the retirement did.
+A statement arriving has no position, so a device that folded a re-key's retirement before the key versions the old
+address signed refused them all. Measured: a member catching up after a re-key held only the new version, and a box
+that heard its own rotations after its retirement refused two of them; what was sealed under those versions was
+unreadable there.
+
+**Decision:** on the key lane only, a retired address's version binds when a version bound by an address that is not
+retired descends from it, through parents (its author's `parentHash` and its `deps`), among the statements the lane
+holds. Never a tip with no such descendant. The authority rule (who may establish, who may rotate) is applied first, the
+same as for any version. A version refused only because its live descendant has not landed yet is kept by the rail, in
+memory and bounded per circle (`keys.keptAwaitingDescendantPerCircle`), and judged again each time a statement lands; a
+restart loses it, and the lane's catch-up brings it again. Chat, items and grants keep the position rule.
+
+**Why:** the key chain is what every later message is opened with; losing a version loses what was sealed under it.
+A live address building on an old version vouches for it. A thief holding the retired key can sign, but nothing live
+builds on what it signs.
+
+**Risk, named:** a version the old address signed after its retirement that a live version then builds on binds; only
+an honest live signer builds on it, and it signed what it held. The fork rule and the recipients fold see only bound
+statements: a forgery is refused at ingest, so it never shows as a fork of the old chain.
+
+**Alternatives:** *the position rule alone:* the case above. *Asking the circle again when a parent is missing (the gap
+ask):* tried; in the box's forced order it asked one peer and the version did not come back. *Binding every retired
+address's version:* a thief's forgery would bind.
+

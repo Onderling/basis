@@ -1,19 +1,20 @@
 /**
  * A MEMBER WHO CATCHES UP AFTER A RE-KEY GETS THE KEY STATEMENTS THE OLD ADDRESS SIGNED BEFORE ITS RETIREMENT.
  *
- * A re-key retires the address a person signed with. On a content lane (keys among them) a retired address binds only
- * by POSITION: a statement that landed on this device before the retirement did still binds, anything after is refused
- * (`addressBindsOnRow`), and a statement arriving at ingest has no position yet. So a member that was away, and whose
- * catch-up brings the membership lane (with the retirement) before the key lane, would refuse the key statements the
- * old address signed while it was live: the key versions sealed before the re-key, and what was sealed with them.
+ * A re-key retires the address a person signed with. A member that was away, whose catch-up brings the retirement
+ * before the key lane, refused the key versions the old address signed while it was live: a retired address bound on
+ * the key lane only by position, and a statement arriving has none. What was sealed under those versions was unreadable.
+ * The key lane now binds such a version when the live chain builds on it (keyRail.js `liveVersionDescends`); the oldest
+ * arrives before its live descendant, so the rail keeps it and judges it again when the descendant lands.
  *
- * Forced here with the real signed statements: A seals the circle and re-keys while B is away; B then takes A's lanes
- * by its own ingest, in both orders.
+ * Real agents over the bus: A seals the circle and re-keys while B is away; B takes the retirement first, then A's key
+ * statements by its own router, oldest first.
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import {
-  bootRealAgentNode, connectNodesOverBus, pairCircle, until, teardown, goOffline, bootSealedCircle,
+  bootRealAgentNode, connectNodesOverBus, pairCircle, until, teardown, goOffline, goOnline, bootSealedCircle,
 } from './support/pairRealAgents.js';
+import { KEY_STATEMENT_BROADCAST, keyEventsFromRail } from '../src/v2/keyRail.js';
 import { ownAnnouncementFor } from '../src/v2/circleAddressAnnounce.js';
 import { rosterBindingVerifier, makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 import { EventLog } from '../src/eventLog.js';
@@ -54,39 +55,28 @@ async function scene() {
   expect(keyBySettled.length, 'A signed no key statement as the address it then retired').toBeGreaterThan(0);
   const one = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: 'gone-1', circleIds: [GROUP] });
   expect(one.rekey?.ok, JSON.stringify(one.rekey)).toBe(true);
-  return { A, B, settled, keyBySettled, rowOfA };
+  return { A, B, settled, rowOfA };
 }
 
-/** B takes A's lanes by its own ingest: membership first (`membershipFirst`) or keys first. Returns each key verdict. */
-async function catchUp({ A, B, keyBySettled }, { membershipFirst }) {
-  const membership = async () => {
-    for (const st of A.agent.membershipRail.storedStatements(GROUP) ?? []) await B.agent.membershipRail.ingest(GROUP, st);
-  };
-  const keys = async () => {
-    const out = [];
-    for (const st of keyBySettled) out.push(await B.agent.keyRail.ingest(GROUP, st));
-    return out;
-  };
-  if (membershipFirst) { await membership(); return keys(); }
-  const r = await keys(); await membership(); return r;
-}
+const versionsOf = async (node) => (await keyEventsFromRail(node.agent.keyRail, GROUP)).map((e) => `v${e.version}:${e.sealed}`).sort();
 
 describe('key statements an address signed before its retirement, reaching a member after it', () => {
   const nodes = [];
   afterAll(async () => { await teardown(...nodes); });
 
-  it('keys first, then the retirement (the control): taken', async () => {
+  it('the member takes the retirement first, then the key lane by the fan: it ends with every version the admin holds', async () => {
     const s = await scene(); nodes.push(s.A, s.B);
-    const verdicts = await catchUp(s, { membershipFirst: false });
-    expect(verdicts.map((v) => (v?.ok ? 'taken' : `refused: ${v?.reason}`))).toEqual(verdicts.map(() => 'taken'));
-  }, 180_000);
-
-  it('the retirement first, then the keys: still taken (they were signed while the address was live)', async () => {
-    const s = await scene(); nodes.push(s.A, s.B);
-    const verdicts = await catchUp(s, { membershipFirst: true });
-    const row = await s.rowOfA();
-    expect((row?.retiredAddresses ?? []).map((r) => r?.address ?? r), 'B never folded the retirement').toContain(s.settled);
-    const said = verdicts.map((v) => (v?.ok ? 'taken' : `refused: ${v?.reason}`));
-    expect(said, JSON.stringify(said)).toEqual(verdicts.map(() => 'taken'));
+    const { A, B } = s;
+    // the retirement reaches B first (its membership catch-up), while still away
+    for (const st of A.agent.membershipRail.storedStatements(GROUP) ?? []) await B.agent.membershipRail.ingest(GROUP, st);
+    expect(((await s.rowOfA())?.retiredAddresses ?? []).map((r) => r?.address ?? r), 'B never folded the retirement').toContain(s.settled);
+    // back, and A's key statements reach B as a fan does, oldest first, through B's own router
+    await goOnline(B, { announceTo: A });
+    for (const st of A.agent.keyRail.storedStatements(GROUP) ?? []) {
+      await B._routerRef.fn({ from: A.agent.circleAddressFor(GROUP), payload: { subtype: KEY_STATEMENT_BROADCAST, circleId: GROUP, event: st } });
+    }
+    const want = await versionsOf(A);
+    const ok = await until(async () => (JSON.stringify(await versionsOf(B)) === JSON.stringify(want) ? true : null), { timeout: 20000, step: 200 });
+    expect(ok, `B holds ${JSON.stringify(await versionsOf(B))}, A holds ${JSON.stringify(want)}`).toBe(true);
   }, 180_000);
 });

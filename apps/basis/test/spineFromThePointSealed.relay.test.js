@@ -17,7 +17,10 @@ import { EventLog } from '../src/eventLog.js';
 const CIRCLE = 'point-sealed-circle';
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 
-describe('the key lane from the point, sealed', () => {
+// BOTH ARRIVAL ORDERS of the box's own ceremony: as the messages come, and with the retirement of the box's old address
+// folded on the box BEFORE any key statement that address signed (a key version a retired address signed binds when the
+// live chain builds on it: keyRail.js `liveVersionDescends`; before that rule the box refused its own rotations here)
+describe.each([{ retirementFirst: false }, { retirementFirst: true }])('the key lane from the point, sealed (the retirement first: $retirementFirst)', ({ retirementFirst }) => {
   let relay; let A; let B; let A2;
   afterAll(async () => { await teardown(A, B, A2); try { await relay?.close?.(); } catch { /* */ } });
 
@@ -104,12 +107,34 @@ describe('the key lane from the point, sealed', () => {
     const keyRail = A2.agent.keyRail;
     const origAppend = keyRail.append.bind(keyRail);
     keyRail.append = async (...x) => { boxKeyAppends += 1; return origAppend(...x); };
+    // the forced order: a key statement from the address the box is about to retire waits until the box folded that
+    // retirement (the order a slow relay or a late carry gives)
+    const boxOld = A2.agent.circleAddressFor(CIRCLE);
+    const boxRetired = async () => (((await A2.agent.callSkill('pinboard', 'listGroupMembers', { groupId: CIRCLE }))?.members ?? [])
+      .find((m) => m.webid === A2.pubKey)?.retiredAddresses ?? []).some((x) => (x?.address ?? x) === boxOld);
+    const boxIngest = A2.agent.keyRail.ingest;
+    let heldBack = 0;
+    if (retirementFirst) {
+      A2.agent.keyRail.ingest = async (cid, st) => {
+        if (st?.body?.author === boxOld && !(await boxRetired())) {
+          heldBack += 1;
+          await until(async () => ((await boxRetired()) ? true : null), { timeout: 30000, step: 100 });
+        }
+        return boxIngest(cid, st);
+      };
+    }
     const r = await A2.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: lostId, circleIds: [CIRCLE] });
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     expect(await until(async () => ((await latestRecipients()).includes(lostKey) ? null : true), { timeout: 20000, step: 200 }),
       'the point never rotated past the revoked device\'s key').toBe(true);
     keyRail.append = origAppend;
     expect(boxKeyAppends, 'the box wrote on the key lane itself').toBe(0);
+    // the box holds every key version the point holds, the ones its old address signed among them
+    const versions = async (node) => (await keyEventsFromRail(node.agent.keyRail, CIRCLE)).map((e) => `v${e.version}:${String(e.sealed).slice(-12)}`).sort().join(',');
+    expect(await until(async () => ((await versions(A2)) === (await versions(A)) ? true : null), { timeout: 20000, step: 200 }),
+      `the box holds ${await versions(A2)}, the point ${await versions(A)}`).toBe(true);
+    A2.agent.keyRail.ingest = boxIngest;
+    if (retirementFirst) expect(heldBack, 'the forced order held nothing back: it tested the usual order').toBeGreaterThan(0);
     // what comes next is sealed to the survivors — the box (the person) among them
     const env = await postSealed({ admin: A, members: [A2], groupId: CIRCLE, text: 'na de intrekking' });
     const opened = await until(() => { try { return readSealed(A2, env, CIRCLE) === 'na de intrekking' ? true : null; } catch { return null; } }, { timeout: 15000, step: 200 });

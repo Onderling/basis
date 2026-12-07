@@ -61,9 +61,11 @@ export function addressBindsOnRow(row, author, atSeq = null, { hash = null, chai
     // `upTo` — the same on every device, in any arrival order; nothing after it. Local arrival order cannot be that cut
     // there (a fresh device may hear the retirement first), nor causal depth (the signer picks its own parents).
     if (typeof r.upTo === 'string' && r.upTo && typeof chainOf === 'function') return typeof hash === 'string' && inAuthorChainUpTo(chainOf, author, r.upTo, hash);
-    // a CONTENT lane (chat, items, grants, keys) has no `upTo` in its own chains: the POSITION rule — what landed here
+    // a CONTENT lane (chat, items, grants) has no `upTo` in its own chains: the POSITION rule — what landed here
     // before the retirement did still binds. Weaker than the spine's cut (a forged line backdated into the window before
     // the retirement reached this device binds); a per-lane cut is the later fix. Erasing the person's history is worse.
+    // The KEY lane adds a rule of its own on top (keyRail.js `liveVersionDescends`): a retired address's version also
+    // binds when a version bound by a live address descends from it.
     return Number.isFinite(atSeq) && Number.isFinite(r.atSeq) && atSeq < r.atSeq;
   });
 }

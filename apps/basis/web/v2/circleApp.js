@@ -804,7 +804,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -3772,7 +3772,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
         const r = await room?.shareReach?.(thread.peerAddr, { wantBack: false, press: { trigger: 'reach-back-yes', event: ev ?? null } });
         const said = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
         if (r?.ok) room?.settleReach?.(thread.peerAddr);
-        if (said) thread.messages.push({ origin: r?.ok ? 'user' : 'bot', text: t(`circle.nearbyScreen.${said.key}`) });
+        if (said) thread.messages.push({ origin: r?.ok ? 'user' : 'bot', text: nearbyNoticeText(said, t) });
         rerender();
       }
     },
@@ -4313,12 +4313,14 @@ function showConnectionPoints() {
   };
   loadNkn().then(() => draw()).catch(() => {});
 
+  // each point's circles: the ones recorded at a join AND the ones riding it now (one answer with the recovery file).
+  // The "Carries:" line and the remove warning both read THIS list (L1405).
+  const shownPoints = () => withRiddenCircles(store.list(), {
+    circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
+    relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
+  });
   const draw = () => renderConnectionPoints(rootEl, {
-    // each point's circles: the ones recorded at a join AND the ones riding it now (one answer with the recovery file)
-    points: withRiddenCircles(store.list(), {
-      circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
-      relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
-    }),
+    points: shownPoints(),
     // the "Carries:" line names each circle (pointCarriesLine), from the names this device's circle list holds
     nameOf: (cid) => (circlesCache ?? []).find((c) => c?.id === cid)?.name ?? null,
     t, removing, addError, nkn, onSetNkn,
@@ -4329,7 +4331,7 @@ function showConnectionPoints() {
     onBack: () => showMyData({ group: 'connection' }),
     onAdopt: (url) => { store.adopt(url); draw(); },
     // Ask before removing: the impact report is the point of this screen.
-    onRemove: (url) => { removing = { url, ...store.impactOfRemoving(url) }; draw(); },
+    onRemove: (url) => { removing = { url, ...store.impactOfRemoving(url, shownPoints()) }; draw(); },
     onCancelRemove: () => { removing = null; draw(); },
     // Removing DISCONNECTS. Leaving the socket open on a point the person just deleted is the list
     // claiming one thing while the transport does another — the disagreement this screen exists to end.

@@ -541,6 +541,29 @@ describe('the circles a point carries: recorded at a join, and riding it now', (
   });
 });
 
+describe('the remove warning reads the circles the "Carries:" line reads (L1405)', () => {
+  it('a point that carries circles only by riding them warns that removing it cuts them off', () => {
+    const store = build();
+    store.addManually(A);
+    const shown = withRiddenCircles(store.list(), { circleIds: ['nknaan', 'start'], relays: [{ url: A }] });
+    expect(shown.find((p) => p.url === A).circles).toEqual(['nknaan', 'start']);
+    expect(store.impactOfRemoving(A, shown)).toMatchObject({ known: true, circles: ['nknaan', 'start'], losesReachability: ['nknaan', 'start'], stillReachable: [] });
+  });
+  it('a circle riding a second adopted point is still reachable; one riding only a suggested point is cut off', () => {
+    const store = build();
+    store.addManually(A); store.addManually(B);
+    store.suggest('wss://suggested.example', 'alleen');
+    const shown = withRiddenCircles(store.list(), {
+      circleIds: ['beide', 'alleen'], relays: [{ url: A }, { url: B }], relaysOf: (c) => (c === 'alleen' ? [{ url: A }] : null),
+    });
+    expect(store.impactOfRemoving(A, shown)).toMatchObject({ losesReachability: ['alleen'], stillReachable: ['beide'] });
+  });
+  it('a point the store does not hold stays unknown, whatever the shown list says', () => {
+    const store = build();
+    expect(store.impactOfRemoving(A, [{ url: A, circles: ['c1'], adopted: true }])).toMatchObject({ known: false, losesReachability: [] });
+  });
+});
+
 describe('the "Carries:" line names each circle a point carries, never its id', () => {
   const t = (key, params) => (key === 'circle.nearbyScreen.point_carries' ? `Carries: ${params.circles}`
     : key === 'circle.nearbyScreen.point_carries_none' ? 'No circle uses this yet'

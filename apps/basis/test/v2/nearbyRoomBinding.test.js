@@ -316,7 +316,8 @@ describe('heard, not sent — the room rides the app\'s delivery receipts', () =
     // …and when that receipt reaches a's shell, its handler feeds the binding:
     expect(nodes.a.onReceipt('b', { subtype: 'delivery-receipt', messageId: ask.id })).toBe(true);
     expect(nodes.a.heardBy(ask.id)).toBe(1);
-    expect(heardAtA).toEqual([{ msgId: ask.id, heard: 1 }]);
+    // the first: my ask is out and its row shows at once, heard by nobody yet (nearbyMyAskKeptAtOnce.test.js)
+    expect(heardAtA).toEqual([{ msgId: ask.id, heard: 0 }, { msgId: ask.id, heard: 1 }]);
     nodes.a.onReceipt('b', { subtype: 'delivery-receipt', messageId: ask.id });   // a repeat is not a second peer
     expect(nodes.a.heardBy(ask.id)).toBe(1);
     expect(nodes.a.onReceipt('b', { subtype: 'delivery-receipt', messageId: 'not-ours' })).toBe(false);

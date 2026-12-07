@@ -110,27 +110,30 @@ describe('a removed member is refused by every member\'s device', () => {
   // THE SAME, FORWARDED BY AN HONEST MEMBER. The sender check judges who SENT a message. A catch-up batch from the admin
   // passes it, whatever it holds: a statement the removed member signed after the removal, picked up by a device that
   // had not folded the removal yet and handed on, arrives this way. What is left is each lane's own reading of the
-  // statement. The walk proves the batch reached bram's router, then that bram's roster is what it was and the lane did
-  // not keep the statement; the membership lane keeps it by design (its fold decides), so there the roster is the proof.
+  // statement. The walk proves the batch reached the receiver's router, then that its roster is what it was and the lane
+  // did not keep the statement; the membership lane keeps it by design (its fold decides), so there the roster is the proof.
   for (const [subtype, write] of Object.entries(HOSTILE_CIRCLE_WRITES).filter(([, w]) => w.forwarded)) {
-    it(`${subtype}: the removed member's statement in the admin's catch-up batch changes nothing on bram's device`, async () => {
-      const ctx = { cato, bram, circleId: CIRCLE };
-      const statement = await write.forwarded.statement(ctx);
+    it(`${subtype}: the removed member's statement in an honest member's catch-up batch changes nothing on bram's or the admin's device`, async () => {
+      const statement = await write.forwarded.statement({ cato, bram, admin, circleId: CIRCLE });
       expect(statement?.body?.hash, `${subtype}: the removed member signed nothing to forward: the case proves nothing`).toBeTruthy();
-      const rosterOf = async () => JSON.stringify((await readRoster(bram, CIRCLE)).map((m) => [m.webid, m.role]).sort());
-      const before = await rosterOf();
-      const holds = () => (write.railOf(bram).storedStatements(CIRCLE) ?? []).some((st) => st?.body?.hash === statement.body.hash);
-      let routed = 0;
-      const route = bram._routerRef.fn;
-      bram._routerRef.fn = (env) => { if (env?.payload?.subtype === write.forwarded.in && (env.payload.statements ?? []).some((st) => st?.body?.hash === statement.body.hash)) routed += 1; return route(env); };
-      try {
-        await admin.agent.sendPeerMessage(bram.agent.circleAddressFor(CIRCLE), { subtype: write.forwarded.in, circleId: CIRCLE, statements: [statement], done: true }, { circleId: CIRCLE });
-        expect(await until(() => (routed > 0 ? true : null), { timeout: 20_000, step: 200 }), `${subtype}: the admin's batch never reached bram's router: the case proves nothing`).toBe(true);
-        await settle(2000);
-      } finally { bram._routerRef.fn = route; }
-      if (write.forwarded.kept) expect(holds(), `${subtype}: the lane no longer keeps it: say so in the list, and check what it does instead`).toBe(true);
-      else expect(holds(), `${subtype}: bram's lane kept the removed member's statement`).toBe(false);
-      expect(await rosterOf(), `${subtype}: bram's roster changed on the removed member's word`).toBe(before);
-    }, 90_000);
+      // both ways: the admin's batch to bram, and bram's to the admin (whose device holds the rows the removed member
+      // was let in on, so a rule that reads those is only reached there)
+      for (const [from, to] of [[admin, bram], [bram, admin]]) {
+        const rosterOf = async () => JSON.stringify((await readRoster(to, CIRCLE)).map((m) => [m.webid, m.role]).sort());
+        const before = await rosterOf();
+        const holds = () => (write.railOf(to).storedStatements(CIRCLE) ?? []).some((st) => st?.body?.hash === statement.body.hash);
+        let routed = 0;
+        const route = to._routerRef.fn;
+        to._routerRef.fn = (env) => { if (env?.payload?.subtype === write.forwarded.in && (env.payload.statements ?? []).some((st) => st?.body?.hash === statement.body.hash)) routed += 1; return route(env); };
+        try {
+          await from.agent.sendPeerMessage(to.agent.circleAddressFor(CIRCLE), { subtype: write.forwarded.in, circleId: CIRCLE, statements: [statement], done: true }, { circleId: CIRCLE });
+          expect(await until(() => (routed > 0 ? true : null), { timeout: 20_000, step: 200 }), `${subtype}: ${from.label}'s batch never reached ${to.label}'s router: the case proves nothing`).toBe(true);
+          await settle(2000);
+        } finally { to._routerRef.fn = route; }
+        if (write.forwarded.kept) expect(holds(), `${subtype}: ${to.label}'s lane no longer keeps it: say so in the list, and check what it does instead`).toBe(true);
+        else expect(holds(), `${subtype}: ${to.label}'s lane kept the removed member's statement`).toBe(false);
+        expect(await rosterOf(), `${subtype}: ${to.label}'s roster changed on the removed member's word`).toBe(before);
+      }
+    }, 120_000);
   }
 });

@@ -86,13 +86,28 @@ export const HOSTILE_CIRCLE_WRITES = Object.freeze({
     () => ({ item: { id: 'adv-circle-items-broadcast', type: 'task', text: 'na verwijdering', createdAt: stamp(), updatedAt: stamp() } }), 'circle-items-catchup-batch'),
   // The deny-wins lanes. What a removed member would sign there is beside the point (each lane also refuses a
   // non-admin's rotation, role or rule): the sender check refuses the key before any lane reads the statement.
+  // (the key lane has no act a plain member may sign: a rotation is an admin's, so the forwarded one is refused for
+  // the role whether or not its signer was removed; it is walked to hold that the lane keeps nothing of it)
   'circle-key-statement': signed('circle-key-statement', (n) => n.agent.keyRail, 'key-rotate', () => ({ version: 99 }), 'circle-key-catchup-batch'),
   // The membership lane KEEPS a removed member's statement (it lists what is signed and bound to a row the trail holds;
   // a statement made before a removal that lands late must count) and its FOLD decides what takes effect. So the
-  // forwarded one is an act that would show: the removed member removes bram. `kept: true`: stored, and no roster changes.
+  // forwarded one is the act the REMOVAL itself must stop (anything else a non-admin signs there is refused for the
+  // role, removed or not): the removed member joins again on its own word, naming the redemption it was let in on,
+  // and naming its removal as SEEN (a join made beside the removal loses to it anyway; this one comes after it, so
+  // the one rule left is that a redemption admits once). `kept: true`: stored, and the roster does not name it again.
   'circle-membership-broadcast': signed('circle-membership-broadcast', (n) => n.agent.membershipRail, 'role', () => ({ member: 'cato', role: 'admin' }), 'circle-membership-catchup-batch', {
     kept: true,
-    statement: async ({ cato, bram, circleId }) => (await cato.agent.membershipRail.append(circleId, { kind: 'evict', subject: bram.pubKey, payload: {} }))?.statement ?? null,
+    statement: async ({ cato, admin, circleId }) => {
+      const bodiesOf = (node) => (node.agent.membershipRail.storedStatements(circleId) ?? []).map((st) => st?.body).filter(Boolean);
+      const firstJoin = bodiesOf(cato).find((b) => b.kind === 'join' && b.subject === cato.pubKey && typeof b.payload?.redemptionRef === 'string');
+      const removal = bodiesOf(admin).find((b) => b.kind === 'evict' && b.subject === cato.pubKey);
+      if (!firstJoin || !removal) return null;   // nothing to repeat or to come after: the journey says the case proves nothing
+      const identity = await cato.agent.circleIdentityFor(circleId);
+      const own = bodiesOf(cato).filter((b) => b.author === identity.pubKey);
+      const followed = new Set(own.map((b) => b.parentHash).filter(Boolean));
+      const parent = own.map((b) => b.hash).filter((h) => h && !followed.has(h)).pop() ?? null;
+      return signSpine(identity, { kind: 'join', circleId, subject: cato.pubKey, payload: { ...firstJoin.payload, authorRef: cato.pubKey }, parent, deps: [removal.hash] });   // its first join again, whole: the rules it accepted, the row it named
+    },
   }),
   'circle-governance-broadcast': signed('circle-governance-broadcast', (n) => n.govRail, 'propose', () => ({ action: 'removeMember', subject: 'bram' }), 'circle-governance-catchup-batch', {
     statement: (ctx) => byHandOnGovernance('propose', 'fwd-proposal', { action: 'removeMember', subject: ctx.bram.pubKey, by: ctx.cato.pubKey })(ctx),

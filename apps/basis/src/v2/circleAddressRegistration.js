@@ -35,9 +35,13 @@ import { POINT_KIND } from './connectionPoints.js';
  *   store, every circle is treated as riding the default
  * @param {string|null} [a.defaultRelayUrl]  the deployment default relay
  * @param {(err: Error, circleId: string) => void} [a.onError]
+ * @param {(circleId: string) => Array<{address: string, sign: Function}>} [a.formerAddressesFor]  the address this
+ *   device's previous root gives the circle (`agent.formerCircleAddressesFor`): registered only where the circle's
+ *   current one is, never on a relay of another circle (two addresses of one circle on one socket link nothing new)
  * @returns {Promise<{registered: string[], skippedOffRelay: string[], noAddress: string[], failed: string[]}>}
  */
 export async function registerCircleAddresses({
+  formerAddressesFor = null,
   alsoAddresses = [],   // [{ address, sign }] — the person address (see below)
   transport,
   relayUrl,
@@ -94,6 +98,16 @@ export async function registerCircleAddresses({
     } catch (err) {
       out.failed.push(circleId);
       report(onError, err, circleId);
+    }
+    // …and where it moved from at the last re-key: a member who was away through it still writes there
+    let former = [];
+    try { former = typeof formerAddressesFor === 'function' ? (formerAddressesFor(circleId) ?? []) : []; } catch { former = []; }
+    for (const b of Array.isArray(former) ? former : []) {
+      if (!b || typeof b.address !== 'string' || !b.address || b.address === address || typeof b.sign !== 'function') continue;
+      try {
+        const r = await transport.addAddress(b.address, { sign: b.sign });
+        if (!r?.ok) report(onError, new Error(r?.reason ?? 'bind-failed'), circleId);
+      } catch (err) { report(onError, err, circleId); }
     }
   }
   // The person's own address(es) beside the per-circle ones — the current person key (2026-09-16), which the

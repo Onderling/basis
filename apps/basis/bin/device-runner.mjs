@@ -967,6 +967,8 @@ if (relayUrl) {
       // each self on its own sockets: a persona's circle registers on the persona's, beside its own person address
       relaysOf: (cid) => agent.relaysFor?.(cid) ?? null,
       alsoAddressesOf: (cid) => agent.ownAddressBindingsFor?.(cid) ?? [],
+      // …and where each circle moved from at the last re-key, on the same relays (a member away through it writes there)
+      formerAddressesFor: (cid) => agent.formerCircleAddressesFor?.(cid) ?? [],
       circlesForPoint,
       defaultRelayUrl: relayUrl,
       onError: (err, cid) => console.warn(`device-runner: circle-address register failed (${String(cid).slice(0, 12)}…):`, err?.message ?? err),

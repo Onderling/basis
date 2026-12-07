@@ -80,5 +80,8 @@ describe('my question is on my screen at once, and an early answer is kept', () 
     const built = createAsk({ text: 'x', from: 'a', now });
     await expect(a.askChannel.broadcast(built.ask)).rejects.toThrow();
     expect(a.myAsks()).toEqual([]);
+    // …and nothing counts as heard for it: no count shown, and a delivery receipt for it is not taken as an ask's
+    expect(a.heardBy(built.ask.id)).toBe(0);
+    expect(a.onReceipt('b', { subtype: 'delivery-receipt', messageId: built.ask.id }), 'a receipt for a withdrawn ask was counted').toBe(false);
   });
 });

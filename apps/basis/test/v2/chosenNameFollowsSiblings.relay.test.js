@@ -85,11 +85,20 @@ describe('a name chosen for one circle follows the person\'s other devices', () 
     const onA2 = await until(async () => ((await recordOf(A2, X))?.chosenName?.handle === 'Masker' ? true : null), { timeout: 15000, step: 250 });
     expect(onA2, `A2's record for X: ${JSON.stringify(await recordOf(A2, X))}`).toBe(true);
 
-    // (2) a rename on A2 signs no persona name into X
-    const before = saidBy(A2, X, A2.pubKey).length;
+    // (2) a rename on A2 signs no persona name into X. Both devices sign as the one persona, so A's own history in X
+    // (its join, "Anna") reaches A2 by sync, possibly late: wait until A2 holds all of it, or that old join statement
+    // reads as something the rename signed (seen under load, 2 runs in 6). And what is new is told by hash, not by
+    // position: the stored list is not in arrival order (1 run in 12 still put the old join last).
+    const hashesOf = (n) => new Set(saidBy(n, X, A2.pubKey).map((b) => b.hash));
+    const caughtUp = await until(async () => {
+      const held = hashesOf(A2);
+      return [...hashesOf(A)].every((h) => held.has(h)) ? true : null;
+    }, { timeout: 15000, step: 100 });
+    expect(caughtUp, 'A2 never held A\'s own history in X').toBe(true);
+    const before = hashesOf(A2);
     await A2.agent.callSkill('pinboard', 'setMyDisplayName', { displayName: 'Anna de Vries' });
     await new Promise((r) => { setTimeout(r, 2500); });
-    const inX = saidBy(A2, X, A2.pubKey).slice(before);
+    const inX = saidBy(A2, X, A2.pubKey).filter((b) => !before.has(b.hash));
     expect(JSON.stringify(inX), `what A2 holds for itself in X: ${JSON.stringify(inX)}`).not.toMatch(/Anna/);
     const inZ = await until(async () => (JSON.stringify(saidBy(A2, Z, A2.pubKey)).includes('Anna de Vries') ? true : null), { timeout: 10000, step: 250 });
     expect(inZ, 'the rename reached the circle without a mask').toBe(true);

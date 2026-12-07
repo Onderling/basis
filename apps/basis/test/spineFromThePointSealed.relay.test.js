@@ -113,7 +113,29 @@ describe('the key lane from the point, sealed', () => {
     // what comes next is sealed to the survivors — the box (the person) among them
     const env = await postSealed({ admin: A, members: [A2], groupId: CIRCLE, text: 'na de intrekking' });
     const opened = await until(() => { try { return readSealed(A2, env, CIRCLE) === 'na de intrekking' ? true : null; } catch { return null; } }, { timeout: 15000, step: 200 });
-    expect(opened, `the box cannot read after its own ceremony — the phone at ${String(A.agent.circleAddressFor(CIRCLE)).slice(0, 8)}, the box at ${String(A2.agent.circleAddressFor(CIRCLE)).slice(0, 8)}; re-key ${JSON.stringify(r?.rekey)}`).toBe(true);
+    // on a red, the box's key chain says why (a refused key statement prints nothing): the versions it holds, and the
+    // verdict its own key lane gives each key statement the phone holds and it lacks (not delivered, or refused, and why)
+    const boxKeyChain = async () => {
+      try {
+        const held = await keyEventsFromRail(A2.agent.keyRail, CIRCLE);
+        const fold = foldKeyEvents(held, { groupId: CIRCLE });
+        const versions = fold ? [fold.version, ...(fold.history ?? []).map((h) => h.version)] : [];
+        const hashOf = (st) => st?.body?.hash ?? st?.hash ?? null;
+        const boxHas = new Set((A2.agent.keyRail.storedStatements(CIRCLE) ?? []).map(hashOf));
+        const lacks = (A.agent.keyRail.storedStatements(CIRCLE) ?? []).filter((st) => !boxHas.has(hashOf(st)));
+        const row = (await A2.agent.callSkill('pinboard', 'listGroupMembers', { groupId: CIRCLE }))?.members?.find((m) => m.webid === A2.pubKey) ?? null;
+        const retired = new Set((row?.retiredAddresses ?? []).map((x) => x?.address ?? x));
+        const verdicts = [];
+        for (const st of lacks) {
+          let v;
+          try { v = await A2.agent.keyRail.verify(CIRCLE, st); } catch (err) { v = { ok: false, reason: `threw: ${err?.message ?? err}` }; }
+          const by = String(st?.body?.author ?? '?');
+          verdicts.push(`${st?.body?.kind ?? '?'} by ${by.slice(0, 8)}${retired.has(by) ? ' (an address the box retired)' : ''}: ${v?.ok ? 'not delivered (the box would take it)' : `refused, ${v?.reason}`}`);
+        }
+        return `the box's key chain: versions ${JSON.stringify(versions)} from ${held.length} event(s); the phone's ${lacks.length} key statement(s) the box lacks: ${verdicts.join('; ') || 'none'}`;
+      } catch (err) { return `the box's key chain could not be read: ${err?.message ?? err}`; }
+    };
+    expect(opened, `the box cannot read after its own ceremony — the phone at ${String(A.agent.circleAddressFor(CIRCLE)).slice(0, 8)}, the box at ${String(A2.agent.circleAddressFor(CIRCLE)).slice(0, 8)}; re-key ${JSON.stringify(r?.rekey)}; ${opened ? '' : await boxKeyChain()}`).toBe(true);
     // …and the claim itself: the REVOKED device's own key opens nothing that came after
     const { sealingKeyPairFromNetworkKey, readKeyChain, openAcrossKeyChain, open } = await import('@onderling/pod-client');
     const { deriveCircleSeed, b64encode } = await import('@onderling/core');

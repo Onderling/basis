@@ -1,7 +1,8 @@
 /**
  * EVERY WRITE A CIRCLE MEMBER MAY SEND HAS A HOSTILE SENDER WALKING IT. The wire register (src/v2/wireRegister.js)
- * names every kind of circle message; each one that can carry something to keep (a signed statement, a batch of them,
- * an address, a recipe) is listed here with the write a REMOVED member still sends on it. The journey
+ * names every kind of circle message; each one is listed here with what a REMOVED member still sends on it: a signed
+ * statement, a batch of them, an address, a recipe, and also an ask or an offer (a catch-up request that is answered
+ * is a read after the removal). The journey
  * (test/v2/removedMemberRefusedEverywhere.relay.test.js) walks this list and nothing else, so what is listed is what is
  * walked; the fitness test (test/fitness/everyCircleWriteHasAHostileJourney.test.js) is red when the register gains a
  * circle message that is not listed. A new lane cannot land without its hostile write.
@@ -11,17 +12,9 @@
  */
 import { WIRE } from '../../src/v2/wireRegister.js';
 
-/** An ask or an offer carries nothing to keep (the register declares `writes: []` for the ones a shell maps). */
-const CARRIES_NOTHING = /-catchup-(request|offer)$/;
-
-/** The circle messages that can carry something a device would keep: every circle row but the asks and offers. */
+/** Every circle message in the register: all of them are walked, none is left out by its name. */
 export function circleWritesAMemberMaySend(wire = WIRE) {
-  return Object.keys(wire).filter((name) => wire[name]?.home === 'circle' && !CARRIES_NOTHING.test(name));
-}
-
-/** The circle messages left out as carrying nothing, for the fitness test to hold against their declared `writes`. */
-export function circleAsksAndOffers(wire = WIRE) {
-  return Object.keys(wire).filter((name) => wire[name]?.home === 'circle' && CARRIES_NOTHING.test(name));
+  return Object.keys(wire).filter((name) => wire[name]?.home === 'circle');
 }
 
 /** What is out of step between the register and a list of hostile writes: the unwalked, and entries for no row. */
@@ -49,6 +42,11 @@ const raw = (subtype, bodyOf) => ({
 });
 /** A catch-up answer nobody asked for: an empty, finished batch is enough, the sender check refuses the key. */
 const batch = (subtype) => raw(subtype, () => ({ statements: [], done: true }));
+/** A catch-up ask from a key that was removed: answered, it would hand the lane's statements to someone outside. The
+ *  walk holds that it never reaches a handler (the sender check refuses the key), so nothing is sent back. */
+const ask = (subtype) => raw(subtype, () => ({ frontier: [], answerEmpty: true }));
+/** A catch-up offer ("I hold this much for you") from a key that was removed: taking it up would ask that key for more. */
+const offer = (subtype) => raw(subtype, () => ({ count: 3, approxBytes: 900 }));
 
 /**
  * The hostile write per circle message, keyed by its wire subtype. `send` leaves the removed member's device; `isOurs`
@@ -77,4 +75,11 @@ export const HOSTILE_CIRCLE_WRITES = Object.freeze({
   'circle-key-catchup-batch': batch('circle-key-catchup-batch'),
   'circle-membership-catchup-batch': batch('circle-membership-catchup-batch'),
   'circle-governance-catchup-batch': batch('circle-governance-catchup-batch'),
+  'circle-chat-catchup-request': ask('circle-chat-catchup-request'),
+  'circle-items-catchup-request': ask('circle-items-catchup-request'),
+  'circle-key-catchup-request': ask('circle-key-catchup-request'),
+  'circle-membership-catchup-request': ask('circle-membership-catchup-request'),
+  'circle-governance-catchup-request': ask('circle-governance-catchup-request'),
+  'circle-chat-catchup-offer': offer('circle-chat-catchup-offer'),
+  'circle-items-catchup-offer': offer('circle-items-catchup-offer'),
 });

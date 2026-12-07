@@ -20,9 +20,10 @@
  * rail's own ingest binding (`bindingOk`) kept the line out. That second gate stays, for every lane.
  *
  * EVERY WRITE A CIRCLE MEMBER MAY SEND, the same way (test/support/hostileCircleWrites.js: one entry per circle message
- * in the wire register that can carry something to keep; a fitness test is red when the register gains one that is not
+ * in the wire register; a fitness test is red when the register gains one that is not
  * listed). After chat, the removed member signs a statement with each lane's own rail (items, key, membership,
- * governance, a report; `writeOnLane`), and sends an address announce, a recipe and an unasked catch-up batch per lane
+ * governance, a report; `writeOnLane`), and sends an address announce, a recipe, an unasked catch-up batch per lane,
+ * and each lane's catch-up ask and offer (an ask answered would be a read after the removal)
  * in their wire shape, each straight to bram. Each step proves arrival and that bram's
  * sender check refused it. Seen with each gate out: the sender check out, every step goes red; the lanes' shared
  * ingest binding (circleEntryRail.js) out, every step stays green. With the sender check out the items, key and

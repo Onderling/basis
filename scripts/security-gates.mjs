@@ -77,6 +77,15 @@ export const SECURITY_GATES = Object.freeze([
     mustFail: ['every statement that needs more than membership is in the hostile list'],
   },
   {
+    id: 'proposal-close-authority',
+    promise: 'only an admin, or the proposer taking back their own proposal, closes it: a plain member\'s close of a co-member\'s proposal is not folded (it would freeze the vote on every device)',
+    sites: [
+      { file: 'apps/basis/src/v2/governanceLog.js', find: 'if (!adminNow && !keptOnly && !withdrawal) continue;', replace: 'if (false) continue;' },
+    ],
+    journey: WITHOUT_AUTHORITY,
+    mustFail: ['governance.resolve: a member closes a co-member\'s open proposal'],
+  },
+  {
     id: 'key-fork-detection',
     promise: 'an admin who signs two different key rotations off one parent is trusted for neither',
     sites: [

@@ -33,8 +33,8 @@ describe('saveFileToChosenPlace', () => {
     const fs = fakeSaf();
     fs.EncodingType.UTF8 = 'utf8';
     const text = '{"v":1,"naam":"Anna Ögren"}';
-    const r = await saveFileToChosenPlace({ text, name: 'onderling-recovery.json', mime: 'application/json' }, { fs });
-    expect(r).toEqual({ ok: true, uri: 'content://tree/Downloads/onderling-recovery#application/json', name: 'onderling-recovery' });
+    const r = await saveFileToChosenPlace({ text, name: 'basis-recovery.json', mime: 'application/json' }, { fs });
+    expect(r).toEqual({ ok: true, uri: 'content://tree/Downloads/basis-recovery#application/json', name: 'basis-recovery' });
     expect(fs.written.get(r.uri)).toBe(text);
     expect(fs.writeAsStringAsync.mock.calls[0][2].encoding).toBe('utf8');
   });

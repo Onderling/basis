@@ -161,6 +161,19 @@ export function reachShareNotice(result) {
   return { key: 'reach_not_shared_failed' };
 }
 
+/**
+ * THE WORDS OF A NEARBY NOTICE (`reachShareNotice`, `faceNoticeFor`): its sentence with what it names filled in. Every
+ * shell paints a notice through this, the Nearby screen and a contact thread alike: a thread that filled the key itself
+ * dropped the name and printed the placeholder ("You shared how to reach you with" and then the braces).
+ * @param {{key: string, vars?: object}|null|undefined} notice
+ * @param {(key: string, vars?: object) => string} t
+ * @returns {string|null} null for "say nothing"
+ */
+export function nearbyNoticeText(notice, t) {
+  if (!notice?.key || typeof t !== 'function') return null;
+  return t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {});
+}
+
 /** A presence payload, rebuilt field by field; `from` from the wire. */
 export function receivePresence(payload, fromAddress, now = () => Date.now()) {
   if (payload?.subtype !== PRESENCE_MESSAGE) return null;

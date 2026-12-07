@@ -36,6 +36,7 @@ import { ASK_MAX_TEXT } from '../../src/v2/nearbyAsks.js';
 import { CARD_MAX_LABEL, CARD_MAX_LINE, CHAT_MAX_TEXT } from '../../src/v2/nearbyRoom.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { nearbyTabs } from '../../src/v2/nearbyTabs.js';
+import { nearbyNoticeText } from '../../src/v2/nearbyRoomBinding.js';   // a notice's words, its name filled in
 import { nearbyStream, nearbyTabNews } from '../../src/v2/nearbyStream.js';
 import { nearbyMenu } from '../../src/v2/nearbyMenu.js';
 import { nearbyWizardStep, nearbyCardTags } from '../../src/v2/nearbyWizard.js';
@@ -376,7 +377,7 @@ export function renderCircleNearby(container, {
     el.className = 'circle-nearby__notice';
     el.dataset.notice = notice.key;
     el.setAttribute('role', 'status');
-    el.textContent = tr(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {});
+    el.textContent = nearbyNoticeText(notice, tr);
     return el;
   }
 

@@ -31,6 +31,34 @@ describe('createPersonaRuntime — one persona\'s keys, named once (N = 1)', () 
     expect(p.initialPersonKey?.version).toBe(1);
   });
 
+  it('a re-key keeps exactly ONE previous root beside the current, through a restart; the next re-key replaces it, a step back or a restore\'s seek keeps none', async () => {
+    const root = Bootstrap.create().bootstrap;
+    const chatVault = new VaultMemory();
+    const boot = () => createPersonaRuntime({ profileId: 'default', ownerRoot: root, custody: { mode: 'root' }, chatVault });
+    const rootAt = (e) => deriveCircleRoot(root.deriveAgentSeed('default'), e);
+    const at = (e) => deriveCircleAddress(rootAt(e), CIRCLE);
+    const p = await boot();
+    expect(p.previousCircleAddressFor(CIRCLE), 'a persona that never re-keyed holds no previous root').toBeNull();
+    expect(await p.switchCircleRoot({ epoch: 1, seed: rootAt(1) })).toBe(true);
+    expect(p.circleAddressFor(CIRCLE)).toBe(at(1));
+    expect(p.previousCircleAddressFor(CIRCLE)).toBe(at(0));
+    // the restart: the same disk, a new runtime
+    const again = await boot();
+    expect(again.circleAddressFor(CIRCLE)).toBe(at(1));
+    expect(again.previousCircleAddressFor(CIRCLE), 'the restart lost the previous root').toBe(at(0));
+    expect((await again.previousCircleIdentityFor(CIRCLE)).pubKey).toBe(at(0));
+    expect(typeof again.previousCircleAddressSignerFor(CIRCLE)).toBe('function');
+    // the next re-key: the one previous is now the root it moved off, the oldest gone
+    await again.switchCircleRoot({ epoch: 2, seed: rootAt(2) });
+    expect((await boot()).previousCircleAddressFor(CIRCLE)).toBe(at(1));
+    // a step back (a restored device that found no member at a later epoch) keeps none
+    await again.switchCircleRoot({ epoch: 1, seed: rootAt(1), back: true });
+    expect((await boot()).previousCircleAddressFor(CIRCLE)).toBeNull();
+    // a restored device's seek forward keeps none either: it said nothing from the root it left
+    await again.switchCircleRoot({ epoch: 2, seed: rootAt(2), seek: true });
+    expect((await boot()).previousCircleAddressFor(CIRCLE)).toBeNull();
+  });
+
   it('a persona other than the default needs the owner root on the device — a delegated device cannot derive one', async () => {
     await expect(createPersonaRuntime({ profileId: 'p-0123456789ab', ownerRoot: null, custody: { mode: 'delegation', deviceId: 'd' }, chatVault: new VaultMemory() }))
       .rejects.toThrow(/ceremony-required/);

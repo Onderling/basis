@@ -112,6 +112,18 @@ until the rest of this page is written.
   `apps/pinboard/src/lib/deriveRoster.js`, `apps/basis/src/v2/circleSenderAuthorization.js` and realAgent
   (`rekeyPersona`). Proof: `apps/basis/test/revokeTwoRekeysWhileAway.test.js`,
   `apps/pinboard/test/deriveRosterAddressStatement.test.js`.
+- **Through a restart.** The persona's vault slot keeps exactly one previous circle root beside the current one,
+  sealed the same way, replaced at the next re-key; a restore keeps none, and a step back to an earlier epoch keeps
+  none. With it a device that restarted after a re-key still holds the key of the address it moved off: it registers
+  that address on the relays the circle rides (beside the current one, never on another circle's relay), listens
+  there, and a member that writes to it is handed over to the current address at once. It signs nothing in the
+  circle with it, only the envelope of that hand-over. The revoked device the re-key answered knew that root already.
+  Without it (a restored or fresh device) the member learns the new address from the lane, through a third member's
+  catch-up; in a circle of two that path does not exist. Lives in `apps/basis/src/core/agent/personaRuntime.js`
+  (`switchCircleRoot`, `previousCircleAddressFor`), realAgent (`installCircleIdentities`, `formerCircleAddressesFor`,
+  the hand-over on admit) and `apps/basis/src/v2/circleAddressRegistration.js` (`formerAddressesFor`). Proof:
+  `apps/basis/test/rekeyThenRestart.test.js`, `apps/basis/test/personaRuntime.test.js`,
+  `apps/basis/test/v2/circleAddressRegistration.test.js`.
 
 <!-- catalogue-ops
 household: podSessionReady

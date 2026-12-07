@@ -18,7 +18,7 @@ import { VaultMemory, seedFromString, seedToString } from '@onderling/vault';
 import {
   AgentIdentity, deriveCircleAddress, circleIdentity, deriveCircleSeed, deriveCircleRoot, signCeremonyCommitmentFromSeed, ceremonyCommitment,
   authorityPubKeyB64Of, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId, firstDeviceIdFor,
-  b64encode, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, loadPersonKey,
+  b64encode, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, loadPersonKey, circleAddressSigner,
 } from '@onderling/core';
 import { sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
@@ -166,14 +166,28 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
   // A device with the root derives it (and keeps the epoch in the persona's slot); a device enrolled without the root
   // was handed it at its ceremony. A delegated device from before the circle root keeps its device-derived keys until a
   // phrase ceremony hands it the root (said once).
+  // THE PREVIOUS ROOT: the one a re-key moved this persona off, kept in the same sealed slot beside the current, exactly
+  // one, replaced at the next re-key (docs/decisions.md 2026-12-07). With it a restarted device still holds the key of
+  // the address it moved off, so a member who was away through the re-key and knows only that address still reaches
+  // it: the device listens there and hands the member over to the new address; it signs nothing in the circle with it.
+  // The revoked device that the re-key answered knew this seed already: keeping it here exposes nothing new.
+  let slot = null;
+  try { const raw = await vault.get(CIRCLE_ROOT_VAULT_KEY); slot = raw ? JSON.parse(raw) : null; } catch { slot = null; }
+  const rootOf = (v) => {
+    const seed = typeof v?.seed === 'string' ? seedFromString(v.seed) : null;
+    return Number.isInteger(v?.epoch) && v.epoch >= 0 && seed instanceof Uint8Array && seed.length === 32 ? { epoch: v.epoch, seed } : null;
+  };
+  let previousRoot = rootOf(slot?.previous);
+  const slotOf = (root) => JSON.stringify({
+    epoch: root.epoch, seed: seedToString(root.seed),
+    ...(previousRoot ? { previous: { epoch: previousRoot.epoch, seed: seedToString(previousRoot.seed) } } : {}),
+  });
   let circleRoot = await (async () => {
-    let slot = null;
-    try { const raw = await vault.get(CIRCLE_ROOT_VAULT_KEY); slot = raw ? JSON.parse(raw) : null; } catch { slot = null; }
     const epoch = Number.isInteger(slot?.epoch) && slot.epoch >= 0 ? slot.epoch : 0;
     if (profileSeed) {
       const seed = deriveCircleRoot(profileSeed, epoch);
       if (!slot || slot.epoch !== epoch || slot.seed !== seedToString(seed)) {
-        try { await vault.set(CIRCLE_ROOT_VAULT_KEY, JSON.stringify({ epoch, seed: seedToString(seed) })); }
+        try { await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf({ epoch, seed })); }
         catch { /* re-derived next boot */ }
       }
       return { epoch, seed };
@@ -250,10 +264,16 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
    *  every per-circle key derives from it — the memoised identities and addresses are dropped, so the next read is the new.
    *  `back` is for a restored device that tried a later epoch and found no member there (restoreEpochSeek.js): it signed
    *  nothing meanwhile (the restore's hold), so going back to where it started takes nothing back. Never sideways. */
-  const switchCircleRoot = async ({ epoch, seed, back = false }) => {
+  const switchCircleRoot = async ({ epoch, seed, back = false, seek = false }) => {
     if (!Number.isInteger(epoch) || epoch < 0 || !(seed instanceof Uint8Array) || seed.length !== 32) throw new Error('switchCircleRoot: an epoch and a 32-byte seed are required');
     if (circleRoot && (back ? epoch === circleRoot.epoch : epoch <= circleRoot.epoch)) return false;   // never sideways; back only when asked
-    await vault.set(CIRCLE_ROOT_VAULT_KEY, JSON.stringify({ epoch, seed: seedToString(seed) }));
+    // the root moved off by a re-key is kept as the one previous. A restored device's seek keeps none, forward or back:
+    // it said nothing from either (the restore's hold), so there is no member to hand over, and the root it seeks away
+    // from may be one the members retired (speaking from it there would be refused)
+    const before = previousRoot;
+    previousRoot = !back && !seek && circleRoot ? { epoch: circleRoot.epoch, seed: circleRoot.seed } : null;
+    try { await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf({ epoch, seed })); }
+    catch (err) { previousRoot = before; throw err; }
     circleRoot = { epoch, seed };
     circleSeed = seed;
     circleIdentities.clear();
@@ -270,6 +290,11 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     get circleSeed() { return circleSeed; },
     get circleRoot() { return circleRoot; },
     switchCircleRoot,
+    // the address, signing identity and address signer under the previous root, per circle (null without one): listened
+    // at, and spoken from only to hand a member over (realAgent: `formerCircleAddressFor`)
+    previousCircleAddressFor: (circleId) => (previousRoot ? deriveCircleAddress(previousRoot.seed, circleId) : null),
+    previousCircleIdentityFor: (circleId) => (previousRoot ? circleIdentity(previousRoot.seed, circleId, new VaultMemory()) : null),
+    previousCircleAddressSignerFor: (circleId) => (previousRoot ? circleAddressSigner(previousRoot.seed, circleId) : null),
     circleIdentityFor, circleAddressFor, circleSealingKeyPairFor, personKeyPubOf, roomIdentityFor,
     authorityPubKeyB64, ceremonyCommitmentFor, signCeremonyCommitment,
     initialPersonKey, derivedLinkKeyPub,

@@ -281,7 +281,6 @@ import { createCircleSeenMarks, circleSeenMarksIo } from '../../src/v2/circleSee
 import { renderShareMyContact } from './shareMyContact.js';
 import { backendSnapshotIo } from '../../src/v2/eventLogPersistence.js';
 import { buildSubjectLabeler, subjectLabelerFor } from '../../src/v2/governanceView.js';
-import { foldGovernance } from '../../src/v2/governanceLog.js';
 import { noticeWants } from '../../src/v2/noticeSettings.js';
 import { renderGovernancePanel } from './circleGovernancePanel.js';
 import { createMediaEmbed } from '../../src/core/handlers/mediaEmbed.js';
@@ -4222,16 +4221,14 @@ async function onLeaveCircle(id, circle) {
 // both shapes wait for the same admins, so collapsing them into one
 // "needs your attention" badge keeps the launcher legible.
 let launcherProposals = {};
+let launcherGov = null;   // the shell's governance binding, built once for the badge's read
 async function refreshLauncherProposals() {
   const next = {};
   for (const c of circlesCache) {
     let n = 0;
     try {
-      if (govShellRail) {
-        const { events } = await govShellRail.readVerified(c.id);
-        const fold = foldGovernance(events, { policy: {}, members: [], now: Date.now() });
-        n += fold.proposals.filter((p) => !p.closed && p.action === 'changePolicy').length;
-      }
+      // the shared read the phone's launcher uses too (its roster, its kept closes): never a fold of the shell's own
+      if (govShellRail) n += (await openPolicyProposals(launcherGov ??= shellGovernance(), c.id)).proposals.length;
     } catch { /* ignore */ }
     try { n += await agentRequestStore.countPending(c.id); } catch { /* ignore */ }
     if (n > 0) next[c.id] = n;

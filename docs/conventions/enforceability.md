@@ -21,6 +21,11 @@ It is also a useful design tool. Asking the question tells you *where the gate a
    roster, the relay**. Those bind because they are not asking the other client to cooperate.
 4. Say the honest thing in the UI even when it is less impressive. "This decides what people see, not
    what they may do" is a better sentence than an implied guarantee.
+5. Prove the check by taking it out. A check that binds has a journey in which a hostile device tries, and that
+   journey goes red when the check is removed. List it in `scripts/security-gates.mjs` with the tests that must
+   fail; a nightly run removes each listed gate in turn (`scripts/prove-gates.mjs`), and the guard
+   `lint-security-gates` is red when a listed gate's text is no longer in its file. A gate whose removal leaves
+   every test green is one a later change can drop unseen.
 
 ## Worked examples in this repo
 

@@ -33,6 +33,7 @@
 import { changeNeedsVote, normalizeCirclePolicy } from './circlePolicy.js';
 import { DECISION_STATUS, resolveGovernance } from './governanceDecision.js';
 import { foldGovernance } from './governanceLog.js';
+import { keptClosesFor } from './keptCloses.js';
 import { inAuthorChainUpTo } from './authorChainCut.js';
 
 /**
@@ -230,7 +231,7 @@ export function judgeRulesWrites({ bodies = [], chain, currentPolicy = {}, membe
 export async function proposalsOn({ rail, circleId, policy = {}, members = [], now = Date.now() } = {}) {
   let events = []; let disputed = new Set();
   try { ({ events = [], disputed = new Set() } = (await rail?.readVerified?.(circleId)) ?? {}); } catch { events = []; }
-  return foldGovernance(events, { policy, members, now, disputed }).proposals;
+  return foldGovernance(events, { policy, members, now, disputed, kept: keptClosesFor(rail?.deviceLog, circleId) }).proposals;
 }
 
 /**

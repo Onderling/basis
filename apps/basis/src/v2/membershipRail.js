@@ -327,7 +327,9 @@ export function makeMembershipEmitter({ rail, myRef, fan = null }) {
       // revoked), retiring the old address is the last thing that address ever says, and the device switches keys the
       // moment the ceremony returns — a fan still in flight then left under the NEW key, which no member authorizes yet,
       // and the retirement never reached them. Found by the full-device re-key walk.
-      if (kind === 'evict' || kind === 'leave' || kind === 'address-revoke') {
+      // …and a re-key's ADDRESS statement (2026-12-07), for the same reason: it is said by the address being left, right
+      // before the device switches keys
+      if (kind === 'evict' || kind === 'leave' || kind === 'address-revoke' || kind === 'address') {
         try { await fan(circleId, res.statement); } catch { /* reported by the caller as told:false */ }
       } else {
         try { fan(circleId, res.statement); } catch { /* fan is best-effort — never block the writer */ }

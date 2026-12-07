@@ -7419,6 +7419,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
           circleIdentityFor, myRef: circleSelfRef, callSkill: (...a) => callSkill(...a),
           verifyBinding: async ({ author, ref, atSeq = null }) => rows.some((m) => m.webid === ref && addressBindsOnRow(m, author, atSeq)),
+          adminsOf: () => admins,   // a report's close is admitted from these rows too: the roster is being read right now
         });
         let bodies = [];
         try { ({ bodies = [] } = await bound.readVerifiedBodies(circleId)); } catch { bodies = []; }

@@ -132,6 +132,27 @@ describe('the membership gate, over the relay', () => {
     expect(await soon(async () => !(await inRoster(founder, C, cato.pubKey))), "the founder's device too").toBe(true);
   }, 180_000);
 
+  // A CLOSED REPORT ON A CIRCLE THAT VOTES: the gate reads the governance lane from INSIDE the roster read, and a
+  // report's resolution on that lane is admitted only from an admin. Asking the roster who the admins are, from there,
+  // waited on the very read that asked: every later roster read on the reporter's device never answered.
+  it('a report the admin closed, where members decide removals: the reporter\'s device still answers who is in the circle', async () => {
+    const C = 'gate-relay-closed-report';
+    await circleOf3(C, { removeMember: 'member-vote', changePolicy: 'any-admin' }, { promote: false });
+    const gF = govOf(founder); const gC = govOf(cato);
+    const filed = await gC.reports.file({ circleId: C, targetType: 'member', targetRef: bram.pubKey, targetLabel: 'bram', reason: 'for the walk' });
+    expect(filed?.ok, JSON.stringify(filed)).toBe(true);
+    expect(await soon(async () => ((await gF.reports.list(C))?.open ?? []).some((r) => r.reportId === filed.reportId)), 'the report reached the admin').toBe(true);
+    const closed = await gF.reports.dismiss({ circleId: C, reportId: filed.reportId });
+    expect(closed?.ok, JSON.stringify(closed)).toBe(true);
+    const holdsTheClose = () => logs.get(cato).query({}).some((e) => e?.circleId === C && e?.payload?.body?.kind === 'report-resolve');
+    expect(await soon(holdsTheClose), 'the close reached the reporter\'s device').toBe(true);
+    // a fresh read, not the last answer kept for a moment: any other question at the same door ends that keeping
+    await cato.agent.callSkill('pinboard', 'getGroupRules', { groupId: C });
+    const answered = await Promise.race([roster(cato, C), new Promise((res) => { setTimeout(() => res('no answer'), 15_000); })]);
+    expect(answered, 'the reporter\'s device never answered who is in the circle').not.toBe('no answer');
+    expect(answered.map((m) => m.webid).sort()).toEqual([founder.pubKey, bram.pubKey, cato.pubKey].sort());
+  }, 180_000);
+
   it('admins decide settings together: a lone promotion holds on bram\'s device; with both admins\' yes it takes effect', async () => {
     const C = 'gate-relay-role';
     await circleOf3(C, { removeMember: 'any-admin', changePolicy: 'any-admin' });

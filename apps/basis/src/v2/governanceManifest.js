@@ -24,7 +24,8 @@ export const governanceManifest = Object.freeze({
   operations: [
     { id: 'governance.propose', description: 'Open a proposal (a governed action + subject) on the circle log.', writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['member'], appends: [{ lane: GOVERNANCE_LANE, kind: 'propose' }] },
     { id: 'governance.vote',    description: 'Cast a yes/no vote on an open proposal.',                          writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['member'], appends: [{ lane: GOVERNANCE_LANE, kind: 'vote' }] },
-    { id: 'governance.resolve', description: 'Record a proposal\'s close (enacted, rejected, or cancelled).',    writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['member'], appends: [{ lane: GOVERNANCE_LANE, kind: 'resolve' }] },
+    // a close is taken from an admin (it enacts or rejects) or from the proposal's own proposer (`self`: a withdrawal)
+    { id: 'governance.resolve', description: 'Record a proposal\'s close (enacted, rejected, or cancelled).',    writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['self', 'admin'], appends: [{ lane: GOVERNANCE_LANE, kind: 'resolve' }] },
     // The rules-doc UPDATE rides the same lane (pod-free): the statement carries the new document +
     // its monotonic version; receivers verify the author's ADMIN role before applying (the fold's
     // propose/vote/resolve machinery ignores this kind — it is a carried fact, not a decision).

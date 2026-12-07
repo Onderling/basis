@@ -159,6 +159,10 @@ export const ENTRY_KINDS = Object.freeze({
   // What the person's "+" last told them it can reach (the circles), one entry per self, the newest carrying the whole
   // set: kept while the self exists (record: past a window everything would be "new" again), never fans, not mirrored.
   'plus-told':       K(LANE.SYSTEM, false, RETAIN.RECORD, false, LOCAL_BINDING, false),
+  // A proposal's close this device folded while its author was an admin (apps/basis/src/v2/keptCloses.js): from then on
+  // it counts here whatever the roster says. Written by this device about itself: never carried, never fans, not
+  // mirrored, and a record (never drops: a close that stopped counting would open its proposal again).
+  'governance-close-kept': K(LANE.SYSTEM, false, RETAIN.RECORD, false, LOCAL_BINDING, false),
 
   // ── compaction output ─────────────────────────────────────────────────────
   // What old audit entries FOLD into instead of being dropped (retention step D): `{from, to, counts,

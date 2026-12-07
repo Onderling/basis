@@ -44,7 +44,9 @@ kernel's roster fold; every shell composes the same binding).
   closed; `decisionSample` for the drawn sample).
 - **Deciding:** `governanceDecision.js` (`resolveGovernance`, the tally per class; `drawSample` for `random-sample`,
   drawn with the caretaker succession order seeded by the proposal's hash, never the proposer or the member it is
-  about), `governanceLog.js` (`foldGovernance` over the verified events), `governanceOrchestrator.js` (propose ·
+  about), `governanceLog.js` (`foldGovernance` over the verified events; a close folds only from an admin, or from the
+  proposer withdrawing their own proposal: anyone else's would freeze the vote on every device; a close this device
+  folded from an admin keeps counting after a demotion: `keptCloses.js`), `governanceOrchestrator.js` (propose ·
   vote · override · tally · enact; an op that refuses closes the proposal as rejected; the deciding proposal's id
   rides into what is enacted), `governanceHost.js` (each action → its real op), `governanceView.js`.
 - **The doors** (one per governed act, the same for web and phone): `governanceDoors.js` — `removeMemberDoor`,
@@ -104,6 +106,10 @@ pinboard: removeMember setMemberRole editGroupRules recordGroupRulesUpdate getGr
 
 ## Proof
 
+- Who may close a proposal: `test/v2/governanceWhoCloses.test.js` (a plain member's close changes nothing, the admin
+  still enacts; the proposer withdraws, never enacts; in any arrival order).
+  `test/v2/keptCloses.test.js` (kept after a demotion, a restart and a compaction; a fresh device reads today's admins),
+  `test/fitness/everyGovernanceFoldReadsKeptCloses.test.js`; the hostile close in `memberWithoutAuthorityRefused.relay.test.js`.
 - The doors: `test/v2/governanceDoors.test.js` (removal), `governanceDoorRules.test.js` (rules), `governanceDoorRole.test.js`
   (roles), `settingsGateInForce.test.js` (the settings Save asks the rule in force, admins from the roster).
 - One binding per shell, enacted settings stated on the lane: `test/fitness/governanceOneBindingPerShell.test.js`;

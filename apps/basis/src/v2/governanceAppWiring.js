@@ -106,6 +106,7 @@ function withReportAdmission(bind, callSkill, adminsOf = null) {
 import { makeCircleReports } from './reportHost.js';
 import { REPORT_FILE_KIND, REPORT_RESOLVE_KIND, isReportStatementKind, reportStatementAdmissible, reportReaders, reportEventOf } from './reportLane.js';
 import { REPORT_EVENT } from './reportModel.js';
+import { keptClosesFor } from './keptCloses.js';
 
 /**
  * The circle's membership as `{ref, role}` — the electorate every governance fold counts against.
@@ -236,7 +237,8 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
     // circle address, re-record the authorize snapshot), not the bare substrate op
     ...(agent ? { removeMember: (circleId, memberWebid, decided = {}) => removeCircleMember({ agent, callSkill, circleId, memberWebid, ...decided }) } : {}),
     // The fold's input: VERIFIED events + the disputed (equivocator) ref set, from the rail's read.
-    readGovernanceState: (circleId) => rail.readVerified(circleId),
+    // …with this device's kept closes beside the events (keptCloses.js): every fold of them reads both
+    readGovernanceState: async (circleId) => ({ ...((await rail.readVerified(circleId)) ?? {}), kept: keptClosesFor(rail.deviceLog, circleId) }),
     // the circle's verified membership statements: the Decisions view says how many members joined since a proposal
     ...(typeof agent?.membershipBodies === 'function' ? { readMembershipBodies: (circleId) => agent.membershipBodies(circleId) } : {}),
   });
@@ -294,7 +296,7 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
     if (!bodies.some((b) => b?.kind === 'rules-update' || b?.kind === 'policy-update')) return [];
     let policy = {}; let members = []; let state = { events: [], disputed: new Set() };
     try { [policy, members, state] = await Promise.all([getPolicy(circleId), getMembers(circleId), rail.readVerified(circleId)]); } catch { return []; }
-    const { proposals } = foldGovernance(state?.events ?? [], { policy: policy ?? {}, members, now: now(), disputed: state?.disputed ?? new Set() });
+    const { proposals } = foldGovernance(state?.events ?? [], { policy: policy ?? {}, members, now: now(), disputed: state?.disputed ?? new Set(), kept: keptClosesFor(rail.deviceLog, circleId) });
     return refusedCarriedChanges({ bodies, policy: policy ?? {}, members, proposals, merge: denyWinsMerge });
   };
   // the view, with the refused changes beside the proposals: who made each (named like a subject), never applied
@@ -357,7 +359,7 @@ export async function proposePolicyChange(gov, { circleId, patch, asMember = fal
 export async function openPolicyProposals(gov, circleId, { now = Date.now() } = {}) {
   const ctx = await gov.getContext(circleId);
   const fold = foldGovernance(ctx.events, {
-    policy: ctx.policy, members: ctx.members, now, disputed: ctx.disputed,
+    policy: ctx.policy, members: ctx.members, now, disputed: ctx.disputed, kept: ctx.kept,
   });
   return {
     proposals: (fold.proposals ?? []).filter((p) => !p.closed && p.action === 'changePolicy'),

@@ -81,6 +81,7 @@ export function makeCircleGovernance({
       policy, members: Array.isArray(members) ? members : [],
       events: Array.isArray(state?.events) ? state.events : [],
       disputed: state?.disputed instanceof Set ? state.disputed : new Set(),
+      kept: state?.kept ?? null,   // this device's kept closes (keptCloses.js)
     };
   }
 
@@ -105,7 +106,7 @@ export function makeCircleGovernance({
       try { await settle(circleId); ctx = await getContext(circleId); } catch { /* view must still render */ }
     }
     const me = (ctx.members || []).find((m) => m && m.ref === actorIn(circleId)) || null;
-    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed });
+    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed, kept: ctx.kept });
     let membershipBodies = null;
     if (typeof readMembershipBodies === 'function') {
       try { const r = await readMembershipBodies(circleId); membershipBodies = Array.isArray(r) ? r : (Array.isArray(r?.bodies) ? r.bodies : null); } catch { membershipBodies = null; }
@@ -136,7 +137,7 @@ export function makeCircleGovernance({
    */
   async function settle(circleId) {
     const ctx = await getContext(circleId);
-    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed });
+    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed, kept: ctx.kept });
     const open = (fold.proposals ?? []).filter((p) => p && !p.closed);
     const results = [];
     for (const p of open) {

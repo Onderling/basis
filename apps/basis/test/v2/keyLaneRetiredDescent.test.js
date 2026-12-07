@@ -1,0 +1,95 @@
+/**
+ * A RETIRED ADDRESS'S KEY STATEMENTS, ON THE KEY LANE: kept when the live chain builds on them.
+ *
+ * A re-key retires the address a person signed with. On a content lane a retired address binds by POSITION only (what
+ * landed here before the retirement did), and a statement arriving at ingest has no position. On the key lane that
+ * refused the key versions the old address sealed whenever the retirement reached a device first: a member catching up
+ * after a re-key, or the box itself when its own rotations reached it late. What was sealed under them was unreadable.
+ *
+ * The key lane's rule (docs/decisions.md): a retired address's key statement binds when a later version, bound by an
+ * address NOT retired, descends from it through parents. A statement the old address signs after its retirement has no
+ * such descendant: a forged sibling is never taken, and does not make the old chain a fork.
+ *
+ * Unit level, real signatures: the receiver is a member whose roster says the admin moved from `old` to `live`.
+ */
+import { describe, it, expect } from 'vitest';
+import { AgentIdentity, signSpine } from '@onderling/core';
+import { VaultMemory } from '@onderling/vault';
+import { EventLog } from '../../src/eventLog.js';
+import { makeKeyRail, keyBindingVerifier, keyEventsFromRail } from '../../src/v2/keyRail.js';
+import { KEY_EVENT_KIND } from '@onderling/pod-client';
+
+const CIRCLE = 'key-lane-retired-descent';
+const evt = (version, recipients, extra = {}) => ({ kind: KEY_EVENT_KIND, version, sealed: `sealed-v${version}-${recipients.join('+')}`, members: recipients.length, recipients, groupId: CIRCLE, ...extra });
+const rosterSkill = (rows) => async (app, op) => {
+  if (app === 'pinboard' && op === 'listGroupMembers') return { members: rows };
+  throw new Error(`unexpected callSkill ${app}.${op}`);
+};
+
+async function scene() {
+  const old = await AgentIdentity.generate(new VaultMemory());
+  const live = await AgentIdentity.generate(new VaultMemory());
+  const me = await AgentIdentity.generate(new VaultMemory());
+  // the admin's row as the receiver folds it after the re-key: `old` retired (its retirement landed first here)
+  const admin = { webid: 'ref-admin', role: 'admin', circleAddress: live.pubKey, circleAddresses: [live.pubKey], retiredAddresses: [{ address: old.pubKey, atSeq: 0 }] };
+  const member = { webid: 'ref-me', role: 'member', circleAddress: me.pubKey, circleAddresses: [me.pubKey] };
+  const sign = (id, kind, event, parent, deps = []) => signSpine(id, { kind, circleId: CIRCLE, subject: `v${event.version}`, payload: { event, authorRef: 'ref-admin' }, parent, deps });
+  // the old address, while live: the first key, then a grant (the same version re-wrapped to one more recipient)
+  const establish = sign(old, 'key-establish', evt(1, ['r-admin']), null);
+  const grant = sign(old, 'key-establish', evt(1, ['r-admin', 'r-me']), establish.body.hash);
+  // the re-key: the live address rotates, building on the old chain's head
+  const rotate = sign(live, 'key-rotate', evt(2, ['r-admin', 'r-me']), null, [grant.body.hash]);
+  // a forgery by the old address after its retirement (its key was lost): a sibling off the grant's parent, a rotation
+  // to a recipient of the thief's; nothing live builds on it
+  const forged = sign(old, 'key-rotate', evt(2, ['r-thief']), establish.body.hash);
+  const rail = makeKeyRail({
+    eventLog: new EventLog({ initial: [], muted: [] }),
+    circleIdentityFor: async () => me,
+    myRef: 'ref-me',
+    verifyBinding: keyBindingVerifier(rosterSkill([admin, member])),
+  });
+  return { rail, establish, grant, rotate, forged };
+}
+
+/** Deliver in `order`, then the lane's pull-all catch-up: every statement the sender holds, the receiver lacks, again. */
+async function deliver(rail, order, senderHolds) {
+  for (const st of order) await rail.ingest(CIRCLE, st);
+  const held = new Set(rail.storedStatements(CIRCLE).map((s) => s.body.hash));
+  for (const st of senderHolds) if (!held.has(st.body.hash)) await rail.ingest(CIRCLE, st);
+}
+
+const versionsOf = async (rail) => (await keyEventsFromRail(rail, CIRCLE)).map((e) => `v${e.version}:${(e.recipients ?? []).join('+')}`).sort();
+const EXPECTED = ['v1:r-admin', 'v1:r-admin+r-me', 'v2:r-admin+r-me'];
+
+describe('a retired address\'s key statements bind when a live version descends from them', () => {
+  it('the old chain first, then the live rotation (a member catching up after the re-key)', async () => {
+    const s = await scene();
+    await deliver(s.rail, [s.establish, s.grant, s.rotate], [s.establish, s.grant, s.rotate]);
+    expect(await versionsOf(s.rail)).toEqual(EXPECTED);
+  });
+
+  it('the live rotation first, then the old chain it builds on', async () => {
+    const s = await scene();
+    await deliver(s.rail, [s.rotate, s.establish, s.grant], [s.establish, s.grant, s.rotate]);
+    expect(await versionsOf(s.rail)).toEqual(EXPECTED);
+  });
+
+  it('a forged sibling by the retired address is never taken, and is no fork: the old chain stays whole', async () => {
+    for (const order of [[s0 => s0.forged, s0 => s0.establish, s0 => s0.grant, s0 => s0.rotate], [s0 => s0.establish, s0 => s0.grant, s0 => s0.rotate, s0 => s0.forged]]) {
+      const s = await scene();
+      const sts = order.map((f) => f(s));
+      await deliver(s.rail, sts, sts);
+      const held = s.rail.storedStatements(CIRCLE).map((st) => st.body.hash);
+      expect(held, 'the forgery landed').not.toContain(s.forged.body.hash);
+      const { disputed } = await s.rail.readVerified(CIRCLE);
+      expect([...(disputed ?? [])], 'the forgery made the old chain a fork').toEqual([]);
+      expect(await versionsOf(s.rail)).toEqual(EXPECTED);
+    }
+  });
+
+  it('a retired address\'s tip with no live descendant is not taken', async () => {
+    const s = await scene();
+    await deliver(s.rail, [s.establish, s.grant], [s.establish, s.grant]);
+    expect(await versionsOf(s.rail)).toEqual([]);
+  });
+});

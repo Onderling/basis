@@ -47,7 +47,8 @@ CLOCK_SHIFT_DAYS=30 NODE_OPTIONS="--import $PWD/scripts/shifted-clock.mjs" npm t
 ## Gates proven (`gates-proven.yml`)
 
 A third workflow, once a night and by hand: every security gate on the declared list (`scripts/security-gates.mjs`)
-is taken out in turn, its journey is run, and the file is put back (`scripts/prove-gates.mjs`). The run is red for a
+is taken out in turn, its journey is run, and the file is put back (`scripts/prove-gates.mjs`). Each journey is run
+once with every gate in first: a named test that is red before its gate is touched proves nothing after. The run is red for a
 gate whose named tests did not fail with the gate out: then nothing pins that gate, and a later change can remove it
 with every test green. A journey that passes with the gate in place does not show this: a second check may refuse the
 same thing, or the journey may never reach the gate. Like the dated tests it is a finding to read, not a gate on a

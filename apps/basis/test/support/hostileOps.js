@@ -16,10 +16,9 @@
  * In `ctx`: `C` the circle, `admin` its founder, `member` an honest member (the victim), `mal` the adversary (a member,
  * never an admin), `to` the honest members' circle addresses, `refOf(node)` a node's ref in the circle.
  */
-import { signSpine } from '@onderling/core';
+import { signSpine, deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
 import { chainPlaceOn } from './adversaryNode.js';
-import { ownAnnouncementFor } from '../../src/v2/circleAddressAnnounce.js';
 
 export const LANE_SUBTYPE = Object.freeze({
   membership: 'circle-membership-broadcast',
@@ -63,11 +62,14 @@ export const signedBy = (node, lane, kind, subject, payload) => async ({ C, all,
   return statement;
 };
 
-/** The address statement's payload as a re-key signs it, from the adversary's own honest announcement in the circle. */
-const ownAddressSaid = ({ mal, C }) => {
-  const own = ownAnnouncementFor({ agent: mal.agent, circleId: C });
-  if (!own) throw new Error('the adversary has no announcement of its own in the circle');
-  return { address: own.circleAddress, proof: own.circleAddressProof, primary: true };
+/**
+ * An address statement's payload as a re-key signs it, for an address minted here: the address of a fresh seed, and
+ * the link proof by the key behind that address, naming `memberRef` as the member it belongs to.
+ */
+const freshAddressFor = (C, memberRef, fill) => {
+  const seed = new Uint8Array(32).fill(fill);
+  const address = deriveCircleAddress(seed, C);
+  return { address, proof: signCircleLinkFromSeed(seed, C, C, address, memberRef), primary: true };
 };
 
 export const NOTE_ID = 'note-of-the-member';
@@ -144,16 +146,15 @@ export const HOSTILE_OPS = Object.freeze([
     allowed: (ctx) => signedBy(ctx.member, 'membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Her own new name' })(ctx),
   },
   {
-    // the adversary's OWN address with its own link proof, stated for the co-member. Two checks refuse it: the roster
-    // reads an address statement only from the row's own author (`addressStatementsOf`), and the link proof names the
-    // adversary, not the row. Seen: with the first out this step stays green, so the second holds alone; both out
-    // together was not run.
-    op: 'membership.address', lane: 'membership', what: 'states its own address as a co-member\'s primary',
+    // an address the adversary minted, with a link proof that NAMES THE CO-MEMBER: the proof verifies for her row, so
+    // what refuses it is that the roster reads an address statement only from the row's own author
+    // (`addressStatementsOf`). The same statement by the member, about a fresh address of her own, lands.
+    op: 'membership.address', lane: 'membership', what: 'states an address it minted as a co-member\'s primary',
     hostile: (ctx) => [
-      asItself('membership', 'address', ctx.refOf(ctx.member), ownAddressSaid(ctx))(ctx),
-      asAnother('membership', 'address', ctx.refOf(ctx.member), ownAddressSaid(ctx), ctx.refOf(ctx.member))(ctx),
+      asItself('membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 9))(ctx),
+      asAnother('membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 9), ctx.refOf(ctx.member))(ctx),
     ],
-    allowed: null, why: 'an address that changes a row is a new one, and a new one comes from a re-key: the person\'s recovery phrase reveal, which this walk\'s member spends nowhere',
+    allowed: (ctx) => signedBy(ctx.member, 'membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 11))(ctx),
   },
   {
     op: 'membership.addressRevoke', lane: 'membership', what: 'retires a co-member\'s address',

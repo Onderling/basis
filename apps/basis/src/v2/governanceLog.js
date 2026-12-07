@@ -100,12 +100,14 @@ export function foldGovernance(events, { policy, members = [], actor = null, now
     // an admin now, or when this device first folded this close (kept): a later demotion does not open it again
     const adminNow = isAdminRef(e.by);
     if (adminNow && typeof e.hash === 'string') kept?.note?.(e.hash);
-    const admin = adminNow || (typeof e.hash === 'string' && !!kept?.has?.(e.hash));
+    const keptOnly = !adminNow && typeof e.hash === 'string' && !!kept?.has?.(e.hash);
     const withdrawal = typeof e.by === 'string' && e.by === p.by && e.status !== DECISION_STATUS.APPROVED;
-    if (!admin && !withdrawal) continue;
-    // Competing closes settle deterministically: an ADMIN's over the proposer's (only an admin enacts, and an admin's
-    // closing is what a receiver tallies a closed decision by), then the smallest hash wins the recorded outcome.
-    const rank = admin ? 0 : 1;
+    if (!adminNow && !keptOnly && !withdrawal) continue;
+    // Competing closes settle deterministically: an admin's NOW first (only an admin enacts, and an admin's closing is
+    // what a receiver tallies a closed decision by), then a kept one (its author no longer an admin: it keeps the
+    // proposal closed when nothing better exists, never beats a current admin's), then the proposer's withdrawal;
+    // within a rank the smallest hash wins the recorded outcome.
+    const rank = adminNow ? 0 : keptOnly ? 1 : 2;
     const better = !p.closed || rank < p._resolveRank
       || (rank === p._resolveRank && typeof e.hash === 'string' && String(e.hash).localeCompare(String(p._resolveHash ?? '\uffff')) < 0);
     if (better) {

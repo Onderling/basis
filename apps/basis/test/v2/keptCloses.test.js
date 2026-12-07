@@ -49,6 +49,21 @@ describe('the kept closes', () => {
     expect(closedOn(log, demoted)).toBe(true);
   });
 
+  it('a kept close never beats a current admin\'s: the demoted admin\'s close held from before, the new admin\'s stands', () => {
+    // admin0's close reached this device before admin0's demotion folded (kept); then m0, admin now, closes for real.
+    // admin0's hash sorts first, so at one rank it would win the recorded outcome for good on this device
+    const log = new EventLog();
+    const early = [events[0], { ...resolveEvent({ proposalId: 'p1', status: DECISION_STATUS.REJECTED, by: 'admin0', at: 5 }), hash: 'a-close-by-admin0' }];
+    foldGovernance(early, { policy, members: withAdmin, now: 0, kept: keptClosesFor(log, C) });
+    const real = { ...resolveEvent({ proposalId: 'p1', status: DECISION_STATUS.APPROVED, by: 'm0', at: 7, counted: [{ ref: 'm0', role: 'admin' }, { ref: 'm1', role: 'member' }] }), hash: 'z-close-by-m0' };
+    const p = foldGovernance([...early, real], { policy, members: demoted, now: 0, kept: keptClosesFor(log, C) }).proposals[0];
+    expect(p.closedBy).toBe('m0');
+    expect(p.status).toBe(DECISION_STATUS.APPROVED);
+    expect(p.counted).toEqual([{ ref: 'm0', role: 'admin' }, { ref: 'm1', role: 'member' }]);
+    // and with nothing better, the kept close still holds its proposal closed
+    expect(foldGovernance(early, { policy, members: demoted, now: 0, kept: keptClosesFor(log, C) }).proposals[0].closedBy).toBe('admin0');
+  });
+
   it('noted only from an admin, once, as a silent entry of its own kind', () => {
     const log = new EventLog();
     const kept = keptClosesFor(log, C);

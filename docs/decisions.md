@@ -2656,7 +2656,9 @@ it (never recording it approved); anyone else's is not folded, in any arrival or
 from `['self', 'admin']`, with a hostile journey. "Admin" is read off the roster as it is now, OR the close is one
 this device already folded while its author was an admin: that close is noted on the device's own log
 (`governance-close-kept`, a silent record kind, never dropped, never carried; `keptCloses.js`), and every governance
-fold reads those (a fitness test holds that each `foldGovernance` call passes them). Without it, a close by an admin
+fold reads those (a fitness test holds that each `foldGovernance` call passes them). Competing closes rank: an admin's now,
+then a kept one (it holds its proposal closed when nothing better exists, never beats a current admin's), then the
+proposer's withdrawal; the smallest hash within a rank. Without it, a close by an admin
 who was demoted or removed since would stop counting, and its proposal would open again: the admin's sweep would enact
 it a second time, and an op that then refuses would record a rejection nobody made. The settings changes live by the
 same rule (today's admins, the result kept: their head is stored).

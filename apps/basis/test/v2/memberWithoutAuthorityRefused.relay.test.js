@@ -31,18 +31,17 @@ const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 
 /** What a device shows of the circle: who is in it and as what, its rules, settings, keys, reports, and the member's note. */
 async function shows(node) {
-  const xb = (label, pr) => { let done = false; pr.finally(() => { done = true; }).catch(() => {}); setTimeout(() => { if (!done) console.log('XHANG', node.label, label); }, 6000); return pr; };
-  const roster = (await xb('roster', readRoster(node, C))).map((m) => ({
+  const roster = (await readRoster(node, C)).map((m) => ({
     webid: m.webid, role: m.role, handle: m.handle ?? null, displayName: m.displayName ?? null, adminVia: m.adminVia ?? null,
     addresses: [...new Set([...(m.circleAddresses ?? []), m.circleAddress].filter(Boolean))].sort(),
     rulesAccepted: m.rulesAccepted ?? null, personKey: m.personKey ?? null,
   })).sort((a, b) => (a.webid < b.webid ? -1 : 1));
   let rules = null;
-  try { rules = await xb('rules', node.agent.callSkill('pinboard', 'getGroupRules', { groupId: C })); } catch { rules = 'unreadable'; }
-  const note = ((await xb('store', node.agent.circleStoreFor(C).list())) ?? []).filter((r) => r?.id === NOTE_ID).map((r) => r.body);
+  try { rules = await node.agent.callSkill('pinboard', 'getGroupRules', { groupId: C }); } catch { rules = 'unreadable'; }
+  const note = ((await node.agent.circleStoreFor(C).list()) ?? []).filter((r) => r?.id === NOTE_ID).map((r) => r.body);
   const settings = (keptPolicyChangesOf(node.deviceLog, C) ?? []).map((b) => `${b.payload?.version}:${b.hash}`).sort();
   let keys = [];
-  try { keys = ((await xb('keys', keyEventsFromRail(node.agent.keyRail, C))) ?? []).map((e) => e?.version); } catch { keys = 'unreadable'; }
+  try { keys = ((await keyEventsFromRail(node.agent.keyRail, C)) ?? []).map((e) => e?.version); } catch { keys = 'unreadable'; }
   const reports = (node.govRail.storedStatements(C) ?? []).map((st) => st?.body).filter((b) => String(b?.kind).startsWith('report-')).map((b) => `${b.kind}:${b.subject}:${b.author}`).sort();
   return JSON.stringify({ roster, rules, settings, keys, reports, note });
 }
@@ -120,9 +119,7 @@ describe('a member without the authority signs it anyway: every honest device sh
     it(`${entry.op}: the same from one who may changes what an honest device shows`, async () => {
       const honest = [admin, member];
       const before = await Promise.all(honest.map(shows));
-      const box = (label, pr) => { let done = false; pr.finally(() => { done = true; }).catch(() => {}); return Promise.race([pr, new Promise((r) => setTimeout(() => { if (!done) console.log('XHANG', entry.op, label); r('hang'); }, 8000))]); };
-      await box('allowed', entry.allowed(ctx));
-      await box('shows-admin', shows(admin)); await box('shows-member', shows(member));
+      await entry.allowed(ctx);
       const changed = async () => (await Promise.all(honest.map(shows))).some((v, i) => v !== before[i]);
       expect(await until(async () => ((await changed()) ? true : null), { timeout: 20_000, step: 200 }),
         `${entry.op}: nothing changed on either honest device when the one who may did it: the hostile step proves nothing`).toBe(true);

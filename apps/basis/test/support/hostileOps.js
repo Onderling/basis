@@ -18,6 +18,7 @@
  */
 import { signSpine } from '@onderling/core';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
+import { chainPlaceOn } from './adversaryNode.js';
 
 export const LANE_SUBTYPE = Object.freeze({
   membership: 'circle-membership-broadcast',
@@ -51,9 +52,8 @@ export const signedBy = (node, lane, kind, subject, payload) => async ({ C, all,
     if (!statement) throw new Error(`items: ${kind} was not signed by the one who may`);
   } else {
     const identity = await node.agent.circleIdentityFor(C);
-    const held = (rail.storedStatements(C) ?? []).map((st) => st?.body).filter(Boolean);
-    const named = new Set(held.flatMap((b) => [b.parentHash, ...(b.deps ?? [])]).filter(Boolean));
-    statement = signSpine(identity, { kind, circleId: C, subject, payload: { ...(payload ?? {}), authorRef: refOf(node) }, deps: held.map((b) => b.hash).filter((h) => h && !named.has(h)) });
+    // on its key's own line there (it takes each one it signs, so the rail holds the last)
+    statement = signSpine(identity, { kind, circleId: C, subject, payload: { ...(payload ?? {}), authorRef: refOf(node) }, ...chainPlaceOn(rail, C, identity.pubKey) });
     await rail.ingest(C, statement);
   }
   for (const other of all.filter((n) => n !== node)) {
@@ -74,7 +74,15 @@ function newestKeyEvent(node, C) {
   return events.sort((a, b) => Number(b.version) - Number(a.version))[0];
 }
 const nextKey = (node, C) => { const e = newestKeyEvent(node, C); return { event: { ...e, version: Number(e.version) + 1 } }; };
-const votedPolicy = () => normalizeCirclePolicy({ governance: { removeMember: 'member-vote', changePolicy: 'any-admin' } });
+/**
+ * The circle's settings as `node` holds them, with one switch turned (the calendar tab): a change that is a settings
+ * change and nothing else. Who decides a removal or a role change stays as it was, so the steps after this one are
+ * still judged by the rule the circle was made with.
+ */
+const oneSwitchTurned = async (node, C) => {
+  const now = normalizeCirclePolicy((await node.settings.policies.get(C)) ?? {});
+  return normalizeCirclePolicy({ ...now, features: { ...now.features, calendar: !now.features.calendar } });
+};
 
 export const HOSTILE_OPS = Object.freeze([
   // ── the membership lane ───────────────────────────────────────────────────────────────────────────────────────────
@@ -133,8 +141,8 @@ export const HOSTILE_OPS = Object.freeze([
   },
   {
     op: 'governance.policyUpdate', lane: 'governance', what: 'changes the circle\'s settings',
-    hostile: (ctx) => [asItself('governance', 'policy-update', 'policy-v2', { policy: votedPolicy(), version: 2 })(ctx)],
-    allowed: async ({ admin, C }) => { await admin.settings.policies.update(C, votedPolicy()); return admin.settings.lane.state(C); },
+    hostile: (ctx) => [oneSwitchTurned(ctx.mal, ctx.C).then((policy) => asItself('governance', 'policy-update', 'policy-v2', { policy, version: 2 })(ctx))],
+    allowed: async ({ admin, C }) => { await admin.settings.policies.update(C, await oneSwitchTurned(admin, C)); return admin.settings.lane.state(C); },
   },
   {
     op: 'governance.reportResolve', lane: 'governance', what: 'closes a report it is not an admin for',

@@ -804,7 +804,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -3772,7 +3772,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
         const r = await room?.shareReach?.(thread.peerAddr, { wantBack: false, press: { trigger: 'reach-back-yes', event: ev ?? null } });
         const said = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
         if (r?.ok) room?.settleReach?.(thread.peerAddr);
-        if (said) thread.messages.push({ origin: r?.ok ? 'user' : 'bot', text: t(`circle.nearbyScreen.${said.key}`) });
+        if (said) thread.messages.push({ origin: r?.ok ? 'user' : 'bot', text: nearbyNoticeText(said, t) });
         rerender();
       }
     },

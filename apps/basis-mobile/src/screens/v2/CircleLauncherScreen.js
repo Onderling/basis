@@ -35,7 +35,7 @@ const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
 import { TRANSPORT_MODES } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
-import { faceNoticeFor, reachShareNotice } from '../../../../basis/src/v2/nearbyRoomBinding.js';
+import { faceNoticeFor, reachShareNotice, nearbyNoticeText } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
@@ -6656,7 +6656,7 @@ function NearbyScreen({
           ) : null}
           {notice ? (
             <Text style={styles.muted} accessibilityRole="text" testID={`nearby-notice-${notice.key}`}>
-              {t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {})}
+              {nearbyNoticeText(notice, t)}
             </Text>
           ) : null}
         </View>
@@ -6701,7 +6701,7 @@ function NearbyScreen({
         )}
         {notice ? (
           <Text style={styles.muted} accessibilityRole="text" testID={`nearby-notice-${notice.key}`}>
-            {t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {})}
+            {nearbyNoticeText(notice, t)}
           </Text>
         ) : null}
       </View>

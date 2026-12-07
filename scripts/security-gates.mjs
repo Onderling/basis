@@ -59,6 +59,15 @@ export const SECURITY_GATES = Object.freeze([
     mustFail: ['governance.reportResolve: a member closes a report'],
   },
   {
+    id: 'address-self-subject',
+    promise: 'a member cannot state an address for a co-member\'s row, also not one whose link proof names that co-member',
+    sites: [
+      { file: 'apps/pinboard/src/lib/deriveRoster.js', find: ' && st.author && st.author === st.subject', replace: ' && st.author' },
+    ],
+    journey: WITHOUT_AUTHORITY,
+    mustFail: ['membership.address: a member states an address it minted'],
+  },
+  {
     id: 'hostile-list-is-whole',
     promise: 'a statement that needs more than membership cannot lose its hostile journey unseen',
     sites: [

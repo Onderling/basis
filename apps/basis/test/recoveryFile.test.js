@@ -67,7 +67,7 @@ describe('the shared wizard state', () => {
     };
     const ex = await submitExport({ state: initialExportState(), callSkill });
     expect(ex).toMatchObject({ file: '{"kind":"x"}', circles: 2, submitting: false });
-    expect(ex.filename).toMatch(/^onderling-[a-z-]+-.*\.json$/);
+    expect(ex.filename).toMatch(/^basis-[a-z-]+-.*\.json$/);
     const bad = await submitImport({ state: { ...initialImportState(), fileText: 'bad' }, callSkill });
     expect(bad.submitError).toBe('not-your-file');
     expect(importErrorKey(bad.submitError)).toBe('circle.wizard.recovery.err_not_yours');
@@ -82,13 +82,13 @@ describe('the recovery file is named in the phone\'s language (phone walk 2026-1
   const at = new Date(2026, 11, 6, 12, 26, 49);
 
   it('English names it a recovery file, Dutch a herstel file, both by the local clock', () => {
-    expect(recoveryFilename(at, { t: (k) => t(k, undefined, 'en') })).toBe('onderling-recovery-2026-12-06T12-26-49.json');
-    expect(recoveryFilename(at, { t: (k) => t(k, undefined, 'nl') })).toBe('onderling-herstel-2026-12-06T12-26-49.json');
+    expect(recoveryFilename(at, { t: (k) => t(k, undefined, 'en') })).toBe('basis-recovery-2026-12-06T12-26-49.json');
+    expect(recoveryFilename(at, { t: (k) => t(k, undefined, 'nl') })).toBe('basis-herstel-2026-12-06T12-26-49.json');
   });
 
   it('the export takes the translator it is given', async () => {
     const callSkill = async () => ({ ok: true, file: '{"kind":"x"}', circles: 1 });
     const ex = await submitExport({ state: initialExportState(), callSkill, t: (k) => t(k, undefined, 'en') });
-    expect(ex.filename).toMatch(/^onderling-recovery-.*\.json$/);
+    expect(ex.filename).toMatch(/^basis-recovery-.*\.json$/);
   });
 });

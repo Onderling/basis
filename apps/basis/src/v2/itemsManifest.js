@@ -37,7 +37,9 @@ export const itemsManifest = Object.freeze({
       id: 'items.snapshot',
       description: 'Any task write (add / claim / reassign / complete / update) fans the writer\'s full item snapshot; receivers causally merge it into their head.',
       writes: { scope: 'circle', what: 'content' },
-      // any member adds a row; who may change one is its type's rule (`changedBy`): its maker and any admin, or every member
+      // any member adds a row; who may change one is its type's rule (`changedBy`): its maker and any admin, or every member.
+      // The marks on this lane say the rule, not every case the lane takes today: a row whose maker is not known, a
+      // served catch-up head and a row claimed before its add are named in docs/conventions/enforceability.md.
       acceptedFrom: ['member', 'maker', 'admin'],
       appends: [{ lane: ITEMS_LANE, kind: 'snapshot' }],
     },

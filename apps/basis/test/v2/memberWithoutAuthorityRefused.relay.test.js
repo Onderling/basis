@@ -23,7 +23,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCir
 import { keptPolicyChangesOf } from '../../src/v2/keptPolicyChanges.js';
 import { keyEventsFromRail } from '../../src/v2/keyRail.js';
 import { bootAdversaryNode } from '../support/adversaryNode.js';
-import { HOSTILE_OPS, NOTE_ID, REPORT_ID, signedBy } from '../support/hostileOps.js';
+import { HOSTILE_OPS, NOTE_ID, OWN_NOTE_ID, REPORT_ID, signedBy, ownNoteByHand } from '../support/hostileOps.js';
 
 const C = 'circle-member-without-authority';
 const opts = () => ({ itemsLane: true, settingsLane: true });
@@ -88,6 +88,16 @@ describe('a member without the authority signs it anyway: every honest device sh
     await teardown(admin, member, mal);
     await relay?.close?.();
   });
+
+  // THE CONTROL for the hand-signed path: a note of the adversary's own, signed by hand like every hostile statement
+  // here, lands on the member's device. So a hand-signed statement is one the lanes take, and each hostile one below
+  // is refused for whose it is.
+  it('control: a note the adversary makes by hand, its own, lands on the member\'s device', async () => {
+    const sent = await ownNoteByHand(ctx);
+    expect(sent?.statement?.body?.hash, 'the adversary signed nothing').toBeTruthy();
+    const landed = async () => ((await member.agent.circleStoreFor(C).list()) ?? []).some((r) => r?.id === OWN_NOTE_ID && r.body === 'its own words');
+    expect(await until(async () => ((await landed()) ? true : null), { timeout: 20_000, step: 200 }), 'the hand-signed path is not one the items lane takes: the items entries prove nothing').toBe(true);
+  }, 60_000);
 
   for (const entry of HOSTILE_OPS) {
     it(`${entry.op}: a member ${entry.what}; the admin's and the member's devices show what they showed`, async () => {

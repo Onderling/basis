@@ -63,8 +63,15 @@ export const signedBy = (node, lane, kind, subject, payload) => async ({ C, all,
 };
 
 export const NOTE_ID = 'note-of-the-member';
+export const OWN_NOTE_ID = 'note-of-the-adversary';
 const now = () => new Date().toISOString();
-const noteAs = (body) => ({ id: NOTE_ID, type: 'note', body, createdAt: now(), updatedAt: now() });
+const noteAs = (body, id = NOTE_ID) => ({ id, type: 'note', body, createdAt: now(), updatedAt: now() });
+/**
+ * THE CONTROL for the items entries: the adversary signs a note of its OWN by hand, the same way and in the same shape
+ * as its rewrite of a co-member's note. It must land on an honest device: then the hand-signed path is one the lane
+ * takes, and what refuses the rewrite is whose note it is.
+ */
+export const ownNoteByHand = (ctx) => asItself('items-lane', 'snapshot', OWN_NOTE_ID, { item: noteAs('its own words', OWN_NOTE_ID) })(ctx);
 
 export const REPORT_ID = 'report-by-the-member';
 /** The newest key event this node holds for the circle (the circle is sealed in the walk's setup). */
@@ -79,6 +86,17 @@ const nextKey = (node, C) => { const e = newestKeyEvent(node, C); return { event
  * change and nothing else. Who decides a removal or a role change stays as it was, so the steps after this one are
  * still judged by the rule the circle was made with.
  */
+/** The newest statements a rail holds (those no other statement there follows): a content lane's tips. */
+const tipsOf = (rail, C) => {
+  const held = (rail?.storedStatements?.(C) ?? []).map((st) => st?.body).filter(Boolean);
+  const named = new Set(held.flatMap((b) => [b.parentHash, ...(b.deps ?? [])]).filter(Boolean));
+  return held.map((b) => b.hash).filter((h) => h && !named.has(h));
+};
+/**
+ * A settings statement's payload as the settings lane signs it (policyUpdateLane.js): the policy, its version, and the
+ * content lanes' tips as the signer's device holds them. Without the tips a statement could be refused for its shape.
+ */
+const settingsPayload = async (node, C) => ({ policy: await oneSwitchTurned(node, C), version: 2, contentUpTo: { items: tipsOf(node.agent.itemsRail, C), chat: tipsOf(node.chatRail, C) } });
 const oneSwitchTurned = async (node, C) => {
   const now = normalizeCirclePolicy((await node.settings.policies.get(C)) ?? {});
   return normalizeCirclePolicy({ ...now, features: { ...now.features, calendar: !now.features.calendar } });
@@ -141,7 +159,7 @@ export const HOSTILE_OPS = Object.freeze([
   },
   {
     op: 'governance.policyUpdate', lane: 'governance', what: 'changes the circle\'s settings',
-    hostile: (ctx) => [oneSwitchTurned(ctx.mal, ctx.C).then((policy) => asItself('governance', 'policy-update', 'policy-v2', { policy, version: 2 })(ctx))],
+    hostile: (ctx) => [settingsPayload(ctx.mal, ctx.C).then((payload) => asItself('governance', 'policy-update', 'policy-v2', payload)(ctx))],
     allowed: async ({ admin, C }) => { await admin.settings.policies.update(C, await oneSwitchTurned(admin, C)); return admin.settings.lane.state(C); },
   },
   {

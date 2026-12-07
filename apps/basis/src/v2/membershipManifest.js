@@ -19,10 +19,12 @@ export const membershipManifest = Object.freeze({
   nouns: {},
   operations: [
     { id: 'membership.create', description: "The circle's creation — the creator's self-signed first statement, and the root of its authority. Folds as founder only where the trail corroborates it (or where there is no trail yet, which is what a brand-new circle is).", writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['founder'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'create' }] },
+    // `self` here is the JOINER, not yet a member: its own join stands on the redemption row it names
     { id: 'membership.join',  description: 'A member joins (self-authored with redemption proof, or admin-authored).', writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['self', 'admin'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'join' }] },
     { id: 'membership.leave', description: 'A member leaves (self-authored only — the fold enforces author == subject).', writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['self'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'leave' }] },
     { id: 'membership.evict', description: 'An admin removes a member (authority checked at the fold, deny-wins).',       writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['admin'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'evict' }] },
-    { id: 'membership.role',  description: 'A role change (promote/demote — folds via the causal authority rules).',      writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['admin', 'self'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'role' }] },
+    // a role statement is taken from an admin only, their own step-down included (the fold's `canAct`): never `self`
+    { id: 'membership.role',  description: 'A role change (promote/demote — folds via the causal authority rules).',      writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['admin'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'role' }] },
     // Device revocation (the eviction machinery pointed INWARD): the member stays; ONE of their own
     // addresses is retired. Self-subject at the fold — the statement acts only on the author's own
     // row — and deny-wins: a revoked address never re-enters the set, whatever announces later.

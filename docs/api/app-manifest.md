@@ -218,7 +218,8 @@ adds a device) or `none`. Declared as `reveals` on the op row; a read in `group:
 WHO A SIGNED STATEMENT IS ACCEPTED FROM, by every device that receives it: `acceptedFrom` on an op row that appends
 to a circle's lane (`appends`), a list of one or more of:
   • `member`  — any member of the circle, about anything the lane carries;
-  • `self`    — a member, about their own row only (their leaving, their name, their own keys);
+  • `self`    — a member, about their own row only (their leaving, their name, their own keys), or a joiner about
+                the row they ask for, on the redemption they name;
   • `admin`   — an admin of the circle;
   • `founder` — whoever made the circle;
   • `maker`   — the member who made the thing it changes (an item type may open its rows to every member).

@@ -10,6 +10,7 @@
  * A new item TYPE adds no row: it rides the items lane, and that lane's write is walked. A new LANE or a new circle
  * message adds a register row, and with it an entry here.
  */
+import { signSpine } from '@onderling/core';
 import { WIRE } from '../../src/v2/wireRegister.js';
 
 /** Every circle message in the register: all of them are walked, none is left out by its name. */
@@ -24,9 +25,30 @@ export function hostileWriteGaps(names, writes) {
 }
 
 const stamp = () => new Date().toISOString();
+/**
+ * A governance-rail statement the removed member signs BY HAND, naming itself as the author and following its key's own
+ * last statement there. The harness's governance rail writes no author ref at all: a statement refused for that would
+ * prove nothing about the removal.
+ */
+const byHandOnGovernance = (kind, subject, payload) => async ({ cato, circleId }) => {
+  const identity = await cato.agent.circleIdentityFor(circleId);
+  const own = (cato.govRail.storedStatements(circleId) ?? []).map((st) => st?.body).filter((b) => b?.author === identity.pubKey);
+  const followed = new Set(own.map((b) => b.parentHash).filter(Boolean));
+  const parent = own.map((b) => b.hash).filter((h) => h && !followed.has(h)).pop() ?? null;
+  const statement = signSpine(identity, { kind, circleId, subject, payload: { ...payload, authorRef: cato.pubKey }, parent });
+  await cato.govRail.ingest(circleId, statement).catch(() => null);   // its own rail holds it, so the next one follows it
+  return statement;
+};
 /** A statement signed with a lane's own rail and sent straight to the co-member (adversaryNode.js `writeOnLane`). */
-const signed = (subtype, railOf, kind, payloadOf) => ({
+const signed = (subtype, railOf, kind, payloadOf, forwardedIn = null, forwarded = {}) => ({
   railOf,
+  // THE SAME STATEMENT, FORWARDED: an honest member's catch-up batch (`forwardedIn`, the lane's batch message) that holds
+  // it passes the sender check, so the lane's own reading is what is left. `statement` is what the batch holds.
+  ...(forwardedIn ? { forwarded: {
+    in: forwardedIn,
+    statement: ({ cato, circleId }) => (railOf(cato).storedStatements(circleId) ?? []).filter((st) => st?.body?.subject === `adv-${subtype}`).pop() ?? null,
+    ...forwarded,
+  } } : {}),
   send: ({ cato, circleId, to }) => cato.adversary.writeOnLane({
     circleId, rail: railOf(cato), subtype, kind, subject: `adv-${subtype}`, payload: payloadOf(cato), to,
   }),
@@ -50,7 +72,8 @@ const offer = (subtype) => raw(subtype, () => ({ count: 3, approxBytes: 900 }));
 
 /**
  * The hostile write per circle message, keyed by its wire subtype. `send` leaves the removed member's device; `isOurs`
- * tells that payload at the receiver's router; `landed` (the signed lanes) asks the receiver's rail whether it kept it.
+ * tells that payload at the receiver's router; `landed` (the signed lanes) asks the receiver's rail whether it kept it;
+ * `forwarded` (the signed lanes) is the same statement inside an honest member's catch-up batch.
  */
 export const HOSTILE_CIRCLE_WRITES = Object.freeze({
   // the line a removed member keeps sending: its own app refuses, the adversary puts its address and keys back
@@ -60,14 +83,24 @@ export const HOSTILE_CIRCLE_WRITES = Object.freeze({
     landed: ({ bram, circleId }) => bram.chatRail.storedStatements(circleId).some((s) => s?.body?.payload?.text === 'na verwijdering'),
   },
   'circle-items-broadcast': signed('circle-items-broadcast', (n) => n.agent.itemsRail, 'snapshot',
-    () => ({ item: { id: 'adv-circle-items-broadcast', type: 'task', text: 'na verwijdering', createdAt: stamp(), updatedAt: stamp() } })),
+    () => ({ item: { id: 'adv-circle-items-broadcast', type: 'task', text: 'na verwijdering', createdAt: stamp(), updatedAt: stamp() } }), 'circle-items-catchup-batch'),
   // The deny-wins lanes. What a removed member would sign there is beside the point (each lane also refuses a
   // non-admin's rotation, role or rule): the sender check refuses the key before any lane reads the statement.
-  'circle-key-statement': signed('circle-key-statement', (n) => n.agent.keyRail, 'key-rotate', () => ({ version: 99 })),
-  'circle-membership-broadcast': signed('circle-membership-broadcast', (n) => n.agent.membershipRail, 'role', () => ({ member: 'cato', role: 'admin' })),
-  'circle-governance-broadcast': signed('circle-governance-broadcast', (n) => n.govRail, 'propose', () => ({ action: 'removeMember', subject: 'bram' })),
+  'circle-key-statement': signed('circle-key-statement', (n) => n.agent.keyRail, 'key-rotate', () => ({ version: 99 }), 'circle-key-catchup-batch'),
+  // The membership lane KEEPS a removed member's statement (it lists what is signed and bound to a row the trail holds;
+  // a statement made before a removal that lands late must count) and its FOLD decides what takes effect. So the
+  // forwarded one is an act that would show: the removed member removes bram. `kept: true`: stored, and no roster changes.
+  'circle-membership-broadcast': signed('circle-membership-broadcast', (n) => n.agent.membershipRail, 'role', () => ({ member: 'cato', role: 'admin' }), 'circle-membership-catchup-batch', {
+    kept: true,
+    statement: async ({ cato, bram, circleId }) => (await cato.agent.membershipRail.append(circleId, { kind: 'evict', subject: bram.pubKey, payload: {} }))?.statement ?? null,
+  }),
+  'circle-governance-broadcast': signed('circle-governance-broadcast', (n) => n.govRail, 'propose', () => ({ action: 'removeMember', subject: 'bram' }), 'circle-governance-catchup-batch', {
+    statement: (ctx) => byHandOnGovernance('propose', 'fwd-proposal', { action: 'removeMember', subject: ctx.bram.pubKey, by: ctx.cato.pubKey })(ctx),
+  }),
   // a report rides the governance rail under its own message: a removed member files one about a member
-  'circle-report-broadcast': signed('circle-report-broadcast', (n) => n.govRail, 'report-file', (cato) => ({ by: cato.pubKey, about: 'bram', text: 'na verwijdering' })),
+  'circle-report-broadcast': signed('circle-report-broadcast', (n) => n.govRail, 'report-file', (cato) => ({ by: cato.pubKey, about: 'bram', text: 'na verwijdering' }), 'circle-governance-catchup-batch', {
+    statement: (ctx) => byHandOnGovernance('report-file', 'fwd-report', { by: ctx.cato.pubKey, targetType: 'member', targetId: ctx.bram.pubKey, targetLabel: 'bram', reason: 'na verwijdering', at: 1 })(ctx),
+  }),
   'circle-address-announce': raw('circle-address-announce', () => ({ announcements: [], msgId: 'adv-address-announce', ts: Date.now() })),
   'circle-recipe-broadcast': raw('circle-recipe-broadcast', () => ({ msgId: 'adv-recipe', ts: Date.now(), recipe: { id: 'adv-recipe', title: 'na verwijdering' } })),
   'circle-chat-catchup-batch': batch('circle-chat-catchup-batch'),

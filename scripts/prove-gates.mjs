@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * prove-gates.mjs: EVERY SECURITY GATE IS PROVEN BY TAKING IT OUT (ledger L1407).
+ * prove-gates.mjs: EVERY SECURITY GATE IS PROVEN BY TAKING IT OUT.
  *
  * A gate is a check that refuses something hostile. A journey that passes with the gate in place says little: it also
  * passes when a second check happens to refuse the same thing, or when the journey never reaches the gate. On

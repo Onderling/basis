@@ -19,7 +19,8 @@
  * get is `lint-security-gates.mjs` (in `npm run guards`): each gate's text must still stand exactly once in its file,
  * so a gate that is moved or reworded is red in the PR that moves it, not the night after.
  *
- * No green run first: the nightly run is on development, where the merge gate ran the same journeys green.
+ * A green run first, once per journey file: the named tests must PASS with the gate in. A journey over a real relay can
+ * be red by chance, and a test that is red before the gate is touched would read as proven after.
  *
  *   node scripts/prove-gates.mjs               every gate
  *   node scripts/prove-gates.mjs --only <id>   one gate (repeatable)
@@ -102,15 +103,32 @@ export async function withGateOut(gate, fn, { root = ROOT, read = (f) => readFil
 export function verdictOf(gate, { failed = [], ran = 0 } = {}) {
   if (ran === 0) return { proven: false, why: 'the journey did not load with the gate out (a broken replacement, or a broken journey): no test reported' };
   if (failed.length === 0) return { proven: false, why: 'EVERY TEST STAYED GREEN with the gate out: nothing pins this gate' };
+  // A replacement that loads but throws turns EVERY test red, the named ones with it: that is a broken journey, not a
+  // gate seen missing. A gate's journey always holds a test the gate does not decide (a control, an allowed half).
+  if (failed.length >= ran) return { proven: false, why: `ALL ${ran} test(s) went red with the gate out: the replacement breaks the journey itself, which proves nothing about the gate` };
   const missing = gate.mustFail.filter((name) => !failed.some((f) => f.includes(name)));
   if (missing.length) return { proven: false, why: `${failed.length} test(s) went red, but not the named: ${missing.map((m) => `"${m}"`).join(', ')}` };
-  return { proven: true, why: `${failed.length} test(s) red, the named among them` };
+  return { proven: true, why: `${failed.length} of ${ran} test(s) red, the named among them` };
 }
 
-/** Prove one gate: take it out, run its journey (`runJourney(gate) → {failed, ran}`), put it back, give the verdict. */
-export async function proveGate(gate, { runJourney, ...io } = {}) {
+/**
+ * The named tests that did NOT pass with the gate IN (`passed`: full names of the tests that passed). A journey over a
+ * real relay can be red by chance; a named test that is red before the gate is touched would read as proven after.
+ */
+export function notGreenBefore(gate, { passed = [] } = {}) {
+  return gate.mustFail.filter((name) => !passed.some((p) => p.includes(name)));
+}
+
+/**
+ * Prove one gate: run its journey with the gate IN (once per journey file: `greenRuns` holds the results), then take
+ * the gate out, run the journey again (`runJourney(gate) → {failed, passed, ran}`), put it back, give the verdict.
+ */
+export async function proveGate(gate, { runJourney, greenRuns = new Map(), ...io } = {}) {
   const problems = gateProblems(gate, io);
   if (problems.length) return { id: gate.id, proven: false, why: problems.join('; ') };
+  if (!greenRuns.has(gate.journey)) greenRuns.set(gate.journey, await runJourney(gate));
+  const notGreen = notGreenBefore(gate, greenRuns.get(gate.journey));
+  if (notGreen.length) return { id: gate.id, proven: false, why: `with the gate IN the named test(s) did not pass, so a red after proves nothing: ${notGreen.map((m) => `"${m}"`).join(', ')}` };
   const result = await withGateOut(gate, () => runJourney(gate), io);
   return { id: gate.id, ...verdictOf(gate, result), failed: result?.failed ?? [] };
 }
@@ -133,7 +151,8 @@ export function runVitestJourney(gate) {
   const json = JSON.parse(readFileSync(report, 'utf8'));
   rmSync(report, { force: true });
   const tests = (json.testResults ?? []).flatMap((f) => f.assertionResults ?? []);
-  return { failed: tests.filter((t) => t.status === 'failed').map((t) => t.fullName), ran: tests.length };
+  const named = (status) => tests.filter((t) => t.status === status).map((t) => t.fullName);
+  return { failed: named('failed'), passed: named('passed'), ran: tests.length };
 }
 
 // ── main ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -153,10 +172,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { restoreAll(); process.exit(130); });
 
   const rows = [];
+  const greenRuns = new Map();   // journey file → its result with every gate in (run once)
   for (const gate of gates) {
     const started = Date.now();
     let row;
-    try { row = await proveGate(gate, { runJourney: runVitestJourney }); }
+    try { row = await proveGate(gate, { runJourney: runVitestJourney, greenRuns }); }
     catch (e) { row = { id: gate.id, proven: false, why: `the run threw: ${e.message}` }; }
     row.seconds = Math.round((Date.now() - started) / 1000);
     rows.push(row);

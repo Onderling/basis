@@ -92,9 +92,40 @@ describe('prove-gates: only the named tests going red proves a gate', () => {
     expect(v.proven).toBe(false);
     expect(v.why).toMatch(/did not load/);
   });
+  it('NOT proven when EVERY test went red: a replacement that loads and throws is not a gate seen missing', () => {
+    const v = verdictOf(GATE, { failed: ['the door > a stranger is refused', 'the door > it opens for a guest'], ran: 2 });
+    expect(v.proven).toBe(false);
+    expect(v.why).toMatch(/ALL 2 test\(s\) went red/);
+  });
+  // the journey as a real run reports it: the stranger test passes with the gate in and fails with it out
+  const journeyOver = (t, runs = { n: 0 }) => () => {
+    runs.n += 1;
+    const gateIn = t.disk.get('/r/src/door.js').includes('if (!invited)');
+    return gateIn
+      ? { failed: [], passed: ['the door > a stranger is refused', 'the door > it opens for a guest'], ran: 2 }
+      : { failed: ['the door > a stranger is refused'], passed: ['the door > it opens for a guest'], ran: 2 };
+  };
+  it('NOT proven when a named test is red with the gate IN, and the gate is then never taken out', async () => {
+    const t = sound();
+    let sawGateOut = false;
+    const runJourney = () => { if (!t.disk.get('/r/src/door.js').includes('if (!invited)')) sawGateOut = true; return { failed: ['the door > a stranger is refused'], passed: [], ran: 2 }; };
+    const r = await proveGate(GATE, { runJourney, ...t });
+    expect(r.proven).toBe(false);
+    expect(r.why).toMatch(/with the gate IN the named test\(s\) did not pass/);
+    expect(sawGateOut).toBe(false);
+  });
+  it('the green run is made once per journey file, however many gates share it', async () => {
+    const t = sound();
+    const runs = { n: 0 };
+    const greenRuns = new Map();
+    const second = { ...GATE, id: 'door-again' };
+    expect((await proveGate(GATE, { runJourney: journeyOver(t, runs), greenRuns, ...t })).proven).toBe(true);
+    expect((await proveGate(second, { runJourney: journeyOver(t, runs), greenRuns, ...t })).proven).toBe(true);
+    expect(runs.n).toBe(3);   // one green run, then one run per gate with it out
+  });
   it('proveGate: runs the journey with the gate out and reports; a broken entry is never run', async () => {
     const t = sound();
-    const runJourney = () => ({ failed: t.disk.get('/r/src/door.js').includes('if (!invited)') ? [] : ['the door > a stranger is refused'], ran: 2 });
+    const runJourney = journeyOver(t);
     expect((await proveGate(GATE, { runJourney, ...t })).proven).toBe(true);
     let ran = false;
     const moved = tree({ '/r/src/door.js': 'nothing here', '/r/test/door.test.js': '' });

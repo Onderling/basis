@@ -64,6 +64,7 @@ export const APPENDERS = {
   // a toolbox call's record on the box (L1035): built here, appended by the box's egress gate (device-runner)
   'tool-call':       { file: 'apps/basis/src/v2/toolboxes.js', needle: 'type: TOOL_CALL_KIND' },
   'plus-told':       { file: 'apps/basis/src/v2/plusIntro.js', needle: 'type: PLUS_TOLD_KIND' },
+  'governance-close-kept': { file: 'apps/basis/src/v2/keptCloses.js', needle: 'type: GOVERNANCE_CLOSE_KEPT_KIND' },
   'settings-change': { file: 'apps/basis/src/core/agent/realAgent.js', needle: 'settings-change' },
   'audit-summary':   { file: 'apps/basis/src/eventLog.js', needle: 'audit-summary' },
 };

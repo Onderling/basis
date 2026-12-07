@@ -2640,3 +2640,35 @@ not lane statements and carry no chain.
 A re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up) says the
 next address by announcement only: the retirement's cut is taken from that device's own lane, and a statement handed
 to the point or queued would land after it.
+
+## 2026-12-07 — A proposal's close counts from an admin or its own proposer; a close this device folded from an admin stays counted (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** the governance fold took a close (`resolve`) from anyone. It ranked an admin's above another's, but with
+no admin close a plain member's stood, and a closed proposal is frozen on every device: the admin's sweep skips it,
+`tally` returns its recorded status without enacting, `override` refuses, and no admin path closes it again. So any
+member held a veto over every vote, and could show an outcome ("approved", "rejected") nobody decided. The receiver
+gate was not skewed: it tallies a closed decision from its votes again.
+
+**Decision:** a close folds only from an admin (it enacts or rejects) or from the proposal's own proposer, withdrawing
+it (never recording it approved); anyone else's is not folded, in any arrival order. `governance.resolve` is accepted
+from `['self', 'admin']`, with a hostile journey. "Admin" is read off the roster as it is now, OR the close is one
+this device already folded while its author was an admin: that close is noted on the device's own log
+(`governance-close-kept`, a silent record kind, never dropped, never carried; `keptCloses.js`), and every governance
+fold reads those (a fitness test holds that each `foldGovernance` call passes them). Without it, a close by an admin
+who was demoted or removed since would stop counting, and its proposal would open again: the admin's sweep would enact
+it a second time, and an op that then refuses would record a rejection nobody made. The settings changes live by the
+same rule (today's admins, the result kept: their head is stored).
+
+**Why:** only an admin enacts, and a proposer may take back their own word; a member closing someone else's proposal
+is a veto the circle never gave.
+
+**Risk, named:** the kept closes are per device. A device that first folds a close after its author's demotion (a late
+joiner, a phone offline through the demotion, a fresh or restored device) does not count it, and disagrees with a
+device that folded it before. Judging each governance statement's authority at its causal place (its `laneHeads`
+against the roles fold) makes every device agree; that is a row (L1430), for settings changes and closes together.
+
+**Alternatives:** *today's admins alone:* reopens every proposal an admin closed and left. *Any former admin:* a
+demoted admin could still close what comes after the demotion. *The closer's role from the close's own `counted`:*
+the closer signs that list itself.

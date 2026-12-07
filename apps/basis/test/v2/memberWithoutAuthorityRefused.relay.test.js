@@ -23,7 +23,8 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCir
 import { keptPolicyChangesOf } from '../../src/v2/keptPolicyChanges.js';
 import { keyEventsFromRail } from '../../src/v2/keyRail.js';
 import { bootAdversaryNode } from '../support/adversaryNode.js';
-import { HOSTILE_OPS, NOTE_ID, OWN_NOTE_ID, REPORT_ID, signedBy, ownNoteByHand } from '../support/hostileOps.js';
+import { HOSTILE_OPS, NOTE_ID, OWN_NOTE_ID, PROPOSAL_ID, REPORT_ID, signedBy, ownNoteByHand } from '../support/hostileOps.js';
+import { foldGovernance } from '../../src/v2/governanceLog.js';
 
 const C = 'circle-member-without-authority';
 const opts = () => ({ itemsLane: true, settingsLane: true });
@@ -42,8 +43,15 @@ async function shows(node) {
   const settings = (keptPolicyChangesOf(node.deviceLog, C) ?? []).map((b) => `${b.payload?.version}:${b.hash}`).sort();
   let keys = [];
   try { keys = ((await keyEventsFromRail(node.agent.keyRail, C)) ?? []).map((e) => e?.version); } catch { keys = 'unreadable'; }
+  // the proposals as this device folds them: which are closed, and by whom
+  let proposals = [];
+  try {
+    const { events = [] } = (await node.govRail.readVerified(C)) ?? {};
+    const members = (await readRoster(node, C)).map((m) => ({ ref: m.webid, role: m.role }));
+    proposals = foldGovernance(events, { policy: {}, members, now: 0 }).proposals.map((p) => `${p.proposalId}:${p.closed ? `closed by ${p.closedBy}` : 'open'}`).sort();
+  } catch { proposals = 'unreadable'; }
   const reports = (node.govRail.storedStatements(C) ?? []).map((st) => st?.body).filter((b) => String(b?.kind).startsWith('report-')).map((b) => `${b.kind}:${b.subject}:${b.author}`).sort();
-  return JSON.stringify({ roster, rules, settings, keys, reports, note });
+  return JSON.stringify({ roster, rules, settings, keys, reports, proposals, note });
 }
 
 describe('a member without the authority signs it anyway: every honest device shows what it showed before', () => {
@@ -77,6 +85,11 @@ describe('a member without the authority signs it anyway: every honest device sh
     // a report the member files, held by the admin: what a resolution closes
     await signedBy(member, 'reports', 'report-file', REPORT_ID, { by: refOf(member), targetType: 'member', targetId: refOf(mal), targetLabel: 'mal', reason: 'for the walk', at: 1 })(ctx);
     expect(await until(async () => ((await shows(admin)).includes(`report-file:${REPORT_ID}`) ? true : null), { timeout: 20_000, step: 200 }), 'the admin never got the report').toBe(true);
+    // a settings proposal the member opens, held by every device: what a close acts on (it waits for an admin's yes)
+    await signedBy(member, 'governance', 'propose', PROPOSAL_ID, { action: 'changePolicy', subject: 'policy-by-proposal', by: refOf(member), deadline: null, at: 1 })(ctx);
+    for (const n of [admin, mal]) {
+      expect(await until(async () => ((await shows(n)).includes(`${PROPOSAL_ID}:open`) ? true : null), { timeout: 20_000, step: 200 }), `${n.label} never got the member's proposal`).toBe(true);
+    }
     // the member's own note, on every device: what the items entries act on
     await member.agent.circleStoreFor(C).put({ id: NOTE_ID, type: 'note', body: 'her own words' }, { by: 'member' });
     for (const n of [admin, mal]) {

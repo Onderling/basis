@@ -84,6 +84,8 @@ const noteAs = (body, id = NOTE_ID) => ({ id, type: 'note', body, createdAt: now
 export const ownNoteByHand = (ctx) => asItself('items-lane', 'snapshot', OWN_NOTE_ID, { item: noteAs('its own words', OWN_NOTE_ID) })(ctx);
 
 export const REPORT_ID = 'report-by-the-member';
+/** A settings proposal the member opens in the walk's setup (a member may propose one; it waits for an admin's yes). */
+export const PROPOSAL_ID = 'proposal-by-the-member';
 /** The newest key event this node holds for the circle (the circle is sealed in the walk's setup). */
 function newestKeyEvent(node, C) {
   const events = (node.agent.keyRail.storedStatements(C) ?? []).map((st) => st?.body?.payload?.event).filter((e) => Number.isFinite(Number(e?.version)));
@@ -182,6 +184,17 @@ export const HOSTILE_OPS = Object.freeze([
     op: 'governance.policyUpdate', lane: 'governance', what: 'changes the circle\'s settings',
     hostile: (ctx) => [settingsPayload(ctx.mal, ctx.C).then((payload) => asItself('governance', 'policy-update', 'policy-v2', payload)(ctx))],
     allowed: async ({ admin, C }) => { await admin.settings.policies.update(C, await oneSwitchTurned(admin, C)); return admin.settings.lane.state(C); },
+  },
+  {
+    // a close of someone else's open proposal: it would freeze the vote on every device (L1425's read). Not the
+    // proposer, not an admin: as itself, and naming the proposer
+    op: 'governance.resolve', lane: 'governance', what: 'closes a co-member\'s open proposal',
+    hostile: (ctx) => [
+      asItself('governance', 'resolve', PROPOSAL_ID, { status: 'rejected', by: ctx.refOf(ctx.mal), at: 2 })(ctx),
+      asAnother('governance', 'resolve', PROPOSAL_ID, { status: 'rejected', by: ctx.refOf(ctx.member), at: 2 }, ctx.refOf(ctx.member))(ctx),
+    ],
+    // the proposer withdraws it
+    allowed: (ctx) => signedBy(ctx.member, 'governance', 'resolve', PROPOSAL_ID, { status: 'rejected', by: ctx.refOf(ctx.member), at: 3 })(ctx),
   },
   {
     op: 'governance.reportResolve', lane: 'governance', what: 'closes a report it is not an admin for',

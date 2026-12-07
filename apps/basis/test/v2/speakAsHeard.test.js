@@ -72,6 +72,18 @@ describe('a member is spoken to from the address it admits', () => {
     expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
   });
 
+  it('after a restart, an address marked moved off AFTER the current one was seen still ranks older than it', () => {
+    // at boot an envelope to the current address can land before the previous root's address is marked moved off
+    const s = createSpeakAsHeard();
+    s.heard(C, 'x', 'new');            // someone already writes to the current address
+    s.moved(C, 'old');                 // then the restart re-installs the address moved off
+    s.heard(C, 'b', 'old');            // the member away through the re-key writes to the old one
+    expect(s.speakAs(C, 'b', 'new', holdsAll)).toBe('old');
+    s.heard(C, 'b', 'new');            // handed over: it writes to the current one now
+    expect(s.speakAs(C, 'b', 'new', holdsAll), 'the member was kept on the old address').toBe('new');
+    expect(s.movedOff(C)).toEqual(['old']);
+  });
+
   it('the current address is re-introduced to a member still on an older one, at most once per interval', () => {
     let t = 1000;
     const s = rekeyed(createSpeakAsHeard({ reintroduceEveryMs: 5000, now: () => t }), 'a0');

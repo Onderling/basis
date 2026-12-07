@@ -139,6 +139,18 @@ function packageDirOf(file) {
   while (dir.startsWith(ROOT) && !existsSync(path.join(dir, 'package.json'))) dir = path.dirname(dir);
   return dir;
 }
+/**
+ * A journey's result from vitest's JSON report: the full names of the tests that failed and that passed, and how many
+ * RAN (passed or failed). A skipped or todo test did not run: counted, it would let a journey whose every run test went
+ * red pass the "all red" check (`verdictOf`).
+ */
+export function resultOf(json) {
+  const tests = (json?.testResults ?? []).flatMap((f) => f.assertionResults ?? []);
+  const named = (status) => tests.filter((t) => t.status === status).map((t) => t.fullName);
+  const failed = named('failed'); const passed = named('passed');
+  return { failed, passed, ran: failed.length + passed.length };
+}
+
 export function runVitestJourney(gate) {
   const pkg = packageDirOf(gate.journey);
   // the installed vitest of the journey's package (guards.mjs: never `npx vitest`, which fetches whatever is served)
@@ -150,9 +162,7 @@ export function runVitestJourney(gate) {
   if (!existsSync(report)) return { failed: [], ran: 0 };
   const json = JSON.parse(readFileSync(report, 'utf8'));
   rmSync(report, { force: true });
-  const tests = (json.testResults ?? []).flatMap((f) => f.assertionResults ?? []);
-  const named = (status) => tests.filter((t) => t.status === status).map((t) => t.fullName);
-  return { failed: named('failed'), passed: named('passed'), ran: tests.length };
+  return resultOf(json);
 }
 
 // ── main ───────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -49,7 +49,7 @@ export function initialImportState() {
 }
 
 /**
- * `onderling-recovery-2026-09-04T16-30-00.json` — a name a person recognises in a folder, by their own clock and in
+ * `basis-recovery-2026-09-04T16-30-00.json` — the app's name (Basis), then a word a person recognises in a folder, by their own clock and in
  * their own language (`circle.wizard.recovery.file_name`: "recovery" in English, "herstel" in Dutch). The translated
  * word is kept to letters, digits and dashes, so it is a file name on every phone.
  */
@@ -58,7 +58,7 @@ export function recoveryFilename(now = new Date(), { t = null } = {}) {
   try { word = typeof t === 'function' ? t('circle.wizard.recovery.file_name') : null; } catch { word = null; }
   const safe = typeof word === 'string' && word !== 'circle.wizard.recovery.file_name'
     ? word.toLowerCase().normalize('NFKD').replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') : '';
-  return `onderling-${safe || 'recovery'}-${localFileStamp(now)}.json`;
+  return `basis-${safe || 'recovery'}-${localFileStamp(now)}.json`;
 }
 
 export const canImport = (state) => typeof state?.fileText === 'string' && state.fileText.trim().length > 0 && !state.submitting;

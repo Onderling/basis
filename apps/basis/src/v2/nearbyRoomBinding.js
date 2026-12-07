@@ -285,11 +285,25 @@ export function createNearbyRoomBinding({
   const broadcastRaw     = askChannel.broadcast.bind(askChannel);
   const broadcastKindRaw = askChannel.broadcastKind.bind(askChannel);
   const sendAnswerRaw    = askChannel.sendAnswer.bind(askChannel);
+  // MY ASK IS MINE BEFORE THE FAN RETURNS: the fan waits for the slowest peer (a silent device costs its handshake
+  // timeout, over a minute on two phones), while the others hear it at once and may answer at once. Recorded after the
+  // fan, the asker's own line waited that minute and an answer that came in meanwhile found no ask and was lost.
   askChannel.broadcast = async (ask) => {
-    const r = await broadcastRaw(ask);
-    if (ask?.id && isAskLive(ask, now)) mine.asks.set(ask.id, ask);
+    const id = ask?.id && isAskLive(ask, now) ? ask.id : null;
+    if (id) {
+      mine.asks.set(id, ask);
+      if (!heard.has(id)) heard.set(id, new Set());
+      notifyHeard(id);   // the screen re-reads my asks: the line is there now
+    }
+    let r;
+    try { r = await broadcastRaw(ask); } catch (err) {
+      if (id) { mine.asks.delete(id); answersToMine.delete(id); notifyHeard(id); }
+      throw err;
+    }
     if (ask?.text) kept('line', { peer: null, who: 'me', text: ask.text });
-    return r;
+    // who is "not reached" is said when the fan returns: someone who already confirmed or answered was reached
+    const reached = new Set([...(heard.get(id) ?? []), ...(answersToMine.get(id) ?? []).map((a) => a.from)]);
+    return Array.isArray(r?.left) && reached.size ? { ...r, left: r.left.filter((l) => !reached.has(l.address)) } : r;
   };
   askChannel.broadcastKind = async (subtype, body) => {
     const r = await broadcastKindRaw(subtype, body);

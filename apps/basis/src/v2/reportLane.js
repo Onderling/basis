@@ -28,10 +28,17 @@ async function adminRefs(callSkill, circleId) {
 /**
  * Whether a report statement may land (beside its key↔ref binding, which the rail checks first): a filed report names
  * its own author as `by`; a resolution comes from an admin. Any other kind passes through untouched.
+ *
+ * `adminsOf(circleId)`: the admins from rows the caller already holds. A rail read from INSIDE a roster read (the
+ * membership gate's) gives it: asking the roster there waits on the read that is asking, and never answers.
  */
-export async function reportStatementAdmissible({ kind, ref, circleId, payload }, { callSkill }) {
+export async function reportStatementAdmissible({ kind, ref, circleId, payload }, { callSkill, adminsOf = null }) {
   if (kind === REPORT_FILE_KIND) return typeof ref === 'string' && !!ref && payload?.by === ref;
-  if (kind === REPORT_RESOLVE_KIND) return typeof ref === 'string' && !!ref && (await adminRefs(callSkill, circleId)).includes(ref);
+  if (kind === REPORT_RESOLVE_KIND) {
+    if (typeof ref !== 'string' || !ref) return false;
+    const admins = typeof adminsOf === 'function' ? await adminsOf(circleId) : await adminRefs(callSkill, circleId);
+    return [...(admins ?? [])].includes(ref);
+  }
   return true;
 }
 

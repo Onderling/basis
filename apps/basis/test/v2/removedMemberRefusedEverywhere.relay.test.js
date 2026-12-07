@@ -19,8 +19,12 @@
  * Before, only the admin's device re-recorded on a removal: a co-member admitted the removed key, and only the chat
  * rail's own ingest binding (`bindingOk`) kept the line out. That second gate stays, for every lane.
  *
- * EVERY CIRCLE LANE, the same way: after chat, the removed member signs a statement with each lane's own rail (items,
- * key, membership, governance; `writeOnLane`) and sends it straight to bram. Each step proves arrival and that bram's
+ * EVERY WRITE A CIRCLE MEMBER MAY SEND, the same way (test/support/hostileCircleWrites.js: one entry per circle message
+ * in the wire register; a fitness test is red when the register gains one that is not
+ * listed). After chat, the removed member signs a statement with each lane's own rail (items, key, membership,
+ * governance, a report; `writeOnLane`), and sends an address announce, a recipe, an unasked catch-up batch per lane,
+ * and each lane's catch-up ask and offer (an ask answered would be a read after the removal)
+ * in their wire shape, each straight to bram. Each step proves arrival and that bram's
  * sender check refused it. Seen with each gate out: the sender check out, every step goes red; the lanes' shared
  * ingest binding (circleEntryRail.js) out, every step stays green. With the sender check out the items, key and
  * governance ingests still refuse on their own, but the MEMBERSHIP lane stores the removed member's statement and lists
@@ -31,6 +35,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from '../support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, readRoster, until, teardown, sendCircleChat } from '../support/pairRealAgents.js';
 import { bootAdversaryNode, refusedAtSenderCheck } from '../support/adversaryNode.js';
+import { HOSTILE_CIRCLE_WRITES } from '../support/hostileCircleWrites.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { removeCircleMember } from '../../src/v2/circleMembershipHygiene.js';
@@ -83,45 +88,52 @@ describe('a removed member is refused by every member\'s device', () => {
     expect(await until(async () => (textsIn(bram).includes('nog lid') ? true : null), { timeout: 20_000, step: 300 })).toBe(true);
   }, 60_000);
 
-  it('after the admin removes cato, bram refuses what cato still sends', async () => {
+  it('the admin removes cato, and bram\'s roster no longer names cato', async () => {
     expect(await cato.adversary.rememberCircle(CIRCLE), 'cato kept no co-member key: the case proves nothing').toBeGreaterThan(0);
     const r = await removeCircleMember({ agent: admin.agent, callSkill: (...a) => admin.agent.callSkill(...a), circleId: CIRCLE, memberWebid: cato.pubKey });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(await until(async () => ((await readRoster(bram, CIRCLE)).some((m) => m?.webid === cato.pubKey) ? null : true), { timeout: 20_000, step: 300 }), 'bram\'s roster no longer names cato').toBe(true);
-    await refusedAtBramsSenderCheck('chat', () => cato.adversary.keepTalkingAfterRevoke({ circleId: CIRCLE, text: 'na verwijdering', msgId: 'cato-after' }),
-      (p) => p?.msgId === 'cato-after');
-    expect(textsIn(bram), 'bram never shows a line from a removed member').not.toContain('na verwijdering');
   }, 90_000);
 
-  // THE OTHER CIRCLE LANES, each a write the removed member signs with the lane's own rail and sends straight to bram
-  // (after the chat step above: cato is removed, its alias bound again, the co-member keys back)
-  const toBram = () => [bram.agent.circleAddressFor(CIRCLE)];
-  const landedAtBram = (rail, subject) => (rail.storedStatements(CIRCLE) ?? []).some((st) => st?.body?.subject === subject);
-
-  it('items: a task the removed member writes never lands on bram', async () => {
-    const now = new Date().toISOString();
-    const item = { id: 'adv-task-1', type: 'task', text: 'na verwijdering', createdAt: now, updatedAt: now };
-    expect(bram.agent.itemsRail, 'bram has no items lane: the case proves nothing').toBeTruthy();
-    await refusedAtBramsSenderCheck('items', () => cato.adversary.writeOnLane({
-      circleId: CIRCLE, rail: cato.agent.itemsRail, subtype: 'circle-items-broadcast', kind: 'snapshot', subject: item.id, payload: { item }, to: toBram(),
-    }), (p) => p?.subtype === 'circle-items-broadcast' && p?.event?.body?.subject === item.id);
-    expect(landedAtBram(bram.agent.itemsRail, item.id), 'the removed member\'s task landed on bram').toBe(false);
-  }, 90_000);
-
-  // The deny-wins lanes. What a removed member would sign there is beside the point (each lane also refuses a
-  // non-admin's rotation, role or rule): the sender check refuses the key before any lane reads the statement.
-  for (const [lane, subtype, railOf, kind, payload] of [
-    ['key', 'circle-key-statement', (n) => n.agent.keyRail, 'key-rotate', { version: 99 }],
-    ['membership', 'circle-membership-broadcast', (n) => n.agent.membershipRail, 'role', { member: 'cato', role: 'admin' }],
-    ['governance', 'circle-governance-broadcast', (n) => n.govRail, 'propose', { action: 'removeMember', subject: 'bram' }],
-  ]) {
-    it(`${lane}: a statement the removed member signs never lands on bram`, async () => {
-      const subject = `adv-${lane}-1`;
-      expect(railOf(bram), `bram has no ${lane} lane: the case proves nothing`).toBeTruthy();
-      await refusedAtBramsSenderCheck(lane, () => cato.adversary.writeOnLane({
-        circleId: CIRCLE, rail: railOf(cato), subtype, kind, subject, payload, to: toBram(),
-      }), (p) => p?.subtype === subtype && p?.event?.body?.subject === subject);
-      expect(landedAtBram(railOf(bram), subject), `the removed member's ${lane} statement landed on bram`).toBe(false);
+  // EVERY WRITE A CIRCLE MEMBER MAY SEND, each sent by the removed member straight to bram (hostileCircleWrites.js is
+  // the list, held against the wire register by its fitness test). The chat line is first: it binds cato's alias again
+  // and puts the co-member keys back, which every later write rides on.
+  for (const [subtype, write] of Object.entries(HOSTILE_CIRCLE_WRITES)) {
+    it(`${subtype}: what the removed member sends is refused by bram's sender check and never kept`, async () => {
+      const ctx = { cato, bram, circleId: CIRCLE, to: [bram.agent.circleAddressFor(CIRCLE)] };
+      if (write.railOf) expect(write.railOf(bram), `bram has no rail for ${subtype}: the case proves nothing`).toBeTruthy();
+      await refusedAtBramsSenderCheck(subtype, () => write.send(ctx), write.isOurs);
+      if (write.landed) expect(write.landed(ctx), `the removed member's ${subtype} landed on bram`).toBe(false);
     }, 90_000);
+  }
+
+  // THE SAME, FORWARDED BY AN HONEST MEMBER. The sender check judges who SENT a message. A catch-up batch from the admin
+  // passes it, whatever it holds: a statement the removed member signed after the removal, picked up by a device that
+  // had not folded the removal yet and handed on, arrives this way. What is left is each lane's own reading of the
+  // statement. The walk proves the batch reached the receiver's router, then that its roster is what it was and the lane
+  // did not keep the statement; the membership lane keeps it by design (its fold decides), so there the roster is the proof.
+  for (const [subtype, write] of Object.entries(HOSTILE_CIRCLE_WRITES).filter(([, w]) => w.forwarded)) {
+    it(`${subtype}: the removed member's statement in an honest member's catch-up batch changes nothing on bram's or the admin's device`, async () => {
+      const statement = await write.forwarded.statement({ cato, bram, admin, circleId: CIRCLE });
+      expect(statement?.body?.hash, `${subtype}: the removed member signed nothing to forward: the case proves nothing`).toBeTruthy();
+      // both ways: the admin's batch to bram, and bram's to the admin (whose device holds the rows the removed member
+      // was let in on, so a rule that reads those is only reached there)
+      for (const [from, to] of [[admin, bram], [bram, admin]]) {
+        const rosterOf = async () => JSON.stringify((await readRoster(to, CIRCLE)).map((m) => [m.webid, m.role]).sort());
+        const before = await rosterOf();
+        const holds = () => (write.railOf(to).storedStatements(CIRCLE) ?? []).some((st) => st?.body?.hash === statement.body.hash);
+        let routed = 0;
+        const route = to._routerRef.fn;
+        to._routerRef.fn = (env) => { if (env?.payload?.subtype === write.forwarded.in && (env.payload.statements ?? []).some((st) => st?.body?.hash === statement.body.hash)) routed += 1; return route(env); };
+        try {
+          await from.agent.sendPeerMessage(to.agent.circleAddressFor(CIRCLE), { subtype: write.forwarded.in, circleId: CIRCLE, statements: [statement], done: true }, { circleId: CIRCLE });
+          expect(await until(() => (routed > 0 ? true : null), { timeout: 20_000, step: 200 }), `${subtype}: ${from.label}'s batch never reached ${to.label}'s router: the case proves nothing`).toBe(true);
+          await settle(2000);
+        } finally { to._routerRef.fn = route; }
+        if (write.forwarded.kept) expect(holds(), `${subtype}: ${to.label}'s lane no longer keeps it: say so in the list, and check what it does instead`).toBe(true);
+        else expect(holds(), `${subtype}: ${to.label}'s lane kept the removed member's statement`).toBe(false);
+        expect(await rosterOf(), `${subtype}: ${to.label}'s roster changed on the removed member's word`).toBe(before);
+      }
+    }, 120_000);
   }
 });

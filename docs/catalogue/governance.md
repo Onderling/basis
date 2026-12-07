@@ -130,7 +130,9 @@ pinboard: removeMember setMemberRole editGroupRules recordGroupRulesUpdate getGr
   circle: `shareIntoSwitchedOffPair.relay.test.js`, `v2/writeIntoRefusal.test.js`.
 - The door on both shells' menus: `alphaSurface.test.js` and the phone's `circleDetailActionsProjection.test.js`.
 - The caretaker over a real relay: `test/v2/caretakerHandover.relay.test.js`; a removed member refused on every
-  member's device: `removedMemberRefusedEverywhere.relay.test.js`; the classes and tallies:
+  member's device, for every circle message in the wire register, the asks and offers too:
+  `removedMemberRefusedEverywhere.relay.test.js` (a new one cannot land unwalked:
+  `fitness/everyCircleWriteHasAHostileJourney.test.js`); the classes and tallies:
   `governanceDecision.test.js`, `governanceHost.test.js`, `governanceOrchestrator.test.js`.
 
 ## Decided, not built

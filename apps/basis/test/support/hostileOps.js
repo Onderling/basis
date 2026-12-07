@@ -16,7 +16,7 @@
  * In `ctx`: `C` the circle, `admin` its founder, `member` an honest member (the victim), `mal` the adversary (a member,
  * never an admin), `to` the honest members' circle addresses, `refOf(node)` a node's ref in the circle.
  */
-import { signSpine } from '@onderling/core';
+import { signSpine, deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
 import { chainPlaceOn } from './adversaryNode.js';
 
@@ -60,6 +60,16 @@ export const signedBy = (node, lane, kind, subject, payload) => async ({ C, all,
     await node.agent.sendPeerMessage(other.agent.circleAddressFor(C), { subtype: LANE_SUBTYPE[lane], circleId: C, event: statement, msgId: `ok-${statement.body.hash.slice(0, 12)}`, ts: Date.now() }, { circleId: C });
   }
   return statement;
+};
+
+/**
+ * An address statement's payload as a re-key signs it, for an address minted here: the address of a fresh seed, and
+ * the link proof by the key behind that address, naming `memberRef` as the member it belongs to.
+ */
+const freshAddressFor = (C, memberRef, fill) => {
+  const seed = new Uint8Array(32).fill(fill);
+  const address = deriveCircleAddress(seed, C);
+  return { address, proof: signCircleLinkFromSeed(seed, C, C, address, memberRef), primary: true };
 };
 
 export const NOTE_ID = 'note-of-the-member';
@@ -134,6 +144,17 @@ export const HOSTILE_OPS = Object.freeze([
       asAnother('membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Renamed in her name' }, ctx.refOf(ctx.member))(ctx),
     ],
     allowed: (ctx) => signedBy(ctx.member, 'membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Her own new name' })(ctx),
+  },
+  {
+    // an address the adversary minted, with a link proof that NAMES THE CO-MEMBER: the proof verifies for her row, so
+    // what refuses it is that the roster reads an address statement only from the row's own author
+    // (`addressStatementsOf`). The same statement by the member, about a fresh address of her own, lands.
+    op: 'membership.address', lane: 'membership', what: 'states an address it minted as a co-member\'s primary',
+    hostile: (ctx) => [
+      asItself('membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 9))(ctx),
+      asAnother('membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 9), ctx.refOf(ctx.member))(ctx),
+    ],
+    allowed: (ctx) => signedBy(ctx.member, 'membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 11))(ctx),
   },
   {
     op: 'membership.addressRevoke', lane: 'membership', what: 'retires a co-member\'s address',

@@ -25,6 +25,10 @@ export const membershipManifest = Object.freeze({
     { id: 'membership.evict', description: 'An admin removes a member (authority checked at the fold, deny-wins).',       writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['admin'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'evict' }] },
     // a role statement is taken from an admin only, their own step-down included (the fold's `canAct`): never `self`
     { id: 'membership.role',  description: 'A role change (promote/demote — folds via the causal authority rules).',      writes: { scope: 'circle', what: 'control' }, acceptedFrom: ['admin'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'role' }] },
+    // A member's OWN address, said on the lane (decision 2026-10-25): self-subject, the address and its link proof, and
+    // whether it is now the primary. The fold admits it only on a verified proof. A re-key says the address it moves to
+    // here before retiring the old one, so a member that missed the live announce learns it from catch-up.
+    { id: 'membership.address', description: "A member states one of their OWN circle addresses with its link proof (self-subject; admitted only when the proof verifies; `primary` moves the primary).", writes: { scope: 'circle', what: 'keys' }, acceptedFrom: ['self'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'address' }] },
     // Device revocation (the eviction machinery pointed INWARD): the member stays; ONE of their own
     // addresses is retired. Self-subject at the fold — the statement acts only on the author's own
     // row — and deny-wins: a revoked address never re-enters the set, whatever announces later.

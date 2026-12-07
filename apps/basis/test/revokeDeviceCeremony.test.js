@@ -226,9 +226,6 @@ describe('the device-revocation ceremony — the V2 stolen-device walk', () => {
       'the SURVIVING device was banned from its own circle',
     ).not.toContain(sealingPublicKeyFromNetworkKey(survivor));
   }, 120_000);
-  // OPEN: TWO RE-KEYS INSIDE THE RECEIVER'S RECORD DELAY. A member's door admits a new address only once its
-  // introduction is recorded and the roster re-read (the full proved fold); on a loaded runner that took ~1.7 s from
-  // arrival to the door (measured, 2026-12-05). A second re-key inside that window retires the first new address before
-  // the member admits it, and the second introduction leaves from it: the member ends with no live address for us.
-  it.todo('two re-keys inside the receiver\'s record delay: the member still ends at the newest address');
+  // TWO RE-KEYS BEFORE A MEMBER TOOK THE FIRST (its own record lagging, or its phone off): revokeTwoRekeysWhileAway.test.js.
+  // The re-key says the next address on the membership lane too, so the member's catch-up brings it.
 });

@@ -310,7 +310,8 @@ export function createNearbyRoomBinding({
     }
     let r;
     try { r = await broadcastRaw(ask); } catch (err) {
-      if (id) { mine.asks.delete(id); answersToMine.delete(id); notifyHeard(id); }
+      // withdrawn whole: no count stays behind for it, and a late receipt for it is not taken as an ask's
+      if (id) { mine.asks.delete(id); answersToMine.delete(id); heard.delete(id); notifyHeard(id); }
       throw err;
     }
     if (ask?.text) kept('line', { peer: null, who: 'me', text: ask.text });

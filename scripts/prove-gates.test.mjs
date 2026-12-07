@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gateProblems, listProblems, withGateOut, verdictOf, proveGate } from './prove-gates.mjs';
+import { gateProblems, listProblems, withGateOut, verdictOf, proveGate, resultOf } from './prove-gates.mjs';
 
 // A tree in memory: the helpers take their file access as arguments, so nothing is written to the real one.
 const tree = (files) => {
@@ -92,6 +92,18 @@ describe('prove-gates: only the named tests going red proves a gate', () => {
     expect(v.proven).toBe(false);
     expect(v.why).toMatch(/did not load/);
   });
+  it('a skipped or todo test does not count as run: every RUN test red is still all red', () => {
+    const json = { testResults: [{ assertionResults: [
+      { fullName: 'the door > a stranger is refused', status: 'failed' },
+      { fullName: 'the door > it opens for a guest', status: 'failed' },
+      { fullName: 'the door > later', status: 'skipped' },
+      { fullName: 'the door > someday', status: 'todo' },
+    ] }] };
+    const r = resultOf(json);
+    expect(r.ran).toBe(2);
+    expect(verdictOf(GATE, r).proven).toBe(false);
+  });
+
   it('NOT proven when EVERY test went red: a replacement that loads and throws is not a gate seen missing', () => {
     const v = verdictOf(GATE, { failed: ['the door > a stranger is refused', 'the door > it opens for a guest'], ran: 2 });
     expect(v.proven).toBe(false);

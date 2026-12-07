@@ -20,6 +20,23 @@ import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../../src/v2/c
  * @param {string} label
  * @param {object} [opts]  as `bootRealAgentNode` takes them
  */
+/**
+ * Where a statement signed by hand goes on a rail, as the rail's own append would place it: its PARENT is the signing
+ * key's own newest statement there (`last` when the caller signed one this rail does not hold), its deps the newest
+ * statements of the other authors. Without the parent every hand-signed statement of one key follows nothing, two of
+ * them are a fork, and what a forked key signs about others is refused for the fork, whoever signed it.
+ * @returns {{parent: string|null, deps: string[]}}
+ */
+export function chainPlaceOn(rail, circleId, pubKey, last = null) {
+  const held = (rail.storedStatements(circleId) ?? []).map((st) => st?.body).filter(Boolean);
+  const own = held.filter((b) => b.author === pubKey);
+  const followed = new Set(own.map((b) => b.parentHash).filter(Boolean));
+  const ownHeads = own.map((b) => b.hash).filter((h) => h && !followed.has(h));
+  const named = new Set(held.flatMap((b) => [b.parentHash, ...(b.deps ?? [])]).filter(Boolean));
+  const deps = held.filter((b) => b.author !== pubKey).map((b) => b.hash).filter((h) => h && !named.has(h));
+  return { parent: last ?? ownHeads[ownHeads.length - 1] ?? null, deps };
+}
+
 export async function bootAdversaryNode(label = 'adversary', opts = {}) {
   return asAdversary(await bootRealAgentNode(label, opts));
 }
@@ -32,6 +49,7 @@ export async function bootAdversaryNode(label = 'adversary', opts = {}) {
 export function asAdversary(node) {
   const agent = node.agent;
   const remembered = new Map();   // circleId → [[co-member address, key]] (rememberCircle)
+  const signedLast = new Map();   // rail → circle → the hash of the last statement it signed by hand there (signAs)
   node.adversary = {
     /**
      * ANNOUNCES AN ADDRESS IT DOES NOT HOLD: its own, honestly built announcement for `circleId`, with the address
@@ -113,6 +131,30 @@ export function asAdversary(node) {
       return { statement, sent: await node.adversary.sendSigned({ circleId, subtype, statement, to }) };
     },
 
+    /**
+     * SIGNS AS SOMEONE ELSE: a statement under its own circle key whose signed payload names another member as its
+     * author (`authorRef: as`), sent straight to each of `to`. An honest rail always writes its own ref; nothing but the
+     * receiver's check of key against ref stands in the way. Each one names as its PARENT the last it signed this way
+     * on that rail (the first: its key's own newest statement there), so its key signs one line and never two
+     * statements off one parent: a receiver that refuses it does so for what it says, not for a fork.
+     * @returns {Promise<{statement: object, sent: number}>}
+     */
+    signAs(a) { const next = signing.then(() => signOneAs(a)); signing = next.catch(() => {}); return next; },
+  };
+  /** One hand-signed statement at a time: two at once would both follow the same parent. */
+  let signing = Promise.resolve();
+  async function signOneAs({ circleId, rail, subtype, kind, subject, payload, as, to }) {
+      const identity = await agent.circleIdentityFor?.(circleId);
+      if (!identity?.pubKey) throw new Error('adversary: no circle key to sign with');
+      // one line per RAIL, not per message: a report rides the governance rail, and its key's chain there is one
+      const lines = signedLast.get(rail) ?? new Map();
+      signedLast.set(rail, lines);
+      const { parent, deps } = chainPlaceOn(rail, circleId, identity.pubKey, lines.get(circleId) ?? null);
+      const statement = signSpine(identity, { kind, circleId, subject, payload: { ...(payload ?? {}), authorRef: as }, parent, deps });
+      lines.set(circleId, statement.body.hash);
+      return { statement, sent: await node.adversary.sendSigned({ circleId, subtype, statement, to }) };
+  }
+  Object.assign(node.adversary, {
     /** Send a statement it signed straight to each of `to`, in the circle lanes' wire shape. @returns {Promise<number>} */
     async sendSigned({ circleId, subtype, statement, to }) {
       const msgId = `adv-${subtype}-${String(statement?.body?.hash ?? '').slice(0, 12)}`;
@@ -154,7 +196,7 @@ export function asAdversary(node) {
         + (await node.adversary.sendSigned({ circleId, subtype: 'circle-key-statement', statement: b, to }));
       return { a, b, parent: head.body.hash, sent };
     },
-  };
+  });
   return node;
 }
 

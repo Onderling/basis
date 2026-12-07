@@ -211,6 +211,22 @@ In doubt, the heavier one. An op that writes several things declares the heavies
 What a READ hands out, when that matters: `keys` (the answer is itself a key or a credential, e.g. an offer that
 adds a device) or `none`. Declared as `reveals` on the op row; a read in `group: 'device'` must say which.
 
+### `ACCEPTED_FROM`
+
+**Kind:** constant · **Import:** `ACCEPTED_FROM` from `'@onderling/app-manifest'`
+
+WHO A SIGNED STATEMENT IS ACCEPTED FROM, by every device that receives it: `acceptedFrom` on an op row that appends
+to a circle's lane (`appends`), a list of one or more of:
+  • `member`  — any member of the circle, about anything the lane carries;
+  • `self`    — a member, about their own row only (their leaving, their name, their own keys);
+  • `admin`   — an admin of the circle;
+  • `founder` — whoever made the circle;
+  • `maker`   — the member who made the thing it changes (an item type may open its rows to every member).
+It says where the authority is CHECKED: on the receiving device, because an op's own check stops only a
+well-behaved app. A statement that names anything but `member` acts on others in some case; each has a journey in
+which a member who lacks the authority signs it and an honest device does not take it (the basis app's
+`test/support/hostileOps.js`, held by its fitness test).
+
 ### `opWeight`
 
 **Kind:** function · **Import:** `opWeight` from `'@onderling/app-manifest'`

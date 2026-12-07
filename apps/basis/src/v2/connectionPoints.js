@@ -264,19 +264,23 @@ export function createConnectionPoints({ initial = {}, save = null, now = () => 
      * circle left with none is cut off. Presenting those as one list of "affected circles" is how a user
      * clicks through a warning that mattered.
      *
+     * ONE SOURCE WITH THE "CARRIES:" LINE (L1405): a screen passes the points AS IT SHOWS THEM (`withRiddenCircles`), so
+     * the warning counts the circles riding a point now and not only those recorded at a join. A point added by hand
+     * records none: read from the records alone, the warning was silent under a line naming four circles. Without
+     * `shown` (the `remove` report, a test of the records) the store's own list answers.
+     *
+     * @param {string} url
+     * @param {Array<{url: string, circles?: string[], adopted?: boolean}>} [shown]  the points as the screen shows them
      * @returns {{known: boolean, circles: string[], losesReachability: string[], stillReachable: string[]}}
      */
-    impactOfRemoving(url) {
-      const rec = points.get(url);
-      if (!rec) return { known: false, circles: [], losesReachability: [], stillReachable: [] };
-
-      const circles = [...rec.circles];
+    impactOfRemoving(url, shown = null) {
+      if (!points.has(url)) return { known: false, circles: [], losesReachability: [], stillReachable: [] };
+      const rows = Array.isArray(shown) ? shown : list();
+      const circles = [...(rows.find((p) => p?.url === url)?.circles ?? [])];
       const losesReachability = [];
       const stillReachable = [];
       for (const circleId of circles) {
-        const others = [...points.values()].filter(
-          (p) => p.url !== url && p.adopted && p.circles.has(circleId),
-        );
+        const others = rows.filter((p) => p?.url !== url && p?.adopted !== false && (p?.circles ?? []).includes(circleId));
         (others.length ? stillReachable : losesReachability).push(circleId);
       }
       return {

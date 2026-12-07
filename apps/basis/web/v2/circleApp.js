@@ -4313,12 +4313,14 @@ function showConnectionPoints() {
   };
   loadNkn().then(() => draw()).catch(() => {});
 
+  // each point's circles: the ones recorded at a join AND the ones riding it now (one answer with the recovery file).
+  // The "Carries:" line and the remove warning both read THIS list (L1405).
+  const shownPoints = () => withRiddenCircles(store.list(), {
+    circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
+    relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
+  });
   const draw = () => renderConnectionPoints(rootEl, {
-    // each point's circles: the ones recorded at a join AND the ones riding it now (one answer with the recovery file)
-    points: withRiddenCircles(store.list(), {
-      circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
-      relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
-    }),
+    points: shownPoints(),
     // the "Carries:" line names each circle (pointCarriesLine), from the names this device's circle list holds
     nameOf: (cid) => (circlesCache ?? []).find((c) => c?.id === cid)?.name ?? null,
     t, removing, addError, nkn, onSetNkn,
@@ -4329,7 +4331,7 @@ function showConnectionPoints() {
     onBack: () => showMyData({ group: 'connection' }),
     onAdopt: (url) => { store.adopt(url); draw(); },
     // Ask before removing: the impact report is the point of this screen.
-    onRemove: (url) => { removing = { url, ...store.impactOfRemoving(url) }; draw(); },
+    onRemove: (url) => { removing = { url, ...store.impactOfRemoving(url, shownPoints()) }; draw(); },
     onCancelRemove: () => { removing = null; draw(); },
     // Removing DISCONNECTS. Leaving the socket open on a point the person just deleted is the list
     // claiming one thing while the transport does another — the disagreement this screen exists to end.

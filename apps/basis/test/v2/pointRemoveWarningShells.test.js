@@ -23,4 +23,14 @@ describe('the remove warning of a connection point, in every shell', () => {
       expect(src, `${shell} fills remove_cuts_off itself`).not.toMatch(/t\(\s*'circle\.nearbyScreen\.remove_(cuts_off|still_ok)'/);
     });
   }
+  // L1405 (phone walk 2026-12-07): the warning said nothing while "Carries:" named four circles, because the preview
+  // read the store's own records and the line read the circles riding the point. The preview takes the SHOWN list.
+  const CALLERS = { web: read('../../web/v2/circleApp.js'), mobile: SHELLS.mobile };
+  for (const [shell, src] of Object.entries(CALLERS)) {
+    it(`${shell}: the removal preview is asked with the points as shown, never the store's records alone`, () => {
+      const calls = src.match(/impactOfRemoving\([^\n]{0,24}/g) ?? [];
+      expect(calls.length, `${shell} asks no removal preview`).toBeGreaterThan(0);
+      for (const c of calls) expect(c, `${shell}: ${c} reads the store's records only`).toMatch(/^impactOfRemoving\(url, shown(Points\(\))?\)/);
+    });
+  }
 });

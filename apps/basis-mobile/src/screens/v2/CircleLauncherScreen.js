@@ -5935,15 +5935,17 @@ function ConnectionPointsHost({ bundle, setRelay, onBack }) {
     readRelays();
   }, [bundle, setRelay, readRelays]);
 
+  // the points as shown: the "Carries:" line and the remove warning both read this one list (L1405)
+  const shown = withRiddenCircles(points, { circleIds, relays, relaysOf: (cid) => bundle?.agent?.relaysFor?.(cid) ?? null });
   return (
     <ConnectionPointsScreen
-      points={withRiddenCircles(points, { circleIds, relays, relaysOf: (cid) => bundle?.agent?.relaysFor?.(cid) ?? null })}
+      points={shown}
       relays={relays}
       nameOf={(cid) => circleNames?.[cid] ?? null}
       agentUp={!!bundle?.agent}
       onBack={onBack}
       onAdopt={(url) => storeRef.current?.adopt(url)}
-      onRemove={(url) => setRemoving({ url, ...storeRef.current?.impactOfRemoving(url) })}
+      onRemove={(url) => setRemoving({ url, ...storeRef.current?.impactOfRemoving(url, shown) })}
       onCancelRemove={() => setRemoving(null)}
       // Removing DISCONNECTS. Leaving the socket open on a point the person just deleted is the list
       // claiming one thing while the transport does another — the disagreement this screen exists to end.

@@ -1059,7 +1059,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   if (forGroup.length === 0 && founderWebids.size === 0) return null;
 
   // the link proofs the fold will check, checked first with the thread given back between them (the fold is synchronous)
-  await proveLinksAhead({ redemptions: forGroup, founderWebids: [...founderWebids], founderFacts });
+  await proveLinksAhead({ redemptions: forGroup, founderWebids: [...founderWebids], founderFacts, spineStatements });
   const rosterArgs = {
     redemptions: forGroup,
     founderWebids: [...founderWebids],

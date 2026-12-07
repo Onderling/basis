@@ -5386,6 +5386,18 @@ export async function createRealHouseholdAgent(opts = {}) {
           ...(ann.ceremonyCommitment ? { ceremonyCommitment: ann.ceremonyCommitment, ceremonyCommitmentProof: ann.ceremonyCommitmentProof } : {}),
           ...(ann.primary ? { primary: true } : {}),
         });
+        // …and ON THE LANE, said by the address being left while it still binds (membership.address): the live
+        // announce above is the fast path; a member that missed it (away, or its door not ready for the sender yet)
+        // learns the next address from the membership catch-up, before or after this address's retirement folds.
+        // ONLY WHERE THIS DEVICE SIGNS NOW (the point, caught up): the retirement below names where the old address
+        // stopped (`upTo`, bound by the reveal) from this device's own lane. A statement handed to the point, or queued,
+        // lands after that cut, so the point would hold its own statement past its own retirement. A re-key run on a
+        // device that is not the point, or not caught up, says the next address by the announce only (still open).
+        const said = signsHere(c) && spineOpen(c) ? await membershipEmit({
+          kind: 'address', circleId: c, subject: ann.memberWebid,
+          payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true }, actor: ann.memberWebid,
+        }).catch((err) => { console.warn(`[ceremony] the next address was not said on the lane in ${c}: ${err?.message ?? err}`); return null; }) : null;
+        if (!said) console.warn(`[ceremony] the next address in ${c} rides the live announce only`);
         introduced.push(c);
       } catch (err) { console.warn(`[ceremony] the next address was not introduced in ${c}: ${err?.message ?? err}`); }
     }
@@ -12116,6 +12128,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         // `deriveRoster` gives a founder no keys, so the row comes from the display cache and brings
         // this device's pinboard identity with it. Without this the row reads as a stranger's.
         selfWebid: chatId.pubKey,
+        // …and under the addresses this device moved off by a re-key and still holds: a member that has not taken the
+        // move yet asks us there (speakAsHeard.js), and an address with no roster drops what it hears
+        alsoAt: speakAsHeard.movedOff(circleId).filter((a) => Boolean(sa.agent.security?.selfIdentityFor?.(a))),
       });
       // THE ROSTER GAINED A KEY (a member's address learned, by an announce or a seed): what this circle parked is judged
       // now, its one re-judge spent on the fuller roster (parkedRejudge.js)…

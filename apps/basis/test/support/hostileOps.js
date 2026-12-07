@@ -19,6 +19,7 @@
 import { signSpine } from '@onderling/core';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
 import { chainPlaceOn } from './adversaryNode.js';
+import { ownAnnouncementFor } from '../../src/v2/circleAddressAnnounce.js';
 
 export const LANE_SUBTYPE = Object.freeze({
   membership: 'circle-membership-broadcast',
@@ -60,6 +61,13 @@ export const signedBy = (node, lane, kind, subject, payload) => async ({ C, all,
     await node.agent.sendPeerMessage(other.agent.circleAddressFor(C), { subtype: LANE_SUBTYPE[lane], circleId: C, event: statement, msgId: `ok-${statement.body.hash.slice(0, 12)}`, ts: Date.now() }, { circleId: C });
   }
   return statement;
+};
+
+/** The address statement's payload as a re-key signs it, from the adversary's own honest announcement in the circle. */
+const ownAddressSaid = ({ mal, C }) => {
+  const own = ownAnnouncementFor({ agent: mal.agent, circleId: C });
+  if (!own) throw new Error('the adversary has no announcement of its own in the circle');
+  return { address: own.circleAddress, proof: own.circleAddressProof, primary: true };
 };
 
 export const NOTE_ID = 'note-of-the-member';
@@ -134,6 +142,18 @@ export const HOSTILE_OPS = Object.freeze([
       asAnother('membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Renamed in her name' }, ctx.refOf(ctx.member))(ctx),
     ],
     allowed: (ctx) => signedBy(ctx.member, 'membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Her own new name' })(ctx),
+  },
+  {
+    // the adversary's OWN address with its own link proof, stated for the co-member. Two checks refuse it: the roster
+    // reads an address statement only from the row's own author (`addressStatementsOf`), and the link proof names the
+    // adversary, not the row. Seen: with the first out this step stays green, so the second holds alone; both out
+    // together was not run.
+    op: 'membership.address', lane: 'membership', what: 'states its own address as a co-member\'s primary',
+    hostile: (ctx) => [
+      asItself('membership', 'address', ctx.refOf(ctx.member), ownAddressSaid(ctx))(ctx),
+      asAnother('membership', 'address', ctx.refOf(ctx.member), ownAddressSaid(ctx), ctx.refOf(ctx.member))(ctx),
+    ],
+    allowed: null, why: 'an address that changes a row is a new one, and a new one comes from a re-key: the person\'s recovery phrase reveal, which this walk\'s member spends nowhere',
   },
   {
     op: 'membership.addressRevoke', lane: 'membership', what: 'retires a co-member\'s address',

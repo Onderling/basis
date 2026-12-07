@@ -130,6 +130,13 @@ export function createCircleSenderAuthorization({
    * of ours that is no circle's (a device address, a person key), which is not circle traffic at all.
    */
   const circleOfAddress = new Map();
+  /**
+   * circleId → our OLDER addresses there that the roster is also recorded under: ones this device moved off by a re-key
+   * and still holds the key of. A member that has not taken the move yet writes to the old one (a catch-up request
+   * after its door refused us); unread there, it was parked as "roster unknown" and dropped, and the member never
+   * learned the newest address. The same members are admitted there as at the current one, nobody else.
+   */
+  const alsoAtOfCircle = new Map();
   const warnedUnknown = new Set();
   /** our per-circle address → the transitional-set size we last warned about, so silence means "same" */
   const warnedCanonicalOnly = new Map();
@@ -164,7 +171,7 @@ export function createCircleSenderAuthorization({
    *   its `pubKey` is a display-cache artefact rather than a key of ours (see the branch below).
    * @returns {number} how many distinct keys are now allowed
    */
-  function recordCircleRoster({ circleId, ownAddress, members, selfKeys = [], selfWebid = null } = {}) {
+  function recordCircleRoster({ circleId, ownAddress, members, selfKeys = [], selfWebid = null, alsoAt = [] } = {}) {
     if (typeof ownAddress !== 'string' || !ownAddress) return 0;
     const mine = new Set((Array.isArray(selfKeys) ? selfKeys : []).filter((k) => typeof k === 'string' && k));
     const myWebid = (typeof selfWebid === 'string' && selfWebid) ? selfWebid : null;
@@ -217,9 +224,16 @@ export function createCircleSenderAuthorization({
     for (const k of keys) refusedCanonical.delete(k);
     // Fewer than two keys means we found nobody but ourselves — the same "the read failed" shape.
     if (keys.size < 2) return 0;
-    byOwnAddress.set(ownAddress, { circleId: circleId ?? null, keys, refusedCanonical, canonicalOnly });
+    const entry = { circleId: circleId ?? null, keys, refusedCanonical, canonicalOnly };
+    byOwnAddress.set(ownAddress, entry);
     if (circleId) { addressOfCircle.set(circleId, ownAddress); circleOfAddress.set(ownAddress, circleId); }
     warnedUnknown.delete(ownAddress);
+    if (circleId) {
+      const older = new Set((Array.isArray(alsoAt) ? alsoAt : []).filter((a) => typeof a === 'string' && a && a !== ownAddress));
+      for (const a of alsoAtOfCircle.get(circleId) ?? []) if (!older.has(a)) { byOwnAddress.delete(a); circleOfAddress.delete(a); }
+      for (const a of older) { byOwnAddress.set(a, entry); circleOfAddress.set(a, circleId); warnedUnknown.delete(a); }
+      if (older.size) alsoAtOfCircle.set(circleId, older); else alsoAtOfCircle.delete(circleId);
+    }
 
     // Say how big the transition still is — once per size, so a shrink is audible and a steady state
     // is silent. A count nobody can read is not a transition, it is a permanent state with a nicer name.
@@ -240,6 +254,8 @@ export function createCircleSenderAuthorization({
   function forgetCircleSenders(circleId) {
     // a left circle is no circle of ours any more, whether or not its roster was ever read
     for (const [addr, cid] of circleOfAddress) if (cid === circleId) circleOfAddress.delete(addr);
+    for (const a of alsoAtOfCircle.get(circleId) ?? []) byOwnAddress.delete(a);
+    alsoAtOfCircle.delete(circleId);
     const address = addressOfCircle.get(circleId);
     if (!address) return false;
     addressOfCircle.delete(circleId);

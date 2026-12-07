@@ -99,8 +99,23 @@ until the rest of this page is written.
   `apps/basis/src/v2/restoreEpochSeek.js` and realAgent (`seekMembersEpoch`). Proof:
   `apps/basis/test/restoreFromFileBeforeRekey.relay.test.js`.
 
+## A member who missed a re-key
+
+- A re-key says the address it moves to twice: live, as an address announcement, and on the membership lane, as the
+  member's own `membership.address` statement, said by the address being left before its retirement. A member that
+  missed the announcement (its phone was off, or its device had not admitted the sender yet) learns the new address
+  from the lane's catch-up, so it never ends with a retired address and no live one. The fold admits the address only
+  on a verified link proof and only for the author's own row; a retired address never comes back through it. The
+  device also keeps hearing at an address it moved off while it holds the key, so the member's catch-up request
+  reaches it there. Still by announcement only: a join's address, a second device's address, and the next address
+  of a re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up). Lives in
+  `apps/pinboard/src/lib/deriveRoster.js`, `apps/basis/src/v2/circleSenderAuthorization.js` and realAgent
+  (`rekeyPersona`). Proof: `apps/basis/test/revokeTwoRekeysWhileAway.test.js`,
+  `apps/pinboard/test/deriveRosterAddressStatement.test.js`.
+
 <!-- catalogue-ops
 household: podSessionReady
 household: flushHistoryMirror
 household: confirmAloneInCircles
+membership: membership.address
 -->

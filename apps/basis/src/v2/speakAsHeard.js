@@ -37,6 +37,7 @@ export const REINTRODUCE_EVERY_MS = param({ key: 'circle.reintroduceAddressEvery
  *   moved: (circleId: string, address: string) => void,     this device switched off this address (a re-key)
  *   retired: (circleId: string, address: string) => void,   this device retired its own address (its address-revoke left)
  *   reintroduceDue: (circleId: string, memberKey: string, current: string) => boolean,   true at most once per interval
+ *   movedOff: (circleId: string) => string[],                 the own addresses this device switched off there, older first
  *   forget: (circleId: string) => void,
  * }}
  */
@@ -114,6 +115,12 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
       if (last && last.current === current && t - last.at < reintroduceEveryMs) return false;
       sub(introduced, circleId).set(memberKey, { current, at: t });
       return true;
+    },
+    // what this device also LISTENS at: a member that has not taken the move writes to the old address (the sender
+    // check records the circle's roster there too, for the ones whose key this device still holds)
+    movedOff(circleId) {
+      const set = movedOff.get(circleId);
+      return set ? (order.get(circleId) ?? []).filter((a) => set.has(a)) : [];
     },
     forget(circleId) { order.delete(circleId); heardAt.delete(circleId); gone.delete(circleId); introduced.delete(circleId); movedOff.delete(circleId); },
   };

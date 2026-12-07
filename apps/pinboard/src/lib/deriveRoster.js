@@ -55,13 +55,26 @@ import { hasHumanRules } from '@onderling/circles';
  *   row also carries `adminVia` — the fold's word for HOW they hold it (`'founder'` · `'role'` ·
  *   `` `caretaker:<hash>` ``) — wherever the fold can say; absent otherwise, never guessed.
  */
+/** The kind of a member's own address statement on the membership lane (`membership.address`, decision 2026-10-25). */
+export const ADDRESS_KIND = 'address';
+
+/**
+ * A member's OWN address statements (`membership.address`): self-subject (the author is the row it speaks for), naming
+ * one address and the link proof for it. Anything else is not one, and is not folded.
+ */
+export function addressStatementsOf(spineStatements = []) {
+  return (Array.isArray(spineStatements) ? spineStatements : []).filter((st) => st?.kind === ADDRESS_KIND
+    && typeof st.author === 'string' && st.author && st.author === st.subject
+    && typeof st.payload?.address === 'string' && st.payload.address && typeof st.payload?.proof === 'string' && st.payload.proof);
+}
+
 /**
  * EVERY link proof `deriveRoster` checks, read off the same inputs in the same way: a joiner's address (and the extra
  * proven ones on its row), the admin's as the joiner recorded it, a founder's from its creation statement. One list,
  * so the ahead pass below and the fold cannot disagree (a test pins it: after the pass the fold checks nothing again).
  * @returns {Array<{groupId: string, address: string, memberRef: string, proof: string}>}
  */
-export function linkProofsOf({ redemptions = [], founderWebids = [], founderFacts = {} } = {}) {
+export function linkProofsOf({ redemptions = [], founderWebids = [], founderFacts = {}, spineStatements = [] } = {}) {
   const out = [];
   // the member each proof names is the row's own subject (link proof v2): the redeemer, the confirming admin, the founder
   const add = (groupId, address, proof, memberRef) => {
@@ -82,6 +95,8 @@ export function linkProofsOf({ redemptions = [], founderWebids = [], founderFact
     const fa = founderFacts?.[w];
     if (fa) add(fa.groupId, fa.circleAddress, fa.circleAddressProof, w);
   }
+  // a member's own address statement on the lane (`membership.address`): the proof names the member who said it
+  for (const st of addressStatementsOf(spineStatements)) add(st.circleId, st.payload.address, st.payload.proof, st.subject);
   return out;
 }
 
@@ -146,16 +161,24 @@ export function deriveRoster({
    * the set beyond itself.
    */
   const provenAddresses = new Map();
+  // webid → Map(address → proof): the proof that verified each proven address. Wherever the fold SETS a row's primary
+  // (a said primary, the takeover after a retirement) the row's proof comes from here, or is left out: a proof on a row
+  // stands for its check, so it is never one nobody checked, nor another address's (circleAddressKeys.js)
+  const provenProofs = new Map();
   // webid → { handle?, displayName?, avatarRef? } — what a member SAID about themselves on the lane (`member-props`)
   let saidByWebid = Object.create(null);
   const addProvenAddress = (webid, groupId, address, proof) => {
-    if (typeof webid !== 'string' || !webid) return;
-    if (typeof address !== 'string' || !address) return;
+    if (typeof webid !== 'string' || !webid) return false;
+    if (typeof address !== 'string' || !address) return false;
     // the proof must name THIS member (link proof v2): a copy of another member's proof is refused here
-    if (!verifyCircleLink({ groupId, address, memberRef: webid, proof })) return;   // unproven ⇒ refused, never stored
+    if (!verifyCircleLink({ groupId, address, memberRef: webid, proof })) return false;   // unproven ⇒ refused, never stored
     let set = provenAddresses.get(webid);
     if (!set) provenAddresses.set(webid, (set = new Set()));
     set.add(address);
+    let proofs = provenProofs.get(webid);
+    if (!proofs) provenProofs.set(webid, (proofs = new Map()));
+    if (!proofs.has(address)) proofs.set(address, proof);
+    return true;
   };
 
   const upsert = (webid, role, trailFields = {}) => {
@@ -379,6 +402,21 @@ export function deriveRoster({
     }
   }
 
+  // ── A MEMBER'S OWN ADDRESS, SAID ON THE LANE (`membership.address`, decision 2026-10-25) ──────────────────────────
+  // How an address enters a row through the member's signed statement rather than an announce patching the trail: a
+  // re-key says the address it moves to here before it retires the old one, so a member that missed the live announce
+  // (away, or its door not ready) still learns it from the lane's catch-up. Self-subject, and the address enters only
+  // when its proof verifies (the same gate as every other address); a statement for a row that is not on the roster adds
+  // no row. `primary` moves the primary slot: the last such statement in the fold's order wins. The retirements below
+  // apply after this, deny-wins: a retired address never comes back through it. A primary statement counts only on its
+  // OWN proof verifying (an address already proven another way does not lend it that), and the row's proof is that one.
+  const saidPrimary = new Map();   // webid → { address, proof } its latest primary statement names, its own proof verified
+  for (const st of addressStatementsOf(spineStatements)) {
+    if (!roster.has(st.subject)) continue;
+    const ownProofVerifies = addProvenAddress(st.subject, st.circleId, st.payload.address, st.payload.proof);
+    if (ownProofVerifies && st.payload.primary === true) saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
+  }
+
   // ── ADDRESS REVOCATION (device revocation — the eviction machinery pointed inward) ────────────────
   // `address-revoke` statements arrive in the same verified spine feed (author already resolved to
   // the member ref). SELF-SUBJECT BY CONSTRUCTION: a member's revocations are keyed by the AUTHOR
@@ -446,6 +484,10 @@ export function deriveRoster({
     // stays the primary slot (every existing consumer keeps working); the set is what sender
     // authorization accepts and what delivery tries in order. The primary leads even when it has
     // no in-fold-verifiable proof (the legacy row), because its trust was established at write.
+    if (saidPrimary.has(rec.webid)) {
+      merged.circleAddress = saidPrimary.get(rec.webid).address;
+      merged.circleAddressProof = saidPrimary.get(rec.webid).proof;
+    }
     const primary = (typeof merged.circleAddress === 'string' && merged.circleAddress)
       ? merged.circleAddress : null;
     const proven = provenAddresses.get(rec.webid);
@@ -462,8 +504,11 @@ export function deriveRoster({
       addressSet = addressSet.filter((a) => !revoked.has(a));
       if (primary && revoked.has(primary)) {
         if (!retired.some((r) => r.address === primary)) retired.push(retiredOf(primary));
-        if (addressSet.length) merged.circleAddress = addressSet[0];
-        else delete merged.circleAddress;
+        if (addressSet.length) {
+          merged.circleAddress = addressSet[0];
+          const p = provenProofs.get(rec.webid)?.get(addressSet[0]);
+          if (p) merged.circleAddressProof = p; else delete merged.circleAddressProof;
+        } else { delete merged.circleAddress; delete merged.circleAddressProof; }
       }
       // …and every other address of theirs that a revocation names, though the row no longer lists it (a re-key's trail
       // row moved to the new address): what it signed before it stopped still binds through this entry

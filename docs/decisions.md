@@ -2608,3 +2608,35 @@ fork (an old removal stays a removal) and is the same on every device. Arrival o
 **Alternatives:** *skip every act the forked key ever signed:* an honest restorer's old removals undone, the removed
 back in. *Skip by arrival order:* devices fold differently for good. *Only membership-kind forks count* (the old
 reading): a forked key keeps its reach over the rules.
+
+## 2026-12-07 — A re-key says the next address on the membership lane, before it retires the old one (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** a re-key introduced the next circle address by a live announcement only, then retired the old address
+on the membership lane. A member that missed the announcement (its phone off for two re-keys, or its device not yet
+admitting the sender) folded the retirement from catch-up and ended with a retired address and no live one: nothing
+on the lane named the successor, and the address it still held for the person was refused from then on. Found by a
+red test that keeps a member off the bus through two re-keys (red 2 to 3 runs in 6).
+
+**Decision:** the re-key appends the member's own `membership.address` statement for the next address (address, link
+proof, `primary`), said by the address being left while it still binds, before the retirement. This is the kind the
+2026-10-25 decision named and had not built: an address enters a row through its member's own statement, the fold
+admits it only when the link proof verifies and only on the author's own row, and a `primary` statement moves the
+primary (the last one in the fold's order). The statement is signed by the member's address on the row, so it carries
+the member's own signature as 2026-12-04 asks of a new address. The retirement still never waits for anything: deny-wins
+folds at once, and a retired address never comes back through a statement. Beside it, a device keeps hearing at an
+address it moved off while it holds that key (the sender check records the circle's roster there too, the same members),
+so a member's catch-up request sent to the old address is answered.
+
+**Why:** the retirement is on the lane, so its successor must be too: catch-up then always brings both, in any order.
+
+**Alternatives:** *the successor inside the retirement's payload:* a second path that writes an address, against
+2026-10-25 ("no other path may touch these fields"). *The retirement waits until the successor is admitted:* an
+attacker stalls a retirement by withholding a message. *The announcement rides the lane's catch-up:* announcements are
+not lane statements and carry no chain.
+
+**Open:** a join's address and a second device's address still enter by announcement and the join's payload only.
+A re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up) says the
+next address by announcement only: the retirement's cut is taken from that device's own lane, and a statement handed
+to the point or queued would land after it.

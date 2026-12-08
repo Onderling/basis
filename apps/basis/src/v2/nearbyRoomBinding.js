@@ -245,7 +245,10 @@ export function createNearbyRoomBinding({
     if (!me) return Promise.reject(Object.assign(new Error('not in the room: no room key'), { code: 'NOT_IN_ROOM' }));
     // requireSendAs: refused, never sent as the agent's own key, if the room identity is already gone (a leave in
     // flight); guarantee 'now': a room message is never held for later, it does not outlive the visit
-    return sendPeerMessage(address, payload, { sendAs: me, requireSendAs: true, guarantee: 'now' });
+    // …and so a send that RESOLVED went out: the agent answers a 'now' send with nothing when it handed it over and throws
+    // when it did not. Read as "not confirmed", a delivered invite counted 0 ("Announced to 0 of 3", two phones 2026-12-08).
+    return Promise.resolve(sendPeerMessage(address, payload, { sendAs: me, requireSendAs: true, guarantee: 'now' }))
+      .then((r) => (r == null ? { delivered: true } : r));
   };
   const inRoom = (from) => typeof from === 'string' && !!from && peersNow().some((p) => peerId(p) === from);
   // A disclosure or a write takes the press it came from, with the event the shell received (a browser's synthetic

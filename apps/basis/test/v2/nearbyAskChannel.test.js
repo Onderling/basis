@@ -6,7 +6,7 @@
  * that matters most is `from`: a sender must not be able to point answers at a third party.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createAskChannel, ASK_MESSAGE, ANSWER_MESSAGE, ASK_MAX_TAGS } from '../../src/v2/nearbyAskChannel.js';
+import { createAskChannel, ASK_MESSAGE, ANSWER_MESSAGE, ASK_MAX_TAGS, NEARBY_FAN_ANSWER_MS } from '../../src/v2/nearbyAskChannel.js';
 import { ASK_MAX_TEXT, ASK_MAX_TTL_MS } from '../../src/v2/nearbyAsks.js';
 
 const T0 = 1_700_000_000_000;
@@ -38,6 +38,21 @@ describe('broadcasting', () => {
     const sendTo = vi.fn(async (addr) => { if (addr === 'a') throw new Error('gone'); });
     const { ch } = build({ sendTo });
     expect(await ch.broadcast(liveAsk())).toEqual({ sent: 1, failed: 1, reached: 0, peers: 2, left: [{ address: 'a', why: 'failed' }, { address: 'b', why: 'held' }] });
+  });
+
+  // A send to a peer that never answers waits out its own timeouts (30 s and 76 s on two phones, 2026-12-08): the fan's
+  // answer, and the line the person reads, waited for the slowest. It answers within its window; a send still going then
+  // is said as waiting ('held'), and its own outcome stays with the transport.
+  it('answers within its window: a peer still going then reads as waiting, the others as they are', async () => {
+    vi.useFakeTimers();
+    try {
+      const sendTo = vi.fn((addr) => (addr === 'slow' ? new Promise(() => {}) : Promise.resolve({ delivered: true })));
+      const { ch } = build({ peers: [{ pubKey: 'fast' }, { pubKey: 'slow' }], sendTo });
+      let r = null;
+      ch.broadcast(liveAsk()).then((x) => { r = x; });
+      await vi.advanceTimersByTimeAsync(NEARBY_FAN_ANSWER_MS);
+      expect(r).toEqual({ sent: 1, failed: 0, reached: 1, peers: 2, left: [{ address: 'slow', why: 'held' }] });
+    } finally { vi.useRealTimers(); }
   });
 
   it('refuses to broadcast an expired ask', async () => {

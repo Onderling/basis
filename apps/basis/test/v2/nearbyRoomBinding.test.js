@@ -380,6 +380,16 @@ describe('the invite door — announcing a circle invite into the room', () => {
     expect(sendPeerMessage).not.toHaveBeenCalled();
   });
 
+  // The agent's room send ('now', never held) resolves with NOTHING when it went out and throws when it did not. Read as
+  // "not confirmed", a delivered invite counted 0: the Fairphone said "Announced to 0 of 3 nearby" while the Samsung had
+  // the invite in 91 ms (a two-phone probe, 2026-12-08).
+  it('a room send that resolved went out: it counts as reached', async () => {
+    const sendPeerMessage = vi.fn(async (to) => { if (to === 'c') throw new Error('address-not-held'); return undefined; });
+    const a = createNearbyRoomBinding({ sendPeerMessage, listPeers: () => [{ pubKey: 'b' }, { pubKey: 'c' }], myAddress: () => 'room-a', now });
+    const res = await a.announceInvite({ uri: INVITE_URI, circleId: 'c1', expiresAt: T0 + 60_000 });
+    expect(res).toMatchObject({ ok: true, reached: 1, peers: 2, failed: 1 });
+  });
+
   it('every answer has its own words, decided once for both shells', () => {
     const t = (k, v) => (v ? `${k}:${JSON.stringify(v)}` : k);
     expect(announceInviteText({ ok: true, reached: 1, peers: 2 }, t)).toBe('circle.invite.announce_nearby_done:{"reached":1,"peers":2}');

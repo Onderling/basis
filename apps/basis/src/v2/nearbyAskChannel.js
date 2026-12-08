@@ -33,6 +33,13 @@ export const ANSWER_MESSAGE = 'nearby-answer';
 export const ASK_MAX_TAGS = param({ key: 'nearby.ask.maxTags', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 8 });
 
 /**
+ * How long a fan waits before it answers (ms). A send to a peer that never answers waits out its own transport timeouts
+ * (30 s and 76 s on two phones, 2026-12-08), and the line the person reads waited for the slowest. Past this window a
+ * send still going is said as waiting (`held`); it carries on, and its own outcome stays with the transport.
+ */
+export const NEARBY_FAN_ANSWER_MS = param({ key: 'nearby.fan.answerWithinMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5000 });
+
+/**
  * @param {object} deps
  * @param {() => object[]} deps.listPeers                   current room peers (from the peer surface)
  * @param {(address: string, payload: object) => Promise<any>} deps.sendTo
@@ -76,7 +83,9 @@ export function createAskChannel({ listPeers = () => [], sendTo, now = () => Dat
       // ALL AT ONCE: each send waits out its own handshake, so a peer that never answers (a device on another version,
       // one gone from the wifi) costs its own timeout and nobody else's. One after another, a silent peer early in the
       // fan held a line to the rest of the room for about 38 s (two phones, 2026-11-27).
-      await Promise.all(peers.map(async (peer) => {
+      // …and the ANSWER does not wait for the slowest either: within the window, a send still going reads as waiting
+      const settled = new Set();
+      const fan = Promise.all(peers.map(async (peer) => {
         const address = peer?.pubKey ?? peer?.id ?? null;
         if (!address || typeof sendTo !== 'function') { failed += 1; if (address) outcome.set(address, 'failed'); return; }
         try {
@@ -86,8 +95,15 @@ export function createAskChannel({ listPeers = () => [], sendTo, now = () => Dat
           // a send that is HELD for an unreachable peer is a send, not a room that heard.
           if (sendWentOut(r)) reached += 1; else outcome.set(address, 'held');
         } catch (err) { failed += 1; outcome.set(address, 'failed'); report(err, `broadcast:${subtype}`); }
+        finally { settled.add(address); }
       }));
-      const left = peers.map((p) => p?.pubKey ?? p?.id ?? null).filter((a) => a && outcome.has(a)).map((address) => ({ address, why: outcome.get(address) }));
+      let timer = null;
+      await Promise.race([fan, new Promise((resolve) => { timer = setTimeout(resolve, NEARBY_FAN_ANSWER_MS); })]);
+      clearTimeout(timer);
+      const addressOf = (p) => p?.pubKey ?? p?.id ?? null;
+      const going = peers.map(addressOf).filter((a) => a && !settled.has(a));
+      const left = peers.map(addressOf).filter((a) => a && (outcome.has(a) || going.includes(a)))
+        .map((address) => ({ address, why: outcome.get(address) ?? 'held' }));
       return { sent, failed, reached, peers: peers.length, left };
     },
 

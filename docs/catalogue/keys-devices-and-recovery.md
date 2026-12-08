@@ -125,6 +125,18 @@ until the rest of this page is written.
   `apps/basis/test/rekeyThenRestart.test.js`, `apps/basis/test/personaRuntime.test.js`,
   `apps/basis/test/v2/circleAddressRegistration.test.js`.
 
+## Key versions an address signed before its retirement
+
+- A retired address binds on most lanes by position only: what landed on a device before the retirement did. The key
+  lane adds one rule: a version a retired address signed also binds when a version signed by a live address builds on
+  it (through its parents). So a member whose catch-up brings the retirement before the key lane, and a device that
+  hears its own rotations late, still hold every key the circle sealed with. A version the old address signs after its
+  retirement has nothing live built on it, so it never binds, and it does not make the old chain a fork. One refused
+  only because its live descendant had not arrived yet is kept in memory and judged again when a statement lands. Lives
+  in `apps/basis/src/v2/keyRail.js` (`liveVersionDescends`, `makeKeyRail`). Proof:
+  `apps/basis/test/v2/keyLaneRetiredDescent.test.js`, `apps/basis/test/keyStatementsOfARetiredAddress.test.js`,
+  `apps/basis/test/spineFromThePointSealed.relay.test.js` (both arrival orders).
+
 <!-- catalogue-ops
 household: podSessionReady
 household: flushHistoryMirror

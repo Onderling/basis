@@ -28,6 +28,8 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [inst, setInst] = useState(null);
+  // a run in progress: the screen says it is working and offers nothing to press until the answer comes (web parity)
+  const [busy, setBusy] = useState(false);
   const [phrase, setPhrase] = useState('');
   const [fileText, setFileText] = useState(null);
   const [fileName, setFileName] = useState(null);
@@ -42,6 +44,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
     const runner = createFlowRunner({ ops: OPS, callSkill: (opId, args) => callSkill('household', opId, args) });
     runnerRef.current = runner;
     givenRef.current = {};
+    setBusy(false);
     let alive = true;
     runner.start(FLOW, {})
       .then((r) => { if (alive) { setInst(r); setPhrase(''); setFileText(null); setFileName(null); } })
@@ -57,7 +60,8 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
     if (!runner || !inst) return;
     if (inst?.awaiting?.step && inst.awaiting.step !== 'source') givenRef.current[inst.awaiting.step] = input;
     // "Not now" ends with no last screen: the flow closes at once (the shared decision, web parity)
-    runner.resume(FLOW, inst, { input }).then((r) => (restoreFinishOutcome(r).closeAtOnce ? finish() : setInst(r))).catch(() => finish());
+    setBusy(true);
+    runner.resume(FLOW, inst, { input }).then((r) => { setBusy(false); return (restoreFinishOutcome(r).closeAtOnce ? finish() : setInst(r)); }).catch(() => { setBusy(false); finish(); });
   };
   const pickFile = async () => {
     try {
@@ -76,7 +80,9 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
   );
 
   let body = null;
-  if (view?.status === 'awaiting-input' && view.form?.step === 'source') {
+  if (busy) {
+    body = <Text style={styles.muted} testID="flow-working">{t('circle.act.pending')}</Text>;
+  } else if (view?.status === 'awaiting-input' && view.form?.step === 'source') {
     body = (
       <View>
         <Text style={styles.body}>{t('circle.restore_finish.empty_title')}</Text>
@@ -151,8 +157,9 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
                 onPress={() => {
                   // the retire again, by itself, with the intent and phrase given (web parity)
                   const runner = runnerRef.current; if (!runner) return finish();
+                  setBusy(true);
                   confirmAloneIn(callSkill, alone.ids).then(() => replayFlow(runner, FLOW, { given: givenRef.current }))
-                    .then((r) => setInst(r)).catch(() => finish());
+                    .then((r) => { setBusy(false); setInst(r); }).catch(() => { setBusy(false); finish(); });
                 }} />
             </View>
           </View>

@@ -155,4 +155,15 @@ describe('who you are in a contact thread (the persona button)', () => {
     };
     expect(await contactThreadSelfFor({ callSkill, row: { webid: 'w' }, t: (k) => k })).toEqual({ id: 'default', name: 'Tess' });
   });
+
+  it('a person who named themselves only when joining a circle is called by that name, not "You"', async () => {
+    // the join's fold saves the name as the profile's handle; only the name card on Today sets the display name
+    const { contactThreadSelfFor } = await import('../../src/v2/contactLens.js');
+    const callSkill = async (app, op) => {
+      if (app === 'agents' && op === 'listAgents') return { agents: [{ agentId: 'default', role: 'profile' }] };
+      if (app === 'pinboard' && op === 'getMyProfile') return { entry: { displayName: null, handle: 'Fair' } };
+      return null;
+    };
+    expect(await contactThreadSelfFor({ callSkill, row: { webid: 'w' }, t: (k) => k })).toEqual({ id: 'default', name: 'Fair' });
+  });
 });

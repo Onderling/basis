@@ -6964,7 +6964,11 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
   let typed = typedBefore;   // what was typed survives a repaint (a pick repaints) and a retry
   const done = () => { close(); try { onClosed?.(); } catch { /* */ } };
   const fetchChoices = makePickerFetcher((app, op, args) => rawCallSkill(app, op, args), 'household', t);
-  const step = async (r) => { inst = r; choices = await ceremonyChoices(renderFlow(FLOW, inst, { ops: OPS }).form, fetchChoices); paint(); };
+  const step = async (r) => { busy = false; inst = r; choices = await ceremonyChoices(renderFlow(FLOW, inst, { ops: OPS }).form, fetchChoices); paint(); };
+  // a run in progress (the retire can take seconds, or minutes while a circle's history answers): the screen says it
+  // is working and offers nothing to press until the answer comes (phone twin: CeremonyFlowModal)
+  let busy = false;
+  const working = () => { busy = true; paint(); };
 
   const paint = () => {
     const view = renderFlow(FLOW, inst, { ops: OPS });
@@ -6972,6 +6976,11 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
     const h = document.createElement('h3');
     h.textContent = t(`circle.${keyPrefix}.title`);
     card.appendChild(h);
+    if (busy) {
+      const w = document.createElement('p'); w.className = 'muted'; w.dataset.flowWorking = '1';
+      w.textContent = t('circle.act.pending'); card.appendChild(w);
+      return;
+    }
 
     if (view.status === 'awaiting-input' && view.form) {
       const p = document.createElement('p');
@@ -7004,6 +7013,7 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
       go.addEventListener('click', () => {
         const fed = { [inputName]: input.value, ...picked, ...(deviceId ? { deviceId } : {}) };
         if (inst?.awaiting?.step) given[inst.awaiting.step] = fed;
+        working();
         runner.resume(FLOW, inst, { input: fed })
           .then(step).catch(() => done());
       });
@@ -7039,6 +7049,7 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
       const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn cc-btn--primary';
       b.textContent = t(alone.buttonKey);
       b.addEventListener('click', async () => {
+        working();
         await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids);
         replayFlow(runner, FLOW, { needs: needs ?? {}, given }).then(step).catch(() => done());   // the retire again, by itself
       });
@@ -7081,9 +7092,14 @@ function showRestoreFinishFlow() {
   const finish = () => { close(); circleSealStrategies.clear(); };
   // the input each step got (never the file: a replay does not import it again), for the retire after the alone tap
   const given = {};
+  // a run in progress: the screen says it is working and offers nothing to press until the answer comes (phone twin:
+  // RestoreFinishModal)
+  let busy = false;
+  const landed = (r) => { busy = false; inst = r; paint(); };
   const submit = (input) => {
     if (inst?.awaiting?.step && inst.awaiting.step !== 'source') given[inst.awaiting.step] = input;
-    return runner.resume(FLOW, inst, { input }).then((r) => { inst = r; paint(); }).catch(() => finish());
+    busy = true; paint();
+    return runner.resume(FLOW, inst, { input }).then(landed).catch(() => finish());
   };
   const button = (label, onClick, primary = false) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
@@ -7098,6 +7114,7 @@ function showRestoreFinishFlow() {
     const view = renderFlow(FLOW, inst, { ops: OPS });
     card.innerHTML = '';
     const h = document.createElement('h3'); h.textContent = t('circle.restore_finish.title'); card.appendChild(h);
+    if (busy) { const w = para(t('circle.act.pending'), 'muted'); w.dataset.flowWorking = '1'; card.appendChild(w); return; }
     const status = inst?.steps?.status?.out ?? {};
 
     if (view.status === 'awaiting-input' && view.form) {
@@ -7160,8 +7177,9 @@ function showRestoreFinishFlow() {
     if (alone) {
       card.appendChild(para(t(alone.lineKey, alone.lineParams)));
       card.appendChild(button(t(alone.buttonKey), async () => {
+        busy = true; paint();
         await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids);
-        replayFlow(runner, FLOW, { given }).then((r) => { inst = r; paint(); }).catch(() => finish());   // the retire again, by itself
+        replayFlow(runner, FLOW, { given }).then(landed).catch(() => finish());   // the retire again, by itself
       }, true));
     }
     card.appendChild(button(retry ? t('circle.enroll.retry') : t('common.close', { defaultValue: 'Sluiten' }), () => {

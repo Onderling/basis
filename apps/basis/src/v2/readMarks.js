@@ -11,6 +11,8 @@
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { buildTilePreviews } from './circleTilePreviews.js';
 import { OWN_DEVICES_SCOPE } from './grantsManifest.js';
+// notifications.js reads this module's window too: a cycle used at call time only, never at load
+import { notificationRows } from './notifications.js';
 
 /**
  * How long a row of news lives (days); the read marks are kept for twice this. The person's to change, like every
@@ -125,7 +127,12 @@ export function createReadMarks({ callSkill, onChange = null } = {}) {
     markCircleFrom: ({ events, circleId, myRefs = [] } = {}) => {
       if (!circleId) return Promise.resolve(false);
       const p = buildTilePreviews({ events: events ?? [], circles: [{ id: circleId }], seenAt: {}, myRefs, readIds: set });
-      return mark(circleId, p[circleId]?.unreadIds ?? []);
+      // …and what "New for you" holds of this circle that the tile does not count (my removal, a join I admitted, my
+      // role, a setting changed): opening the circle, also from that row, reads it, or it stayed for the whole window
+      const forYou = notificationRows({ events: events ?? [], circles: [{ id: circleId }], myRefs, readIds: set, t: (k) => k, fold: false })
+        .filter((r) => r.group?.kind === 'circle' && r.group.id === circleId).flatMap((r) => r.ids ?? []);
+      const byId = new Map([...(p[circleId]?.unreadIds ?? []), ...forYou].filter((m) => m?.id).map((m) => [m.id, m]));
+      return mark(circleId, [...byId.values()]);
     },
     markContact: (contactId, unreadIds, selfId = null) => mark(contactId, unreadIds, selfId),
     // rows of "Nieuw voor jou" read (dismissed, opened, or "Alles gelezen"): each row's ids into its group's marks

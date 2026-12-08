@@ -99,6 +99,9 @@ describe('a restored phone is still a member — the circles talk to it again', 
     await sendCircleChat(anna, { groupId: HUIS, msgId: 'pre-1', text: 'ik neem brood mee' });
     await arrives(bea, HUIS, 'ik neem brood mee', 'Bea never received what Anna said before the wipe — the walk cannot start');
 
+    // Her own name, as she typed it on Mij: a restored phone that greets her as nobody has not brought HER back.
+    expect((await anna.agent.callSkill('agents', 'setProfileProperty', { id: 'default', key: 'realName', value: 'Anna' }))?.ok).not.toBe(false);
+
     oldAddr = { [HUIS]: anna.agent.circleAddressFor(HUIS), [KOOR]: anna.agent.circleAddressFor(KOOR) };
     phrase = (await anna.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     expect(phrase?.trim().split(/\s+/).length, 'no recovery phrase to walk with').toBe(24);
@@ -153,6 +156,11 @@ describe('a restored phone is still a member — the circles talk to it again', 
     expect(imported.circles, 'both circles should come back from the file').toEqual(expect.arrayContaining([HUIS, KOOR]));
     bootstrap = imported.bootstrap ?? null;
   }, 60_000);
+
+  it('her own name comes back with the file: the restored phone does not call her Unknown', async () => {
+    const props = (await annaAgain.agent.callSkill('agents', 'getProfileProperties', { id: 'default' }))?.properties ?? {};
+    expect(props.realName?.value, 'the name she gave herself did not come back with the file').toBe('Anna');
+  }, 30_000);
 
   it('a circle she STARTED comes back too, not only the ones she joined', async () => {
     // The regression this walk exists to hold: `pairCircle` makes Anna the founder of both, so before

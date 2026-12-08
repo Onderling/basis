@@ -406,6 +406,8 @@ const agent = await createRealHouseholdAgent({
   // "Token has been revoked" names itself here the next time it happens (the log is defined below; called after boot)
   onTokenDenied: (e) => walkLog({ kind: 'token-refused', ...e }),
   writeOrigin: () => writeOrigin.getStore() ?? null,
+  // which roster read a call is inside, so a read asked from inside its own run is refused rather than awaited forever
+  rosterReadContext: new AsyncLocalStorage(),
   ...(botInstall ? { ...HOUSEHOLD_BOT_STORE_OPTS, doorOpLevel: botOpLevel, doorRoleAllows: botRoleAllows, trustOwnGrants: true,
     // other agents' calls: a screen's (each demands a token), and the one call a linked person's app makes without a
     // token — its device statement is the authority, checked by the identity link before anything (`identity-link.companion`)

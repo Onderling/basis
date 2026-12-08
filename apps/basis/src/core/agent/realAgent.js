@@ -7450,6 +7450,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           circleIdentityFor, myRef: circleSelfRef, callSkill: (...a) => callSkill(...a),
           verifyBinding: async ({ author, ref, atSeq = null }) => rows.some((m) => m.webid === ref && addressBindsOnRow(m, author, atSeq)),
           adminsOf: () => admins,   // a report's close is admitted from these rows too: the roster is being read right now
+          // (no circleId: this rail is bound for this one circle's read)
         });
         let bodies = [];
         try { ({ bodies = [] } = await bound.readVerifiedBodies(circleId)); } catch { bodies = []; }
@@ -8381,7 +8382,13 @@ export async function createRealHouseholdAgent(opts = {}) {
     return /^[a-z0-9]/.test(slug) ? slug : `c-${slug}`;
   }
 
-  const rosterReads = createRosterReadCache();
+  // A READ FROM INSIDE ITS OWN RUN is refused where the host can say which run a call is inside (`opts.rosterReadContext`:
+  // an AsyncLocalStorage on node — the box, every test boot); the phone and the web have no async context, and the same
+  // shared code runs there with every path the tests reach already proved not to re-enter (rosterReadCache.js).
+  const rosterReads = createRosterReadCache({
+    context: opts.rosterReadContext ?? null,
+    onReentry: (key) => console.error(`[realAgent] refused a roster read asked from inside its own run (${key}): a check reached from the roster read reads the roster again`),
+  });
   /* ─────────── basis's own ops on the waist (the `basis` appOrigin branch below) ─────────── */
   // `selfAgent` is this factory's own return value, assigned just before it is returned. The default
   // table needs the agent it runs on — `whoami` reads the identity, `transports` the relay, `muted` the

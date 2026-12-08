@@ -42,7 +42,8 @@ export const GOVERNANCE_RAIL_KINDS = entryKindRegistryFromManifests(governanceMa
  * for FOREIGN statements verifies against the roster's proof-checked circleAddress rows.
  *
  * @param {(circleId: string) => Iterable<string>} [a.adminsOf]  with `verifyBinding`, for a rail read from inside a
- *   roster read: the admins from the rows that caller holds, so no check on this rail asks the roster
+ *   roster read: the admins from the rows that caller holds, so no check on this rail asks the roster. It may ignore
+ *   its `circleId`: such a rail is built for one circle's read (the membership gate's), so its rows are that circle's.
  */
 export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, adminsOf = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there

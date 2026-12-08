@@ -55,6 +55,18 @@ export function isHandedFounding(act, laneStatements) {
     && Array.isArray(laneStatements) && laneStatements.length === 0;
 }
 
+/**
+ * Whether the alone answer says a circle's CREATION again: only for a circle the recovery file names this person admin
+ * of (`aloneAdmin`, recoveryBootstrap `aloneAsAdminOf`) and only while the lane holds no creation. A pod or a member that
+ * gave the lane back brought the original, and then nothing is said.
+ * @param {string} circleId
+ * @param {{aloneAdmin?: string[], laneStatements?: Array<{kind?: string}>}} o
+ */
+export function saysCreationAgain(circleId, { aloneAdmin = [], laneStatements = [] } = {}) {
+  return typeof circleId === 'string' && circleId !== '' && Array.isArray(aloneAdmin) && aloneAdmin.includes(circleId)
+    && !(Array.isArray(laneStatements) ? laneStatements : []).some((b) => b?.kind === 'create');
+}
+
 /** The code an act answers with while the hold is on; the ceremonies word it (`circle.<ceremony>.outcome_history_loading`). */
 export const HISTORY_LOADING = 'history-loading';
 

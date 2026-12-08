@@ -137,7 +137,7 @@ import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
 import { leaveCircleLocally } from '../../v2/circleMembershipHygiene.js';
 import { unregisterCircleAddressesOnRelays } from '../../v2/circleAddressRegistration.js';
-import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins } from '@onderling/circles';
+import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins, creationStatement } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
 import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast } from '../../v2/governanceAppWiring.js';
@@ -296,7 +296,7 @@ import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSON
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
 import { createRegistryCarrier, registryPodName, sealRecoveryFile, openRecoveryFile } from '../../v2/registryCarrier.js';
 import { podSpaceName, withinPodSpace } from '../../v2/podSpace.js'; // several people or personas on one pod: each its own space // the registry survives the device
-import { rosterSnapshot, bodyWithRosters, bodyWithRiddenRelays, rostersOf, bootstrapOfferFromRosters, aloneCirclesOf } from '../../v2/recoveryBootstrap.js';
+import { rosterSnapshot, bodyWithRosters, bodyWithRiddenRelays, rostersOf, bootstrapOfferFromRosters, aloneCirclesOf, aloneAsAdminOf } from '../../v2/recoveryBootstrap.js';
 import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOfferDevices, offeredDevicesFor, parseEnrollOffer, openOfferEpochs } from '../../v2/enrollOffer.js';
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
@@ -306,7 +306,7 @@ import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { createRestoreHold, HISTORY_LOADING, isHandedFounding } from '../../v2/restoreHold.js';
+import { createRestoreHold, HISTORY_LOADING, isHandedFounding, saysCreationAgain } from '../../v2/restoreHold.js';
 import { createRestoreEpochSeek, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
@@ -496,6 +496,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the circles the last recovery file listed with only this person in them (aloneCirclesOf): what the retire's finish
   // screen proposes when nobody can answer for them, and the only circles the person's word may lift
   const RESTORE_ALONE_KEY = 'restore-alone-offer';
+  // ...and of those, the ones the file names this person ADMIN of: the alone answer says their creation again there
+  const RESTORE_ALONE_ADMIN_KEY = 'restore-alone-admin';
   // how long a held ceremony waits for the catch-up answers it asked for: the window a new point gives its catch-up
   const RESTORE_ANSWER_WAIT_MS = Number(opts.restoreAnswerWaitMs) || 15_000;   // a test that knows nobody answers may shorten it
   let historyMirrorOp = Promise.resolve();
@@ -5024,6 +5026,32 @@ export async function createRealHouseholdAgent(opts = {}) {
     };
   };
 
+  /**
+   * A FOUNDER ALONE IN THEIR CIRCLE, RESTORED WITHOUT A POD, got its lane back from nobody: no creation, so no founder,
+   * and they came back a plain member of their own circle (the Samsung, 2026-12-08). On their alone answer the creation is
+   * said again, from this device's address now, ONLY where the file names them admin and the lane holds no creation (a
+   * pod or a member that gave the lane back brought the original, and nothing is said). The founder gate takes it as it
+   * takes a new circle's (no admissions here), and every later joiner folds the same. Was the answer false (someone holds
+   * the original lane), the same person's creation adds no one: the founder set is that person either way.
+   */
+  const resayCreationIfLost = async (circleId) => {
+    try {
+      if (typeof membershipEmit !== 'function' || typeof membershipRead !== 'function') return;
+      const raw = await hostVault.get(RESTORE_ALONE_ADMIN_KEY);
+      const { bodies } = await membershipRead(circleId);
+      if (!saysCreationAgain(circleId, { aloneAdmin: raw ? JSON.parse(raw) : [], laneStatements: bodies ?? [] })) return;
+      const from = circleSelfRef(circleId);
+      const a = { groupId: circleId };
+      try {
+        a.circleAddress = circleAddressFor(circleId);
+        const proof = signCircleLinkFromSeed(circleSeedFor(circleId), circleId, circleId, a.circleAddress, from);
+        if (proof) a.circleAddressProof = proof;
+      } catch { /* unproven: the row keeps the address the trail has */ }
+      try { const h = (await rawPinboard('whoAmI', {}))?.handle; if (typeof h === 'string' && h.trim()) a.peerDisplay = h.trim(); } catch { /* nameless */ }
+      await membershipEmit(creationStatement(() => circleSelf(circleId).personKey, a, from));
+      console.info(`[restore] the creation of ${circleId} said again: alone, the file names this person admin, the lane held none`);
+    } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }
+  };
   /** The circles the last recovery file listed with only this person (RESTORE_ALONE_KEY); none when unreadable. */
   const restoreAloneOffer = async () => {
     try { const raw = await hostVault.get(RESTORE_ALONE_KEY); const v = raw ? JSON.parse(raw) : []; return Array.isArray(v) ? v.filter((c) => typeof c === 'string' && c) : []; }
@@ -5049,6 +5077,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (restoreHold.answerAlone(circleId)) lifted.push(circleId);
       else refused.push({ circleId, reason: 'not-held' });
     }
+    for (const circleId of lifted) await resayCreationIfLost(circleId);
     return [DataPart({ ok: lifted.length > 0, lifted, refused })];
   }, { visibility: 'private' });
   hostAgent.register('replaceDevice', async ({ parts }) => {
@@ -6376,6 +6405,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try {
         const selfRefs = [chatId.pubKey, ...[...personas.values()].map((p) => p?.chatId?.pubKey)];
         await hostVault.set(RESTORE_ALONE_KEY, JSON.stringify(aloneCirclesOf(body, selfRefs)));
+        await hostVault.set(RESTORE_ALONE_ADMIN_KEY, JSON.stringify(aloneAsAdminOf(body, selfRefs)));
       } catch { /* nothing proposed: the hold waits for an answer, as before */ }
       // THE BOOTSTRAP: the members the file named become an enrol offer — the same artefact the
       // add-a-device path consumes (announce this device's fresh address to every member, pull every

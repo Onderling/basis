@@ -2,8 +2,23 @@
  * The restore's hold, on its own: what lifts it, per circle and lane, and what never does.
  */
 import { describe, it, expect } from 'vitest';
-import { createRestoreHold, isHandedFounding } from '../../src/v2/restoreHold.js';
+import { createRestoreHold, isHandedFounding, saysCreationAgain } from '../../src/v2/restoreHold.js';
 import { ownAsk } from '../../src/v2/ownAsk.js';
+
+// A founder alone in their circle, restored without a pod, got its lane back from nobody and came back a plain member
+// (the Samsung, 2026-12-08). The alone answer says the creation again, and only where it was lost and theirs.
+describe('the alone answer says a creation again only where it was lost and the file names the person admin', () => {
+  it('alone as admin, the lane holds no creation: said', () => {
+    expect(saysCreationAgain('s', { aloneAdmin: ['s'], laneStatements: [{ kind: 'address-revoke' }, { kind: 'member-props' }] })).toBe(true);
+  });
+  it('a pod or a member gave the lane back with its creation: nothing is said', () => {
+    expect(saysCreationAgain('s', { aloneAdmin: ['s'], laneStatements: [{ kind: 'create' }, { kind: 'address-revoke' }] })).toBe(false);
+  });
+  it('alone but not named admin in the file: nothing is said', () => {
+    expect(saysCreationAgain('s', { aloneAdmin: ['other'], laneStatements: [] })).toBe(false);
+    expect(saysCreationAgain('s', {})).toBe(false);
+  });
+});
 
 const quiet = { info() {} };
 const onRegistry = (ids) => async (c) => ids.includes(c);

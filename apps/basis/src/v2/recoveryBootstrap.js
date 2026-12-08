@@ -141,6 +141,20 @@ export function aloneCirclesOf(body, selfRefs) {
 }
 
 /**
+ * Of those circles, the ones where the file names this person ADMIN: a founder alone in their circle with no pod gets
+ * its lane back from nobody, so on the person's alone answer the creation is said again (realAgent
+ * `confirmAloneInCircles`); without it they came back a plain member of their own circle (the Samsung, 2026-12-08).
+ * @param {object} body  the recovery file's body
+ * @param {Iterable<string>} selfRefs  every ref this person goes by
+ * @returns {string[]} circle ids
+ */
+export function aloneAsAdminOf(body, selfRefs) {
+  const mine = new Set([...(selfRefs ?? [])].filter((r) => typeof r === 'string' && r));
+  const rosters = rostersOf(body);
+  return aloneCirclesOf(body, selfRefs).filter((id) => (rosters[id]?.members ?? []).some((m) => mine.has(m?.webid) && m?.role === 'admin'));
+}
+
+/**
  * The enrol offer a restored device consumes: one circle per snapshot, naming EVERY other member —
  * an admin first — by their own address (the address a person is greeted at; a restored device speaks
  * to members as the person, out of circle scope). Null when no snapshot names anyone but the owner.

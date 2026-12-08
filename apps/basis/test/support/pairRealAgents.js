@@ -31,6 +31,7 @@
  * needs the booted agent's callSkill/sendPeerMessage — is attached after boot). No
  * production code changed; this uses only already-exported seams.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { flushPendingSaves } from '@onderling/local-store';
 
 import { InternalBus, InternalTransport } from '@onderling/core';
@@ -207,6 +208,9 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     allowAddressFallback: false,
     // the central pod's send seams (empty without one)
     ...podAgentOpts,
+    // as the box composes it: a roster read asked from inside its own run is refused, and the test that caused one fails
+    // (test/support/rosterReentryCheck.setup.js): the shared code the phone runs is held to it by every test that boots a node
+    rosterReadContext: new AsyncLocalStorage(),
     // Per-test agent options, threaded straight into the production factory. The one this exists
     // for today is `allowAddressFallback: false` — the per-user "rather undeliverable than routed
     // over my one global key" setting. A test that claims to prove per-circle addressing works
@@ -1151,6 +1155,7 @@ export async function shareDeviceRecords(nodes, profileId = 'default') {
 
 export async function teardown(...nodes) {
   for (const n of nodes) { try { LIVE_NODES.delete(n); } catch { /* */ } }
+
   // what every shell does when it goes away (the box on stop, web on pagehide, mobile on background): the saves still
   // waiting on their debounce are made now — else a node booted next on the same disk can miss the last write
   try { await flushPendingSaves(); } catch { /* defensive */ }

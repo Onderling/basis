@@ -1,5 +1,10 @@
+// @reads-source: the setter pin reads every shell as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 import { describe, it, expect, vi } from 'vitest';
-import { createRosterReadCache, ROSTER_READ_OPS } from '../../src/v2/rosterReadCache.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { createRosterReadCache, ROSTER_READ_OPS, setRosterReentryCheck, rosterReentryCheckSet } from '../../src/v2/rosterReadCache.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -108,5 +113,76 @@ describe('a read in flight across an invalidation never keeps its answer', () =>
     await Promise.all([first, joined]);
     const next = await cache.read('listGroupMembers', { groupId: 'g' }, async () => ({ members: [...members] }));
     expect(next.members).toEqual(['ann']);
+  });
+});
+
+// A READ ASKED FROM INSIDE ITS OWN RUN waits on itself: the window hands it the read that is asking. Where the host can
+// say which run a call is inside (an AsyncLocalStorage on node: the box, every test boot), the window refuses that read
+// at once, by name, and counts it; a concurrent sibling is a different run and still shares the answer.
+describe('rosterReadCache — a read from inside its own run is refused, never awaited', () => {
+  const never = Symbol('never answered');
+  const within = (p, ms = 200) => Promise.race([p, new Promise((r) => setTimeout(() => r(never), ms))]);
+
+  it('the same read asked from inside its run is refused at once, counted, and told to the test check', async () => {
+    const told = [];
+    const setups = setRosterReentryCheck((key) => { told.push(key); });   // this test causes one on purpose: the setup's check comes back below
+    const cache = createRosterReadCache({ context: new AsyncLocalStorage() });
+    const outer = cache.read('listGroupMembers', { groupId: 'g' }, async () => {
+      const inner = await within(cache.read('listGroupMembers', { groupId: 'g' }, async () => ({ members: ['inner'] })).catch((e) => e));
+      return { members: ['ann'], inner };
+    });
+    const r = await within(outer);
+    expect(r, 'the outer read never answered: it waited on itself').not.toBe(never);
+    expect(r.inner).toBeInstanceOf(Error);
+    expect(String(r.inner.message)).toMatch(/from inside its own run/);
+    expect(cache.reentries).toBe(1);
+    expect(told).toEqual(['listGroupMembers|g|']);
+    setRosterReentryCheck(setups);
+  });
+
+  it('a different read inside the run is answered (the spineless trail inside the full roster)', async () => {
+    const cache = createRosterReadCache({ context: new AsyncLocalStorage() });
+    const r = await within(cache.read('listGroupMembers', { groupId: 'g' }, async () => {
+      const trail = await cache.read('listGroupMembers', { groupId: 'g', spineless: true }, async () => ({ members: ['trail'] }));
+      return { members: trail.members };
+    }));
+    expect(r).toEqual({ members: ['trail'] });
+    expect(cache.reentries).toBe(0);
+  });
+
+  it('concurrent siblings are not refused: they share the one run', async () => {
+    const cache = createRosterReadCache({ context: new AsyncLocalStorage() });
+    const run = vi.fn(async () => { await tick(); return { members: ['ann'] }; });
+    const both = await Promise.all([cache.read('listGroupMembers', { groupId: 'g' }, run), cache.read('listGroupMembers', { groupId: 'g' }, run)]);
+    expect(both).toEqual([{ members: ['ann'] }, { members: ['ann'] }]);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(cache.reentries).toBe(0);
+  });
+
+  it('a host that cannot say which run a call is inside (the phone, the web) shares as before', async () => {
+    const cache = createRosterReadCache();
+    const run = vi.fn(async () => ({ members: ['ann'] }));
+    await cache.read('listGroupMembers', { groupId: 'g' }, run);
+    await cache.read('listGroupMembers', { groupId: 'g' }, run);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(cache.reentries).toBe(0);
+  });
+});
+
+describe('the test check on refused roster reads', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  it('the test setup set it', () => { expect(rosterReentryCheckSet()).toBe(true); });
+  it('no file outside test/ calls the setter', () => {
+    const offenders = [];
+    const walk = (dir) => {
+      for (const f of readdirSync(dir)) {
+        const p = path.join(dir, f);
+        if (f === 'node_modules' || f.startsWith('.') || f === 'test' || f === 'test-browser') continue;
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.(m?js|jsx)$/.test(f) && /\bsetRosterReentryCheck\(/.test(readFileSync(p, 'utf8'))) offenders.push(path.relative(root, p));
+      }
+    };
+    for (const d of ['src', 'web', 'bin', '../basis-mobile/src']) walk(path.join(root, d));
+    expect(offenders.filter((f) => f !== 'src/v2/rosterReadCache.js')).toEqual([]);
   });
 });

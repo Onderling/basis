@@ -40,14 +40,26 @@ const NON_ROSTER_READS = new Set([
 
 export function isRosterRead(opId) { return ROSTER_READ_OPS.includes(opId); }
 
+/** UNDER TEST ONLY (test/support/rosterReentryCheck.setup.js): told the key of every read any window refuses, so a test
+ *  whose callers swallow the refusal still fails. No shell sets it (pinned in rosterReadCache.test.js). */
+let reentryCheck = null;
+export function setRosterReentryCheck(fn) { const before = reentryCheck; reentryCheck = typeof fn === 'function' ? fn : null; return before; }
+export function rosterReentryCheckSet() { return reentryCheck !== null; }
+
 /**
  * @param {object} [deps]
  * @param {number} [deps.ttlMs]
  * @param {() => number} [deps.now]
- * @returns {{ read, afterWrite, invalidate, invalidateAll, size }}
+ * @param {{getStore: () => any, run: (store: any, fn: Function) => any}|null} [deps.context]  where the host can say which
+ *   run a call is inside (an AsyncLocalStorage on node: the box, every test boot): a read asked from inside its OWN run
+ *   is refused at once instead of being handed the read that is asking (which waits on itself and never answers).
+ *   Absent on the phone and the web (no async context there); concurrency alone cannot tell a re-entry from a sibling.
+ * @param {(key: string) => void} [deps.onReentry]  told the key of each refused read (the agent logs it)
+ * @returns {{ read, afterWrite, invalidate, invalidateAll, size, reentries }}
  */
-export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => Date.now() } = {}) {
+export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => Date.now(), context = null, onReentry = null } = {}) {
   const entries = new Map();   // key → { at, promise, circleId }
+  let reentries = 0;
 
   const keyFor = (opId, args) => {
     if (!isRosterRead(opId)) return null;
@@ -71,9 +83,20 @@ export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => 
     read(opId, args, run) {
       const key = keyFor(opId, args);
       if (!key) return run();
+      // THE RUNS THIS CALL IS INSIDE: asking a key from inside its own run is a check reached from within the roster read
+      // that asks the roster again; handed the read in flight, it would wait on itself
+      const inside = context ? context.getStore() : null;
+      if (inside instanceof Set && inside.has(key)) {
+        reentries += 1;
+        try { onReentry?.(key); } catch { /* the refusal stands */ }
+        try { reentryCheck?.(key); } catch { /* the refusal stands */ }
+        return Promise.reject(new Error(`roster read ${key} asked from inside its own run: a check reached from the roster read must not read the roster`));
+      }
       const hit = entries.get(key);
       if (hit && now() - hit.at < ttlMs) return hit.promise;
-      const promise = Promise.resolve().then(run);
+      const promise = context
+        ? Promise.resolve().then(() => context.run(new Set([...(inside instanceof Set ? inside : []), key]), run))
+        : Promise.resolve().then(run);
       entries.set(key, { at: now(), promise, circleId: args?.groupId ?? '' });
       promise.catch(() => { if (entries.get(key)?.promise === promise) entries.delete(key); });
       return promise;
@@ -86,5 +109,7 @@ export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => 
     invalidate,
     invalidateAll,
     get size() { return entries.size; },
+    /** How many reads were refused for being asked from inside their own run (none, where the host has no context). */
+    get reentries() { return reentries; },
   };
 }

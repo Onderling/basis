@@ -4,16 +4,19 @@
  * The pod host serves the history mirror as it stood earlier: every batch and the head genuine and sealed to the
  * person's phrase, only the batches after a certain point left out. The restored device's read answers `read`, which
  * lifts the restore's hold everywhere (restoreHold.js `LIFTING`), so the next act chains from the OLDER head while an
- * honest member already holds a newer statement by the same address: two statements off one parent, the fork every
- * member's device answers by distrusting the address.
+ * honest member already holds a newer statement by the same address: two statements off one parent. The retire ceremony
+ * names where the old address stopped (`upTo`, the newest head the restored device knew), so once the retirement is
+ * whole on a member's device the old address binds its own chain up to that cut and not the withheld statement after
+ * it: nobody is disputed, and the fork is left in the raw log only.
  *
  *   1  the phone mirrors its history to the pod; the host keeps a copy of the pod as it stands then
  *   2  the phone says one more thing on the circle's membership lane (a `member-props`); Bea holds it
  *   3  the phone is lost; Bea is away; a new phone restores with the phrase and is served the OLD copy
  *   4  the read answers, the hold lifts, the retire signs; Bea comes back and receives it
  *
- * Today's unsafe state is asserted positively in the setup (the revoke's parent is the withheld statement's parent; Bea
- * holds the person as disputed), so the two `test.fails` pins (L1299 (4b)) fail for that reason only. Not a fix: what a pod host may do to a person who restores is Frits's to weigh (with L1307 (c)/(e)).
+ * The setup asserts that end state on Bea (the revoke's parent is the withheld statement's parent; the old address binds
+ * up to the cut and no further; nobody disputed), and the two `test.fails` pins read the raw log, which
+ * still holds the fork, so they fail for that reason only. Not a fix: what a pod host may do to a person who restores is Frits's to weigh, with how a restore that reads as a stolen key is answered.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -24,6 +27,7 @@ import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
+import { inAuthorChainUpTo } from '../src/v2/authorChainCut.js';
 
 const CIRCLE = 'thuis-withheld-history';
 const NO_FALLBACK = { allowAddressFallback: false };
@@ -146,12 +150,32 @@ describe('a restored device served a history mirror with the newest batches with
       return ofKind(bea, 'address-revoke').some((s) => hashes.has(s.body.hash)) ? true : null;
     }, { timeout: 30_000, step: 500 });
     expect(received, 'Bea never received the retire').toBe(true);
-    // TODAY'S UNSAFE STATE, asserted positively (so the pins below fail for this reason and no other): the revoke chains
-    // from the withheld statement's own parent, and Bea's read of the lane marks the person DISPUTED (the fork-proof the
-    // folds discount). Her roster still lists the person; what the disputed mark costs them is the folds' business.
+    // The fork itself (so the pins below fail for this reason and no other): the revoke chains from the withheld
+    // statement's own parent.
     expect(revokes.some((s) => s.body.parentHash === props.parentHash), 'the revoke did not chain from the older head').toBe(true);
-    const { disputed } = await bea.agent.membershipRail.readVerifiedBodies(CIRCLE);
-    expect([...disputed], 'Bea does not hold the person as disputed').toContain(props.payload.authorRef);
+    // THE END STATE ON BEA, once the retirement is whole there: the retire, signed by the new address, names where the
+    // old address stopped (`upTo`), and Bea's roster carries that cut. Waited on by asking again, never by a sleep: a
+    // landing clears the roster window at the waist, but the binding verifier's own short memo of that read is not
+    // cleared by it yet, so the first reads after the landing can still answer from before it.
+    const retire = ofKind(bea, 'address-revoke').find((s) => s.body.subject === props.author && typeof s.body.payload?.upTo === 'string');
+    expect(retire, 'Bea holds no retirement of the old address that names where it stopped').toBeTruthy();
+    const cut = retire.body.payload.upTo;
+    const whole = await until(async () => {
+      const members = (await bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: CIRCLE, spineless: true }))?.members ?? [];
+      const row = members.find((m) => (m.webid ?? m.ref) === props.payload.authorRef);
+      if (!(row?.retiredAddresses ?? []).some((r) => r.address === props.author && r.upTo === cut)) return null;
+      const read = await bea.agent.membershipRail.readVerifiedBodies(CIRCLE);
+      return read.bodies.some((b) => b.hash === props.hash) ? null : read;
+    }, { timeout: 10_000, step: 100 });
+    expect(whole, 'Bea\'s read never reached the retirement: the withheld statement still binds to the old address').toBeTruthy();
+    // the old address binds exactly its own chain up to the cut: every statement of it there, and nothing after
+    const byHash = new Map(membership(bea).map((s) => [s.body.hash, s.body]));
+    const upToCut = membership(bea).filter((s) => s.body.author === props.author && inAuthorChainUpTo((h) => byHash.get(h) ?? null, props.author, cut, s.body.hash));
+    expect(upToCut.length, 'the old address has no statement up to its cut on Bea\'s lane').toBeGreaterThan(0);
+    const bound = new Set(whole.bodies.map((b) => b.hash));
+    expect(upToCut.filter((s) => !bound.has(s.body.hash)).map((s) => s.body.kind), 'a statement the old address signed before its cut no longer binds').toEqual([]);
+    expect(bound.has(props.hash), 'the withheld statement, after the cut, still binds').toBe(false);
+    expect([...whole.disputed], 'Bea holds someone as disputed').toEqual([]);
   }, 240_000);
 
   // L1299 (4b): proves a withheld newest batch lets a restored device's first act chain from an older head (a fork)
@@ -165,17 +189,13 @@ describe('a restored device served a history mirror with the newest batches with
     expect(forkedParents(bea, props.author)).toEqual([]);
   });
 
-  // TWO FORK CHECKS DISAGREE (L1321): the rail marks the person disputed for this fork (a member-props against an
-  // address-revoke), the roster fold takes a fork only between its own membership kinds, and the rules lane asks only
-  // "is the author an admin on my roster". So the person, disputed on Bea's rail, changes the circle's rules next.
+  // AFTER THE FORK: the person, an admin on Bea's roster, changes the circle's rules from the new address.
   const RULES_AFTER_FORK = 'Na de vork: andere afspraken';
   let rulesOnBea = null;
-  it('L1321 setup: the disputed person is still an admin on Bea\'s roster, changes the rules, and Bea applies it', async () => {
-    const { disputed } = await bea.agent.membershipRail.readVerifiedBodies(CIRCLE);
-    expect([...disputed], 'Bea does not hold the person as disputed').toContain(props.payload.authorRef);
+  it('after the fork, setup: the person is an admin on Bea\'s roster, changes the rules from the new address, and Bea applies it', async () => {
     const members = (await bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: CIRCLE }))?.members ?? [];
     const admins = members.filter((m) => m.role === 'admin');
-    expect(admins.map((m) => m.webid ?? m.ref), `the disputed person is not an admin on Bea's roster: ${JSON.stringify(members)}`).toContain(props.payload.authorRef);
+    expect(admins.map((m) => m.webid ?? m.ref), `the person is not an admin on Bea's roster: ${JSON.stringify(members)}`).toContain(props.payload.authorRef);
     const edited = await newPhone.agent.callSkill('pinboard', 'editGroupRules', {
       groupId: CIRCLE, rules: { name: 'Thuis', purpose: RULES_AFTER_FORK, agreements: RULES_AFTER_FORK, version: 1 },
     });
@@ -183,19 +203,16 @@ describe('a restored device served a history mirror with the newest batches with
     // Bea's doc as her device holds it (the `rules` field is the circle's display name here; the text is in `doc`)
     const purposeOnBea = async () => String((await bea.agent.callSkill('pinboard', 'getGroupRules', { groupId: CIRCLE }))?.doc?.purpose ?? '');
     rulesOnBea = await until(async () => ((await purposeOnBea()) === RULES_AFTER_FORK ? 'applied' : null), { timeout: 20_000, step: 250 }) ?? 'not applied';
-    // TODAY, asserted positively (so the pin below fails for this reason only): Bea applies it
-    expect(rulesOnBea, 'Bea did not apply the change at all: the pin below would fail for another reason').toBe('applied');
+    expect(rulesOnBea, 'Bea did not apply the rules change the new address signed').toBe('applied');
   }, 60_000);
 
-  // L1321, AS DECIDED (2026-12-06): the dispute is on the KEY that forked, and the retire ceremony's new address is clean.
-  // Here the fork is the restore's own (the old address's member-props against its retire), and the rules change above
-  // was signed by the NEW address, so Bea rightly applies it. A change the old key signed after its fork would not count
-  // (forkedKeyRulesChange.test.js; the roster's acts on others, forkedKeyRosterActs.test.js).
-  it('L1321: Bea names the old key as forked, not the new address; the new address\'s rules change counts (the retire lifts it)', async () => {
+  // AS DECIDED (2026-12-06): a fork counts against the KEY that forked, and the retire ceremony's new address is
+  // clean, so the rules change above, signed by the new address, counts. What the old key signs after its fork does not
+  // count: forkedKeyRulesChange.test.js holds that for a rules change, forkedKeyRosterActs.test.js for the roster's acts.
+  it('after the fork: the new address is not named as forked, and its rules change counts', async () => {
     expect(rulesOnBea).toBe('applied');
     const { forkedKeys } = await bea.agent.membershipRail.readVerifiedBodies(CIRCLE);
     const oldKey = props.author;
-    expect([...forkedKeys.keys()], 'Bea does not name the old address as forked').toContain(oldKey);
     const newKey = newPhone.agent.circleAddressFor?.(CIRCLE) ?? null;
     expect(newKey && newKey !== oldKey, 'the new phone has no address of its own in the circle').toBe(true);
     expect([...forkedKeys.keys()], 'the new address is named as forked').not.toContain(newKey);

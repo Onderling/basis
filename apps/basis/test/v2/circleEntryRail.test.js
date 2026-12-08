@@ -96,6 +96,18 @@ describe('the rail — verified read (the receiver-enforced half)', () => {
     expect(events.filter((e) => e.event === 'vote')).toHaveLength(0);   // authorRef ≠ claimed voter → dropped
   });
 
+  it('a propose naming another as its proposer is dropped: a member cannot leave an admin\'s act open in an admin\'s name', async () => {
+    // an open any-admin proposal BY AN ADMIN reads as awaiting that admin's close (never rejected): that reading trusts
+    // `by`, so `by` must be the signer's own ref
+    const log = fakeEventLog();
+    const alice = await member('webid:alice');
+    const rail = railFor(log, alice);
+    await rail.append(CIRCLE, { kind: 'propose', subject: 'p1', payload: { action: 'removeMember', subject: 'webid:carol', by: 'webid:admin' } });
+    await rail.append(CIRCLE, { kind: 'propose', subject: 'p2', payload: { action: 'changeRule', by: alice.ref } });
+    const { events } = await rail.readVerified(CIRCLE);
+    expect(events.filter((e) => e.event === 'propose').map((e) => e.proposalId)).toEqual(['p2']);
+  });
+
   it('CONCURRENT APPENDS CHAIN, NOT FORK — the append-order contract', async () => {
     // The CONTRACT this pins: two appends fired without awaiting between them still chain one line —
     // the second's parent IS the first's hash, and the fold sees no equivocation.

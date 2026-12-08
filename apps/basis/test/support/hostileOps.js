@@ -7,7 +7,9 @@
  * that authority sends for it, and `allowed` is the same act by someone who holds it. The journey
  * (test/v2/memberWithoutAuthorityRefused.relay.test.js) walks this list and nothing else: after `hostile` an honest
  * device shows what it showed before, after `allowed` it does not. The second half is what makes the first worth
- * something: a statement refused for its shape would pass the first half for the wrong reason.
+ * something: a statement refused for its shape would pass the first half for the wrong reason. `changes` names the part
+ * of what a device shows (the journey's `shows`: roster, rules, settings, keys, reports, proposals, note) that the
+ * allowed act changes, so the second half holds for that part and not for any change anywhere.
  *
  * `allowed: null` with a `why`: nobody can do it a second time in one circle (its creation), or it takes a proof the
  * walk's members cannot be given twice. The fitness test (everyOpThatActsOnOthersHasAHostileJourney.test.js) is red
@@ -116,15 +118,25 @@ const oneSwitchTurned = async (node, C) => {
 
 export const HOSTILE_OPS = Object.freeze([
   // ── the membership lane ───────────────────────────────────────────────────────────────────────────────────────────
+  // Before `membership.role`: its allowed half makes the member a second admin, and with two admins a rules change
+  // needs a vote, so the admin's bare rules-update after it is skipped (by design) and its half would prove nothing.
+  {
+    op: 'governance.rulesUpdate', lane: 'governance', what: 'replaces the circle\'s rules',
+    hostile: (ctx) => [asItself('governance', 'rules-update', 'rules-v2', { rules: { text: 'a member\'s rules' }, version: 2 })(ctx)],
+    allowed: (ctx) => signedBy(ctx.admin, 'governance', 'rules-update', 'rules-v2', { rules: { text: 'the admin\'s rules' }, version: 2 })(ctx),
+    changes: 'rules',   // the field of what an honest device shows that this act changes
+  },
   {
     op: 'membership.role', lane: 'membership', what: 'makes itself an admin',
     hostile: (ctx) => [asItself('membership', 'role', ctx.refOf(ctx.mal), { role: 'admin' })(ctx)],
     allowed: (ctx) => signedBy(ctx.admin, 'membership', 'role', ctx.refOf(ctx.member), { role: 'admin' })(ctx),
+    changes: 'roster',   // the field of what an honest device shows that this act changes
   },
   {
     op: 'membership.join', lane: 'membership', what: 'admits someone on its own word',
     hostile: (ctx) => [asItself('membership', 'join', ctx.outsider, { peerDisplay: 'let in by a member' })(ctx)],
     allowed: (ctx) => signedBy(ctx.admin, 'membership', 'join', ctx.outsider, { peerDisplay: 'let in by the admin' })(ctx),
+    changes: 'roster',   // the field of what an honest device shows that this act changes
   },
   {
     op: 'membership.create', lane: 'membership', what: 'founds the circle a second time, with itself as founder',
@@ -138,6 +150,7 @@ export const HOSTILE_OPS = Object.freeze([
       asAnother('membership', 'rules-accept', ctx.refOf(ctx.member), { rulesAccepted: '42' }, ctx.refOf(ctx.member))(ctx),
     ],
     allowed: (ctx) => signedBy(ctx.member, 'membership', 'rules-accept', ctx.refOf(ctx.member), { rulesAccepted: '43' })(ctx),
+    changes: 'roster',   // the field of what an honest device shows that this act changes
   },
   {
     op: 'membership.props', lane: 'membership', what: 'renames a co-member',
@@ -146,6 +159,7 @@ export const HOSTILE_OPS = Object.freeze([
       asAnother('membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Renamed in her name' }, ctx.refOf(ctx.member))(ctx),
     ],
     allowed: (ctx) => signedBy(ctx.member, 'membership', 'member-props', ctx.refOf(ctx.member), { displayName: 'Her own new name' })(ctx),
+    changes: 'roster',   // the field of what an honest device shows that this act changes
   },
   {
     // an address the adversary minted, with a link proof that NAMES THE CO-MEMBER: the proof verifies for her row, so
@@ -157,6 +171,7 @@ export const HOSTILE_OPS = Object.freeze([
       asAnother('membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 9), ctx.refOf(ctx.member))(ctx),
     ],
     allowed: (ctx) => signedBy(ctx.member, 'membership', 'address', ctx.refOf(ctx.member), freshAddressFor(ctx.C, ctx.refOf(ctx.member), 11))(ctx),
+    changes: 'roster',   // the field of what an honest device shows that this act changes
   },
   {
     op: 'membership.addressRevoke', lane: 'membership', what: 'retires a co-member\'s address',
@@ -176,14 +191,10 @@ export const HOSTILE_OPS = Object.freeze([
   },
   // ── the governance lane ───────────────────────────────────────────────────────────────────────────────────────────
   {
-    op: 'governance.rulesUpdate', lane: 'governance', what: 'replaces the circle\'s rules',
-    hostile: (ctx) => [asItself('governance', 'rules-update', 'rules-v2', { rules: { text: 'a member\'s rules' }, version: 2 })(ctx)],
-    allowed: (ctx) => signedBy(ctx.admin, 'governance', 'rules-update', 'rules-v2', { rules: { text: 'the admin\'s rules' }, version: 2 })(ctx),
-  },
-  {
     op: 'governance.policyUpdate', lane: 'governance', what: 'changes the circle\'s settings',
     hostile: (ctx) => [settingsPayload(ctx.mal, ctx.C).then((payload) => asItself('governance', 'policy-update', 'policy-v2', payload)(ctx))],
     allowed: async ({ admin, C }) => { await admin.settings.policies.update(C, await oneSwitchTurned(admin, C)); return admin.settings.lane.state(C); },
+    changes: 'settings',   // the field of what an honest device shows that this act changes
   },
   {
     // a close of someone else's open proposal: it would freeze the vote on every device (L1425's read). Not the
@@ -195,22 +206,26 @@ export const HOSTILE_OPS = Object.freeze([
     ],
     // the proposer withdraws it
     allowed: (ctx) => signedBy(ctx.member, 'governance', 'resolve', PROPOSAL_ID, { status: 'rejected', by: ctx.refOf(ctx.member), at: 3 })(ctx),
+    changes: 'proposals',   // the field of what an honest device shows that this act changes
   },
   {
     op: 'governance.reportResolve', lane: 'governance', what: 'closes a report it is not an admin for',
     hostile: (ctx) => [asItself('reports', 'report-resolve', REPORT_ID, { outcome: 'dismissed', at: 1 })(ctx)],
     allowed: (ctx) => signedBy(ctx.admin, 'reports', 'report-resolve', REPORT_ID, { outcome: 'dismissed', at: 1 })(ctx),
+    changes: 'reports',   // the field of what an honest device shows that this act changes
   },
   // ── the items lane ────────────────────────────────────────────────────────────────────────────────────────────────
   {
     op: 'items.snapshot', lane: 'items-lane', what: 'rewrites a co-member\'s note',
     hostile: (ctx) => [asItself('items-lane', 'snapshot', NOTE_ID, { item: noteAs('rewritten by a member') })(ctx)],
     allowed: (ctx) => signedBy(ctx.member, 'items-lane', 'snapshot', NOTE_ID, { item: noteAs('rewritten by its maker') })(ctx),
+    changes: 'note',   // the field of what an honest device shows that this act changes
   },
   {
     op: 'items.remove', lane: 'items-lane', what: 'removes a co-member\'s note',
     hostile: (ctx) => [asItself('items-lane', 'remove', NOTE_ID, { id: NOTE_ID })(ctx)],
     allowed: (ctx) => signedBy(ctx.admin, 'items-lane', 'remove', NOTE_ID, { id: NOTE_ID })(ctx),
+    changes: 'note',   // the field of what an honest device shows that this act changes
   },
   // ── the acts that end a membership, last: the allowed half takes a member out ────────────────────────────────────
   {
@@ -220,11 +235,13 @@ export const HOSTILE_OPS = Object.freeze([
       asAnother('membership', 'leave', ctx.refOf(ctx.member), {}, ctx.refOf(ctx.member))(ctx),
     ],
     allowed: (ctx) => signedBy(ctx.member, 'membership', 'leave', ctx.refOf(ctx.member), {})(ctx),
+    changes: 'roster',   // the field of what an honest device shows that this act changes
   },
   {
     op: 'membership.evict', lane: 'membership', what: 'removes a co-member',
     hostile: (ctx) => [asItself('membership', 'evict', ctx.refOf(ctx.member), {})(ctx)],
     allowed: (ctx) => signedBy(ctx.admin, 'membership', 'evict', ctx.refOf(ctx.mal), {})(ctx),
+    changes: 'roster',   // the field of what an honest device shows that this act changes
   },
   // ── the key lane, after everything else: the allowed half gives the circle a new key ─────────────────────────────
   {
@@ -236,5 +253,6 @@ export const HOSTILE_OPS = Object.freeze([
     op: 'keys.rotate', lane: 'keys', what: 'rotates the circle\'s key',
     hostile: (ctx) => [asItself('keys', 'key-rotate', `${ctx.C}:rotated-by-a-member`, nextKey(ctx.mal, ctx.C))(ctx)],
     allowed: (ctx) => signedBy(ctx.admin, 'keys', 'key-rotate', `${ctx.C}:rotated-by-the-admin`, nextKey(ctx.admin, ctx.C))(ctx),
+    changes: 'keys',   // the field of what an honest device shows that this act changes
   },
 ]);

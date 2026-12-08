@@ -378,6 +378,10 @@
       "text": "Nu niemand in de buurt — open eerst In de buurt",
       "doc": "The room is empty or this device is not listening; nothing was sent."
     },
+    "announce_nearby_not_in_room": {
+      "text": "Je bent nog niet in de buurt-kamer: open eerst In de buurt, en kondig het dan aan",
+      "doc": "Others are listed nearby, but this device has not entered the Nearby room (no room key: Nearby not opened since the app started); nothing was sent. The room is entered by opening Nearby, where the person chooses who they are there."
+    },
     "announce_nearby_failed": {
       "text": "Aankondigen is niet gelukt",
       "doc": "The broadcast threw; the QR still works."

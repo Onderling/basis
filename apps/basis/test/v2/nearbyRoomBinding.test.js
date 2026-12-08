@@ -4,7 +4,7 @@
  * by the module that owns it, `from` taken from the wire.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor, readReach, reachCardMessage, reachShareNotice } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, NEARBY_ROOM_SUBTYPES, faceNoticeFor, readReach, reachCardMessage, reachShareNotice, announceInviteText } from '../../src/v2/nearbyRoomBinding.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createAsk, answerAsk } from '../../src/v2/nearbyAsks.js';
@@ -367,6 +367,27 @@ describe('the invite door — announcing a circle invite into the room', () => {
   it('an empty room is said, not hidden', async () => {
     const a = createNearbyRoomBinding({ sendPeerMessage: async () => {}, listPeers: () => [], now });
     expect(await a.announceInvite({ uri: INVITE_URI, circleId: 'c1' })).toMatchObject({ ok: false, reason: 'nobody-nearby', peers: 0 });
+  });
+
+  // A phone that has not entered the room (Nearby never opened since the app started) sees the others listed but has no
+  // room key: every send was refused one by one and the screen said "Announced to 0 of 2 nearby", with no reason (a
+  // two-phone walk, 2026-12-07). It is said, and nothing is sent; the room is entered by opening Nearby, where the
+  // person chooses who they are there, never behind their back from the invite screen.
+  it('not in the room: said as such, and nothing goes out', async () => {
+    const sendPeerMessage = vi.fn(async () => {});
+    const a = createNearbyRoomBinding({ sendPeerMessage, listPeers: () => [{ pubKey: 'b' }, { pubKey: 'c' }], myAddress: () => null, now });
+    expect(await a.announceInvite({ uri: INVITE_URI, circleId: 'c1' })).toMatchObject({ ok: false, reason: 'not-in-room', peers: 2 });
+    expect(sendPeerMessage).not.toHaveBeenCalled();
+  });
+
+  it('every answer has its own words, decided once for both shells', () => {
+    const t = (k, v) => (v ? `${k}:${JSON.stringify(v)}` : k);
+    expect(announceInviteText({ ok: true, reached: 1, peers: 2 }, t)).toBe('circle.invite.announce_nearby_done:{"reached":1,"peers":2}');
+    expect(announceInviteText({ ok: true }, t)).toBe('circle.invite.announce_nearby_done:{"reached":0,"peers":0}');
+    expect(announceInviteText({ ok: false, reason: 'not-in-room', peers: 2 }, t)).toBe('circle.invite.announce_nearby_not_in_room');
+    expect(announceInviteText({ ok: false, reason: 'nobody-nearby' }, t)).toBe('circle.invite.announce_nearby_nobody');
+    expect(announceInviteText({ ok: false, reason: 'broadcast-failed' }, t)).toBe('circle.invite.announce_nearby_failed');
+    expect(announceInviteText(null, t)).toBe(null);
   });
 });
 

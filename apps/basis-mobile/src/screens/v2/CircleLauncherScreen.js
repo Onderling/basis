@@ -35,7 +35,7 @@ const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
 import { TRANSPORT_MODES } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
-import { faceNoticeFor, reachShareNotice, nearbyNoticeText } from '../../../../basis/src/v2/nearbyRoomBinding.js';
+import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
@@ -2341,9 +2341,7 @@ export default function CircleLauncherScreen({
                   </Pressable>
                   {inviteFor.announced ? (
                     <Text style={styles.inviteHint} testID="invite-announce-result">
-                      {inviteFor.announced.ok
-                        ? t('circle.invite.announce_nearby_done', { reached: inviteFor.announced.reached ?? 0, peers: inviteFor.announced.peers ?? 0 })
-                        : t(inviteFor.announced.reason === 'nobody-nearby' ? 'circle.invite.announce_nearby_nobody' : 'circle.invite.announce_nearby_failed')}
+                      {announceInviteText(inviteFor.announced, t)}
                     </Text>
                   ) : null}
                   {/* for someone who is not in the room: the invite through the phone's share sheet (web: share sheet or copy) */}

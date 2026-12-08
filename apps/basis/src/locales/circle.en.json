@@ -378,6 +378,10 @@
       "text": "Nobody nearby right now — open Nearby first",
       "doc": "The room is empty or this device is not listening; nothing was sent."
     },
+    "announce_nearby_not_in_room": {
+      "text": "You are not in the Nearby room yet: open Nearby first, then announce",
+      "doc": "Others are listed nearby, but this device has not entered the Nearby room (no room key: Nearby not opened since the app started); nothing was sent. The room is entered by opening Nearby, where the person chooses who they are there."
+    },
     "announce_nearby_failed": {
       "text": "Could not announce it here",
       "doc": "The broadcast threw; the QR still works."

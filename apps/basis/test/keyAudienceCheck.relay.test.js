@@ -34,7 +34,10 @@ describe('the key audience follows the membership', () => {
     const call = (app, op, args) => A.agent.callSkill(app, op, args);
     const file = () => producer.controlAgent.keyStore.read();
     const opens = async (node) => opensWith(await file(), node.agent.circleSealingKeyPairFor(GID).privateKey);
-    expect(producer.keyHolders.of(memberSealingPubKey(C, GID)), 'this device noted whom it granted C\'s key for').toBe(C.pubKey);
+    // C's key reaches the file by one of two grants racing: this admission, or the enrolment of C's own circle address
+    // its announce asks for (owner named). The one that wrote notes the holder, after its write: wait for that note.
+    const noted = await until(() => producer.keyHolders.of(memberSealingPubKey(C, GID)), { timeout: 10_000, step: 50 });
+    expect(noted, 'this device noted whom it granted C\'s key for').toBe(C.pubKey);
 
     // a device of C, enrolled with its owner named (the announce handler's call)
     const device = generateKeypair();

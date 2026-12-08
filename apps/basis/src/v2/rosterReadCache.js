@@ -58,7 +58,7 @@ export function rosterReentryCheckSet() { return reentryCheck !== null; }
  * @returns {{ read, afterWrite, invalidate, invalidateAll, size, reentries }}
  */
 export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => Date.now(), context = null, onReentry = null } = {}) {
-  const entries = new Map();   // key → { at, promise, circleId }
+  const entries = new Map();   // key → { at, promise, circleId, token, settled } — token: this run's mark in the context
   let reentries = 0;
 
   const keyFor = (opId, args) => {
@@ -83,21 +83,26 @@ export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => 
     read(opId, args, run) {
       const key = keyFor(opId, args);
       if (!key) return run();
-      // THE RUNS THIS CALL IS INSIDE: asking a key from inside its own run is a check reached from within the roster read
-      // that asks the roster again; handed the read in flight, it would wait on itself
+      // THE RUNS THIS CALL IS INSIDE (a token per run): asking a key while that key's read IN FLIGHT is one of them is a
+      // check reached from within the roster read that asks the roster again; handed that read, it would wait on itself.
+      // A task the run started and did not await (a timer, a kick) inherits the tokens too: once the run has settled it
+      // is answered like anyone else, since nothing waits on itself any more.
       const inside = context ? context.getStore() : null;
-      if (inside instanceof Set && inside.has(key)) {
+      const flying = entries.get(key);
+      if (flying && !flying.settled && inside instanceof Set && inside.has(flying.token)) {
         reentries += 1;
         try { onReentry?.(key); } catch { /* the refusal stands */ }
         try { reentryCheck?.(key); } catch { /* the refusal stands */ }
         return Promise.reject(new Error(`roster read ${key} asked from inside its own run: a check reached from the roster read must not read the roster`));
       }
-      const hit = entries.get(key);
-      if (hit && now() - hit.at < ttlMs) return hit.promise;
+      if (flying && now() - flying.at < ttlMs) return flying.promise;
+      const token = {};
       const promise = context
-        ? Promise.resolve().then(() => context.run(new Set([...(inside instanceof Set ? inside : []), key]), run))
+        ? Promise.resolve().then(() => context.run(new Set([...(inside instanceof Set ? inside : []), token]), run))
         : Promise.resolve().then(run);
-      entries.set(key, { at: now(), promise, circleId: args?.groupId ?? '' });
+      const entry = { at: now(), promise, circleId: args?.groupId ?? '', token, settled: false };
+      entries.set(key, entry);
+      promise.then(() => { entry.settled = true; }, () => { entry.settled = true; });
       promise.catch(() => { if (entries.get(key)?.promise === promise) entries.delete(key); });
       return promise;
     },

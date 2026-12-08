@@ -140,6 +140,19 @@ describe('rosterReadCache — a read from inside its own run is refused, never a
     setRosterReentryCheck(setups);
   });
 
+  it('a task the run started and did not await, reading the same key after the run settled, is answered', async () => {
+    // a timer or a kick started inside the run inherits its context; once that run has answered, nothing waits on itself
+    const cache = createRosterReadCache({ context: new AsyncLocalStorage() });
+    let later = null;
+    const first = await cache.read('listGroupMembers', { groupId: 'g' }, async () => {
+      later = new Promise((resolve) => setTimeout(() => resolve(cache.read('listGroupMembers', { groupId: 'g' }, async () => ({ members: ['again'] }))), 20));
+      return { members: ['ann'] };
+    });
+    expect(first).toEqual({ members: ['ann'] });
+    expect(await within(later), 'the later read was refused or never answered').toEqual({ members: ['ann'] });
+    expect(cache.reentries).toBe(0);
+  });
+
   it('a different read inside the run is answered (the spineless trail inside the full roster)', async () => {
     const cache = createRosterReadCache({ context: new AsyncLocalStorage() });
     const r = await within(cache.read('listGroupMembers', { groupId: 'g' }, async () => {

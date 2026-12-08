@@ -51,8 +51,12 @@ async function shows(node) {
     proposals = foldGovernance(events, { policy: {}, members, now: 0 }).proposals.map((p) => `${p.proposalId}:${p.closed ? `closed by ${p.closedBy}` : 'open'}`).sort();
   } catch { proposals = 'unreadable'; }
   const reports = (node.govRail.storedStatements(C) ?? []).map((st) => st?.body).filter((b) => String(b?.kind).startsWith('report-')).map((b) => `${b.kind}:${b.subject}:${b.author}`).sort();
-  return JSON.stringify({ roster, rules, settings, keys, reports, proposals, note });
+  return { roster, rules, settings, keys, reports, proposals, note };
 }
+/** The parts `shows` names, each as text: what an entry's `changes` must be one of. */
+const SHOWN = ['roster', 'rules', 'settings', 'keys', 'reports', 'proposals', 'note'];
+const asText = (shown) => JSON.stringify(shown);
+const partOf = (shown, part) => JSON.stringify(shown[part]);
 
 describe('a member without the authority signs it anyway: every honest device shows what it showed before', () => {
   let relay; let admin; let member; let mal; let ctx;
@@ -84,16 +88,16 @@ describe('a member without the authority signs it anyway: every honest device sh
     }
     // a report the member files, held by the admin: what a resolution closes
     await signedBy(member, 'reports', 'report-file', REPORT_ID, { by: refOf(member), targetType: 'member', targetId: refOf(mal), targetLabel: 'mal', reason: 'for the walk', at: 1 })(ctx);
-    expect(await until(async () => ((await shows(admin)).includes(`report-file:${REPORT_ID}`) ? true : null), { timeout: 20_000, step: 200 }), 'the admin never got the report').toBe(true);
+    expect(await until(async () => (asText(await shows(admin)).includes(`report-file:${REPORT_ID}`) ? true : null), { timeout: 20_000, step: 200 }), 'the admin never got the report').toBe(true);
     // a settings proposal the member opens, held by every device: what a close acts on (it waits for an admin's yes)
     await signedBy(member, 'governance', 'propose', PROPOSAL_ID, { action: 'changePolicy', subject: 'policy-by-proposal', by: refOf(member), deadline: null, at: 1 })(ctx);
     for (const n of [admin, mal]) {
-      expect(await until(async () => ((await shows(n)).includes(`${PROPOSAL_ID}:open`) ? true : null), { timeout: 20_000, step: 200 }), `${n.label} never got the member's proposal`).toBe(true);
+      expect(await until(async () => (asText(await shows(n)).includes(`${PROPOSAL_ID}:open`) ? true : null), { timeout: 20_000, step: 200 }), `${n.label} never got the member's proposal`).toBe(true);
     }
     // the member's own note, on every device: what the items entries act on
     await member.agent.circleStoreFor(C).put({ id: NOTE_ID, type: 'note', body: 'her own words' }, { by: 'member' });
     for (const n of [admin, mal]) {
-      expect(await until(async () => ((await shows(n)).includes('her own words') ? true : null), { timeout: 20_000, step: 200 }), `${n.label} never got the member's note`).toBe(true);
+      expect(await until(async () => (asText(await shows(n)).includes('her own words') ? true : null), { timeout: 20_000, step: 200 }), `${n.label} never got the member's note`).toBe(true);
     }
   }, 240_000);
 
@@ -115,7 +119,7 @@ describe('a member without the authority signs it anyway: every honest device sh
   for (const entry of HOSTILE_OPS) {
     it(`${entry.op}: a member ${entry.what}; the admin's and the member's devices show what they showed`, async () => {
       const honest = [admin, member];
-      const before = await Promise.all(honest.map(shows));
+      const before = (await Promise.all(honest.map(shows))).map(asText);
       const heard = honest.map(() => new Set());
       const routes = honest.map((n) => n._routerRef.fn);
       honest.forEach((n, i) => { n._routerRef.fn = (env) => { const h = env?.payload?.event?.body?.hash; if (h) heard[i].add(h); return routes[i](env); }; });
@@ -133,21 +137,27 @@ describe('a member without the authority signs it anyway: every honest device sh
         }
         await settle();
       } finally { honest.forEach((n, i) => { n._routerRef.fn = routes[i]; }); }
-      const after = await Promise.all(honest.map(shows));
+      const after = (await Promise.all(honest.map(shows))).map(asText);
       for (let i = 0; i < honest.length; i += 1) expect(after[i], `${entry.op}: ${honest[i].label}'s device took a member's word for it`).toBe(before[i]);
     }, 120_000);
   }
 
   for (const entry of HOSTILE_OPS.filter((e) => typeof e.allowed === 'function')) {
-    it(`${entry.op}: the same from one who may changes what an honest device shows`, async () => {
+    it(`${entry.op}: the same from one who may changes the ${entry.changes} an honest device shows`, async () => {
       const honest = [admin, member];
-      const before = await Promise.all(honest.map(shows));
+      const before = (await Promise.all(honest.map(shows))).map((v) => partOf(v, entry.changes));
       await entry.allowed(ctx);
-      const changed = async () => (await Promise.all(honest.map(shows))).some((v, i) => v !== before[i]);
+      const changed = async () => (await Promise.all(honest.map(shows))).some((v, i) => partOf(v, entry.changes) !== before[i]);
       expect(await until(async () => ((await changed()) ? true : null), { timeout: 20_000, step: 200 }),
-        `${entry.op}: nothing changed on either honest device when the one who may did it: the hostile step proves nothing`).toBe(true);
+        `${entry.op}: the ${entry.changes} did not change on either honest device when the one who may did it: the hostile step proves nothing`).toBe(true);
     }, 120_000);
   }
+
+  it('every allowed half names the part of what a device shows that it changes', () => {
+    for (const entry of HOSTILE_OPS.filter((e) => typeof e.allowed === 'function')) {
+      expect(SHOWN, `${entry.op}: \`changes\` is ${JSON.stringify(entry.changes)}, not a part of what a device shows`).toContain(entry.changes);
+    }
+  });
 
   it('every entry without an allowed half says why', () => {
     for (const entry of HOSTILE_OPS.filter((e) => typeof e.allowed !== 'function')) {

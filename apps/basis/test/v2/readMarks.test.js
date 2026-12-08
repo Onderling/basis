@@ -79,6 +79,25 @@ describe('markCircleFrom: opening a circle marks everything unread in it', () =>
     await rm.markCircleFrom({ events, circleId: 'c1', myRefs: ['me'] });
     expect(calls.at(-1)).toEqual({ group: 'c1', read: [{ id: 'm1', at: 10 }] });
   });
+  it('marks what "New for you" holds of that circle too: my removal and a join I admitted, which the tile does not count', async () => {
+    // as the Samsung showed it three times: "You were removed from Start1932" stayed on Today after the re-join, the
+    // circle opened many times and the row tapped, because no act ever read a row the tile leaves out
+    const { createReadMarks } = await import('../../src/v2/readMarks.js');
+    const { notificationRows } = await import('../../src/v2/notifications.js');
+    const rm = createReadMarks({ callSkill: async () => ({ ok: true, rows: [] }) });
+    const now = Date.now();
+    const events = [
+      { id: 'e1', ts: now - 300, landedAt: now - 300, type: 'membership', circleId: 'c1', payload: { circleId: 'c1', body: { kind: 'evict', subject: 'me', author: 'admin' } } },
+      { id: 'j1', ts: now - 200, landedAt: now - 200, type: 'membership', circleId: 'c1', payload: { circleId: 'c1', body: { kind: 'join', subject: 'cas', author: 'me' } } },
+      { id: 'e2', ts: now - 100, landedAt: now - 100, type: 'membership', circleId: 'c2', payload: { circleId: 'c2', body: { kind: 'evict', subject: 'me', author: 'admin' } } },
+    ];
+    const t = (k) => k;
+    const circles = [{ id: 'c1', name: 'Start' }, { id: 'c2', name: 'Other' }];
+    expect(notificationRows({ events, circles, myRefs: ['me'], t, now }).map((r) => r.id).sort()).toEqual(['e1', 'e2', 'j1']);
+    await rm.markCircleFrom({ events, circleId: 'c1', myRefs: ['me'] });
+    // read: both of c1's rows; c2's removal is another circle's, still new
+    expect(notificationRows({ events, circles, myRefs: ['me'], t, now, readIds: rm.ids() }).map((r) => r.id)).toEqual(['e2']);
+  });
 });
 
 describe('follow: a sibling\'s marks landing re-read the set', () => {

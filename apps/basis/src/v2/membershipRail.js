@@ -38,8 +38,6 @@ export const MEMBERSHIP_CATCHUP_SUBTYPES = Object.freeze({
 });
 
 /** The default key↔ref binding source: the roster's proof-checked circleAddress rows (shared with governance). */
-/** How long one spineless roster read serves a verification burst (a fold verifies every statement). */
-export const SPINELESS_MEMO_MS = 300;
 
 /**
  * Does `author` bind to this roster row for a statement at log position `atSeq`? Live addresses always;
@@ -125,7 +123,7 @@ export function rosterBindingVerifier(callSkill) {
  * revoked by statement at all — deny, never the any-attested rule. Spineless roster reads, like the base
  * verifier (no recursion, no breaker).
  */
-export function membershipBindingVerifier(callSkill, { circleIdentityFor = null, ownCeremonyCommitmentFor = null, memoMs = SPINELESS_MEMO_MS, chainFor = null, storedFor = null, revokesFor = null } = {}) {
+export function membershipBindingVerifier(callSkill, { circleIdentityFor = null, ownCeremonyCommitmentFor = null, chainFor = null, storedFor = null, revokesFor = null } = {}) {
   /** The lane's stored `address-revoke` bodies in one circle: the rail's index when it hands one (`revokesFor`, built once
    *  per log version), else a scan of the stored statements. */
   const revokeBodies = (circleId) => (typeof revokesFor === 'function'
@@ -152,21 +150,13 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
   // Spineless read → no recursion → no breaker (see rosterBindingVerifier above). Two of them: the base binding reads the
   // trail WITH the ceremony retirements folded in (they verify by their root reveal, so folding them reads only the
   // plain trail below — no recursion); the ceremony rule reads the plain trail.
-  const memo = new Map();   // `${mode}|${circleId}` → { at, promise, fresh } — fresh: a re-read after a miss
-  const keyOf = (circleId, retirements) => `${retirements ? 'r' : 't'}|${circleId}`;
-  const held = (circleId, { retirements = true } = {}) => {
-    const hit = memo.get(keyOf(circleId, retirements));
-    return hit && Date.now() - hit.at < memoMs ? hit : null;
-  };
-  const spinelessRoster = (circleId, { retirements = true, fresh = false } = {}) => {
-    const key = keyOf(circleId, retirements);
-    const hit = fresh ? null : held(circleId, { retirements });
-    if (hit) return hit.promise;
-    const promise = callSkill('pinboard', 'listGroupMembers', { groupId: circleId, spineless: true, ...(retirements ? {} : { withRetirements: false }) });
-    memo.set(key, { at: Date.now(), promise, fresh });
-    promise.catch(() => memo.delete(key));
-    return promise;
-  };
+  // NO ANSWER KEPT HERE. A fold verifies every statement of a circle, so these reads come in bursts; the burst is answered
+  // by the agent's one roster window at the waist (rosterReadCache.js), which every membership landing clears
+  // (`membershipLanded`, the rail's own ingest). A copy of the answer kept beside that window outlived the landing: for a
+  // moment a retired address still bound the statements after its cut, and a catch-up batch lands the retirement and
+  // those statements together.
+  const spinelessRoster = (circleId, { retirements = true } = {}) =>
+    callSkill('pinboard', 'listGroupMembers', { groupId: circleId, spineless: true, ...(retirements ? {} : { withRetirements: false }) });
   return async ({ author, ref, circleId, kind, payload, subject, own = false, atSeq = null, hash = null }) => {
     try {
       // THE CEREMONY RULE, first and without a self-binding shortcut: even my own device's revoke must
@@ -209,20 +199,8 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
         const upTo = ownRetiredCut(circleId, author, ref);
         if (upTo && inAuthorChainUpTo(chainFor(circleId), author, upTo, hash)) return true;
       }
-      // SPINELESS, for the same reason as the base verifier above — and memoised for a moment: a fold
-      // verifies EVERY statement of a circle, and each verification re-read the whole trail. On the
-      // phone that was the roster read running ~1.5×/s continuously and the JS thread so busy that
-      // taps were dropped (2026-08-30). One read per burst is the same answer at a fraction of the cost;
-      // the window is short enough that a row landing mid-burst is seen by the next one.
-      //
-      // A MISS IS READ AGAIN, FRESH, ONCE. The window cuts both ways: a statement that arrives right
-      // after its author's address row landed (a second device's first act) was refused against the
-      // read from just before, though the binding was already true here. A hit stays cheap; only a miss
-      // pays one more read, and only when the answer came from a read held over from before (a read this
-      // check started is already fresh) that was not itself such a re-read — so a burst of statements
-      // that truly do not bind costs one extra read per window, not one each.
-      const before = held(circleId);
-      const reread = !!before && !before.fresh;
+      // SPINELESS, for the same reason as the base verifier above. One read per burst (the waist's window), and a row
+      // that landed is seen by the next check, whether it adds a binding (a second device's first act) or cuts one.
       // a RETIRED address still binds what it signed before it stopped — a re-key retires the address the person's whole
       // earlier history was signed with (the circle's creation, the joins it admitted)
       const binds = (r) => {
@@ -230,9 +208,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
           .find((m) => m && (m.webid ?? m.addr ?? m.ref) === ref);
         return !!row && addressBindsOnRow(row, author, atSeq, { hash, chainOf: typeof chainFor === 'function' ? chainFor(circleId) : null });
       };
-      if (binds(await spinelessRoster(circleId))) return true;
-      if (!reread) return false;
-      return binds(await spinelessRoster(circleId, { fresh: true }));
+      return binds(await spinelessRoster(circleId));
     } catch { return false; }
   };
 }

@@ -100,7 +100,8 @@ describe('a restored phone is still a member — the circles talk to it again', 
     await arrives(bea, HUIS, 'ik neem brood mee', 'Bea never received what Anna said before the wipe — the walk cannot start');
 
     // Her own name, as she typed it on Mij: a restored phone that greets her as nobody has not brought HER back.
-    expect((await anna.agent.callSkill('agents', 'setProfileProperty', { id: 'default', key: 'realName', value: 'Anna' }))?.ok).not.toBe(false);
+    // (the onboarding strip, Settings and the profile basics all write it here: `setMyDisplayName`)
+    expect((await anna.agent.callSkill('pinboard', 'setMyDisplayName', { displayName: 'Anna' }))?.error).toBeFalsy();
 
     oldAddr = { [HUIS]: anna.agent.circleAddressFor(HUIS), [KOOR]: anna.agent.circleAddressFor(KOOR) };
     phrase = (await anna.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
@@ -158,8 +159,9 @@ describe('a restored phone is still a member — the circles talk to it again', 
   }, 60_000);
 
   it('her own name comes back with the file: the restored phone does not call her Unknown', async () => {
-    const props = (await annaAgain.agent.callSkill('agents', 'getProfileProperties', { id: 'default' }))?.properties ?? {};
-    expect(props.realName?.value, 'the name she gave herself did not come back with the file').toBe('Anna');
+    // the name every header and greeting reads (`getMyProfile`: the contact thread's "You are … here", the switcher)
+    const me = (await annaAgain.agent.callSkill('pinboard', 'getMyProfile', {}))?.entry ?? null;
+    expect(me?.displayName, 'the name she gave herself did not come back with the file').toBe('Anna');
   }, 30_000);
 
   it('a circle she STARTED comes back too, not only the ones she joined', async () => {

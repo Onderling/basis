@@ -34,13 +34,16 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
   const [choices, setChoices] = useState({});   // a pick's choices (offered, never filled)
   const [picked, setPicked] = useState({});
   const runnerRef = useRef(null);
-  const givenRef = useRef({});   // the input each step got: after "I was the only one in these" the retire runs again with it
+  const givenRef = useRef({});
+  // a run in progress: the screen says it is working and offers nothing to press until the answer comes (web parity)
+  const [busy, setBusy] = useState(false);   // the input each step got: after "I was the only one in these" the retire runs again with it
 
   useEffect(() => {
     if (!visible || typeof callSkill !== 'function') return;
     const runner = createFlowRunner({ ops: OPS, callSkill: (opId, args) => callSkill('household', opId, args) });
     runnerRef.current = runner;
     givenRef.current = {};
+    setBusy(false);
     let alive = true;
     runner.start(FLOW, { needs: needs ?? {} })
       .then((r) => { if (alive) { setInst(r); setPhrase(''); } })
@@ -64,9 +67,10 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
     if (!runner || !inst) return;
     const fed = { [inputName]: phrase, ...picked, ...(deviceId ? { deviceId } : {}) };
     if (inst?.awaiting?.step) givenRef.current[inst.awaiting.step] = fed;
+    setBusy(true);
     runner.resume(FLOW, inst, { input: fed })
-      .then((r) => setInst(r))
-      .catch(() => finish());
+      .then((r) => { setBusy(false); setInst(r); })
+      .catch(() => { setBusy(false); finish(); });
   };
 
   return (
@@ -74,7 +78,9 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
       <View style={styles.backdrop}>
         <View style={styles.card}>
           <Text style={styles.title}>{t(`circle.${keyPrefix}.title`)}</Text>
-          {view?.status === 'awaiting-input' ? (
+          {busy ? (
+            <Text style={styles.body} testID="flow-working">{t('circle.act.pending')}</Text>
+          ) : view?.status === 'awaiting-input' ? (
             <View>
               <Text style={styles.body}>{t(`circle.${keyPrefix}.body`)}</Text>
               <ThemedTextInput
@@ -117,8 +123,9 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
                       <Btn variant="primary" label={t(alone.buttonKey)} testID="ceremony-alone" onPress={() => {
                         // the retire again, by itself, with the phrase given (web parity)
                         const runner = runnerRef.current; if (!runner) return finish();
+                        setBusy(true);
                         confirmAloneIn(callSkill, alone.ids).then(() => replayFlow(runner, FLOW, { needs: needs ?? {}, given: givenRef.current }))
-                          .then((r) => setInst(r)).catch(() => finish());
+                          .then((r) => { setBusy(false); setInst(r); }).catch(() => { setBusy(false); finish(); });
                       }} />
                     ) : null}
                   </View>

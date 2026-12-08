@@ -172,7 +172,11 @@ export function createFlowRunner({ callSkill, saveInstance, genId, isSecretKind,
   }
 
   /** Resume a persisted instance; version drift restarts it (never resume into changed steps). */
-  async function resume(flow, instance, { transient = {}, input } = {}) {
+  async function resume(flow, held, { transient = {}, input } = {}) {
+    // the run moves on a COPY: the instance a shell holds as its state is never changed under it. A shell repaints
+    // whenever anything else changes, and the one it held, moved to 'running' mid-run, painted as a flow that had
+    // ended with no outcome ("That did not work." with Try again, on the phone's Finish retiring, during the retire)
+    const instance = { ...held, steps: { ...(held?.steps ?? {}) } };
     if ((flow.version ?? null) !== (instance.version ?? null)) {
       instance.version = flow.version ?? null;
       instance.status = 'running';
@@ -183,9 +187,9 @@ export function createFlowRunner({ callSkill, saveInstance, genId, isSecretKind,
       return { ...(await execute(flow, instance, { transient })) };
     }
     if (instance.status === 'awaiting-input') instance.status = 'running';
-    // a NEW object back (the one passed in is moved on as well): a shell that keeps the instance as state, React's
-    // setState, sees a change only by reference; handed the same object it painted the step before (the phone's
-    // restore-finish modal stayed on "Your circles are not here" after a load that had gone on to the question)
+    // a NEW object back: a shell that keeps the instance as state, React's setState, sees a change only by reference;
+    // handed the same object it painted the step before (the phone's restore-finish modal stayed on "Your circles are
+    // not here" after a load that had gone on to the question)
     return { ...(await execute(flow, instance, { transient, input })) };
   }
 

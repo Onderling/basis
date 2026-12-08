@@ -63,7 +63,7 @@ describe('the flow runner', () => {
     expect(JSON.stringify(inst.needs ?? {})).not.toContain('geheime');
   });
 
-  it('resume hands back a NEW instance object, so a shell that keeps it as state repaints; the one passed in is moved on too', async () => {
+  it('resume hands back a NEW instance object, so a shell that keeps it as state repaints; the one passed in is left as it was', async () => {
     // the phone walk: after "Load a recovery file" the restore-finish modal's setInst got the SAME object the runner had
     // moved on in place, React saw no change, and the screen stayed on the step before (and "Not now" seemed dead)
     const { runner } = harness({ unlock: { ok: true }, probe: { ok: true, outcome: 'openable' }, merge: { ok: true } });
@@ -71,7 +71,28 @@ describe('the flow runner', () => {
     const done = await runner.resume(FLOW, inst, { transient: { phrase: 'x' }, input: { choices: { keep: 'theirs' } } });
     expect(done, 'a new object: a React shell sees the change').not.toBe(inst);
     expect(done.status).toBe('done');
-    expect(inst.status, 'a caller that ignores the return still reads the moved-on instance').toBe('done');
+    expect(inst.status, 'the shell\'s own instance still holds the step it painted').toBe('awaiting-input');
+  });
+
+  it('while a resumed step runs, the instance the shell holds is NOT moved on (a repaint mid-run showed the end screen)', async () => {
+    // the phone walk (Finish retiring): resume set status 'running' on the modal's own state object, a repaint during the
+    // 6 s retire painted that as an ended flow with no outcome, "That did not work." with Try again, then Done
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const runner = createFlowRunner({
+      ops: OPS, genId: () => 'i1',
+      callSkill: async (opId) => (opId === 'merge' ? gate : opId === 'probe' ? { ok: true, outcome: 'openable' } : { ok: true }),
+    });
+    const inst = await runner.start(FLOW, { needs: { phrase: 'x' } });
+    expect(inst.status).toBe('awaiting-input');
+    const painted = JSON.stringify(inst);
+    const running = runner.resume(FLOW, inst, { transient: { phrase: 'x' }, input: { choices: { keep: 'theirs' } } });
+    await Promise.resolve(); await Promise.resolve();
+    expect(JSON.stringify(inst), 'mid-run: the shell still paints the form it showed').toBe(painted);
+    release({ ok: true });
+    const done = await running;
+    expect(done.status).toBe('done');
+    expect(JSON.stringify(inst), 'after the run: only the returned instance moved on').toBe(painted);
   });
 
   it('awaiting-input pauses at the unsatisfied required param; resume with input finishes', async () => {

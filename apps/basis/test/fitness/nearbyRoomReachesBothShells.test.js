@@ -41,6 +41,14 @@ describe('the Nearby room reaches both shells', () => {
     expect(read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js')).toMatch(/nearbyRoom\?\.announceInvite\?\.\(\{/);
   });
 
+  it('both shells say the announce\'s answer through announceInviteText, and neither picks its words itself', () => {
+    // a shell that chose the words had two refusals for three causes: a device outside the room read "0 of 2" (2026-12-07)
+    for (const src of [read('../../web/v2/circleApp.js'), read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js')]) {
+      expect(src).toMatch(/announceInviteText\(/);
+      expect(src).not.toMatch(/circle\.invite\.announce_nearby_(done|nobody|failed|not_in_room)/);
+    }
+  });
+
   it('mobile: the bundle builds the binding, the host spreads screenDeps(), the router spreads handlers', () => {
     const bundle = read('../../../basis-mobile/src/core/agentBundle.js');
     expect(bundle).toMatch(/createNearbyRoomBinding\(\{/);

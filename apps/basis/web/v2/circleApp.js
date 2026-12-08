@@ -803,7 +803,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -6244,9 +6244,7 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
     announce.disabled = true;
     const res = await ensureNearbyRoom()?.announceInvite({ uri: r.uri, circleId, expiresAt: r.expiresAt ?? null })
       ?? { ok: false, reason: 'nobody-nearby' };
-    announced.textContent = res.ok
-      ? t('circle.invite.announce_nearby_done', { reached: res.reached ?? 0, peers: res.peers ?? 0 })
-      : t(res.reason === 'nobody-nearby' ? 'circle.invite.announce_nearby_nobody' : 'circle.invite.announce_nearby_failed');
+    announced.textContent = announceInviteText(res, t) ?? '';   // the reach, or why not (decided once, both shells)
     announce.disabled = false;
   });
   card.appendChild(announce);

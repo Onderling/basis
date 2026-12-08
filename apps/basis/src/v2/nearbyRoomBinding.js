@@ -174,6 +174,22 @@ export function nearbyNoticeText(notice, t) {
   return t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {});
 }
 
+/**
+ * THE WORDS AFTER "ALSO ANNOUNCE IN THE NEARBY ROOM" (`announceInvite`'s answer), decided once for both shells: the real
+ * reach, an empty room, a device not in the room (open Nearby first), or a broadcast that failed. Each refusal says its
+ * own cause; "0 of 2" with no reason was what a device outside the room used to read.
+ * @param {{ok: boolean, reason?: string, reached?: number, peers?: number}|null|undefined} res
+ * @param {(key: string, vars?: object) => string} t
+ * @returns {string|null} null when nothing was pressed yet
+ */
+export function announceInviteText(res, t) {
+  if (!res || typeof t !== 'function') return null;
+  if (res.ok === true) return t('circle.invite.announce_nearby_done', { reached: res.reached ?? 0, peers: res.peers ?? 0 });
+  if (res.reason === 'not-in-room') return t('circle.invite.announce_nearby_not_in_room');
+  if (res.reason === 'nobody-nearby') return t('circle.invite.announce_nearby_nobody');
+  return t('circle.invite.announce_nearby_failed');
+}
+
 /** A presence payload, rebuilt field by field; `from` from the wire. */
 export function receivePresence(payload, fromAddress, now = () => Date.now()) {
   if (payload?.subtype !== PRESENCE_MESSAGE) return null;
@@ -522,11 +538,14 @@ export function createNearbyRoomBinding({
      * The door from a circle's invite screen: announce this invite into the room, to whoever is listed
      * right now. The act IS the per-circle publish consent (PLAN-nearby §5: admin-only, off by default —
      * the admin pressing this button is the "on"), the 15-minute ceiling applies as always, and the room
-     * re-tells it to newcomers while it lives. Reports the real reach; an empty room is said, not hidden.
+     * re-tells it to newcomers while it lives. Reports the real reach; an empty room is said, not hidden, and so is a
+     * device that has not entered the room (no room key: Nearby not opened since the app started). Nothing is sent then;
+     * the room is entered by opening Nearby, where the person chooses who they are there, never from this button.
      */
     async announceInvite({ uri, circleId, circleName = '', expiresAt = null } = {}) {
       const peers = peersNow();
-      if (peers.length === 0) return { ok: false, reason: 'nobody-nearby', peers: 0 };
+      if (peers.length === 0) return { ok: false, reason: 'nobody-nearby', peers: 0 };   // its words say "open Nearby first" too
+      if (!roomAddressNow()) return { ok: false, reason: 'not-in-room', peers: peers.length };
       const built = prepareBroadcastInvite({
         uri, circleId, circleName, expiresAt, allows: { [circleId]: true }, from: this.myRoomAddress(), now,
       });

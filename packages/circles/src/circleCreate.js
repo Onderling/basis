@@ -17,6 +17,15 @@ import { personKeyAnnouncement } from '@onderling/core';
  *
  * @returns {Promise<{rulesId, groupId, _sync}|{error:string}>}
  */
+/**
+ * THE CREATION STATEMENT, one shape for every place that says it: the making of a circle, and a restored founder who
+ * was alone in it and got its lane back from nobody (the alone answer says it again from the new address). `a` is
+ * `{ groupId, circleAddress?, circleAddressProof?, peerDisplay?, profileKind? }`; `from` the creator's ref.
+ */
+export function creationStatement(currentPersonKey, a = {}, from = null) {
+  return { kind: 'create', circleId: a.groupId, subject: from, payload: { ...createPayload(currentPersonKey, a), ...(a.profileKind === 'function' ? { kind: 'function' } : {}) }, actor: from };
+}
+
 /** The creator's FIRST person key rides the `create`, as a joiner's rides the join (Frits 2026-09-16, option A). */
 const createPayload = (currentPersonKey, a = {}) => {
   const k = personKeyAnnouncement(typeof currentPersonKey === 'function' ? currentPersonKey() : null);
@@ -59,7 +68,7 @@ export async function createGroupWithRules({ store, simulateSync, emitSpine = nu
   // corroborates the author, or where it has no trail for the circle at all — which is exactly the
   // brand-new case. Best-effort, like every other spine hook here: the circle still exists without it.
   if (typeof emitSpine === 'function') {
-    try { await emitSpine({ kind: 'create', circleId: a.groupId, subject: from, payload: { ...createPayload(currentPersonKey, a), ...(a.profileKind === 'function' ? { kind: 'function' } : {}) }, actor: from }); }
+    try { await emitSpine(creationStatement(currentPersonKey, a, from)); }
     catch { /* the typed item is written; the statement can be re-derived by a later ceremony */ }
   }
   return { rulesId: item.id, groupId: a.groupId, _sync: simulateSync() };
@@ -168,7 +177,7 @@ export async function createGroupV2({
   // `createGroupWithRules`: a receiver folds it as foundership only where its own trail corroborates
   // the author, or where it has no trail for the circle at all.
   if (typeof emitSpine === 'function') {
-    try { await emitSpine({ kind: 'create', circleId: a.groupId, subject: from, payload: { ...createPayload(currentPersonKey, a), ...(a.profileKind === 'function' ? { kind: 'function' } : {}) }, actor: from }); }
+    try { await emitSpine(creationStatement(currentPersonKey, a, from)); }
     catch { /* best-effort, like every spine hook here */ }
   }
   // THE RULES v1, SIGNED (L1313): after the create, so its author is the circle's admin on every receiver. Until now a

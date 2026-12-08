@@ -53,8 +53,8 @@ const retire = (node, phrase) => node.agent.callSkill('household', 'replaceDevic
 
 describe('(a) alone in a circle with no pod: the tap lifts the hold and the retire finishes', () => {
   const S = 'alleen-thuis';
-  let relay; let phone; let fresh;
-  afterAll(async () => { await teardown(phone, fresh); await relay?.close?.(); });
+  let relay; let phone; let fresh; let joiner;
+  afterAll(async () => { await teardown(phone, fresh, joiner); await relay?.close?.(); });
 
   it('held, proposed, lifted by the tap, then the retire goes through', async () => {
     relay = await startJourneyRelay();
@@ -78,6 +78,19 @@ describe('(a) alone in a circle with no pod: the tap lifts the hold and the reti
     const done = await retire(fresh, phrase);
     expect(done.outcome, JSON.stringify(done)).not.toBe(HISTORY_LOADING);
     expect(done.ok, JSON.stringify(done)).toBe(true);
+
+    // …and the person is still the circle's founder: nobody could give the lane back, so the creation is said again from
+    // the new address (the Samsung came back a plain member of its own circle, 2026-12-08: no create, no admin)
+    const me = (await fresh.agent.callSkill('pinboard', 'whoAmI', {}))?.webid;
+    const rows = (await fresh.agent.callSkill('pinboard', 'listGroupMembers', { groupId: S }))?.members ?? [];
+    expect(rows.find((m) => m.webid === me), JSON.stringify(rows)).toMatchObject({ role: 'admin', adminVia: 'founder' });
+
+    // a later joiner folds the same: the founder is the circle's admin there too
+    joiner = await bootRealAgentNode('joiner-a', { agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
+    await connectNodesOverRelay([joiner], { relayUrl: relay.url });
+    await joinExistingCircle(fresh, joiner, { groupId: S, handle: 'later' });
+    await expect.poll(async () => ((await joiner.agent.callSkill('pinboard', 'listGroupMembers', { groupId: S }))?.members ?? [])
+      .find((m) => m.webid === me)?.role, { timeout: 30_000 }).toBe('admin');
   }, 240_000);
 });
 

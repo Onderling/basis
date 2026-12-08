@@ -26,9 +26,10 @@ import { pairCircleIdFor } from './pairCircleId.js';
 import { DEFAULT_PERSONA, personaOfContact } from './contactPersona.js';
 import { personaPresetKeys } from './memberCards.js';
 import { bookRowsOf } from './contactsSource.js';
+import { loadOwnName } from './personLabel.js';
 import { isKeylessContact, KEYLESS_REFUSAL } from '@onderling/item-types';
 import {
-  loadPersonas, isValidName, loadPersonalRevealDefault, applyJoinRevealState, REVEAL_PRESETS,
+  loadPersonas, loadPersonalRevealDefault, applyJoinRevealState, REVEAL_PRESETS,
 } from '../core/wizards/joinGroupState.js';
 
 /**
@@ -191,17 +192,14 @@ export function contactThreadSelf(row, personas = [], { t = (k) => k, ownName = 
 }
 
 /**
- * The same, reading the personas and the profile's name through the waist (both shells' header). The name is the
- * profile's display name, else the name the default persona goes by in circles (the join's fold saves only that one):
- * the same profile the join wizard offers a person their own name from, the handle under the store's own name rule.
+ * The same, reading the personas and the person's own name through the waist (both shells' header). The own name is
+ * `loadOwnName`'s: the card's name, else the name they joined with (the join's fold saves only that one).
  */
 export async function contactThreadSelfFor({ callSkill, row, t } = {}) {
-  const [personas, entry] = await Promise.all([
+  const [personas, ownName] = await Promise.all([
     loadPersonas({ callSkill }).catch(() => []),
-    Promise.resolve(callSkill?.('pinboard', 'getMyProfile', {})).then((r) => r?.entry ?? null).catch(() => null),
+    loadOwnName({ callSkill }),
   ]);
-  const display = typeof entry?.displayName === 'string' ? entry.displayName.trim() : '';
-  const handle = isValidName(entry?.handle) ? entry.handle.trim() : '';
-  return contactThreadSelf(row, personas, { t, ownName: display || handle || null });
+  return contactThreadSelf(row, personas, { t, ownName });
 }
 

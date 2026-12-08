@@ -8,6 +8,7 @@
  */
 import { nearbyLevelFrom, nearbyLevelIsSet, NEARBY_CONTEXT } from './nearbyLevel.js';
 import { decodeContactCard } from './contactCardLink.js';
+import { ownNameOf } from './personLabel.js';
 
 /**
  * @param {object} a
@@ -79,7 +80,7 @@ export function createNearbyIdentity({ callSkill, roomSelf = () => null, signAs 
         if (level === 'none') return null;
         if (self && self.id !== 'default') return self.name ? { label: String(self.name) } : null;
         const e = (await callSkill?.('pinboard', 'getMyProfile', {}))?.entry ?? {};
-        const label = level === 'handle' ? (e.handle ?? null) : (e.displayName ?? e.handle ?? null);
+        const label = level === 'handle' ? (e.handle ?? null) : ownNameOf(e);   // above `handle`: the own name, one rule
         return label ? { label: String(label) } : null;
       } catch { return null; }
     },

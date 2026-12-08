@@ -14,6 +14,8 @@
  * `senderLabelKey`), so a shell paints `label ?? t(labelKey)` and holds no naming logic of its own.
  */
 
+import { validateHandle } from '@onderling-app/pinboard/lib/handle';
+
 /** The words for a person nobody has named: "Unknown" / "Onbekend". */
 export const SOMEONE_LABEL_KEY = 'circle.reply.who_someone';
 
@@ -64,6 +66,31 @@ export function personLabel({ displayName = null, handle = null, ids = [] } = {}
     return { label: handle.trim().replace(/^@\s*/, ''), labelKey: null };
   }
   return { label: null, labelKey: SOMEONE_LABEL_KEY };
+}
+
+/**
+ * The person's OWN name, from their own profile entry (`pinboard.getMyProfile`): the name on their card, else the name
+ * they joined a circle with (a join's fold saves only that one, as the handle), taken only when the circle store's own
+ * name rule accepts it; never a key. The one rule every own-name reader uses: the thread header ("You are … here"), the
+ * avatar, Mij's identity line and Nearby's name level.
+ *
+ * @param {{displayName?: string|null, handle?: string|null, webid?: string|null}|null} entry
+ * @returns {string|null}
+ */
+export function ownNameOf(entry) {
+  const handle = validateHandle(entry?.handle).ok ? entry.handle : null;
+  return personLabel({ displayName: entry?.displayName ?? null, handle, ids: [entry?.webid] }).label;
+}
+
+/**
+ * The same, reading the profile through the waist. No call, no profile or a failing call is no name.
+ *
+ * @param {{callSkill?: (app: string, op: string, args: object) => Promise<any>}} [a]
+ * @returns {Promise<string|null>}
+ */
+export async function loadOwnName({ callSkill } = {}) {
+  if (typeof callSkill !== 'function') return null;
+  try { return ownNameOf((await callSkill('pinboard', 'getMyProfile', {}))?.entry ?? null); } catch { return null; }
 }
 
 /**

@@ -5,7 +5,7 @@
  * site here is one of those, fed a person nobody has named.
  */
 import { describe, it, expect } from 'vitest';
-import { personLabel, isKeyLike, nameShown, SOMEONE_LABEL_KEY } from '../../src/v2/personLabel.js';
+import { personLabel, isKeyLike, nameShown, ownNameOf, loadOwnName, SOMEONE_LABEL_KEY } from '../../src/v2/personLabel.js';
 import { stampContactLabels, markRenames } from '../../src/v2/contactsSource.js';
 import { pickableRecipients } from '../../src/v2/shareRecipients.js';
 import { membershipNoticeRows } from '../../src/v2/membershipNotices.js';
@@ -92,5 +92,32 @@ describe('every site that showed a key now shows someone', () => {
   it('the circle list preview: the text, never "<key>: text"', () => {
     expect(renderSubtitle({ actor: KEY, payload: { text: 'hoi' } })).toBe('hoi');
     expect(renderSubtitle({ actor: KEY, payload: { text: 'hoi' } }, { actorLabel: () => '@tester-b' })).toBe('@tester-b: hoi');
+  });
+});
+
+/*
+ * ONE OWN NAME. What the person's own profile is called on their own screens (the thread header's "You are … here",
+ * the avatar, Mij's identity line, Nearby's name level): the name on the card, else the name they joined a circle with
+ * (the join's fold saves only that one) under the store's own name rule, else none. Three places carried their own
+ * copy of this (`displayName || handle`), and one of them named a person who joined without a card "You".
+ */
+describe('ownNameOf / loadOwnName: the own name, read in one place', () => {
+  it('the card name first, trimmed; else the handle the join saved; else none', () => {
+    expect(ownNameOf({ displayName: '  Frits de Roos ', handle: 'frits' })).toBe('Frits de Roos');
+    expect(ownNameOf({ displayName: '   ', handle: ' Noor ' })).toBe('Noor');
+    expect(ownNameOf({ handle: 'Noor' })).toBe('Noor');
+    expect(ownNameOf({})).toBe(null);
+    expect(ownNameOf(null)).toBe(null);
+  });
+  it('a handle the store would refuse is not a name, and a key is never one', () => {
+    expect(ownNameOf({ handle: 'x'.repeat(41) })).toBe(null);
+    expect(ownNameOf({ handle: 'a\u0007b' })).toBe(null);
+    expect(ownNameOf({ displayName: KEY })).toBe(null);
+  });
+  it('reads the profile through the waist; no profile or a failing call is no name', async () => {
+    const callSkill = async (app, op) => (app === 'pinboard' && op === 'getMyProfile' ? { entry: { handle: 'Noor' } } : null);
+    expect(await loadOwnName({ callSkill })).toBe('Noor');
+    expect(await loadOwnName({ callSkill: async () => { throw new Error('offline'); } })).toBe(null);
+    expect(await loadOwnName({})).toBe(null);
   });
 });

@@ -777,3 +777,36 @@ describe('renderCircleView · §8 message report affordance', () => {
     expect(unwired.querySelector('.circle-view__bubble-report')).toBeNull();
   });
 });
+
+/*
+ * AN OPEN "+" MENU SURVIVES A RENDER of the same circle. The view repaints from an empty container whenever something
+ * lands (a message, the circle's settings, its first load); the menu's open state lived only in the element, so the
+ * repaint closed it under the person's finger. A browser walk caught it under load: the 📌 resolved, was detached, and
+ * its replacement was hidden. Kept like the half-written text: the same circle only, never carried into another.
+ */
+describe('the "+" attach menu across a render', () => {
+  const attachMenu = [{ opId: 'embed-time', label: 'circle.attach.appointment' }];
+  const props = (c) => ({ circle: c, rows: [], t, onSend: () => {}, attachMenu, onAttachCommand: () => {}, onPinEntry: () => {} });
+  const menuOf = (el) => el.querySelector('.circle-view__attach-menu');
+
+  it('stays open when the same circle renders again, with its 📌 visible', () => {
+    const el = mount();
+    renderCircleView(el, props(circle));
+    el.querySelector('.circle-view__attach').click();
+    expect(menuOf(el).hidden).toBe(false);
+    renderCircleView(el, props(circle));   // something landed
+    expect(menuOf(el).hidden).toBe(false);
+    expect(el.querySelector('.circle-view__attach').getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('.circle-view__attach-pin')).not.toBe(null);
+  });
+
+  it('a closed menu stays closed, and an open one is not carried into another circle', () => {
+    const el = mount();
+    renderCircleView(el, props(circle));
+    renderCircleView(el, props(circle));
+    expect(menuOf(el).hidden).toBe(true);
+    el.querySelector('.circle-view__attach').click();
+    renderCircleView(el, props({ ...circle, id: 'g2' }));
+    expect(menuOf(el).hidden).toBe(true);
+  });
+});

@@ -38,3 +38,25 @@ describe('attach in a contact thread', () => {
     expect(/\{\s*peer:\s*peerAddr\s*\}/.test(src)).toBe(true);
   });
 });
+
+describe('the thread\'s "+" across a repaint', () => {
+  const attachMenu = attachEntriesFor({ manifestsByOrigin: { basis: basisManifest }, scope: 'contact' });
+  const paint = (el, contactId) => renderContactThread(el, { t, name: 'Tester B', contactId, messages: [], attachMenu, onAttachCommand: () => {} });
+  const menuOf = (el) => el.querySelector('.cc-cthread__attach-menu');
+
+  it('an open menu stays open when the same thread repaints (a turn landing)', () => {
+    const el = document.createElement('div');
+    paint(el, 'c1');
+    el.querySelector('.cc-cthread__attach').click();
+    paint(el, 'c1');
+    expect(menuOf(el).hidden).toBe(false);
+  });
+
+  it('it is not carried into another contact\'s thread', () => {
+    const el = document.createElement('div');
+    paint(el, 'c1');
+    el.querySelector('.cc-cthread__attach').click();
+    paint(el, 'c2');
+    expect(menuOf(el).hidden).toBe(true);
+  });
+});

@@ -18,7 +18,7 @@ import { returnedMarkerKey } from '../../src/v2/contactDelete.js';
 import { heldNoteKey } from '../../src/v2/heldNote.js';
 import { paintFace } from './faceView.js';
 import { CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../src/v2/contactNkn.js';
-import { buildAttachControl } from './attachControl.js';
+import { buildAttachControl, attachMenuWasOpen } from './attachControl.js';
 
 // Privacy-badge palette (§10c) — the discrete states map to Onderling status tokens (mirrors
 // apps/basis/src/v2/theme.js). Colour AMPLIFIES the shape; quiet is a NEUTRAL slate outline (never green).
@@ -84,6 +84,9 @@ export function renderContactThread(container, {
 } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'contactThread.js');
+  // an open "+" menu survives a repaint of the SAME thread (a turn landing), never carried into another contact
+  const attachWasOpen = !!contactId && container.dataset?.contactId === String(contactId)
+    && attachMenuWasOpen(container, (s) => `cc-cthread__${s}`);
   container.innerHTML = '';
   container.className = 'cc-cthread';
   if (contactId) container.dataset.contactId = String(contactId);
@@ -446,7 +449,7 @@ export function renderContactThread(container, {
   // contact thread (`attachEntriesFor({scope: 'contact'})`); the host dispatches the picked one to THIS contact. A walk
   // found no way to send a file to a contact here but the `/send-file` slash.
   const attach = buildAttachControl({
-    attachMenu, onAttachCommand, cls: (s) => `cc-cthread__${s}`, tr, menuLabelKey: 'circle.view.attach',
+    attachMenu, onAttachCommand, cls: (s) => `cc-cthread__${s}`, tr, menuLabelKey: 'circle.view.attach', open: attachWasOpen,
   });
   if (attach) composer.appendChild(attach);
   const suggestEl = document.createElement('ul');

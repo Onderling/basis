@@ -32,6 +32,8 @@
  * @param {(suffix:string)=>string} o.cls         class namer (per-composer namespace).
  * @param {(key:string)=>string} [o.tr]           locale resolver (labels are keys, invariant #8).
  * @param {string}   [o.menuLabelKey]             aria/title locale key for the "+" trigger.
+ * @param {boolean}  [o.open=false]               start with the menu open: the host repainting the same composer
+ *   hands back what the person had open, so a render never closes the menu under their finger.
  * @returns {DocumentFragment|null}
  */
 export function buildAttachControl({
@@ -45,6 +47,7 @@ export function buildAttachControl({
   cls,
   tr = (k) => k,
   menuLabelKey,
+  open = false,
 } = {}) {
   const t = typeof tr === 'function' ? tr : (k) => k;
   const namer = typeof cls === 'function' ? cls : (s) => s;
@@ -106,7 +109,7 @@ export function buildAttachControl({
 
   const menu = document.createElement('div');
   menu.className = namer('attach-menu');
-  menu.hidden = true;
+  menu.hidden = open !== true;
   menu.setAttribute('role', 'menu');
   for (const entry of entries) {
     const item = document.createElement('button');
@@ -138,4 +141,17 @@ export function buildAttachControl({
 
   frag.appendChild(menu);
   return frag;
+}
+
+/**
+ * Was this composer's "+" menu open? Read from a container about to be repainted, BEFORE it is emptied, and handed to
+ * `buildAttachControl({ open })`, so a repaint of the same conversation never closes the menu under the person's finger.
+ * The host decides "the same conversation" (a circle's id, a contact's id); it never carries the menu into another.
+ *
+ * @param {Element|null} container
+ * @param {(suffix: string) => string} cls  the same class namer the host passes to `buildAttachControl`
+ * @returns {boolean}
+ */
+export function attachMenuWasOpen(container, cls) {
+  return container?.querySelector?.(`.${cls('attach-menu')}`)?.hidden === false;
 }

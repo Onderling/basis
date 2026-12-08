@@ -49,7 +49,7 @@ import { renderToDom } from '../../src/web/domAdapter.js';
 import { renderCircleScreen } from './circleScreen.js';
 import { renderCircleNoticeboard } from './circleNoticeboard.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
-import { buildAttachControl } from './attachControl.js';
+import { buildAttachControl, attachMenuWasOpen } from './attachControl.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { pickRowText } from '../../src/v2/rowText.js';
 import { embedButtonText } from '../../src/v2/replyEmbeds.js';
@@ -218,11 +218,12 @@ export function renderCircleView(container, {
   const tr = translatorOr(t, 'circleView.js');
   // WHAT THE PERSON WAS TYPING SURVIVES A RENDER of the same circle (a message landing, its settings arriving): the
   // render below starts from an empty container, and a half-written message went with it. Kept: the text, and the
-  // focus and caret when the composer had them. Never carried into ANOTHER circle; an edit's prefill wins.
+  // focus and caret when the composer had them, and an open "+" menu (a repaint closed it under the person's finger).
+  // Never carried into ANOTHER circle; an edit's prefill wins.
   const kept = (() => {
     const was = container.querySelector?.('.circle-view__composer-input');
     if (!was || container.dataset.circleId !== String(circle?.id ?? '')) return null;
-    return { value: was.value, focused: document.activeElement === was, start: was.selectionStart, end: was.selectionEnd };
+    return { value: was.value, focused: document.activeElement === was, start: was.selectionStart, end: was.selectionEnd, menuOpen: attachMenuWasOpen(container, (s) => `circle-view__${s}`) };
   })();
   container.innerHTML = '';
   container.classList.add('circle-view');
@@ -510,7 +511,7 @@ export function renderCircleView(container, {
       attachMenu, attachFileOpId,
       onAttach: onAttachMedia, onAttachCommand, onPinEntry,
       cls: (s) => `circle-view__${s}`,
-      tr, menuLabelKey: 'circle.view.attach',
+      tr, menuLabelKey: 'circle.view.attach', open: kept?.menuOpen === true,
     });
     if (attachControl) form.appendChild(attachControl);
 

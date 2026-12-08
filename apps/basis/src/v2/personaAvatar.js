@@ -3,6 +3,7 @@
  * ref each shell opens with its own opener — or, without one, its initials. One loader both shells call; with one
  * persona the avatar is the person's, and a tap opens their own editor.
  */
+import { loadOwnName } from './personLabel.js';
 
 /** The first letters of up to two words of a name, upper case; '?' for none. */
 export function initialsOf(name) {
@@ -29,7 +30,7 @@ export async function loadPersonaAvatar({ callSkill, profileId = 'default', name
   let name = profileId === 'default' ? null : given;
   let picture = null;
   if (profileId === 'default') {
-    try { const p = await callSkill('pinboard', 'getMyProfile', {}); name = p?.entry?.displayName || p?.entry?.handle || null; } catch { /* nameless */ }
+    name = await loadOwnName({ callSkill });   // nameless: the initials say '?'
   }
   try { picture = pictureRefOf((await callSkill('agents', 'getProfileProperties', { id: profileId }))?.properties); } catch { /* no picture */ }
   return { name, initials: initialsOf(name), picture };

@@ -40,7 +40,7 @@ import { householdManifest } from '../../../household/manifest.js';
 import { effectiveCircleIds, isAllCircles } from './userScreens.js';
 import { circleRows, memberLabelFor } from './circleStream.js';
 import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
-import { SOMEONE_LABEL_KEY } from './personLabel.js';
+import { SOMEONE_LABEL_KEY, loadOwnName } from './personLabel.js';
 import { normalizeRulesDoc, isRulesEmpty, rulesDocFromAnswer } from './circleRules.js';
 import { materializeBlock as _materializeCircleBlock } from './circleRecipeBlocks.js';
 import { buildTilePreviews } from './circleTilePreviews.js';
@@ -309,12 +309,7 @@ async function materializeIdentityLine(block, _activeCircleIds, hostOps = {}) {
   // the self Mij shows (the switcher's one ticked persona): its own name; the default is the person's profile name
   const self = hostOps.mijSelf && hostOps.mijSelf.id && hostOps.mijSelf.id !== 'default' ? hostOps.mijSelf : null;
   let name = self ? (self.name ?? null) : null;
-  if (!self) {
-    try {
-      const prof = typeof callSkill === 'function' ? await callSkill('pinboard', 'getMyProfile', {}) : null;
-      name = prof?.entry?.displayName || prof?.entry?.handle || null;
-    } catch { /* nameless: the painter says "Mij" */ }
-  }
+  if (!self) name = await loadOwnName({ callSkill });   // nameless: the painter says "Mij"
   return { blockId: block.id, type: 'identityLine', status: 'ok', content: { name } };
 }
 

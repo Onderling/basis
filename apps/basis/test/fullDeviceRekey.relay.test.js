@@ -272,6 +272,33 @@ describe('the revoked device was the point', () => {
 });
 
 
+describe('the seal hold on a surviving device that stored the rotation before it switched root', () => {
+  const C7 = 'rekey-survivor-rotation-first';
+  let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
+  afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
+
+  it('the rotation is wrapped to the new address only, so it ends the hold: the box is not held at the rotation itself', async () => {
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C7));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    // the phone signs here and has caught up: its rotation runs inside the re-key, BEFORE the next root is handed over
+    expect(await until(() => (A.agent.spineGate.isPoint(C7) ? true : null), { timeout: 30000, step: 200 }), 'the phone never came to sign at once: this case proves nothing').toBe(true);
+    // what the box's key lane took in while it still stood on the old root
+    const early = [];
+    { const rail = A2.agent.keyRail; const orig = rail.ingest.bind(rail);
+      rail.ingest = async (cid, st) => { const onOld = A2.agent.circleAddressFor(C7) === oldAddr; const r = await orig(cid, st); if (cid === C7 && onOld && r?.ok) early.push(st?.body?.payload?.event?.version); return r; }; }
+    const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C7] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const newAddr = A.agent.circleAddressFor(C7);
+    expect(await until(() => (A2.agent.circleAddressFor(C7) === newAddr ? true : null), { timeout: 20000, step: 200 }), 'the box did not take the next root').toBe(true);
+    expect(early.includes(2), `the box did not store the rotation before it switched (stored on the old root: ${JSON.stringify(early)}, rotated ${JSON.stringify(r?.rekey?.rotated)}): this case proves nothing`).toBe(true);
+    const top = Math.max(...(await until(() => { const v = A2.keyEventStore.list(C7).map((e) => e.version); return v.includes(2) ? v : null; }, { timeout: 15000, step: 200 }) ?? [0]));
+    expect(top, 'the box\'s key store does not show the rotation').toBeGreaterThanOrEqual(2);
+    // held above the version the OLD address held (1), never above the rotation that left it out
+    expect(A2.agent.sealHeldAbove(C7), 'the box is held at the rotation itself: nothing newer will ever come, it never seals again').toBe(1);
+  }, 400_000);
+});
+
 describe('the seal hold: from the address move until the rotation past the old address is stored', () => {
   const C5 = 'rekey-seal-hold';
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;

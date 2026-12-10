@@ -512,8 +512,9 @@ describe('contactRelayScope — a message to a PERSON rides the relays of the kr
     const withCard = (to, contactPoints) => contactRelayScope({
       to, contactPoints, circlesForPeer: (a) => circles[a] ?? [], circlePointsFor: (c) => points[c] ?? [],
     });
-    // Their own word first; a relay both name is not listed twice.
-    expect(withCard('anna', ['ws://card:9', 'ws://theirs:2'])).toEqual({ points: ['ws://card:9', 'ws://theirs:2', 'ws://mine:1'] });
+    // Their own word first; a relay both name is not listed twice (here it comes from the kring: named by the card
+    // alone, an address on the own network would be left out).
+    expect(withCard('anna', ['wss://card.example', 'ws://theirs:2'])).toEqual({ points: ['wss://card.example', 'ws://mine:1', 'ws://theirs:2'] });
     // No kring in common, but a card: that IS the route — the case that had none before.
     expect(withCard('carla', ['wss://card.example'])).toEqual({ points: ['wss://card.example'] });
     // A card naming nothing usable (a pod url, junk) adds nothing.

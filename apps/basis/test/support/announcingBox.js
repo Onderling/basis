@@ -38,6 +38,7 @@ export async function bootAnnouncingBox({ t, tz, people, now = Date.now }) {
   await writeFile(path.join(dir, 'vault.passphrase'), pass, { mode: 0o600 });
   const circleWrite = { fn: null };
   const agent = await createRealHouseholdAgent({
+    cardPointsMayBeLocal: true,   // a test's relays are all on this machine (pairRealAgents.js says the same)
     ownerRootVault: new VaultNodeFs(path.join(dir, 'vault.json'), pass), chatVault: new VaultNodeFs(path.join(dir, 'chat-vault.json'), pass),
     householdPersistDb: { path: path.join(dir, 'household-items.json') }, seedDemoData: false, seedHousehold: false, ...HOUSEHOLD_BOT_STORE_OPTS, t,
     doorOpLevel: botOpLevel, doorRoleAllows: botRoleAllows,

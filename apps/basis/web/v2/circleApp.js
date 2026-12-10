@@ -1626,6 +1626,9 @@ const CIRCLE_EMBED_APIKEY  = import.meta.env?.VITE_CIRCLE_EMBED_APIKEY ?? CIRCLE
 // configurable without a rebuild. localStorage is sync, so resolve it here at module-init — before the
 // boot-time tryConnectPeerTransport reads it. Empty setting ⇒ env fallback. `applyRelayUrl` reconnects live.
 const CIRCLE_RELAY_ENV     = import.meta.env?.VITE_CIRCLE_RELAY_URL ?? null;
+// A contact card's point on the own machine or network is used only when this is set: the journey server's argument
+// (its relays are all on this machine), never a build of the app (`cardPointLeftOut`, connectionPoints.js).
+const CARD_POINTS_MAY_BE_LOCAL = import.meta.env?.VITE_CARD_POINTS_MAY_BE_LOCAL === '1';
 // The contact the app ships with (the alpha's feedback path: Frits himself, as a person in Contacten).
 // A build-time card beside the app-native relay; absent ⇒ no seeded contact (seededContact.js).
 const SEEDED_CONTACT_CARD  = import.meta.env?.VITE_SEEDED_CONTACT_CARD ?? null;
@@ -3513,6 +3516,7 @@ async function adoptContactPoint(contact) {
   const r = await adoptInheritedPoint({
     store: getConnectionPoints(), knowsRelay: await refreshRelayKnown(), points: contact?.points ?? [],
     dial: (url) => _peerAgent?.addRelay?.(url, { awaitReady: true }), name: nameShown(contact, t), t,
+    cardPointsMayBeLocal: CARD_POINTS_MAY_BE_LOCAL,
   });
   if (r.adopted) refreshRelayKnown();
   return r;
@@ -10253,6 +10257,7 @@ async function boot() {
       // from its invite, and nothing else. The seam existed; no shell handed the map in, so the scope was
       // always empty and every circle rode whatever relay came first.
       circlePointsFor: (cid) => relayUrlsForCircle(cid),
+      cardPointsMayBeLocal: CARD_POINTS_MAY_BE_LOCAL,
       // …and a circle MADE here is recorded on the relay it rides, as a joined one is from its invite: without the
       // record the founder's sends to it and to its members named no route (every create passes the agent's seam).
       onCircleMade: ({ circleId }) => recordMadeCirclePoints({ store: getConnectionPoints(), circleId, saved: localStorageRelayIo().load(), arg: CIRCLE_RELAY_ENV }),

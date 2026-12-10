@@ -7755,6 +7755,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     circlesForPeer:  (addr) => opts.circlesForPeer?.(addr) ?? [],
     circlePointsFor: (cid) => opts.circlePointsFor?.(cid) ?? [],
     contactPoints,
+    // a card's point on the own machine or network is used only when this device rides it as its own already
+    ridden: (() => { try { return ownRelaySockets(sa.relays?.list?.() ?? []).map((r) => r?.url).filter(Boolean); } catch { return []; } })(),
+    same: samePoint,
+    cardPointsMayBeLocal: opts.cardPointsMayBeLocal === true,
   });
   /** The points the person's own card named, kept on their contact — by any address of theirs. */
   const contactPointsFor = async (to) => {

@@ -286,7 +286,7 @@ export { registerCircleAddresses, unregisterCircleAddresses, registerCircleAddre
                                                 from './v2/circleAddressRegistration.js';
 export {
   createConnectionPoints, pointAddErrorKey, isRelayUrl, POINT_SOURCE, POINT_SOURCE_LABELS, POINT_KIND, POINT_STATUS_LABELS,
-  pointStatus, relayUrlsForCircles, contactRelayScope,
+  pointStatus, relayUrlsForCircles, contactRelayScope, cardPointLeftOut,
   // The RN launcher consumes these three via this entry — they were MISSING here (Metro interop turns a
   // missing named export into `undefined`, so the points screen crashed only when opened; the
   // basisIndexExports guard in basis-mobile now pins every launcher import against this entry).

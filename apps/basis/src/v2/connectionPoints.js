@@ -33,7 +33,7 @@ import { storageName } from './storageRegister.js';   // every storage name from
  * reconnect, not a re-join. But removing the ACTIVE one is a different event, and the report says that too.
  */
 import { reportNotReadable } from '@onderling/local-store';
-import { relayAddressRefusal } from '@onderling/core';
+import { relayAddressRefusal, isHomeNetworkHost } from '@onderling/core';
 import { jsonKv } from './localStoreSeal.js';
 
 /** How a point came to be here. Kept because "I added this" and "a circle brought this" read differently. */
@@ -358,6 +358,31 @@ export function isRelayUrl(url) {
   return relayAddressRefusal(url) === null;
 }
 
+/**
+ * A POINT THAT ARRIVED BY SOMEONE ELSE'S HAND (a contact card) AND NAMES THE OWN MACHINE OR NETWORK IS LEFT OUT, unless
+ * this device already rides that point as its own. A card is written by its sender: without this a stranger's card made
+ * the device open a socket to its own machine, its router or a neighbour's box at the first message. A point the person
+ * set herself, or took up, is ridden and so stays hers to use, whoever names it. Any scheme: `wss` to a home address is
+ * a home address.
+ *
+ * `mayBeLocal` is the boot option of a test host, whose every relay is on this machine (`cardPointsMayBeLocal`: the test
+ * harness and the journey server; never a shell build).
+ *
+ * @param {unknown} url
+ * @param {object} [a]
+ * @param {string[]} [a.ridden]      the relays this device rides as its own (never one held for a contact only)
+ * @param {boolean} [a.mayBeLocal]
+ * @param {(x: string, y: string) => boolean} [a.same]   how two spellings of one point compare (the agent's `samePoint`)
+ * @returns {boolean}
+ */
+export function cardPointLeftOut(url, { ridden = [], mayBeLocal = false, same = (x, y) => x === y } = {}) {
+  if (mayBeLocal === true || typeof url !== 'string') return false;
+  let host = null;
+  try { host = new URL(url.trim()).host; } catch { return false; }   // not an address at all: the caller's own test says so
+  if (!isHomeNetworkHost(host)) return false;
+  return !(Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, url));
+}
+
 /** Why a relay address was not taken, as `addManually` / `addFromContact` report it. */
 function relayRefusalReason(url) {
   return relayAddressRefusal(url) === 'plain-on-public-host' ? 'plain-ws-public' : 'invalid-url';
@@ -538,11 +563,17 @@ export function relayUrlsForCircles(circleIds, pointsFor) {
  * @param {(addr: string) => string[]} a.circlesForPeer       the kringen I share with them
  * @param {(circleId: string) => Array<object>} a.circlePointsFor   that kring's points
  * @param {string[]} [a.contactPoints]                        the points the person's own card named
+ * @param {string[]} [a.ridden]                               the relays this device rides as its own
+ * @param {boolean} [a.cardPointsMayBeLocal]                  a test host's boot option (`cardPointLeftOut`)
+ * @param {(x: string, y: string) => boolean} [a.same]        how two spellings of one point compare
  * @returns {{points: string[]}|null}
  */
-export function contactRelayScope({ to, circlesForPeer, circlePointsFor, contactPoints = [] } = {}) {
+export function contactRelayScope({ to, circlesForPeer, circlePointsFor, contactPoints = [], ridden = [], cardPointsMayBeLocal = false, same } = {}) {
   if (typeof to !== 'string' || !to || typeof circlesForPeer !== 'function') return null;
-  const points = (Array.isArray(contactPoints) ? contactPoints : []).filter((u) => isUrl(u, POINT_KIND.RELAY));
+  // the card's points are its sender's word: one naming the own machine or network is left out unless ridden already
+  // (`cardPointLeftOut`); a circle's points below are the person's own, she joined or made that circle
+  const points = (Array.isArray(contactPoints) ? contactPoints : [])
+    .filter((u) => isUrl(u, POINT_KIND.RELAY) && !cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, ...(same ? { same } : {}) }));
   let circleIds = [];
   try { circleIds = circlesForPeer(to) ?? []; } catch { circleIds = []; }
   for (const url of relayUrlsForCircles(circleIds, (cid) => {
@@ -813,11 +844,13 @@ export function adoptExistingRelay({ relayUrl, points } = {}) {
  * @param {(url: string) => Promise<any>} a.dial   the host's dial (the agent's `addRelay(url, {awaitReady})`)
  * @param {string} [a.name]         who the card is, for the line
  * @param {(key: string, params?: object) => string} a.t
+ * @param {boolean} [a.cardPointsMayBeLocal]   a test host's boot option (`cardPointLeftOut`)
  * @returns {Promise<{adopted: string|null, say: string|null}>}
  */
-export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial, name = '', t } = {}) {
+export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial, name = '', t, cardPointsMayBeLocal = false } = {}) {
   if (knowsRelay !== false || !store) return { adopted: null, say: null };
-  const url = (Array.isArray(points) ? points : []).find((u) => isRelayUrl(u)) ?? null;
+  // a device that knows no relay rides none: a card's point on the own machine or network is never adopted by the scan
+  const url = (Array.isArray(points) ? points : []).find((u) => isRelayUrl(u) && !cardPointLeftOut(u, { mayBeLocal: cardPointsMayBeLocal })) ?? null;
   if (!url || !store.addFromContact(url)?.ok) return { adopted: null, say: null };
   let dialled = null;
   try { dialled = await dial?.(url); } catch { dialled = { ok: false }; }

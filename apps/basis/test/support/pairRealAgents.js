@@ -152,7 +152,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 8000, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = 8000, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -196,6 +196,9 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   const agent = await createRealHouseholdAgent({
     circlesForPeer: (addr) => groupsIndex.groupsFor(addr),
     circlePointsFor: (cid) => circleRelayUrls(points.list(), cid),
+    // every relay of a test is on this machine: a card's point there is used, as a public one is on a real device
+    // (a test of the rule itself boots with `cardPointsMayBeLocal: false`, the default of every shell)
+    cardPointsMayBeLocal,
     onCircleMade: ({ circleId }) => recordMadeCirclePoints({ store: points, circleId, saved: relayRef.url }),
     // Test-only seam: the browser wires this inside connectPeerTransport; in node
     // we hand it in via the existing secureAgentOpts pass-through. Ref-indirected

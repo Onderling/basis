@@ -166,6 +166,9 @@ export default defineConfig({
       /* Belt to the per-client seed: when the relay setup is armed, boot the dev server with the relay
        * as its build-time default too (ignored by a reused server — the per-client basis.relayUrl wins). */
       ...(RELAY_URL ? { VITE_CIRCLE_RELAY_URL: RELAY_URL } : {}),
+      /* Every relay of a journey is on this machine: a contact card's point there is used, as a public one is on a
+       * real device. The journey server alone sets this; no build of the app does. */
+      VITE_CARD_POINTS_MAY_BE_LOCAL: '1',
     },
   }, {
     /* The no-relay server: same app, same LLM stub, NO relay baked in. This is the configuration the
@@ -174,6 +177,6 @@ export default defineConfig({
     url: NO_RELAY_BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
-    env: { VITE_CIRCLE_LLM_BASEURL: 'http://127.0.0.1:9999' },
+    env: { VITE_CIRCLE_LLM_BASEURL: 'http://127.0.0.1:9999', VITE_CARD_POINTS_MAY_BE_LOCAL: '1' },
   }],
 });

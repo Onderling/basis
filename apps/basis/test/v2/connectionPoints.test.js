@@ -512,13 +512,37 @@ describe('contactRelayScope — a message to a PERSON rides the relays of the kr
     const withCard = (to, contactPoints) => contactRelayScope({
       to, contactPoints, circlesForPeer: (a) => circles[a] ?? [], circlePointsFor: (c) => points[c] ?? [],
     });
-    // Their own word first; a relay both name is not listed twice.
-    expect(withCard('anna', ['ws://card:9', 'ws://theirs:2'])).toEqual({ points: ['ws://card:9', 'ws://theirs:2', 'ws://mine:1'] });
+    // Their own word first; a relay both name is not listed twice (here it comes from the kring: named by the card
+    // alone, an address on the own network would be left out).
+    expect(withCard('anna', ['wss://card.example', 'ws://theirs:2'])).toEqual({ points: ['wss://card.example', 'ws://mine:1', 'ws://theirs:2'] });
     // No kring in common, but a card: that IS the route — the case that had none before.
     expect(withCard('carla', ['wss://card.example'])).toEqual({ points: ['wss://card.example'] });
     // A card naming nothing usable (a pod url, junk) adds nothing.
     expect(withCard('carla', ['https://pod.example', '', null])).toBeNull();
     expect(withCard('anna', ['nonsense'])).toEqual({ points: ['ws://mine:1', 'ws://theirs:2'] });
+  });
+
+  it('a card\'s point on the own machine or network is left out, unless this device rides it as its own', () => {
+    const withCard = (contactPoints, ridden = []) => contactRelayScope({
+      to: 'carla', contactPoints, ridden, cardPointsMayBeLocal: false, circlesForPeer: () => [], circlePointsFor: () => [],
+    });
+    // a stranger's card may not make this device open a socket to its own machine, its router or a neighbour's box
+    for (const local of ['ws://127.0.0.1:8787', 'ws://192.168.1.1:80', 'wss://192.168.1.1', 'wss://printer.local', 'ws://100.64.0.1:8787', 'wss://[::1]:9']) {
+      expect(withCard([local]), local).toBeNull();
+    }
+    // the public point beside it stays, in the card's order
+    expect(withCard(['ws://192.168.1.1:80', 'wss://card.example'])).toEqual({ points: ['wss://card.example'] });
+    // a point the person set herself (this device rides it as its own) is hers to use, whoever names it
+    expect(withCard(['ws://127.0.0.1:8787'], ['ws://127.0.0.1:8787'])).toEqual({ points: ['ws://127.0.0.1:8787'] });
+    expect(withCard(['ws://127.0.0.1:8787'], ['ws://127.0.0.1:9999'])).toBeNull();
+  });
+
+  it('a circle\'s local point is not a card\'s: the person joined that circle', () => {
+    const r = contactRelayScope({
+      to: 'anna', contactPoints: ['ws://10.0.0.5:8787'], cardPointsMayBeLocal: false,
+      circlesForPeer: () => ['k1'], circlePointsFor: () => ['ws://10.0.0.9:8787'],
+    });
+    expect(r).toEqual({ points: ['ws://10.0.0.9:8787'] });
   });
 });
 

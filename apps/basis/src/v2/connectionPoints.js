@@ -79,7 +79,8 @@ export const POINT_STATUS_LABELS = Object.freeze({
 export function riddenRelayUrls(circleId, { relays = [], relaysOf = null } = {}) {
   let list = null;
   try { list = typeof relaysOf === 'function' ? relaysOf(circleId) : null; } catch { list = null; }
-  return (list ?? relays ?? []).map((r) => (typeof r === 'string' ? r : r?.url)).filter((u) => typeof u === 'string' && u);
+  // a relay held only for a contact whose card named it (the live list's `contactOnly`) carries no circle: left out
+  return (list ?? relays ?? []).filter((r) => r?.contactOnly !== true).map((r) => (typeof r === 'string' ? r : r?.url)).filter((u) => typeof u === 'string' && u);
 }
 
 /**

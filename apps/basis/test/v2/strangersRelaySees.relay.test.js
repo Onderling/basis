@@ -1,7 +1,8 @@
 /**
  * WHAT A STRANGER'S RELAY LEARNS (tamper scenario 5, Frits 2026-11-30: "a connection point that arrives by an
- * invitation, a contact card or a chat: is it dialled without asking, and what can it then see and do"). A MEASUREMENT,
- * not a verdict: Fable asked which addresses this device registers on a relay a card named, and what one send tells it.
+ * invitation, a contact card or a chat: is it dialled without asking, and what can it then see and do"). It is dialled
+ * without asking (measured, printed below); what it may LEARN is pinned: the sender's chat key and nothing else, also
+ * after the device has spoken as its person elsewhere.
  *
  * Bea lives on relay 2 and is in one circle there with Cato. A stranger, Anna, hands her a contact card naming relay 1
  * (Anna's own, so Anna sees everything relay 1 sees). Bea scans it and sends one message. Relay 1's frames from Bea's
@@ -62,6 +63,47 @@ describe('a relay named by a stranger\'s card: what it learns from one message',
     console.info(`[strangers-relay] dialled without asking: ${!onBefore.includes(relay1.url)} (before: ${JSON.stringify(onBefore)})`);
     console.info(`[strangers-relay] registered on the stranger's relay: ${JSON.stringify(registered.map((a) => `${String(a).slice(0, 10)}… = ${what(a)}`))}`);
     console.info(`[strangers-relay] frame types from bea's sockets: ${JSON.stringify([...new Set(frames.filter((f) => !annaSockets.has(f.no)).map((f) => f.msg?.type))])}`);
-    expect(registered.length, 'Bea registered something there (the message needed it)').toBeGreaterThan(0);
+    expect(registered, 'a card\'s relay gets the chat key and nothing else').toEqual([bea.pubKey]);
   }, 90_000);
+
+  it('a person-speaking send afterwards leaves the stranger\'s relay with the chat key only', async () => {
+    const personAddress = bea.agent.personAddress?.() ?? null;
+    expect(personAddress, 'Bea has a person address to speak as').toBeTruthy();
+    expect(bea.agent.relays.list().some((r) => r.url === relay1.url), 'still beside the stranger\'s relay').toBe(true);
+    const frames = [];
+    const stop = relay1.tapBoth((raw, no, dir) => { if (dir === 'in') { try { frames.push(JSON.parse(String(raw))); } catch { /* binary */ } } });
+    const sent = await bea.agent.sendPeerMessage(cato.pubKey, { type: 'p2p-chat', msgId: 'as-person-1', ts: Date.now(), text: 'ik ben het' }, { ...SEND, asPerson: true });
+    expect(sent?.delivered, 'the message for Cato still goes, over Bea\'s own relay').toBe(true);
+    await new Promise((r) => { setTimeout(r, 3000); });
+    stop();
+    const registered = [...new Set(frames.filter((f) => f?.type === 'register').map((f) => f.address))];
+    // a message for someone who is not on that relay does not travel over it: the relay would learn who Bea writes to
+    expect(frames.filter((f) => f?.type === 'send').map((f) => f.to), 'no send for another person reaches the stranger\'s relay').toEqual([]);
+    expect(registered.includes(personAddress), 'the person address is NOT registered on a relay only a card named').toBe(false);
+    expect(registered.filter((a) => a !== bea.pubKey && a !== anna.pubKey), 'nothing but a chat key registers there').toEqual([]);
+  }, 60_000);
+
+  it('a second message to the card\'s own contact still travels over that relay', async () => {
+    expect(bea.agent.relays.list().find((r) => r.url === relay1.url)?.contactOnly, 'held for that contact only').toBe(true);
+    const frames = [];
+    const stop = relay1.tapBoth((raw, no, dir) => { if (dir === 'in') { try { frames.push(JSON.parse(String(raw))); } catch { /* binary */ } } });
+    const sent = await bea.agent.sendPeerMessage(anna.pubKey, { type: 'p2p-chat', msgId: 'dm-2', ts: Date.now(), text: 'nog een' }, SEND);
+    await new Promise((r) => { setTimeout(r, 1000); });
+    stop();
+    expect(sent?.held).not.toBe(true);
+    expect(frames.filter((f) => f?.type === 'send').map((f) => f.to), 'the send for Anna is on her relay').toContain(anna.pubKey);
+  }, 60_000);
+
+  it('the person takes the point up herself (the dial Settings and takeUpPoint use): it is one of her own from then on', async () => {
+    const took = await bea.agent.addRelay(relay1.url);
+    expect(took?.ok).toBe(true);
+    expect(bea.agent.relays.list().find((r) => r.url === relay1.url)?.contactOnly, 'no longer held for one contact only').toBe(false);
+    const personAddress = bea.agent.personAddress();
+    const frames = [];
+    const stop = relay1.tapBoth((raw, no, dir) => { if (dir === 'in') { try { frames.push(JSON.parse(String(raw))); } catch { /* binary */ } } });
+    await bea.agent.sendPeerMessage(cato.pubKey, { type: 'p2p-chat', msgId: 'as-person-2', ts: Date.now(), text: 'weer ik' }, { ...SEND, asPerson: true });
+    await new Promise((r) => { setTimeout(r, 2000); });
+    stop();
+    expect(frames.filter((f) => f?.type === 'register').map((f) => f.address), 'her person address is registered on a point she chose').toContain(personAddress);
+  }, 60_000);
 });

@@ -2253,6 +2253,7 @@ export async function createSecureAgent(opts = {}) {
       try { await tx.disconnect?.(); } catch { /* swallow */ }
       try { routing.removeTransport(name); } catch { /* defensive */ }
       extraTransports.delete(name);
+      contactOnlyRelays.delete(tx);
     }
   }
 
@@ -2341,12 +2342,21 @@ export async function createSecureAgent(opts = {}) {
   // relay-only device into 'both' (that is what `addSecureTransport` does for mdns/ble, and it would route
   // unscoped sends through the shared strategy instead of the pinned relay).
   const RELAY_NAME_PREFIX = 'relay:';
+  // A RELAY THIS DEVICE IS BESIDE FOR ONE CONTACT ONLY (their card named it; the person did not choose it and no circle
+  // rides it). It is a stranger's choice of server, so it carries what is addressed THERE and nothing else: a send whose
+  // scope names its point. No message that names no route is tried on it, the router never picks it, and the host
+  // registers no further address of the person on it. `forOneContactOnly` is the ONE reading (the sweep, the scoped
+  // route, the router's pick, and `relays.list()`'s `contactOnly` the host's registrations read). The mark falls when
+  // the same relay is added without it: the person took the point up, or a circle of theirs rides it.
+  const contactOnlyRelays = new Set();   // of transports
+  const forOneContactOnly = (tx) => !!tx && contactOnlyRelays.has(tx);
   const relayNameFor = (url) => `${RELAY_NAME_PREFIX}${url}`;
   function relayEntry(url, tx, primary, socketIdentity = identity) {
     return {
       url,
       primary,
       identity: socketIdentity?.pubKey ?? null,
+      get contactOnly() { return forOneContactOnly(tx); },
       get connected() { return tx?.connected === true; },
       // The alias half of the transport port, per relay — what the host's per-circle address registration
       // needs, scoped to the circles that ride THIS relay (the relay-diversity rule lives in the caller).
@@ -2369,7 +2379,7 @@ export async function createSecureAgent(opts = {}) {
   function hasRelay(url) {
     return (!!relayTransport && relayState.url === url) || extraTransports.has(relayNameFor(url));
   }
-  async function addRelay(url, { awaitReady = false, identity: socketIdentity = null } = {}) {
+  async function addRelay(url, { awaitReady = false, identity: socketIdentity = null, forContact = false } = {}) {
     if (typeof url !== 'string' || !url) throw new Error('relays.add: url required');
     // A stored plain ws address to a public host is skipped with its reason, for the default and a persona alike; no
     // socket is made (the transport would refuse) and the caller's other relays go on.
@@ -2384,6 +2394,7 @@ export async function createSecureAgent(opts = {}) {
     const name = relayNameFor(url);
     const have = extraTransports.get(name);
     if (have) {
+      if (!forContact) contactOnlyRelays.delete(have);   // asked for as one of the person's own: no longer a card's only
       if (awaitReady) await waitForSocket(have, relayReadyTimeoutMs);
       return relayEntry(url, have, false);
     }
@@ -2395,6 +2406,7 @@ export async function createSecureAgent(opts = {}) {
       onUndelivered: (info) => relayGaveUp(box.tx, info),
     });
     box.tx = tx;
+    if (forContact) contactOnlyRelays.add(tx);   // before the socket opens: nothing may take it for one of the person's own
     makeReceiveHandler(tx);                 // the secure receive wiring — same as the primary
     await tx.connect();                     // requests the socket; never blocks boot (see connectRelay)
     routing.addTransport(name, tx);
@@ -2471,7 +2483,7 @@ export async function createSecureAgent(opts = {}) {
     const out = [];
     if (relayTransport) out.push({ name: 'relay', transport: relayTransport });
     for (const [name, tx] of extraTransports) {
-      if (name.startsWith(RELAY_NAME_PREFIX)) out.push({ name, transport: tx });
+      if (name.startsWith(RELAY_NAME_PREFIX) && !forOneContactOnly(tx)) out.push({ name, transport: tx });
     }
     const theirs = heardFrom(addr);
     const ordered = theirs ? [...out.filter((e) => e.transport === theirs), ...out.filter((e) => e.transport !== theirs)] : out;
@@ -2566,15 +2578,17 @@ export async function createSecureAgent(opts = {}) {
   function eligibleUnderScope(transport, scope) {
     return whyUnderScope(transport, scope) === 'ok';
   }
-  /** Why a transport is (not) eligible under a scope: 'ok' · 'no-aliases' · 'point-mismatch'. Points compare by
+  /** Why a transport is (not) eligible under a scope: 'ok' · 'no-aliases' · 'point-mismatch' · 'contact-only' (a relay
+   *  held for one contact, under a scope that does not name its point). Points compare by
    *  `pointKey`, never as raw strings: one relay reaches us under several spellings, and a raw comparison made a
    *  circle's traffic skip its own relay. */
   function whyUnderScope(transport, scope) {
     if (!transport) return 'absent';
     if (scope?.requireAliasCapable && transport.supportsAliases !== true) return 'no-aliases';
     const points = Array.isArray(scope?.points) ? scope.points.map(pointKey).filter(Boolean) : [];
-    if (points.length === 0) return 'ok';
     const url = typeof transport.url === 'string' && transport.url ? pointKey(transport.url) : null;
+    if (forOneContactOnly(transport) && !(url && points.includes(url))) return 'contact-only';
+    if (points.length === 0) return 'ok';
     return !url || points.includes(url) ? 'ok' : 'point-mismatch';
   }
   /** A transport's KIND for a record a person may read: never its name when the name carries a url. */
@@ -2660,7 +2674,7 @@ export async function createSecureAgent(opts = {}) {
     if (addr) {
       try {
         const sel = await routing.selectTransport(addr);
-        if (sel?.transport) {
+        if (sel?.transport && !forOneContactOnly(sel.transport)) {
           return { name: sel.name, transport: sel.transport, address: await addressFor(addr, sel.name) };
         }
       } catch { /* fall through to the static fallback */ }

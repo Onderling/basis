@@ -25,6 +25,18 @@ describe('a circle that arrives by the own devices, an enrolment or a restore', 
     expect(order[0], `the mark comes first: ${JSON.stringify(order)}`).toBe('mark:carried');
   });
 
+  it('asks for the circle\'s relay as one of the person\'s own even when a socket to it is already there', async () => {
+    // a relay held only for a contact whose card named it is already "there" (`relays.has`), yet it carries nothing of
+    // the person's own until it is added as theirs: the circle that rides it must say so, or it stays a card's relay
+    const addRelay = vi.fn(async () => ({ ok: true }));
+    const agent = { relays: { has: () => true }, addRelay, persona: () => ({}) };
+    await consumeCircleEntry(
+      { agent, callSkill: async () => ({}), sendPeerMessage: async () => ({}) },
+      { id: 'carried', address: 'addr-sibling', relays: ['wss://relay.test'] },
+    ).catch(() => null);
+    expect(addRelay).toHaveBeenCalledWith('wss://relay.test', { awaitReady: true });
+  });
+
   it('a malformed entry marks nothing', async () => {
     const markPolicyPending = vi.fn();
     await consumeCircleEntry({ agent: {}, callSkill: async () => ({}), sendPeerMessage: async () => ({}), markPolicyPending }, { id: '', address: '' });

@@ -28,7 +28,7 @@ import { pinboardManifest } from '@onderling-app/pinboard/manifest';
 import { PINBOARD_OP_ALIAS } from './pinboardOpAliases.js';
 import { memberLabelFor } from './circleStream.js';
 import { SOMEONE_LABEL_KEY } from './personLabel.js';
-import { SEALED_KEY_NOT_READY } from './keyEventStore.js';
+import { SEALED_KEY_NOT_READY, sealWithNewest } from './keyEventStore.js';
 
 /**
  * Which pinboard ops act on the ACTIVE circle's items — DERIVED from the manifest's `circleScoped`
@@ -224,7 +224,9 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
       // post with text: a member whose key does not open can do nothing in a sealed circle, which is right.
       if (!strategy && typeof sealed === 'function' && sealed(live) !== false) throw new Error(SEALED_KEY_NOT_READY);
       if (strategy && typeof scoped.text === 'string' && scoped.text) {
-        scoped.text = strategy.seal(scoped.text);
+        // a strategy kept from before a rotation refuses; the getter is asked once more and the text is sealed under
+        // the newest version (sealWithNewest)
+        scoped.text = await sealWithNewest(strategy, scoped.text, () => getSealStrategy(live));
       }
       if (Array.isArray(scoped.attachments) && scoped.attachments.length) {
         // Sealed-only: an image attachment must ride the sealed circle-media pointer.

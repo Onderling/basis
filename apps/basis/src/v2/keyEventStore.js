@@ -38,10 +38,27 @@ const NO_GROUP = '\u0000nogroup';
  */
 export function createKeyEventStore() {
   const byGroup = new Map();   // groupKey → Map<version, event>
+  // A NEWER VERSION STORED is the moment everything kept from the older one must go (a shell's strategy cache, the media
+  // composition and whatever else holds a strategy's `seal`): told here, the one place both ways into the store pass
+  // (`record` and the lane's `replaceCircle`), so no caller has to remember it.
+  const newerListeners = new Set();
+  const topOf = (key) => highestKeyVersion(byGroup.get(key) ?? []);
+  const tellIfNewer = (groupId, before) => {
+    const now = topOf(keyFor(groupId));
+    if (now > before) for (const fn of [...newerListeners]) { try { fn(groupId, now); } catch { /* a listener never blocks the store */ } }
+  };
 
   const keyFor = (groupId) => (groupId == null ? NO_GROUP : groupId);
 
   function record(groupId, event) {
+    const gid = groupId ?? event?.groupId ?? null;
+    const before = topOf(keyFor(gid));
+    const done = put(groupId, event);
+    if (done) tellIfNewer(gid, before);
+    return done;
+  }
+
+  function put(groupId, event) {
     if (!event || event.kind !== KEY_EVENT_KIND || typeof event.sealed !== 'string' || !Number.isInteger(event.version)) {
       return false;   // not a well-formed key-event — ignore (the handler treats false as "not recorded")
     }
@@ -76,13 +93,22 @@ export function createKeyEventStore() {
    * fork-proof discounts DISAPPEARS here too (an additive record() could never take one back).
    */
   function replaceCircle(groupId, events) {
+    const before = topOf(keyFor(groupId));
     byGroup.delete(keyFor(groupId));
     let n = 0;
-    for (const e of (Array.isArray(events) ? events : [])) { if (record(groupId, e)) n += 1; }
+    for (const e of (Array.isArray(events) ? events : [])) { if (put(groupId, e)) n += 1; }
+    tellIfNewer(groupId, before);
     return n;
   }
 
-  return { record, list, all, has, replaceCircle };
+  /** Told `(circleId, version)` each time a circle's highest stored version goes UP. Returns the unsubscribe. */
+  function onNewerVersion(fn) {
+    if (typeof fn !== 'function') return () => {};
+    newerListeners.add(fn);
+    return () => newerListeners.delete(fn);
+  }
+
+  return { record, list, all, has, replaceCircle, onNewerVersion };
 }
 
 /**

@@ -34,9 +34,9 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
   const [choices, setChoices] = useState({});   // a pick's choices (offered, never filled)
   const [picked, setPicked] = useState({});
   const runnerRef = useRef(null);
-  const givenRef = useRef({});
+  const givenRef = useRef({});   // the input each step got: after "I was the only one in these" the retire runs again with it
   // a run in progress: the screen says it is working and offers nothing to press until the answer comes (web parity)
-  const [busy, setBusy] = useState(false);   // the input each step got: after "I was the only one in these" the retire runs again with it
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!visible || typeof callSkill !== 'function') return;

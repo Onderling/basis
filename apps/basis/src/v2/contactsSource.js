@@ -384,7 +384,6 @@ export function contactSendRoute(row, fallback = null) {
   return { to: row?.writeTo?.peerAddr ?? fallback ?? null, blocked: null };
 }
 
-/** The book's rows, through the one row mapper. */
 /**
  * THE ROW A CONTACT THREAD OPENS WITH, whatever way it is opened (a list tap, a reply, a person tap, Today): the
  * contacts list's row wins, since it carries what the person's card said (NKN address, points, persona); what the opener
@@ -401,6 +400,7 @@ export function threadRowFor(rows, contactId, handed = null) {
   return { ...(handed ?? {}), ...(row ?? {}), contactId };
 }
 
+/** The book's rows, through the one row mapper. */
 export async function loadBookRows(callSkill) {
   if (typeof callSkill !== 'function') return [];
   try {

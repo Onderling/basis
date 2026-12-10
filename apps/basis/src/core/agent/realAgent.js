@@ -808,6 +808,11 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE SEAL HOLD (sealHold.js): from an address move in a circle until a newer key version is stored, nothing is sealed there
   const sealHold = createSealHold({ vault: chatVault });
   await sealHold.load();
+  // A NEXT CIRCLE ROOT BEING TAKEN (the hand-over from the device that re-keyed): until this device has switched, a key
+  // statement signed by the NEW address cannot be bound here and would be refused for good ("unverifiable key-ref
+  // binding": seen, the rotation that follows the hand-over arrived 5 ms before the switch). So the key lane's ingest
+  // waits for a take in flight. Resolved the moment the switch is done or given up, never later.
+  const circleRootTake = { current: Promise.resolve() };
 
   // ── CONTENT at rest ────────────────────────────────────────────────────────────────────────────
   // Key material was already sealed here; a person's own words were not. Their lists, messages and
@@ -5300,7 +5305,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return sealHold.heldMove(entries, move);
   };
-  const circleRootHandler = async (fromAddr, payload) => {
+  const takeCircleRoot = async (fromAddr, payload, switched) => {
     if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
     const pid = typeof payload.profileId === 'string' ? payload.profileId : null;
     const rt = pid ? personas.get(pid) : null;
@@ -5333,10 +5338,21 @@ export async function createRealHouseholdAgent(opts = {}) {
         onFailed: (cid) => console.warn(`[circle-root] no per-circle signing identity for ${cid} after the hand-over`),
       });
     } catch { /* the next boot installs them */ }
+    switched();   // this device presents the new address: what waited for the take (the key lane's ingest) goes on
     await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch: payload.epoch, circleIds: moved }); } catch { /* best-effort */ } }));
     // the rotations that waited for this root run now (the point presents the new address, so the old one is past)
     for (const act of rotatesAwaitingRoot.splice(0)) { try { await keyActOnPoint(act); } catch { /* the forwarder re-sends */ } }
     console.info(`[circle-root] took the next circle root (epoch ${payload.epoch}) for ${moved.length} circle(s)`);
+  };
+  /** The hand-over of a next circle root, taken: while it is in flight the key lane's ingest waits (`circleRootTake`),
+   *  from the moment the message is here until this device has switched, or gave the take up. */
+  const circleRootHandler = async (fromAddr, payload) => {
+    if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
+    let open = () => {};
+    const gate = new Promise((res) => { open = res; });
+    const earlier = circleRootTake.current;
+    circleRootTake.current = Promise.all([earlier, gate]).then(() => {});
+    try { await takeCircleRoot(fromAddr, payload, open); } finally { open(); }
   };
   /** The last statement an address signed on this device's membership lane (its author chain's tip), or null. */
   const authorChainTip = (circleId, address) => {
@@ -7689,6 +7705,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
     callSkill: (...a) => callSkill(...a),   // lazy — the waist is composed later in this scope
   });
+  // a key statement that arrives while a next circle root is being taken is judged after the switch (circleRootTake)
+  if (typeof keyRail?.ingest === 'function') { const ingestNow = keyRail.ingest.bind(keyRail); keyRail.ingest = async (...a) => { await circleRootTake.current; return ingestNow(...a); }; }
   // Every key statement this device writes — the shells' sinks and the revoke ceremony all emit through
   // here — also reaches its other devices by the one carry, whichever caller fans it to the members.
   const keyEmitBare = makeKeyEmitter({ rail: keyRail });

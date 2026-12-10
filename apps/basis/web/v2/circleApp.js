@@ -3507,8 +3507,10 @@ async function addContactWithSheet(payload, { linkToken = null } = {}) {
     mode: 'add', model, onSubmit: (c) => resolve(c), onCancel: () => resolve(null),
   }));
   if (!choice) return null;
-  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint });
+  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint, checkPoint: (points) => _peerAgent?.cardPointAnswers?.(points) ?? null });
   if (r?.adoptedSay) globalThis.alert?.(r.adoptedSay);
+  // the card's point was tried at the add (the shared `addContactAs`): one that did not answer is said, once
+  r?.pointChecked?.then((line) => { if (line) globalThis.alert?.(t(line.key, line.params)); });
   return r;
 }
 /** A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`). */

@@ -8,7 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   createConnectionPoints, POINT_SOURCE, POINT_KIND, adoptExistingRelay,
-  localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope,
+  localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope, cardPointOnAddSheet,
   withRiddenCircles, riddenRelayUrls, pointCarriesLine, pointRemoveImpactLines,
   recordMadeCirclePoints, circleRelayUrls, inviteRelayUrl,
 } from '../../src/v2/connectionPoints.js';
@@ -649,5 +649,33 @@ describe('a circle made on this device is recorded on the relay it rides', () =>
     expect(recordMadeCirclePoints({ store, circleId: 'thuis' })).toEqual({ recorded: [] });
     store.addPodPoint('https://pod.test/thuis/', 'thuis');
     expect(circleRelayUrls(store.list(), 'thuis')).toEqual([]);
+  });
+});
+
+describe('the card\'s point on the add-contact screen: named before the contact is added', () => {
+  const at = (points, o = {}) => cardPointOnAddSheet({ points, ...o });
+  it('a card that names no usable point shows nothing', () => {
+    expect(at([])).toBeNull();
+    expect(at(['https://pod.example', 'nonsense', null])).toBeNull();
+    expect(at(undefined)).toBeNull();
+  });
+  it('a point this device already rides is only named', () => {
+    expect(at(['wss://relay.example'], { ridden: ['wss://relay.example'] })).toEqual({ url: 'wss://relay.example', host: 'relay.example', state: 'known' });
+  });
+  it('a new point is named as new: adding the contact is the approval', () => {
+    expect(at(['wss://relay.bea.example:8443/x'])).toEqual({ url: 'wss://relay.bea.example:8443/x', host: 'relay.bea.example:8443', state: 'new' });
+  });
+  it('a point on the own machine or network is named as left out; a usable one beside it is the one shown', () => {
+    expect(at(['ws://192.168.1.20:8787'])).toEqual({ url: 'ws://192.168.1.20:8787', host: '192.168.1.20:8787', state: 'local' });
+    expect(at(['ws://192.168.1.20:8787', 'wss://relay.example'])).toEqual({ url: 'wss://relay.example', host: 'relay.example', state: 'new' });
+    // ridden already (she set it herself): hers, only named
+    expect(at(['ws://192.168.1.20:8787'], { ridden: ['ws://192.168.1.20:8787'] }).state).toBe('known');
+    // a test host
+    expect(at(['ws://127.0.0.1:8787'], { cardPointsMayBeLocal: true }).state).toBe('new');
+  });
+  it('agrees with what the send will do: the point shown as usable is the first the scope gives', () => {
+    const points = ['ws://10.0.0.5:1', 'wss://a.example', 'wss://b.example'];
+    const scope = contactRelayScope({ to: 'carla', contactPoints: points, circlesForPeer: () => [] });
+    expect(at(points).url).toBe(scope.points[0]);
   });
 });

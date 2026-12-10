@@ -21,6 +21,14 @@ import { asAdversary, refusedAtSenderCheck } from './support/adversaryNode.js';
 const CIRCLE = 'full-device-rekey';
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 
+/** What a device's key lane holds and what its key store shows, for a failure message: author, version, recipients. */
+async function keyLaneSeen(node, circle) {
+  const { keyEventsFromRail } = await import('../src/v2/keyRail.js');
+  const stored = (node.agent.keyRail.storedStatements?.(circle) ?? []).map((x) => `${String(x.body?.author).slice(0, 6)}:v${x.body?.payload?.event?.version}:to${(x.body?.payload?.event?.recipients ?? []).length}`);
+  const verified = (await keyEventsFromRail(node.agent.keyRail, circle)).map((e) => `v${e.version}`);
+  return `lane ${JSON.stringify(stored)}, verified ${JSON.stringify(verified)}, store ${JSON.stringify(node.keyEventStore.list(circle).map((e) => `v${e.version}`))}, presents ${String(node.agent.circleAddressFor(circle)).slice(0, 6)}`;
+}
+
 /** Another FULL device of Anna's, enrolled through the real offer (it holds her circle root), joined to `circle`. */
 async function enrolFull({ A, label, relay, circle, phrase }) {
   const built = await A.agent.callSkill('household', 'buildEnrollOffer', {});
@@ -103,7 +111,8 @@ describe('revoking a full device re-keys the persona', () => {
     const env = await postSealed({ admin: A, members: [B], groupId: CIRCLE, text: 'na de nieuwe sleutel' });
     const beaReads = await until(() => { try { return readSealed(B, env, CIRCLE) === 'na de nieuwe sleutel' ? true : null; } catch { return null; } }, { timeout: 15000, step: 200 });
     let why = null; try { readSealed(B, env, CIRCLE); } catch (e) { why = e?.message; }
-    expect(beaReads, `Bea cannot read after the re-key: Bea's key ingests ${JSON.stringify(beaKeyIngests)}, Bea's store ${JSON.stringify(B.keyEventStore.list(CIRCLE).map((e) => e.version))}, phone's ${JSON.stringify(A.keyEventStore.list(CIRCLE).map((e) => e.version))}; ${why}`).toBe(true);
+    const beaSeen = beaReads ? '' : `; Bea: ${await keyLaneSeen(B, CIRCLE)}; the phone: ${await keyLaneSeen(A, CIRCLE)}`;
+    expect(beaReads, `Bea cannot read after the re-key: Bea's key ingests ${JSON.stringify(beaKeyIngests)}, Bea's store ${JSON.stringify(B.keyEventStore.list(CIRCLE).map((e) => e.version))}, phone's ${JSON.stringify(A.keyEventStore.list(CIRCLE).map((e) => e.version))}; ${why}${beaSeen}`).toBe(true);
     const { Bootstrap, deriveCircleRoot, deriveCircleSeed, b64encode } = await import('@onderling/core');
     const { sealingKeyPairFromNetworkKey, readKeyChain, openAcrossKeyChain, open } = await import('@onderling/pod-client');
     const { keyEventsFromRail } = await import('../src/v2/keyRail.js');
@@ -227,7 +236,7 @@ describe('the surviving full devices take the next root', () => {
     expect(await untilHoldsCurrentKey(A, C3), `the phone holds no key for its new address: rotated ${JSON.stringify(r?.rekey?.rotated)}, its versions ${JSON.stringify(A.keyEventStore.list(C3).map((e) => e.version))}`).toBeTruthy();
     const env = await postSealed({ admin: A, members: [B, A2], groupId: C3, text: 'voor wie overblijft' });
     const boxReads = await until(() => { try { return readSealed(A2, env, C3) === 'voor wie overblijft' ? true : null; } catch { return null; } }, { timeout: 15000, step: 200 });
-    expect(boxReads, 'the surviving box cannot read after the re-key').toBe(true);
+    expect(boxReads, boxReads ? '' : `the surviving box cannot read after the re-key; the box: ${await keyLaneSeen(A2, C3)}; the phone: ${await keyLaneSeen(A, C3)}`).toBe(true);
     let laptopRead = null; try { laptopRead = readSealed(A3, env, C3); } catch { laptopRead = null; }
     expect(laptopRead, 'the revoked laptop read what came after').not.toBe('voor wie overblijft');
     // a device added AFTER the re-key is handed the current epoch (from the offer's sealed part), not epoch 0
@@ -255,6 +264,10 @@ describe('the revoked device was the point', () => {
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     // most runs the re-key waits for the phone's catch-up (r.rekey.rotated[0].waiting); a fast catch-up signs it at once
     expect(A.agent.circleAddressFor(C4), 'the phone did not move').not.toBe(oldAddr);
+    // THE ROTATION ITSELF is waited for, not just any key for the new address: version 1 is issued again to the new address
+    // at once, and the rotation queued behind the catch-up lands after it (seen under load: 20 s later)
+    const rotatedNow = await until(() => (A.keyEventStore.list(C4).some((e) => e.version > 1) ? true : null), { timeout: 45000, step: 200 });
+    expect(rotatedNow, rotatedNow ? '' : `no rotation happened: ${JSON.stringify(r?.rekey?.rotated)}; the phone: ${await keyLaneSeen(A, C4)}`).toBe(true);
     expect(await untilHoldsCurrentKey(A, C4, { timeout: 45000 }), `the phone holds no key for its new address: its versions ${JSON.stringify(A.keyEventStore.list(C4).map((e) => e.version))}`).toBeTruthy();
     // A ROTATION NEVER LEAVES THE ROTATING POINT OUT: every version past the first goes to the address the phone presents
     const mineKey = memberSealingPubKey(A, C4);

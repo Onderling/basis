@@ -8,6 +8,7 @@
  */
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { personaLabel } from '../../src/core/wizards/joinGroupState.js';   // the one persona label (wizards + this panel)
+import { cardPointLine } from '../../src/v2/contactLens.js';
 
 /**
  * @param {object} o
@@ -38,6 +39,15 @@ export function renderContactLensPanel({ container, doc = document, t, onClose, 
     intro.className = 'cc-lens__intro';
     intro.textContent = tr('circle.contacts.add_sheet.intro', { name: model.name });
     wrap.appendChild(intro);
+    // where the first message will go, named before the add (the shared `cardPointLine`)
+    const line = cardPointLine(model.point, model.name);
+    if (line) {
+      const point = doc.createElement('p');
+      point.className = 'cc-lens__point';
+      point.dataset.testid = `contact-add-point-${model.point.state}`;
+      point.textContent = tr(line.key, line.params);
+      wrap.appendChild(point);
+    }
   }
 
   const choice = { persona: model.persona, revealPreset: model.revealPreset };

@@ -3500,7 +3500,7 @@ async function loadTaskGrants({ taskId, circleId } = {}) {
 function openLensForm(extra) { mountMyDataWizard(renderContactLensPanel, { t, ...extra }); }
 /** Add a card AFTER the sheet: the chosen lens, or `null` when the person closed it (nothing added). */
 async function addContactWithSheet(payload, { linkToken = null } = {}) {
-  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill });
+  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points) => _peerAgent?.cardPointFor?.(points) ?? null });
   // not a card this decoder reads: hand it to pinboard as before, which refuses it with its own reason
   if (!model) return rawCallSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
   const choice = await new Promise((resolve) => openLensForm({

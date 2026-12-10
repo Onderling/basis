@@ -68,7 +68,7 @@ export function presetFromDisclosure(ctx) {
  * persona and your usual level. `null` when the payload is not a contact card (the shell adds nothing).
  * @returns {Promise<null|{payload: string, webid: string, name: string, personas: Array<{id,name}>, persona: string, revealPreset: string, presets: string[]}>}
  */
-export async function contactAddSheetModel({ payload: given, callSkill } = {}) {
+export async function contactAddSheetModel({ payload: given, callSkill, cardPointOf = null } = {}) {
   // a shared link (card + one-time token) is read as its card here; the add keeps the token (`addContactAs`)
   const payload = cardOf(given);
   const card = decodeContactCard(payload);
@@ -85,7 +85,21 @@ export async function contactAddSheetModel({ payload: given, callSkill } = {}) {
     persona: DEFAULT_PERSONA,
     revealPreset,
     presets: [...REVEAL_PRESETS],
+    // where the first message to them will go, named before the add (the host's `agent.cardPointFor`); null: the card
+    // names no connection point, or the host cannot say
+    point: (() => { try { return typeof cardPointOf === 'function' ? (cardPointOf(card.relays ?? []) ?? null) : null; } catch { return null; } })(),
   };
+}
+
+/** The words for the card's point on the add sheet, as a locale key and its values: both shells say the same line. */
+const CARD_POINT_LINE_KEYS = Object.freeze({
+  known: 'circle.contacts.add_sheet.point_known',
+  new:   'circle.contacts.add_sheet.point_new',
+  local: 'circle.contacts.add_sheet.point_local',
+});
+export function cardPointLine(point, name = '') {
+  const key = point?.host ? CARD_POINT_LINE_KEYS[point.state] : null;
+  return key ? { key, params: { point: point.host, name } } : null;
 }
 
 /**

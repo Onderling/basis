@@ -10,9 +10,11 @@
  * the persona's release is what the pair roster says there.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
-  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure,
+  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine,
 } from '../../src/v2/contactLens.js';
+import { cardPointOnAddSheet } from '../../src/v2/connectionPoints.js';
 import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
 import { personaPresetKeys } from '../../src/v2/memberCards.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
@@ -49,6 +51,35 @@ describe('the add sheet', () => {
   it('is null for something that is not a contact card — the shell adds nothing and says so', async () => {
     const { callSkill } = fakeSkills();
     expect(await contactAddSheetModel({ payload: 'not a card', callSkill })).toBeNull();
+  });
+
+  it('names the card\'s connection point before the add: the card\'s relays go to the host\'s reading, its answer is the model\'s point', async () => {
+    const { callSkill } = fakeSkills();
+    const asked = [];
+    const cardPointOf = (points) => { asked.push(points); return cardPointOnAddSheet({ points }); };
+    const m = await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill, cardPointOf });
+    expect(asked).toEqual([['wss://relay.anne.example']]);
+    expect(m.point).toEqual({ url: 'wss://relay.anne.example', host: 'relay.anne.example', state: 'new' });
+    // a card naming only an address on the own network: said as left out
+    const local = await contactAddSheetModel({ payload: card({ relays: ['ws://192.168.1.20:8787'] }), callSkill, cardPointOf });
+    expect(local.point.state).toBe('local');
+    // no point on the card, or a host that cannot say: nothing shown, the add works as before
+    expect((await contactAddSheetModel({ payload: card(), callSkill, cardPointOf })).point).toBeNull();
+    expect((await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill })).point).toBeNull();
+    expect((await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill, cardPointOf: () => { throw new Error('agent down'); } })).point).toBeNull();
+  });
+
+  it('one line per state, in both languages, with the point\'s host and the contact\'s name', () => {
+    const en = JSON.parse(readFileSync(new URL('../../src/locales/circle.en.json', import.meta.url), 'utf8'));
+    const nl = JSON.parse(readFileSync(new URL('../../src/locales/circle.nl.json', import.meta.url), 'utf8'));
+    const at = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], bundle.circle ?? bundle);
+    for (const state of ['known', 'new', 'local']) {
+      const line = cardPointLine({ url: 'wss://x.example', host: 'x.example', state }, 'Anne');
+      expect(line.params).toEqual({ point: 'x.example', name: 'Anne' });
+      for (const bundle of [en, nl]) expect(at(bundle, line.key)?.text, `${line.key}`).toContain('{{point}}');
+    }
+    expect(cardPointLine(null, 'Anne')).toBeNull();
+    expect(cardPointLine({ host: 'x.example', state: 'unknown' }, 'Anne')).toBeNull();
   });
 });
 

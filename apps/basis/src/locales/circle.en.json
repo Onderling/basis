@@ -6859,6 +6859,18 @@
       "add": {
         "text": "Add",
         "doc": "Add sheet — confirm the add."
+      },
+      "point_known": {
+        "text": "Reachable through {{point}}, a connection point you already use.",
+        "doc": "Add sheet — the card's connection point is one this device already rides; only named. {{point}} is the host."
+      },
+      "point_new": {
+        "text": "Reachable through {{point}}. That connection point is new to you: when you write to {{name}} it sees your chat address and your IP address. Adding {{name}} approves that.",
+        "doc": "Add sheet — the card's connection point is new to this device; says what it will see; adding the contact is the approval."
+      },
+      "point_local": {
+        "text": "{{name}}'s card names {{point}}, an address on your own device or network. A card from someone else cannot make your device connect there, so it is not used unless you choose it yourself.",
+        "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
       }
     },
     "added_named": {

@@ -51,7 +51,7 @@ import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js'
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
 import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../v2/addressSharing.js';
-import { contactRelayScope, isRelayUrl, riddenRelayUrls } from '../../v2/connectionPoints.js';
+import { contactRelayScope, cardPointOnAddSheet, isRelayUrl, riddenRelayUrls } from '../../v2/connectionPoints.js';
 import { createParamsService, basisParamRegistry } from '../../v2/paramsService.js';   // #36 — settable params surface
 import { settingsSealStrategyForIdentity, sealStrategyForRecipients } from '../../v2/sharedCopyOpener.js'; // seal-to-self for settings + recipient-widened seal for view lanes
 import { contentSealStrategy } from '../../v2/contentAtRest.js';   // the device's content-at-rest key — a person's own words on their own disk
@@ -11304,6 +11304,16 @@ export async function createRealHouseholdAgent(opts = {}) {
     // Every relay this device is on — the primary plus the relays its circles ride (2026-09-08). The host
     // registers per-circle addresses on each, scoped, through `registerCircleAddressesOnRelays`.
     relays: sa.relays,
+    /**
+     * A contact card's point as the add-contact screen names it, before the contact is added (`cardPointOnAddSheet`):
+     * read against the relays this device rides as its own and the same boot option the send reads, so the screen and
+     * the first message cannot disagree about which point is used.
+     */
+    cardPointFor(points) {
+      let ridden = [];
+      try { ridden = ownRelaySockets(sa.relays?.list?.() ?? []).map((r) => r?.url).filter(Boolean); } catch { ridden = []; }
+      return cardPointOnAddSheet({ points, ridden, same: samePoint, cardPointsMayBeLocal: opts.cardPointsMayBeLocal === true });
+    },
     /**
      * Be on ONE MORE relay — the one an invite names, or one a circle recorded. The primary stays what it
      * is: a join used to swap the device's relay for the circle's, so the person was then on the new one

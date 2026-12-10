@@ -971,6 +971,8 @@ export async function bootAgentBundle(opts = {}) {
     circleSealingKeyPairFor: (gid) => agent.circleSealingKeyPairFor?.(gid) ?? null,
     // the seal hold after an address move (web parity): the key version the address this device left held there
     sealHeldAbove: (gid) => agent.sealHeldAbove?.(gid) ?? null,
+    // a seal the hold refused: the agent tries the circle's missing rotation again (web parity)
+    retryHeldRotation: (gid) => agent.retryHeldRotation?.(gid) ?? null,
     // this device's self in a circle: who asks whether it may establish the circle's first key (the key rail's rule)
     circleSelfRef: (gid) => agent.circleSelf?.(gid)?.webid ?? agent.identity?.chat?.pubKey ?? null,
     // The history sidecar (the replace ceremony's absorbed keys), read by the open path.

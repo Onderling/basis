@@ -289,10 +289,13 @@ describe('the seal hold: from the address move until the rotation past the old a
     // THE PHONE'S STRATEGY, as a shell gets it (circleContentStrategy over its producer, its key store and the agent's
     // hold), asked anew for every write as a scoped write does
     const phoneSeals = async (text) => {
-      const strat = await circleContentStrategy({
-        producer: A.circlePods.get(C5), circleId: C5, posture: 'p2',
-        listEvents: () => A.keyEventStore.list(C5), heldAbove: () => A.agent.sealHeldAbove(C5),
-      });
+      let strat = null;
+      try {
+        strat = await circleContentStrategy({
+          producer: A.circlePods.get(C5), circleId: C5, posture: 'p2',
+          listEvents: () => A.keyEventStore.list(C5), heldAbove: () => A.agent.sealHeldAbove(C5),
+        });
+      } catch (e) { return { sealed: null, why: `no strategy: ${e?.message ?? e}` }; }   // a shell keeps "none" here
       if (!strat) return { sealed: null, why: 'no strategy' };
       try { return { sealed: strat.seal(text), why: null }; } catch (e) { return { sealed: null, why: e?.message ?? String(e) }; }
     };
@@ -303,7 +306,8 @@ describe('the seal hold: from the address move until the rotation past the old a
     // the control: before the revoke the phone seals and the laptop reads it (so a later "does not read" means something)
     const before = await phoneSeals('voor de intrekking');
     expect(before.sealed, `the phone could not seal before the revoke: ${before.why}`).toBeTruthy();
-    expect(reads(A3, before.sealed), 'the laptop could not read before its revoke: its read proves nothing').toBe('voor de intrekking');
+    // (the laptop's own copy of the first version reaches it a moment after its enrolment: waited for)
+    expect(await until(() => (reads(A3, before.sealed) === 'voor de intrekking' ? true : null), { timeout: 15000, step: 200 }), `the laptop could not read before its revoke, so its read proves nothing: it holds ${JSON.stringify(versions(A3))}`).toBe(true);
     expect(A.agent.sealHeldAbove(C5), 'a hold stood before any address move').toBeNull();
 
     // THE WINDOW, HELD OPEN: the rotation past the old address is two acts on the phone (rotatePastOwnOld): the current

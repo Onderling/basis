@@ -3500,7 +3500,7 @@ async function loadTaskGrants({ taskId, circleId } = {}) {
 function openLensForm(extra) { mountMyDataWizard(renderContactLensPanel, { t, ...extra }); }
 // A contact added through the sheet (a pasted card, a shared link, the scan route): the Contacts list, when it is the
 // one painted, reads the book again (the shared `onContactAdded`; phone parity: ContactsScreen).
-onContactAdded(() => { if (globalThis.document?.querySelector?.('.cc-contacts')?.isConnected) showContacts(); });
+onContactAdded(() => { if (rootEl?.querySelector?.('.cc-contacts')) showContacts().catch(() => {}); });
 /** Add a card AFTER the sheet: the chosen lens, or `null` when the person closed it (nothing added). */
 async function addContactWithSheet(payload, { linkToken = null } = {}) {
   const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points) => _peerAgent?.cardPointFor?.(points) ?? null, takeUpPoint: (url) => takeUpPointByHand(url, pointTakeUp()) });

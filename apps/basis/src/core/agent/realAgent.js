@@ -302,6 +302,7 @@ import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one read
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
+import { createSealHold, highestKeyVersion } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
@@ -804,6 +805,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // slipped past the sealed layer) is unrecoverable either way — re-deriving from the
   // root is the one repair that keeps the person reachable at their roster addresses.
   const chatVault = await sealedVault(chatVaultBacking);   // its backing is named above, by the restore's key proof
+  // THE SEAL HOLD (sealHold.js): from an address move in a circle until a newer key version is stored, nothing is sealed there
+  const sealHold = createSealHold({ vault: chatVault });
+  await sealHold.load();
 
   // ── CONTENT at rest ────────────────────────────────────────────────────────────────────────────
   // Key material was already sealed here; a person's own words were not. Their lists, messages and
@@ -5279,6 +5283,15 @@ export async function createRealHouseholdAgent(opts = {}) {
   /** A SURVIVOR takes the next circle root: from a live device of this self, an epoch above its own, and only when the
    *  root's reveal for the new address verifies against this self's ceremony commitment (derived here from the persona's
    *  authority — only the phrase can sign a reveal that verifies). */
+  /** An address move is about to happen in these circles: each is held for sealing at the key version this device's key
+   *  lane shows now, the one the address it leaves holds (sealHold.js). A circle with no key chain here has nothing to hold. */
+  const holdSealsAtMove = async (circleIds) => {
+    if (!keyRail) return;   // no key lane on this device: it holds no chain to seal under
+    for (const c of circleIds) {
+      try { await sealHold.hold(c, highestKeyVersion(await keyEventsFromRail(keyRail, c))); }
+      catch (err) { console.warn(`[keys] ${String(c).slice(0, 12)}: the seal hold at the address move was not set: ${err?.message ?? err}`); }
+    }
+  };
   const circleRootHandler = async (fromAddr, payload) => {
     if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
     const pid = typeof payload.profileId === 'string' ? payload.profileId : null;
@@ -5303,6 +5316,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       })) { vouched = true; moved.push(pr.circleId); }
     }
     if (!vouched) { console.warn(`[circle-root] a next root from ${String(fromAddr).slice(0, 8)}… was not vouched for by any circle here — kept the current one`); return; }
+    await holdSealsAtMove(moved);   // before the move: this device seals nothing there until the rotation reaches it
     if (!(await rt.switchCircleRoot({ epoch: payload.epoch, seed }))) return;
     try {
       installCircleSigningIdentities({
@@ -5465,6 +5479,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         await absorbHistoryKeys(c, readKeyChain(events, { groupId: c, opener }));
       } catch { /* a circle with no chain here — nothing to keep */ }
     }
+    await holdSealsAtMove(introduced);   // before the move: nothing is sealed there until the rotation past the old address is stored
     await rt.switchCircleRoot({ epoch, seed });
     // a member that has not admitted the new address yet is spoken to from the one this device just left (speakAsHeard.js)
     for (const c of introduced) { if (before[c]) speakAsHeard.moved(c, before[c]); }
@@ -11966,6 +11981,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** WHO this device is in a circle (its persona): `{ webid, sendAs, personKey }` — the redeem and pinboard's "me" read it. */
     circleSelf,
     circleSealingKeyPairFor,   // this device's per-circle sealing keypair (the address key's ed2curve image)
+    /** The key version the address this device LEFT held in a circle (null: it never moved there). The shells' strategy
+     *  wrapper seals nothing while the key store shows nothing newer (sealHold.js). */
+    sealHeldAbove: (circleId) => sealHold.heldAbove(circleId),
     historyKeyChainFor,   // group-key versions absorbed at a replace ceremony (the history sidecar)
     restorePending: () => restorePendingAtBoot,   // a phrase ceremony ran here and the restore-finish flow has not asked yet
     /** The ceremony was an ADD (an offer is being consumed), not a restore: drop the note without the flow. */

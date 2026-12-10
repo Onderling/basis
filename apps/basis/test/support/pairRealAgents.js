@@ -1110,6 +1110,7 @@ export async function sealCircleViaProducer({ admin, members = [], groupId }) {
     generateKeypair: podGenerateKeypair, makePodClient: makeNodePodClient,
     // the admin's own per-circle sealing key pair, as both shells hand it (the agent's derivation)
     sealingKeyPair: admin.agent.circleSealingKeyPairFor(groupId),
+    sealingKeyPairNow: () => admin.agent.circleSealingKeyPairFor(groupId),   // read at use: after a re-key, the new address's pair
     keyEventLog,
   });
   admin.circlePods.set(groupId, producer);

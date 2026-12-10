@@ -14,6 +14,10 @@
  * swaps this Map for a vault-/log-backed implementation behind the same interface.
  */
 import { KEY_EVENT_KIND, readKeyChain, openAcrossKeyChain, makeOpener, collapseKeyEvents, foldKeyEvents, resolveCircleStorage } from '@onderling/pod-client';
+import { heldNow } from './sealHold.js';
+
+/** What a seal in a sealed circle answers while this device holds no key it may seal under (a scoped write's refusal). */
+export const SEALED_KEY_NOT_READY = 'sealed-circle-key-not-ready';
 
 /** Group a key-event with no explicit groupId under one bucket, so a store used for a single unnamed circle still works. */
 const NO_GROUP = '\u0000nogroup';
@@ -114,13 +118,21 @@ export function openViaKeyEvents(env, { events, groupId, opener } = {}) {
  * @param {() => Array<object>} o.listEvents       lazy read of the circle's recorded key-events.
  * @param {string} o.groupId                       the circle id (restricts the fold).
  * @param {string} o.privateKey                    this device's per-circle sealing PRIVATE key.
+ * @param {(() => (number|null))|null} [o.heldAbove]  the seal hold: the key version the address this device left held (the agent's `sealHeldAbove`), null when none.
  * @returns {{seal:Function, open:Function}}
  */
-export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, privateKey, extraChain = null } = {}) {
+export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, privateKey, extraChain = null, heldAbove = null } = {}) {
   if (!strat || typeof listEvents !== 'function' || !privateKey) return strat;
   const opener = makeOpener(privateKey);
   return {
     ...strat,
+    // THE SEAL HOLD (sealHold.js): after this device's address moved in the circle (a re-key), it seals nothing until
+    // its key store shows a version newer than the one the left address held. Asked at EVERY seal, so a strategy a
+    // caller kept from before the move is held too. Answered as a write with no key yet is.
+    seal: (text) => {
+      if (typeof heldAbove === 'function' && heldNow({ above: heldAbove(), events: listEvents() })) throw new Error(SEALED_KEY_NOT_READY);
+      return strat.seal(text);
+    },
     open: (text) => {
       try { return strat.open(text); }
       catch (podErr) {
@@ -158,4 +170,33 @@ export function strategyFromKeyLog({ events, groupId, posture, privateKey }) {
   try { resource = foldKeyEvents(events, { groupId }); } catch { resource = null; }
   if (!resource) return null;
   try { return resolveCircleStorage({ posture, resource, privateKey }); } catch { return null; }
+}
+
+/**
+ * A CIRCLE'S CONTENT STRATEGY, built once for every shell: `{seal, open}` from the circle's key producer and this
+ * device's key store, or null while the device holds no key it can open (a sealed circle's writes are then refused).
+ *   - the key pair is the producer's sealing identity, read NOW (after a re-key it is the pair of the new address);
+ *   - a member's device of a circle without a pod (`keyFromLog`) seals from the key LOG, everyone else from the key
+ *     resource (the control agent's strategy);
+ *   - the result is wrapped (`wrapStrategyWithKeyEventFold`): versions that only the log or the history sidecar carry
+ *     still open, and the seal hold after an address move is asked at every seal.
+ * A shell keeps the cache and its own producer; it does not assemble this.
+ * @param {object} a
+ * @param {object|null} a.producer                 the circle's producer (`createCirclePodProducer`)
+ * @param {string} a.circleId
+ * @param {string} [a.posture]                     the circle's storage posture (`policy.storagePosture`)
+ * @param {() => object[]} a.listEvents            lazy read of this device's key store for the circle
+ * @param {(() => (object[]|null))|null} [a.extraChain]  the history sidecar's snapshot, read lazily
+ * @param {(() => (number|null))|null} [a.heldAbove]     the agent's `sealHeldAbove` for this circle
+ * @returns {Promise<{seal:Function, open:Function}|null>}
+ */
+export async function circleContentStrategy({ producer, circleId, posture, listEvents, extraChain = null, heldAbove = null } = {}) {
+  if (!producer?.controlAgent || !producer.sealingIdentity || typeof listEvents !== 'function') return null;
+  const idKey = await producer.sealingIdentity.ensure();
+  if (!idKey?.privateKey) return null;
+  const strat = (producer.keyFromLog === true)
+    ? strategyFromKeyLog({ events: listEvents(), groupId: circleId, posture, privateKey: idKey.privateKey })
+    : await producer.controlAgent.sealingStrategy(idKey.privateKey);
+  if (!strat) return null;
+  return wrapStrategyWithKeyEventFold(strat, { listEvents, groupId: circleId, privateKey: idKey.privateKey, extraChain, heldAbove });
 }

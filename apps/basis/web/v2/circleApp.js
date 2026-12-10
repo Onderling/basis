@@ -74,7 +74,7 @@ import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2
 import { pickRootKeyStore, openKeyDoorAtBoot } from '../../src/core/agent/ownerRootCustody.js';
 import { makeBrowserVault } from '@onderling/secure-agent';
 import { DEFAULT_PERSONA, personaOfContact } from '../../src/v2/contactPersona.js';
-import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor } from '../../src/v2/contactLens.js';
+import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor, onContactAdded } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
 import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow } from '../../src/v2/restoreFinishView.js';
@@ -3498,6 +3498,9 @@ async function loadTaskGrants({ taskId, circleId } = {}) {
 // asks — persona and level, prefilled with the default and your usual level; later, the thread header changes it.
 // The logic is `src/v2/contactLens.js`; the pair roster's own id function names the pair circle for both.
 function openLensForm(extra) { mountMyDataWizard(renderContactLensPanel, { t, ...extra }); }
+// A contact added through the sheet (a pasted card, a shared link, the scan route): the Contacts list, when it is the
+// one painted, reads the book again (the shared `onContactAdded`; phone parity: ContactsScreen).
+onContactAdded(() => { if (rootEl?.querySelector?.('.cc-contacts')) showContacts().catch(() => {}); });
 /** Add a card AFTER the sheet: the chosen lens, or `null` when the person closed it (nothing added). */
 async function addContactWithSheet(payload, { linkToken = null } = {}) {
   const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points) => _peerAgent?.cardPointFor?.(points) ?? null, takeUpPoint: (url) => takeUpPointByHand(url, pointTakeUp()) });

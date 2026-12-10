@@ -22,6 +22,7 @@ import { ListRow, ListHeader, LIST_FACE_SIZE } from './ListRow.js';
 import { routeScan, scanSayKey } from '../../../../basis/src/v2/scanRoute.js';   // the one router: the pasted text says what it is
 import QrScannerModal from '../../rn/QrScannerModal.js';
 import { DEFAULT_PERSONA } from '../../../../basis/src/v2/contactPersona.js';
+import { onContactAdded } from '../../../../basis/src/v2/contactLens.js';   // an add through the sheet: this list reads again
 import { withHelpContact } from '../../../../basis/src/v2/helpContact.js';
 // first messages from people not chosen: the requests section and its three acts, shared with web
 import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRequestRows } from '../../../../basis/src/v2/messageRequestAccept.js';
@@ -92,6 +93,10 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
     for (const ev of ['added', 'removed', 'reachable', 'unreachable', 'cleared']) peerGraph.on(ev, h);
     return () => { for (const ev of ['added', 'removed', 'reachable', 'unreachable', 'cleared']) peerGraph.off?.(ev, h); };
   }, [peerGraph, reload]);
+
+  // A contact added through the sheet (this screen's add field routes to the launcher's painter; a link; a scan): the
+  // add runs outside this list, so it listens and reads the book again (the shared `onContactAdded`; web parity).
+  useEffect(() => onContactAdded(() => { reload(); }), [reload]);
 
   const [scanOpen, setScanOpen] = useState(false);
   const submitAdd = useCallback(() => {

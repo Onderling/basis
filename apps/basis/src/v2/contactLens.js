@@ -121,6 +121,23 @@ export function cardPointLine(point, name = '') {
 }
 
 /**
+ * A CONTACT WAS ADDED THROUGH THE SHEET: told to whoever shows the book. The add runs outside the Contacts list (the
+ * scan route's painter, a link, the sheet's own hook), so the open list would keep showing the book as it was: it
+ * listens here and reads again. A repaint signal on this device only: it carries nothing anywhere.
+ * @param {(contact: object) => void} fn
+ * @returns {() => void} stop listening
+ */
+const contactAddedListeners = new Set();
+export function onContactAdded(fn) {
+  if (typeof fn !== 'function') return () => {};
+  contactAddedListeners.add(fn);
+  return () => { contactAddedListeners.delete(fn); };
+}
+function tellContactAdded(contact) {
+  for (const fn of [...contactAddedListeners]) { try { fn(contact); } catch { /* a screen that went away */ } }
+}
+
+/**
  * Add the contact AS the chosen persona, at the chosen level. The level is set for the pair circle's context
  * FIRST, so whatever founds that circle later says a release that already honours it; then the row is written
  * with the persona. A level that fails to set does not stop the add — the default disclosure is strict.
@@ -138,6 +155,7 @@ export async function addContactAs({ callSkill, payload: given, persona = DEFAUL
   }
   // a card that came from a shared link keeps its one-time token: the first turn to them carries it (L806)
   const r = await callSkill('pinboard', 'addContactFromQr', { payload, persona: chosen, ...(revealPreset ? { revealPreset } : {}), ...(typeof linkToken === 'string' && linkToken ? { linkToken } : {}) });
+  if (r?.contact) tellContactAdded(r.contact);   // the open Contacts list reads again (`onContactAdded`)
   // a device with no relay of its own adopts the point the card brought (the host's `adoptInheritedPoint`), said once
   let adoptedSay = null;
   if (r?.contact && typeof adoptPoint === 'function') {

@@ -12,7 +12,7 @@ import { Modal, View, ScrollView, Pressable, Text, StyleSheet, Alert } from 'rea
 import { RadioGroup, Actions, WizardTheme } from './wizards/_kit.js';
 import { wizardPalette } from './wizards/_palette.js';
 import {
-  contactAddSheetModel, addContactAs, contactLensModel, changeContactLens,
+  contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, cardPointLine,
 } from '../v2/contactLens.js';
 import { DEFAULT_PERSONA } from '../v2/contactPersona.js';
 import { personaLabel } from '../core/wizards/joinGroupState.js';   // the one persona label (wizards + this sheet)
@@ -26,6 +26,7 @@ export function ContactLensSheet({ visible, mode = 'change', model, t, theme, on
   const [level, setLevel] = useState(model?.revealPreset ?? 'profile');
   if (!model) return null;
   const personas = model.personas?.length ? model.personas : [{ id: DEFAULT_PERSONA, name: DEFAULT_PERSONA }];
+  const pointLine = cardPointLine(model.point, model.name);   // where the first message will go, named before the add
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
       <WizardTheme theme={theme}>
@@ -36,6 +37,7 @@ export function ContactLensSheet({ visible, mode = 'change', model, t, theme, on
                 {mode === 'add' ? t('circle.contacts.add_sheet.title', { name: model.name }) : t('circle.contacts.lens.title', { name: model.name })}
               </Text>
               {mode === 'add' ? <Text style={styles.intro}>{t('circle.contacts.add_sheet.intro', { name: model.name })}</Text> : null}
+              {mode === 'add' && pointLine ? <Text style={styles.intro} testID={`contact-add-point-${model.point.state}`}>{t(pointLine.key, pointLine.params)}</Text> : null}
               <RadioGroup
                 label={t('circle.contacts.lens.persona')}
                 value={persona}
@@ -74,7 +76,7 @@ export function ContactLensSheet({ visible, mode = 'change', model, t, theme, on
  * @param {Function} a.t
  * @param {object} [a.theme]
  */
-export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRelease = null, adoptPoint = null, t, theme } = {}) {
+export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRelease = null, adoptPoint = null, cardPointOf = null, t, theme } = {}) {
   const [ask, setAsk] = useState(null);   // { id, mode, model, resolve }
   const seq = useRef(0);
   const answer = useCallback((choice) => {
@@ -87,7 +89,7 @@ export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRel
 
   /** Add a card AFTER the sheet: the pinboard reply, or `null` when the person closed it (nothing added). */
   const addWithSheet = useCallback(async (payload) => {
-    const model = await contactAddSheetModel({ payload, callSkill });
+    const model = await contactAddSheetModel({ payload, callSkill, cardPointOf });
     if (!model) return callSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
     const choice = await askPerson('add', model);
     if (!choice) return null;
@@ -95,7 +97,7 @@ export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRel
     // a device with no relay of its own now uses the card's point: said once
     if (r?.adoptedSay) Alert.alert('', r.adoptedSay);
     return r;
-  }, [callSkill, pairCircleIdOf, askPerson, adoptPoint]);
+  }, [callSkill, pairCircleIdOf, askPerson, adoptPoint, cardPointOf]);
 
   /** The thread header's control: the row's lens, changed in place; `{ saved, personaName }` or `null` (closed). */
   const openLens = useCallback(async (contactId, name) => {

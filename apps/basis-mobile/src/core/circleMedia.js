@@ -10,7 +10,7 @@
  */
 import { onPolicyPostureChange } from '../../../basis/src/v2/circlePolicyStore.js';
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../../basis/src/v2/circleMediaGateway.js';
-import { getCircleSealStrategy, getCircleActorWebId } from './circlePods.js';
+import { getCircleSealStrategy, getCircleActorWebId, onCircleKeyVersionRaised } from './circlePods.js';
 import { resolveSealedThumbUri } from './mijHost.js';
 
 /** The session's one media bucket — the circles' compositions and the person's own (the launcher's self media). */
@@ -18,6 +18,8 @@ export const circleMediaBucket = makeDevMediaBucket();
 const circleMediaCompositions = new Map();   // circleId → Promise<composition|null>
 // a policy write that changes the circle's pod or posture: the composition built from the old one goes (web parity)
 onPolicyPostureChange((circleId) => { circleMediaCompositions.delete(circleId); });
+// a newer key version stored: the composition keeps the old strategy's seal, so it goes too (web parity)
+onCircleKeyVersionRaised((circleId) => { circleMediaCompositions.delete(circleId); });
 // One circle's picture opener, bound lazily (web parity: circleApp's `circlePictureResolver`). A roster row's picture
 // is sealed to ITS circle, a contact's to the pair circle — so a paint site names the circle and gets the opener here.
 // Cached per circle so a FaceView's `resolvePicture` keeps its identity across renders.

@@ -13,7 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine, takeUpCardPointOnSheet,
+  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine, takeUpCardPointOnSheet, onContactAdded,
 } from '../../src/v2/contactLens.js';
 import { cardPointOnAddSheet, createConnectionPoints, takeUpPointByHand } from '../../src/v2/connectionPoints.js';
 import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
@@ -147,6 +147,28 @@ describe('adding AS a persona', () => {
     expect(await (await addContactAs({ callSkill, payload: card({ relays: [POINT] }), checkPoint: async () => { throw new Error('agent down'); } })).pointChecked).toBeNull();
     // no host that checks: the add is as it was
     expect((await addContactAs({ callSkill, payload: card({ relays: [POINT] }) })).pointChecked).toBeUndefined();
+  });
+
+  it('an add tells whoever shows the book: the open Contacts list reads again; a refused add tells nobody', async () => {
+    const { callSkill } = fakeSkills();
+    const heard = [];
+    const off = onContactAdded((contact) => { heard.push(contact?.webid); });
+    await addContactAs({ callSkill, payload: card() });
+    expect(heard).toEqual(['them']);
+    // a listener that throws does not stop the add, nor the listeners after it
+    const offBad = onContactAdded(() => { throw new Error('a screen that went away'); });
+    const second = [];
+    const off2 = onContactAdded((c) => { second.push(c?.webid); });
+    expect((await addContactAs({ callSkill, payload: card() })).contact.webid).toBe('them');
+    expect(second).toEqual(['them']);
+    // refused: nothing was added, nobody is told
+    const refusing = vi.fn(async (app, op) => (op === 'addContactFromQr' ? { error: 'not a card' } : { ok: true }));
+    await addContactAs({ callSkill: refusing, payload: card() });
+    expect(heard).toEqual(['them', 'them']);
+    // unsubscribed: no longer told
+    off(); offBad(); off2();
+    await addContactAs({ callSkill, payload: card() });
+    expect(heard).toEqual(['them', 'them']);
   });
 
   it('an add that was refused tries no point', async () => {

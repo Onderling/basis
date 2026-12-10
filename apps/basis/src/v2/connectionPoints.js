@@ -709,6 +709,29 @@ export async function takeUpPoint(url, { circleId = null, points = null, saved =
 }
 
 /**
+ * A POINT THE PERSON TAKES UP BY HER OWN HAND, both halves: recorded as hers (`addManually`), then taken up
+ * (`takeUpPoint`). The points screen's add box and the add-contact sheet's "use this connection point" are the same act,
+ * so they say the same thing when it does not work. A point that is listed but not connected is a different (and
+ * recoverable) state from one that was never accepted: `listed` says which.
+ *
+ * @param {string} url
+ * @param {object} bag   what `takeUpPoint` takes; `bag.points` is the saving points store
+ * @param {object} [o]
+ * @param {() => void} [o.onListed]   the point is on the list now, the dial follows (a screen repaints here)
+ * @returns {Promise<{ok: boolean, listed: boolean, errorKey: string|null}>}
+ */
+export async function takeUpPointByHand(url, bag = {}, { onListed = null } = {}) {
+  let added = null;
+  try { added = bag?.points?.addManually?.(url) ?? null; } catch { added = null; }
+  if (!added?.ok) return { ok: false, listed: false, errorKey: pointAddErrorKey(added?.reason) };
+  try { onListed?.(); } catch { /* the screen's own repaint */ }
+  try {
+    const r = await takeUpPoint(url, bag);
+    return r.ok ? { ok: true, listed: true, errorKey: null } : { ok: false, listed: true, errorKey: 'circle.nearbyScreen.point_add_failed' };
+  } catch { return { ok: false, listed: true, errorKey: 'circle.nearbyScreen.point_add_failed' }; }
+}
+
+/**
  * Removing a point that IS the saved relay setting empties that setting too. Otherwise the device still "knows" the
  * relay it was just told to forget: no "nobody can reach you", and the next start dials the removed point again. The
  * shell empties it through its one set-relay path (an empty value = no connection point).

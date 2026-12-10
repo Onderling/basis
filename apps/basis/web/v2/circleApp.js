@@ -114,12 +114,12 @@ import { removeMemberDoor, changeRulesDoor, changeRoleDoor, changeSettingsDoor, 
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
 import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
 import {
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints,
+  createConnectionPoints, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints,
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
   createRelayQuestion, withRiddenCircles,
-  inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint, circleRelayUrls, recordMadeCirclePoints,
+  inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint, takeUpPointByHand, circleRelayUrls, recordMadeCirclePoints,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
@@ -3500,7 +3500,7 @@ async function loadTaskGrants({ taskId, circleId } = {}) {
 function openLensForm(extra) { mountMyDataWizard(renderContactLensPanel, { t, ...extra }); }
 /** Add a card AFTER the sheet: the chosen lens, or `null` when the person closed it (nothing added). */
 async function addContactWithSheet(payload, { linkToken = null } = {}) {
-  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points) => _peerAgent?.cardPointFor?.(points) ?? null });
+  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points) => _peerAgent?.cardPointFor?.(points) ?? null, takeUpPoint: (url) => takeUpPointByHand(url, pointTakeUp()) });
   // not a card this decoder reads: hand it to pinboard as before, which refuses it with its own reason
   if (!model) return rawCallSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
   const choice = await new Promise((resolve) => openLensForm({
@@ -4350,15 +4350,11 @@ function showConnectionPoints() {
   /** Record it, then dial it. Both halves are reported: a point that is listed but not connected is a
    *  different (and recoverable) state from one that was never accepted at all. */
   async function addRelayByHand(url, pointsStore, redraw) {
-    const added = pointsStore.addManually(url);
-    if (!added?.ok) { addError = pointAddErrorKey(added?.reason); redraw(); return; }
-    addError = null; redraw();
-    try {
-      // the one way a point is taken up (shared: connectionPoints.js `takeUpPoint`): with no relay yet it becomes the
-      // relay (saved, dialled as the primary, the circle addresses registered on it), else it is added beside it
-      const r = await takeUpPoint(url, pointTakeUp());
-      addError = r.ok ? null : 'circle.nearbyScreen.point_add_failed';
-    } catch { addError = 'circle.nearbyScreen.point_add_failed'; }
+    // the one way a point is taken up by hand (shared: connectionPoints.js `takeUpPointByHand`): listed, then with no
+    // relay yet it becomes the relay (saved, dialled as the primary, the circle addresses registered on it), else it is
+    // added beside it
+    const r = await takeUpPointByHand(url, { ...pointTakeUp(), points: pointsStore }, { onListed: () => { addError = null; redraw(); } });
+    addError = r.errorKey;
     redraw();
   }
 }

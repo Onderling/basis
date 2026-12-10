@@ -68,7 +68,7 @@ export function presetFromDisclosure(ctx) {
  * persona and your usual level. `null` when the payload is not a contact card (the shell adds nothing).
  * @returns {Promise<null|{payload: string, webid: string, name: string, personas: Array<{id,name}>, persona: string, revealPreset: string, presets: string[]}>}
  */
-export async function contactAddSheetModel({ payload: given, callSkill, cardPointOf = null } = {}) {
+export async function contactAddSheetModel({ payload: given, callSkill, cardPointOf = null, takeUpPoint = null } = {}) {
   // a shared link (card + one-time token) is read as its card here; the add keeps the token (`addContactAs`)
   const payload = cardOf(given);
   const card = decodeContactCard(payload);
@@ -77,6 +77,7 @@ export async function contactAddSheetModel({ payload: given, callSkill, cardPoin
     loadPersonas({ callSkill }).catch(() => []),
     loadPersonalRevealDefault({ callSkill }),
   ]);
+  const pointNow = () => { try { return typeof cardPointOf === 'function' ? (cardPointOf(card.relays ?? []) ?? null) : null; } catch { return null; } };
   return {
     payload,
     webid: card.webid,
@@ -87,8 +88,25 @@ export async function contactAddSheetModel({ payload: given, callSkill, cardPoin
     presets: [...REVEAL_PRESETS],
     // where the first message to them will go, named before the add (the host's `agent.cardPointFor`); null: the card
     // names no connection point, or the host cannot say
-    point: (() => { try { return typeof cardPointOf === 'function' ? (cardPointOf(card.relays ?? []) ?? null) : null; } catch { return null; } })(),
+    point: pointNow(),
+    pointNow,
+    // her own tap on a point left out as local (the host's take-up by hand, `takeUpPointByHand`); null: not offered
+    takeUpPoint: typeof takeUpPoint === 'function' ? takeUpPoint : null,
   };
+}
+
+/**
+ * THE PERSON TAKES THE CARD'S LEFT-OUT POINT UP HERSELF, on the add sheet: the host's take-up by hand, then the point is
+ * read again, so the line says what is true now (hers, already used) or why it did not work. Both shells call this and
+ * paint the answer.
+ * @returns {Promise<{point: object|null, errorKey: string|null}>}
+ */
+export async function takeUpCardPointOnSheet(model) {
+  if (model?.point?.state !== 'local' || typeof model.takeUpPoint !== 'function') return { point: model?.point ?? null, errorKey: null };
+  let r = null;
+  try { r = await model.takeUpPoint(model.point.url); } catch { r = { ok: false, errorKey: 'circle.nearbyScreen.point_add_failed' }; }
+  const point = model.pointNow?.() ?? model.point;
+  return { point, errorKey: r?.ok ? null : (r?.errorKey ?? 'circle.nearbyScreen.point_add_failed') };
 }
 
 /** The words for the card's point on the add sheet, as a locale key and its values: both shells say the same line. */

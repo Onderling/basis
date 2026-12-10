@@ -6871,6 +6871,10 @@
       "point_local": {
         "text": "{{name}}'s card names {{point}}, an address on your own device or network. A card from someone else cannot make your device connect there, so it is not used unless you choose it yourself.",
         "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
+      },
+      "point_take_up": {
+        "text": "Use this connection point",
+        "doc": "Add sheet — button under the left-out local point: the person takes the point up herself, as one of her own."
       }
     },
     "added_named": {

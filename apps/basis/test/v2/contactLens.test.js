@@ -12,9 +12,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine,
+  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine, takeUpCardPointOnSheet,
 } from '../../src/v2/contactLens.js';
-import { cardPointOnAddSheet } from '../../src/v2/connectionPoints.js';
+import { cardPointOnAddSheet, createConnectionPoints, takeUpPointByHand } from '../../src/v2/connectionPoints.js';
 import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
 import { personaPresetKeys } from '../../src/v2/memberCards.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
@@ -67,6 +67,34 @@ describe('the add sheet', () => {
     expect((await contactAddSheetModel({ payload: card(), callSkill, cardPointOf })).point).toBeNull();
     expect((await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill })).point).toBeNull();
     expect((await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill, cardPointOf: () => { throw new Error('agent down'); } })).point).toBeNull();
+  });
+
+  it('her own tap on a left-out local point: taken up by hand, then the line says it is hers; a failure is said, the point stays offered', async () => {
+    const { callSkill } = fakeSkills();
+    const LOCAL = 'ws://192.168.1.20:8787';
+    const ridden = [];
+    const cardPointOf = (points) => cardPointOnAddSheet({ points, ridden });
+    const store = createConnectionPoints();
+    const dialled = [];
+    const takeUpPoint = (url) => takeUpPointByHand(url, { points: store, addRelay: async (u) => { dialled.push(u); ridden.push(u); return { ok: true }; }, primaryUrl: 'wss://mine.example', saved: 'wss://mine.example' });
+    const m = await contactAddSheetModel({ payload: card({ relays: [LOCAL] }), callSkill, cardPointOf, takeUpPoint });
+    expect(m.point.state).toBe('local');
+    const r = await takeUpCardPointOnSheet(m);
+    expect(dialled).toEqual([LOCAL]);
+    expect(store.list().find((p) => p.url === LOCAL)?.source, 'listed as a point she added herself').toBe('manual');
+    expect(r).toEqual({ point: { url: LOCAL, host: '192.168.1.20:8787', state: 'known' }, errorKey: null });
+
+    // the dial fails: listed, said, still offered
+    const failing = await contactAddSheetModel({
+      payload: card({ relays: ['ws://10.0.0.9:1'] }), callSkill, cardPointOf,
+      takeUpPoint: (url) => takeUpPointByHand(url, { points: createConnectionPoints(), addRelay: async () => ({ ok: false }), primaryUrl: 'wss://mine.example', saved: 'wss://mine.example' }),
+    });
+    const f = await takeUpCardPointOnSheet(failing);
+    expect(f.errorKey).toBe('circle.nearbyScreen.point_add_failed');
+    expect(f.point.state).toBe('local');
+    // not offered for a point that is not left out, or by a host that hands no take-up
+    expect(await takeUpCardPointOnSheet({ point: { state: 'new', url: 'wss://x.example' }, takeUpPoint: () => { throw new Error('never'); } })).toEqual({ point: { state: 'new', url: 'wss://x.example' }, errorKey: null });
+    expect((await contactAddSheetModel({ payload: card({ relays: [LOCAL] }), callSkill, cardPointOf })).takeUpPoint).toBeNull();
   });
 
   it('one line per state, in both languages, with the point\'s host and the contact\'s name', () => {

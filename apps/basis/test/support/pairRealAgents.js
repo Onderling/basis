@@ -102,6 +102,7 @@ import {
   setStoragePolicy as createGroupSetStorage,
 } from '../../src/core/wizards/createGroupState.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
+import { createConnectionPoints, circleRelayUrls, recordJoinedCirclePoints, inviteRelayUrl } from '../../src/v2/connectionPoints.js';
 
 /** Quiet logger so the handler modules don't spam the test output. */
 const QUIET = { info() {}, warn() {}, error() {}, debug() {} };
@@ -188,8 +189,13 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   // The peer → kringen index the shells keep (`circleGroupsIndex`): which circles this device shares with a peer —
   // what the DM seal reads a contact's root-revealed key from, and what the pair roster's route needs.
   const groupsIndex = makeCircleGroupsIndex();
+  // The connection points, as both shells keep them: a circle is recorded on the relay it rides (at a join, from the
+  // invite; at a create, from the relay this device knows), and the agent scopes a send by that record.
+  const points = createConnectionPoints();
+  const relayRef = { url: null };   // this node's own relay, set when it connects over one (`connectNodesOverRelay`)
   const agent = await createRealHouseholdAgent({
     circlesForPeer: (addr) => groupsIndex.groupsFor(addr),
+    circlePointsFor: (cid) => circleRelayUrls(points.list(), cid),
     // Test-only seam: the browser wires this inside connectPeerTransport; in node
     // we hand it in via the existing secureAgentOpts pass-through. Ref-indirected
     // so the router can be built after boot with the live callSkill/sendPeerMessage.
@@ -302,9 +308,11 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   // pair roster below AND to `joinExistingCircle`'s wizard join. Without it on the wizard join, this device's per-circle
   // address was never on the bus, so the admin's membership fan to it was held unreachable and a co-member never learned a
   // later joiner; the harness's mesh introductions hid that (no shell sends them).
-  const onJoined = async ({ circleId }) => {
+  const onJoined = async ({ circleId, invite = null }) => {
     const r = await makeCircleReachable({
-      agent, circleId,
+      agent, circleId, invite,
+      // the joined circle's point from what the invite carried, as both shells record it
+      recordPoints: ({ invite: inv, circleId: cid }) => recordJoinedCirclePoints({ store: points, invite: inv, circleId: cid }),
       // the presence half as the shells run it: this device's per-circle address (and the person address) bound on
       // its transport, so a message to it over the pair roster can land — `bindCircleAddresses`, for this node
       registerCirclePresence: () => pairSeams.bindSelf?.(circleId),
@@ -648,7 +656,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     logger: QUIET,
   });
 
-  const node = { agent, pubKey, received, sendPeerRedeem, pendingMap, label, pairRoster, onJoined,
+  const node = { agent, pubKey, received, sendPeerRedeem, pendingMap, label, pairRoster, onJoined, points, relayRef,
     // the inbound subtypes this node answers (a fitness test compares them with the lane table the shells compose)
     handlerSubtypes: Object.keys(handlers),
     // this device's presence in a circle: its per-circle address bound on its transport (the shells' `registerCirclePresence`)
@@ -739,6 +747,7 @@ export async function connectAgentsOverNkn(a, b) {
  */
 export async function connectNodesOverRelay(nodes, { relayUrl }) {
   for (const n of nodes.filter(Boolean)) {
+    if (n.relayRef) n.relayRef.url = relayUrl;   // the relay this device knows: what its invites and its made circles name
     await n.agent.connectPeerTransport({
       relayUrl,
       onPeerMessage: (env) => n._routerRef.fn?.(env),
@@ -922,7 +931,9 @@ export async function joinExistingCircle(admin, joiner, { groupId = 'peer-circle
   const joinerCallSkill = (app, op, args) => joiner.agent.callSkill(app, op, args);
 
   // the circle's own self as the admin to redeem with, as the shells name it
-  const invite = await buildCircleInviteUri({ callSkill: adminCallSkill, circleId: groupId, adminPeerAddr: admin.agent.circleSelf?.(groupId)?.webid ?? admin.pubKey, ...(forFunction ? { forFunction: true } : {}), ...(podUrl ? { podBacked: true, podUrl } : {}) });
+  // the relay the invite names, as the shells choose it: the circle's recorded point, else the relay the admin knows
+  const relayUrl = admin.points ? inviteRelayUrl({ circleId: groupId, pointsFor: (id) => admin.points.pointsFor(id), saved: admin.relayRef?.url ?? null, list: admin.points.list() }) : null;
+  const invite = await buildCircleInviteUri({ callSkill: adminCallSkill, circleId: groupId, ...(relayUrl ? { relayUrl } : {}), adminPeerAddr: admin.agent.circleSelf?.(groupId)?.webid ?? admin.pubKey, ...(forFunction ? { forFunction: true } : {}), ...(podUrl ? { podBacked: true, podUrl } : {}) });
   if (invite?.error) throw new Error(`buildCircleInviteUri failed: ${invite.error}`);
 
   const joined = await joinCircleFromInvite({

@@ -393,6 +393,21 @@ export function recordJoinedCirclePoints({ store, invite, circleId } = {}) {
 }
 
 /**
+ * THE RELAYS A CIRCLE IS RECORDED ON, from the points list (`store.list()`): what a send to the circle, or to a person
+ * known from it, is scoped to (the agent's `circlePointsFor`). Pods are not relays; a point the person did not adopt
+ * carries nothing. The one filter web, the phone and the test harness read.
+ *
+ * @param {Array<object>} list
+ * @param {string} circleId
+ * @returns {string[]}
+ */
+export function circleRelayUrls(list, circleId) {
+  return (Array.isArray(list) ? list : [])
+    .filter((p) => p?.kind !== POINT_KIND.POD && p?.adopted !== false && Array.isArray(p?.circles) && p.circles.includes(circleId))
+    .map((p) => p.url);
+}
+
+/**
  * Which relay to connect to at BOOT — the point that closes the reachability hole.
  *
  * A device was only on a circle's relay *while joining it*: the join dials the endpoint the invite names

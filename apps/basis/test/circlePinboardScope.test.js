@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   scopePinboardCallSkill, keepForCircle, SCOPED_WRITE_OPS, SCOPED_LIST_OPS,
 } from '../src/v2/circlePinboardScope.js';
+import { wrapStrategyWithKeyEventFold } from '../src/v2/keyEventStore.js';
 
 describe('keepForCircle', () => {
   it('keeps everything when no active circle', () => {
@@ -189,5 +190,22 @@ describe('scopePinboardCallSkill — sealed image attachments', () => {
     await expect(scoped('pinboard', 'postRequest', { text: 'x', attachments: [inlineImage()] }))
       .rejects.toThrow(/media-gateway-unavailable/);
     expect(cs).not.toHaveBeenCalled();
+  });
+});
+
+describe('a scoped write and a strategy kept from before a rotation', () => {
+  it('the kept strategy refuses as outdated: the getter is asked once more and the text is sealed under the newest', async () => {
+    const events = [{ version: 1 }];
+    const inner = (v) => ({ seal: (t) => `v${v}:${t}`, open: (t) => t });
+    const build = () => wrapStrategyWithKeyEventFold(inner(Math.max(...events.map((e) => e.version))), { listEvents: () => events, groupId: 'c1', privateKey: 'k' });
+    const kept = build();
+    let asked = 0;
+    const getSealStrategy = async () => { asked += 1; return asked === 1 ? kept : build(); };
+    const sent = [];
+    const scoped = scopePinboardCallSkill(async (a, o, x) => { sent.push(x); return { ok: true }; }, 'c1', getSealStrategy, null, { sealed: () => true });
+    events.push({ version: 2 });   // a rotation was stored after the strategy was built
+    await scoped('pinboard', 'postRequest', { text: 'hallo' });
+    expect(sent[0].text, 'the text was sealed under the version the kept strategy was built with').toBe('v2:hallo');
+    expect(asked).toBe(2);
   });
 });

@@ -2025,6 +2025,10 @@ function recordCircleKeyEvent(circleId, event) {
   if (recorded) circleSealStrategies.delete(circleId);
   return recorded;
 }
+// A NEWER KEY VERSION STORED, by either way into the store (a recorded event, the lane's refresh): the strategy and
+// what was COMPOSED from it go (the media gateway keeps the strategy's seal, the share enforcement its lists), so
+// nothing kept goes on sealing under the version a removed member or a revoked device holds.
+circleKeyEventStore.onNewerVersion((circleId) => { circleSealStrategies.delete(circleId); circleMediaCompositions.delete(circleId); _shareEnforcementByCircle.delete(circleId); });
 // routes pinboard membership events (redeem/leave) to the joined circle's producer, so
 // a new member's sealing key is wrapped into that circle's group key (multi-member sealing).
 // V0: routes to a LIVE producer (circle opened on this device); seeding from prior redemptions

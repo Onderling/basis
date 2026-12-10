@@ -875,7 +875,7 @@ export default function CircleLauncherScreen({
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
   const takeCardPoint = useMemo(() => cardPointTaker(bundle), [bundle]);   // the add sheet: her own tap on a left-out local point
   const contactLens = useContactLensSheet({
-    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, takeUpPoint: takeCardPoint, t, theme,
+    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, checkPoint: bundle?.agent?.cardPointAnswers, takeUpPoint: takeCardPoint, t, theme,
   });
   // a card opened as a link: the same add sheet the scanner's path opens, once per handed link
   useEffect(() => {

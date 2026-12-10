@@ -57,7 +57,7 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
   const takeCardPoint = useMemo(() => cardPointTaker(bundle), [bundle]);   // the add sheet: her own tap on a left-out local point
   const lens = useContactLensSheet({
-    callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, takeUpPoint: takeCardPoint, t, theme,
+    callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, checkPoint: bundle?.agent?.cardPointAnswers, takeUpPoint: takeCardPoint, t, theme,
   });
   // Hidden contacts (L106, web parity with contactsRoster.js) fold away at the bottom: the row stays, out of
   // sight, until they write again or the person shows them. A list of only hidden contacts is not empty.

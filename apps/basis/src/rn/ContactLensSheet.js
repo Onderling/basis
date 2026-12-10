@@ -88,10 +88,11 @@ export function ContactLensSheet({ visible, mode = 'change', model, t, theme, on
  * @param {(contactWebid: string) => string} [a.pairCircleIdOf]   the pair roster's own `pairCircleIdFor`
  * @param {(circleId: string, personaId: string) => Promise<any>} [a.shareRelease]   the bundle's `shareCircleRelease`
  * @param {(contact: object) => Promise<{adopted: string|null, say: string|null}>} [a.adoptPoint]   the host's adoption of a card's point
+ * @param {(points: string[]) => Promise<{point: object|null, answers: boolean|null}>} [a.checkPoint]   the host's try of the card's point after the add (`agent.cardPointAnswers`)
  * @param {Function} a.t
  * @param {object} [a.theme]
  */
-export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRelease = null, adoptPoint = null, cardPointOf = null, takeUpPoint = null, t, theme } = {}) {
+export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRelease = null, adoptPoint = null, cardPointOf = null, checkPoint = null, takeUpPoint = null, t, theme } = {}) {
   const [ask, setAsk] = useState(null);   // { id, mode, model, resolve }
   const seq = useRef(0);
   const answer = useCallback((choice) => {
@@ -108,11 +109,13 @@ export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRel
     if (!model) return callSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
     const choice = await askPerson('add', model);
     if (!choice) return null;
-    const r = await addContactAs({ callSkill, payload, ...choice, pairCircleIdOf, adoptPoint });
+    const r = await addContactAs({ callSkill, payload, ...choice, pairCircleIdOf, adoptPoint, checkPoint });
     // a device with no relay of its own now uses the card's point: said once
     if (r?.adoptedSay) Alert.alert('', r.adoptedSay);
+    // the card's point was tried at the add: one that did not answer is said, once
+    r?.pointChecked?.then((line) => { if (line) Alert.alert('', t(line.key, line.params)); });
     return r;
-  }, [callSkill, pairCircleIdOf, askPerson, adoptPoint, cardPointOf, takeUpPoint]);
+  }, [callSkill, pairCircleIdOf, askPerson, adoptPoint, cardPointOf, checkPoint, takeUpPoint, t]);
 
   /** The thread header's control: the row's lens, changed in place; `{ saved, personaName }` or `null` (closed). */
   const openLens = useCallback(async (contactId, name) => {

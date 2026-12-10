@@ -1,3 +1,4 @@
+// @reads-source: the two locale files are read as text for the add sheet's point lines, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * CHOOSING WHAT A CONTACT SEES OF YOU — in the add flow, and later on the thread (L125, Frits 2026-09-24: "both").
  *

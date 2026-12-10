@@ -93,6 +93,10 @@ export const SEAMS = Object.freeze([
   // host records the circle in its points list (`recordMadeCirclePoints`), as a join records its own from the invite.
   // The box keeps no points list: its `circlePointsFor` answers its one relay for every circle.
   { id: 'made-circle-point', pattern: /onCircleMade:/, shells: ['web', 'mobile'], why: 'a circle made on this device and recorded on no point leaves its founder\'s sends unscoped: a message for a member is then tried on every relay the founder is on' },
+  // The box has no add-contact screen: a card reaches it with a message, nobody is there to read a line, and its agent
+  // leaves a local point out by the same rule.
+  { id: 'card-point-on-add-sheet', pattern: /cardPointFor/, shells: ['web', 'mobile'], why: 'the add-contact sheet names where the first message will go before the contact is added; without the agent\'s reading the sheet says nothing and a new connection point is dialled without a word' },
+  { id: 'card-point-take-up', pattern: /takeUpPoint: /, shells: ['web', 'mobile'], why: 'a card\'s point on the own machine or network is left out; without her own take-up on the sheet a housemate\'s card naming the box at home can never be used' },
   { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   // THE INVITE'S NKN ADDRESS IS THE AGENT'S ANSWER: the invite sheet hands the agent's `inviteNkn` to the shared builder,
   // which asks it for the admin persona's address and, with no connection point, keeps that persona's NKN on until the

@@ -158,7 +158,10 @@ describe('the strategy wrapper asks the hold at every seal', () => {
     expect(() => strat.seal('a')).toThrow(SEALED_KEY_NOT_READY);
     expect(told).toBe(1);
     events.push({ version: 2 });
-    expect(strat.seal('b')).toBe('sealed:b');
+    // the newer version ended the hold; the KEPT strategy is outdated by it (not told: that is not the hold's refusal),
+    // and one built now seals
+    expect(() => strat.seal('b')).toThrow(SEALED_KEY_OUTDATED);
+    expect(wrapStrategyWithKeyEventFold(inner, { listEvents: () => events, groupId: 'c', privateKey: 'k', heldAbove: () => above, onRefused: () => { told += 1; throw new Error('a listener that throws does not change the refusal'); } }).seal('b')).toBe('sealed:b');
     expect(told).toBe(1);
   });
 

@@ -2630,7 +2630,11 @@ export async function createSecureAgent(opts = {}) {
       // anything else registered, then NKN last (reachable here only when the user accepted the fallback).
       const reachable = (t) => (typeof t.canReach !== 'function' ? true : t.canReach(addr) === true);
       const candidates = [relayTransport, ...extraTransports.values(), peerTransport].filter(Boolean);
-      const pick = candidates.find((t) => eligibleUnderScope(t, scope) && reachable(t));
+      // Several may be eligible (a circle on two points): the one this member last spoke to us on is where they are. A
+      // relay socket's `canReach` says only that it is connected, so the first eligible one is a guess.
+      const eligible = candidates.filter((t) => eligibleUnderScope(t, scope) && reachable(t));
+      const theirs = heardFrom(addr);
+      const pick = eligible.find((t) => t === theirs) ?? eligible[0];
       if (!pick) return null;
       const name = pick === relayTransport ? 'relay'
         : pick === peerTransport ? 'nkn'
@@ -2972,9 +2976,15 @@ export async function createSecureAgent(opts = {}) {
     // timeout, which is why the ordering will matter once a contact card carries the person's own relays
     // — then the first attempt is usually the right one and this becomes the fallback it should be.
     //
-    // Only when NOTHING names a route: a scope with points is a route that is known, and it is used.
+    // A scope with points is a route that is known, and it is used: with ONE relay of ours under it there is nothing to
+    // sweep. With SEVERAL (a circle on two points) the scope does not say which one this member is on: the relay they
+    // last spoke to us on carries it alone (`route`), and a member not heard from yet is tried on each relay the scope
+    // allows, once, as a route-less message is. Without that every scoped send left on the first connected relay, which
+    // took the frame, and a member on the other point got nothing while the sender read "delivered".
     const routeNamed = Array.isArray(opts?.scope?.points) && opts.scope.points.length > 0;
-    const sweep = routeNamed ? [] : relaySweep(addr);
+    const underScope = routeNamed ? relaySweep(addr).filter(({ transport }) => eligibleUnderScope(transport, opts.scope)) : [];
+    const heardUnderScope = routeNamed && underScope.some(({ transport }) => transport === heardFrom(addr));
+    const sweep = routeNamed ? (heardUnderScope ? [] : underScope) : relaySweep(addr);
     if (sweep.length > 1) {
       // ONE AT A TIME, and briefly.
       //

@@ -8,6 +8,7 @@
  */
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { personaLabel } from '../../src/core/wizards/joinGroupState.js';   // the one persona label (wizards + this panel)
+import { cardPointLine, takeUpCardPointOnSheet } from '../../src/v2/contactLens.js';
 
 /**
  * @param {object} o
@@ -38,6 +39,38 @@ export function renderContactLensPanel({ container, doc = document, t, onClose, 
     intro.className = 'cc-lens__intro';
     intro.textContent = tr('circle.contacts.add_sheet.intro', { name: model.name });
     wrap.appendChild(intro);
+    // where the first message will go, named before the add (the shared `cardPointLine`)
+    const line = cardPointLine(model.point, model.name);
+    if (line) {
+      const point = doc.createElement('p');
+      point.className = 'cc-lens__point';
+      const say = (pt) => {
+        const l = cardPointLine(pt, model.name);
+        point.dataset.testid = `contact-add-point-${pt?.state ?? 'none'}`;
+        point.textContent = l ? tr(l.key, l.params) : '';
+      };
+      say(model.point);
+      wrap.appendChild(point);
+      // a point left out as local: her own tap takes it up (the shared `takeUpCardPointOnSheet`), the line then says
+      // what is true now
+      if (model.point.state === 'local' && model.takeUpPoint) {
+        const take = doc.createElement('button');
+        take.type = 'button';
+        take.className = 'cc-btn cc-btn--quiet cc-lens__take-point';
+        take.textContent = tr('circle.contacts.add_sheet.point_take_up');
+        const failed = doc.createElement('p');
+        failed.className = 'cc-lens__hint cc-lens__point-failed';
+        take.addEventListener('click', async () => {
+          take.disabled = true;
+          const r = await takeUpCardPointOnSheet(model);
+          model.point = r.point;
+          say(r.point);
+          failed.textContent = r.errorKey ? tr(r.errorKey) : '';
+          if (r.point?.state === 'local') take.disabled = false; else take.remove();
+        });
+        wrap.append(take, failed);
+      }
+    }
   }
 
   const choice = { persona: model.persona, revealPreset: model.revealPreset };

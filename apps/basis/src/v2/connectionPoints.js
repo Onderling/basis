@@ -383,6 +383,33 @@ export function cardPointLeftOut(url, { ridden = [], mayBeLocal = false, same = 
   return !(Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, url));
 }
 
+/**
+ * THE CARD'S POINT AS THE ADD-CONTACT SCREEN NAMES IT, before the contact is added: the point the first message will
+ * take (the first of the card's points the send's scope keeps, `contactRelayScope`), and what it is to this device:
+ *   - `known`: this device rides it already; it is only named;
+ *   - `new`:   it will be dialled at the first message and then sees this device's chat address and IP address; adding
+ *              the contact is the approval;
+ *   - `local`: the card names only an address on the own machine or network: left out (`cardPointLeftOut`) until the
+ *              person takes it up herself.
+ * `null`: the card names no relay at all. `host` is what a screen shows (never the whole url).
+ *
+ * @param {object} a
+ * @param {string[]} [a.points]   the card's relays
+ * @param {string[]} [a.ridden]   the relays this device rides as its own
+ * @param {boolean} [a.cardPointsMayBeLocal]
+ * @param {(x: string, y: string) => boolean} [a.same]
+ * @returns {null | {url: string, host: string, state: 'known'|'new'|'local'}}
+ */
+export function cardPointOnAddSheet({ points = [], ridden = [], cardPointsMayBeLocal = false, same = (x, y) => x === y } = {}) {
+  const relays = (Array.isArray(points) ? points : []).filter((u) => isRelayUrl(u));
+  if (!relays.length) return null;
+  const hostOf = (u) => { try { return new URL(u.trim()).host; } catch { return u; } };
+  const rides = (u) => (Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, u));
+  const usable = relays.find((u) => !cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, same }));
+  if (!usable) return { url: relays[0], host: hostOf(relays[0]), state: 'local' };
+  return { url: usable, host: hostOf(usable), state: rides(usable) ? 'known' : 'new' };
+}
+
 /** Why a relay address was not taken, as `addManually` / `addFromContact` report it. */
 function relayRefusalReason(url) {
   return relayAddressRefusal(url) === 'plain-on-public-host' ? 'plain-ws-public' : 'invalid-url';
@@ -679,6 +706,29 @@ export async function takeUpPoint(url, { circleId = null, points = null, saved =
   const r = await addRelay(url);
   try { registerPresence?.(); } catch { /* registered again at the next connect */ }
   return { route: 'add', ok: !(r && r.ok === false), ...(r?.error ? { error: r.error } : {}) };
+}
+
+/**
+ * A POINT THE PERSON TAKES UP BY HER OWN HAND, both halves: recorded as hers (`addManually`), then taken up
+ * (`takeUpPoint`). The points screen's add box and the add-contact sheet's "use this connection point" are the same act,
+ * so they say the same thing when it does not work. A point that is listed but not connected is a different (and
+ * recoverable) state from one that was never accepted: `listed` says which.
+ *
+ * @param {string} url
+ * @param {object} bag   what `takeUpPoint` takes; `bag.points` is the saving points store
+ * @param {object} [o]
+ * @param {() => void} [o.onListed]   the point is on the list now, the dial follows (a screen repaints here)
+ * @returns {Promise<{ok: boolean, listed: boolean, errorKey: string|null}>}
+ */
+export async function takeUpPointByHand(url, bag = {}, { onListed = null } = {}) {
+  let added = null;
+  try { added = bag?.points?.addManually?.(url) ?? null; } catch { added = null; }
+  if (!added?.ok) return { ok: false, listed: false, errorKey: pointAddErrorKey(added?.reason) };
+  try { onListed?.(); } catch { /* the screen's own repaint */ }
+  try {
+    const r = await takeUpPoint(url, bag);
+    return r.ok ? { ok: true, listed: true, errorKey: null } : { ok: false, listed: true, errorKey: 'circle.nearbyScreen.point_add_failed' };
+  } catch { return { ok: false, listed: true, errorKey: 'circle.nearbyScreen.point_add_failed' }; }
 }
 
 /**

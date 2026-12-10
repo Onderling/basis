@@ -286,7 +286,7 @@ export { registerCircleAddresses, unregisterCircleAddresses, registerCircleAddre
                                                 from './v2/circleAddressRegistration.js';
 export {
   createConnectionPoints, pointAddErrorKey, isRelayUrl, POINT_SOURCE, POINT_SOURCE_LABELS, POINT_KIND, POINT_STATUS_LABELS,
-  pointStatus, relayUrlsForCircles, contactRelayScope, cardPointLeftOut,
+  pointStatus, relayUrlsForCircles, contactRelayScope, cardPointLeftOut, cardPointOnAddSheet,
   // The RN launcher consumes these three via this entry — they were MISSING here (Metro interop turns a
   // missing named export into `undefined`, so the points screen crashed only when opened; the
   // basisIndexExports guard in basis-mobile now pins every launcher import against this entry).
@@ -297,6 +297,7 @@ export {
   // the invite's relay and a removed point that was the relay setting (the phone launcher reads both through this entry)
   inviteRelayUrl, removingForgetsRelaySetting,
   takeUpPoint,           // the one way a point is taken up: by hand, and the point a restore or an offer names
+  takeUpPointByHand,     // recorded as the person's own, then taken up: the points screen's add and the add-contact sheet's tap
 } from './v2/connectionPoints.js';
 export {
   createFallbackOffer, fallbackOfferStateIo, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,

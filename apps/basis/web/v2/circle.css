@@ -1598,7 +1598,7 @@
 
 /* The contact lens (adding a person, and "who are you for this contact"): it had no styles — the title ran out of the
    card on an unnamed address, "Als"/"Hoeveel" sat glued to native selects (screen walk, 2026-10-22). */
-.cc-lens__title, .cc-lens__intro { overflow-wrap: anywhere; }
+.cc-lens__title, .cc-lens__intro, .cc-lens__point { overflow-wrap: anywhere; }
 .cc-lens__field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 0; font-size: 13px; }
 .cc-lens__label { color: var(--ink-soft); }
 .cc-lens__field select { font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; }

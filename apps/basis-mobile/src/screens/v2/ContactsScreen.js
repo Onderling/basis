@@ -28,7 +28,7 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 // L125 — the add sheet: what the new contact sees of you, asked before the card is added (web parity)
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';   // never the key on screen
-import { contactPointAdopter } from './RelayQuestionModal.js';
+import { contactPointAdopter, cardPointTaker } from './RelayQuestionModal.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 // `unread` — per contact `{unread, lastTs}` from the shared `buildContactUnread` (the launcher computes it, web parity).
@@ -55,8 +55,9 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   const [error, setError] = useState(false);
   // a device with no relay of its own adopts the point a scanned card brings (said once)
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
+  const takeCardPoint = useMemo(() => cardPointTaker(bundle), [bundle]);   // the add sheet: her own tap on a left-out local point
   const lens = useContactLensSheet({
-    callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, t, theme,
+    callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, checkPoint: bundle?.agent?.cardPointAnswers, takeUpPoint: takeCardPoint, t, theme,
   });
   // Hidden contacts (L106, web parity with contactsRoster.js) fold away at the bottom: the row stays, out of
   // sight, until they write again or the person shows them. A list of only hidden contacts is not empty.

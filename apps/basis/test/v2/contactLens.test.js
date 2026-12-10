@@ -1,3 +1,4 @@
+// @reads-source: the two locale files are read as text for the add sheet's point lines, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * CHOOSING WHAT A CONTACT SEES OF YOU — in the add flow, and later on the thread (L125, Frits 2026-09-24: "both").
  *
@@ -10,9 +11,11 @@
  * the persona's release is what the pair roster says there.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
-  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure,
+  contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine, takeUpCardPointOnSheet,
 } from '../../src/v2/contactLens.js';
+import { cardPointOnAddSheet, createConnectionPoints, takeUpPointByHand } from '../../src/v2/connectionPoints.js';
 import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
 import { personaPresetKeys } from '../../src/v2/memberCards.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
@@ -50,6 +53,63 @@ describe('the add sheet', () => {
     const { callSkill } = fakeSkills();
     expect(await contactAddSheetModel({ payload: 'not a card', callSkill })).toBeNull();
   });
+
+  it('names the card\'s connection point before the add: the card\'s relays go to the host\'s reading, its answer is the model\'s point', async () => {
+    const { callSkill } = fakeSkills();
+    const asked = [];
+    const cardPointOf = (points) => { asked.push(points); return cardPointOnAddSheet({ points }); };
+    const m = await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill, cardPointOf });
+    expect(asked).toEqual([['wss://relay.anne.example']]);
+    expect(m.point).toEqual({ url: 'wss://relay.anne.example', host: 'relay.anne.example', state: 'new' });
+    // a card naming only an address on the own network: said as left out
+    const local = await contactAddSheetModel({ payload: card({ relays: ['ws://192.168.1.20:8787'] }), callSkill, cardPointOf });
+    expect(local.point.state).toBe('local');
+    // no point on the card, or a host that cannot say: nothing shown, the add works as before
+    expect((await contactAddSheetModel({ payload: card(), callSkill, cardPointOf })).point).toBeNull();
+    expect((await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill })).point).toBeNull();
+    expect((await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill, cardPointOf: () => { throw new Error('agent down'); } })).point).toBeNull();
+  });
+
+  it('her own tap on a left-out local point: taken up by hand, then the line says it is hers; a failure is said, the point stays offered', async () => {
+    const { callSkill } = fakeSkills();
+    const LOCAL = 'ws://192.168.1.20:8787';
+    const ridden = [];
+    const cardPointOf = (points) => cardPointOnAddSheet({ points, ridden });
+    const store = createConnectionPoints();
+    const dialled = [];
+    const takeUpPoint = (url) => takeUpPointByHand(url, { points: store, addRelay: async (u) => { dialled.push(u); ridden.push(u); return { ok: true }; }, primaryUrl: 'wss://mine.example', saved: 'wss://mine.example' });
+    const m = await contactAddSheetModel({ payload: card({ relays: [LOCAL] }), callSkill, cardPointOf, takeUpPoint });
+    expect(m.point.state).toBe('local');
+    const r = await takeUpCardPointOnSheet(m);
+    expect(dialled).toEqual([LOCAL]);
+    expect(store.list().find((p) => p.url === LOCAL)?.source, 'listed as a point she added herself').toBe('manual');
+    expect(r).toEqual({ point: { url: LOCAL, host: '192.168.1.20:8787', state: 'known' }, errorKey: null });
+
+    // the dial fails: listed, said, still offered
+    const failing = await contactAddSheetModel({
+      payload: card({ relays: ['ws://10.0.0.9:1'] }), callSkill, cardPointOf,
+      takeUpPoint: (url) => takeUpPointByHand(url, { points: createConnectionPoints(), addRelay: async () => ({ ok: false }), primaryUrl: 'wss://mine.example', saved: 'wss://mine.example' }),
+    });
+    const f = await takeUpCardPointOnSheet(failing);
+    expect(f.errorKey).toBe('circle.nearbyScreen.point_add_failed');
+    expect(f.point.state).toBe('local');
+    // not offered for a point that is not left out, or by a host that hands no take-up
+    expect(await takeUpCardPointOnSheet({ point: { state: 'new', url: 'wss://x.example' }, takeUpPoint: () => { throw new Error('never'); } })).toEqual({ point: { state: 'new', url: 'wss://x.example' }, errorKey: null });
+    expect((await contactAddSheetModel({ payload: card({ relays: [LOCAL] }), callSkill, cardPointOf })).takeUpPoint).toBeNull();
+  });
+
+  it('one line per state, in both languages, with the point\'s host and the contact\'s name', () => {
+    const en = JSON.parse(readFileSync(new URL('../../src/locales/circle.en.json', import.meta.url), 'utf8'));
+    const nl = JSON.parse(readFileSync(new URL('../../src/locales/circle.nl.json', import.meta.url), 'utf8'));
+    const at = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], bundle.circle ?? bundle);
+    for (const state of ['known', 'new', 'local']) {
+      const line = cardPointLine({ url: 'wss://x.example', host: 'x.example', state }, 'Anne');
+      expect(line.params).toEqual({ point: 'x.example', name: 'Anne' });
+      for (const bundle of [en, nl]) expect(at(bundle, line.key)?.text, `${line.key}`).toContain('{{point}}');
+    }
+    expect(cardPointLine(null, 'Anne')).toBeNull();
+    expect(cardPointLine({ host: 'x.example', state: 'unknown' }, 'Anne')).toBeNull();
+  });
 });
 
 describe('adding AS a persona', () => {
@@ -64,6 +124,47 @@ describe('adding AS a persona', () => {
     const iAdd = calls.findIndex((c) => c.op === 'addContactFromQr');
     expect(calls.findIndex((c) => c.op === 'setProfileDisclosure')).toBeLessThan(iAdd);
     expect(calls[iAdd].args.persona).toBe('buurt');
+  });
+
+  it('the card\'s point is tried AFTER the add, never before; one that does not answer is said, with its host and the name', async () => {
+    const { callSkill, calls } = fakeSkills();
+    const POINT = 'wss://relay.anne.example';
+    const order = [];
+    const checkPoint = async (points) => {
+      order.push({ points, added: calls.some((c) => c.op === 'addContactFromQr') });
+      return { point: { url: POINT, host: 'relay.anne.example', state: 'new' }, answers: false };
+    };
+    const r = await addContactAs({ callSkill, payload: card({ relays: [POINT] }), checkPoint });
+    expect(r.contact.webid, 'the add does not wait for the point').toBe('them');
+    expect(await r.pointChecked).toEqual({ key: 'circle.contacts.add_sheet.point_silent', params: { point: 'relay.anne.example', name: 'Anne' } });
+    expect(order).toEqual([{ points: [POINT], added: true }]);
+
+    // it answers, or it was left out as local, or the host cannot say: nothing to tell
+    const quiet = async (answer) => (await addContactAs({ callSkill, payload: card({ relays: [POINT] }), checkPoint: async () => answer })).pointChecked;
+    expect(await quiet({ point: { url: POINT, host: 'relay.anne.example', state: 'known' }, answers: true })).toBeNull();
+    expect(await quiet({ point: { url: POINT, host: 'relay.anne.example', state: 'local' }, answers: null })).toBeNull();
+    expect(await quiet(null)).toBeNull();
+    expect(await (await addContactAs({ callSkill, payload: card({ relays: [POINT] }), checkPoint: async () => { throw new Error('agent down'); } })).pointChecked).toBeNull();
+    // no host that checks: the add is as it was
+    expect((await addContactAs({ callSkill, payload: card({ relays: [POINT] }) })).pointChecked).toBeUndefined();
+  });
+
+  it('an add that was refused tries no point', async () => {
+    const callSkill = vi.fn(async (app, op) => (op === 'addContactFromQr' ? { error: 'not a card' } : { ok: true }));
+    const checkPoint = vi.fn(async () => ({ point: null, answers: false }));
+    const r = await addContactAs({ callSkill, payload: card({ relays: ['wss://relay.anne.example'] }), checkPoint });
+    expect(r.error).toBe('not a card');
+    expect(checkPoint).not.toHaveBeenCalled();
+  });
+
+  it('the line for a point that did not answer exists in both languages', () => {
+    const at = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], bundle.circle ?? bundle);
+    for (const lang of ['en', 'nl']) {
+      const bundle = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8'));
+      const text = at(bundle, 'circle.contacts.add_sheet.point_silent')?.text;
+      expect(text, lang).toContain('{{point}}');
+      expect(text, lang).toContain('{{name}}');
+    }
   });
 });
 

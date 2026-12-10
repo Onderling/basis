@@ -6864,6 +6864,26 @@
       "add": {
         "text": "Toevoegen",
         "doc": "Add sheet — confirm the add."
+      },
+      "point_known": {
+        "text": "Bereikbaar via {{point}}, een verbindingspunt dat je al gebruikt.",
+        "doc": "Add sheet — the card's connection point is one this device already rides; only named. {{point}} is the host."
+      },
+      "point_new": {
+        "text": "Bereikbaar via {{point}}. Dat verbindingspunt is nieuw voor jou: als je {{name}} schrijft, ziet het je chatadres en je IP-adres. Met het toevoegen van {{name}} keur je dat goed.",
+        "doc": "Add sheet — the card's connection point is new to this device; says what it will see; adding the contact is the approval."
+      },
+      "point_local": {
+        "text": "De kaart van {{name}} noemt {{point}}, een adres op je eigen apparaat of netwerk. Een kaart van iemand anders kan je apparaat daar niet mee laten verbinden; het wordt dus niet gebruikt tenzij je er zelf voor kiest.",
+        "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
+      },
+      "point_take_up": {
+        "text": "Dit verbindingspunt gebruiken",
+        "doc": "Add sheet — button under the left-out local point: the person takes the point up herself, as one of her own."
+      },
+      "point_silent": {
+        "text": "{{point}} gaf zojuist geen antwoord. Een bericht aan {{name}} wacht tot het dat wel doet.",
+        "doc": "After the add — the card's connection point was tried and did not answer. {{point}} is the host."
       }
     },
     "added_named": {

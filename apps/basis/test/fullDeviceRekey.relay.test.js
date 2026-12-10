@@ -272,7 +272,7 @@ describe('the revoked device was the point', () => {
     // A ROTATION NEVER LEAVES THE ROTATING POINT OUT: every version past the first goes to the address the phone presents
     const mineKey = memberSealingPubKey(A, C4);
     const later = A.keyEventStore.list(C4).filter((e) => e.version > 1);
-    expect(later.length, 'no rotation happened').toBeGreaterThan(0);
+    expect(later.length, later.length ? '' : `the phone's key store showed a version past the first and shows none now: store ${JSON.stringify(A.keyEventStore.list(C4).map((e) => e.version))}; the phone: ${await keyLaneSeen(A, C4)}`).toBeGreaterThan(0);
     expect(later.filter((e) => !(e.recipients ?? []).includes(mineKey)).map((e) => e.version), 'a rotation left the phone (the point) out').toEqual([]);
     const env = await postSealed({ admin: A, members: [B], groupId: C4, text: 'na de laptop' });
     expect(await until(() => { try { return readSealed(B, env, C4) === 'na de laptop' ? true : null; } catch { return null; } }, { timeout: 15000, step: 200 }), 'Bea cannot read what the phone seals').toBe(true);

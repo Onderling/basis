@@ -80,7 +80,7 @@ import {
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
   nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint, withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
+  createConnectionPoints, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPointByHand, withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
   // "My things" private notes-list.
   myThingsFromListFiles,
   // circle-scoped event stream + per-row action chips.
@@ -211,7 +211,7 @@ import { SCAN_TARGETS, scanOpResultWords, botAddConfirm } from '../../../../basi
 import { addBotToGraph } from '../../../../basis/src/v2/addBot.js';
 import { opFormOrRun } from '../../../../basis/src/forms/opFormOrRun.js';
 import { makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
-import { contactPointAdopter, useRelayQuestion, relayQuestion, readKnownRelay } from './RelayQuestionModal.js';
+import { contactPointAdopter, cardPointTaker, useRelayQuestion, relayQuestion, readKnownRelay } from './RelayQuestionModal.js';
 // basis's own ops on the agent's waist. Mobile has ASSEMBLED this table since the chat era
 // (`hostOps.js`) but only ChatScreen ever held one, so the v2 drawer's rows dispatched
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
@@ -873,8 +873,9 @@ export default function CircleLauncherScreen({
   // The "what will they see of you" sheet — the painter of the add-contact flow's needs (persona + reveal), asked first.
   // a device with no relay of its own adopts the point a scanned card brings (said once)
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
+  const takeCardPoint = useMemo(() => cardPointTaker(bundle), [bundle]);   // the add sheet: her own tap on a left-out local point
   const contactLens = useContactLensSheet({
-    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, t, theme,
+    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, takeUpPoint: takeCardPoint, t, theme,
   });
   // a card opened as a link: the same add sheet the scanner's path opens, once per handed link
   useEffect(() => {
@@ -5920,16 +5921,12 @@ function ConnectionPointsHost({ bundle, setRelay, onBack }) {
   // Record it, then dial it. Both halves are reported: a point that is listed but not connected is a
   // different (and recoverable) state from one that was never accepted at all.
   const addByHand = useCallback(async (url) => {
-    const added = storeRef.current?.addManually(url);
-    if (!added?.ok) { setAddError(pointAddErrorKey(added?.reason)); return; }
-    setAddError(null);
-    try {
-      // the one way a point is taken up (shared: connectionPoints.js `takeUpPoint`, web twin addRelayByHand): with no
-      // relay yet it becomes the relay through the launcher's set-relay, else it is added beside it and the circle
-      // addresses are registered again
-      const r = await takeUpPoint(url, await phonePointTakeUp(bundle, AsyncStorage, { setRelay }));
-      setAddError(r.ok ? null : 'circle.nearbyScreen.point_add_failed');
-    } catch { setAddError('circle.nearbyScreen.point_add_failed'); }
+    // the one way a point is taken up by hand (shared: connectionPoints.js `takeUpPointByHand`, web twin
+    // addRelayByHand): listed in this screen's store, then with no relay yet it becomes the relay through the
+    // launcher's set-relay, else it is added beside it and the circle addresses are registered again
+    const bag = await phonePointTakeUp(bundle, AsyncStorage, { setRelay });
+    const r = await takeUpPointByHand(url, { ...bag, points: storeRef.current }, { onListed: () => setAddError(null) });
+    setAddError(r.errorKey);
     readRelays();
   }, [bundle, setRelay, readRelays]);
 

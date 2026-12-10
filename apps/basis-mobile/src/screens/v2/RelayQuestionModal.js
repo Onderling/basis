@@ -9,7 +9,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createRelayQuestion, knownRelayUrl, createConnectionPoints, adoptInheritedPoint } from '../../../../basis/src/v2/connectionPoints.js';
+import { createRelayQuestion, knownRelayUrl, createConnectionPoints, adoptInheritedPoint, takeUpPointByHand } from '../../../../basis/src/v2/connectionPoints.js';
+import { phonePointTakeUp } from '../../core/relaySettingRN.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';
 import { asyncStorageRelayIo, normalizeRelayUrl } from '../../../../basis/src/v2/relayPref.js';
@@ -35,6 +36,16 @@ export const relayQuestion = createRelayQuestion({ read: readKnownRelay });
  * @param {object} agent  the bundle's agent (its `addRelay` dials)
  * @returns {(contact: object) => Promise<{adopted: string|null, say: string|null}>}
  */
+/**
+ * The add-contact sheet's "use this connection point": the person takes a card's left-out local point up herself, the
+ * way the points screen's Add does (the shared `takeUpPointByHand`). Web parity: circleApp's addContactWithSheet.
+ * @param {object} bundle
+ * @returns {(url: string) => Promise<{ok: boolean, listed: boolean, errorKey: string|null}>}
+ */
+export function cardPointTaker(bundle) {
+  return async (url) => takeUpPointByHand(url, await phonePointTakeUp(bundle, AsyncStorage));
+}
+
 export function contactPointAdopter(agent) {
   return async (contact) => {
     const io = phoneConnectionPointsIo(AsyncStorage);

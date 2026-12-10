@@ -5283,14 +5283,22 @@ export async function createRealHouseholdAgent(opts = {}) {
   /** A SURVIVOR takes the next circle root: from a live device of this self, an epoch above its own, and only when the
    *  root's reveal for the new address verifies against this self's ceremony commitment (derived here from the persona's
    *  authority — only the phrase can sign a reveal that verifies). */
-  /** An address move is about to happen in these circles: each is held for sealing at the key version this device's key
-   *  lane shows now, the one the address it leaves holds (sealHold.js). A circle with no key chain here has nothing to hold. */
-  const holdSealsAtMove = async (circleIds) => {
-    if (!keyRail) return;   // no key lane on this device: it holds no chain to seal under
-    for (const c of circleIds) {
-      try { await sealHold.hold(c, highestKeyVersion(await keyEventsFromRail(keyRail, c))); }
+  /** A persona's circle root moves: each of its circles is held for sealing at the key version this device's key lane
+   *  shows now, the one the address it leaves holds, and the hold is taken back when the move did not happen
+   *  (sealHold.js). A circle with no key chain here has nothing to hold. */
+  const moveCircleRootHeld = async (pid, known, move) => {
+    // EVERY circle of the persona moves with its root (the switch drops every per-circle address), not only the ones
+    // the caller names: a circle whose introduction threw, or one a hand-over carried no proof for, moves all the same
+    let all = [];
+    try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); }
+    catch (err) { console.warn(`[keys] the circles of ${pid} could not be listed for the seal hold: ${err?.message ?? err}`); }
+    const entries = [];
+    for (const c of new Set([...all, ...(Array.isArray(known) ? known : [])])) {
+      if (!keyRail) break;   // no key lane on this device: it holds no chain to seal under
+      try { entries.push({ circleId: c, version: highestKeyVersion(await keyEventsFromRail(keyRail, c)) }); }
       catch (err) { console.warn(`[keys] ${String(c).slice(0, 12)}: the seal hold at the address move was not set: ${err?.message ?? err}`); }
     }
+    return sealHold.heldMove(entries, move);
   };
   const circleRootHandler = async (fromAddr, payload) => {
     if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
@@ -5316,8 +5324,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       })) { vouched = true; moved.push(pr.circleId); }
     }
     if (!vouched) { console.warn(`[circle-root] a next root from ${String(fromAddr).slice(0, 8)}… was not vouched for by any circle here — kept the current one`); return; }
-    await holdSealsAtMove(moved);   // before the move: this device seals nothing there until the rotation reaches it
-    if (!(await rt.switchCircleRoot({ epoch: payload.epoch, seed }))) return;
+    // held before the move: this device seals nothing in the persona's circles until the rotation reaches it
+    if (!(await moveCircleRootHeld(pid, moved, () => rt.switchCircleRoot({ epoch: payload.epoch, seed })))) return;
     try {
       installCircleSigningIdentities({
         circleIds: moved, circleAddressFor, circleIdentityFor,
@@ -5479,8 +5487,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         await absorbHistoryKeys(c, readKeyChain(events, { groupId: c, opener }));
       } catch { /* a circle with no chain here — nothing to keep */ }
     }
-    await holdSealsAtMove(introduced);   // before the move: nothing is sealed there until the rotation past the old address is stored
-    await rt.switchCircleRoot({ epoch, seed });
+    // held before the move: nothing is sealed in the persona's circles until the rotation past the old address is stored
+    await moveCircleRootHeld(pid, [...circleIds, ...introduced], () => rt.switchCircleRoot({ epoch, seed }));
     // a member that has not admitted the new address yet is spoken to from the one this device just left (speakAsHeard.js)
     for (const c of introduced) { if (before[c]) speakAsHeard.moved(c, before[c]); }
     try {

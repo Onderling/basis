@@ -309,6 +309,14 @@ describe('the seal hold: from the address move until the rotation past the old a
     // (the laptop's own copy of the first version reaches it a moment after its enrolment: waited for)
     expect(await until(() => (reads(A3, before.sealed) === 'voor de intrekking' ? true : null), { timeout: 15000, step: 200 }), `the laptop could not read before its revoke, so its read proves nothing: it holds ${JSON.stringify(versions(A3))}`).toBe(true);
     expect(A.agent.sealHeldAbove(C5), 'a hold stood before any address move').toBeNull();
+    // ANOTHER sealed circle of Anna's, which the revoke below does NOT name: the root's move takes it along all the same
+    const OTHER = 'rekey-seal-hold-not-named';
+    await createCircle(A, { groupId: OTHER, name: 'Not named' });
+    await bindCircleAddresses([A], OTHER);
+    await bindCircleAddressKeysFor({ agent: A.agent, circleId: OTHER });
+    await sealCircleViaProducer({ admin: A, members: [], groupId: OTHER });
+    const otherAddr = A.agent.circleAddressFor(OTHER);
+    expect(A.keyEventStore.list(OTHER).map((e) => e.version), 'the other circle has no key chain: its hold proves nothing').toContain(1);
 
     // THE WINDOW, HELD OPEN: the rotation past the old address is two acts on the phone (rotatePastOwnOld): the current
     // version is granted to the address the phone presents now, then the old address is banned (the next version). The
@@ -330,6 +338,8 @@ describe('the seal hold: from the address move until the rotation past the old a
 
     // in the window the phone holds the first version at its new address, and seals NOTHING under it
     expect(A.agent.sealHeldAbove(C5), 'the address move set no hold').toBe(1);
+    expect(A.agent.circleAddressFor(OTHER), 'the circle the revoke did not name kept its address: nothing to hold there').not.toBe(otherAddr);
+    expect(A.agent.sealHeldAbove(OTHER), 'a circle that moved with the root, not named in the revoke, is not held').toBe(1);
     const inWindow = await phoneSeals('in het venster');
     expect(inWindow.sealed === null ? null : reads(A3, inWindow.sealed), 'the revoked laptop read what the phone sealed before the ban of the old address').toBeNull();
     expect(inWindow, 'the phone sealed between the grant to its new address and the ban of the old one').toEqual({ sealed: null, why: SEALED_KEY_NOT_READY });

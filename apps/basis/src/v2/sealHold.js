@@ -61,6 +61,32 @@ export function createSealHold({ vault = null, key = SEAL_HOLD_KEY } = {}) {
       await save();
       return true;
     },
+    /**
+     * HOLD AROUND A MOVE: every circle the move touches is held BEFORE it runs, and a move that did not happen (it
+     * answered false, or threw) takes its holds back, each to what stood before. A hold with no move would never end:
+     * no newer version is coming for an address that was never left.
+     * @param {Array<{ circleId: string, version: number }>} entries  each circle with the key version held there now
+     * @param {() => Promise<boolean>} move                          the address move; truthy = it happened
+     * @returns {Promise<boolean>} what the move answered
+     */
+    async heldMove(entries, move) {
+      const taken = [];
+      for (const e of Array.isArray(entries) ? entries : []) {
+        const was = above.get(e?.circleId) ?? null;
+        if (await this.hold(e?.circleId, e?.version)) taken.push({ circleId: e.circleId, version: e.version, was });
+      }
+      let moved = false;
+      try { moved = (await move()) === true; return moved; }
+      finally {
+        if (!moved && taken.length) {
+          for (const t of taken) {
+            if (above.get(t.circleId) !== t.version) continue;   // raised again meanwhile by a move that did happen
+            if (t.was === null) above.delete(t.circleId); else above.set(t.circleId, t.was);
+          }
+          await save();
+        }
+      }
+    },
     /** The version the left address held in `circleId`, or null when this device never moved there. Sync: asked at a seal. */
     heldAbove(circleId) { return above.get(circleId) ?? null; },
   };

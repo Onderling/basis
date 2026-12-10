@@ -41,6 +41,32 @@ describe('the seal hold', () => {
     expect(again.heldAbove('c')).toBe(2);
   });
 
+  it('a hold around a move that did NOT happen is taken back: the move answered false', async () => {
+    const vault = new VaultMemory();
+    const hold = createSealHold({ vault });
+    await hold.hold('earlier', 2);   // from a move that did happen, before
+    const moved = await hold.heldMove([{ circleId: 'c', version: 1 }, { circleId: 'earlier', version: 4 }, { circleId: 'no-chain', version: 0 }], async () => false);
+    expect(moved).toBe(false);
+    expect(hold.heldAbove('c'), 'held for good by a move that never happened').toBeNull();
+    expect(hold.heldAbove('earlier'), 'the earlier hold was not put back').toBe(2);
+    const again = createSealHold({ vault }); await again.load();
+    expect([again.heldAbove('c'), again.heldAbove('earlier')], 'the kept record still holds the move that never happened').toEqual([null, 2]);
+  });
+
+  it('a hold around a move that THREW (its vault write failed) is taken back, and the throw is passed on', async () => {
+    const hold = createSealHold();
+    await expect(hold.heldMove([{ circleId: 'c', version: 1 }], async () => { throw new Error('vault'); })).rejects.toThrow('vault');
+    expect(hold.heldAbove('c')).toBeNull();
+  });
+
+  it('a hold around a move that happened stands, set BEFORE the move ran', async () => {
+    const hold = createSealHold();
+    let seenInMove = null;
+    expect(await hold.heldMove([{ circleId: 'c', version: 1 }], async () => { seenInMove = hold.heldAbove('c'); return true; })).toBe(true);
+    expect(seenInMove, 'the move ran before the hold stood').toBe(1);
+    expect(hold.heldAbove('c')).toBe(1);
+  });
+
   it('highestKeyVersion reads only whole versions', () => {
     expect(highestKeyVersion([{ version: 1 }, { version: '3' }, { version: 2.5 }, {}, null])).toBe(3);
     expect(highestKeyVersion(null)).toBe(0);

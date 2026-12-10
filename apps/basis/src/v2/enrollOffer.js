@@ -522,7 +522,9 @@ export async function consumeCircleEntry({ agent, callSkill, sendPeerMessage, re
   for (const url of relays) {
     try {
       if (typeof takeUpPoint === 'function') await takeUpPoint(url, c.id);
-      else if (!agent.relays?.has?.(url)) await agent.addRelay?.(url, { awaitReady: true });
+      // asked for even when a socket to it is there: a relay held only for a contact (their card named it) becomes one
+      // of the person's own by being added as theirs (the secure agent drops its mark); for any other it is a no-op
+      else await agent.addRelay?.(url, { awaitReady: true });
     } catch { /* an unreachable relay must not stop a circle that rides the one we are on */ }
   }
   // A circle the offer names FOR a persona (the picked personas' circles, opened at the ceremony) is bound to that persona

@@ -114,12 +114,12 @@ import { removeMemberDoor, changeRulesDoor, changeRoleDoor, changeSettingsDoor, 
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
 import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
 import {
-  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints, POINT_KIND,
+  createConnectionPoints, pointAddErrorKey, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints,
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
   createRelayQuestion, withRiddenCircles,
-  inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint,
+  inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint, circleRelayUrls, recordMadeCirclePoints,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
@@ -4272,11 +4272,7 @@ function getConnectionPoints() {
 
 /** The relay urls a circle recorded (pods are not relays). Read live from the shared store. */
 function relayUrlsForCircle(circleId) {
-  try {
-    return getConnectionPoints().pointsFor(circleId)
-      .filter((p) => p?.kind !== POINT_KIND.POD && p?.adopted !== false)
-      .map((p) => p.url);
-  } catch { return []; }
+  try { return circleRelayUrls(getConnectionPoints().list(), circleId); } catch { return []; }
 }
 /** Every adopted relay point besides the primary — what boot dials in addition (2026-09-08). */
 function extraRelayUrlsAtBoot() {
@@ -10257,6 +10253,9 @@ async function boot() {
       // from its invite, and nothing else. The seam existed; no shell handed the map in, so the scope was
       // always empty and every circle rode whatever relay came first.
       circlePointsFor: (cid) => relayUrlsForCircle(cid),
+      // …and a circle MADE here is recorded on the relay it rides, as a joined one is from its invite: without the
+      // record the founder's sends to it and to its members named no route (every create passes the agent's seam).
+      onCircleMade: ({ circleId }) => recordMadeCirclePoints({ store: getConnectionPoints(), circleId, saved: localStorageRelayIo().load(), arg: CIRCLE_RELAY_ENV }),
       // …and which kringen I share with a PERSON, so a message with no circle (a DM, a receipt) can ride a
       // relay they are actually on. The index is the roster feed's own (`householdRosterPairing` fills it).
       circlesForPeer: (addr) => circleGroupsIndex.groupsFor(addr),

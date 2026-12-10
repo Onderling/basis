@@ -33,6 +33,7 @@ import {
   bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle,
   sealCircleViaProducer, postSealed, readSealed, until, teardown,
 } from './support/pairRealAgents.js';
+import { circleContentStrategy, strategyFromKeyLog, SEALED_KEY_OUTDATED } from '../src/v2/keyEventStore.js';
 
 const GID = 'sealed-circle-live-remove';
 
@@ -92,4 +93,37 @@ describe('no-pod key rotation fired by the REAL removeMember op (three real agen
     expect(readSealed(B, beforeEnv, GID)).toBe(before);
     expect(readSealed(B, afterEnv, GID)).toBe(after);
   }, 40000);
+
+  // A STRATEGY KEPT FROM BEFORE THE ROTATION (the media gateway's sealer, a shell's cache that was not dropped) must not
+  // go on sealing under the version the removed member holds.
+  it('a strategy the admin kept from before the removal no longer seals after the rotation: the removed member reads nothing new', async () => {
+    const GID2 = 'sealed-circle-kept-strategy';
+    await createCircle(A, { groupId: GID2, name: 'Kept Strategy' });
+    await joinExistingCircle(A, B, { groupId: GID2, handle: 'bee' });
+    await joinExistingCircle(A, C, { groupId: GID2, handle: 'cee' });
+    await sealCircleViaProducer({ admin: A, members: [B, C], groupId: GID2 });
+    expect(await until(() => (B.keyEventStore.has(GID2, 1) && C.keyEventStore.has(GID2, 1) ? true : null)), 'the members never got the first key').toBeTruthy();
+    const build = () => circleContentStrategy({ producer: A.circlePods.get(GID2), circleId: GID2, posture: 'p2', listEvents: () => A.keyEventStore.list(GID2) });
+    const reads = (node, sealed) => {
+      try { return strategyFromKeyLog({ events: node.keyEventStore.list(GID2), groupId: GID2, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(GID2).privateKey })?.open(sealed) ?? null; } catch { return null; }
+    };
+    const kept = await build();
+    expect(kept, 'the admin has no strategy: this case proves nothing').toBeTruthy();
+    const first = kept.seal('voor het vertrek');
+    expect(reads(C, first), 'the member could not read before the removal, so its read after proves nothing').toBe('voor het vertrek');
+
+    const res = await A.agent.callSkill('pinboard', 'removeMember', { groupId: GID2, memberWebid: C.pubKey });
+    expect(res?.error, `removeMember refused: ${res?.error}`).toBeFalsy();
+    expect(await until(() => (A.keyEventStore.has(GID2, 2) && B.keyEventStore.has(GID2, 2) ? true : null)), 'the rotation was not stored on the admin and the remaining member').toBeTruthy();
+
+    let sealed = null; let why = null;
+    try { sealed = kept.seal('na het vertrek'); } catch (e) { why = e?.message ?? String(e); }
+    expect(sealed === null ? null : reads(C, sealed), 'the REMOVED member read what the kept strategy sealed after the rotation').toBeNull();
+    expect(why, 'the kept strategy sealed under the old version instead of refusing').toBe(SEALED_KEY_OUTDATED);
+    // no dead end: a strategy built now seals under the newest version; the remaining member reads, the removed one not
+    const fresh = await build();
+    const now = fresh.seal('opnieuw gebouwd');
+    expect(reads(B, now)).toBe('opnieuw gebouwd');
+    expect(reads(C, now)).toBeNull();
+  }, 60000);
 });

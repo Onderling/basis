@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
-import { createSealHold, heldNow, highestKeyVersion } from '../src/v2/sealHold.js';
+import { createSealHold, heldNow, highestKeyVersion, highestVersionHeldBy } from '../src/v2/sealHold.js';
 import { wrapStrategyWithKeyEventFold, SEALED_KEY_NOT_READY } from '../src/v2/keyEventStore.js';
 
 describe('the seal hold', () => {
@@ -65,6 +65,17 @@ describe('the seal hold', () => {
     expect(await hold.heldMove([{ circleId: 'c', version: 1 }], async () => { seenInMove = hold.heldAbove('c'); return true; })).toBe(true);
     expect(seenInMove, 'the move ran before the hold stood').toBe(1);
     expect(hold.heldAbove('c')).toBe(1);
+  });
+
+  it('the hold\'s number is the highest version that names the address being left, not the highest stored', () => {
+    const events = [{ version: 1, recipients: ['old', 'bea'] }, { version: 1, recipients: ['old', 'bea', 'new'] }, { version: 2, recipients: ['bea', 'new'] }];
+    expect(highestVersionHeldBy(events, 'old')).toBe(1);
+    expect(highestVersionHeldBy(events, 'new')).toBe(2);
+    expect(highestVersionHeldBy(events, 'nobody')).toBe(0);
+    expect(highestVersionHeldBy(events, null)).toBe(0);
+    expect(highestVersionHeldBy([{ version: 3 }], 'old'), 'an event without recipients names nobody').toBe(0);
+    // a rotation stored BEFORE the move ends the hold at once: held above 1, the store shows 2
+    expect(heldNow({ above: highestVersionHeldBy(events, 'old'), events })).toBe(false);
   });
 
   it('highestKeyVersion reads only whole versions', () => {

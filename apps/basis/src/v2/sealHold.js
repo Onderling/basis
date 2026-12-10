@@ -27,6 +27,18 @@ export function highestKeyVersion(events) {
 }
 
 /**
+ * The highest key version a sealing key HOLDS: the highest one with an event that names it among its recipients (0 when
+ * none does). This is the hold's number, the version the address being left held: a rotation stored before the move is
+ * wrapped to the new address only, so it does not raise the hold, and being newer it ends it at once.
+ * @param {object[]} events  the circle's key events (a version can be issued more than once, to more recipients)
+ * @param {string|null} recipientKey  the sealing public key of the address
+ */
+export function highestVersionHeldBy(events, recipientKey) {
+  if (typeof recipientKey !== 'string' || !recipientKey) return 0;
+  return highestKeyVersion((Array.isArray(events) ? events : []).filter((e) => Array.isArray(e?.recipients) && e.recipients.includes(recipientKey)));
+}
+
+/**
  * Whether a circle is held NOW: a hold stands (`above` is a version) and the key store shows nothing newer.
  * @param {{ above: number|null|undefined, events: object[] }} a  `events` = this device's key store for the circle
  * @returns {boolean}

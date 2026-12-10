@@ -410,8 +410,9 @@ export function buildCircleLanes({
   // A NEW POINT CATCHES UP FIRST: before it signs a circle's spine, it pulls that circle's membership, governance and key
   // statements — from the person's OWN devices first (the previous point most likely holds the newest own statement), then
   // from the circle's members. The agent opens the circle for signing when a membership batch has landed from any of them.
-  agent.setSpineCatchUp?.(async (circleId, { own = [], callSkill = null } = {}) => {
-    const lanesFor = [membership, gov, key].filter(Boolean);
+  // `only: 'key'` asks the key lane alone: a circle held for sealing whose rotation did not reach this device.
+  agent.setSpineCatchUp?.(async (circleId, { own = [], callSkill = null, only = null } = {}) => {
+    const lanesFor = (only === 'key' ? [key] : [membership, gov, key]).filter(Boolean);
     let asked = 0;
     for (const addr of own) for (const lane of lanesFor) { try { await lane.requestFrom(addr, circleId); asked += 1; } catch { /* next */ } }
     for (const lane of lanesFor) { try { asked += (await lane.requestCircle(circleId, { callSkill: callSkill ?? ((...a) => agent.callSkill(...a)) })).requested; } catch { /* next */ } }

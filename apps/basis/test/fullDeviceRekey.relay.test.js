@@ -5,7 +5,7 @@
  * epoch, the new address is introduced in every circle, the group key rotates past the old address, the old address is
  * retired — and the revoked device, which only holds the old root, opens nothing sealed after it.
  */
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
@@ -272,6 +272,53 @@ describe('the revoked device was the point', () => {
 });
 
 
+describe('a surviving device that is offered the rotation before it has switched root', () => {
+  const C7 = 'rekey-survivor-early';
+  const C8 = 'rekey-survivor-slow';
+  let relay; let A; let B; let A2; let A3;
+  afterEach(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
+  const boxReadsAfter = async (circle, text) => {
+    const env = await postSealed({ admin: A, members: [B, A2], groupId: circle, text });
+    return until(() => { try { return readSealed(A2, env, circle) === text ? true : null; } catch { return null; } }, { timeout: 20000, step: 200 });
+  };
+
+  it('the next root reaches the box AFTER the rotation that the new address signed: the box still gets the new key and reads', async () => {
+    let oldAddr; let phrase;
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C7));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    // what the box's key lane is offered while it stands on the old root, and what it answers
+    const early = [];
+    { const rail = A2.agent.keyRail; const orig = rail.ingest.bind(rail);
+      rail.ingest = async (cid, st) => { const onOld = A2.agent.circleAddressFor(C7) === oldAddr; const r = await orig(cid, st); if (cid === C7 && onOld) early.push({ v: st?.body?.payload?.event?.version, ok: !!r?.ok, reason: r?.reason ?? null }); return r; }; }
+    // the next root is kept at the box's door until the rotation (version 2) was offered to it
+    let rootAtTheDoor = false;
+    A2.beforeCircleRoot = async () => { rootAtTheDoor = true; await until(() => (early.some((e) => e.v === 2) ? true : null), { timeout: 60000, step: 50 }); };
+    const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C7] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const newAddr = A.agent.circleAddressFor(C7);
+    expect(await until(() => (A2.agent.circleAddressFor(C7) === newAddr ? true : null), { timeout: 90000, step: 200 }), `the box did not take the next root (at its door: ${rootAtTheDoor}; offered before: ${JSON.stringify(early)})`).toBe(true);
+    expect(early.some((e) => e.v === 2), 'the rotation was not offered to the box before the root: this case proves nothing').toBe(true);
+    expect(await untilHoldsCurrentKey(A, C7), 'the phone holds no key for its new address').toBeTruthy();
+    expect(await boxReadsAfter(C7, 'na de late wortel'), `the surviving box cannot read: before the root its key lane answered ${JSON.stringify(early)}; its versions ${JSON.stringify(A2.keyEventStore.list(C7).map((e) => e.version))}, held above ${A2.agent.sealHeldAbove(C7)}`).toBe(true);
+  }, 400_000);
+
+  it('the box takes 5 ms to switch after the next root arrived: a key statement that arrives in between is judged after the switch', async () => {
+    let phrase;
+    ({ relay, A, B, A2, phrase } = await setup(C8));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C8, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    const rt = A2.agent.persona('default'); const switchNow = rt.switchCircleRoot.bind(rt);
+    rt.switchCircleRoot = async (a) => { await new Promise((res) => setTimeout(res, 5)); return switchNow(a); };
+    const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C8] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const newAddr = A.agent.circleAddressFor(C8);
+    expect(await until(() => (A2.agent.circleAddressFor(C8) === newAddr ? true : null), { timeout: 20000, step: 200 }), 'the box did not take the next root').toBe(true);
+    expect(await untilHoldsCurrentKey(A, C8), 'the phone holds no key for its new address').toBeTruthy();
+    expect(await boxReadsAfter(C8, 'na de trage wissel'), `the surviving box cannot read after a slow switch: its versions ${JSON.stringify(A2.keyEventStore.list(C8).map((e) => e.version))}, held above ${A2.agent.sealHeldAbove(C8)}, the phone's ${JSON.stringify(A.keyEventStore.list(C8).map((e) => e.version))}`).toBe(true);
+  }, 400_000);
+});
+
 describe('the seal hold on a surviving device that stored the rotation before it switched root', () => {
   const C7 = 'rekey-survivor-rotation-first';
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
@@ -282,7 +329,10 @@ describe('the seal hold on a surviving device that stored the rotation before it
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     // the phone signs here and has caught up: its rotation runs inside the re-key, BEFORE the next root is handed over
-    expect(await until(() => (A.agent.spineGate.isPoint(C7) ? true : null), { timeout: 30000, step: 200 }), 'the phone never came to sign at once: this case proves nothing').toBe(true);
+    // a device enrolled just now sometimes holds the point (seen: the laptop): the phone takes it, and catches up
+    if (A.agent.spinePointClaim?.()?.deviceId !== A.agent.persona('default').enrolledDevice?.deviceId) await A.agent.spinePoint?.claim?.();
+    const pointNow = A.agent.spinePointClaim?.()?.deviceId ?? null;
+    expect(await until(() => (A.agent.spineGate.isPoint(C7) ? true : null), { timeout: 60000, step: 200 }), `the phone never came to sign at once (the point: ${pointNow}, the phone: ${A.agent.persona('default').enrolledDevice?.deviceId}, the laptop: ${laptopId}): this case proves nothing`).toBe(true);
     // what the box's key lane took in while it still stood on the old root
     const early = [];
     { const rail = A2.agent.keyRail; const orig = rail.ingest.bind(rail);

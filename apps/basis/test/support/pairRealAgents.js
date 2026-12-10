@@ -399,9 +399,13 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
   if (membershipCatchUp) {
-    agent.setSpineCatchUp?.(async (circleId, { own = [] } = {}) => {
-      for (const a of own) { try { await membershipCatchUp.requestFrom(a, circleId); } catch { /* next */ } }
-      try { await membershipCatchUp.requestCircle(circleId, { callSkill: (...x) => agent.callSkill(...x) }); } catch { /* next */ }
+    // NOT YET AS THE SHARED TABLE: there a point's catch-up asks membership, governance and key; here the membership lane
+    // alone (with all three, "the box revokes the phone" of fullDeviceRekey.relay stays waiting: open, reported). The
+    // one-lane ask (`only`, a held circle's key lane) is as the shared table makes it.
+    agent.setSpineCatchUp?.(async (circleId, { own = [], only = null } = {}) => {
+      const lanesFor = (only === 'key' ? [keyCatchUpRef.current] : [membershipCatchUp]).filter(Boolean);
+      for (const a of own) for (const lane of lanesFor) { try { await lane.requestFrom(a, circleId); } catch { /* next */ } }
+      for (const lane of lanesFor) { try { await lane.requestCircle(circleId, { callSkill: (...x) => agent.callSkill(...x) }); } catch { /* next */ } }
     });
   }
   // a circle that refused a member's envelope is pulled once when its roster gains a key: the same registration the
@@ -595,7 +599,8 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     ...(agent.ownDeviceRecordsHandler ? { [agent.ownDeviceRecordsSubtype]: agent.ownDeviceRecordsHandler } : {}),
     ...(agent.ownAddressRetireHandler ? { [agent.ownAddressRetireSubtype]: agent.ownAddressRetireHandler } : {}),
     ...(agent.spineActHandler ? { [agent.spineActSubtype]: agent.spineActHandler } : {}),
-    ...(agent.circleRootHandler ? { [agent.circleRootSubtype]: agent.circleRootHandler } : {}),
+    // a test may keep the next root at this device's door (`node.beforeCircleRoot`), as a relay that delivers it late does
+    ...(agent.circleRootHandler ? { [agent.circleRootSubtype]: async (...a) => { await nodeRef.current?.beforeCircleRoot?.(); return agent.circleRootHandler(...a); } } : {}),
     ...(agent.spineAckHandler ? { [agent.spineAckSubtype]: agent.spineAckHandler } : {}),
     // The roster seed (pod-less enroll S1) — the same registration both shells make.
     ...(agent.rosterSeed ? {

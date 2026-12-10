@@ -58,6 +58,19 @@ describe('the phone that reaches both sides serves the catch-up to a member only
 
     // the phone founds the circle through the same create path its wizard submits; Cas and Dana join by its invite
     await createCircle(anna, { groupId: CIRCLE, name: 'Straat' });
+    // A circle made on the phone is recorded on the relay its invites name, and its sends are scoped to its points. This
+    // circle rides the LAN too: recorded in the phone's own points store, the way a join over that point records it,
+    // and read again by the phone (its presence registration) before anyone joins.
+    {
+      const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
+      const { phoneConnectionPointsIo } = await import('../src/core/connectionPointsRN.js');
+      const { createConnectionPoints } = await import('../../basis/src/v2/connectionPoints.js');
+      const io = phoneConnectionPointsIo(AsyncStorage);
+      const store = createConnectionPoints({ initial: await io.load(), save: io.save });
+      expect(store.pointsFor(CIRCLE).map((p) => p.url ?? p), 'the made circle is on the relay the phone knows').toEqual([relay.url]);
+      expect(store.addFromJoin(lan.url, CIRCLE)?.ok, 'the LAN point could not be recorded for the circle').toBe(true);
+    }
+    await anna.bundle.registerCirclePresence?.([CIRCLE]);
     const casJoin = await joinExistingCircle(anna, cas, { groupId: CIRCLE, handle: 'cas' });
     expect(casJoin.joined?.ok, JSON.stringify(casJoin.joined)).toBe(true);
     const danaJoin = await joinExistingCircle(anna, dana, { groupId: CIRCLE, handle: 'dana' });

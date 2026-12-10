@@ -445,3 +445,69 @@ describe('the seal hold: from the address move until the rotation past the old a
     expect(reads(A3, after.sealed), 'the revoked laptop read what was sealed after the rotation').toBeNull();
   }, 400_000);
 });
+
+describe('a held circle whose rotation did not come gets it tried again', () => {
+  const C6 = 'rekey-held-rotation-retried';
+  let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
+  afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
+
+  it('the ban of the old address fails at the re-key and at the next try: the circle stays held; the try the agent runs at its start rotates, and the phone seals again', async () => {
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C6));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C6, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    const { sealingPublicKeyFromNetworkKey } = await import('@onderling/pod-client');
+    const { circleContentStrategy, strategyFromKeyLog, SEALED_KEY_NOT_READY } = await import('../src/v2/keyEventStore.js');
+    const oldSealing = sealingPublicKeyFromNetworkKey(oldAddr);
+    const versions = (node) => node.keyEventStore.list(C6).map((e) => e.version);
+    // the phone's strategy as a shell gets it: a seal the hold refuses is told to the agent (the shells hand `onRefused`)
+    const phoneSeals = async (text) => {
+      let strat = null;
+      try {
+        strat = await circleContentStrategy({
+          producer: A.circlePods.get(C6), circleId: C6, posture: 'p2',
+          listEvents: () => A.keyEventStore.list(C6), heldAbove: () => A.agent.sealHeldAbove(C6),
+          onRefused: () => A.agent.retryHeldRotation?.(C6),
+        });
+      } catch (e) { return { sealed: null, why: `no strategy: ${e?.message ?? e}` }; }
+      if (!strat) return { sealed: null, why: 'no strategy' };
+      try { return { sealed: strat.seal(text), why: null }; } catch (e) { return { sealed: null, why: e?.message ?? String(e) }; }
+    };
+    const reads = (node, sealed) => {
+      try { return strategyFromKeyLog({ events: node.keyEventStore.list(C6), groupId: C6, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(C6).privateKey })?.open(sealed) ?? null; } catch { return null; }
+    };
+
+    // THE BAN FAILS for as long as `failing` stands: at the re-key (its rotation, and the ban its retirement asks for) and
+    // at the first try after it. Counted, so the test knows a later try ran.
+    const router = A.circleControlAgentRouter;
+    const ban = router.revokeRecipient.bind(router);
+    let bans = 0; let failing = true;
+    router.revokeRecipient = async (a = {}) => {
+      if (a.groupId === C6 && a.publicKey === oldSealing) { bans += 1; if (failing) throw new Error('the ban did not go through'); }
+      return ban(a);
+    };
+    const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C6] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    expect(await until(() => (bans >= 1 ? true : null), { timeout: 60000, step: 200 }), `the re-key never reached the ban: ${JSON.stringify(r?.rekey?.rotated)}`).toBe(true);
+    // the re-key's own tries are over when the count stands still
+    let seen = -1;
+    await until(() => { const still = bans === seen; seen = bans; return still ? true : null; }, { timeout: 30000, step: 3000 });
+    const atRekey = bans;
+    expect(A.agent.sealHeldAbove(C6), 'the address move set no hold').toBe(1);
+    expect(versions(A).some((v) => v > 1), 'a rotation was stored although the ban failed').toBe(false);
+
+    // a write now is refused by the hold, and that refusal is what tries the rotation again (it fails once more)
+    const refused = await phoneSeals('terwijl de rotatie ontbreekt');
+    expect(refused, 'the phone sealed in a circle whose rotation never came').toEqual({ sealed: null, why: SEALED_KEY_NOT_READY });
+    expect(await until(() => (bans > atRekey ? true : null), { timeout: 20000, step: 200 }), `a seal refused by the hold did not try the rotation again: the ban was reached ${bans} time(s), ${atRekey} of them at the re-key`).toBe(true);
+    expect(versions(A).some((v) => v > 1), 'a rotation was stored although the ban failed again').toBe(false);
+
+    // what the agent runs at its start: every circle still held with no rotation stored gets its rotation tried
+    failing = false;
+    await A.agent.retryHeldRotations?.();
+    expect(await until(() => (versions(A).some((v) => v > 1) ? true : null), { timeout: 45000, step: 200 }), `the circle stays held for good: the try at the agent's start stored no rotation (the ban was reached ${bans} time(s)); the phone holds ${JSON.stringify(versions(A))}`).toBe(true);
+    const after = await phoneSeals('na de derde poging');
+    expect(after.sealed, `the phone cannot seal after the rotation came: ${after.why}`).toBeTruthy();
+    expect(await until(() => (reads(B, after.sealed) === 'na de derde poging' ? true : null), { timeout: 15000, step: 200 }), `Bea cannot read after the rotation: she holds ${JSON.stringify(versions(B))}`).toBe(true);
+    expect(reads(A3, after.sealed), 'the revoked laptop read what was sealed after the rotation').toBeNull();
+  }, 400_000);
+});

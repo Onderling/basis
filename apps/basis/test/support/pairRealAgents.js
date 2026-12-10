@@ -102,7 +102,7 @@ import {
   setStoragePolicy as createGroupSetStorage,
 } from '../../src/core/wizards/createGroupState.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
-import { createConnectionPoints, circleRelayUrls, recordJoinedCirclePoints, inviteRelayUrl } from '../../src/v2/connectionPoints.js';
+import { createConnectionPoints, circleRelayUrls, recordJoinedCirclePoints, recordMadeCirclePoints, inviteRelayUrl } from '../../src/v2/connectionPoints.js';
 
 /** Quiet logger so the handler modules don't spam the test output. */
 const QUIET = { info() {}, warn() {}, error() {}, debug() {} };
@@ -196,6 +196,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   const agent = await createRealHouseholdAgent({
     circlesForPeer: (addr) => groupsIndex.groupsFor(addr),
     circlePointsFor: (cid) => circleRelayUrls(points.list(), cid),
+    onCircleMade: ({ circleId }) => recordMadeCirclePoints({ store: points, circleId, saved: relayRef.url }),
     // Test-only seam: the browser wires this inside connectPeerTransport; in node
     // we hand it in via the existing secureAgentOpts pass-through. Ref-indirected
     // so the router can be built after boot with the live callSkill/sendPeerMessage.

@@ -981,12 +981,15 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!sa2 || !persona.personIdentity) return;
     try { sa2.registerSelfIdentity?.(persona.personIdentity.pubKey, persona.personIdentity, { owner: persona.chatId?.pubKey ?? null }); } catch { /* the send path falls back to canonical and says so */ }
   };
+  /** The relay sockets that are the person's own: one held only for a contact whose card named it (`contactOnly`, the
+   *  secure agent's mark) gets the chat key its message needs and no other address of this person. */
+  const ownRelaySockets = (list) => (Array.isArray(list) ? list : []).filter((rl) => rl?.contactOnly !== true);
   const registerPersonAddressOnRelays = async () => {
     const sa2 = secureAgentRef.current;
     const sign = personAddressSigner();
     if (!sa2 || !sign) return;
     let list = [];
-    try { list = sa2.relays?.list?.() ?? []; } catch { list = []; }
+    try { list = ownRelaySockets(sa2.relays?.list?.() ?? []); } catch { list = []; }
     const primary = primaryDeviceRef.current?.isMine() === true;
     for (const rl of list) {
       try { await rl.port?.addAddress?.(personAddress(), { sign, primary }); } catch (err) { console.warn(`[person-key] relay did not take the person address: ${err?.message ?? err}`); }
@@ -3062,7 +3065,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       } catch { continue; }
       const sign = (message) => signWithPersonKey(self.deviceDerivationSeed, new TextEncoder().encode(message));
       let sockets = [];
-      try { sockets = pid === 'default' ? (sa.relays?.list?.() ?? []) : (sa.relays?.list?.({ identity: self.chatId.pubKey }) ?? []); } catch { sockets = []; }
+      try { sockets = pid === 'default' ? ownRelaySockets(sa.relays?.list?.() ?? []) : (sa.relays?.list?.({ identity: self.chatId.pubKey }) ?? []); } catch { sockets = []; }
       for (const rl of sockets) {
         try { await rl.port?.addAddress?.(address, { sign, primary: false }); } catch (err) { console.warn(`[device-address] a relay did not take ${pid}'s device address: ${err?.message ?? err}`); }
       }
@@ -7826,11 +7829,12 @@ export async function createRealHouseholdAgent(opts = {}) {
       // "Contact reveals, so contact is minimised": the fewest points that reach them. A relay this
       // device is already on wins; only when it is on NONE of the person's points does it come beside
       // the first one the card named — dialling a relay registers this device there, which is the
-      // one disclosure a card the person handed out asks for.
+      // one disclosure a card the person handed out asks for. It is held for that contact only (`forContact`): no other
+      // message travels over it and no other address of the person is registered there.
       if (scope?.points?.length) {
         const on = (() => { try { return sa.relays.list().map((r) => r.url); } catch { return []; } })();
         if (!scope.points.some((u) => on.some((o) => samePoint(o, u)))) {
-          try { await sa.relays.add(scope.points[0], { awaitReady: true }); }
+          try { await sa.relays.add(scope.points[0], { awaitReady: true, forContact: true }); }
           catch (err) { if (typeof console !== 'undefined') console.warn(`[realAgent] could not come beside ${scope.points[0]} for a contact: ${err?.message ?? err}`); }
         }
       }

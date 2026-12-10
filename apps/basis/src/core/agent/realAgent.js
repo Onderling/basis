@@ -11315,6 +11315,19 @@ export async function createRealHouseholdAgent(opts = {}) {
       return cardPointOnAddSheet({ points, ridden, same: samePoint, cardPointsMayBeLocal: opts.cardPointsMayBeLocal === true });
     },
     /**
+     * Whether the card's point answers, tried right AFTER the contact is added (the add is the approval): this device
+     * comes beside it the way the first message would, held for that contact only, so a dead address shows before the
+     * first message and a live one is already open for it. A point this device rides is only read; one left out as
+     * local is not dialled. `answers`: true, false, or null when nothing was tried.
+     * @returns {Promise<{point: object|null, answers: boolean|null}>}
+     */
+    async cardPointAnswers(points) {
+      const point = api.cardPointFor(points);
+      if (!point || point.state === 'local') return { point, answers: null };
+      try { return { point, answers: (await sa.relays.add(point.url, { awaitReady: true, forContact: true }))?.connected === true }; }
+      catch { return { point, answers: false }; }
+    },
+    /**
      * Be on ONE MORE relay — the one an invite names, or one a circle recorded. The primary stays what it
      * is: a join used to swap the device's relay for the circle's, so the person was then on the new one
      * and off their own. `awaitReady` for a caller about to send over it (the join's redeem).

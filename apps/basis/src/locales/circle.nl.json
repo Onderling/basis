@@ -6880,6 +6880,10 @@
       "point_take_up": {
         "text": "Dit verbindingspunt gebruiken",
         "doc": "Add sheet — button under the left-out local point: the person takes the point up herself, as one of her own."
+      },
+      "point_silent": {
+        "text": "{{point}} gaf zojuist geen antwoord. Een bericht aan {{name}} wacht tot het dat wel doet.",
+        "doc": "After the add — the card's connection point was tried and did not answer. {{point}} is the host."
       }
     },
     "added_named": {

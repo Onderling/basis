@@ -125,7 +125,7 @@ export function cardPointLine(point, name = '') {
  * FIRST, so whatever founds that circle later says a release that already honours it; then the row is written
  * with the persona. A level that fails to set does not stop the add — the default disclosure is strict.
  */
-export async function addContactAs({ callSkill, payload: given, persona = DEFAULT_PERSONA, revealPreset = null, pairCircleIdOf = null, adoptPoint = null, linkToken: tokenGiven = null } = {}) {
+export async function addContactAs({ callSkill, payload: given, persona = DEFAULT_PERSONA, revealPreset = null, pairCircleIdOf = null, adoptPoint = null, checkPoint = null, linkToken: tokenGiven = null } = {}) {
   // a shared link: its card is added, its one-time token kept with the contact (L806); a bare card carries none
   const opened = typeof given === 'string' && !given.trim().startsWith(CONTACT_SCHEME) ? contactCardFromLink(given) : null;
   const payload = opened?.ok ? opened.payload : given;
@@ -139,10 +139,24 @@ export async function addContactAs({ callSkill, payload: given, persona = DEFAUL
   // a card that came from a shared link keeps its one-time token: the first turn to them carries it (L806)
   const r = await callSkill('pinboard', 'addContactFromQr', { payload, persona: chosen, ...(revealPreset ? { revealPreset } : {}), ...(typeof linkToken === 'string' && linkToken ? { linkToken } : {}) });
   // a device with no relay of its own adopts the point the card brought (the host's `adoptInheritedPoint`), said once
+  let adoptedSay = null;
   if (r?.contact && typeof adoptPoint === 'function') {
-    try { const a = await adoptPoint(r.contact); if (a?.say) return { ...r, adoptedSay: a.say }; } catch { /* the contact is added regardless */ }
+    try { adoptedSay = (await adoptPoint(r.contact))?.say ?? null; } catch { /* the contact is added regardless */ }
   }
-  return r;
+  // the card's point is tried now that the contact is added (the add is the approval; the host's
+  // `agent.cardPointAnswers`). Not awaited: the add is done, `pointChecked` resolves to the line a shell says when the
+  // point did not answer, or to null.
+  const pointChecked = r?.contact && card && typeof checkPoint === 'function'
+    ? Promise.resolve().then(() => checkPoint(card.relays ?? [])).then((a) => cardPointSilentLine(a, card.displayName || card.handle || card.webid), () => null)
+    : undefined;
+  return (adoptedSay || pointChecked) ? { ...r, ...(adoptedSay ? { adoptedSay } : {}), ...(pointChecked ? { pointChecked } : {}) } : r;
+}
+
+/** The line for a card's point that did not answer when it was tried at the add; null when it answered or was not tried. */
+export function cardPointSilentLine(checked, name = '') {
+  return checked?.answers === false && checked.point?.host
+    ? { key: 'circle.contacts.add_sheet.point_silent', params: { point: checked.point.host, name } }
+    : null;
 }
 
 /**

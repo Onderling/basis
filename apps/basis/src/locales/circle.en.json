@@ -6875,6 +6875,10 @@
       "point_take_up": {
         "text": "Use this connection point",
         "doc": "Add sheet — button under the left-out local point: the person takes the point up herself, as one of her own."
+      },
+      "point_silent": {
+        "text": "{{point}} did not answer just now. A message to {{name}} waits until it does.",
+        "doc": "After the add — the card's connection point was tried and did not answer. {{point}} is the host."
       }
     },
     "added_named": {

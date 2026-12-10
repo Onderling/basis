@@ -10,7 +10,7 @@ import { VaultMemory } from '@onderling/vault';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses,
-  sealCircleViaProducer, postSealed, readSealed, until, untilHoldsCurrentKey, memberSealingPubKey, teardown,
+  sealCircleViaProducer, postSealed, readSealed, until, untilHoldsCurrentKey, memberSealingPubKey, memberOpener, teardown,
 } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
@@ -270,3 +270,62 @@ describe('the revoked device was the point', () => {
     expect(oldBefore.filter((h) => !oldAfter.includes(h)), 'statements the retired address signed stopped verifying').toEqual([]);
   }, 400_000);
 });
+
+describe('inside the rotation past the old address: after the grant to the new address, before the ban', () => {
+  const C5 = 'rekey-window-before-rotation';
+  let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
+  let release = () => {};
+  afterAll(async () => { release(); await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
+
+  it('what the phone seals once it holds a key at its new address, before the old address is banned, the revoked laptop does not read', async () => {
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C5));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C5, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    const { readKeyChain, currentGroupKey, sealingPublicKeyFromNetworkKey } = await import('@onderling/pod-client');
+    const oldSealing = sealingPublicKeyFromNetworkKey(oldAddr);
+    const versions = (node) => node.keyEventStore.list(C5).map((e) => e.version);
+    const holds = (node) => { try { return !!currentGroupKey(readKeyChain(node.keyEventStore.list(C5), { groupId: C5, opener: memberOpener(node, C5) })); } catch { return false; } };
+    // the control: before the revoke the laptop reads what the phone seals (so a later "cannot read" means something)
+    const envBefore = await postSealed({ admin: A, members: [B], groupId: C5, text: 'voor de intrekking' });
+    expect(readSealed(A3, envBefore, C5), 'the laptop could not read before its revoke: its read proves nothing').toBe('voor de intrekking');
+    const laptopBefore = versions(A3);
+
+    // THE WINDOW, HELD OPEN: the rotation past the old address is two acts on the phone (rotatePastOwnOld): the current
+    // version is granted to the address the phone presents now, then the old address is banned (the next version). The
+    // ban is held here at its door; nothing else is changed. Under load the two were seen 20 s apart.
+    const router = A.circleControlAgentRouter;
+    const ban = router.revokeRecipient.bind(router);
+    let atBan; const reachedBan = new Promise((res) => { atBan = res; });
+    const gate = new Promise((res) => { release = res; });
+    router.revokeRecipient = async (a = {}) => {
+      if (a.groupId === C5 && a.publicKey === oldSealing) { atBan(true); await gate; }
+      return ban(a);
+    };
+    const revoking = A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C5] });
+    const reached = await Promise.race([reachedBan, new Promise((res) => setTimeout(() => res(false), 90_000))]);
+    expect(reached, `the rotation never reached the ban of the old address, so the window was not entered: the phone holds ${JSON.stringify(versions(A))}`).toBe(true);
+    const atSeal = { phone: versions(A), phoneHoldsAtNewAddress: holds(A), moved: A.agent.circleAddressFor(C5) !== oldAddr };
+    expect(atSeal.moved, 'the phone did not move').toBe(true);
+    expect(atSeal.phone.some((v) => v > 1), `a version above the first existed before the ban ran: ${JSON.stringify(atSeal)}`).toBe(false);
+    expect(atSeal.phoneHoldsAtNewAddress, `the phone holds no key it can open at its new address before the ban, so it can seal nothing there (the window is closed by that): ${JSON.stringify(atSeal)}`).toBe(true);
+
+    // the phone seals in the window, and the revoked laptop tries to read it with what it holds
+    const env = await postSealed({ admin: A, members: [B], groupId: C5, text: 'in het venster' });
+    let laptopRead = null; let laptopWhy = null;
+    try { laptopRead = readSealed(A3, env, C5); } catch (e) { laptopWhy = e?.message ?? String(e); }
+    const seen = { atSeal, laptopBefore, laptopNow: versions(A3), laptopRead, laptopWhy };
+
+    // the ban runs; what the phone seals after it the laptop does not read (the other control)
+    release();
+    const r = await revoking;
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    expect(await until(() => (versions(A).some((v) => v > 1) ? true : null), { timeout: 45000, step: 200 }), `no rotation after the ban was let through: ${JSON.stringify(r?.rekey?.rotated)}`).toBe(true);
+    expect(await untilHoldsCurrentKey(A, C5, { timeout: 45000 }), 'the phone holds no key after the rotation').toBeTruthy();
+    const envAfter = await postSealed({ admin: A, members: [B], groupId: C5, text: 'na de rotatie' });
+    let laptopAfter = null; try { laptopAfter = readSealed(A3, envAfter, C5); } catch { laptopAfter = null; }
+    expect(laptopAfter, 'the revoked laptop read what was sealed AFTER the rotation').not.toBe('na de rotatie');
+
+    expect(laptopRead, `the revoked laptop read what the phone sealed between the grant to its new address and the ban of the old one: ${JSON.stringify(seen)}`).not.toBe('in het venster');
+  }, 400_000);
+});
+

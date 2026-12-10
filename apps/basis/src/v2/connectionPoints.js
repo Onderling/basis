@@ -383,6 +383,33 @@ export function cardPointLeftOut(url, { ridden = [], mayBeLocal = false, same = 
   return !(Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, url));
 }
 
+/**
+ * THE CARD'S POINT AS THE ADD-CONTACT SCREEN NAMES IT, before the contact is added: the point the first message will
+ * take (the first of the card's points the send's scope keeps, `contactRelayScope`), and what it is to this device:
+ *   - `known`: this device rides it already; it is only named;
+ *   - `new`:   it will be dialled at the first message and then sees this device's chat address and IP address; adding
+ *              the contact is the approval;
+ *   - `local`: the card names only an address on the own machine or network: left out (`cardPointLeftOut`) until the
+ *              person takes it up herself.
+ * `null`: the card names no relay at all. `host` is what a screen shows (never the whole url).
+ *
+ * @param {object} a
+ * @param {string[]} [a.points]   the card's relays
+ * @param {string[]} [a.ridden]   the relays this device rides as its own
+ * @param {boolean} [a.cardPointsMayBeLocal]
+ * @param {(x: string, y: string) => boolean} [a.same]
+ * @returns {null | {url: string, host: string, state: 'known'|'new'|'local'}}
+ */
+export function cardPointOnAddSheet({ points = [], ridden = [], cardPointsMayBeLocal = false, same = (x, y) => x === y } = {}) {
+  const relays = (Array.isArray(points) ? points : []).filter((u) => isRelayUrl(u));
+  if (!relays.length) return null;
+  const hostOf = (u) => { try { return new URL(u.trim()).host; } catch { return u; } };
+  const rides = (u) => (Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, u));
+  const usable = relays.find((u) => !cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, same }));
+  if (!usable) return { url: relays[0], host: hostOf(relays[0]), state: 'local' };
+  return { url: usable, host: hostOf(usable), state: rides(usable) ? 'known' : 'new' };
+}
+
 /** Why a relay address was not taken, as `addManually` / `addFromContact` report it. */
 function relayRefusalReason(url) {
   return relayAddressRefusal(url) === 'plain-on-public-host' ? 'plain-ws-public' : 'invalid-url';

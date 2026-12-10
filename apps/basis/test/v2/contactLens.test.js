@@ -125,6 +125,47 @@ describe('adding AS a persona', () => {
     expect(calls.findIndex((c) => c.op === 'setProfileDisclosure')).toBeLessThan(iAdd);
     expect(calls[iAdd].args.persona).toBe('buurt');
   });
+
+  it('the card\'s point is tried AFTER the add, never before; one that does not answer is said, with its host and the name', async () => {
+    const { callSkill, calls } = fakeSkills();
+    const POINT = 'wss://relay.anne.example';
+    const order = [];
+    const checkPoint = async (points) => {
+      order.push({ points, added: calls.some((c) => c.op === 'addContactFromQr') });
+      return { point: { url: POINT, host: 'relay.anne.example', state: 'new' }, answers: false };
+    };
+    const r = await addContactAs({ callSkill, payload: card({ relays: [POINT] }), checkPoint });
+    expect(r.contact.webid, 'the add does not wait for the point').toBe('them');
+    expect(await r.pointChecked).toEqual({ key: 'circle.contacts.add_sheet.point_silent', params: { point: 'relay.anne.example', name: 'Anne' } });
+    expect(order).toEqual([{ points: [POINT], added: true }]);
+
+    // it answers, or it was left out as local, or the host cannot say: nothing to tell
+    const quiet = async (answer) => (await addContactAs({ callSkill, payload: card({ relays: [POINT] }), checkPoint: async () => answer })).pointChecked;
+    expect(await quiet({ point: { url: POINT, host: 'relay.anne.example', state: 'known' }, answers: true })).toBeNull();
+    expect(await quiet({ point: { url: POINT, host: 'relay.anne.example', state: 'local' }, answers: null })).toBeNull();
+    expect(await quiet(null)).toBeNull();
+    expect(await (await addContactAs({ callSkill, payload: card({ relays: [POINT] }), checkPoint: async () => { throw new Error('agent down'); } })).pointChecked).toBeNull();
+    // no host that checks: the add is as it was
+    expect((await addContactAs({ callSkill, payload: card({ relays: [POINT] }) })).pointChecked).toBeUndefined();
+  });
+
+  it('an add that was refused tries no point', async () => {
+    const callSkill = vi.fn(async (app, op) => (op === 'addContactFromQr' ? { error: 'not a card' } : { ok: true }));
+    const checkPoint = vi.fn(async () => ({ point: null, answers: false }));
+    const r = await addContactAs({ callSkill, payload: card({ relays: ['wss://relay.anne.example'] }), checkPoint });
+    expect(r.error).toBe('not a card');
+    expect(checkPoint).not.toHaveBeenCalled();
+  });
+
+  it('the line for a point that did not answer exists in both languages', () => {
+    const at = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], bundle.circle ?? bundle);
+    for (const lang of ['en', 'nl']) {
+      const bundle = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8'));
+      const text = at(bundle, 'circle.contacts.add_sheet.point_silent')?.text;
+      expect(text, lang).toContain('{{point}}');
+      expect(text, lang).toContain('{{name}}');
+    }
+  });
 });
 
 describe('changing it later, on the thread', () => {

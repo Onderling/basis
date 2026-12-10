@@ -14,10 +14,12 @@
  * swaps this Map for a vault-/log-backed implementation behind the same interface.
  */
 import { KEY_EVENT_KIND, readKeyChain, openAcrossKeyChain, makeOpener, collapseKeyEvents, foldKeyEvents, resolveCircleStorage } from '@onderling/pod-client';
-import { heldNow } from './sealHold.js';
+import { heldNow, highestKeyVersion } from './sealHold.js';
 
 /** What a seal in a sealed circle answers while this device holds no key it may seal under (a scoped write's refusal). */
 export const SEALED_KEY_NOT_READY = 'sealed-circle-key-not-ready';
+/** A kept strategy was asked to seal after a newer key version was stored: build it again (never shown to a person). */
+export const SEALED_KEY_OUTDATED = 'sealed-circle-key-outdated';
 
 /** Group a key-event with no explicit groupId under one bucket, so a store used for a single unnamed circle still works. */
 const NO_GROUP = '\u0000nogroup';
@@ -36,10 +38,27 @@ const NO_GROUP = '\u0000nogroup';
  */
 export function createKeyEventStore() {
   const byGroup = new Map();   // groupKey → Map<version, event>
+  // A NEWER VERSION STORED is the moment everything kept from the older one must go (a shell's strategy cache, the media
+  // composition and whatever else holds a strategy's `seal`): told here, the one place both ways into the store pass
+  // (`record` and the lane's `replaceCircle`), so no caller has to remember it.
+  const newerListeners = new Set();
+  const topOf = (key) => highestKeyVersion(byGroup.get(key) ?? []);
+  const tellIfNewer = (groupId, before) => {
+    const now = topOf(keyFor(groupId));
+    if (now > before) for (const fn of [...newerListeners]) { try { fn(groupId, now); } catch { /* a listener never blocks the store */ } }
+  };
 
   const keyFor = (groupId) => (groupId == null ? NO_GROUP : groupId);
 
   function record(groupId, event) {
+    const gid = groupId ?? event?.groupId ?? null;
+    const before = topOf(keyFor(gid));
+    const done = put(groupId, event);
+    if (done) tellIfNewer(gid, before);
+    return done;
+  }
+
+  function put(groupId, event) {
     if (!event || event.kind !== KEY_EVENT_KIND || typeof event.sealed !== 'string' || !Number.isInteger(event.version)) {
       return false;   // not a well-formed key-event — ignore (the handler treats false as "not recorded")
     }
@@ -74,13 +93,22 @@ export function createKeyEventStore() {
    * fork-proof discounts DISAPPEARS here too (an additive record() could never take one back).
    */
   function replaceCircle(groupId, events) {
+    const before = topOf(keyFor(groupId));
     byGroup.delete(keyFor(groupId));
     let n = 0;
-    for (const e of (Array.isArray(events) ? events : [])) { if (record(groupId, e)) n += 1; }
+    for (const e of (Array.isArray(events) ? events : [])) { if (put(groupId, e)) n += 1; }
+    tellIfNewer(groupId, before);
     return n;
   }
 
-  return { record, list, all, has, replaceCircle };
+  /** Told `(circleId, version)` each time a circle's highest stored version goes UP. Returns the unsubscribe. */
+  function onNewerVersion(fn) {
+    if (typeof fn !== 'function') return () => {};
+    newerListeners.add(fn);
+    return () => newerListeners.delete(fn);
+  }
+
+  return { record, list, all, has, replaceCircle, onNewerVersion };
 }
 
 /**
@@ -122,20 +150,47 @@ export function openViaKeyEvents(env, { events, groupId, opener } = {}) {
  * @param {(() => any)|null} [o.onRefused]          called when the hold refused a seal (the agent's `retryHeldRotation`).
  * @returns {{seal:Function, open:Function}}
  */
+/**
+ * Seal under the NEWEST key version: with the strategy in hand, and when it answers that a newer version was stored since
+ * it was built (`SEALED_KEY_OUTDATED`), with one built again. One rebuild, no loop: a second refusal is passed on.
+ * @param {{seal: Function}} strategy
+ * @param {string} text
+ * @param {() => (Promise<{seal: Function}|null>|{seal: Function}|null)} rebuild  the caller's getter, after it dropped what it kept
+ * @returns {Promise<string>}
+ */
+export async function sealWithNewest(strategy, text, rebuild) {
+  try { return strategy.seal(text); }
+  catch (err) {
+    if (err?.message !== SEALED_KEY_OUTDATED || typeof rebuild !== 'function') throw err;
+    const again = await rebuild();
+    if (!again) throw new Error(SEALED_KEY_NOT_READY);
+    return again.seal(text);
+  }
+}
+
 export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, privateKey, extraChain = null, heldAbove = null, onRefused = null } = {}) {
   if (!strat || typeof listEvents !== 'function' || !privateKey) return strat;
   const opener = makeOpener(privateKey);
+  // the key version this device's store showed when the strategy was built: the strategy seals under a SNAPSHOT of the
+  // key resource, so a version stored later is one it does not seal under
+  const builtAt = highestKeyVersion(listEvents());
   return {
     ...strat,
     // THE SEAL HOLD (sealHold.js): after this device's address moved in the circle (a re-key), it seals nothing until
     // its key store shows a version newer than the one the left address held. Asked at EVERY seal, so a strategy a
     // caller kept from before the move is held too. Answered as a write with no key yet is.
+    // A KEPT STRATEGY IS NOT SEALED UNDER AFTER A ROTATION (the backstop; the shells drop their cache and what they
+    // composed from it when a newer version is stored): the store shows a version newer than this strategy was built
+    // with, so its seal is the one a removed member or a revoked device still holds. Refused with its own reason, so the
+    // caller builds the strategy again and seals under the newest (`sealWithNewest`); never a dead end.
     seal: (text) => {
-      if (typeof heldAbove === 'function' && heldNow({ above: heldAbove(), events: listEvents() })) {
+      const events = listEvents();
+      if (typeof heldAbove === 'function' && heldNow({ above: heldAbove(), events })) {
         // the refusal is told (the agent tries the rotation that ends the hold again); telling never changes the answer
         try { Promise.resolve(onRefused?.()).catch(() => {}); } catch { /* the refusal stands */ }
         throw new Error(SEALED_KEY_NOT_READY);
       }
+      if (highestKeyVersion(events) > builtAt) throw new Error(SEALED_KEY_OUTDATED);
       return strat.seal(text);
     },
     open: (text) => {

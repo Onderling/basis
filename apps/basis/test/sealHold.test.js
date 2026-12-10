@@ -3,10 +3,11 @@
  * strategy wrapper asks at every seal, and the wrapper's answer. The walk through a real re-key over a relay is
  * fullDeviceRekey.relay.test.js ("the seal hold").
  */
+import { KEY_EVENT_KIND } from '@onderling/pod-client';
 import { describe, it, expect } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createSealHold, heldNow, highestKeyVersion, highestVersionHeldBy } from '../src/v2/sealHold.js';
-import { wrapStrategyWithKeyEventFold, SEALED_KEY_NOT_READY } from '../src/v2/keyEventStore.js';
+import { wrapStrategyWithKeyEventFold, SEALED_KEY_NOT_READY, SEALED_KEY_OUTDATED, sealWithNewest, createKeyEventStore } from '../src/v2/keyEventStore.js';
 
 describe('the seal hold', () => {
   it('a circle this device never moved in is not held', () => {
@@ -110,7 +111,44 @@ describe('the strategy wrapper asks the hold at every seal', () => {
     expect(() => strat.seal('b')).toThrow(SEALED_KEY_NOT_READY);
     expect(strat.open('sealed:a')).toBe('a');
     events.push({ version: 2 });
-    expect(strat.seal('c')).toBe('sealed:c');
+    // the hold is over, and this strategy was built before version 2: it refuses as OUTDATED, one built now seals
+    expect(() => strat.seal('c')).toThrow(SEALED_KEY_OUTDATED);
+    const fresh = wrapStrategyWithKeyEventFold(inner, { listEvents: () => events, groupId: 'c', privateKey: 'k', heldAbove: () => above });
+    expect(fresh.seal('c')).toBe('sealed:c');
+  });
+
+  it('a kept strategy refuses once the store shows a newer version; sealWithNewest builds once more and seals, and passes a second refusal on', async () => {
+    const events = [{ version: 1 }];
+    const build = () => wrapStrategyWithKeyEventFold(inner, { listEvents: () => events, groupId: 'c', privateKey: 'k' });
+    const kept = build();
+    expect(await sealWithNewest(kept, 'a', build)).toBe('sealed:a');
+    events.push({ version: 2 });
+    expect(() => kept.seal('b')).toThrow(SEALED_KEY_OUTDATED);
+    let rebuilt = 0;
+    expect(await sealWithNewest(kept, 'b', () => { rebuilt += 1; return build(); })).toBe('sealed:b');
+    expect(rebuilt).toBe(1);
+    // a getter that hands the same kept strategy back: refused again, passed on, no loop
+    await expect(sealWithNewest(kept, 'c', () => { rebuilt += 1; return kept; })).rejects.toThrow(SEALED_KEY_OUTDATED);
+    expect(rebuilt).toBe(2);
+    // no strategy on the rebuild: answered as a circle with no key yet
+    await expect(sealWithNewest(kept, 'd', () => null)).rejects.toThrow(SEALED_KEY_NOT_READY);
+    // another refusal (the hold) is not a reason to rebuild
+    const held = wrapStrategyWithKeyEventFold(inner, { listEvents: () => events, groupId: 'c', privateKey: 'k', heldAbove: () => 2 });
+    await expect(sealWithNewest(held, 'e', () => { rebuilt += 1; return build(); })).rejects.toThrow(SEALED_KEY_NOT_READY);
+    expect(rebuilt).toBe(2);
+  });
+
+  it('the key store tells when a circle\'s highest version goes up, by a recorded event and by the lane\'s refresh, and only then', () => {
+    const store = createKeyEventStore();
+    const told = [];
+    store.onNewerVersion((c, v) => told.push(`${c}:${v}`));
+    const ev = (version, tag = 'a') => ({ kind: KEY_EVENT_KIND, sealed: `s${version}${tag}`, version, groupId: 'c', recipients: [tag] });
+    store.record('c', ev(1));
+    store.record('c', ev(1, 'b'));          // the same version issued again: not newer
+    store.replaceCircle('c', [ev(1)]);      // a refresh that shows the same top: not newer
+    store.replaceCircle('c', [ev(1), ev(2)]);
+    store.record('d', ev(1));
+    expect(told).toEqual(['c:1', 'c:2', 'd:1']);
   });
 
   it('a seal the hold refused is told to whoever tries the rotation again, once per refused seal, and never on a seal that went through', () => {

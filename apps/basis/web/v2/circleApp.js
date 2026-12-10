@@ -402,7 +402,7 @@ import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/acti
 import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
 // No-pod group-key rotation, RECEIVE side: record a fanned key-event into the local per-circle log +
 // fold the recorded events into the key chain on a content read (the counterpart to the key-event log sink).
-import { createKeyEventStore, wrapStrategyWithKeyEventFold, strategyFromKeyLog } from '../../src/v2/keyEventStore.js';
+import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEventStore.js';
 import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
@@ -2063,28 +2063,15 @@ async function buildCircleSealStrategy(circleId, policy) {
   try {
     await refreshCircleHistoryKeys(circleId);
     const prod = await ensureCirclePod(circleId, policy);
-    if (prod?.controlAgent && prod.sealingIdentity) {
-      const idKey = await prod.sealingIdentity.ensure();
-      // a MEMBER's device of a circle without a pod may not establish its key: its strategy is the KEY LOG's (the
-      // founder's key events folded, opened with this device's key pair; null until one reached it), so a rotation's
-      // new version is what its next write seals under. Everyone else: the key resource, as before.
-      strat = (prod.keyFromLog === true)
-        ? (idKey?.privateKey ? strategyFromKeyLog({ events: circleKeyEventStore.list(circleId), groupId: circleId, posture: policy?.storagePosture, privateKey: idKey.privateKey }) : null)
-        : await prod.controlAgent.sealingStrategy(idKey.privateKey);
-      // No-pod defence-in-depth: wrap the reader so content sealed under a group-key version carried in the
-      // LOG (a key-event fanned to this device, not the pod key resource) still opens. The pod strategy is
-      // tried FIRST and unchanged; only on its miss do we trial the chain FOLDED from the recorded key-events,
-      // using this device's per-circle sealing opener. The events are read lazily at open time (later fans land
-      // after this strategy is cached). Additive — a circle with no key-events behaves exactly as before.
-      if (strat && idKey?.privateKey) {
-        strat = wrapStrategyWithKeyEventFold(strat, {
-          listEvents: () => circleKeyEventStore.list(circleId), groupId: circleId, privateKey: idKey.privateKey,
-          // …and the history sidecar (the replace ceremony's absorbed keys), read lazily. Sync by contract:
-          // the shell keeps a per-circle snapshot the agent refreshes after a ceremony.
-          extraChain: () => circleHistoryKeys.get(circleId) ?? null,
-        });
-      }
-    }
+    // assembled once for every shell (circleContentStrategy): the producer's key pair read now, the key log for a
+    // member's device of a circle without a pod, the fold over the stored key events and the history sidecar at
+    // open, and the seal hold after an address move
+    strat = await circleContentStrategy({
+      producer: prod, circleId, posture: policy?.storagePosture,
+      listEvents: () => circleKeyEventStore.list(circleId),
+      extraChain: () => circleHistoryKeys.get(circleId) ?? null,
+      heldAbove: () => (_peerAgent?.sealHeldAbove?.(circleId) ?? null),
+    });
   } catch { strat = null; }
   // "none" is the plaintext answer, so it is kept only for a circle that does not seal; a sealed circle without a strategy
   // (no key pair yet, a key not opened yet) asks again next time instead of being written in the clear for good
@@ -2283,6 +2270,7 @@ async function buildCirclePod(circleId, policy) {
     const ownsRoot = !routing || ownsCircleRoot({ podRoot: routing.podRoot, circleRootUri });
     const producer = await createCirclePodProducer({
       circleId, storagePosture, vault: circleVault, generateKeypair: podGenerateKeypair, sealingKeyPair,
+      sealingKeyPairNow: () => (_peerAgent?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device: on a central-pod circle a

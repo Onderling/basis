@@ -28,6 +28,7 @@ import { pinboardManifest } from '@onderling-app/pinboard/manifest';
 import { PINBOARD_OP_ALIAS } from './pinboardOpAliases.js';
 import { memberLabelFor } from './circleStream.js';
 import { SOMEONE_LABEL_KEY } from './personLabel.js';
+import { SEALED_KEY_NOT_READY } from './keyEventStore.js';
 
 /**
  * Which pinboard ops act on the ACTIVE circle's items — DERIVED from the manifest's `circleScoped`
@@ -193,7 +194,7 @@ function openItemAttachmentThumbs(it, opener) {
  */
 export function scopedWriteFailureKey(err) {
   const code = err && typeof err === 'object' ? err.message : null;
-  if (code === 'sealed-circle-key-not-ready') return 'circle.noticeboard.key_not_ready';
+  if (code === SEALED_KEY_NOT_READY) return 'circle.noticeboard.key_not_ready';
   if (code === 'media-gateway-unavailable') return 'circle.noticeboard.media_unavailable';
   return 'circle.noticeboard.post_failed';
 }
@@ -221,7 +222,7 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
       // whose posture is NOT KNOWN yet (`sealed()` is null: its policy is not read), is REFUSED, never written in the
       // clear: "no strategy" is the plaintext answer only for a circle known not to seal. Every scoped write, not only a
       // post with text: a member whose key does not open can do nothing in a sealed circle, which is right.
-      if (!strategy && typeof sealed === 'function' && sealed(live) !== false) throw new Error('sealed-circle-key-not-ready');
+      if (!strategy && typeof sealed === 'function' && sealed(live) !== false) throw new Error(SEALED_KEY_NOT_READY);
       if (strategy && typeof scoped.text === 'string' && scoped.text) {
         scoped.text = strategy.seal(scoped.text);
       }

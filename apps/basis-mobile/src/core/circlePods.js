@@ -34,7 +34,7 @@ const keyFanRoster = async (circleId) => {
     return Array.isArray(r?.members) ? r.members : [];
   } catch { return []; }
 };
-import { createKeyEventStore, wrapStrategyWithKeyEventFold, strategyFromKeyLog } from '../../../basis/src/v2/keyEventStore.js';
+import { createKeyEventStore, circleContentStrategy } from '../../../basis/src/v2/keyEventStore.js';
 import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey } from '../../../basis/src/v2/keyRail.js';
 import { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, isSealedPosture, memberStatusReader } from '../../../basis/src/v2/circlePodProducer.js';
 import { createSingleFlight } from '../../../basis/src/v2/singleFlight.js';
@@ -306,6 +306,7 @@ async function buildCirclePod(circleId, policy) {
     producer = await createCirclePodProducer({
       circleId, storagePosture: policy?.storagePosture ?? 'p0', vault: circleVault,
       generateKeypair: podGenerateKeypair, sealingKeyPair,
+      sealingKeyPairNow: () => (_keyEventWiring?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device (web parity)
@@ -379,24 +380,15 @@ async function buildCircleSealStrategy(circleId, policy) {
   try {
     await refreshCircleHistoryKeys(circleId);
     const prod = await ensureCirclePod(circleId, policy);
-    if (prod?.controlAgent && prod.sealingIdentity) {
-      const idKey = await prod.sealingIdentity.ensure();
-      // a MEMBER's device of a circle without a pod may not establish its key: its strategy is the KEY LOG's (the
-      // founder's key events folded, opened with this device's key pair; null until one reached it), so a rotation's
-      // new version is what its next write seals under. Everyone else: the key resource, as before.
-      strat = (prod.keyFromLog === true)
-        ? (idKey?.privateKey ? strategyFromKeyLog({ events: circleKeyEventStore.list(circleId), groupId: circleId, posture: policy?.storagePosture, privateKey: idKey.privateKey }) : null)
-        : await prod.controlAgent.sealingStrategy(idKey.privateKey);
-      // G11 — no-pod defence-in-depth: content sealed under a version carried only in the key-event LOG
-      // (a rotation fanned to this device) still opens. Shared wrapper; lazy read at open time (web parity).
-      if (strat && idKey?.privateKey) {
-        strat = wrapStrategyWithKeyEventFold(strat, {
-          listEvents: () => circleKeyEventStore.list(circleId), groupId: circleId, privateKey: idKey.privateKey,
-          // …and the history sidecar (the replace ceremony's absorbed keys), read lazily (web parity).
-          extraChain: () => circleHistoryKeys.get(circleId) ?? null,
-        });
-      }
-    }
+    // assembled once for every shell (circleContentStrategy): the producer's key pair read now, the key log for a
+    // member's device of a circle without a pod, the fold over the stored key events and the history sidecar at
+    // open, and the seal hold after an address move (web parity)
+    strat = await circleContentStrategy({
+      producer: prod, circleId, posture: policy?.storagePosture,
+      listEvents: () => circleKeyEventStore.list(circleId),
+      extraChain: () => circleHistoryKeys.get(circleId) ?? null,
+      heldAbove: () => (_keyEventWiring?.sealHeldAbove?.(circleId) ?? null),
+    });
   } catch { strat = null; }
   // "none" is the plaintext answer, so it is kept only for a circle that does not seal (web parity)
   if (strat || !isSealedPosture(policy?.storagePosture)) circleSealStrategies.set(circleId, strat);

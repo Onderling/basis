@@ -112,6 +112,8 @@ async function readJsonCopy(vault, key) {
  * @param {{ append: (event:object) => any }} [deps.keyEventLog]  optional no-pod distribution sink — passed
  *   through to the control agent so every establish/grant/rotation ALSO fans the versioned key AS a log
  *   key-event to the then-current members (self-distributing with no pod). Absent → pod-only, unchanged.
+ * @param {(() => ({publicKey:string, privateKey:string}|null))|null} [deps.sealingKeyPairNow]  this device's sealing key
+ *   pair for the circle as the agent holds it NOW (after a re-key: the new address's); `sealingKeyPair` is the one at the build.
  * @param {string} [deps.controllerKeyPrefix]
  * @returns {Promise<{circleId, storagePosture, sealingIdentity, controlAgent:(object|null), podClient:(object|null), circleRootUri:(string|null)}>}
  */
@@ -131,6 +133,7 @@ export async function createCirclePodProducer({
   mayEstablish = null,
   keyEventLog = null,
   sealingKeyPair = null,
+  sealingKeyPairNow = null,
   controllerKeyPrefix = storageName('circleControllerKey'),
   groupKeyPrefix = storageName('circleGroupKey'),
 } = {}) {
@@ -162,10 +165,19 @@ export async function createCirclePodProducer({
   // meant a member's own group key was wrapped to a key it did not hold. No key pair → no producer
   // (SealingKeyPairMissingError): there is no stand-in key.
   if (!sealingKeyPair?.publicKey || !sealingKeyPair?.privateKey) throw new SealingKeyPairMissingError(circleId);
+  // THE PAIR IS READ AT USE, NOT KEPT: a re-key moves this device to a new address in the circle, and a producer is
+  // built once per circle. Kept from the build, it went on opening and sealing with the pair of the address the device
+  // had LEFT: under the old version until the rotation, and not at all after it. `sealingKeyPairNow` is the agent's
+  // answer now; the pair handed at the build stands in while it has none.
+  const pairNow = () => {
+    let now = null;
+    try { now = typeof sealingKeyPairNow === 'function' ? sealingKeyPairNow() : null; } catch { now = null; }
+    return (now?.publicKey && now?.privateKey) ? now : sealingKeyPair;
+  };
   const sealingIdentity = {
-    ensure: async () => sealingKeyPair,
-    publicKey: async () => sealingKeyPair.publicKey,
-    rosterEntry: async (webId, role = 'member') => ({ webId: String(webId), publicKey: sealingKeyPair.publicKey, role }),
+    ensure: async () => pairNow(),
+    publicKey: async () => pairNow().publicKey,
+    rosterEntry: async (webId, role = 'member') => ({ webId: String(webId), publicKey: pairNow().publicKey, role }),
   };
   const selfKey = await sealingIdentity.ensure();   // {publicKey, privateKey}
   if (typeof generateKeypair !== 'function' || typeof makePodClient !== 'function') {

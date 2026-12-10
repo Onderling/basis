@@ -79,6 +79,20 @@ describe('the seal hold', () => {
     expect(heldNow({ above: highestVersionHeldBy(events, 'old'), events })).toBe(false);
   });
 
+  it('the address a circle left is kept with its hold, across a restart, and taken back with a move that did not happen', async () => {
+    const vault = new VaultMemory();
+    const first = createSealHold({ vault });
+    await first.heldMove([{ circleId: 'c', version: 1, left: 'old-address' }, { circleId: 'd', version: 3, left: null }], async () => true);
+    const again = createSealHold({ vault });
+    await again.load();
+    expect(again.circles().sort()).toEqual(['c', 'd']);
+    expect(again.leftIn('c')).toEqual(['old-address']);
+    expect(again.leftIn('d')).toEqual([]);
+    await again.heldMove([{ circleId: 'e', version: 1, left: 'never-left' }], async () => false);
+    expect(again.heldAbove('e')).toBeNull();
+    expect(again.leftIn('e')).toEqual([]);
+  });
+
   it('highestKeyVersion reads only whole versions', () => {
     expect(highestKeyVersion([{ version: 1 }, { version: '3' }, { version: 2.5 }, {}, null])).toBe(3);
     expect(highestKeyVersion(null)).toBe(0);
@@ -135,6 +149,20 @@ describe('the strategy wrapper asks the hold at every seal', () => {
     store.replaceCircle('c', [ev(1), ev(2)]);
     store.record('d', ev(1));
     expect(told).toEqual(['c:1', 'c:2', 'd:1']);
+  });
+
+  it('a seal the hold refused is told to whoever tries the rotation again, once per refused seal, and never on a seal that went through', () => {
+    const events = [{ version: 1 }];
+    let above = 1; let told = 0;
+    const strat = wrapStrategyWithKeyEventFold(inner, { listEvents: () => events, groupId: 'c', privateKey: 'k', heldAbove: () => above, onRefused: () => { told += 1; throw new Error('a listener that throws does not change the refusal'); } });
+    expect(() => strat.seal('a')).toThrow(SEALED_KEY_NOT_READY);
+    expect(told).toBe(1);
+    events.push({ version: 2 });
+    // the newer version ended the hold; the KEPT strategy is outdated by it (not told: that is not the hold's refusal),
+    // and one built now seals
+    expect(() => strat.seal('b')).toThrow(SEALED_KEY_OUTDATED);
+    expect(wrapStrategyWithKeyEventFold(inner, { listEvents: () => events, groupId: 'c', privateKey: 'k', heldAbove: () => above, onRefused: () => { told += 1; throw new Error('a listener that throws does not change the refusal'); } }).seal('b')).toBe('sealed:b');
+    expect(told).toBe(1);
   });
 
   it('without a hold reader the seal is the inner one', () => {

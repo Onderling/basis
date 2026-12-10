@@ -396,6 +396,7 @@ async function buildCircleSealStrategy(circleId, policy) {
       listEvents: () => circleKeyEventStore.list(circleId),
       extraChain: () => circleHistoryKeys.get(circleId) ?? null,
       heldAbove: () => (_keyEventWiring?.sealHeldAbove?.(circleId) ?? null),
+      onRefused: () => _keyEventWiring?.retryHeldRotation?.(circleId),
     });
   } catch { strat = null; }
   // "none" is the plaintext answer, so it is kept only for a circle that does not seal (web parity)

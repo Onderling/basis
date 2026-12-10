@@ -54,15 +54,22 @@ export function heldNow({ above, events } = {}) {
  */
 export function createSealHold({ vault = null, key = SEAL_HOLD_KEY } = {}) {
   const above = new Map();
+  const left = new Map();   // circle → the addresses this device left there, newest last: what a rotation tried again goes past
   const save = async () => {
-    try { await vault?.set?.(key, JSON.stringify(Object.fromEntries(above))); } catch { /* kept in memory until the next move */ }
+    const kept = {};
+    for (const [c, v] of above) kept[c] = { v, left: left.get(c) ?? [] };
+    try { await vault?.set?.(key, JSON.stringify(kept)); } catch { /* kept in memory until the next move */ }
   };
   return {
     /** Read the kept record (once, at the agent's start: a restart inside the hold stays held). */
     async load() {
       try {
         const raw = await vault?.get?.(key);
-        for (const [c, v] of Object.entries(raw ? JSON.parse(raw) : {})) if (Number.isInteger(v) && v > (above.get(c) ?? 0)) above.set(c, v);
+        for (const [c, e] of Object.entries(raw ? JSON.parse(raw) : {})) {
+          if (!Number.isInteger(e?.v) || e.v <= (above.get(c) ?? 0)) continue;
+          above.set(c, e.v);
+          left.set(c, (Array.isArray(e.left) ? e.left : []).filter((a) => typeof a === 'string' && a));
+        }
       } catch { /* none kept */ }
     },
     /** The address moved in `circleId` while the device held up to `version`: held until something newer is stored. */
@@ -77,7 +84,8 @@ export function createSealHold({ vault = null, key = SEAL_HOLD_KEY } = {}) {
      * HOLD AROUND A MOVE: every circle the move touches is held BEFORE it runs, and a move that did not happen (it
      * answered false, or threw) takes its holds back, each to what stood before. A hold with no move would never end:
      * no newer version is coming for an address that was never left.
-     * @param {Array<{ circleId: string, version: number }>} entries  each circle with the key version held there now
+     * @param {Array<{ circleId: string, version: number, left?: string|null }>} entries  each circle with the key
+     *   version held there now and the address the device presents there before the move (the one it leaves)
      * @param {() => Promise<boolean>} move                          the address move; truthy = it happened
      * @returns {Promise<boolean>} what the move answered
      */
@@ -85,8 +93,12 @@ export function createSealHold({ vault = null, key = SEAL_HOLD_KEY } = {}) {
       const taken = [];
       for (const e of Array.isArray(entries) ? entries : []) {
         const was = above.get(e?.circleId) ?? null;
-        if (await this.hold(e?.circleId, e?.version)) taken.push({ circleId: e.circleId, version: e.version, was });
+        const wasLeft = left.get(e?.circleId) ?? null;
+        if (!(await this.hold(e?.circleId, e?.version))) continue;
+        taken.push({ circleId: e.circleId, version: e.version, was, wasLeft });
+        if (typeof e.left === 'string' && e.left) left.set(e.circleId, [...(wasLeft ?? []).filter((a) => a !== e.left), e.left]);
       }
+      if (taken.length) await save();
       let moved = false;
       try { moved = (await move()) === true; return moved; }
       finally {
@@ -94,6 +106,7 @@ export function createSealHold({ vault = null, key = SEAL_HOLD_KEY } = {}) {
           for (const t of taken) {
             if (above.get(t.circleId) !== t.version) continue;   // raised again meanwhile by a move that did happen
             if (t.was === null) above.delete(t.circleId); else above.set(t.circleId, t.was);
+            if (t.wasLeft === null) left.delete(t.circleId); else left.set(t.circleId, t.wasLeft);
           }
           await save();
         }
@@ -101,5 +114,9 @@ export function createSealHold({ vault = null, key = SEAL_HOLD_KEY } = {}) {
     },
     /** The version the left address held in `circleId`, or null when this device never moved there. Sync: asked at a seal. */
     heldAbove(circleId) { return above.get(circleId) ?? null; },
+    /** The addresses this device left in `circleId` (newest last): what the rotation that ends the hold goes past. */
+    leftIn(circleId) { return [...(left.get(circleId) ?? [])]; },
+    /** Every circle with a hold record (also one whose newer version has long arrived: the caller asks the key lane). */
+    circles() { return [...above.keys()]; },
   };
 }

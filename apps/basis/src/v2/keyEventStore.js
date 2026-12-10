@@ -147,6 +147,7 @@ export function openViaKeyEvents(env, { events, groupId, opener } = {}) {
  * @param {string} o.groupId                       the circle id (restricts the fold).
  * @param {string} o.privateKey                    this device's per-circle sealing PRIVATE key.
  * @param {(() => (number|null))|null} [o.heldAbove]  the seal hold: the key version the address this device left held (the agent's `sealHeldAbove`), null when none.
+ * @param {(() => any)|null} [o.onRefused]          called when the hold refused a seal (the agent's `retryHeldRotation`).
  * @returns {{seal:Function, open:Function}}
  */
 /**
@@ -167,7 +168,7 @@ export async function sealWithNewest(strategy, text, rebuild) {
   }
 }
 
-export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, privateKey, extraChain = null, heldAbove = null } = {}) {
+export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, privateKey, extraChain = null, heldAbove = null, onRefused = null } = {}) {
   if (!strat || typeof listEvents !== 'function' || !privateKey) return strat;
   const opener = makeOpener(privateKey);
   // the key version this device's store showed when the strategy was built: the strategy seals under a SNAPSHOT of the
@@ -184,7 +185,11 @@ export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, priva
     // caller builds the strategy again and seals under the newest (`sealWithNewest`); never a dead end.
     seal: (text) => {
       const events = listEvents();
-      if (typeof heldAbove === 'function' && heldNow({ above: heldAbove(), events })) throw new Error(SEALED_KEY_NOT_READY);
+      if (typeof heldAbove === 'function' && heldNow({ above: heldAbove(), events })) {
+        // the refusal is told (the agent tries the rotation that ends the hold again); telling never changes the answer
+        try { Promise.resolve(onRefused?.()).catch(() => {}); } catch { /* the refusal stands */ }
+        throw new Error(SEALED_KEY_NOT_READY);
+      }
       if (highestKeyVersion(events) > builtAt) throw new Error(SEALED_KEY_OUTDATED);
       return strat.seal(text);
     },
@@ -243,9 +248,10 @@ export function strategyFromKeyLog({ events, groupId, posture, privateKey }) {
  * @param {() => object[]} a.listEvents            lazy read of this device's key store for the circle
  * @param {(() => (object[]|null))|null} [a.extraChain]  the history sidecar's snapshot, read lazily
  * @param {(() => (number|null))|null} [a.heldAbove]     the agent's `sealHeldAbove` for this circle
+ * @param {(() => any)|null} [a.onRefused]               the agent's `retryHeldRotation` for this circle
  * @returns {Promise<{seal:Function, open:Function}|null>}
  */
-export async function circleContentStrategy({ producer, circleId, posture, listEvents, extraChain = null, heldAbove = null } = {}) {
+export async function circleContentStrategy({ producer, circleId, posture, listEvents, extraChain = null, heldAbove = null, onRefused = null } = {}) {
   if (!producer?.controlAgent || !producer.sealingIdentity || typeof listEvents !== 'function') return null;
   const idKey = await producer.sealingIdentity.ensure();
   if (!idKey?.privateKey) return null;
@@ -253,5 +259,5 @@ export async function circleContentStrategy({ producer, circleId, posture, listE
     ? strategyFromKeyLog({ events: listEvents(), groupId: circleId, posture, privateKey: idKey.privateKey })
     : await producer.controlAgent.sealingStrategy(idKey.privateKey);
   if (!strat) return null;
-  return wrapStrategyWithKeyEventFold(strat, { listEvents, groupId: circleId, privateKey: idKey.privateKey, extraChain, heldAbove });
+  return wrapStrategyWithKeyEventFold(strat, { listEvents, groupId: circleId, privateKey: idKey.privateKey, extraChain, heldAbove, onRefused });
 }

@@ -76,6 +76,8 @@ describe('a relay named by a stranger\'s card: what it learns from one message',
     await new Promise((r) => { setTimeout(r, 3000); });
     stop();
     const registered = [...new Set(frames.filter((f) => f?.type === 'register').map((f) => f.address))];
+    // a message for someone who is not on that relay does not travel over it: the relay would learn who Bea writes to
+    expect(frames.filter((f) => f?.type === 'send').map((f) => f.to), 'no send for another person reaches the stranger\'s relay').toEqual([]);
     expect(registered.includes(personAddress), 'the person address is NOT registered on a relay only a card named').toBe(false);
     expect(registered.filter((a) => a !== bea.pubKey && a !== anna.pubKey), 'nothing but a chat key registers there').toEqual([]);
   }, 60_000);

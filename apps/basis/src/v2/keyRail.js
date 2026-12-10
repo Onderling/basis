@@ -353,7 +353,27 @@ export async function keyEventsFromRail(rail, circleId) {
  */
 export async function projectKeyEventsIntoStore({ rail, store, circleId }) {
   if (!rail || !store || typeof store.replaceCircle !== 'function') return 0;
-  return store.replaceCircle(circleId, await keyEventsFromRail(rail, circleId));
+  // ONE REFRESH AT A TIME PER STORE AND CIRCLE, AND THE LAST READ IS THE NEWEST. The store is replaced with what a
+  // refresh READ, and the read is slow (every statement is verified): a refresh asked by a catch-up batch could read
+  // the lane, a rotation be written and refreshed, and the first one then land and put the older list back, with
+  // nothing to refresh again; the device then held no key for what was sealed next. So a refresh asked while one
+  // runs does not read beside it: the running one reads once more when it is done, after everything asked so far.
+  // A version the lane no longer shows (a discounted fork) still leaves the store: it is still replaced, not merged.
+  let byCircle = refreshes.get(store);
+  if (!byCircle) { byCircle = new Map(); refreshes.set(store, byCircle); }
+  const running = byCircle.get(circleId);
+  if (running) { running.again = true; return running.done; }
+  const flight = { again: false, done: null };
+  flight.done = (async () => {
+    try {
+      let n = 0;
+      do { flight.again = false; n = store.replaceCircle(circleId, await keyEventsFromRail(rail, circleId)); } while (flight.again);
+      return n;
+    } finally { byCircle.delete(circleId); }
+  })();
+  byCircle.set(circleId, flight);
+  return flight.done;
 }
+const refreshes = new WeakMap();   // store → Map(circleId → the refresh in flight)
 
 export default makeKeyRail;

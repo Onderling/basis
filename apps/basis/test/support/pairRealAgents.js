@@ -399,11 +399,11 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
   if (membershipCatchUp) {
-    // NOT YET AS THE SHARED TABLE: there a point's catch-up asks membership, governance and key; here the membership lane
-    // alone (with all three, "the box revokes the phone" of fullDeviceRekey.relay stays waiting: open, reported). The
-    // one-lane ask (`only`, a held circle's key lane) is as the shared table makes it.
+    // AS THE SHARED TABLE (circleLanes.js): a point's catch-up asks membership, governance and key, from own devices
+    // first; the one-lane ask (`only`, a held circle's key lane) asks the key lane alone. (On the membership lane alone
+    // this harness hid a key store that fell behind its lane: keyStoreBehindTheLane.test.js.)
     agent.setSpineCatchUp?.(async (circleId, { own = [], only = null } = {}) => {
-      const lanesFor = (only === 'key' ? [keyCatchUpRef.current] : [membershipCatchUp]).filter(Boolean);
+      const lanesFor = (only === 'key' ? [keyCatchUpRef.current] : [membershipCatchUp, govCatchUpRef.current, keyCatchUpRef.current]).filter(Boolean);
       for (const a of own) for (const lane of lanesFor) { try { await lane.requestFrom(a, circleId); } catch { /* next */ } }
       for (const lane of lanesFor) { try { await lane.requestCircle(circleId, { callSkill: (...x) => agent.callSkill(...x) }); } catch { /* next */ } }
     });

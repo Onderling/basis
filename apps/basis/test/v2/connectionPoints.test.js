@@ -602,3 +602,12 @@ describe('the remove warning names the circles it cuts off, never their ids (pho
     expect(pointRemoveImpactLines(null, { nameOf, t })).toEqual({ cutOff: null, stillOk: null });
   });
 });
+
+describe('a relay held for one contact is not a point a circle rides', () => {
+  it('the live list\'s entry marked `contactOnly` is left out; the same relay unmarked counts', () => {
+    const relays = [{ url: 'wss://own.relay.test' }, { url: 'wss://card.relay.test', contactOnly: true }];
+    expect(riddenRelayUrls('thuis', { relays })).toEqual(['wss://own.relay.test']);
+    expect(riddenRelayUrls('thuis', { relays: relays.map((r) => ({ url: r.url, contactOnly: false })) })).toEqual(['wss://own.relay.test', 'wss://card.relay.test']);
+    expect(withRiddenCircles([{ url: 'wss://card.relay.test', circles: [] }], { circleIds: ['thuis'], relays })[0].circles).toEqual([]);
+  });
+});

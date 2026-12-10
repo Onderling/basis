@@ -11,13 +11,6 @@ import { personKeyAnnouncement } from '@onderling/core';
  */
 
 /**
- * createGroupWithRules({store, simulateSync}, {a, from})
- *   — persist a circle's governance rules (V1 admin wizard output). `a` is the parsed skill args
- *   (`{groupId, name, rules}`); `from` is the authenticated caller (the item's actor).
- *
- * @returns {Promise<{rulesId, groupId, _sync}|{error:string}>}
- */
-/**
  * THE CREATION STATEMENT, one shape for every place that says it: the making of a circle, and a restored founder who
  * was alone in it and got its lane back from nobody (the alone answer says it again from the new address). `a` is
  * `{ groupId, circleAddress?, circleAddressProof?, peerDisplay?, profileKind? }`; `from` the creator's ref.
@@ -41,6 +34,13 @@ const createPayload = (currentPersonKey, a = {}) => {
   };
 };
 
+/**
+ * createGroupWithRules({store, simulateSync}, {a, from})
+ *   — persist a circle's governance rules (V1 admin wizard output). `a` is the parsed skill args
+ *   (`{groupId, name, rules}`); `from` is the authenticated caller (the item's actor).
+ *
+ * @returns {Promise<{rulesId, groupId, _sync}|{error:string}>}
+ */
 export async function createGroupWithRules({ store, simulateSync, emitSpine = null, currentPersonKey = null }, { a, from } = {}) {
   if (typeof a?.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
   if (typeof a?.name    !== 'string' || !a.name)    return { error: 'name required' };

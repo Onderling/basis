@@ -9591,6 +9591,14 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (realOpId === 'createGroupV2' && !out?.error) {
         const circleId = out?.groupId ?? realArgs.groupId;
         const address = realArgs.circleAddress ?? null;
+        // THE MADE CIRCLE'S CONNECTION POINT: the host records the circle on the relay it rides, as a join records its
+        // own (`recordMadeCirclePoints` over the host's points store). Here for the same reason as the record below:
+        // every creation passes this seam. Not awaited (a phone's store is asynchronous); a failure costs the scope of
+        // the founder's sends, never the circle.
+        if (circleId && typeof opts.onCircleMade === 'function') {
+          Promise.resolve().then(() => opts.onCircleMade({ circleId }))
+            .catch((err) => { if (typeof console !== 'undefined') console.warn(`[points] the made circle ${String(circleId).slice(0, 12)}… is on no connection point yet: ${err?.message ?? err}`); });
+        }
         if (circleId && address) {
           // No handle: a founder has none yet (they never redeemed an invite), and restore does not
           // need one — the circle id and this device's address are what re-open a circle. A handle

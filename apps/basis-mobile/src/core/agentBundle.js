@@ -77,7 +77,7 @@ import { resolveRelayUrl, asyncStorageRelayIo } from '../../../basis/src/v2/rela
 import { registerCircleAddressesOnRelays } from '../../../basis/src/v2/circleAddressRegistration.js';
 import { makeCircleReachable } from '../../../basis/src/v2/householdRosterPairing.js';
 import { pullCircleLanes } from '../../../basis/src/v2/circleLanes.js';
-import { createConnectionPoints, bootRelayUrl, bootRelayUrls, recordJoinedCirclePoints, POINT_KIND } from '../../../basis/src/v2/connectionPoints.js';
+import { createConnectionPoints, bootRelayUrl, bootRelayUrls, recordJoinedCirclePoints, recordMadeCirclePoints, circleRelayUrls } from '../../../basis/src/v2/connectionPoints.js';
 // SILENT out-of-circle delivery — the per-user "shared with me" store (TIERED: AsyncStorage canonical + pod
 // mirror) and THIS device's network-derived sealing OPENER. Both are shared-src logic (web≡mobile): the store
 // factory mirrors web's tiered wiring in circleApp.js; the opener bridge injects the pod-client sealing adapter
@@ -387,6 +387,7 @@ export async function bootAgentBundle(opts = {}) {
       // recorded, nothing else. Sends are synchronous readers, the store is AsyncStorage-backed, so this
       // reads the snapshot refreshed at boot and at every presence registration (which a join triggers).
       circlePointsFor: (cid) => circlePointsSnapshot(cid),
+      onCircleMade: (made) => recordMadeCircle(made),
       // …and the peer → kringen half of the same map, so a DM reaches someone on a relay of a kring we
       // share rather than only on mine. App.js owns the index (the membrane enforces with it).
       circlesForPeer: opts.circlesForPeer,
@@ -482,9 +483,16 @@ export async function bootAgentBundle(opts = {}) {
   // still needs dialling (J-CP1).
   let _activeRelayUrl = null;
   let _pointsList = [];          // the connection points as last loaded — see `circlePointsFor`
-  const circlePointsSnapshot = (cid) => _pointsList
-    .filter((p) => p?.kind !== POINT_KIND.POD && p?.adopted !== false && Array.isArray(p?.circles) && p.circles.includes(cid))
-    .map((p) => p.url);
+  const circlePointsSnapshot = (cid) => circleRelayUrls(_pointsList, cid);
+  // A circle MADE here is recorded on the relay it rides, as a joined one is from its invite (web parity): through a
+  // SAVING store, and the send-time snapshot is refreshed at once, so the founder's first send is scoped right.
+  const recordMadeCircle = async ({ circleId }) => {
+    const pointsIo = phoneConnectionPointsIo(AsyncStorage);
+    const store = createConnectionPoints({ initial: await pointsIo.load(), save: pointsIo.save });
+    const r = recordMadeCirclePoints({ store, circleId, saved: await asyncStorageRelayIo(AsyncStorage).load(), arg: process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL ?? null });
+    _pointsList = store.list();
+    return r;
+  };
   if (typeof opts.buildPeerWiring === 'function') {
     try {
       const w = opts.buildPeerWiring({ agent, callSkill: agent.callSkill });

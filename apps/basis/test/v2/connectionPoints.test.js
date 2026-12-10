@@ -10,6 +10,7 @@ import {
   createConnectionPoints, POINT_SOURCE, POINT_KIND, adoptExistingRelay,
   localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope,
   withRiddenCircles, riddenRelayUrls, pointCarriesLine, pointRemoveImpactLines,
+  recordMadeCirclePoints, circleRelayUrls, inviteRelayUrl,
 } from '../../src/v2/connectionPoints.js';
 
 const A = 'wss://a.example';
@@ -609,5 +610,20 @@ describe('a relay held for one contact is not a point a circle rides', () => {
     expect(riddenRelayUrls('thuis', { relays })).toEqual(['wss://own.relay.test']);
     expect(riddenRelayUrls('thuis', { relays: relays.map((r) => ({ url: r.url, contactOnly: false })) })).toEqual(['wss://own.relay.test', 'wss://card.relay.test']);
     expect(withRiddenCircles([{ url: 'wss://card.relay.test', circles: [] }], { circleIds: ['thuis'], relays })[0].circles).toEqual([]);
+  });
+});
+
+describe('a circle made on this device is recorded on the relay it rides', () => {
+  it('the relay this device knows becomes the circle\'s point, the same one its invites name', () => {
+    const store = createConnectionPoints();
+    expect(recordMadeCirclePoints({ store, circleId: 'thuis', saved: 'wss://own.relay.test' })).toEqual({ recorded: ['relay'] });
+    expect(circleRelayUrls(store.list(), 'thuis')).toEqual(['wss://own.relay.test']);
+    expect(inviteRelayUrl({ circleId: 'thuis', pointsFor: (id) => store.pointsFor(id), saved: 'wss://other.relay.test', list: store.list() })).toBe('wss://own.relay.test');
+  });
+  it('a device that knows no relay records nothing; a pod point is not a relay', () => {
+    const store = createConnectionPoints();
+    expect(recordMadeCirclePoints({ store, circleId: 'thuis' })).toEqual({ recorded: [] });
+    store.addPodPoint('https://pod.test/thuis/', 'thuis');
+    expect(circleRelayUrls(store.list(), 'thuis')).toEqual([]);
   });
 });

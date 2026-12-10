@@ -89,6 +89,10 @@ export const SEAMS = Object.freeze([
   // kept day with an early empty read for ten seconds (2026-11-22) and wrote that read back as the next picture.
   // NKN RUNS ONLY WHILE THE PERSON HAS IT ON (decision 2026-12-03, "NKN per persona"): the agent reads the person's
   // sealed choices through the store the shell hands; a shell that hands none runs no NKN at all. The box opens no NKN.
+  // A CIRCLE MADE HERE IS RECORDED ON ITS RELAY: the agent tells the host after every create (`onCircleMade`), and the
+  // host records the circle in its points list (`recordMadeCirclePoints`), as a join records its own from the invite.
+  // The box keeps no points list: its `circlePointsFor` answers its one relay for every circle.
+  { id: 'made-circle-point', pattern: /onCircleMade:/, shells: ['web', 'mobile'], why: 'a circle made on this device and recorded on no point leaves its founder\'s sends unscoped: a message for a member is then tried on every relay the founder is on' },
   { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   // THE INVITE'S NKN ADDRESS IS THE AGENT'S ANSWER: the invite sheet hands the agent's `inviteNkn` to the shared builder,
   // which asks it for the admin persona's address and, with no connection point, keeps that persona's NKN on until the

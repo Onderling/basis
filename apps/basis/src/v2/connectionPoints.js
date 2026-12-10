@@ -393,6 +393,43 @@ export function recordJoinedCirclePoints({ store, invite, circleId } = {}) {
 }
 
 /**
+ * A CIRCLE MADE ON THIS DEVICE IS RECORDED ON THE RELAY IT RIDES, the way a joined one is (`addFromJoin`): the relay
+ * its invites will name (`inviteRelayUrl`: the relay this device knows), so the founder holds the circle on the same
+ * point as everyone who joins it. Without the record the founder's sends to the circle and to its members named no
+ * route. A device that knows no relay records nothing (the circle rides NKN until it has one).
+ *
+ * @param {object} a
+ * @param {object} a.store     a `createConnectionPoints` store
+ * @param {string} a.circleId  the circle just made
+ * @param {string|null} [a.saved]  the relay setting, as `knownRelayUrl` reads it
+ * @param {string|null} [a.arg]    the build or boot argument
+ * @returns {{recorded: Array<'relay'>}}
+ */
+export function recordMadeCirclePoints({ store, circleId, saved = null, arg = null } = {}) {
+  const recorded = [];
+  if (!store || !circleId) return { recorded };
+  let url = null;
+  try { url = inviteRelayUrl({ circleId, pointsFor: (id) => store.pointsFor(id), saved, arg, list: store.list() }); } catch { url = null; }
+  if (url) { try { if (store.addFromJoin(url, circleId)?.ok) recorded.push('relay'); } catch { /* best-effort */ } }
+  return { recorded };
+}
+
+/**
+ * THE RELAYS A CIRCLE IS RECORDED ON, from the points list (`store.list()`): what a send to the circle, or to a person
+ * known from it, is scoped to (the agent's `circlePointsFor`). Pods are not relays; a point the person did not adopt
+ * carries nothing. The one filter web, the phone and the test harness read.
+ *
+ * @param {Array<object>} list
+ * @param {string} circleId
+ * @returns {string[]}
+ */
+export function circleRelayUrls(list, circleId) {
+  return (Array.isArray(list) ? list : [])
+    .filter((p) => p?.kind !== POINT_KIND.POD && p?.adopted !== false && Array.isArray(p?.circles) && p.circles.includes(circleId))
+    .map((p) => p.url);
+}
+
+/**
  * Which relay to connect to at BOOT — the point that closes the reachability hole.
  *
  * A device was only on a circle's relay *while joining it*: the join dials the endpoint the invite names

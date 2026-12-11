@@ -3744,7 +3744,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         throw new Error('waits-for-the-next-circle-root');
       }
       const mine = rows.find((m) => m?.webid === circleSelfRef(act.circleId));
-      const listed = new Set([mine?.circleAddress, ...(mine?.circleAddresses ?? []), ...((mine?.retiredAddresses ?? []).map((x) => x?.address))].filter(Boolean));
+      const listed = new Set([mine?.circleAddress, ...(mine?.circleAddresses ?? []), ...((mine?.retiredAddresses ?? []).map((x) => x?.address)),
+        // …and the ones this device itself left there (its own record, sealHold.js): a second introduction records the new
+        // address as the primary and the left one can drop off the row before this act, waiting behind a catch-up, runs
+        ...sealHold.leftIn(act.circleId)].filter(Boolean));
       const ok = exclude.filter((a) => a !== circleAddressFor(act.circleId) && listed.has(a));
       if (!ok.length) { console.warn(`[keys] ${String(act.circleId).slice(0, 12)}: a rotation past ${exclude.length} address(es) not on this person's row here was not done`); return; }
       await rotatePastOwnOld(act.circleId, ok);
@@ -5349,6 +5352,42 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (asked) heldPulled.add(circleId);
     return asked;
   };
+  /**
+   * THE INTRODUCTION TRIED AGAIN, before the rotation is: a circle whose introduction threw at the re-key moved with the
+   * root all the same, so its members do not know the address the rotation would be signed from. Asked of this device's
+   * own row: the address it presents is not on it, and one it left is not retired there (a left address that was retired
+   * was introduced past, by whichever device re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is signed by the new
+   * address, which no member admits yet. It throws when nothing went out, so the caller does not rotate either.
+   * NOT DONE HERE: the left address is not retired (that takes the phrase, which a later try does not have).
+   */
+  const introduceLeftAgain = async (circleId, leftHere) => {
+    const here = circleAddressFor(circleId);
+    const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
+    const live = (m) => [m?.circleAddress, ...(m?.circleAddresses ?? [])].filter(Boolean);
+    const mine = rows.find((m) => m?.webid === circleSelfRef(circleId));
+    const retired = new Set((mine?.retiredAddresses ?? []).map((x) => x?.address));
+    const from = leftHere.filter((a) => !retired.has(a)).at(-1);
+    if (!mine || !from || live(mine).includes(here)) return false;
+    const ann = currentAddressAnnouncement(circleId);
+    if (!ann) throw new Error('the address presented here could not be proven');
+    installCircleSigningIdentities({
+      circleIds: [circleId], circleAddressFor, circleIdentityFor, registerSelfIdentity: registerCircleSelf,
+      onFailed: (cid) => console.warn(`[ceremony] no per-circle signing identity for ${cid} at the second introduction`),
+    });
+    // every member admits the left address and no other, whether or not it wrote to this device since the start
+    speakAsHeard.moved(circleId, from);
+    for (const m of rows) { if (m !== mine) for (const a of live(m)) speakAsHeard.heard(circleId, a, from); }
+    const said = await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: circleId, announcements: [ann] });
+    if (said?.error) throw new Error(`the next address was not announced: ${said.error}`);
+    await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
+      groupId: circleId, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
+      ...(ann.ceremonyCommitment ? { ceremonyCommitment: ann.ceremonyCommitment, ceremonyCommitmentProof: ann.ceremonyCommitmentProof } : {}),
+      primary: true,
+    });
+    const epoch = personas.get(pidOf(circleId))?.circleRoot?.epoch;
+    await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: [circleId] }); } catch { /* a shell's re-registration is best-effort */ } }));
+    return true;
+  };
   const retryHeldRotation = (circleId) => {
     if (typeof circleId !== 'string' || !circleId) return Promise.resolve({ tried: false, reason: 'no-circle' });
     if (heldRotationTries.has(circleId)) return heldRotationTries.get(circleId);
@@ -5367,6 +5406,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         Promise.resolve(resendSpineOutboxRef.current?.()).catch(() => {});   // it waits already: nudged, not doubled
         return { tried: false, reason: 'waits-in-the-outbox' };
       }
+      await introduceLeftAgain(circleId, exclude);
       return { tried: true, done: await rotatePastLeft(circleId, exclude) };
     })().catch((err) => {
       console.warn(`[keys] ${String(circleId).slice(0, 12)}: the rotation past the left address was tried again and failed: ${err?.message ?? err}`);
@@ -7914,16 +7954,20 @@ export async function createRealHouseholdAgent(opts = {}) {
     await registerPersonAddressOnRelays();
     return sendCircleScoped(targetAddress, payload, { ...rest, sendAs: pa }, decision);
   }
+  /** The proven announcement of the address this device presents in a circle now, as the primary. */
+  function currentAddressAnnouncement(circleId) {
+    return ownCircleAddressAnnouncement({
+      circleId, memberWebid: circleSelfRef(circleId), primary: true, circleAddressFor,
+      signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
+      memberProofFor: (c, address) => memberProofFor(c, address),
+      ceremonyCommitmentFor, signCeremonyCommitment,
+    });
+  }
   /** The current address of a circle, introduced again to one member (sent through `sendCircleScoped`, so from the older
    *  address that member admits): the hand-over of speakAsHeard.js. Best-effort. */
   async function introduceCurrentAgain(circleId, to, current, decision = null) {
     try {
-      const ann = ownCircleAddressAnnouncement({
-        circleId, memberWebid: circleSelfRef(circleId), primary: true, circleAddressFor,
-        signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
-        memberProofFor: (c, address) => memberProofFor(c, address),
-        ceremonyCommitmentFor, signCeremonyCommitment,
-      });
+      const ann = currentAddressAnnouncement(circleId);
       if (ann) {
         await sendCircleScoped(to, {
           subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `reintro:${current}:${to}:${Date.now()}`,

@@ -5355,8 +5355,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   /**
    * THE INTRODUCTION TRIED AGAIN, before the rotation is: a circle whose introduction threw at the re-key moved with the
    * root all the same, so its members do not know the address the rotation would be signed from. Asked of this device's
-   * own row: the address it presents is not on it, and one it left still stands there (a left address that was retired
-   * was introduced past, by whichever device re-keyed). Live announce only: a lane statement is signed by the new
+   * own row: the address it presents is not on it, and one it left is not retired there (a left address that was retired
+   * was introduced past, by whichever device re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is signed by the new
    * address, which no member admits yet. It throws when nothing went out, so the caller does not rotate either.
    * NOT DONE HERE: the left address is not retired (that takes the phrase, which a later try does not have).
    */
@@ -5365,7 +5365,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
     const live = (m) => [m?.circleAddress, ...(m?.circleAddresses ?? [])].filter(Boolean);
     const mine = rows.find((m) => m?.webid === circleSelfRef(circleId));
-    const from = leftHere.filter((a) => live(mine).includes(a)).at(-1);
+    const retired = new Set((mine?.retiredAddresses ?? []).map((x) => x?.address));
+    const from = leftHere.filter((a) => !retired.has(a)).at(-1);
     if (!mine || !from || live(mine).includes(here)) return false;
     const ann = currentAddressAnnouncement(circleId);
     if (!ann) throw new Error('the address presented here could not be proven');

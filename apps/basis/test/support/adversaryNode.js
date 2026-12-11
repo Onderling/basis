@@ -126,7 +126,10 @@ export function asAdversary(node) {
      */
     async writeOnLane({ circleId, rail, subtype, kind, subject, payload, to }) {
       const res = await rail.append(circleId, { kind, subject, payload });
-      const statement = res?.statement ?? null;
+      let statement = res?.statement ?? null;
+      // its own app signs nothing here any more (a device folding its own retirement stops): it signs by hand, as the
+      // person it is (or was) a device of
+      if (!statement && node.adversary.person) return node.adversary.signAs({ circleId, rail, subtype, kind, subject, payload, as: node.adversary.person, to });
       if (!statement) throw new Error(`adversary: the ${subtype} rail signed nothing (no circle signer here?)`);
       return { statement, sent: await node.adversary.sendSigned({ circleId, subtype, statement, to }) };
     },

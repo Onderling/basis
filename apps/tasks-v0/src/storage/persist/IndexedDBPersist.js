@@ -15,7 +15,7 @@
  * See the pinboard original for the storage-shape rationale + browser-only
  * contract (`globalThis.indexedDB` is required).
  */
-import { mapSnapshotGate } from '@onderling/local-store';
+import { mapSnapshotGate, saveSchedule } from '@onderling/local-store';
 
 const DEFAULT_STORE_NAME = 'snapshots';
 const SNAPSHOT_KEY       = 'state';
@@ -23,10 +23,8 @@ const SNAPSHOT_KEY       = 'state';
 export class IndexedDBPersist {
   #dbName;
   #storeName;
-  #saveDelayMs;
   #db = null;
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  #pendingTimer = null;
+  #schedule;
   /** Most recent saved snapshot (for diffing / no-op skip). */
   #lastSerialised = null;
   #gate = null;
@@ -48,7 +46,7 @@ export class IndexedDBPersist {
     }
     this.#dbName      = dbName;
     this.#storeName   = storeName;
-    this.#saveDelayMs = saveDelayMs;
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   // ── Public surface (mirrors FilePersist + AsyncStoragePersist) ───
@@ -88,24 +86,13 @@ export class IndexedDBPersist {
    *
    * @param {Map<string, any>} map
    */
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.save(map).catch(() => { /* swallow — best-effort */ });
-    }, this.#saveDelayMs);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
   /** Force any pending debounced save to flush now. */
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    await this.save(map);
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
 
   /** Cancel any pending debounced save without saving. */
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-  }
+  cancel() { this.#schedule.cancel(); }
 
   /** Close the IndexedDB connection. */
   close() {

@@ -20,6 +20,18 @@ export function trackPendingSave(save) {
   return () => { pending.delete(save); };
 }
 
+/**
+ * Count a save that has STARTED until it is done, so a flush made meanwhile waits for it. Returns the same promise.
+ * @template T
+ * @param {Promise<T>} running
+ * @returns {Promise<T>}
+ */
+export function trackRunningSave(running) {
+  const untrack = trackPendingSave(() => running);
+  running.then(untrack, untrack);
+  return running;
+}
+
 /** Make every waiting save now, each once; one that fails stops none of the others. */
 export async function flushPendingSaves() {
   const all = [...pending];

@@ -51,11 +51,11 @@ async function enrolFull({ A, label, relay, circle, phrase }) {
 }
 
 /** Anna (phone + a FULL box, enrolled through the real offer) and Bea in one sealed circle; the phone is the point. */
-async function setup(circle) {
+async function setup(circle, { phoneOpts = {} } = {}) {
   const relay = await startJourneyRelay();
   const [A, B] = await Promise.all([
     // as a shell composes them: each with its device log (the membership lane rides it)
-    bootRealAgentNode('A', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), deviceLog: new EventLog({ initial: [], muted: [] }) } }),
+    bootRealAgentNode('A', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), deviceLog: new EventLog({ initial: [], muted: [] }), ...phoneOpts } }),
     bootRealAgentNode('B', { agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } }),
   ]);
   await connectNodesOverRelay([A, B], { relayUrl: relay.url });
@@ -509,5 +509,65 @@ describe('a held circle whose rotation did not come gets it tried again', () => 
     expect(after.sealed, `the phone cannot seal after the rotation came: ${after.why}`).toBeTruthy();
     expect(await until(() => (reads(B, after.sealed) === 'na de derde poging' ? true : null), { timeout: 15000, step: 200 }), `Bea cannot read after the rotation: she holds ${JSON.stringify(versions(B))}`).toBe(true);
     expect(reads(A3, after.sealed), 'the revoked laptop read what was sealed after the rotation').toBeNull();
+  }, 400_000);
+});
+
+describe('a circle whose introduction threw at the re-key is introduced again', () => {
+  const C7 = 'rekey-introduced-again';
+  let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
+  afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
+
+  it('the introduction throws: Bea does not learn the new address and the circle stays held; the next try introduces it, rotates, and Bea reads', async () => {
+    // THE THROW, through what the rig hands the agent: the fan asks `allowAddressFallback` for every member and does not
+    // catch what it throws. `inIntroduction` opens when the re-key builds this circle's next announcement and closes when
+    // the phone has moved, so nothing else of the revoke is touched.
+    let inIntroduction = false; let thrown = 0;
+    const phoneOpts = {
+      allowAddressFallback: () => {
+        if (inIntroduction && A.agent.circleAddressFor(C7) === oldAddr) { thrown += 1; throw new Error('the introduction did not go out'); }
+        return false;
+      },
+    };
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C7, { phoneOpts }));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    const { circleContentStrategy, strategyFromKeyLog } = await import('../src/v2/keyEventStore.js');
+    const versions = (node) => node.keyEventStore.list(C7).map((e) => e.version);
+    const reads = (node, sealed) => {
+      try { return strategyFromKeyLog({ events: node.keyEventStore.list(C7), groupId: C7, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(C7).privateKey })?.open(sealed) ?? null; } catch { return null; }
+    };
+    const annaLive = async (node) => {
+      const row = ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C7 }))?.members ?? []).find((m) => m.webid === A.pubKey);
+      return [row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean);
+    };
+
+    const me = A.agent.persona('default');
+    const commitmentFor = me.ceremonyCommitmentFor;
+    me.ceremonyCommitmentFor = (cid) => { if (cid === C7) inIntroduction = true; return commitmentFor(cid); };
+    let r;
+    try { r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C7] }); }
+    finally { me.ceremonyCommitmentFor = commitmentFor; inIntroduction = false; }
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const newAddr = A.agent.circleAddressFor(C7);
+    // the gates: it threw, the circle was left out of the re-key, and its address moved all the same
+    expect(thrown, 'the introduction never reached the throw').toBeGreaterThan(0);
+    expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(0);
+    expect(newAddr, 'the phone did not move').not.toBe(oldAddr);
+    expect(await annaLive(A), 'the phone\'s own row carries the new address: nothing is left to introduce').not.toContain(newAddr);
+    expect(await annaLive(B), 'Bea knows the new address already').not.toContain(newAddr);
+    expect(A.agent.sealHeldAbove(C7), 'the address move set no hold').toBe(1);
+    expect(versions(A).some((v) => v > 1), 'the circle rotated although it was not introduced').toBe(false);
+
+    await A.agent.retryHeldRotations();
+    expect(await until(async () => ((await annaLive(B)).includes(newAddr) ? true : null), { timeout: 20000, step: 200 }), `Bea never learned the address the phone presents; she holds ${JSON.stringify((await annaLive(B)).map((a) => (a === oldAddr ? 'OLD' : a === newAddr ? 'NEW' : a.slice(0, 6))))}`).toBe(true);
+    expect(await annaLive(A), 'the phone\'s own row does not carry the address it presents').toContain(newAddr);
+    expect(await until(() => (versions(A).some((v) => v > 1) ? true : null), { timeout: 45000, step: 200 }), `no rotation after the second introduction: the phone holds ${JSON.stringify(versions(A))}`).toBe(true);
+    const strat = await circleContentStrategy({
+      producer: A.circlePods.get(C7), circleId: C7, posture: 'p2',
+      listEvents: () => A.keyEventStore.list(C7), heldAbove: () => A.agent.sealHeldAbove(C7),
+    });
+    const sealed = strat.seal('na de tweede introductie');
+    expect(await until(() => (reads(B, sealed) === 'na de tweede introductie' ? true : null), { timeout: 15000, step: 200 }), `Bea cannot read after the rotation: ${await keyLaneSeen(B, C7)}; the phone: ${await keyLaneSeen(A, C7)}`).toBe(true);
+    expect(reads(A3, sealed), 'the revoked laptop read what was sealed after the rotation').toBeNull();
   }, 400_000);
 });

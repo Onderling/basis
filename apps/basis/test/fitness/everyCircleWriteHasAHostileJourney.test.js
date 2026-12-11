@@ -4,7 +4,7 @@
  * member writes on it and a co-member's device must refuse (2026-12-06); nothing made the NEXT lane get one. The wire
  * register is the one list of circle messages; this is red when it holds a circle message
  * that the hostile writes (test/support/hostileCircleWrites.js) do not list, and when the journey stops walking
- * that list. The journey itself runs over a real relay in the suite; this check is the fast half.
+ * that list. Two attackers walk it: a removed member, and the revoked device of someone who still is one. The journeys run over a real relay in the suite; this check is the fast half.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { WIRE } from '../../src/v2/wireRegister.js';
 import { HOSTILE_CIRCLE_WRITES, circleWritesAMemberMaySend, hostileWriteGaps } from '../support/hostileCircleWrites.js';
 
-const journey = readFileSync(fileURLToPath(new URL('../v2/removedMemberRefusedEverywhere.relay.test.js', import.meta.url)), 'utf8');
+// the two attackers a member's device must refuse on every message: a member who was removed, and a member's revoked device
+const JOURNEYS = ['removedMemberRefusedEverywhere', 'revokedDeviceRefusedEverywhere'];
+const sourceOf = (name) => readFileSync(fileURLToPath(new URL(`../v2/${name}.relay.test.js`, import.meta.url)), 'utf8');
 
 describe('every write a circle member may send has a hostile journey', () => {
   it('each circle message has a hostile write, and no entry is for a message that is gone', () => {
@@ -36,7 +38,8 @@ describe('every write a circle member may send has a hostile journey', () => {
     expect(circle.filter((n) => /-catchup-(request|offer)$/.test(n)).length).toBeGreaterThan(0);
   });
 
-  it('the journey walks that list, whole: no step of its own beside it, none skipped', () => {
+  it.each(JOURNEYS)('the journey %s walks that list, whole: none skipped', (name) => {
+    const journey = sourceOf(name);
     expect(journey).toMatch(/import \{[^}]*HOSTILE_CIRCLE_WRITES[^}]*\} from '\.\.\/support\/hostileCircleWrites\.js'/);
     expect(journey).toMatch(/for \(const \[subtype, write\] of Object\.entries\(HOSTILE_CIRCLE_WRITES\)\)/);
     expect(journey, 'a skipped or lone step hides a lane').not.toMatch(/\b(it|describe)\.(skip|only|todo)\b/);

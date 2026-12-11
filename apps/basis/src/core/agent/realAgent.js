@@ -5501,6 +5501,21 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return hi;
   };
+  /** The epochs this self's own rows show live in these circles, a row's primary first (the file's rosters carry that
+   *  one; a device that came back announces its own address on the row, so the members' can stand behind it). */
+  const liveEpochsOnRows = async (profileSeed, circles) => {
+    const out = new Set();
+    for (const c of circles) {
+      let row = null;
+      try { row = ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => (m.webid ?? m.addr ?? m.ref) === circleSelfRef(c)) ?? null; } catch { row = null; }
+      for (const address of new Set([row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean))) {
+        for (let e = 0; e <= CIRCLE_ROOT_EPOCH_BOUND; e += 1) {
+          if (deriveCircleAddress(deriveCircleRoot(profileSeed, e), c) === address) { out.add(e); break; }
+        }
+      }
+    }
+    return [...out];
+  };
   /** A RESTORED DEVICE FINDS THE EPOCH ITS MEMBERS HOLD (restoreEpochSeek.js). Only in a ceremony: the later epochs'
    *  roots derive from the phrase, which a restored device does not keep. Per persona, the held circles that have another
    *  member are asked from each later epoch in turn; the device speaks and listens there while it asks. */
@@ -5551,7 +5566,13 @@ export async function createRealHouseholdAgent(opts = {}) {
             for (const c of mine) askHeldCircle(c, [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE]);
           }),
         });
-        epochSeeking.set(pid, seek.seek(rt.circleRoot.epoch).finally(() => epochSeeking.delete(pid)));
+        const first = await liveEpochsOnRows(profileSeed, circles);
+        // asked again after that read: another ceremony may have started this persona's seek meanwhile
+        if (!epochSeeking.has(pid)) {
+          epochSeeking.set(pid, seek.seek(rt.circleRoot.epoch, { first })
+            .then(async (r) => { if (r.found !== null) await rt.keepCircleRoot(); return r; })
+            .finally(() => epochSeeking.delete(pid)));
+        }
       }
       const { found, tried } = await epochSeeking.get(pid);
       if (found !== null) { kept = true; epochSeekExhaustedAt.delete(pid); } else if (tried.length) epochSeekExhaustedAt.set(pid, Date.now());

@@ -272,14 +272,21 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     // from may be one the members retired (speaking from it there would be refused)
     const before = previousRoot;
     previousRoot = !back && !seek && circleRoot ? { epoch: circleRoot.epoch, seed: circleRoot.seed } : null;
-    try { await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf({ epoch, seed })); }
-    catch (err) { previousRoot = before; throw err; }
+    // a TRIED root (a seek) stays in memory: an app closed in the middle of a seek starts again where it stood, not at an
+    // epoch no member holds. The one a member answers at is written by `keepCircleRoot`.
+    if (!seek) {
+      try { await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf({ epoch, seed })); }
+      catch (err) { previousRoot = before; throw err; }
+    }
     circleRoot = { epoch, seed };
     circleSeed = seed;
     circleIdentities.clear();
     circleAddresses.clear();
     return true;
   };
+
+  /** The root a seek found its members at is kept: written to the slot, as a re-key's is. */
+  const keepCircleRoot = async () => { if (circleRoot) await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf(circleRoot)); };
 
   // The persona's chat identity: the secure agent loads the DEFAULT's from its slot; any other persona's is loaded here.
   const chatId = isDefault ? null : await AgentIdentity.restore(vault);
@@ -289,7 +296,7 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     // read live: a re-key moves both
     get circleSeed() { return circleSeed; },
     get circleRoot() { return circleRoot; },
-    switchCircleRoot,
+    switchCircleRoot, keepCircleRoot,
     // the address, signing identity and address signer under the previous root, per circle (null without one): listened
     // at, and spoken from only to hand a member over (realAgent: `formerCircleAddressFor`)
     previousCircleAddressFor: (circleId) => (previousRoot ? deriveCircleAddress(previousRoot.seed, circleId) : null),

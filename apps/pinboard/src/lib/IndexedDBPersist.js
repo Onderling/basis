@@ -27,7 +27,7 @@
  * Browser-only.  Throws on construction when `indexedDB` is missing.
  */
 
-import { trackPendingSave, mapSnapshotGate } from '@onderling/local-store';
+import { saveSchedule, mapSnapshotGate } from '@onderling/local-store';
 
 const DEFAULT_STORE_NAME = 'snapshots';
 const SNAPSHOT_KEY       = 'state';
@@ -35,11 +35,8 @@ const SNAPSHOT_KEY       = 'state';
 export class IndexedDBPersist {
   #dbName;
   #storeName;
-  #saveDelayMs;
   #db = null;
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  #pendingTimer = null;
-  #untrack = null;
+  #schedule;
   /** Most recent saved snapshot (for diffing / no-op skip). */
   #lastSerialised = null;
   #gate = null;
@@ -61,7 +58,7 @@ export class IndexedDBPersist {
     }
     this.#dbName      = dbName;
     this.#storeName   = storeName;
-    this.#saveDelayMs = saveDelayMs;
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   // ── Public surface (mirrors FilePersist) ──────────────────────────
@@ -117,35 +114,13 @@ export class IndexedDBPersist {
    *
    * @param {Map<string, any>} map
    */
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#untrack?.();
-    const run = () => this.save(map).catch(() => { /* swallow — caller's onError handler is upstream */ });
-    // tracked while it waits: a shell flushes it at once when the page or the app goes away
-    this.#untrack = trackPendingSave(async () => {
-      if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-      this.#untrack = null;
-      await run();
-    });
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.#untrack?.(); this.#untrack = null;
-      run();
-    }, this.#saveDelayMs);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
   /** Force any pending debounced save to flush now. */
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-    await this.save(map);
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
 
   /** Cancel any pending debounced save without saving. */
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-  }
+  cancel() { this.#schedule.cancel(); }
 
   /** Close the IndexedDB connection.  Optional — adapter survives
    *  process lifetime in browsers without explicit close. */

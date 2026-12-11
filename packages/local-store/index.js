@@ -27,7 +27,9 @@ export { mapSnapshotGate, readMapSnapshot, writeMapSnapshot, MAP_SNAPSHOT_V } fr
 // The stores holding data this build could not read, for the one notice every shell paints.
 export { reportNotReadable, clearNotReadable, notReadableStores, onNotReadableChange, resetNotReadableStores, STORE_KINDS } from './src/notReadableStores.js';
 // The saves waiting on a debounce, made all at once when the page or the app goes away.
-export { trackPendingSave, flushPendingSaves, pendingSaveCount } from './src/pendingSaves.js';
+export { trackPendingSave, trackRunningSave, flushPendingSaves, pendingSaveCount } from './src/pendingSaves.js';
+// When a persist adapter writes (one copy for all of them), and one file's operations one at a time.
+export { saveSchedule, onePerFile } from './src/saveSchedule.js';
 
 
 export {

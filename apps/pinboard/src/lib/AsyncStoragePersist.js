@@ -34,18 +34,15 @@
  * Project Files/basis/mobile-roadmap-2026-05-24.md.
  */
 
-import { trackPendingSave, mapSnapshotGate } from '@onderling/local-store';
+import { saveSchedule, mapSnapshotGate } from '@onderling/local-store';
 
 const DEFAULT_PREFIX = 'pinboard-cache:';
 const KEY_SUFFIX     = '::state';
 
 export class AsyncStoragePersist {
   #key;
-  #saveDelayMs;
   #storage;
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  #pendingTimer = null;
-  #untrack = null;
+  #schedule;
   /** Most recent saved snapshot (for diffing / no-op skip). */
   #lastSerialised = null;
   #gate = null;
@@ -77,7 +74,7 @@ export class AsyncStoragePersist {
       throw new Error('AsyncStoragePersist: requires an AsyncStorage with getItem/setItem/removeItem (got @react-native-async-storage/async-storage or an injected mock)');
     }
     this.#key         = `${prefix}${dbName}${KEY_SUFFIX}`;
-    this.#saveDelayMs = saveDelayMs;
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   // ── Public surface (mirrors FilePersist + IndexedDBPersist) ──────
@@ -131,35 +128,13 @@ export class AsyncStoragePersist {
    *
    * @param {Map<string, any>} map
    */
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#untrack?.();
-    const run = () => this.save(map).catch(() => { /* swallow — caller's onError is upstream */ });
-    // tracked while it waits: a shell flushes it at once when the page or the app goes away
-    this.#untrack = trackPendingSave(async () => {
-      if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-      this.#untrack = null;
-      await run();
-    });
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.#untrack?.(); this.#untrack = null;
-      run();
-    }, this.#saveDelayMs);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
   /** Force any pending debounced save to flush now. */
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-    await this.save(map);
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
 
   /** Cancel any pending debounced save without saving. */
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-  }
+  cancel() { this.#schedule.cancel(); }
 
   /**
    * No-op close — AsyncStorage holds no connection state.  Kept for

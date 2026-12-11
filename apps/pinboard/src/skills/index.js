@@ -54,7 +54,7 @@
 import {
   defineSkill, roleRank, ROLES, verifyCircleLink,
   CIRCLE_ADDRESS_ANNOUNCE_KIND, verifyCircleAddressAnnouncement, verifyCircleAddressAnnouncements,
-  createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM,
+  createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM, foldRoster,
   verifyCeremonyReveal, isCeremonyKind as isCeremonyStatementKind, ceremonyRevealFacts, PERSON_KEY_KIND, verifyPersonKeyChain, memberStatusFrom,
 } from '@onderling/core';
 import { wireSkill } from '@onderling/sdk';
@@ -829,6 +829,10 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
    * So on a circle with members, a member's self-signed `create` names an author the trail already
    * places among the redeemers, and it confers nothing.
    */
+  const founds = (who) => founderWebids.has(who) || !forGroup.some((it) => {
+    const c = it?.source?.confirmedBy;
+    return typeof c === 'string' && !!c;
+  });
   const addGenesisFounders = (bodies) => {
     // WHICH rows count as "this device has a trail". Only an ADMISSION can corroborate an author, and
     // only `confirmedBy` names an admitter — the same rule the founder derivation above states. The
@@ -846,14 +850,10 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // anti-forgery property exactly as it was — the moment real admissions exist, a self-signed
     // `create` must still be corroborated by the trail, and a member's own row places them among the
     // redeemers where the subtraction removes them.
-    const admissions = forGroup.filter((it) => {
-      const c = it?.source?.confirmedBy;
-      return typeof c === 'string' && !!c;
-    });
     for (const b of bodies ?? []) {
       if (b?.kind !== 'create' || typeof b.author !== 'string' || !b.author) continue;
       if (b.author !== b.subject) continue;                       // self-subject only
-      if (admissions.length === 0 || founderWebids.has(b.author)) {
+      if (founds(b.author)) {
         founderWebids.add(b.author);
         // a function profile that FOUNDS says so in its own signed creation: the founder is the circle's root
         // authority, so the claim grants nothing it could not take; the fold carries it as the founder's kind
@@ -950,7 +950,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   if (!selfBinding && selfSigner?.pubKey && selfSigner?.ref) {
     selfBinding = { pubKey: selfSigner.pubKey, ref: selfSigner.ref };
   }
-  const resolveAuthor = (body) => {
+  const resolveAuthor = (body, pairs = {}) => {
     const claimed = body?.payload?.authorRef;
     if (typeof claimed !== 'string' || !claimed) {
       // Legacy: the author is already the member ref — UNLESS it is our own device key, which speaks
@@ -984,8 +984,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     for (const it of forGroup) {
       const src = it?.source ?? {};
       if (isCeremonyKind) {
-        if (src.redeemedBy === claimed && revealBinds(src.ceremonyCommitment)) return { ...body, author: claimed };
-        if (src.confirmedBy === claimed && revealBinds(src.confirmedByCeremonyCommitment)) return { ...body, author: claimed };
+        if ((src.redeemedBy === claimed || src.confirmedBy === claimed) && revealBinds(pairs[claimed]?.commitment)) return { ...body, author: claimed };
         continue;
       }
       if (rowHolds(src.circleAddress, src.circleAddresses, body.author)
@@ -997,12 +996,23 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   };
   let spineStatements = [];
   let ceremonyRetirements = [];
+  let joinPairs = null;
+  let unheardJoins = null;   // joins left out below for their author's fork: what the joiner brought stands
+  /** What each member brought when they joined (core joinPair.js), by the roster's own fold over `bodies`. */
+  const joinPairsOf = (bodies) => foldRoster(bodies, {
+    founders: [...founderWebids, ...(bodies ?? []).filter((b) => b?.kind === 'create' && b.author === b.subject && founds(b.author)).map((b) => b.author)],
+  }).joinPairs;
   if (skipSpine) {
     // TRAIL + display only (the binding verifiers' read): no statement fold, no spine store —
     // the trail carries the address facts a verifier needs, and reading the statements here
     // would recurse into the very verification that asked. The one exception: the CEREMONY retirements (address-
     // revoke, bound by the root's reveal against the plain trail's commitment — no recursion), so a retired address
     // still binds what it signed before it stopped (a re-key retires the address a person's history was signed with).
+    // the PLAIN trail is what a ceremony statement is checked against, so it says whose phrase may speak for each member:
+    // read off the statements this lane took in (each checked as it landed), never through their bindings again
+    if (!withRetirements && typeof membershipRead?.landed === 'function') {
+      try { joinPairs = joinPairsOf(membershipRead.landed(groupId)); } catch { joinPairs = null; }
+    }
     if (withRetirements && typeof membershipRead?.ceremony === 'function') {
       try { ceremonyRetirements = ((await membershipRead.ceremony(groupId))?.bodies ?? []).filter((b) => b?.kind === 'address-revoke'); } catch { ceremonyRetirements = []; }
     }
@@ -1023,6 +1033,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
       // the forked keys and the parents they forked off; the host's judge reads the place).
       const stands = typeof membershipRead.forkedActJudge === 'function'
         ? membershipRead.forkedActJudge({ forkedKeys, statements: bodies ?? [] }) : () => true;
+      unheardJoins = (bodies ?? []).filter((b) => b.kind === 'join' && b.author !== b.subject && !stands(b));
       spineStatements = (bodies ?? []).filter((b) => {
         if (b.author !== b.subject && !stands(b)) return false;
         if (b.kind !== 'join') return true;
@@ -1037,15 +1048,17 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   } else {
   try {
     const spineItems = await store.listOpen({ type: SPINE_STATEMENT_ITEM });
+    const held = [];
     for (const it of spineItems ?? []) {
       if (it?.source?.groupId !== groupId) continue;
       const stmt = it?.source?.statement;
       const v = stmt && verifySpine(stmt, { expectedCircleId: groupId });
-      if (v && v.ok) {
-        const resolved = resolveAuthor(v.body);
-        if (resolved) spineStatements.push(resolved);
-      }
+      if (v && v.ok) held.push(v.body);
     }
+    // the joins first: a ceremony statement is checked against what its member brought when they joined
+    spineStatements = held.filter((b) => !isCeremonyStatementKind(b.kind)).map((b) => resolveAuthor(b)).filter(Boolean);
+    const pairs = joinPairsOf(spineStatements);
+    spineStatements.push(...held.filter((b) => isCeremonyStatementKind(b.kind)).map((b) => resolveAuthor(b, pairs)).filter(Boolean));
     // A log-less composition writes its spine to the STORE, so the creation statement arrives here
     // rather than on the lane. Same corroboration, same result — otherwise a circle's creator would
     // hold it only in compositions that happen to have a device log.
@@ -1075,6 +1088,8 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // The signed spine deltas fold ON TOP of the trail head (the cutover model — no data migration).
     spineStatements,
     ceremonyRetirements,
+    joinPairs,
+    unheardJoins,
     // The fold's compaction verdict goes back to the rail (L121): only on the rail path, only when the fold names
     // something, fire-and-forget — a read never waits on a write.
     onFolded: (folded) => {
@@ -1313,7 +1328,7 @@ export function buildSkills({
   // device-log entries, beneath the store. Closing a circle you were removed from uses it. Absent → nothing to forget.
   forgetCircleContent = null,
   // The person key this device announces on a join or create (host-injected `() => {version, pubKey} | null`).
-  currentPersonKey = null,
+  joinPairFor = null,
   // THE PERSON'S OWN PROFILE (handle, display name, availability, place) — lib/selfProfile.js; the host injects it over
   // the persona record, so whoAmI, getMyProfile and the join read one record.
   selfProfile = null,
@@ -2324,7 +2339,7 @@ export function buildSkills({
     defineSkill('createGroupWithRules', async ({ parts, from }) => {
       // Thin wrapper: the write lives in `@onderling/circles` (`createGroupWithRules`, §8c slice-a). Pinboard
       // injects the store + its `_sync` producer and passes the parsed args + carrier.
-      return createGroupWithRules({ store, simulateSync, emitSpine, currentPersonKey }, { a: dataArgs(parts), from });
+      return createGroupWithRules({ store, simulateSync, emitSpine, joinPairFor }, { a: dataArgs(parts), from });
     }, {
       description: 'Persist a group\'s governance rules (V1 admin wizard output).',
       visibility:  'authenticated',
@@ -2349,7 +2364,7 @@ export function buildSkills({
       // invite-ceiling clamp + cap, and a best-effort pod-routing policy push (the closure carries the
       // optional chain over an absent bundle — legacy/test setups where podRouting isn't wired).
       return createGroupV2({
-        store, members, metrics, simulateSync, emitSpine, currentPersonKey, rulesUpdateEmit,
+        store, members, metrics, simulateSync, emitSpine, joinPairFor, rulesUpdateEmit,
         clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP,
         validateStoragePolicy: _validateStoragePolicy,
         buildStoragePolicy:    _buildStoragePolicy,
@@ -2606,7 +2621,7 @@ export function buildSkills({
       // (`redeemMembershipCode`, §8c slice-b). Pinboard injects the store + helpers and binds the trailing
       // group-key grant to `grantPodAccess(controlAgent, …)` (the key custodian stays here, not in circles).
       return redeemMembershipCodeCore({
-        store, members, metrics, simulateSync, emitSpine, currentPersonKey,
+        store, members, metrics, simulateSync, emitSpine,
         grantKey: (opts) => grantPodAccess(controlAgent, opts),
         deriveSealingKey: deriveSealingKeyFromAddress,
         codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,

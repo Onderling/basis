@@ -17,17 +17,15 @@
 // What a revocation reveals — the root public key — is seen by that circle's members only; someone who
 // sits in two of the person's circles and witnesses a revocation in both can link them. Stated cost.
 //
-// The commitment is DECLARED by the member's device and signed with the circle key the address proves
-// (`signCeremonyCommitment`), so a carrier relaying a member's announcement cannot substitute one.
+// The member's device declares the commitment once, when they join or make the circle, signed with the member key
+// (joinPair.js); every device reads it from that join.
 import { processSignatureMemo } from '../security/signatureMemo.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { encode as b64encode, decode as b64decode } from '../crypto/b64.js';
-import { verifyEd25519Strict } from '../crypto/ed25519Strict.js';
 import { ed25519KeyPairFromSeed, ed25519Sign } from '../crypto/ed25519Sign.js';   // signing + derivation behind the port a shell may speed up (L619)
 
 const COMMIT_DOMAIN = 'onderling-ceremony-commitment-v1';
 const REVEAL_DOMAIN = 'onderling-ceremony-reveal-v1';
-const DECLARE_DOMAIN = 'onderling-ceremony-commitment-declare-v1';
 
 const hex = (bytes) => { let s = ''; for (const b of bytes) s += b.toString(16).padStart(2, '0'); return s; };
 
@@ -81,28 +79,5 @@ export function verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRe
     const sig = b64decode(reveal.sig);
     if (key.length !== 32 || sig.length !== 64) return false;
     return processSignatureMemo().verifierFor('ceremony-reveal')(msg, reveal.sig, reveal.authorityPubKey) === true;
-  } catch { return false; }
-}
-
-/** The declaration a device signs with its per-circle key when it announces a commitment for its address. */
-export function ceremonyCommitmentDeclaration({ circleId, circleAddress, commitment }) {
-  return `${DECLARE_DOMAIN}|${String(circleId)}|${String(circleAddress)}|${String(commitment)}`;
-}
-
-/** Sign the declaration with a per-circle seed (the same key the address proves). Returns b64. */
-export function signCeremonyCommitmentFromSeed(circleSeed, { circleId, circleAddress, commitment } = {}) {
-  const kp = ed25519KeyPairFromSeed(circleSeed);
-  const msg = new TextEncoder().encode(ceremonyCommitmentDeclaration({ circleId, circleAddress, commitment }));
-  return b64encode(ed25519Sign(msg, kp.secretKey));
-}
-
-/** Verify a declared commitment against the (proven) circle address that declared it. */
-export function verifyCeremonyCommitmentDeclaration({ circleId, circleAddress, commitment, proof } = {}) {
-  try {
-    if (typeof commitment !== 'string' || !commitment || typeof proof !== 'string' || !proof) return false;
-    const msg = new TextEncoder().encode(ceremonyCommitmentDeclaration({ circleId, circleAddress, commitment }));
-    const key = b64decode(circleAddress); const sig = b64decode(proof);
-    if (key.length !== 32 || sig.length !== 64) return false;
-    return verifyEd25519Strict(msg, sig, key);
   } catch { return false; }
 }

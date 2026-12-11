@@ -140,19 +140,28 @@ export function asAdversary(node) {
      * receiver's check of key against ref stands in the way. Each one names as its PARENT the last it signed this way
      * on that rail (the first: its key's own newest statement there), so its key signs one line and never two
      * statements off one parent: a receiver that refuses it does so for what it says, not for a fork.
+     * With `before` (a statement's hash): it hangs the statement on NOTHING, as if it were the circle's first word, and
+     * tries contents until its hash sorts before that one, so any order that ends in a hash puts it first.
      * @returns {Promise<{statement: object, sent: number}>}
      */
     signAs(a) { const next = signing.then(() => signOneAs(a)); signing = next.catch(() => {}); return next; },
   };
   /** One hand-signed statement at a time: two at once would both follow the same parent. */
   let signing = Promise.resolve();
-  async function signOneAs({ circleId, rail, subtype, kind, subject, payload, as, to }) {
+  async function signOneAs({ circleId, rail, subtype, kind, subject, payload, as, to, before = null }) {
       const identity = await agent.circleIdentityFor?.(circleId);
       if (!identity?.pubKey) throw new Error('adversary: no circle key to sign with');
       // one line per RAIL, not per message: a report rides the governance rail, and its key's chain there is one
       const lines = signedLast.get(rail) ?? new Map();
       signedLast.set(rail, lines);
       const { parent, deps } = chainPlaceOn(rail, circleId, identity.pubKey, lines.get(circleId) ?? null);
+      if (before) {
+        for (let n = 0; n < 20_000; n += 1) {
+          const first = signSpine(identity, { kind, circleId, subject, payload: { ...(payload ?? {}), n, authorRef: as }, parent: null, deps: [] });
+          if (first.body.hash < before) return { statement: first, sent: await node.adversary.sendSigned({ circleId, subtype, statement: first, to }) };
+        }
+        throw new Error('adversary: found no hash that sorts first');
+      }
       const statement = signSpine(identity, { kind, circleId, subject, payload: { ...(payload ?? {}), authorRef: as }, parent, deps });
       lines.set(circleId, statement.body.hash);
       return { statement, sent: await node.adversary.sendSigned({ circleId, subtype, statement, to }) };

@@ -293,7 +293,6 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `signAddressPossessionFromSeed` | function | [`core.md`](core.md#signaddresspossessionfromseed) |
 | `signatureEquationBatches` | function | [`core.md`](core.md#signatureequationbatches) |
 | `signatureEquationName` | function | [`core.md`](core.md#signatureequationname) |
-| `signCeremonyCommitmentFromSeed` | function | [`core.md`](core.md#signceremonycommitmentfromseed) |
 | `signCeremonyReveal` | function | [`core.md`](core.md#signceremonyreveal) |
 | `signCircleLink` | function | [`core.md`](core.md#signcirclelink) |
 | `signCircleLinkFromSeed` | function | [`core.md`](core.md#signcirclelinkfromseed) |
@@ -302,6 +301,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `signDeviceStatement` | function | [`core.md`](core.md#signdevicestatement) |
 | `signEviction` | function | [`core.md`](core.md#signeviction) |
 | `signingEquationName` | function | [`core.md`](core.md#signingequationname) |
+| `signJoinPair` | function | [`core.md`](core.md#signjoinpair) |
 | `signMemberProof` | function | [`core.md`](core.md#signmemberproof) |
 | `signNknCardProof` | function | [`core.md`](core.md#signnkncardproof) |
 | `signNknKeyProof` | function | [`core.md`](core.md#signnknkeyproof) |
@@ -351,7 +351,6 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `useSigningEquation` | function | [`core.md`](core.md#usesigningequation) |
 | `validateMnemonic` | function | [`core.md`](core.md#validatemnemonic) |
 | `verifyAddressPossession` | function | [`core.md`](core.md#verifyaddresspossession) |
-| `verifyCeremonyCommitmentDeclaration` | function | [`core.md`](core.md#verifyceremonycommitmentdeclaration) |
 | `verifyCeremonyReveal` | function | [`core.md`](core.md#verifyceremonyreveal) |
 | `verifyCircleAddressAnnouncement` | function | [`core.md`](core.md#verifycircleaddressannouncement) |
 | `verifyCircleAddressAnnouncements` | function | [`core.md`](core.md#verifycircleaddressannouncements) |
@@ -362,6 +361,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `verifyEd25519StrictBatch` | function | [`core.md`](core.md#verifyed25519strictbatch) |
 | `verifyEviction` | function | [`core.md`](core.md#verifyeviction) |
 | `verifyGroupProof` | function | [`core.md`](core.md#verifygroupproof) |
+| `verifyJoinPair` | function | [`core.md`](core.md#verifyjoinpair) |
 | `verifyMemberProof` | function | [`core.md`](core.md#verifymemberproof) |
 | `verifyOrigin` | function | [`core.md`](core.md#verifyorigin) |
 | `verifyPersonKeyChain` | function | [`core.md`](core.md#verifypersonkeychain) |

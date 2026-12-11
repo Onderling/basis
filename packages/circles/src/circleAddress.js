@@ -109,9 +109,6 @@ export async function recordCircleAddress(
     circleAddress:      a.circleAddress,
     circleAddressProof: a.circleAddressProof,
     personaProperties:  a.personaProperties,
-    // the declared ceremony commitment (core ceremonyCommitment.js) rides with its circle-key signature
-    ceremonyCommitment:      a.ceremonyCommitment,
-    ceremonyCommitmentProof: a.ceremonyCommitmentProof,
   }, a.groupId);
   if (!proven) return { ok: false, reason: 'unproven-address' };
   // The member's RELEASE rides the (proof-verified) address, carried under the same roster-level
@@ -123,7 +120,7 @@ export async function recordCircleAddress(
   // ONE PATCH AT A TIME PER CIRCLE: what follows reads the trail and writes a row's source built from that read, so two
   // announcements landing together would each write back what the other had not yet written, and one patch would be
   // lost. Not per member: a peer join's row names the joiner AND the admin who admitted them, and each one's
-  // announcement patches it (their own address; the admin's address and commitment mirrored on it). Chained per circle,
+  // announcement patches it (their own address; the admin's address mirrored on it). Chained per circle,
   // each reads the last.
   return oneAtATimeFor(store, a.groupId, async () => {
     let all = [];
@@ -179,17 +176,12 @@ export async function recordCircleAddress(
         // released name would never land on a device that already had the address.
         const releaseChanged = !!releasedProps
           && JSON.stringify(src.personaProperties ?? null) !== JSON.stringify(releasedProps);
-        const commitmentNew = !!proven.ceremonyCommitment && !src.ceremonyCommitment;
         const placed = placeAddress(src.circleAddress, src.circleAddressProof, src.circleAddresses);
-        if (!placed && !releaseChanged && !commitmentNew) { unchanged += 1; continue; }
+        if (!placed && !releaseChanged) { unchanged += 1; continue; }
         const kept = placed ? placed.rest : orderSet([...(Array.isArray(src.circleAddresses) ? src.circleAddresses : [])], src.circleAddress);
         next = {
           circleAddress:      placed ? placed.primary : src.circleAddress,
           circleAddressProof: placed ? placed.primaryProof : src.circleAddressProof,
-          // THE CEREMONY COMMITMENT: who may retire this member's addresses — their owner root, at a
-          // ceremony (core `ceremonyCommitment.js`). Declared and circle-key-signed in the announcement,
-          // verified before this point. First-write-wins: a member's root does not change.
-          ...((!src.ceremonyCommitment && proven.ceremonyCommitment) ? { ceremonyCommitment: proven.ceremonyCommitment } : {}),
           // …the previously proven addresses SURVIVE beside the new primary (the set — task above).
           ...((kept.length || src.circleAddresses) ? { circleAddresses: kept } : {}),
           // A row learned from an intro carries no key at all; without one
@@ -203,13 +195,11 @@ export async function recordCircleAddress(
         };
       } else if (src.confirmedBy === webid && src.channel === 'peer') {
         const placed = placeAddress(src.confirmedByCircleAddress, src.confirmedByCircleAddressProof, src.confirmedByCircleAddresses);
-        const mirrorCommitmentNew = !!proven.ceremonyCommitment && !src.confirmedByCeremonyCommitment;
-        if (!placed && !mirrorCommitmentNew) { unchanged += 1; continue; }
+        if (!placed) { unchanged += 1; continue; }
         const kept = placed ? placed.rest : orderSet([...(Array.isArray(src.confirmedByCircleAddresses) ? src.confirmedByCircleAddresses : [])], src.confirmedByCircleAddress);
         next = {
           confirmedByCircleAddress:      placed ? placed.primary : src.confirmedByCircleAddress,
           confirmedByCircleAddressProof: placed ? placed.primaryProof : src.confirmedByCircleAddressProof,
-          ...((!src.confirmedByCeremonyCommitment && proven.ceremonyCommitment) ? { confirmedByCeremonyCommitment: proven.ceremonyCommitment } : {}),
           ...((kept.length || src.confirmedByCircleAddresses) ? { confirmedByCircleAddresses: kept } : {}),
         };
       }
@@ -234,7 +224,6 @@ export async function recordCircleAddress(
           signingPublicKey:   webid,
           circleAddress:      proven.circleAddress,
           circleAddressProof: proven.circleAddressProof,
-          ...(proven.ceremonyCommitment ? { ceremonyCommitment: proven.ceremonyCommitment } : {}),
           channel:            'announce',
           announcedAt:        Date.now(),
           ...(releasedProps ? { personaProperties: releasedProps } : {}),

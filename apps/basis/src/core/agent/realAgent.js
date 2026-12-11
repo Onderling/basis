@@ -5644,7 +5644,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     // retirement below takes that address from every member (a later try has none they admit)
     for (const c of circles) {
       if (introduced.includes(c) || !before[c]) continue;
-      try { if (await introduceLeftAgain(c, [before[c]])) introduced.push(c); }
+      // nothing to say (its own row carries the new address by now: announced meanwhile) counts as introduced too
+      try { await introduceLeftAgain(c, [before[c]]); introduced.push(c); }
       catch (err) { console.warn(`[ceremony] the next address was not introduced in ${c} at the second try either: ${err?.message ?? err}`); }
     }
     // 3. ROTATE past the old address, signed by the new one: the next version goes to the members and the address this

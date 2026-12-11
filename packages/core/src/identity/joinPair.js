@@ -14,36 +14,40 @@ import { personKeyAnnouncement } from './personKey.js';
 
 const JOIN_PAIR_DOMAIN = 'onderling-join-pair-v1';
 
-/** The string the member key signs. */
-export function joinPairMessage({ circleId, memberWebid, commitment, personKey }) {
-  return JSON.stringify([JOIN_PAIR_DOMAIN, circleId, memberWebid, commitment, personKey.version, personKey.pubKey]);
+/** The string the member key signs. `nonce` only when the member founds the circle (foundingId.js). */
+export function joinPairMessage({ circleId, memberWebid, commitment, personKey, nonce = null }) {
+  const said = [JOIN_PAIR_DOMAIN, circleId, memberWebid, commitment, personKey.version, personKey.pubKey];
+  return JSON.stringify(nonce === null ? said : said.concat(nonce));
 }
 
 /**
  * What a person brings when they join or make a circle, signed by their member key (the static key).
  * @param {{pubKey: string, sign: (msg: string) => Uint8Array}} identity  the member's own key (the persona's chat key)
- * @param {{circleId: string, commitment: string, personKey: {version: number, pubKey: string}}} a
- * @returns {{commitment: string, personKey: {version: number, pubKey: string}, sig: string}|null}  null when a part is missing
+ * @param {{circleId: string, commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}} a
+ * @returns {{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string, sig: string}|null}  null when a part is missing
  */
-export function signJoinPair(identity, { circleId, commitment, personKey } = {}) {
+export function signJoinPair(identity, { circleId, commitment, personKey, nonce = null } = {}) {
   const key = personKeyAnnouncement(personKey);
   if (!key || typeof identity?.sign !== 'function') return null;
   if (![circleId, commitment].every((v) => typeof v === 'string' && v)) return null;
-  const sig = b64encode(identity.sign(joinPairMessage({ circleId, memberWebid: identity.pubKey, commitment, personKey: key })));
-  return { commitment, personKey: key, sig };
+  if (nonce !== null && !(typeof nonce === 'string' && nonce)) return null;
+  const sig = b64encode(identity.sign(joinPairMessage({ circleId, memberWebid: identity.pubKey, commitment, personKey: key, nonce })));
+  return { commitment, personKey: key, ...(nonce === null ? {} : { nonce }), sig };
 }
 
 /**
  * The pair, when `memberWebid` signed it for this circle; else null.
- * @returns {{commitment: string, personKey: {version: number, pubKey: string}}|null}
+ * @returns {{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}|null}
  */
 export function verifyJoinPair(pair, { circleId, memberWebid } = {}) {
   const key = personKeyAnnouncement(pair?.personKey);
   if (!key) return null;
   if (![circleId, memberWebid, pair.commitment, pair.sig].every((v) => typeof v === 'string' && v)) return null;
+  const nonce = pair.nonce ?? null;
+  if (nonce !== null && !(typeof nonce === 'string' && nonce)) return null;
   try {
-    const msg = joinPairMessage({ circleId, memberWebid, commitment: pair.commitment, personKey: key });
+    const msg = joinPairMessage({ circleId, memberWebid, commitment: pair.commitment, personKey: key, nonce });
     // checked once per process: every roster read folds every join again
-    return processSignatureMemo().verifierFor('join-pair')(msg, pair.sig, memberWebid) === true ? { commitment: pair.commitment, personKey: key } : null;
+    return processSignatureMemo().verifierFor('join-pair')(msg, pair.sig, memberWebid) === true ? { commitment: pair.commitment, personKey: key, ...(nonce === null ? {} : { nonce }) } : null;
   } catch { return null; }
 }

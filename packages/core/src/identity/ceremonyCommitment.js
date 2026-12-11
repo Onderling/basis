@@ -25,15 +25,24 @@ import { encode as b64encode, decode as b64decode } from '../crypto/b64.js';
 import { ed25519KeyPairFromSeed, ed25519Sign } from '../crypto/ed25519Sign.js';   // signing + derivation behind the port a shell may speed up (L619)
 
 const COMMIT_DOMAIN = 'onderling-ceremony-commitment-v1';
+const FOUNDING_COMMIT_DOMAIN = 'onderling-founding-commitment-v1';
 const REVEAL_DOMAIN = 'onderling-ceremony-reveal-v1';
 
 const hex = (bytes) => { let s = ''; for (const b of bytes) s += b.toString(16).padStart(2, '0'); return s; };
 
-/** The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation record's `by`). */
-export function ceremonyCommitment(authorityPubKeyB64, circleId) {
+/**
+ * The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation
+ * record's `by`). `from` is what it is made from: the circle's id, or for the person who FOUNDS the circle `{ nonce }`,
+ * the creation's nonce, because the id is made from this commitment (foundingId.js). The two never coincide.
+ * @param {string} authorityPubKeyB64
+ * @param {string|{nonce: string}} from
+ */
+export function ceremonyCommitment(authorityPubKeyB64, from) {
   if (typeof authorityPubKeyB64 !== 'string' || !authorityPubKeyB64) throw new Error('ceremonyCommitment: authorityPubKeyB64 required');
-  if (typeof circleId !== 'string' || !circleId) throw new Error('ceremonyCommitment: circleId required');
-  return hex(sha256(new TextEncoder().encode(`${COMMIT_DOMAIN}|${authorityPubKeyB64}|${circleId}`)));
+  const founding = !!from && typeof from === 'object';
+  const source = founding ? from.nonce : from;
+  if (typeof source !== 'string' || !source) throw new Error('ceremonyCommitment: a circleId or a founding nonce required');
+  return hex(sha256(new TextEncoder().encode(`${founding ? FOUNDING_COMMIT_DOMAIN : COMMIT_DOMAIN}|${authorityPubKeyB64}|${source}`)));
 }
 
 /** The signer's pubkey in the encoding every commitment and reveal uses — a persona's authority (`deriveProfileAuthority`). */
@@ -67,13 +76,14 @@ export function signCeremonyReveal(authoritySecret, { circleId, kind, subject, a
 
 /**
  * Verify a reveal against a row's commitment. Deny-by-default: no reveal, no commitment, a key that does not
- * hash to the commitment, or a signature that does not cover these exact facts → false.
+ * hash to the commitment, or a signature that does not cover these exact facts → false. `nonce`: the creation's, when
+ * the subject founded the circle; their commitment is then the founding one, and no other kind passes.
  */
-export function verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null } = {}) {
+export function verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null, nonce = null } = {}) {
   try {
     if (!reveal || typeof reveal.authorityPubKey !== 'string' || typeof reveal.sig !== 'string') return false;
     if (typeof commitment !== 'string' || !commitment) return false;
-    if (ceremonyCommitment(reveal.authorityPubKey, circleId) !== commitment) return false;
+    if (ceremonyCommitment(reveal.authorityPubKey, nonce === null ? circleId : { nonce }) !== commitment) return false;
     const msg = ceremonyRevealMessage({ circleId, kind, subject, authorRef, facts });
     const key = b64decode(reveal.authorityPubKey);
     const sig = b64decode(reveal.sig);

@@ -5,7 +5,7 @@
  * epoch, the new address is introduced in every circle, the group key rotates past the old address, the old address is
  * retired — and the revoked device, which only holds the old root, opens nothing sealed after it.
  */
-import { describe, it, expect, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
@@ -517,7 +517,7 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
   afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
 
-  it('the introduction throws: Bea does not learn the new address and the circle stays held; the next try introduces it, rotates, and Bea reads', async () => {
+  it('the introduction throws and the ceremony is cut off after the move: Bea does not learn the new address and the circle stays held; the next try introduces it, rotates, and Bea reads', async () => {
     // THE THROW, through what the rig hands the agent: the fan asks `allowAddressFallback` for every member and does not
     // catch what it throws. `inIntroduction` opens when the re-key builds this circle's next announcement and closes when
     // the phone has moved, so nothing else of the revoke is touched.
@@ -544,14 +544,18 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
     const me = A.agent.persona('default');
     const commitmentFor = me.ceremonyCommitmentFor;
     me.ceremonyCommitmentFor = (cid) => { if (cid === C7) inIntroduction = true; return commitmentFor(cid); };
-    let r;
-    try { r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C7] }); }
-    finally { me.ceremonyCommitmentFor = commitmentFor; inIntroduction = false; }
-    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    // CUT OFF: the first listener told of the move never answers, so the ceremony gets no further (as when the app is
+    // closed there): no second try, no rotation, no retirement
+    let cutOff; const moved = new Promise((res) => { cutOff = res; });
+    let told = false;
+    A.agent.onCircleRootMoved(() => { if (told) return null; told = true; cutOff(true); return new Promise(() => {}); });
+    A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C7] }).catch(() => {});
+    const reached = await Promise.race([moved, new Promise((res) => { setTimeout(() => res(false), 90_000); })]);
+    me.ceremonyCommitmentFor = commitmentFor; inIntroduction = false;
+    expect(reached, 'the re-key never reached the move').toBe(true);
     const newAddr = A.agent.circleAddressFor(C7);
-    // the gates: it threw, the circle was left out of the re-key, and its address moved all the same
+    // the gates: it threw, and the circle's address moved all the same
     expect(thrown, 'the introduction never reached the throw').toBeGreaterThan(0);
-    expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(0);
     expect(newAddr, 'the phone did not move').not.toBe(oldAddr);
     expect(await annaLive(A), 'the phone\'s own row carries the new address: nothing is left to introduce').not.toContain(newAddr);
     expect(await annaLive(B), 'Bea knows the new address already').not.toContain(newAddr);
@@ -569,5 +573,67 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
     const sealed = strat.seal('na de tweede introductie');
     expect(await until(() => (reads(B, sealed) === 'na de tweede introductie' ? true : null), { timeout: 15000, step: 200 }), `Bea cannot read after the rotation: ${await keyLaneSeen(B, C7)}; the phone: ${await keyLaneSeen(A, C7)}`).toBe(true);
     expect(reads(A3, sealed), 'the revoked laptop read what was sealed after the rotation').toBeNull();
+  }, 400_000);
+});
+
+describe('a re-key retires and hands over in every circle its root moved', () => {
+  const nodes = [];
+  afterEach(async () => { const { relay, all } = nodes.pop() ?? {}; await teardown(...(all ?? [])); try { await relay?.close?.(); } catch { /* */ } });
+
+  /** The phone revokes the laptop; the introduction in `circle` throws before the address moves and, with `twice`, at
+   *  the second try after it too. */
+  const revokeWithThrows = async (circle, { twice }) => {
+    // the first: every fan from the moment the circle's next announcement is built until the address has moved. The
+    // second: every fan from there until the ceremony says the second try failed, so the retirement's own goes out.
+    let A = null; let B; let oldAddr = null; let first = false; let second = false;
+    const thrown = { first: 0, second: 0 };
+    const stillOld = () => A?.agent.circleAddressFor(circle) === oldAddr;
+    const phoneOpts = { allowAddressFallback: () => {
+      if (first && stillOld()) { thrown.first += 1; throw new Error('the introduction did not go out'); }
+      if (second) { thrown.second += 1; throw new Error('the second introduction did not go out'); }
+      return false;
+    } };
+    const made = await setup(circle, { phoneOpts });
+    ({ A, B, oldAddr } = made);
+    const { A2, phrase, relay } = made;
+    const A3 = await enrolFull({ A, label: 'A3', relay, circle, phrase });
+    nodes.push({ relay, all: [A, B, A2, A3] });
+    const annaLive = async (node) => {
+      const row = ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: circle }))?.members ?? []).find((m) => m.webid === A.pubKey);
+      return [row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean);
+    };
+    expect(await annaLive(B), 'Bea did not hold the old address before the revoke: its absence proves nothing').toContain(oldAddr);
+    const me = A.agent.persona('default');
+    const commitmentFor = me.ceremonyCommitmentFor;
+    let saidTwice = false;
+    const warned = vi.spyOn(console, 'warn').mockImplementation((...a) => { if (String(a[0]).includes('at the second try either')) { saidTwice = true; second = false; } });
+    me.ceremonyCommitmentFor = (cid) => { if (cid === circle) { if (stillOld()) first = true; else if (twice && !saidTwice) second = true; } return commitmentFor(cid); };
+    let r;
+    try { r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: A3.agent.persona('default').enrolledDevice?.deviceId, circleIds: [circle] }); }
+    finally { me.ceremonyCommitmentFor = commitmentFor; first = false; second = false; warned.mockRestore(); }
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const newAddr = A.agent.circleAddressFor(circle);
+    expect(newAddr, 'the phone did not move').not.toBe(oldAddr);
+    expect(thrown.first, 'the introduction before the move never threw').toBeGreaterThan(0);
+    // every gap at once
+    const got = {
+      beaDropsOld: await until(async () => (!(await annaLive(B)).includes(oldAddr) ? true : null), { timeout: 20000, step: 200 }) === true,
+      boxMoved: await until(() => (A2.agent.circleAddressFor(circle) === newAddr ? true : null), { timeout: 20000, step: 200 }) === true,
+    };
+    return { r, got, thrown, B, annaLive, newAddr };
+  };
+
+  it('the introduction throws once: the ceremony tries again, so Bea holds the new address and not the old, and the box takes the root', async () => {
+    const { r, got, B, annaLive, newAddr } = await revokeWithThrows('rekey-moved-threw-once', { twice: false });
+    const beaHasNew = await until(async () => ((await annaLive(B)).includes(newAddr) ? true : null), { timeout: 20000, step: 200 }) === true;
+    expect({ ...got, beaHasNew }).toEqual({ beaDropsOld: true, boxMoved: true, beaHasNew: true });
+    expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(1);
+  }, 400_000);
+
+  it('the introduction throws both times: the old address, which the revoked laptop holds, is retired at Bea all the same, and the box takes the root', async () => {
+    const { r, got, thrown } = await revokeWithThrows('rekey-moved-threw-twice', { twice: true });
+    expect(got).toEqual({ beaDropsOld: true, boxMoved: true });
+    expect(thrown.second, 'the second try never threw').toBeGreaterThan(0);
+    expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(0);
   }, 400_000);
 });

@@ -5588,7 +5588,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { await pointOf(pid)?.claim?.(); } catch { /* the acts below still wait for a reachable point */ }
     }
     const profileSeed = root.deriveAgentSeed(pid);
-    const circles = [...new Set(circleIds)].filter((c) => typeof c === 'string' && c && pidOf(c) === pid);
+    // EVERY CIRCLE THE ROOT MOVES, not only the ones the caller names: the switch below takes them all along
+    let mineHere = [];
+    try { mineHere = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})); }
+    catch (err) { console.warn(`[ceremony] the circles of ${pid} could not be listed for the re-key: ${err?.message ?? err}`); }
+    const circles = [...new Set([...circleIds, ...mineHere])].filter((c) => typeof c === 'string' && c && pidOf(c) === pid);
     // ABOVE EVERY EPOCH EVER USED, not only above this device's own: a restored or long-away device may hold an older one,
     // and moving to an epoch a lost device already holds would re-key to a root it has. The phrase is in hand, so each
     // circle's row (live and retired addresses) is matched against the epochs up to the bound.
@@ -5638,7 +5642,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     //    rotation refuses the rotation as coming from a retired address (found by the re-key walk). The per-circle
     //    signing identities are re-installed here; the shells register the new addresses on the relays.
     //    What the old address could open is kept first (the history sidecar), so the person still reads the past.
-    for (const c of introduced) {
+    for (const c of circles) {
       try {
         const events = await keyEventsFromRail(keyRail, c);
         if (!events.length) continue;
@@ -5647,34 +5651,44 @@ export async function createRealHouseholdAgent(opts = {}) {
       } catch { /* a circle with no chain here — nothing to keep */ }
     }
     // held before the move: nothing is sealed in the persona's circles until the rotation past the old address is stored
-    await moveCircleRootHeld(pid, [...circleIds, ...introduced], () => rt.switchCircleRoot({ epoch, seed }));
+    await moveCircleRootHeld(pid, circles, () => rt.switchCircleRoot({ epoch, seed }));
     // a member that has not admitted the new address yet is spoken to from the one this device just left (speakAsHeard.js)
-    for (const c of introduced) { if (before[c]) speakAsHeard.moved(c, before[c]); }
+    for (const c of circles) { if (before[c]) speakAsHeard.moved(c, before[c]); }
     try {
       installCircleSigningIdentities({
-        circleIds: introduced, circleAddressFor, circleIdentityFor,
+        circleIds: circles, circleAddressFor, circleIdentityFor,
         registerSelfIdentity: registerCircleSelf,
         onFailed: (cid) => console.warn(`[ceremony] no per-circle signing identity for ${cid} after the re-key`),
       });
     } catch (err) { console.warn(`[ceremony] the new per-circle identities were not installed: ${err?.message ?? err}`); }
-    await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: introduced }); } catch { /* a shell's re-registration is best-effort */ } }));
+    await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: circles }); } catch { /* a shell's re-registration is best-effort */ } }));
+    // THE SECOND TRY of an introduction that threw, from the address just left: the last moment for it, because the
+    // retirement below takes that address from every member (a later try has none they admit)
+    for (const c of circles) {
+      if (introduced.includes(c) || !before[c]) continue;
+      // nothing to say (its own row carries the new address by now: announced meanwhile) counts as introduced too
+      try { await introduceLeftAgain(c, [before[c]]); introduced.push(c); }
+      catch (err) { console.warn(`[ceremony] the next address was not introduced in ${c} at the second try either: ${err?.message ?? err}`); }
+    }
     // 3. ROTATE past the old address, signed by the new one: the next version goes to the members and the address this
     //    device presents now (the new one), never to the old. On the key lane, as the point rotates for any act — a
     //    circle this point has not caught up in waits; on a device that is not the point, the point holds the next
     //    root first (handed over now), takes the new address as its own, and is asked to rotate.
     const rotated = [];
     let handOver = null;
-    if (introduced.some((c) => !signsHere(c))) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: introduced }).catch(() => ({ handed: 0 }));
+    if (circles.some((c) => !signsHere(c))) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: circles }).catch(() => ({ handed: 0 }));
     for (const c of introduced) {
       try {
         const done = await rotatePastLeft(c, [before[c]]);
         if (done) rotated.push(done);
       } catch (err) { console.warn(`[ceremony] the key did not rotate past the old address in ${c}: ${err?.message ?? err}`); }
     }
-    // 4. RETIRE the old address (root-revealed — the reveal is the authority, whichever key signs)
-    const retired = await retireAddresses({ root, circleIds: introduced, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) });
-    // 5. HAND the next root to the surviving full devices (the revoked one's tombstone is already written)
-    if (!handOver) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: introduced }).catch(() => ({ handed: 0 }));
+    // 4. RETIRE the old address (root-revealed — the reveal is the authority, whichever key signs), in
+    //    EVERY circle, also one whose introduction failed twice: the revoked device holds that address too, and an
+    //    address it can speak from is worse than a member that has to learn this person's new one
+    const retired = await retireAddresses({ root, circleIds: circles, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) });
+    // 5. HAND the next root, with a proof for every circle it moved, to the surviving full devices (the revoked one's tombstone is already written)
+    if (!handOver) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: circles }).catch(() => ({ handed: 0 }));
     return { ok: true, epoch, introduced: introduced.length, rotated, retired: retired.length, handOver };
   };
 

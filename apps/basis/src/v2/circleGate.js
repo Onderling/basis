@@ -26,7 +26,7 @@ import { mockTasksManifest, mockPinboardManifest, mockFolioManifest } from '../c
 import { calendarManifest } from '../../../calendar/manifest.js';
 import { CIRCLE_GATE_TRAIL, DEFAULT_GATE_LOCALE } from './circleGateLexicon.js';
 import { readDayAndTime } from '../forms/parseDate.js';
-import { compileGateWords, GATE_WORDS, helpQuestionOpeners } from './gateWords.js';
+import { compileGateWords, GATE_WORDS, helpQuestionOpeners, listWords } from './gateWords.js';
 import { compilePhrase } from './gatePhrases.js';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 
@@ -77,11 +77,12 @@ export function listsGateRules(_locale, lists = [], { greeting = true } = {}) {
   const byWord = new Map();
   for (const l of lists) for (const w of [l.name, ...(l.aliases ?? [])]) if (w) byWord.set(String(w).toLowerCase(), l.name);
   // "de lijst Feest" / "the list Feest" is the list Feest (a list really called so keeps its own name)
-  for (const [w, name] of [...byWord]) for (const lead of ['lijstje', 'lijst', 'list']) if (!byWord.has(`${lead} ${w}`)) byWord.set(`${lead} ${w}`, name);
+  const words = listWords();
+  for (const [w, name] of [...byWord]) for (const lead of words) if (!byWord.has(`${lead} ${w}`)) byWord.set(`${lead} ${w}`, name);
   const holdsEvents = new Set(lists.filter((l) => l.defaultChild === 'calendar-event').map((l) => l.name));
   const listFor = (word) => {
     const w = String(word ?? '').trim().toLowerCase();
-    return byWord.get(w) ?? byWord.get(w.replace(/(?:lijstje|lijst|list)$/, '')) ?? null;
+    return byWord.get(w) ?? byWord.get(w.replace(new RegExp(`(?:${words.join('|')})$`, 'u'), '')) ?? null;
   };
   const chores = lists.find((l) => l.defaultChild === 'task')?.name ?? null;
   // the household's general shopping list: the template's SHOPPING role, never a name

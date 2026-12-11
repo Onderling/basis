@@ -164,6 +164,8 @@ describe('a re-key run on a device that was not the point', () => {
       const s1 = annaStmts(A).find((x) => x.body.kind === 'role')?.body?.hash;
       expect(s1, 'the phone signed nothing').toBeTruthy();
       expect(annaStmts(A2).some((x) => x.body.hash === s1), 'the box already held the newest statement').toBe(false);
+      // …and Bea holds it: the box's catch-up asks her, and there is nobody else to get it from
+      expect(await until(() => (annaStmts(B).some((x) => x.body.hash === s1) ? true : null), { timeout: 15000, step: 100 }), 'Bea never held the newest statement').toBe(true);
 
       const r = await A2.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: phoneId, circleIds: [C2] });
       expect(r?.ok, JSON.stringify(r)).toBe(true);

@@ -9256,7 +9256,8 @@
     "submit": "Retire my other devices",
     "done": "Done. Your other devices are retired everywhere; this one carries on.",
     "failed": "That did not work.",
-    "outcome_history_loading": "Your own devices and helpers refuse your other devices from now on.\nThese circles still see those devices as you until your history is back on this one: {{circles}}. Sign in to your pod, or come back online so that the other members' devices can answer, then try again."
+    "outcome_history_loading": "Your own devices and helpers refuse your other devices from now on.\nThese circles still see those devices as you until your history is back on this one: {{circles}}. Sign in to your pod, or come back online so that the other members' devices can answer, then try again.",
+    "outcome_partial_key": "Your other devices are retired, but your own key could not be renewed everywhere. Until it is, the lost device can still pass for you in some places. Do this once more; if that does not help, do it on another device of yours."
   },
   "revoke": {
     "title": "Remove a device",
@@ -9266,7 +9267,8 @@
     "done": "Device removed. Every circle now refuses its keys.",
     "failed": "Removing failed.",
     "outcome_history_loading": "Your history is not back on this device yet. Until it is, this device signs nothing in your circles, so that nothing it signs clashes with what your earlier device signed. Sign in to your pod or come back online, then try again. Nothing has been removed yet.",
-    "outcome_partial": "Revoked in the circles of the personas on this device. Repeat this on a device with your general persona — there the device is also taken out of your general circles."
+    "outcome_partial": "Revoked in the circles of the personas on this device. Repeat this on a device with your general persona — there the device is also taken out of your general circles.",
+    "outcome_partial_key": "Device removed, but your own key could not be renewed everywhere. Until it is, the lost device can still pass for you in some places. Do this once more; if that does not help, do it on another device of yours."
   },
   "companionClaim": {
     "title": "Claim a companion",

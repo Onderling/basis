@@ -34,7 +34,7 @@ import {
   circleIdentity, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId,
   signDeviceRevocation, verifyDeviceRevocation, signDeviceStatement, STATEMENT_DOMAINS,
   deriveVaultAtRestKeyFrom, ownCircleAddressAnnouncement, CIRCLE_ADDRESS_ANNOUNCE_KIND,
-  deriveCircleSeed, deriveCircleRoot, ceremonyCommitment, verifyCeremonyReveal, ceremonyRevealFacts, b64decode, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, signCeremonyCommitmentFromSeed, b64encode, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, personKeyFacts, signWithPersonKey, firstDeviceIdFor, signPersonKeyLink, sealToPersonKey, openFromPersonKey } from '@onderling/core';
+  deriveCircleSeed, deriveCircleRoot, ceremonyCommitment, verifyCeremonyReveal, ceremonyRevealFacts, b64decode, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, signCeremonyCommitmentFromSeed, b64encode, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, personKeyFacts, signWithPersonKey, firstDeviceIdFor, sealToPersonKey, openFromPersonKey } from '@onderling/core';
 import { readKeyChain, foldKeyEvents, rotateKeyEvent } from '@onderling/pod-client';   // the replace ceremony re-reads and re-keys the group-key chain
 import { keyEventsFromRail, KEY_STATEMENT_BROADCAST } from '../../v2/keyRail.js';
 import { replyLine } from '../../v2/replyLine.js';
@@ -118,7 +118,8 @@ import {
 // of them — the grants lane's fan, pointed at conversation instead of authority.
 import { makeContactTurnFan, makeContactTurnPeerHandler, CONTACT_TURN_BROADCAST } from '../../v2/contactTurnFan.js';
 import { makeSiblingCarry } from '../../v2/siblingCarry.js';
-import { createPersonKeySync, routePersonKeySync, PERSON_KEY_CARRY, PERSON_KEY_SELF_REVEAL } from '../../v2/personKeySync.js';
+import { createPersonKeySync, routePersonKeySync } from '../../v2/personKeySync.js';
+import { nextPersonKey } from '../../v2/personKeyRotation.js';
 import { circleSendRoute } from '../../v2/circleSendRoute.js';
 import { runWireShapeCheck } from '../../v2/wireRegister.js';   // the shape check under test, at the one wire call
 import { createPrimaryDeviceChoice, SPINE_POINT_VAULT_KEY, SPINE_POINT_SUBTYPES } from '../../v2/primaryDevice.js';
@@ -5216,8 +5217,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         held = [...new Set([...circles, ...mine].filter((c) => typeof c === 'string' && c))];
       } catch { /* the general persona's circles at least */ }
       const rekeys = {};
+      const keyVersions = {};    // every persona here → the person key it rotated to
+      const keysUndone = [];
       for (const [pid, rt] of personas) {
-        if (!rt?.circleRoot) continue;
         // every OTHER device under this persona is tombstoned FIRST (the general persona's are above): the hand-over that
         // follows goes to this persona's live devices, and a retired one must not be among them
         if (pid !== 'default') {
@@ -5234,14 +5236,24 @@ export async function createRealHouseholdAgent(opts = {}) {
             }
           } catch (err) { console.warn(`[ceremony] a persona's other devices were not tombstoned before its re-key: ${err?.message ?? err}`); }
         }
-        rekeys[pid] = await rekeyPersona({ root, pid, circleIds: held.filter((c) => pidOf(c) === pid), claimPoint: true })
+        const own = held.filter((c) => pidOf(c) === pid);
+        // this device signs for the self from here (every other one is retired), so nothing is handed to a lost one to say
+        try { await pointOf(pid)?.claim?.(); } catch { /* what it signs next waits */ }
+        // every retired device holds the person key: the next one, before the re-key, handed to nobody
+        try { keyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: own }); }
+        catch (err) { keysUndone.push(pid); console.warn(`[replace-device] the person key of ${pid} did not rotate: ${err?.message ?? err}`); }
+        if (!rt?.circleRoot) continue;
+        rekeys[pid] = await rekeyPersona({ root, pid, circleIds: own })
           .catch((err) => ({ ok: false, reason: err?.message ?? 'rekey-failed' }));
       }
       const rekey = rekeys[primaryId] ?? null;
       const personaRekeys = Object.fromEntries(Object.entries(rekeys).filter(([pid]) => pid !== primaryId));
       await markRetirePending(false);
+      const { default: personKeyVersion = null, ...personaKeyVersions } = keyVersions;
       return [DataPart({
-        ok: true, outcome: 'ok',
+        ok: true, ...(keysUndone.length ? { outcome: 'partial', undone: keysUndone.map((pid) => `person-key:${pid}`) } : { outcome: 'ok' }),
+        ...(personKeyVersion ? { personKeyVersion } : {}),
+        ...(Object.keys(personaKeyVersions).length ? { personaKeyVersions } : {}),
         retiredDevices: retired.map((r) => r.deviceId).filter(Boolean),
         firstDeviceRetired: retired.some((r) => r.deviceId === firstId),
         retiredIn: retiredAddresses, circles: retiredAddresses.length, historyKeys, rotated, known,
@@ -5579,14 +5591,60 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return kept;
   };
-  const rekeyPersona = async ({ root, pid = primaryId, circleIds, revokedDeviceId = null, claimPoint = false }) => {
+  /** The device that signs for a self moves here when it is the lost one: what it is handed to sign it can withhold. */
+  const takePointFrom = async (pid, lostDeviceId) => {
+    if (!lostDeviceId || pointOf(pid)?.current?.()?.deviceId !== lostDeviceId) return;
+    try { await pointOf(pid).claim(); } catch { /* what it signs next waits for a reachable one */ }
+  };
+  // A rotation a revoke OWES: noted before it is tried, struck off once it is done. The lost device's tombstone is written
+  // first, so on a second run nothing else says the persona's key was never renewed.
+  const PERSON_KEYS_OWED_KEY = 'person-keys-owed';
+  const personKeysOwed = async () => { try { return new Set(JSON.parse((await chatVault.get(PERSON_KEYS_OWED_KEY)) ?? '[]')); } catch { return new Set(); } };
+  const setPersonKeyOwed = async (which, owed) => {
+    const all = await personKeysOwed();
+    if (owed === all.has(which)) return;
+    if (owed) all.add(which); else all.delete(which);
+    await chatVault.set(PERSON_KEYS_OWED_KEY, JSON.stringify([...all]));
+  };
+  /**
+   * THE PERSON KEY ROTATES, the one way a ceremony does it (personKeyRotation.js): the next version is kept here, said in
+   * each circle of the self ROOT-REVEALED (a device cannot mint that), and handed to the surviving devices.
+   * BEFORE any address is retired: a survivor admits the hand-over only from a sibling address it still holds.
+   * @param {{root: object, pid: string, circleIds: string[], handOver?: {exclude: string[]}|null}} a  `handOver`: the
+   *   revoked device's addresses, which get nothing; null when no device survives to be handed anything
+   * @returns {Promise<number>} the version; throws when the key was not kept, or not said in every circle
+   */
+  const rotatePersonKey = async ({ root, pid, circleIds, handOver = null }) => {
+    const rt = personas.get(pid);
+    const self = rt?.chatId?.pubKey ?? null;
+    if (!self || !rt.vault) throw new Error(`no such self here: ${pid}`);
+    const rowKeys = [];
+    for (const c of circleIds) {
+      try { rowKeys.push(((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => m?.webid === self)?.personKey ?? null); } catch { /* unread: the other rows say */ }
+    }
+    const { pubKey, ...next } = nextPersonKey({ root, profileId: pid, self, held: rt.personKey ?? null, rowKeys, circleIds });
+    const { version } = next;
+    if (pid === primaryId) {
+      if (!(await storePersonKey(rt.vault, next))) throw new Error(`person key v${version} not kept`);
+      await adoptPersonKey((await loadPersonKey(rt.vault)) ?? next);
+    } else if (!(await adoptPersonaKey(pid, rt, next))) throw new Error(`person key v${version} not kept`);
+    if (handOver) await (pid === primaryId ? primaryKeySync : personaKeySyncFor(pid, rt))?.carryCurrent({ exclude: handOver.exclude });
+    const unsaid = [];
+    for (const circleId of typeof membershipEmit === 'function' ? circleIds : []) {
+      try {
+        const reveal = signCeremonyReveal(root.deriveProfileAuthority(pid), { circleId, kind: PERSON_KEY_KIND, subject: self, authorRef: self, facts: personKeyFacts({ version, pubKey }) });
+        await membershipEmit({ kind: PERSON_KEY_KIND, circleId, subject: self, payload: { version, pubKey, reveal }, actor: self });
+      } catch (err) { unsaid.push(circleId); console.warn(`[ceremony] person key v${version} not announced in ${circleId}: ${err?.message ?? err}`); }
+    }
+    if (unsaid.length) throw new Error(`person key v${version} not announced in ${unsaid.length} circle(s)`);
+    return version;
+  };
+  const rekeyPersona = async ({ root, pid = primaryId, circleIds, revokedDeviceId = null }) => {
     const rt = personas.get(pid);
     if (!rt?.circleRoot || typeof rt.switchCircleRoot !== 'function') return { ok: false, reason: 'no-circle-root' };
     // A REVOKED POINT signs nothing of the re-key: the point moves here first (and catches up before it signs, as any).
     // Otherwise the point stays where it is — it holds the circle's key producer — and is handed the next root below.
-    if (claimPoint || (revokedDeviceId && pointOf(pid)?.current?.()?.deviceId === revokedDeviceId)) {
-      try { await pointOf(pid)?.claim?.(); } catch { /* the acts below still wait for a reachable point */ }
-    }
+    await takePointFrom(pid, revokedDeviceId);
     const profileSeed = root.deriveAgentSeed(pid);
     // EVERY CIRCLE THE ROOT MOVES, not only the ones the caller names: the switch below takes them all along
     let mineHere = [];
@@ -5796,54 +5854,14 @@ export async function createRealHouseholdAgent(opts = {}) {
       // after the retire and was refused as "not a sibling"). The revoked device is kept out EXPLICITLY instead —
       // its addresses derive deterministically from the seed the ceremony is revoking.
       let personKeyVersion = null;
-      if (holdsGeneral) try {
-        const nextVersion = (persona.personKey?.version ?? 0) + 1;
-        const profileSeedNow = root.deriveAgentSeed('default');
-        const generalAuthority = root.deriveProfileAuthority('default');
-        const nextSeed = derivePersonKeySeed(profileSeedNow, nextVersion);
-        const pubKey = personKeyPubKeyB64(nextSeed);
-        // The link key: derived here, used once, dropped — its public half is what every device of mine keeps.
-        const linkSeed = derivePersonLinkKeySeed(profileSeedNow);
-        const linkKeyPub = personKeyPubKeyB64(linkSeed);
-        // The hand-over's reveals, one per circle: the root's word that THIS seed is version n of THIS person —
-        // what a survivor verifies against its own commitment (personKeySync.js). Kept beside the key so a
-        // sibling that asks later gets the same proof.
-        const reveals = {};
-        for (const circleId of circleIds) {
-          reveals[circleId] = signCeremonyReveal(generalAuthority, {
-            circleId, kind: PERSON_KEY_CARRY, subject: chatId.pubKey, authorRef: chatId.pubKey,
-            facts: personKeyFacts({ version: nextVersion, pubKey }),
-          });
-        }
-        // The chain link: the LINK KEY vouches that n+1 follows n — what a contact who knew n verifies to learn n+1
-        // without the root. Never signed with the seed being retired: the revoked device holds that seed and would
-        // vouch for a key of its own (the hole of 2026-09-16). Older seeds are kept, so a message sealed to n still opens.
-        const link = persona.personKey ? signPersonKeyLink(linkSeed, { version: nextVersion, pubKey, prevVersion: persona.personKey.version }) : null;
-        // The seed being retired rides along explicitly: a root-custody device derived v1 at boot and never stored it.
-        const previous = persona.personKey ? [...(persona.personKey.previous ?? []), { version: persona.personKey.version, seed: persona.personKey.seed }] : [];
-        // …and the reveal that names no circle: a sibling takes the key from it when the general persona is in none
-        const selfReveal = signCeremonyReveal(generalAuthority, {
-          circleId: chatId.pubKey, kind: PERSON_KEY_SELF_REVEAL, subject: chatId.pubKey, authorRef: chatId.pubKey,
-          facts: personKeyFacts({ version: nextVersion, pubKey }),
-        });
-        if (await storePersonKey(persona.vault, { version: nextVersion, seed: nextSeed, reveals, links: link ? [link] : [], previous, linkKeyPub, selfReveal })) {
-          await adoptPersonKey((await loadPersonKey(persona.vault)) ?? { version: nextVersion, seed: nextSeed, reveals, linkKeyPub, selfReveal });
-        }
-        personKeyVersion = nextVersion;
-        if (typeof membershipEmit === 'function') {
-          for (const circleId of circleIds) {
-            try {
-              const reveal = signCeremonyReveal(generalAuthority, {
-                circleId, kind: PERSON_KEY_KIND, subject: chatId.pubKey, authorRef: chatId.pubKey,
-                facts: personKeyFacts({ version: nextVersion, pubKey }),
-              });
-              await membershipEmit({ kind: PERSON_KEY_KIND, circleId, subject: chatId.pubKey, payload: { version: nextVersion, pubKey, reveal }, actor: chatId.pubKey });
-            } catch (err) { console.warn(`[ceremony] person key v${nextVersion} not announced in ${circleId}: ${err?.message ?? err}`); }
-          }
-        }
-        // The hand-over to the survivors — the revoked device's addresses excluded by derivation (see above).
-        await primaryKeySync.carryCurrent({ exclude: [...circleIds].map((cid) => deriveCircleAddress(revokedSeed, cid)) });
-      } catch (err) { console.warn(`[ceremony] the person key did not rotate: ${err?.message ?? err}`); }
+      const keysUndone = [];   // the selves whose person key was not renewed
+      if (holdsGeneral) {
+        const pid = 'default';
+        await takePointFrom(pid, deviceId);
+        try {
+          personKeyVersion = await rotatePersonKey({ root, pid, circleIds: [...circleIds], handOver: { exclude: [...circleIds].map((cid) => deriveCircleAddress(revokedSeed, cid)) } });
+        } catch (err) { keysUndone.push(pid); console.warn(`[ceremony] the person key did not rotate: ${err?.message ?? err}`); }
+      }
       const revokedIn = await retireAddresses({ root, circleIds: [...circleIds], addressFor: (cid) => deriveCircleAddress(revokedSeed, cid) });
       // …and the persona's own address, which a FULL device held through the circle root: the re-key
       const rekey = holdsGeneral && !alreadyRevoked ? await rekeyPersona({ root, circleIds: [...circleIds], revokedDeviceId: deviceId }).catch((err) => ({ ok: false, reason: err?.message ?? 'rekey-failed' })) : null;
@@ -5855,7 +5873,6 @@ export async function createRealHouseholdAgent(opts = {}) {
       const revokedUnder = holdsGeneral || generalRowTombstoned ? { default: deviceId } : {};
       const personaKeyVersions = {};   // personaId → the person-key version it rotated to here
       const personaRekeys = {};        // personaId → its re-key here (the lost device held it live)
-      const personaKeysUndone = [];    // personas the lost device held that this device could not rotate (another holds them)
       const personaKeysAlone = [];     // personas only the lost device held: its key lived there alone, nothing to rotate
       try {
         const internalId = linkedInternalId;
@@ -5872,6 +5889,8 @@ export async function createRealHouseholdAgent(opts = {}) {
           // did the lost device HOLD this persona — a live record for it on the persona's row? (a record minted here,
           // already revoked, is not holding it: its key never lived there, so nothing of it needs to rotate)
           let heldLive = false;
+          const owing = `${pid}@${personaWireAt(pSeed, internalId, 0)}`;
+          let owed = (await personKeysOwed()).has(owing);
           try {
             let props = entry.properties ?? {};
             for (let gen = 0; gen < 64; gen++) {
@@ -5888,11 +5907,14 @@ export async function createRealHouseholdAgent(opts = {}) {
               }
               pWire = wireAt;   // the last one the device had under this persona — the one its circles know
             }
+            if (heldLive) { owed = true; await setPersonKeyOwed(owing, true).catch(() => {}); }
             if (props !== (entry.properties ?? {})) await bounded(agentsRegistryRef.register({ ...entry, properties: props }));
           } catch (err) { console.warn(`[ceremony] the device's record under a persona was not tombstoned: ${err?.message ?? err}`); }
           const pDeviceSeed = deriveDeviceSeed(pSeed, pWire);
           revokedUnder[pid] = pWire;
           const pCircles = Object.keys(circleMembershipsOf(entry));
+          // before anything is signed for this persona: the lost device may be the one that signs for it
+          await takePointFrom(pid, pWire);
           if (pCircles.length) {
             revokedIn.push(...await retireAddresses({ root, circleIds: pCircles, addressFor: (cid) => deriveCircleAddress(pDeviceSeed, cid) }));
           }
@@ -5900,42 +5922,17 @@ export async function createRealHouseholdAgent(opts = {}) {
           // the persona (it adopts the new key and hands it on). Otherwise it is said: no surviving device holds it (its
           // key lived on the lost device alone — nothing to rotate), or another device does (this one can neither adopt
           // nor hand over: partial, the persona named).
-          if (heldLive) {
+          if (owed) {
             const rt = personas.get(pid);
             const liveElsewhere = Object.values(deviceDelegationsOf((await bounded(agentsRegistryRef?.lookup?.(pid))) ?? entry)).some((d) => d && d.revoked !== true);
             if (!rt?.chatId?.pubKey || !rt.vault) {
-              if (liveElsewhere) personaKeysUndone.push(pid); else personaKeysAlone.push(pid);
+              if (liveElsewhere) keysUndone.push(pid); else personaKeysAlone.push(pid);
             } else {
               try {
-                const self = rt.chatId.pubKey;
-                const nextVersion = (rt.personKey?.version ?? 0) + 1;
-                const nextSeed = derivePersonKeySeed(pSeed, nextVersion);
-                const pubKey = personKeyPubKeyB64(nextSeed);
-                const linkSeed = derivePersonLinkKeySeed(pSeed);
-                const linkKeyPub = personKeyPubKeyB64(linkSeed);
-                const authority = root.deriveProfileAuthority(pid);
-                const reveals = {};
-                for (const circleId of pCircles) {
-                  reveals[circleId] = signCeremonyReveal(authority, { circleId, kind: PERSON_KEY_CARRY, subject: self, authorRef: self, facts: personKeyFacts({ version: nextVersion, pubKey }) });
-                }
-                const link = rt.personKey ? signPersonKeyLink(linkSeed, { version: nextVersion, pubKey, prevVersion: rt.personKey.version }) : null;
-                const previous = rt.personKey ? [...(rt.personKey.previous ?? []), { version: rt.personKey.version, seed: rt.personKey.seed }] : [];
-                const selfReveal = signCeremonyReveal(authority, { circleId: self, kind: PERSON_KEY_SELF_REVEAL, subject: self, authorRef: self, facts: personKeyFacts({ version: nextVersion, pubKey }) });
-                await adoptPersonaKey(pid, rt, { version: nextVersion, seed: nextSeed, reveals, links: link ? [link] : [], previous, linkKeyPub, selfReveal });
-                personaKeyVersions[pid] = nextVersion;
-                // announced in THIS persona's circles only, root-revealed by the persona's own authority
-                if (typeof membershipEmit === 'function') {
-                  for (const circleId of pCircles) {
-                    try {
-                      const reveal = signCeremonyReveal(authority, { circleId, kind: PERSON_KEY_KIND, subject: self, authorRef: self, facts: personKeyFacts({ version: nextVersion, pubKey }) });
-                      await membershipEmit({ kind: PERSON_KEY_KIND, circleId, subject: self, payload: { version: nextVersion, pubKey, reveal }, actor: self });
-                    } catch (err) { console.warn(`[ceremony] a persona's person key v${nextVersion} not announced in ${circleId}: ${err?.message ?? err}`); }
-                  }
-                }
-                // …and handed to the persona's surviving devices, never the revoked device's addresses under it
-                await personaKeySyncFor(pid, rt)?.carryCurrent({ exclude: pCircles.map((cid) => deriveCircleAddress(pDeviceSeed, cid)) });
+                personaKeyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: pCircles, handOver: { exclude: pCircles.map((cid) => deriveCircleAddress(pDeviceSeed, cid)) } });
+                await setPersonKeyOwed(owing, false).catch(() => {});
               } catch (err) {
-                personaKeysUndone.push(pid);
+                keysUndone.push(pid);
                 console.warn(`[ceremony] a persona's person key did not rotate: ${err?.message ?? err}`);
               }
             }
@@ -5948,7 +5945,10 @@ export async function createRealHouseholdAgent(opts = {}) {
               .catch((err) => ({ ok: false, reason: err?.message ?? 'rekey-failed' }));
           }
         }
-        if (!internalId && entries.length === 0) console.info('[ceremony] no device-link row for this device — its personas (if any) are not known to this device yet');
+        if (!internalId) {
+          console.info('[ceremony] no device-link row for this device — its personas (if any) are not known to this device yet');
+          keysUndone.push(...[...personas.keys()].filter((pid) => pid.startsWith('p-')));
+        }
       } catch (err) { console.warn(`[ceremony] the device's personas were not all retired: ${err?.message ?? err}`); }
       // THE SELF-ENROLL MIGRATION (the per-ceremony custody cutover): a ROOT-custody device that
       // just proved the phrase migrates itself — reseal EVERY sealed vault from the root-derived
@@ -6055,11 +6055,11 @@ export async function createRealHouseholdAgent(opts = {}) {
         // general persona too, and that part has to be done on a device that holds it (it is a member of those circles)
         // partial: the general persona's circles (not held here), and any persona another device holds that this one
         // could not rotate — each named, so the person knows which to finish from the device that holds it
-        ...((!holdsGeneral || personaKeysUndone.length) ? { outcome: 'partial', undone: [...(holdsGeneral ? [] : ['general-circles']), ...personaKeysUndone.map((pid) => `persona-key:${pid}`)] } : {}),
+        ...((!holdsGeneral || keysUndone.length) ? { outcome: 'partial', undone: [...(holdsGeneral ? [] : ['general-circles']), ...keysUndone.map((pid) => `person-key:${pid}`)] } : {}),
         ...(personKeyVersion ? { personKeyVersion } : {}),
         ...(Object.keys(personaKeyVersions).length ? { personaKeyVersions } : {}),
         ...(personaKeysAlone.length ? { personaKeysAlone } : {}),
-        ...(personaKeysUndone.length ? { personaKeysUndone } : {}),
+        ...(keysUndone.some((pid) => pid.startsWith('p-')) ? { personaKeysUndone: keysUndone.filter((pid) => pid.startsWith('p-')) } : {}),
         // a restart only when the cutover INTRODUCED addresses (an old device): that process is a former self from here
         // (restartRequired.js). A device enrolled from its first boot moves nothing, so the person goes on in this start;
         // only the root stays in this process's memory until its next start.

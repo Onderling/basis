@@ -76,6 +76,8 @@ export function circleGateRules(locale = DEFAULT_GATE_LOCALE) {
 export function listsGateRules(_locale, lists = [], { greeting = true } = {}) {
   const byWord = new Map();
   for (const l of lists) for (const w of [l.name, ...(l.aliases ?? [])]) if (w) byWord.set(String(w).toLowerCase(), l.name);
+  // "de lijst Feest" / "the list Feest" is the list Feest (a list really called so keeps its own name)
+  for (const [w, name] of [...byWord]) for (const lead of ['lijstje', 'lijst', 'list']) if (!byWord.has(`${lead} ${w}`)) byWord.set(`${lead} ${w}`, name);
   const holdsEvents = new Set(lists.filter((l) => l.defaultChild === 'calendar-event').map((l) => l.name));
   const listFor = (word) => {
     const w = String(word ?? '').trim().toLowerCase();

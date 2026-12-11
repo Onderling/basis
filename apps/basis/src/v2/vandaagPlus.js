@@ -11,7 +11,7 @@ import { attachEntriesFor } from './attachEntries.js';
 import { catalogueManifests } from './manifestSources.js';
 import { renderGate } from '@onderling/app-manifest';
 import { listsGateRules, circleListsFor } from './circleGate.js';
-import { GATE_WORDS, helpWords, helpQuestionOpeners, referringWords, referringAround, leadWords } from './gateWords.js';
+import { GATE_WORDS, helpWords, helpQuestionOpeners, referringWords, referringAround, leadWords, inCircleWords } from './gateWords.js';
 import { answerHelp } from './help/helpAnswer.js';
 import { HELP_CIRCLE_ID } from './helpCircle.js';
 import { replyLine } from './replyLine.js';
@@ -339,8 +339,13 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
   const all = (Array.isArray(circles) ? circles : []).filter((c) => c?.id !== HELP_CIRCLE_ID);
   // "<circle>: …" names the circle: the rest is read there only
   const m = /^([^:]{1,60}):\s*(.+)$/u.exec(text);
-  const named = m ? all.filter((c) => c?.name && String(c.name).trim().toLowerCase() === m[1].trim().toLowerCase()) : [];
-  const [scope, rest] = named.length === 1 ? [named, m[2]] : [all, text];
+  const before = m ? all.filter((c) => c?.name && String(c.name).trim().toLowerCase() === m[1].trim().toLowerCase()) : [];
+  // … and so does "… in de kring <circle>" at its end
+  const after = before.length ? null : namedAtTheEnd(text, all);
+  // … when that circle reads the rest; else those words are the line's own
+  const reads = after && (circleReading(after.rest, after.circle, { named: true }).command || unknownListReading(after.rest));
+  const named = reads ? [after.circle] : before;
+  const [scope, rest] = named.length === 1 ? [named, reads ? after.rest : m[2]] : [all, text];
   const mine = own && named.length !== 1 ? ownListsReading(text, own) : null;
   const ownTo = { circleId: OWN_DEVICES_SCOPE, name: own?.name ?? '', own: true };
   const atOwn = (command) => ({ kind: 'circle', atOnce: true, circleId: OWN_DEVICES_SCOPE, to: [ownTo], command: { ...command, args: { ...command.args, circleId: OWN_DEVICES_SCOPE } } });
@@ -351,14 +356,16 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
   const byList = read.filter((x) => x.fromLists);
   // a list line naming a list that is nowhere (not own, no circle's): ask to make it as an OWN list, never a chore by
   // the tasks phrasing (the card's yes makes the list; nothing runs before it)
-  if (!mine && !byList.length && named.length !== 1) {
-    const asks = unknownListReading(text);
-    if (asks) {
+  if (!mine && !byList.length) {
+    const asks = unknownListReading(rest);
+    // the circle the line names, when it has lists: it is asked to be made there
+    const at = named.length === 1 ? (offersLists(named[0]) ? { circleId: named[0].id, name: named[0].name ?? '' } : null) : ownTo;
+    if (asks && at) {
       return {
-        kind: 'circle', atOnce: false, circleId: null, to: [ownTo], makeList: asks.list,
-        command: { appOrigin: 'lists', opId: 'createList', args: { text: asks.list, circleId: OWN_DEVICES_SCOPE } },
+        kind: 'circle', atOnce: false, circleId: null, to: [at], makeList: asks.list,
+        command: { appOrigin: 'lists', opId: 'createList', args: { text: asks.list, circleId: at.circleId } },
         // the yes also puts the item on it: a person who said "zet melk op boodschappen" expects melk there (Fable)
-        followUp: { appOrigin: 'lists', opId: 'addToList', args: { list: asks.list, text: asks.item, circleId: OWN_DEVICES_SCOPE } },
+        followUp: { appOrigin: 'lists', opId: 'addToList', args: { list: asks.list, text: asks.item, circleId: at.circleId } },
       };
     }
   }
@@ -473,7 +480,7 @@ export function plusCardLabel(t, to) {
 export function plusCardWords(card, { t } = {}) {
   const to = Array.isArray(card?.to) ? card.to : [];
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
-  if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: () => t('circle.confirm.accept') };
+  if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };
   if (to.length === 1 && to[0]?.own) {
     const key = `circle.bot.help.ops.${card?.command?.appOrigin ?? ''}.${card?.command?.opId ?? ''}`;
     const named = t(key);
@@ -554,6 +561,28 @@ function circleReading(text, c, { named = false } = {}) {
     : !named ? null : (() => { const cmd = tryRules(listsGateRules(null, [{ name: NO_OWN_LIST }], { greeting: false }), false); return cmd?.opId === 'createList' ? cmd : null; })();
   if (fromLists) return { command: fromLists, fromLists: true };
   return { command: tryRules(renderGate(ms), true), fromLists: false };
+}
+
+/** Whether a list can be made in a circle. */
+function offersLists(c) {
+  const ms = Object.values(c?.manifestsByOrigin ?? {}).filter(Boolean);
+  const av = c?.availability ?? null;
+  return (!av || av.of('createList').state !== 'hidden') && offered(c, 'lists', 'createList', ms, av);
+}
+
+/**
+ * The one circle a line names at its END ("zet chips op Feest in de kring Thuis", "… in Thuis"), and the line without
+ * that; null when none is named or two circles carry the name.
+ */
+function namedAtTheEnd(text, circles) {
+  const line = text.replace(/[.!?]+$/u, '').trim();
+  const low = line.toLowerCase();
+  for (const word of inCircleWords()) {
+    const hits = circles.filter((c) => c?.unnamed !== true && typeof c?.name === 'string' && c.name.trim() && low.endsWith(` ${word} ${c.name.trim().toLowerCase()}`));
+    if (hits.length > 1) return null;
+    if (hits.length === 1) return { circle: hits[0], rest: line.slice(0, line.length - hits[0].name.trim().length - word.length - 2).trim() };
+  }
+  return null;
 }
 
 /** Whether a circle offers an op (the + menu's entries, or an op its manifests declare). */

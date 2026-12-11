@@ -132,3 +132,59 @@ describe('a line that puts something on a list NOBODY holds asks to make that li
     expect(r).toMatchObject({ kind: 'circle', atOnce: true, circleId: 'c1', command: { opId: 'addToList' } });
   });
 });
+
+// Walked on a phone: "zet chips op de lijst Feestlijst in de kring Admintest" asked in which circle, and read as a task.
+describe('a line that names its circle at the END, and its list as "the list X"', () => {
+  const FEAST = { name: 'Feestlijst', kind: 'list' };
+  const both = () => [circle('a', 'Admintest', ['lists', 'tasks'], [FEAST]), circle('b', 'Ander', ['lists', 'tasks'], [FEAST])];
+  const there = { kind: 'circle', atOnce: true, circleId: 'a', command: { appOrigin: 'lists', opId: 'addToList', args: { list: 'Feestlijst', text: 'chips', circleId: 'a' } } };
+
+  it.each([
+    'zet chips op de lijst Feestlijst in de kring Admintest',
+    'zet chips op de Feestlijst in de kring Admintest',
+    'zet chips op Feestlijst in Admintest',
+    'Zet chips op Feestlijst in de kring admintest.',
+    'put chips on the list Feestlijst in the circle Admintest',
+    'add chips to Feestlijst in Admintest',
+  ])('"%s": that circle, at once, the list itself', (line) => {
+    expect(plusLineOutcome(line, { circles: both(), own: { lists: [] } })).toMatchObject(there);
+  });
+
+  it('"de lijst X" alone is list X: no circle named, two hold it, so the card asks', () => {
+    expect(plusLineOutcome('zet chips op de lijst Feestlijst', { circles: both(), own: { lists: [] } }))
+      .toMatchObject({ atOnce: false, to: [{ circleId: 'a' }, { circleId: 'b' }], command: { opId: 'addToList', args: { list: 'Feestlijst', text: 'chips' } } });
+  });
+
+  it.each(['zet chips op de lijst Feestlijst in de kring Admintest', 'Admintest: zet chips op de lijst Feestlijst'])(
+    '"%s", and that circle has no such list: asks to make it THERE, never a chore', (line) => {
+      const circles = [circle('a', 'Admintest', ['lists', 'tasks'], []), circle('b', 'Ander', ['lists', 'tasks'], [FEAST])];
+      const r = plusLineOutcome(line, { circles, own: { lists: [] } });
+      expect(r).toMatchObject({
+        kind: 'circle', atOnce: false, makeList: 'Feestlijst', to: [{ circleId: 'a', name: 'Admintest' }],
+        command: { appOrigin: 'lists', opId: 'createList', args: { text: 'Feestlijst', circleId: 'a' } },
+        followUp: { appOrigin: 'lists', opId: 'addToList', args: { list: 'Feestlijst', text: 'chips', circleId: 'a' } },
+      });
+    });
+
+  it('that card names the circle on its button', async () => {
+    const { plusCardWords } = await import('../../src/v2/vandaagPlus.js');
+    const t = (k, v = {}) => (k === 'circle.vandaag.plus_circle_in' ? `In ${v.name}` : k);
+    const w = plusCardWords({ line: 'x', makeList: 'Feestlijst', to: [{ circleId: 'a', name: 'Admintest' }], command: { appOrigin: 'lists', opId: 'createList' } }, { t });
+    expect(w.labelFor({ circleId: 'a', name: 'Admintest' })).toBe('In Admintest');
+  });
+
+  it('an ending that is no circle, or that the line needs, stays part of the line', () => {
+    // a name no circle has
+    expect(plusLineOutcome('zet chips op de boodschappen in Verweg', { circles: both(), own: { lists: [] } })?.circleId ?? null).toBeNull();
+    // the circle's own name is also its list's: "in" names nothing apart
+    const r = plusLineOutcome('zet chips op Feestlijst', { circles: [circle('f', 'Feestlijst', ['lists'], [FEAST])], own: { lists: [] } });
+    expect(r).toMatchObject({ circleId: 'f', command: { args: { text: 'chips' } } });
+    // two circles of one name: no guess
+    const twins = [circle('a', 'Admintest', ['lists'], [FEAST]), circle('a2', 'Admintest', ['lists'], [FEAST])];
+    expect(plusLineOutcome('zet chips op Feestlijst in de kring Admintest', { circles: twins, own: { lists: [] } })?.atOnce ?? false).toBe(false);
+  });
+
+  it('the person\'s own list of that name does not take a line that names a circle', () => {
+    expect(plusLineOutcome('zet chips op Feestlijst in de kring Admintest', { circles: both(), own: { lists: [FEAST] } })).toMatchObject(there);
+  });
+});

@@ -28,7 +28,7 @@ import { bootRealAgentNode, teardown } from '../../basis/test/support/pairRealAg
 
 export const name = 'J-custody (the recovery phrase, adding a device, and taking one away)';
 
-const CIRCLE = 'e2e-custody';
+let CIRCLE;
 // A valid BIP39 phrase that is not this account's — the "wrong key" every gate below is tried with.
 const SOMEONE_ELSES = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
 
@@ -38,7 +38,7 @@ export async function run({ relayUrl }) {
   const spares = [];
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram'] });
     const [anne, bram] = circle.people;
     const call = (node, op, args = {}) => node.agent.callSkill('household', op, args);
 

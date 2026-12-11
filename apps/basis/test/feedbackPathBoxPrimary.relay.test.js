@@ -34,7 +34,7 @@ import { pinboardContactToRow } from '../src/v2/contactsSource.js';
 import { pairCircleIdFor } from '../src/v2/pairRoster.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
-const CIRCLE = 'thuis-primary-box';
+let CIRCLE;
 
 const cardFrom = (out) => /onderling-contact:\/\/([A-Za-z0-9_-]+)/.exec(out)?.[0] ?? null;
 const walkLog = (dir) => readdirSync(dir).filter((f) => f.startsWith('walk-log-')).flatMap((f) =>
@@ -60,7 +60,7 @@ describe('the feedback path with the box as PRIMARY device and the web app besid
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), pinboardPersistDb: { path: path.join(dataDir, 'web-pinboard-state.json') } };
     web = await bootRealAgentNode('maker-web', { contactChannel: true, pairRoster: true, agentOpts: { ...vaults, deviceLog: new EventLog({ initial: [], muted: [] }) } });
     await web.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => web._routerRef.fn?.(env), awaitRelayReady: true });
-    await createCircle(web, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(web, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     await bindCircleAddresses([web], CIRCLE);
     // The box: enrolled from the web device's offer, then started AS THE PRIMARY DEVICE (the deploy default).
     const env = { PATH: process.env.PATH, HOME: dataDir, ONDERLING_RELAY_URL: relay.url, BASIS_VAULT_PASSPHRASE: 'test-only-passphrase', ONDERLING_PRIMARY_DEVICE: '1' };

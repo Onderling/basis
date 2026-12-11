@@ -14,15 +14,15 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory, RootKeyStoreVault } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, newCircleId, joinExistingCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { EventLog } from '../src/eventLog.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const OPENED = 'cold-start-opened';
-const COLD = 'cold-start-cold';
+let OPENED;
+let COLD;
 const log = () => new EventLog({ initial: [], muted: [] });
 const textsIn = (node, cid) => node.chatRail.storedStatements(cid).map((s) => s?.body?.payload?.text).filter(Boolean);
 
@@ -46,6 +46,8 @@ describe('a message for a circle not read since the start', () => {
     const carol = await bootRealAgentNode('carol', { agentOpts: { deviceLog: log() } });
     nodes.push(carol);
     await connectNodesOverRelay([first, carol], { relayUrl: relay.url });
+    OPENED = newCircleId(first);
+    COLD = newCircleId(first);
     for (const cid of [OPENED, COLD]) {
       await createCircle(first, { groupId: cid, name: cid });
       await bindCircleAddresses([first], cid);

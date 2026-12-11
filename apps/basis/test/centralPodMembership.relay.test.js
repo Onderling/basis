@@ -17,7 +17,7 @@ import {
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { EventLog } from '../src/eventLog.js';
 
-const CIRCLE = 'central-pod-members';
+let CIRCLE;
 const boot = (who, pod) => bootRealAgentNode(who, { itemsLane: true, centralPod: pod, agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } });
 /** Every address a member is known by in Bram's roster (person key, circle self, circle address). */
 const addressesIn = async (node) => (await readRoster(node, CIRCLE)).flatMap((m) => [m?.webid, m?.pubKey, m?.circleAddress, m?.addr].filter(Boolean));
@@ -32,7 +32,7 @@ describe('a central-pod-only circle: a join and a removal', () => {
     pod = makeCentralPod({ pod: 'personal' });
     [A, B, C, D] = await Promise.all(['anna', 'bram', 'cas', 'dirk'].map((w) => boot(w, pod)));
     await connectNodesOverRelay([A, B, C, D], { relayUrl: relay.url });
-    await createCircle(A, { groupId: CIRCLE, name: 'Centrale Pod Leden' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Centrale Pod Leden' });
     for (const [n, handle] of [[B, 'bram'], [D, 'dirk']]) {
       const j = await joinExistingCircle(A, n, { groupId: CIRCLE, handle });
       expect(j.joined?.ok, JSON.stringify(j.joined)).toBe(true);

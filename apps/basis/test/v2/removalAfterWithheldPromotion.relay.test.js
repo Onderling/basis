@@ -12,7 +12,7 @@ import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'circle-removal-withheld-promotion';
+let CIRCLE;
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 const settleMember = async (node, circleId) => { await bindCircleAddresses([node], circleId); await bindCircleAddressKeysFor({ agent: node.agent, circleId }); };
 const webids = (roster) => roster.map((m) => m?.webid).filter(Boolean);
@@ -26,7 +26,7 @@ describe('a removal by an admin whose promotion one device never received', () =
     const opts = () => ({ agentOpts: { allowAddressFallback: false, deviceLog: new EventLog({ initial: [], muted: [] }) } });
     [admin, bram, cato, dora] = await Promise.all(['admin', 'bram', 'cato', 'dora'].map((n) => bootRealAgentNode(n, opts())));
     await connectNodesOverRelay([admin, bram, cato, dora], { relayUrl: relay.url });
-    await createCircle(admin, { groupId: CIRCLE, name: 'R' });
+    await createCircle(admin, { setId: (id) => { CIRCLE = id; }, name: 'R' });
     await settleMember(admin, CIRCLE);
     for (const [n, h] of [[bram, 'bram'], [cato, 'cato'], [dora, 'dora']]) {
       expect((await joinExistingCircle(admin, n, { groupId: CIRCLE, handle: h })).joined.ok).toBe(true);

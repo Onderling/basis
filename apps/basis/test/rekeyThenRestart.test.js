@@ -24,7 +24,7 @@ import { rosterBindingVerifier, makeMembershipPeerHandler, MEMBERSHIP_BROADCAST 
 import { EventLog } from '../src/eventLog.js';
 import { CHAT_LANE } from '../src/v2/chatManifest.js';
 
-const GROUP = 'circle-rekey-then-restart';
+let GROUP;
 const rowFor = async (node, webid) => {
   const res = await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: GROUP });
   return (res?.members ?? []).find((m) => m.webid === webid) ?? null;
@@ -56,7 +56,7 @@ describe('a re-key, then a restart, before the other member took the move', () =
     nodes.push(A, B);
     bRef.node = B;
     const bus = await connectNodesOverBus([A, B]);
-    await pairCircle(A, B, { groupId: GROUP, name: 'Met z\'n tweeën', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Met z\'n tweeën', handle: 'bea' });
     const onMembership = makeMembershipPeerHandler({ rail: B.agent.membershipRail });
     const prior = B._routerRef.fn;
     B._routerRef.fn = (env) => (env?.payload?.subtype === MEMBERSHIP_BROADCAST ? onMembership(env.from, env.payload) : prior?.(env));

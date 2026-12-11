@@ -20,10 +20,9 @@ import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
   readRoster, sendCircleChat,
 } from './support/pairRealAgents.js';
-import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 
 const SIZE = Number.parseInt(process.env.MANY_MEMBERS ?? '', 10);
-const GROUP = 'many-members';
+let GROUP;
 const ms = (t0) => Math.round(performance.now() - t0);
 const holdsLine = (node, text) => node.chatRail.storedStatements(GROUP).some((s) => s?.body?.payload?.text === text);
 
@@ -64,7 +63,7 @@ describe.skipIf(!Number.isInteger(SIZE) || SIZE < 3)(`a circle with ${SIZE} memb
     table.bootAndConnectMs = ms(t);
 
     const [founder, ...joiners] = nodes;
-    await createCircle(founder, { groupId: GROUP, name: 'Veel leden', handle: 'm0', inviteMaxRedemptions: SIZE + 5 });
+    await createCircle(founder, { setId: (id) => { GROUP = id; }, name: 'Veel leden', handle: 'm0', inviteMaxRedemptions: SIZE + 5 });
     const joinMs = [];
     for (const [i, j] of joiners.entries()) {
       t = performance.now();

@@ -34,7 +34,7 @@ import { applyRulesUpdates, preservedRulesStatementsFor } from '../../src/v2/rul
 import { EventLog } from '../../src/eventLog.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 
-const CIRCLE = 'rules-propagation-circle';
+let CIRCLE;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 
 /** The per-test membership receiver (the three-party-walk rule: riders are an explicit per-test
@@ -72,7 +72,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     ]);
     bus = await connectNodesOverBus([A, B]);
     for (const n of [A, B]) wireMembershipReceiver(n);
-    await createCircle(A, { groupId: CIRCLE, name: 'Rules propagation' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Rules propagation' });
     const okJoin = await joinExistingCircle(A, B, { groupId: CIRCLE, handle: 'bee' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE);
@@ -232,8 +232,8 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
   }, 90_000);
 
   it('THE MAKING SIGNS v1 (L1313): a member holding only the invite\'s copy gets the founder\'s signed v1 by the catch-up, and the signed one wins', async () => {
-    const CIRCLE2 = 'rules-v1-signed-circle';
-    await createCircle(A, { groupId: CIRCLE2, name: 'Laat' });
+    let CIRCLE2;
+    await createCircle(A, { setId: (id) => { CIRCLE2 = id; }, name: 'Laat' });
     const okJoin = await joinExistingCircle(A, B, { groupId: CIRCLE2, handle: 'bee' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE2);
@@ -262,8 +262,8 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
   }, 90_000);
 
   it('THE REPAIR (L1313): a device of the circle with NO rules row at all gets the name and rules back from a peer\'s signed head', async () => {
-    const CIRCLE3 = 'rules-v1-repair-circle';
-    await createCircle(A, { groupId: CIRCLE3, name: 'Laat' });
+    let CIRCLE3;
+    await createCircle(A, { setId: (id) => { CIRCLE3 = id; }, name: 'Laat' });
     const aCall = (app, op, args) => A.agent.callSkill(app, op, args);
     // D holds the circle with NO rules row: it joins with the founder's real invite, its rules and name taken out (the
     // shape of a device that followed the circle or was rebuilt by a seed: in the circle, no rules row)

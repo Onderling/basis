@@ -11,13 +11,13 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer, consumeCircleEntry } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const Y = 'werk-circle';
-const Z = 'werk-new-circle';
+let Y;
+let Z;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
 const found = async (node, cid, personaId) => {
@@ -37,6 +37,7 @@ describe("a persona's new circle follows to its devices", () => {
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     const w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     const W = phone.agent.persona(w);
+    Y = newCircleId(phone);
     expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
     expect(await found(phone, Y, w)).toBeTruthy();
     await bindCircleAddresses([phone], Y);
@@ -73,6 +74,7 @@ describe("a persona's new circle follows to its devices", () => {
     }, { timeout: 30_000, step: 300 }), "the phone sees the box under Werk").toBeTruthy();
 
     // NOW: the phone founds Z as Werk
+    Z = newCircleId(phone);
     expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Z, personaId: w, relayUrl: relay.url })).ok).toBe(true);
     expect(await found(phone, Z, w)).toBeTruthy();
     await bindCircleAddresses([phone], Z);

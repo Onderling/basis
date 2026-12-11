@@ -13,7 +13,7 @@ import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown, addCardOf } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 
-const C = 'straat';
+let C;
 const postsOf = async (node) => ((await node.agent.callSkill('pinboard', 'listOpenRequests', {}))?.items ?? []).map((i) => i.text ?? i.body);
 const requestsOf = async (node) => (await node.agent.callSkill('pinboard', 'listMessageRequests', {}))?.requests ?? [];
 const threadOf = async (node, contactId) => ((await node.contactThreadChannel.rehydrate?.(contactId)) ?? []);
@@ -28,7 +28,7 @@ describe('a block is about direct contact, never a circle', () => {
       bootRealAgentNode('ann', { itemsLane: true, contactChannel: true, agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend() } }),
     ]);
     await connectNodesOverRelay([me, ann], { relayUrl: relay.url });
-    await createCircle(me, { groupId: C, name: 'Straat' });
+    await createCircle(me, { setId: (id) => { C = id; }, name: 'Straat' });
     await joinExistingCircle(me, ann, { groupId: C, handle: 'ann' });
     for (const n of [me, ann]) { await bindCircleAddresses([n], C); await bindCircleAddressKeysFor({ agent: n.agent, circleId: C }); }
     me.agent.circleStoreFor(C); ann.agent.circleStoreFor(C);   // the circle open on both screens, as a shell opens it

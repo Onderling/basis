@@ -107,14 +107,14 @@ describe('a device enrolled by phrase founds a circle and lets someone in', () =
   }
 
   it('it founds a circle and lets a newcomer in, by the founder\'s own join', async () => {
-    await createCircle(second, { groupId: 'held-founder-new', name: 'Nieuw' });
-    await inviteAndAdmit('held-founder-new', 'dana');
+    const { groupId } = await createCircle(second, { name: 'Nieuw' });
+    await inviteAndAdmit(groupId, 'dana');
     expect(second.agent.restoreHeld(), 'nothing here lifts the hold: the founding was exempt, not the device').toBe(true);
   }, 120_000);
 
   it('…also with a RESTART between the founding and the invite: the hold remembers the founding in its mark', async () => {
-    const G = 'held-founder-restart';
-    await createCircle(second, { groupId: G, name: 'Na herstart' });
+    let G;
+    await createCircle(second, { setId: (id) => { G = id; }, name: 'Na herstart' });
     await new Promise((r) => setTimeout(r, 500));
     await teardown(second);
     nodes.splice(nodes.indexOf(second), 1);

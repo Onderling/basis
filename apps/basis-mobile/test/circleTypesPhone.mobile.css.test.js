@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { startJourneyRelay } from '../../basis/test/support/testRelay.js';
-import { createCircle, joinExistingCircle, until } from '../../basis/test/support/pairRealAgents.js';
+import { createCircle, newCircleId, joinExistingCircle, until } from '../../basis/test/support/pairRealAgents.js';
 import { circleChatMessageEvent, broadcastCircleFanOut } from '@onderling/kring-host/circleBroadcast';
 import { policyPatchFromState } from '../../basis/src/core/wizards/createGroupState.js';
 import { bootMobileNode } from './support/mobileNode.js';
@@ -64,7 +64,6 @@ describe('the circle types, on the phone', () => {
 
   for (const c of CASES) {
     (c.pod && !HAVE_POD ? it.skip : it)(`${c.type}: made in the wizard, a member's message reaches the other member, and the send took its branch`, async () => {
-      const circle = `types-phone-${c.policy}-${Date.now()}`;
       const text = `${c.type}: de vergadering is om acht uur`;
       relay = await startJourneyRelay();
       anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
@@ -74,6 +73,7 @@ describe('the circle types, on the phone', () => {
       bram.onJoined = bram.bundle.onCircleJoined;
       if (c.pod) { await signedIn(anna, 'A'); await signedIn(bram, 'B'); }
 
+      const circle = newCircleId(anna);
       const groupPodUri = c.pod ? `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/${circle}/` : null;
       const { created, state: made } = await createCircle(anna, { groupId: circle, name: `Soort ${c.type}`, storage: c.storage, groupPodUri, handle: 'anna' });
       await anna.persistPolicy(circle, policyPatchFromState(made));

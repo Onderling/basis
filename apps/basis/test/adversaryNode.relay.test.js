@@ -20,7 +20,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCir
 import { keyEventsFromRail } from '../src/v2/keyRail.js';
 import { bootAdversaryNode } from './support/adversaryNode.js';
 
-const G = 'adversary-node';
+let G;
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
 
 /** `node`'s roster row for `webid` in G, or null. */
@@ -39,7 +39,7 @@ describe('the adversary node: the malicious clients\' cases as journeys', () => 
     bea = await bootRealAgentNode('bea', { agentOpts: log() });
     mal = await bootAdversaryNode('mal', { agentOpts: log() });
     await connectNodesOverRelay([olga, bea, mal], { relayUrl: relay.url });
-    await createCircle(olga, { groupId: G, name: 'Tegen' });
+    await createCircle(olga, { setId: (id) => { G = id; }, name: 'Tegen' });
     await joinExistingCircle(olga, bea, { groupId: G, handle: 'bea' });
     await joinExistingCircle(olga, mal, { groupId: G, handle: 'mal' });
     await bindCircleAddresses([olga, bea, mal], G);
@@ -82,7 +82,7 @@ describe('the adversary node: the malicious clients\' cases as journeys', () => 
 });
 
 describe('the adversary node forks its key chain', () => {
-  const C = 'adversary-fork';
+  let C;
   let relay; let mal; let bea;
 
   beforeAll(async () => {
@@ -90,7 +90,7 @@ describe('the adversary node forks its key chain', () => {
     mal = await bootAdversaryNode('mal-admin', { agentOpts: log() });
     bea = await bootRealAgentNode('bea-fork', { agentOpts: log() });
     await connectNodesOverRelay([mal, bea], { relayUrl: relay.url });
-    await createCircle(mal, { groupId: C, name: 'Vork' });
+    await createCircle(mal, { setId: (id) => { C = id; }, name: 'Vork' });
     await joinExistingCircle(mal, bea, { groupId: C, handle: 'bea' });
     await bindCircleAddresses([mal, bea], C);
     await sealCircleViaProducer({ admin: mal, members: [bea], groupId: C });

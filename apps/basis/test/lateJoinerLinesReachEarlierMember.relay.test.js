@@ -40,7 +40,7 @@ WebSocket.prototype.send = function countOverRate(data, ...rest) {
   return wsSend.call(this, data, ...rest);
 };
 
-const GROUP = 'late-joiner-lines';
+let GROUP;
 const MEMBERS = Number(process.env.LATE_JOINER_MEMBERS ?? 12);
 const LINES = Number(process.env.LATE_JOINER_LINES ?? MEMBERS + 1);   // by default one line from each writer
 let relay = null;
@@ -53,7 +53,7 @@ describe('lines of a member who joins after you', () => {
     relay = await startRelay({ port: 0 });
     const relayUrl = `ws://127.0.0.1:${relay.port}`;
     const [F, P, ...Ms] = await bootPeople({ relayUrl, handles: ['founder', 'early', ...Array.from({ length: MEMBERS }, (_, i) => `m${i + 1}`)] });
-    await createCircle(F, { groupId: GROUP, name: 'Laat', inviteMaxRedemptions: MEMBERS + 6 });
+    await createCircle(F, { setId: (id) => { GROUP = id; }, name: 'Laat', inviteMaxRedemptions: MEMBERS + 6 });
     await bindCircleAddresses([F], GROUP);
     const pJoin = await joinExistingCircle(F, P, { groupId: GROUP, handle: 'early' });
     expect(pJoin?.joined?.ok, 'P joined').toBe(true);

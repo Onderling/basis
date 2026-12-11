@@ -22,7 +22,7 @@ import { makeKeyPeerHandler, KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore,
 import { EventLog } from '../src/eventLog.js';
 import { DEVICE_DELEGATIONS_KEY } from '@onderling/agent-registry';
 
-const GROUP = 'circle-replace-walk';
+let GROUP;
 // THE BUS UNIT OF THE CEREMONY: this walk assembles the restored phone by hand over the in-process bus (no recovery-file
 // roster, no address→key binding, no connection points), so it opts into the address fallback — the opt-in path. The
 // production path, fallback off and a real restore over a relay, is walked in replaceAfterRestore.relay.test.js.
@@ -45,7 +45,7 @@ describe('the replace ceremony — her phone is gone, the new one carries on', (
     // over a real relay, where per-circle addresses route (the in-memory bus hid the address fallback the ceremony leaned on)
     relay = await startJourneyRelay();
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Replace walk', handle: 'bram' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Replace walk', handle: 'bram' });
     await bindCircleAddresses([A, B], GROUP);
     // B ingests membership statements through the production peer handler — the harness registers it
     // for every node that has the rail (since 2026-09-14); the hand-wiring that lived here is gone.

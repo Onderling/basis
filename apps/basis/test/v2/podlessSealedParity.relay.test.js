@@ -19,7 +19,7 @@ import {
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../../src/v2/enrollOffer.js';
 
-const CIRCLE = 'podless-sealed-relay-circle';
+let CIRCLE;
 
 const memStorage = () => {
   const m = new Map();
@@ -47,7 +47,7 @@ describe('pod-less sealed parity over the RELAY — the marquee walk', () => {
       }),
     ]);
     await connectNodesOverRelay([B, A], { relayUrl });
-    await createCircle(B, { groupId: CIRCLE, name: 'Sealed relay parity' });
+    await createCircle(B, { setId: (id) => { CIRCLE = id; }, name: 'Sealed relay parity' });
     const okJoin = await joinExistingCircle(B, A, { groupId: CIRCLE, handle: 'anna' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([B, A], CIRCLE);

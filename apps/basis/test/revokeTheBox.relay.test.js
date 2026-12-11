@@ -41,7 +41,7 @@ import { primeCircleSecurity, announceCircleAddresses } from '../src/v2/circleSe
 import { seedContactCard } from '../src/v2/seededContact.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
-const CIRCLE = 'thuis-revoke-box-circle';
+let CIRCLE;
 
 const cardFrom = (out) => (/onderling-contact:\/\/([A-Za-z0-9_-]+)/.exec(out) ?? [null])[0];
 const walkLog = (dir) => readdirSync(dir).filter((f) => f.startsWith('walk-log-')).flatMap((f) =>
@@ -125,7 +125,7 @@ describe('the box is revoked while it holds the address', () => {
     bea = await bootRealAgentNode('bea', { contactChannel: true, verifyChatBinding: productionBinding(beaRef), agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } });
     beaRef.node = bea;
     await connectNodesOverRelay([web, bea], { relayUrl });
-    await pairCircle(web, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
+    await pairCircle(web, bea, { setId: (id) => { CIRCLE = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([web, bea], CIRCLE);
     await sendCircleChat(web, { groupId: CIRCLE, msgId: 'pre-1', text: 'voordat de doos erbij kwam' });
     await arrives(bea, CIRCLE, 'voordat de doos erbij kwam', 'Bea never received the first message');

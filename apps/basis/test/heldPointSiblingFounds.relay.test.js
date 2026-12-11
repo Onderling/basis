@@ -21,7 +21,7 @@ import path from 'node:path';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, createCircle, shareDeviceRecords, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, newCircleId, shareDeviceRecords, until, teardown } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -89,8 +89,9 @@ describe('a held point signs a circle its sibling founds', () => {
     expect(point.agent.restoreHeld(), JSON.stringify(point.agent.restoreHoldStatus())).toBe(true);
   });
 
-  /** The phone founds `G`; the point signs the creation and the phone sees it back on its own rail. */
-  async function phoneFounds(G, name) {
+  /** The phone founds a circle; the point signs the creation and the phone sees it back on its own rail. */
+  async function phoneFounds(name) {
+    const G = newCircleId(phone);
     const from = pointHeard.length;
     await createCircle(phone, { groupId: G, name });
     const signed = await until(() => creationOn(point, G), { timeout: 20000, step: 200 });
@@ -108,14 +109,14 @@ describe('a held point signs a circle its sibling founds', () => {
   }
 
   it('the phone founds a circle: the held point signs the creation', async () => {
-    await phoneFounds('held-point-new', 'Nieuw');
+    await phoneFounds('Nieuw');
     expect(point.agent.restoreHeld(), 'nothing here lifts the hold: the founding was exempt, not the device').toBe(true);
   }, 120_000);
 
   it('…also when the circle-follow carry reaches the point BEFORE the handed creation', async () => {
     delaySpineActs = 4000;
     try {
-      const heard = await phoneFounds('held-point-carry-first', 'Carry eerst');
+      const heard = await phoneFounds('Carry eerst');
       const act = heard.findIndex((h) => h.includes(':released'));
       const carry = heard.findIndex((h) => h.startsWith('device-circle-joined'));
       expect(carry >= 0 && carry < act, `the carry did not land first: the case proves nothing — ${JSON.stringify(heard)}`).toBe(true);
@@ -124,7 +125,7 @@ describe('a held point signs a circle its sibling founds', () => {
   }, 120_000);
 
   it('a founding mark from an address that is not one of the person\'s devices founds nothing (the sibling check binds, not the flag)', async () => {
-    const G = 'held-point-forged';
+    const G = newCircleId(phone);
     await point.agent.spineActHandler('not-a-device-of-anna', {
       subtype: point.agent.spineActSubtype, lane: 'membership', actId: 'forged-founding-1',
       act: { kind: 'create', circleId: G, founding: true, payload: {} },
@@ -134,7 +135,7 @@ describe('a held point signs a circle its sibling founds', () => {
   }, 30_000);
 
   it('an UNMARKED creation the hold keeps is not acked as done: it waits in the phone\'s outbox, and is signed once the hold answers', async () => {
-    const G = 'held-point-unmarked';
+    const G = newCircleId(phone);
     unmarkFor = G;
     delaySpineActs = 4000;
     try {

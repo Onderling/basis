@@ -19,7 +19,7 @@ import { ownAnnouncementFor } from '../src/v2/circleAddressAnnounce.js';
 import { rosterBindingVerifier, makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'circle-key-statements-retired';
+let GROUP;
 
 async function scene() {
   const logOpts = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
@@ -31,7 +31,7 @@ async function scene() {
   ]);
   bRef.node = B;
   await connectNodesOverBus([A, B]);
-  await pairCircle(A, B, { groupId: GROUP, name: 'Sleutels', handle: 'bea' });
+  await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Sleutels', handle: 'bea' });
   const onMembership = makeMembershipPeerHandler({ rail: B.agent.membershipRail });
   const prior = B._routerRef.fn;
   B._routerRef.fn = (env) => (env?.payload?.subtype === MEMBERSHIP_BROADCAST ? onMembership(env.from, env.payload) : prior?.(env));

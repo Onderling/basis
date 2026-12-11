@@ -16,7 +16,7 @@ import {
   bootRealAgentNode, connectAgentsOverRelay, pairCircle, until, teardown, sendCircleChat } from '../support/pairRealAgents.js';
 import { signSpine } from '@onderling/core';
 
-const GROUP = 'circle-relay-route';
+let GROUP;
 const rnd = () => Math.random().toString(36).slice(2, 8);
 
 describe('relay-route cross-device exchange (self-contained relay)', () => {
@@ -38,7 +38,7 @@ describe('relay-route cross-device exchange (self-contained relay)', () => {
     await connectAgentsOverRelay(admin, joiner, { relayUrl });
 
     // Real invite → group-redeem round-trip over the relay (createGroupV2 + redeem).
-    ({ joined } = await pairCircle(admin, joiner, { groupId: GROUP, name: 'Circle (relay route)', handle: 'joiner' }));
+    ({ joined } = await pairCircle(admin, joiner, { setId: (id) => { GROUP = id; }, name: 'Circle (relay route)', handle: 'joiner' }));
 
     // Warm the secure mesh (HI handshake) with a chat message so later broadcasts route.
     const warm = `warmup-${rnd()}`;

@@ -15,7 +15,7 @@ import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUB
 import { EventLog } from '../src/eventLog.js';
 import { SPINE_POINT_SUBTYPES } from '../src/v2/primaryDevice.js';
 
-const GROUP = 'spine-from-point';
+let GROUP;
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
 
 describe('spine statements only from the point', () => {
@@ -27,7 +27,7 @@ describe('spine statements only from the point', () => {
     B = await bootRealAgentNode('bea', { agentOpts: log() });
     C = await bootRealAgentNode('cas', { agentOpts: log() });
     await connectNodesOverRelay([A, B, C], { relayUrl: relay.url });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Spine', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Spine', handle: 'bea' });
     await pairCircle(A, C, { groupId: GROUP, name: 'Spine', handle: 'cas' });
     await bindCircleAddresses([A, B, C], GROUP);
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };

@@ -29,7 +29,7 @@ import {
 import { EventLog } from '../src/eventLog.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 
-const CIRCLE = 'thuis-circle';
+let CIRCLE;
 // a device log, as every shell hands one: the own-devices rows (the contact book) ride its items lane
 const log = () => new EventLog({ initial: [], muted: [] });
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
@@ -52,7 +52,7 @@ describe('a contact who greeted the phone is known to the enrolled box', () => {
     await connectNodesOverRelay([phone, bea], { relayUrl });
     // Own devices find each other through the circles they share (a sibling is reached at its proven
     // per-circle address, like any member) — so the person has a circle, as every person does.
-    await createCircle(phone, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     await bindCircleAddresses([phone], CIRCLE);
   }, 120_000);
 

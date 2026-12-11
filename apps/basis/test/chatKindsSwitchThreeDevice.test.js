@@ -19,7 +19,7 @@ import { conversationKindsOf, showsInConversation } from '../src/v2/conversation
 import { countsAsUnread } from '../src/v2/circleTilePreviews.js';
 import { notificationRows } from '../src/v2/notifications.js';
 
-const CIRCLE = 'chat-kinds-three';
+let CIRCLE;
 const WARM = { hold: true, firstSendTimeoutMs: 2000, retryDelays: [] };
 const LINE = 'a plain chat line where only asks are allowed';
 const waitFor = (pred, label, timeout = 20_000) => until(async () => ((await pred()) ? true : null), { timeout, step: 100 }).then((r) => { expect(r, label).toBe(true); });
@@ -35,7 +35,7 @@ describe('the chat lane: a changed sender posts a kind the circle has off', () =
     const opts = { itemsLane: true, settingsLane: true };
     [A, B, C] = await Promise.all([bootRealAgentNode('A', opts), bootRealAgentNode('B', opts), bootRealAgentNode('C', opts)]);
     await connectNodesOverBus([A, B, C]);
-    await createCircle(A, { groupId: CIRCLE, name: 'Alleen vragen' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Alleen vragen' });
     for (const [joiner, handle] of [[B, 'bram'], [C, 'cato']]) {
       const r = await joinExistingCircle(A, joiner, { groupId: CIRCLE, handle });
       expect(r.joined?.ok, JSON.stringify(r.joined)).toBe(true);

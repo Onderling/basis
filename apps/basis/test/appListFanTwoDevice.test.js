@@ -23,7 +23,7 @@ import {
 import { makeListsOps } from '../src/v2/listsOps.js';
 import { listsManifest } from '../../lists/manifest.js';
 
-const CIRCLE_ID = 'list-fan-circle';
+let CIRCLE_ID;
 
 /**
  * The production inbound step the node harness omits: the shells route peer messages through
@@ -71,7 +71,7 @@ describe('a list entry created on one device reaches another device (the circle 
       bootRealAgentNode('A', { itemsLane: true }), bootRealAgentNode('B', { itemsLane: true }),
     ]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'List Fan', handle: 'lister' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'List Fan', handle: 'lister' });
     wireInboundLikeShell(B);
 
     expect(await listItemsOn(B), 'B holds no list items for the circle yet').toEqual([]);

@@ -22,7 +22,7 @@ import { decodeContactCard as decodeCardBody } from '@onderling-app/pinboard/lib
 import { addBoxCard } from './support/addBoxCard.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
-const CIRCLE = 'huize-rood';
+let CIRCLE;
 const cardFrom = (stdout) => { const m = /onderling-contact:\/\/([A-Za-z0-9_-]+)/.exec(stdout); return m ? decodeCardBody(m[1]) : null; };
 const botTurns = async (node) => (await node.contactThreadChannel.rehydrateAll()).filter((t) => t.origin === 'bot');
 const walkLog = (dir) => readdirSync(dir).filter((f) => f.startsWith('walk-log-')).flatMap((f) => readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
@@ -52,7 +52,7 @@ describe('the bot joins a circle on its admin\'s word', () => {
     bob = await bootRealAgentNode('bob', { itemsLane: true, redeemTimeoutMs: 30_000 });
     await connectNodesOverRelay([ann, bob], { relayUrl: relay.url });
     // Ann's circle, Bob in it
-    await createCircle(ann, { groupId: CIRCLE, name: 'Huize Rood', purpose: 'samen het huis' });
+    await createCircle(ann, { setId: (id) => { CIRCLE = id; }, name: 'Huize Rood', purpose: 'samen het huis' });
     const bj = await joinExistingCircle(ann, bob, { groupId: CIRCLE, handle: 'bob' });
     expect(bj.joined?.ok, `Bob did not join: ${JSON.stringify(bj.joined)}`).toBe(true);
     // what both shells do after a join (as `pairCircle` does): the per-circle addresses on the relay, the members' keys bound
@@ -141,8 +141,8 @@ describe('the bot joins a circle on its admin\'s word', () => {
 
   it('removed by the circle\'s admin: the box forgets the circle and its record of it goes', async () => {
     // a second circle of Ann's (a member who left and rejoins the SAME circle is another question — see the ledger)
-    const BLUE = 'huize-blauw';
-    await createCircle(ann, { groupId: BLUE, name: 'Huize Blauw', purpose: 'een tweede kring' });
+    let BLUE;
+    await createCircle(ann, { setId: (id) => { BLUE = id; }, name: 'Huize Blauw', purpose: 'een tweede kring' });
     await bindCircleAddresses([ann], BLUE);
     const invite = await buildCircleInviteUri({ callSkill: (a, o, x) => ann.agent.callSkill(a, o, x), circleId: BLUE, adminPeerAddr: ann.pubKey });
     const before = (await botTurns(ann)).length;
@@ -172,8 +172,8 @@ describe('the bot joins a circle on its admin\'s word', () => {
   }, 240_000);
 
   it('the circle door: a member who names it is answered in the circle, in its list; Bob sees the bot\'s signed reply; no door ops; silent after it left', async () => {
-    const GREEN = 'huize-groen';
-    await createCircle(ann, { groupId: GREEN, name: 'Huize Groen', purpose: 'de derde kring' });
+    let GREEN;
+    await createCircle(ann, { setId: (id) => { GREEN = id; }, name: 'Huize Groen', purpose: 'de derde kring' });
     const bj = await joinExistingCircle(ann, bob, { groupId: GREEN, handle: 'bob' });
     expect(bj.joined?.ok, `Bob's join into the third circle: ${JSON.stringify(bj.joined ?? bj.error ?? Object.keys(bj ?? {}))}`).toBe(true);
     await bindCircleAddresses([ann, bob], GREEN);
@@ -224,8 +224,8 @@ describe('the bot joins a circle on its admin\'s word', () => {
   }, 300_000);
 
   it('a threaded answer from a per-circle address: the admitted person\'s lands in their thread; a co-member the inbox did not admit stays unknown', async () => {
-    const BLUE = 'huize-blauw';
-    await createCircle(ann, { groupId: BLUE, name: 'Huize Blauw', purpose: 'de vierde kring' });
+    let BLUE;
+    await createCircle(ann, { setId: (id) => { BLUE = id; }, name: 'Huize Blauw', purpose: 'de vierde kring' });
     const bj = await joinExistingCircle(ann, bob, { groupId: BLUE, handle: 'bob' });
     expect(bj.joined?.ok, `Bob's join: ${JSON.stringify(bj.joined ?? bj.error)}`).toBe(true);
     await bindCircleAddresses([ann, bob], BLUE);

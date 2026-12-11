@@ -12,7 +12,7 @@ import { bootRealAgentNode, connectNodesOverRelay, joinExistingCircle, createCir
 import { buildCircleInviteUri, joinCircleFromInvite } from '../src/v2/circleInvite.js';
 import { EventLog } from '../src/eventLog.js';
 
-const C = 'one-device-both-personas';
+let C;
 const log = () => new EventLog({ initial: [], muted: [] });
 const rowOf = (roster, webid) => roster.find((m) => (m?.webid ?? m?.id) === webid) ?? null;
 
@@ -26,7 +26,7 @@ describe('one device, a circle it is already in, joined again as another persona
       bootRealAgentNode('cor', { agentOpts: { allowAddressFallback: false, deviceLog: log() } }),
     ]);
     await connectNodesOverRelay([phone, cor], { relayUrl: relay.url });
-    await createCircle(cor, { groupId: C, name: 'De straat' });
+    await createCircle(cor, { setId: (id) => { C = id; }, name: 'De straat' });
     expect((await joinExistingCircle(cor, phone, { groupId: C, handle: 'thuis' })).joined?.ok).toBe(true);
     await bindCircleAddresses([phone, cor], C);
     w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
@@ -62,7 +62,7 @@ describe('one device, a circle it is already in, joined again as another persona
 
 describe('a circle held by a PAUSED persona is still held', () => {
   let relay; let phone; let cor; let w; let second;
-  const P = 'paused-persona-circle';
+  let P;
 
   beforeAll(async () => {
     relay = await startJourneyRelay();
@@ -72,7 +72,7 @@ describe('a circle held by a PAUSED persona is still held', () => {
       bootRealAgentNode('cor', { agentOpts: { allowAddressFallback: false, deviceLog: log() } }),
     ]);
     await connectNodesOverRelay([phone, cor], { relayUrl: relay.url });
-    await createCircle(cor, { groupId: P, name: 'Het werk' });
+    await createCircle(cor, { setId: (id) => { P = id; }, name: 'Het werk' });
     w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     // the phone is in P as Werk (on the relay on Werk's own socket first, as the wizard's bind does)
     expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: P, personaId: w, relayUrl: relay.url })).ok).toBe(true);

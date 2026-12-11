@@ -35,6 +35,11 @@ const rosterOf = async (node, groupId) => {
 };
 const rowsFor = (roster, webid) => roster.filter((m) => m?.webid === webid);
 
+let CIRCLE_X;
+let CIRCLE_Y;
+let CIRCLE_Z;
+let CIRCLE_W;   // the circle ids, as the helper mints them
+
 describe('joining with three devices — offline admin, provable self-links, fresh-key default', () => {
   let A; let B; let C;
 
@@ -45,8 +50,8 @@ describe('joining with three devices — offline admin, provable self-links, fre
       bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C'),
     ]);
     await connectNodesOverBus([A, B, C]);
-    await createCircle(A, { groupId: 'circle-x', name: 'Circle X' });
-    const joinedB = await joinExistingCircle(A, B, { groupId: 'circle-x', handle: 'bram' });
+    await createCircle(A, { setId: (id) => { CIRCLE_X = id; }, name: 'Circle X' });
+    const joinedB = await joinExistingCircle(A, B, { groupId: CIRCLE_X, handle: 'bram' });
     expect(joinedB.joined.ok).toBe(true);
   });
 
@@ -55,7 +60,7 @@ describe('joining with three devices — offline admin, provable self-links, fre
     // admin being unreachable at REDEEM time, not a broken invite.
     const invite = await buildCircleInviteUri({
       callSkill: (app, op, args) => A.agent.callSkill(app, op, args),
-      circleId: 'circle-x', adminPeerAddr: A.pubKey,
+      circleId: CIRCLE_X, adminPeerAddr: A.pubKey,
     });
     expect(invite.uri).toBeTruthy();
 
@@ -71,7 +76,7 @@ describe('joining with three devices — offline admin, provable self-links, fre
     // A fake `{ok:true}` here would seat Cato on his own device and nowhere else — a phantom member.
     expect(whileOffline.ok).toBeUndefined();
     expect(whileOffline.error, 'an offline admin must surface as an error, not a success').toBeTruthy();
-    const rosterDuring = await rosterOf(A, 'circle-x');
+    const rosterDuring = await rosterOf(A, CIRCLE_X);
     expect(rowsFor(rosterDuring, C.pubKey)).toHaveLength(0);
 
     await goOnline(A, { announceTo: C });
@@ -94,22 +99,22 @@ describe('joining with three devices — offline admin, provable self-links, fre
       handle: 'cato',
     });
     expect(again.error ?? null, 'a repeat redeem by the same identity must not be refused as a stranger').toBeNull();
-    const roster = await rosterOf(A, 'circle-x');
+    const roster = await rosterOf(A, CIRCLE_X);
     expect(rowsFor(roster, C.pubKey), 'exactly one membership row for the joiner').toHaveLength(1);
     // The bystander was never disturbed: still exactly one row, still a member.
     expect(rowsFor(roster, B.pubKey)).toHaveLength(1);
   });
 
   it('continue-as-existing-self records the PROVEN address; a forged proof is dropped', async () => {
-    await createCircle(A, { groupId: 'circle-y', name: 'Circle Y' });
+    await createCircle(A, { setId: (id) => { CIRCLE_Y = id; }, name: 'Circle Y' });
     const invite = await buildCircleInviteUri({
       callSkill: (app, op, args) => A.agent.callSkill(app, op, args),
-      circleId: 'circle-y', adminPeerAddr: A.pubKey,
+      circleId: CIRCLE_Y, adminPeerAddr: A.pubKey,
     });
 
     // Cato presents his circle-x self: the same per-circle key he uses there, signed over a
     // challenge that binds it to circle-y. Anyone in both circles can now verify sameness.
-    const xAddress = C.agent.circleAddressFor('circle-x');
+    const xAddress = C.agent.circleAddressFor(CIRCLE_X);
     expect(xAddress).toBeTruthy();
     const linked = await joinCircleFromInvite({
       inviteUri: invite.uri,
@@ -117,22 +122,22 @@ describe('joining with three devices — offline admin, provable self-links, fre
       callSkill: (app, op, args) => C.agent.callSkill(app, op, args),
       sendPeerRedeem: C.sendPeerRedeem,
       handle: 'cato',
-      linkChoice: 'circle-x',
-      circles: [{ id: 'circle-x', name: 'Circle X' }],
+      linkChoice: CIRCLE_X,
+      circles: [{ id: CIRCLE_X, name: 'Circle X' }],
       circleAddressFor: (cid) => C.agent.circleAddressFor(cid),
       signCircleLink: (cid, gid, addr) => C.agent.signCircleLink(cid, gid, addr),
     });
     expect(linked.ok, `linked join failed: ${linked.error ?? ''}`).toBe(true);
-    await until(async () => rowsFor(await rosterOf(A, 'circle-y'), C.pubKey).length === 1, { timeout: 15_000 });
-    const [row] = rowsFor(await rosterOf(A, 'circle-y'), C.pubKey);
+    await until(async () => rowsFor(await rosterOf(A, CIRCLE_Y), C.pubKey).length === 1, { timeout: 15_000 });
+    const [row] = rowsFor(await rosterOf(A, CIRCLE_Y), C.pubKey);
     expect(row.circleAddress, 'the proven existing-self address must be on the roster row').toBe(xAddress);
   });
 
   it('a FORGED self-link proof is dropped — the join stands, the claimed address does not', async () => {
-    await createCircle(A, { groupId: 'circle-z', name: 'Circle Z' });
+    await createCircle(A, { setId: (id) => { CIRCLE_Z = id; }, name: 'Circle Z' });
     const invite = await buildCircleInviteUri({
       callSkill: (app, op, args) => A.agent.callSkill(app, op, args),
-      circleId: 'circle-z', adminPeerAddr: A.pubKey,
+      circleId: CIRCLE_Z, adminPeerAddr: A.pubKey,
     });
     const forged = await joinCircleFromInvite({
       inviteUri: invite.uri,
@@ -140,36 +145,36 @@ describe('joining with three devices — offline admin, provable self-links, fre
       callSkill: (app, op, args) => B.agent.callSkill(app, op, args),
       sendPeerRedeem: B.sendPeerRedeem,
       handle: 'bram',
-      linkChoice: 'circle-x',
-      circles: [{ id: 'circle-x', name: 'Circle X' }],
+      linkChoice: CIRCLE_X,
+      circles: [{ id: CIRCLE_X, name: 'Circle X' }],
       // Bram claims CATO's circle-x address — a co-member who has SEEN an address trying to wear it.
-      circleAddressFor: () => C.agent.circleAddressFor('circle-x'),
+      circleAddressFor: () => C.agent.circleAddressFor(CIRCLE_X),
       // …but he cannot produce Cato's signature, only garbage.
       signCircleLink: () => 'forged-proof',
     });
     expect(forged.ok, 'the join itself may stand — membership was legitimately redeemed').toBe(true);
-    await until(async () => rowsFor(await rosterOf(A, 'circle-z'), B.pubKey).length === 1, { timeout: 15_000 });
-    const [row] = rowsFor(await rosterOf(A, 'circle-z'), B.pubKey);
+    await until(async () => rowsFor(await rosterOf(A, CIRCLE_Z), B.pubKey).length === 1, { timeout: 15_000 });
+    const [row] = rowsFor(await rosterOf(A, CIRCLE_Z), B.pubKey);
     // The forged CLAIM must never be recorded. The row MAY legitimately carry an address anyway:
     // after the join, Bram's own device announces an address it can genuinely sign for — his fresh
     // circle-z one, or (since he chose "continue as my circle-x self") his own circle-x one. Both
     // are proofs he can actually produce; the one thing that must never land is the address he
     // could only STEAL. So the assertion is about signability, not presence.
-    const claimed = C.agent.circleAddressFor('circle-x');
+    const claimed = C.agent.circleAddressFor(CIRCLE_X);
     expect(row.circleAddress ?? null, 'an address the joiner cannot sign for must never enter a roster row')
       .not.toBe(claimed);
     if (row.circleAddress != null) {
-      expect([B.agent.circleAddressFor('circle-z'), B.agent.circleAddressFor('circle-x')],
+      expect([B.agent.circleAddressFor(CIRCLE_Z), B.agent.circleAddressFor(CIRCLE_X)],
         'any recorded address must be one Bram can actually sign for')
         .toContain(row.circleAddress);
     }
   });
 
   it('the fresh-key default leaves NO cross-circle correlator on the admin device', async () => {
-    await createCircle(A, { groupId: 'circle-w', name: 'Circle W' });
+    await createCircle(A, { setId: (id) => { CIRCLE_W = id; }, name: 'Circle W' });
     const invite = await buildCircleInviteUri({
       callSkill: (app, op, args) => A.agent.callSkill(app, op, args),
-      circleId: 'circle-w', adminPeerAddr: A.pubKey,
+      circleId: CIRCLE_W, adminPeerAddr: A.pubKey,
     });
     const fresh = await joinCircleFromInvite({
       inviteUri: invite.uri,
@@ -183,16 +188,16 @@ describe('joining with three devices — offline admin, provable self-links, fre
     });
     expect(fresh.ok, `fresh join failed: ${fresh.error ?? ''}`).toBe(true);
 
-    const xAddress = C.agent.circleAddressFor('circle-x');
-    await until(async () => rowsFor(await rosterOf(A, 'circle-w'), C.pubKey).length === 1, { timeout: 15_000 });
-    const [row] = rowsFor(await rosterOf(A, 'circle-w'), C.pubKey);
+    const xAddress = C.agent.circleAddressFor(CIRCLE_X);
+    await until(async () => rowsFor(await rosterOf(A, CIRCLE_W), C.pubKey).length === 1, { timeout: 15_000 });
+    const [row] = rowsFor(await rosterOf(A, CIRCLE_W), C.pubKey);
     // The fresh address is real and is NOT the circle-x one.
     if (row.circleAddress != null) expect(row.circleAddress).not.toBe(xAddress);
 
     // Stronger than the row: the OTHER circle's address must appear nowhere in this circle's
     // membership trail on the admin's device — not in any field of any row. Unlinkability holds at
     // the data level, not at the courtesy-of-the-renderer level.
-    const roster = await rosterOf(A, 'circle-w');
+    const roster = await rosterOf(A, CIRCLE_W);
     expect(JSON.stringify(roster)).not.toContain(xAddress);
   });
 
@@ -200,7 +205,7 @@ describe('joining with three devices — offline admin, provable self-links, fre
     // The admin's real circle-x roster (Anna + Bram + Cato, all really joined above). The wire gate
     // decides what a REMOTE caller receives from it — this asserts the decision the replying device
     // applies, over the genuine projected roster rather than a fixture.
-    const roster = await rosterOf(A, 'circle-x');
+    const roster = await rosterOf(A, CIRCLE_X);
     expect(roster.length, 'the real circle should have members to gate').toBeGreaterThanOrEqual(2);
 
     // A MEMBER peer (Bram, really in the circle) is admitted — and gets functional fields, never the

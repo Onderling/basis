@@ -25,7 +25,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 
-const CIRCLE = 'member-address-sibling';
+let CIRCLE;
 const log = () => new EventLog({ initial: [], muted: [] });
 /** The chat lines this node's own lane holds for the circle: what the circle's chat view reads. */
 const textsIn = (node, cid) => node.chatRail.storedStatements(cid).map((st) => st?.body?.payload?.text).filter(Boolean);
@@ -62,7 +62,7 @@ describe("a member who joins later is reachable from the person's other device",
     bea = await bootRealAgentNode('bea', { agentOpts: { deviceLog: log() } });
     nodes.push(phone, bea);
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     const joined = await joinExistingCircle(phone, bea, { groupId: CIRCLE, handle: 'bea' });
     expect(joined.joined?.error ?? null).toBe(null);
     await bindCircleAddresses([phone, bea], CIRCLE);

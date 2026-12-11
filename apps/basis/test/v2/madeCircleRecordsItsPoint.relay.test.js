@@ -12,7 +12,7 @@ import { startJourneyRelay } from '../support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, teardown } from '../support/pairRealAgents.js';
 import { circleRelayUrls } from '../../src/v2/connectionPoints.js';
 
-const CIRCLE = 'made-circle-point';
+let CIRCLE;
 const SEND = { hold: true, firstSendTimeoutMs: 3000, retryDelays: [] };
 
 describe('a circle made by the wizard records its connection point', () => {
@@ -22,7 +22,7 @@ describe('a circle made by the wizard records its connection point', () => {
     [relay1, relay2] = await Promise.all([startJourneyRelay(), startJourneyRelay()]);
     [cato, bea] = await Promise.all([bootRealAgentNode('cato'), bootRealAgentNode('bea')]);
     await connectNodesOverRelay([cato, bea], { relayUrl: relay1.url });
-    await createCircle(cato, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(cato, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     expect((await joinExistingCircle(cato, bea, { groupId: CIRCLE, handle: 'bea' })).joined.ok).toBe(true);
     await bindCircleAddresses([cato, bea], CIRCLE);
     expect((await cato.agent.addRelay(relay2.url)).ok, 'Cato is on a second relay of his own').toBe(true);

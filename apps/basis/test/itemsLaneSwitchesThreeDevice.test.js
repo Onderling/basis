@@ -29,7 +29,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { keptPolicyChangesOf } from '../src/v2/keptPolicyChanges.js';
 import { ITEMS_BROADCAST } from '../src/v2/itemsRail.js';
 
-const CIRCLE = 'switches-three';
+let CIRCLE;
 const ADD_OFF = { capabilities: { 'tasks add task': { enabled: false } } };
 const WARM = { hold: true, firstSendTimeoutMs: 2000, retryDelays: [] };
 const callOf = (n) => (app, op, args) => n.agent.callSkill(app, op, args);
@@ -72,7 +72,7 @@ describe('the items lane: a changed sender, three devices that end equal, and a 
     }
     bus = await connectNodesOverBus([A, B, C]);
     for (const n of [A, B, C]) wireInboundLikeShell(n);
-    await createCircle(A, { groupId: CIRCLE, name: 'Schakelaars' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Schakelaars' });
     for (const [joiner, handle] of [[B, 'bram'], [C, 'cato']]) {
       const r = await joinExistingCircle(A, joiner, { groupId: CIRCLE, handle });
       expect(r.joined?.ok, JSON.stringify(r.joined)).toBe(true);

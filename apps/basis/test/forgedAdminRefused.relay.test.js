@@ -20,7 +20,7 @@ import { MEMBERSHIP_RAIL_KINDS } from '../src/v2/membershipRail.js';
 
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
 const vaults = () => ({ ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend() });
-const KRING = 'kring-vervalst';
+let KRING;
 
 const membersOf = async (node) => ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: KRING }))?.members ?? [])
   .map((m) => ({ webid: m.webid, role: m.role ?? null }));
@@ -46,7 +46,7 @@ describe('an admin act from someone who is admin only in their own head is refus
     carl = await bootRealAgentNode('carl', { agentOpts: { ...vaults(), ...log() } });
     dirk = await bootRealAgentNode('dirk', { agentOpts: { ...vaults(), ...log() } });
     await connectNodesOverRelay([anna, bea, carl, dirk], { relayUrl: relay.url });
-    await pairCircle(anna, bea, { groupId: KRING, name: 'Vervalst', handle: 'bea' });
+    await pairCircle(anna, bea, { setId: (id) => { KRING = id; }, name: 'Vervalst', handle: 'bea' });
     // a THIRD honest member, admitted by the founder: the forged acts reach two honest devices, not one
     await joinExistingCircle(anna, dirk, { groupId: KRING, handle: 'dirk' });
     await bindCircleAddresses([anna, bea, dirk], KRING);

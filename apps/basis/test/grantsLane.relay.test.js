@@ -17,7 +17,7 @@ import { actAsConnection, trustForGrant } from './support/actAsConnection.js';
 import { CONNECTION_MANIFESTS } from '../src/v2/connectionManifests.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'grants-relay-circle';
+let GROUP;
 // The laptop's first words to its sibling speak as the PERSON — its per-circle address is on nobody's roster yet
 // (as the production enrol consume does, `asPerson`, 2026-09-16).
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [], asPerson: true };
@@ -38,7 +38,7 @@ describe('grants lane over a real relay — paired on the phone, revoked for the
     });
     B = await bootRealAgentNode('B');
     await connectNodesOverRelay([P, B], { relayUrl });
-    await pairCircle(P, B, { groupId: GROUP, name: 'Grants relay walk', handle: 'bea' });
+    await pairCircle(P, B, { setId: (id) => { GROUP = id; }, name: 'Grants relay walk', handle: 'bea' });
     await bindCircleAddresses([P, B], GROUP);
 
     // L enrolls with Anna's phrase (the ceremony) and boots as her second device.

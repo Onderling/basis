@@ -636,7 +636,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     sendPeer,
     pendingMap,
     inviteExchange: agent.inviteExchange ?? null,   // as both shells: the request to the invite's address
-    currentPersonKey: () => agent.personKey?.() ?? null,   // as both shells: the first person key rides the join
+    joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // as the shells: what this self brings on the join
     circleAddressFor: agent.circleAddressFor,
     // …and prove it (web ≡ mobile ≡ harness): a fresh per-circle address is signed with its own key.
     signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,

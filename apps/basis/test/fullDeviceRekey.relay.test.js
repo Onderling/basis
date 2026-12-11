@@ -6,6 +6,7 @@
  * retired — and the revoked device, which only holds the old root, opens nothing sealed after it.
  */
 import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
+import { circleLinkMessage } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
@@ -541,9 +542,7 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
       return [row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean);
     };
 
-    const me = A.agent.persona('default');
-    const commitmentFor = me.ceremonyCommitmentFor;
-    me.ceremonyCommitmentFor = (cid) => { if (cid === C7) inIntroduction = true; return commitmentFor(cid); };
+    const unhook = onAnnouncementBuilt(A, C7, () => { inIntroduction = true; });
     // CUT OFF: the first listener told of the move never answers, so the ceremony gets no further (as when the app is
     // closed there): no second try, no rotation, no retirement
     let cutOff; const moved = new Promise((res) => { cutOff = res; });
@@ -551,7 +550,7 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
     A.agent.onCircleRootMoved(() => { if (told) return null; told = true; cutOff(true); return new Promise(() => {}); });
     A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C7] }).catch(() => {});
     const reached = await Promise.race([moved, new Promise((res) => { setTimeout(() => res(false), 90_000); })]);
-    me.ceremonyCommitmentFor = commitmentFor; inIntroduction = false;
+    unhook(); inIntroduction = false;
     expect(reached, 'the re-key never reached the move').toBe(true);
     const newAddr = A.agent.circleAddressFor(C7);
     // the gates: it threw, and the circle's address moved all the same
@@ -575,6 +574,15 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
     expect(reads(A3, sealed), 'the revoked laptop read what was sealed after the rotation').toBeNull();
   }, 400_000);
 });
+
+/** Calls `fn` when the node builds an announcement of an address in the circle: the member's own key signs it then. */
+function onAnnouncementBuilt(node, circleId, fn) {
+  const key = node.agent.sa.agent.identity;
+  const sign = key.sign.bind(key);
+  const [start] = circleLinkMessage(circleId, '<address>', node.pubKey).split('<address>');
+  key.sign = (msg) => { if (typeof msg === 'string' && msg.startsWith(start)) fn(); return sign(msg); };
+  return () => { delete key.sign; };
+}
 
 describe('a re-key retires and hands over in every circle its root moved', () => {
   const nodes = [];
@@ -603,14 +611,12 @@ describe('a re-key retires and hands over in every circle its root moved', () =>
       return [row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean);
     };
     expect(await annaLive(B), 'Bea did not hold the old address before the revoke: its absence proves nothing').toContain(oldAddr);
-    const me = A.agent.persona('default');
-    const commitmentFor = me.ceremonyCommitmentFor;
     let saidTwice = false;
     const warned = vi.spyOn(console, 'warn').mockImplementation((...a) => { if (String(a[0]).includes('at the second try either')) { saidTwice = true; second = false; } });
-    me.ceremonyCommitmentFor = (cid) => { if (cid === circle) { if (stillOld()) first = true; else if (twice && !saidTwice) second = true; } return commitmentFor(cid); };
+    const unhook = onAnnouncementBuilt(A, circle, () => { if (stillOld()) first = true; else if (twice && !saidTwice) second = true; });
     let r;
     try { r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: A3.agent.persona('default').enrolledDevice?.deviceId, circleIds: [circle] }); }
-    finally { me.ceremonyCommitmentFor = commitmentFor; first = false; second = false; warned.mockRestore(); }
+    finally { unhook(); first = false; second = false; warned.mockRestore(); }
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     const newAddr = A.agent.circleAddressFor(circle);
     expect(newAddr, 'the phone did not move').not.toBe(oldAddr);

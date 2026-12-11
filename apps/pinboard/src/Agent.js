@@ -225,7 +225,7 @@ export async function createNeighbourhoodAgent({
   // The membership rider (host-injected): the device-log emitter + verified reader — see skills/index.js.
   membershipEmit,
   membershipRead,
-  currentPersonKey,
+  joinPairFor,
   // The person's own profile (host-injected over the persona record, see lib/selfProfile.js); absent → in memory.
   selfProfile = null,
   // The contact book's home (host-injected): the own-devices store + which self a row is written as (lib/ContactBook.js).
@@ -594,7 +594,7 @@ export async function createNeighbourhoodAgent({
       circleSignerFor, // circle-scoped spine signing (principle 5) — absent → legacy global-identity signer
       membershipEmit,  // the membership rider's device-log emitter (absent → the store-based spine path)
       membershipRead,  // the rider's verified statement reader for the roster fold
-      currentPersonKey,
+      joinPairFor,
       selfProfile: selfProfile ?? createMemorySelfProfile(),   // the person's own profile (handle, name, away, place)
       rulesUpdateEmit, // the rules-update rider's governance-lane emitter (absent → store-local only)
       // The per-user address-fallback setting, when the host supplies one (absent → the skills'

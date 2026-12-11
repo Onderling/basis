@@ -34,7 +34,7 @@ import {
   circleIdentity, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId,
   signDeviceRevocation, verifyDeviceRevocation, signDeviceStatement, STATEMENT_DOMAINS,
   deriveVaultAtRestKeyFrom, ownCircleAddressAnnouncement, CIRCLE_ADDRESS_ANNOUNCE_KIND,
-  deriveCircleSeed, deriveCircleRoot, ceremonyCommitment, verifyCeremonyReveal, ceremonyRevealFacts, b64decode, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, signCeremonyCommitmentFromSeed, b64encode, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, personKeyFacts, signWithPersonKey, firstDeviceIdFor, signPersonKeyLink, sealToPersonKey, openFromPersonKey } from '@onderling/core';
+  deriveCircleSeed, deriveCircleRoot, ceremonyCommitment, verifyCeremonyReveal, ceremonyRevealFacts, b64decode, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, b64encode, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, personKeyFacts, signWithPersonKey, firstDeviceIdFor, signPersonKeyLink, sealToPersonKey, openFromPersonKey } from '@onderling/core';
 import { readKeyChain, foldKeyEvents, rotateKeyEvent } from '@onderling/pod-client';   // the replace ceremony re-reads and re-keys the group-key chain
 import { keyEventsFromRail, KEY_STATEMENT_BROADCAST } from '../../v2/keyRail.js';
 import { replyLine } from '../../v2/replyLine.js';
@@ -147,7 +147,7 @@ import { makePolicyUpdateEmitter, denyWinsMerge, POLICY_UPDATE_KIND } from '../.
 import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.js';
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
-import { onEarlierCircleLink, frontier, signMemberProof } from '@onderling/core';
+import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
 import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
@@ -1068,7 +1068,6 @@ export async function createRealHouseholdAgent(opts = {}) {
   };
   const circleSealingKeyPairFor = (circleId) => personaOf(circleId).circleSealingKeyPairFor(circleId);
   const ceremonyCommitmentFor = (circleId) => personaOf(circleId).ceremonyCommitmentFor(circleId);
-  const signCeremonyCommitment = (circleId, address, commitment) => personaOf(circleId).signCeremonyCommitment(circleId, address, commitment);
   // Which persona an identity of ours belongs to, for the secure agent's routing: its chat key (the default's too, said
   // explicitly — once a second persona exists, an owner-less registration is refused there).
   const ownerFor = (circleId) => personaOf(circleId).chatId?.pubKey ?? null;
@@ -4624,7 +4623,6 @@ export async function createRealHouseholdAgent(opts = {}) {
         circleAddressFor,
         signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
         memberProofFor: (c, address) => memberProofFor(c, address),
-        ceremonyCommitmentFor, signCeremonyCommitment,
       }),
     }),
     onBatch: makeRosterSeedReceiver({
@@ -5063,7 +5061,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (proof) a.circleAddressProof = proof;
       } catch { /* unproven: the row keeps the address the trail has */ }
       try { const h = (await rawPinboard('whoAmI', {}))?.handle; if (typeof h === 'string' && h.trim()) a.peerDisplay = h.trim(); } catch { /* nameless */ }
-      await membershipEmit(creationStatement(() => circleSelf(circleId).personKey, a, from));
+      await membershipEmit(creationStatement(joinPairFor, a, from));
       console.info(`[restore] the creation of ${circleId} said again: alone, the file names this person admin, the lane held none`);
     } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }
   };
@@ -5381,7 +5379,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (said?.error) throw new Error(`the next address was not announced: ${said.error}`);
     await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
       groupId: circleId, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
-      ...(ann.ceremonyCommitment ? { ceremonyCommitment: ann.ceremonyCommitment, ceremonyCommitmentProof: ann.ceremonyCommitmentProof } : {}),
       primary: true,
     });
     const epoch = personas.get(pidOf(circleId))?.circleRoot?.epoch;
@@ -5610,15 +5607,11 @@ export async function createRealHouseholdAgent(opts = {}) {
           circleAddressFor: (cid) => deriveCircleAddress(seed, cid),
           signCircleAddress: (cid, address, member) => signCircleLinkFromSeed(seed, cid, cid, address, member ?? circleSelfRef(cid)),
           memberProofFor: (c2, address) => memberProofFor(c2, address),
-          ceremonyCommitmentFor,
-          signCeremonyCommitment: (cid, address, commitment) =>
-            signCeremonyCommitmentFromSeed(deriveCircleSeed(seed, cid), { circleId: cid, circleAddress: address, commitment }),
         });
         if (!ann) continue;
         await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: c, announcements: [ann] });
         await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
           groupId: c, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
-          ...(ann.ceremonyCommitment ? { ceremonyCommitment: ann.ceremonyCommitment, ceremonyCommitmentProof: ann.ceremonyCommitmentProof } : {}),
           ...(ann.primary ? { primary: true } : {}),
         });
         // …and ON THE LANE, said by the address being left while it still binds (membership.address): the live
@@ -6008,15 +6001,11 @@ export async function createRealHouseholdAgent(opts = {}) {
                   circleAddressFor: (c) => deriveCircleAddress(selfSeed, c),
                   signCircleAddress: (c, address, member) => signCircleLinkFromSeed(selfSeed, c, c, address, member ?? chatId.pubKey),
                   memberProofFor: (c2, address) => signMemberProof(chatId, c2, address, chatId.pubKey),   // the default self, the member here
-                  ceremonyCommitmentFor,
-                  signCeremonyCommitment: (c, address, commitment) =>
-                    signCeremonyCommitmentFromSeed(deriveCircleSeed(selfSeed, c), { circleId: c, circleAddress: address, commitment }),
                 });
                 if (!ann) continue;
                 await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: cid, announcements: [ann] });
                 await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
                   groupId: cid, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
-                  ...(ann.ceremonyCommitment ? { ceremonyCommitment: ann.ceremonyCommitment, ceremonyCommitmentProof: ann.ceremonyCommitmentProof } : {}),
                 });
                 rowsBefore[cid] = circleAddressFor(cid);
                 introduced.push({ circleId: cid, address: ann.circleAddress });
@@ -6242,6 +6231,13 @@ export async function createRealHouseholdAgent(opts = {}) {
     const id = p === persona ? chatId : p.chatId;
     if (!id || typeof id.sign !== 'function' || typeof address !== 'string' || !address) return null;
     return signMemberProof(id, circleId, address, circleSelfRef(circleId));
+  };
+  /** WHAT THE CIRCLE'S SELF BRINGS when it joins or makes the circle: whose phrase may speak for it, and its person key,
+   *  signed by its member key (core joinPair.js). Null where this device cannot say both. */
+  const joinPairFor = (circleId) => {
+    const p = personaOf(circleId);
+    const id = p === persona ? chatId : p.chatId;
+    return id ? signJoinPair(id, { circleId, commitment: ceremonyCommitmentFor(circleId), personKey: circleSelf(circleId).personKey }) : null;
   };
   /**
    * WHO I AM TO A CONTACT: the persona its book row is filed under, when this device runs it —
@@ -6500,7 +6496,6 @@ export async function createRealHouseholdAgent(opts = {}) {
           circleId, memberWebid: circleSelfRef(circleId), circleAddressFor,
           signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
           memberProofFor: (c, address) => memberProofFor(c, address),
-          ceremonyCommitmentFor, signCeremonyCommitment,
         }),
       });
       rosters[circleId] = snap;
@@ -6570,7 +6565,6 @@ export async function createRealHouseholdAgent(opts = {}) {
           await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
             groupId: circleId, memberWebid: snap.own.memberWebid, circleAddress: snap.own.circleAddress,
             circleAddressProof: snap.own.circleAddressProof,
-            ...(snap.own.ceremonyCommitment ? { ceremonyCommitment: snap.own.ceremonyCommitment, ceremonyCommitmentProof: snap.own.ceremonyCommitmentProof } : {}),
           });
         }
       } catch (err) { if (typeof console !== 'undefined') console.warn(`[restore] ${String(circleId).slice(0, 12)}…: the file's roster did not land: ${err?.message ?? err}`); }
@@ -7693,6 +7687,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     };
     // the ceremony retirements alone — what the spineless roster folds (they bind by the root's reveal, no recursion)
     membershipRead.ceremony = (circleId) => membershipRail.readVerifiedBodies(circleId, { kinds: ['address-revoke'] });
+    // the statements this lane took in, each checked as it landed, its author as the member it names: what the plain
+    // trail reads whose phrase may speak for a member from (no binding is asked again here, so no recursion)
+    membershipRead.landed = (circleId) => (membershipRail.storedStatements(circleId) ?? [])
+      .filter((st) => st?.body && st.tombstone !== true && typeof st.body.payload?.authorRef === 'string')
+      .map(({ body }) => ({ ...body, author: body.payload.authorRef, authorKey: body.author }));
     // a forked key's acts on others are judged by causal place (forkedKeyActs.js); the roster read applies it
     membershipRead.forkedActJudge = forkedActJudge;
     // The fold's compaction verdict comes back the same road the statements went out on (L121): pinboard hands
@@ -7995,7 +7994,6 @@ export async function createRealHouseholdAgent(opts = {}) {
       circleId, memberWebid: circleSelfRef(circleId), primary: true, circleAddressFor,
       signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
       memberProofFor: (c, address) => memberProofFor(c, address),
-      ceremonyCommitmentFor, signCeremonyCommitment,
     });
   }
   /** The current address of a circle, introduced again to one member (sent through `sendCircleScoped`, so from the older
@@ -8288,7 +8286,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // closing a circle one was removed from forgets its content on this device (the same forget a bot's removal runs)
     forgetCircleContent: (circleId) => selfAgent?.forgetCircleContent?.(circleId),
     // The person key this device announces on a join or create (`{ version, pubKey }`, or null).
-    currentPersonKey,
+    joinPairFor,
     // stamped by construction too (a chat edit of the rules names no settings version): the version this device has seen
     rulesUpdateEmit: (u = {}) => rulesUpdateEmit(Number.isFinite(Number.parseInt(u.policyVersion, 10)) ? u : Object.assign({}, u, { policyVersion: policyVersionSeen(u.groupId) })),
     // One block set for the whole device. Blocking is a decision about a PERSON, so it cannot live
@@ -12148,7 +12146,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       doorRoles.set(callerId, role);
     },
     // Who may retire this device's addresses: the persona's authority, at a ceremony (core ceremonyCommitment.js).
-    ceremonyCommitmentFor, signCeremonyCommitment,
+    ceremonyCommitmentFor,
     /** The persona runtime this device runs for a persona id (personaRuntime.js) — 'default' only today. */
     persona: (id = 'default') => personas.get(id) ?? null,
     /** The selves this device runs, for the header switcher: the default first, then each held persona — `{ id, name,
@@ -12187,6 +12185,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     circleAddressSignerFor: (circleId) => circleAddressSigner(circleSeedFor(circleId), circleId),
     // the circle's self signs an address of its own as the member (`memberProof`): the link message only
     memberProofFor: (circleId, address) => memberProofFor(circleId, address),
+    joinPairFor: (circleId) => joinPairFor(circleId),
     // Decision 4 — the per-circle SIGNING identity behind that address, and the one call a shell
     // makes to switch it on. `installCircleIdentities(ids)` must run for every circle this device is
     // in: without it this device cannot OPEN what was sent to its per-circle address, and a shell

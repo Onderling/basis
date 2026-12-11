@@ -23,6 +23,8 @@
  * Statements in are the VERIFIED spine bodies (verifySpine passed): `{ kind, circleId, subject, author,
  * parentHash, hash, payload? }`, kind ∈ 'join' · 'leave' · 'evict' · 'role' (payload `{ role:'admin'|'member' }`).
  */
+import { verifyJoinPair } from '../identity/joinPair.js';
+
 
 import { parentsOf } from './authorChain.js';
 
@@ -242,6 +244,8 @@ function depthOf(stmts) {
  *   independently — the statement stays on the log as evidence, the joiner lands on nobody's roster.
  *   Founders and seed members never fold via `join`, so the gate cannot touch them. Absent (the
  *   default), joins fold exactly as before — the projector opts in, the kernel stays pure.
+ * @param {Array<object>|null} [opts.unheardJoins]  joins the host does not hand in because their author's key forked; they
+ *   admit nobody, and say only what their subject brought (`joinPairs`)
  * @returns {{ members: string[], admins: string[], rulesAccepted: Record<string,string>, handles: Record<string,string>,
  *   adminProvenance: Record<string,string>, caretakerAcknowledged: Record<string,string> }}
  *   sorted members/admins for a stable, comparable result, plus each member's latest accepted
@@ -250,7 +254,7 @@ function depthOf(stmts) {
  *   `'founder'` · `'role'` · `` `caretaker:<hash>` `` (see the note where `adminVia` is built), plus
  *   which caretakers have SIGNED for their own appointment (`caretakerAcknowledged`: ref → seed hash).
  */
-export function foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null } = {}) {
+export function foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null, unheardJoins = null } = {}) {
   // THE GOVERNED GATE (the circle's "who decides" at the receiver): the host may hand one predicate, asked for another
   // person's `evict` and `role` only, with the admins at THIS depth; a statement it refuses does not take effect. Never
   // asked for a person's own acts (a self-leave, stepping down from one's own admin role, the caretaker's
@@ -320,12 +324,23 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     return admitted !== undefined && at > admitted && !(keyForkAt.get(k) <= at);
   };
   // Deterministic total order: causal depth (parents before children), then author, then hash.
-  const ordered = [...stmts].sort((a, b) =>
+  const byPlace = (a, b) =>
     (depth.get(a.hash) - depth.get(b.hash)) || (a.author < b.author ? -1 : a.author > b.author ? 1 : 0)
-    || (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0),
-  );
+    || (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0);
+  const ordered = [...stmts].sort(byPlace);
 
   const founderSet = new Set(founders.filter((f) => typeof f === 'string' && f));
+  // WHAT EACH MEMBER BROUGHT WHEN THEY JOINED (identity/joinPair.js): whose phrase may speak for them, and their first
+  // person key. The FIRST that counts decides, a later one changes neither. What counts: a founder's own creation (a
+  // member's `create` founds nothing), or a join the fold ACCEPTED (below) that somebody else signed. Never a join its
+  // own subject signed: the member's lost device can sign that one, at any place in the lane it likes.
+  const joinPairs = Object.create(null);
+  const takePair = (s) => {
+    if (joinPairs[s.subject]) return;
+    const pair = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject });
+    if (pair) joinPairs[s.subject] = { ...pair, hash: s.hash };
+  };
+  for (const s of shaped.filter((x) => x.kind === 'create' && x.author === x.subject && founderSet.has(x.author)).sort(byPlace)) takePair(s);
   // a member's KIND — 'function' only, from the statement that admitted it: a founder's own creation (handed in by the
   // caller from the verified \`create\` statement, as the founders are), or an admin-authored join (below)
   const kinds = {};
@@ -335,6 +350,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   // start IN but are ordinary (evictable) — a later evict/leave in the spine removes them like any member.
   const members = new Set([...founderSet, ...asKeys(seed?.members)]);
   const admins  = new Set([...founderSet, ...asKeys(seed?.admins)]);
+  const everAdmin = new Set(admins);   // who may have let somebody in, whatever came of them later (see the pairs, at the end)
   const rulesAccepted = Object.create(null);   // subject → latest accepted rules version (fold-ordered)
   // subject → the handle they presented on their latest folded join. The redemption row that also carries it
   // reaches only the device that admitted them; the join reaches every device, so this is where the others
@@ -529,6 +545,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
 
     // Apply: removals win over same-depth joins/promotes (deny-wins).
     for (const x of removed)  { members.delete(x); admins.delete(x); adminVia.delete(x); delete rulesAccepted[x]; delete handles[x]; delete props[x]; delete kinds[x]; lastExit[x] = removedHow.get(x) ?? 'evict'; if (removedBy.get(x)) lastExitBy[x] = removedBy.get(x); }
+    for (const s of acceptedJoins) if (s.author !== s.subject && !removed.has(s.subject)) takePair(s);
     for (const x of joined)   if (!removed.has(x)) { members.add(x); if (joinedBy.get(x)) lastJoinBy[x] = joinedBy.get(x); }
     // THE WAY BACK, decided here: an admission the fold just ACCEPTED, signed by someone else, past the person's fork,
     // names the address that is heard again from the next depth on (see `voiced` above)
@@ -541,6 +558,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     }
     for (const x of promoted) if (!removed.has(x)) { members.add(x); admins.add(x); adminVia.set(x, 'role'); }
     for (const x of demoted)  { admins.delete(x); adminVia.delete(x); }
+    for (const x of admins) everAdmin.add(x);
 
     // `rules-accept` — re-acceptance after a rules change (task #80 slice d's statement kind; the fold
     // understands it from day one so catch-up replay is version-independent). SELF-only (author signs
@@ -671,6 +689,15 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     for (const x of [...removed, ...demoted]) delete caretakerAcknowledged[x];
   }
 
+  // A join that does not count because its author's key forked (here, or at the host: `unheardJoins`) admits nobody, and
+  // still says what its subject brought: the pair is the subject's own signature. Only where an admin signed it, and
+  // last, so that a pair from a join the fold accepted goes first.
+  const unheard = [...ordered.filter((s) => s.kind === 'join' && !voiced(s)), ...(unheardJoins ?? [])].filter((s) => s.author !== s.subject && everAdmin.has(s.author));
+  if (unheard.length) {
+    const at = depthOf([...shaped, ...(unheardJoins ?? [])]);
+    for (const s of unheard.sort((a, b) => (at.get(a.hash) - at.get(b.hash)) || (a.hash < b.hash ? -1 : 1))) takePair(s);
+  }
+
   const adminProvenance = Object.create(null);
   for (const a of [...admins].sort()) adminProvenance[a] = adminVia.get(a) ?? 'role';
   // The dead statements: see `propSetters`. Sorted so the list itself is identical on every device.
@@ -705,7 +732,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     .filter((st) => !st.setsHandle && st.fields.length > 0 && st.fields.every((f) => propSetters.get(st.subject)?.get(f) !== st.hash))
     .filter((st) => !gapBelow(st.hash))
     .map((st) => st.hash).sort();
-  return { members: [...members].sort(), admins: [...admins].sort(), rulesAccepted, adminProvenance, caretakerAcknowledged, handles, props, superseded, lastExit, lastExitBy, lastJoinBy, kinds };
+  return { members: [...members].sort(), admins: [...admins].sort(), rulesAccepted, adminProvenance, caretakerAcknowledged, handles, props, superseded, lastExit, lastExitBy, lastJoinBy, kinds, joinPairs };
 }
 
 export default foldRoster;

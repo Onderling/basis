@@ -89,14 +89,14 @@ export const SEAMS = Object.freeze([
   // kept day with an early empty read for ten seconds (2026-11-22) and wrote that read back as the next picture.
   // NKN RUNS ONLY WHILE THE PERSON HAS IT ON (decision 2026-12-03, "NKN per persona"): the agent reads the person's
   // sealed choices through the store the shell hands; a shell that hands none runs no NKN at all. The box opens no NKN.
-  // A CIRCLE MADE HERE IS RECORDED ON ITS RELAY: the agent tells the host after every create (`onCircleMade`), and the
-  // host records the circle in its points list (`recordMadeCirclePoints`), as a join records its own from the invite.
-  // The box keeps no points list: its `circlePointsFor` answers its one relay for every circle.
   // A NEWER KEY VERSION DROPS WHAT WAS KEPT: a shell keeps a circle's seal strategy and what it composed from it (the
   // media gateway keeps the strategy's seal). The key store tells when a circle's version goes up; a shell that does
   // not listen goes on sealing media under the version a removed member still holds. The box composes no content
   // strategy (it seals no circle content of its own), so the seam has no meaning there.
   { id: 'newer-key-version-drops-kept-seal', pattern: /circleKeyEventStore\.onNewerVersion\(/, shells: ['web', 'mobile'], why: 'a strategy or a media composition kept from before a rotation seals under the key a removed member or a revoked device still holds' },
+  // A CIRCLE MADE HERE IS RECORDED ON ITS RELAY: the agent tells the host after every create (`onCircleMade`), and the
+  // host records the circle in its points list (`recordMadeCirclePoints`), as a join records its own from the invite.
+  // The box keeps no points list: its `circlePointsFor` answers its one relay for every circle.
   { id: 'made-circle-point', pattern: /onCircleMade:/, shells: ['web', 'mobile'], why: 'a circle made on this device and recorded on no point leaves its founder\'s sends unscoped: a message for a member is then tried on every relay the founder is on' },
   // The box has no add-contact screen: a card reaches it with a message, nobody is there to read a line, and its agent
   // leaves a local point out by the same rule.

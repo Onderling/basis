@@ -56,7 +56,7 @@ describe('a restore from phrase and file, then the retire with "I was the only o
 
     // 2 + 3, TWICE: the phone in the walk had been restored and retired once that morning (the heal), and its file was
     // made after that; the second restore, from that file, is the one that cut Noor off
-    let node = null; let r = null; let afterFile = null;
+    let node = null; let r = null; let afterFile = null; let madeAt = null;
     let file = exported.file;
     for (const cycle of [1, 2]) {
       // 2 — the restore, as the shells do it: the phrase, a restart, the file, its enrol offer consumed
@@ -82,6 +82,9 @@ describe('a restore from phrase and file, then the retire with "I was the only o
         contentPulls: (circleId, address) => node.chatCatchUp.requestFrom(address, circleId),
       });
       afterFile = node.agent.circleAddressFor(shared);
+      // THE FILE WAS MADE AT EPOCH 1, the phone comes back at 0: a restored phone holds no root to move with (only the
+      // phrase derives one), so the file's epoch (its own roster rows show it live) is found by the retire, not the load
+      if (cycle === 2) expect(afterFile, 'the load moved the phone: then the retire is not what finds the epoch').not.toBe(madeAt);
       // AS ON THE SAMSUNG: at the retire only the solo circles were held ("could not check your history yet in" named
       // the three solo ones); the shared circle's hold was answered, while the phone still presented an address Fair had
       // retired. What answered it is not in the walk's log (it starts after the file load); the lanes' own seam stands in.
@@ -99,6 +102,7 @@ describe('a restore from phrase and file, then the retire with "I was the only o
       expect(r?.ok, JSON.stringify(r)).toBe(true);
       console.info(`[l1469-test] cycle ${cycle}: after the file ${afterFile}, after the retire ${node.agent.circleAddressFor(shared)}; rekey ${JSON.stringify(r.rekey)}`);
       if (cycle === 1) {
+        madeAt = node.agent.circleAddressFor(shared);
         const again = await node.agent.callSkill('household', 'exportRecoveryFile', {});
         expect(again.ok, JSON.stringify(again)).toBe(true);
         file = again.file;

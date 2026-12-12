@@ -101,6 +101,20 @@ describe('the fold takes a member\'s pair from their first join', () => {
       expect(pairsOf(lane, [anna.pubKey]).has(dirk.pubKey)).toBe(false);
     }
   });
+  it('a second creation by the founder (a lost device signing with its own key) never puts its pair in place of the founder\'s', async () => {
+    const anna = await person();
+    const THIEF = 'cd'.repeat(32);
+    const made = st('create', anna.pubKey, anna.pubKey, pairOf(anna, 'anna'), { hash: 'mm3', authorKey: 'anna-phone' });
+    const stolen = (hash) => st('create', anna.pubKey, anna.pubKey, signJoinPair(anna, { circleId: C, commitment: THIEF, personKey: key('thief') }), { hash, authorKey: 'lost-laptop' });
+    // both parentless, both at depth 0, one author: no place in the lane says which came first, so neither hash may decide
+    for (const second of [stolen('aa3'), stolen('zz3')]) {
+      for (const lane of [[made, second], [second, made]]) {
+        expect(pairsOf(lane, [anna.pubKey]).get(anna.pubKey)?.commitment, 'the second creation\'s commitment was taken').not.toBe(THIEF);
+      }
+    }
+    // one creation: the founder's pair, as before
+    expect(pairsOf([made], [anna.pubKey]).get(anna.pubKey)).toMatchObject({ commitment: COMMIT, personKey: key('anna') });
+  });
   it('a join the host leaves out for its author\'s fork says what the member brought, and admits nobody', async () => {
     const [anna, bea, eve] = await Promise.all([person(), person(), person()]);
     const made = st('create', anna.pubKey, anna.pubKey, pairOf(anna, 'anna'));

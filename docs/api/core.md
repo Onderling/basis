@@ -1437,10 +1437,17 @@ must be one this verifier answers to (`isOwnRelayName`), or the proof is refused
 **Kind:** function · **Import:** `ceremonyCommitment` from `'@onderling/core'`
 
 ```js
-ceremonyCommitment(authorityPubKeyB64, circleId)
+ceremonyCommitment(authorityPubKeyB64, from)
 ```
 
-The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation record's `by`).
+The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation
+record's `by`). `from` is what it is made from: the circle's id, or for the person who FOUNDS the circle `{ nonce }`,
+the creation's nonce, because the id is made from this commitment (foundingId.js). The two never coincide.
+
+**Parameters**
+
+- `authorityPubKeyB64` `string`
+- `from` `string|{nonce: string}`
 
 ### `authorityPubKeyB64Of`
 
@@ -1483,11 +1490,12 @@ authority derived from it, never by the root itself.
 **Kind:** function · **Import:** `verifyCeremonyReveal` from `'@onderling/core'`
 
 ```js
-verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null } = {})
+verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null, nonce = null } = {})
 ```
 
 Verify a reveal against a row's commitment. Deny-by-default: no reveal, no commitment, a key that does not
-hash to the commitment, or a signature that does not cover these exact facts → false.
+hash to the commitment, or a signature that does not cover these exact facts → false. `nonce`: the creation's, when
+the subject founded the circle; their commitment is then the founding one, and no other kind passes.
 
 ## `src/identity/circleAddress.js`
 
@@ -2134,6 +2142,45 @@ remembered, so the same statement is refused the second time.
 
 **Returns:** `{ok: true, root: string, deviceId: string, devicePubKey: string, nonce: string, ts: number} | {ok: false, reason: string}`
 
+## `src/identity/foundingId.js`
+
+### `newFoundingNonce`
+
+**Kind:** function · **Import:** `newFoundingNonce` from `'@onderling/core'`
+
+```js
+newFoundingNonce()
+```
+
+A fresh nonce for one creation: 16 random bytes, as base64url.
+
+### `circleIdOfFounding`
+
+**Kind:** function · **Import:** `circleIdOfFounding` from `'@onderling/core'`
+
+```js
+circleIdOfFounding({ founder, commitment, personKey, nonce } = {}, { prefix = '' } = {})
+```
+
+The id of the circle these facts found.
+
+**Parameters**
+
+- `facts` `{founder: string, commitment: string, personKey: {version: number, pubKey: string}, nonce: string}`
+- `[o]` `{prefix?: string}` — up to five letters and a dash; part of what is hashed
+
+**Returns:** `string` — throws when a fact is missing: an id is never made from less
+
+### `foundingGivesId`
+
+**Kind:** function · **Import:** `foundingGivesId` from `'@onderling/core'`
+
+```js
+foundingGivesId(circleId, facts)
+```
+
+Do these facts give this id? False for anything malformed; the prefix is read from the id.
+
 ## `src/identity/joinPair.js`
 
 ### `signJoinPair`
@@ -2141,7 +2188,7 @@ remembered, so the same statement is refused the second time.
 **Kind:** function · **Import:** `signJoinPair` from `'@onderling/core'`
 
 ```js
-signJoinPair(identity, { circleId, commitment, personKey } = {})
+signJoinPair(identity, { circleId, commitment, personKey, nonce = null } = {})
 ```
 
 What a person brings when they join or make a circle, signed by their member key (the static key).
@@ -2149,9 +2196,9 @@ What a person brings when they join or make a circle, signed by their member key
 **Parameters**
 
 - `identity` `{pubKey: string, sign: (msg: string) => Uint8Array}` — the member's own key (the persona's chat key)
-- `a` `{circleId: string, commitment: string, personKey: {version: number, pubKey: string}}`
+- `a` `{circleId: string, commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}`
 
-**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}, sig: string}|null` — null when a part is missing
+**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string, sig: string}|null` — null when a part is missing
 
 ### `verifyJoinPair`
 
@@ -2163,7 +2210,7 @@ verifyJoinPair(pair, { circleId, memberWebid } = {})
 
 The pair, when `memberWebid` signed it for this circle; else null.
 
-**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}}|null`
+**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}|null`
 
 ## `src/identity/personKey.js`
 

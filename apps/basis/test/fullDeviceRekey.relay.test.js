@@ -635,13 +635,13 @@ describe('a re-key retires and hands over in every circle its root moved', () =>
     const { r, got, B, annaLive, newAddr } = await revokeWithThrows('rekey-moved-threw-once', { twice: false });
     const beaHasNew = await until(async () => ((await annaLive(B)).includes(newAddr) ? true : null), { timeout: 20000, step: 200 }) === true;
     expect({ ...got, beaHasNew }).toEqual({ beaDropsOld: true, boxMoved: true, beaHasNew: true });
-    expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(1);
+    expect(r.rekey?.announced, JSON.stringify(r.rekey)).toBe(1);
   }, 400_000);
 
   it('the introduction throws both times: the old address, which the revoked laptop holds, is retired at Bea all the same, and the box takes the root', async () => {
     const { r, got, thrown } = await revokeWithThrows('rekey-moved-threw-twice', { twice: true });
     expect(got).toEqual({ beaDropsOld: true, boxMoved: true });
     expect(thrown.second, 'the second try never threw').toBeGreaterThan(0);
-    expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(0);
+    expect(r.rekey?.announced, JSON.stringify(r.rekey)).toBe(0);
   }, 400_000);
 });

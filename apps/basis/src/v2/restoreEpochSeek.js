@@ -49,7 +49,7 @@ export function createRestoreEpochSeek({ moveTo, answeredAt, steps = RESTORE_EPO
       tried.push(e);
       await moveTo(e);
       if (await answeredAt(e)) {
-        logger.info?.(`[restore-epoch] a member answered at epoch ${e} (the recovery file named ${startEpoch}): kept`);
+        logger.info?.(`[restore-epoch] a member answered at epoch ${e} (this device started at ${startEpoch}): kept`);
         return { found: e, tried };
       }
     }

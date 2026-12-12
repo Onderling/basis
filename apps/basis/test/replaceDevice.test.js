@@ -59,16 +59,15 @@ describe('the replace ceremony — her phone is gone, the new one carries on', (
     expect(readSealed(B, beforeEnv, GROUP)).toBe(before);
 
     // A's own announcement lands on both rosters (production boot does this per circle; the harness
-    // pairing skips boot) — it carries A's CEREMONY COMMITMENT, which is what the ceremony binds to.
+    // pairing skips boot). The ceremony binds to A's CEREMONY COMMITMENT, which B's row holds from the circle's creation.
     const phrase = (await A.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const own = ownAnnouncementFor({ agent: A.agent, circleId: GROUP });
-    expect(own.ceremonyCommitment, 'the announcement declares the commitment').toBeTruthy();
     const recordOwn = async (node) => {
       const r = await node.agent.callSkill('pinboard', 'recordCircleAddressAnnouncement', { groupId: GROUP, memberWebid: A.pubKey, ...own });
       expect(r?.ok).toBe(true);
     };
     for (const node of [A, B]) await recordOwn(node);
-    expect((await rowFor(B, A.pubKey))?.ceremonyCommitment).toBe(own.ceremonyCommitment);
+    expect((await rowFor(B, A.pubKey))?.ceremonyCommitment).toBe(A.agent.ceremonyCommitmentFor(GROUP));
 
     // ── The phone is gone. A NEW phone enrolls with her phrase (the built ceremony), reboots, announces. ──
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };

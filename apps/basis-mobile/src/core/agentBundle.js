@@ -985,7 +985,7 @@ export async function bootAgentBundle(opts = {}) {
   const pendingPeerRedeems = new Map();
   const sendPeerRedeem = makeSendGroupRedeemRequest({
     sendPeer:        (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
-    currentPersonKey: () => agent.personKey?.() ?? null,   // the first person key rides the join (web parity)
+    joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // what this self brings, signed by it, on the join
     circleSelfFor:   (gid) => agent.circleSelf?.(gid) ?? null,   // WHO joins: the circle's persona (its redeem leaves as it)
     profileKind:     () => agent.profileKind?.() ?? 'person',   // a bot's node says so; the admin decides what it means
     isPeerConnected: () => agent.isPeerReachable?.() ?? (agent.peer?.status === 'connected'),

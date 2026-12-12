@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-11-29** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-11** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -1325,7 +1325,7 @@ encrypts the agent's stored secrets at rest. Owning the phrase *is* owning the a
 alone rebuilds every one of those keys on any device.
 
 **One address per persona per circle — co-members see one member, not your devices** (decided 2026-10-31, the
-running code since). The per-circle keys (address, signing identity, sealing pair, commitment signer) derive from the
+running code since). The per-circle keys (address, signing identity, sealing pair) derive from the
 persona's **circle root** — root → persona → circle root at an epoch → circle — not from a device seed
 (`personaRuntime.js`). Every FULL device of the persona (a phone, the box) holds that root, so all of them present the
 SAME address in a circle; a co-member cannot tell how many devices you run. What still differs per device is the
@@ -1342,7 +1342,7 @@ below) and revocable on its own.
   delegation and its fan; nothing re-keys. A FULL device takes the ceremony: the persona moves to the next epoch of
   its circle root, the new address is introduced in every circle, and the new root is handed only to the remaining
   full devices. The ceremony is authorised by the owner root itself — a member's roster row carries a per-circle
-  *commitment* to the root, and a revocation carries the root's public key and its signature over exactly that
+  *commitment* to the root (from what the member signed when they joined, and from nothing later), and a revocation carries the root's public key and its signature over exactly that
   circle, subject and member. The root exists only inside a ceremony, reconstructed from the phrase, so no device —
   stolen or not — holds anything that can revoke a sibling. A persona's runtime computes its commitment once per
   circle and keeps it in memory (bounded, never written down), and the membership lane asks for it only when a stored

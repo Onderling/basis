@@ -124,6 +124,10 @@ export function deriveRoster({
   founderFacts = {},
   spineStatements = [],
   ceremonyRetirements = [],
+  // what each member brought when they joined, for a read that folds no statements (the spineless one); else the fold's own
+  joinPairs: givenPairs = null,
+  // joins left out of `spineStatements` for their author's fork: they admit nobody, what the joiner brought stands
+  unheardJoins = null,
   // After the fold, its full result — the host uses `folded.superseded` to compact the lane (L121). Optional.
   onFolded = null,
   // The membership-rider cutover switch: TRUE when the statements come from the RAIL's verified read
@@ -167,6 +171,8 @@ export function deriveRoster({
   const provenProofs = new Map();
   // webid → { handle?, displayName?, avatarRef? } — what a member SAID about themselves on the lane (`member-props`)
   let saidByWebid = Object.create(null);
+  // what each member brought when they joined: the fold's answer (core rosterFold.js `joinPairs`)
+  let joinPairs = givenPairs ?? Object.create(null);
   const addProvenAddress = (webid, groupId, address, proof) => {
     if (typeof webid !== 'string' || !webid) return false;
     if (typeof address !== 'string' || !address) return false;
@@ -216,9 +222,6 @@ export function deriveRoster({
         // MemberMap's display fields still win where present — `upsert` never overwrites a set field.
         handle:            typeof src.peerDisplay === 'string' && src.peerDisplay ? src.peerDisplay : undefined,
         circleAddress,
-        // THE CEREMONY COMMITMENT (core ceremonyCommitment.js): who may retire this member's addresses — their
-        // owner root, at a ceremony. Declared in the member's announcement, circle-key-signed, pinned first-write.
-        ceremonyCommitment: typeof src.ceremonyCommitment === 'string' && src.ceremonyCommitment ? src.ceremonyCommitment : undefined,
         // The proof that came with the address. Carried onto the row so a member can RELAY this
         // member's announcement to someone who was not present when it was proven — the receiver
         // re-verifies it themselves, so relaying grants the relayer no authority
@@ -252,7 +255,6 @@ export function deriveRoster({
         // the per-user address fallback is off. Absent on a pre-2026-07-30 trail: the row is unchanged.
         circleAddress:      confirmedByCircleAddress,
         circleAddressProof: confirmedByCircleAddressProof,
-        ceremonyCommitment: typeof src.confirmedByCeremonyCommitment === 'string' && src.confirmedByCeremonyCommitment ? src.confirmedByCeremonyCommitment : undefined,
         // …and the admin's SIGNING key, which is `confirmedBy` itself: a basis circle binds
         // webid === the member's chat signing address (the same identity the redeem response was
         // authenticated under, and the same fact the address ladder's webid rung already relies on).
@@ -321,8 +323,10 @@ export function deriveRoster({
       seed: { members: seedMembers, admins: seedAdmins },
       ...(rulesGate ? { rulesGate } : {}),
       ...(foldAuthoritative && typeof governedGate === 'function' ? { governedGate } : {}),
+      ...(unheardJoins?.length ? { unheardJoins } : {}),
     });
     saidByWebid = folded.props ?? Object.create(null);
+    joinPairs = folded.joinPairs ?? joinPairs;
     if (typeof onFolded === 'function') { try { onFolded(folded); } catch { /* the host's reaction never breaks a read */ } }
     const inMembers = new Set(folded.members);
     const inAdmins  = new Set(folded.admins);
@@ -456,7 +460,7 @@ export function deriveRoster({
   // what reaches here is the person's own ceremony announcement). The fold is core's — self-subject, the
   // highest version is current, ties resolved identically on every replica — and lands on the row as
   // `personKey: { version, pubKey }`. Absent until the person's first announcement in this circle.
-  const personKeys = foldPersonKeys(spineStatements);
+  const personKeys = foldPersonKeys(spineStatements, joinPairs);
 
   // Every row is what the circle's own record says: the trail, the spine, and what the member SAID about themselves.
   // No display cache is joined in: a name in this device's contact book is a label in the book, never a roster fact.
@@ -468,6 +472,8 @@ export function deriveRoster({
     const said = saidByWebid[rec.webid] ?? {};
     const merged = {
       ...rec,
+      // THE CEREMONY COMMITMENT (core ceremonyCommitment.js): whose phrase may speak for this member, from their join
+      ...(joinPairs[rec.webid] ? { ceremonyCommitment: joinPairs[rec.webid].commitment } : {}),
       ...(typeof said.handle === 'string' && said.handle ? { handle: said.handle } : {}),
       ...(typeof said.displayName === 'string' && said.displayName ? { displayName: said.displayName } : {}),
       ...(typeof said.avatarRef === 'string' && said.avatarRef ? { avatarRef: said.avatarRef } : {}),

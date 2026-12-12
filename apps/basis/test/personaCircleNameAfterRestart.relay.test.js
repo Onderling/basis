@@ -49,6 +49,7 @@ async function namesAfterRestart({ asPersona }) {
     });
     expect(joined?.ok, JSON.stringify(joined)).toBe(true);
     const before = await phone.agent.callSkill('pinboard', 'listMyCircles', {});
+    const pairBefore = phone.agent.circleSealingKeyPairFor(C);
     const file = path.join(dir, 'pinboard-state.json');
     await until(async () => (fs.existsSync(file) && !fs.existsSync(`${file}.tmp`)) || null, { timeout: 10_000, step: 100 });
     await new Promise((r) => setTimeout(r, 500));
@@ -58,7 +59,13 @@ async function namesAfterRestart({ asPersona }) {
     const again = await bootRealAgentNode('again', { agentOpts: { ...disk, deviceLog: log } });
     nodes.push(again);
     const after = await again.agent.callSkill('pinboard', 'listMyCircles', {});
-    return { C, before, after };
+    // the key pair a circle's pod producer asks the agent for at every use, and what the two selves would each give it
+    const pairOf = (id) => again.agent.persona(id)?.circleSealingKeyPairFor?.(C)?.publicKey ?? null;
+    const pair = {
+      before: pairBefore?.publicKey ?? null, after: again.agent.circleSealingKeyPairFor(C)?.publicKey ?? null,
+      ofTheSelf: pairOf(persona ?? 'default'), ofTheDefault: pairOf('default'),
+    };
+    return { C, before, after, pair };
   } finally {
     await teardown(...nodes);
     await relay?.close?.();
@@ -78,5 +85,14 @@ describe("a circle joined as a persona keeps its name after a restart", () => {
     const { C, before, after } = await namesAfterRestart({ asPersona: true });
     expect({ before: before?.names?.[C] ?? null, after: after?.names?.[C] ?? null, listed: (after?.circles ?? []).includes(C) })
       .toEqual({ before: NAME, after: NAME, listed: true });
+  });
+
+  // A producer built before the circle was recorded as the persona's would hold the default self's pair; it reads the
+  // pair at use, so what the agent answers is what it seals and opens with.
+  it('as a new persona: the circle\'s sealing key pair is the persona\'s, before and after, never the default self\'s', { timeout: 120_000 }, async () => {
+    const { pair } = await namesAfterRestart({ asPersona: true });
+    expect(pair.ofTheSelf, 'the persona is not running after the restart: the case proves nothing').toBeTruthy();
+    expect(pair.ofTheDefault).not.toBe(pair.ofTheSelf);
+    expect({ before: pair.before, after: pair.after }).toEqual({ before: pair.ofTheSelf, after: pair.ofTheSelf });
   });
 });

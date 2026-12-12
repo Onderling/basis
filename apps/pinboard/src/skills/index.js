@@ -1011,6 +1011,8 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // the PLAIN trail is what a ceremony statement is checked against, so it says whose phrase may speak for each member:
     // read off the statements this lane took in (each checked as it landed), never through their bindings again
     if (!withRetirements && typeof membershipRead?.landed === 'function') {
+      // `landed` hands each author as the MEMBER REF it signed as (its authorRef), the signing address beside it as
+      // `authorKey`: so a founder's own creation gives its pair here too, and `author !== subject` means somebody else
       try { joinPairs = joinPairsOf(membershipRead.landed(groupId)); } catch { joinPairs = null; }
     }
     if (withRetirements && typeof membershipRead?.ceremony === 'function') {

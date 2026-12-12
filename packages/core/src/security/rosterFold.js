@@ -340,7 +340,21 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     const pair = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject });
     if (pair) joinPairs[s.subject] = { ...pair, hash: s.hash };
   };
-  for (const s of shaped.filter((x) => x.kind === 'create' && x.author === x.subject && founderSet.has(x.author)).sort(byPlace)) takePair(s);
+  // A FOUNDER'S CREATIONS THAT DISAGREE set nothing: a lost device of the founder can write a second creation with no
+  // parent, at the same depth as the real one, carrying a pair of its own (signed by the member key it holds). No place
+  // in the lane says which came first, so neither may decide, and the hash may not either: deny-wins until something
+  // binds the real creation (the circle id made from the facts of its creation). Creations that agree are one pair.
+  const founderCreates = shaped.filter((x) => x.kind === 'create' && x.author === x.subject && founderSet.has(x.author)).sort(byPlace);
+  const pairText = (s) => { const p = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject }); return p ? JSON.stringify([p.commitment, p.personKey?.version ?? null, p.personKey?.pubKey ?? null]) : null; };
+  const disagree = new Set();
+  const seenPair = new Map();
+  for (const s of founderCreates) {
+    const t = pairText(s);
+    if (t === null) continue;
+    if (seenPair.has(s.subject) && seenPair.get(s.subject) !== t) disagree.add(s.subject);
+    else seenPair.set(s.subject, t);
+  }
+  for (const s of founderCreates) if (!disagree.has(s.subject)) takePair(s);
   // a member's KIND — 'function' only, from the statement that admitted it: a founder's own creation (handed in by the
   // caller from the verified \`create\` statement, as the founders are), or an admin-authored join (below)
   const kinds = {};

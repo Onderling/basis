@@ -27,7 +27,7 @@ import { EventLog } from '../src/eventLog.js';
 
 const NO_FALLBACK = { allowAddressFallback: false };
 const log = () => new EventLog({ initial: [], muted: [] });
-const G = 'held-old-circle';
+let G;
 
 /** The signed join statements in `node`'s membership lane naming `who` (the subject), and their authors. */
 function joinsFor(node, who) {
@@ -57,7 +57,7 @@ for (const restart of [false, true]) describe(`a join held in a circle with hist
     };
     cas = await bootRealAgentNode('cas', { agentOpts: casDisk });
     await connectNodesOverRelay([phone, cas], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: G, name: 'Oud' });
+    await createCircle(phone, { setId: (id) => { G = id; }, name: 'Oud' });
     await joinExistingCircle(phone, cas, { groupId: G, handle: 'cas' });
     await bindCircleAddresses([phone, cas], G);
     expect(await until(() => onRoster(phone, cas), { timeout: 20000, step: 200 })).toBe(true);

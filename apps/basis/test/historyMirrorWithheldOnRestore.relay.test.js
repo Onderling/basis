@@ -29,7 +29,7 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 import { inAuthorChainUpTo } from '../src/v2/authorChainCut.js';
 
-const CIRCLE = 'thuis-withheld-history';
+let CIRCLE;
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -86,7 +86,7 @@ describe('a restored device served a history mirror with the newest batches with
     bea = await bootRealAgentNode('bea-wh', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     beaRef.node = bea;
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await pairCircle(phone, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { CIRCLE = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE);
     await sendCircleChat(phone, { groupId: CIRCLE, msgId: 'wh-1', text: 'voor de kopie' });
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;

@@ -37,7 +37,7 @@ import { keyEventsFromRail } from '../../basis/src/v2/keyRail.js';
 
 export const name = 'J-lastadmin (the only admin leaves — can the circle still be run?)';
 
-const CIRCLE = 'e2e-last-admin';
+let CIRCLE;
 
 const roleOf = (rows, pubKey) =>
   rows.find((m) => (m.webid ?? m.addr ?? m.ref) === pubKey)?.role ?? null;
@@ -47,7 +47,7 @@ export async function run({ relayUrl }) {
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     const call = (node, op, args) => node.agent.callSkill('pinboard', op, args);
 

@@ -8,7 +8,7 @@ import { startJourneyRelay } from '../support/testRelay.js';
 import { bootAppCircle, rosterOf, hasMember, untilTrue } from '../../../e2e-journeys/journeys/_app.mjs';
 import { MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 
-const CIRCLE = 'leave-reaches-bystander';
+let CIRCLE;
 
 describe('a leave whose copy to the bystander is lost', () => {
   let relay; let circle;
@@ -16,7 +16,7 @@ describe('a leave whose copy to the bystander is lost', () => {
 
   it('still reaches the bystander: the admin, who received it, tells the circle', async () => {
     relay = await startJourneyRelay();
-    circle = await bootAppCircle({ relayUrl: relay.url, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl: relay.url, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     // the bystander never receives the LEAVER's own copy of the leave
     const bramAddr = bram.agent.circleAddressFor(CIRCLE);

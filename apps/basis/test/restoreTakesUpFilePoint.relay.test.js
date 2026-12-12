@@ -18,7 +18,7 @@ import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddress
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { createConnectionPoints, takeUpPoint } from '../src/v2/connectionPoints.js';
 
-const CIRCLE = 'thuis-file-point';
+let CIRCLE;
 const NO_FALLBACK = { allowAddressFallback: false };
 const log = () => new EventLog({ initial: [], muted: [] });
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
@@ -44,7 +44,7 @@ describe('a restore takes up the point the recovery file names', () => {
     phone = await bootRealAgentNode('phone-fp', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
     bea = await bootRealAgentNode('bea-fp', { agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await pairCircle(phone, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { CIRCLE = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE);
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});

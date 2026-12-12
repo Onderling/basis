@@ -46,8 +46,8 @@ describe('a join\'s redeem over a device that also has an alias-blind route', ()
     relay.canReach = (peer) => relayUp && reach(peer);
     setTimeout(() => { relayUp = true; try { B.agent.presenceSignal?.(A.pubKey); } catch { /* the hold retries itself */ } }, 1000);
 
-    const groupId = 'blind-circle';
-    const { joined } = await pairCircle(A, B, { groupId, name: 'Blind Circle', handle: 'blindbee' });
+    let groupId;
+    const { joined } = await pairCircle(A, B, { setId: (id) => { groupId = id; }, name: 'Blind Circle', handle: 'blindbee' });
     expect(joined.error, `the join completes once the relay is back — got ${JSON.stringify(joined.error)}`).toBeUndefined();
     expect(joined.ok).toBe(true);
 
@@ -75,8 +75,8 @@ describe('a join\'s redeem that found no route within the joiner\'s wait', () =>
     let relayUp = false;
     relay.canReach = (peer) => relayUp && reach(peer);
 
-    const groupId = 'late-circle';
-    const { joined } = await pairCircle(A, B, { groupId, name: 'Late Circle', handle: 'latebee' });
+    let groupId;
+    const { joined } = await pairCircle(A, B, { setId: (id) => { groupId = id; }, name: 'Late Circle', handle: 'latebee' });
     expect(joined.ok, 'the join did not complete').not.toBe(true);
 
     relayUp = true;

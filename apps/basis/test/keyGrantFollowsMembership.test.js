@@ -16,7 +16,7 @@ import {
 } from './support/pairRealAgents.js';
 import { createCircleControlAgentRouter } from '../src/v2/circlePodProducer.js';
 
-const GID = 'key-follows-membership';
+let GID;
 const opens = (res, node) => { try { unwrapGroupKey(res, node.agent.circleSealingKeyPairFor(GID).privateKey); return true; } catch { return false; } };
 
 describe('a key grant follows membership', () => {
@@ -26,7 +26,7 @@ describe('a key grant follows membership', () => {
   it('a stale grant after a removal is dropped; the removed member who rejoins gets the key', async () => {
     [A, B, C] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C')]);
     await connectNodesOverBus([A, B, C]);
-    await createCircle(A, { groupId: GID, name: 'Key follows' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Key follows' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' });
     await joinExistingCircle(A, C, { groupId: GID, handle: 'cee' });
     const producer = await sealCircleViaProducer({ admin: A, members: [B, C], groupId: GID });

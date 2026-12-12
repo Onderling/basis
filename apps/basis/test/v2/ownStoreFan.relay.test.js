@@ -17,12 +17,12 @@ import { encodeGenericOpId } from '@onderling/app-manifest';
 // the items lane's entries on the own scope (the grants lane shares the scope's id; the rails differ by entry kind)
 const ownItemsEntries = (log) => log.query({}).filter((e) => e?.circleId === OWN_DEVICES_SCOPE && e?.type === ITEMS_LANE);
 
-const GROUP = 'anna-own-store';
+let GROUP;
 const appt = (title) => ({ type: 'calendar-event', title, startsAt: '2026-10-20T11:00:00.000Z', endsAt: '2026-10-20T12:00:00.000Z' });
 
 describe('the own store between a person\'s devices', () => {
   let w;
-  beforeAll(async () => { w = await bootAnnaTwoDevices({ group: GROUP }); }, 180_000);
+  beforeAll(async () => { w = await bootAnnaTwoDevices({ setGroup: (id) => { GROUP = id; } }); }, 180_000);
   afterAll(async () => { await w?.close?.(); });
 
   it('what Anna writes on the phone is on her always-on device, sealed in flight — and never on Bea\'s', async () => {

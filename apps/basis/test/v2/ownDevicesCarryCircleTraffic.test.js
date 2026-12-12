@@ -30,7 +30,7 @@ import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../../src/v2/me
 import { carryLandedStatement } from '../../src/v2/circleLanes.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const GROUP = 'anna-two-devices';
+let GROUP;
 // The enrolling device's first words to its sibling speak as the PERSON (its per-circle address is on nobody's roster
 // yet) — exactly what the production enrol consume does (`asPerson`, 2026-09-16).
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [], asPerson: true };
@@ -47,7 +47,7 @@ describe('L100 · the one sibling carry — Anna\'s always-on device follows the
     A = await bootRealAgentNode('phone', { agentOpts: { ...vaults(), ...log() } });
     B = await bootRealAgentNode('bea', { agentOpts: log() });
     await connectNodesOverRelay([A, B], { relayUrl });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Anna en Bea', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Anna en Bea', handle: 'bea' });
     await bindCircleAddresses([A, B], GROUP);
 
     // Anna's second device: the ceremony runs on the NEW device (the phrase is typed there), then it boots as her.

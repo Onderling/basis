@@ -25,7 +25,7 @@ import { keyEventsFromRail } from '../../basis/src/v2/keyRail.js';
 
 export const name = 'J-keys (the group key is established and rotated — and only by someone entitled)';
 
-const CIRCLE = 'e2e-key-rotation';
+let CIRCLE;
 
 /**
  * The sealing public keys a key-event is sealed to. A roster row does not carry one — the live join
@@ -64,7 +64,7 @@ export async function run({ relayUrl }) {
 
   try {
     circle = await bootAppCircle({
-      relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'], outsiders: ['zus'],
+      relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'], outsiders: ['zus'],
     });
     const [anne, bram, cato] = circle.people;
     const [zus] = circle.outsiders;

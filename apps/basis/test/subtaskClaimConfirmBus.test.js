@@ -12,7 +12,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 
 import { bootRealAgentNode, connectAgentsOverBus, pairCircle, until, teardown, sendInCircle } from './support/pairRealAgents.js';
 
-const CIRCLE_ID = 'shared-chores-claim';
+let CIRCLE_ID;
 const WARM = { hold: true, firstSendTimeoutMs: 2000, retryDelays: [] };
 
 /** Reinstall production's inbound routing so fanned envelopes drive the node's stores (see appTaskFanTwoDevice). */
@@ -51,7 +51,7 @@ describe('subtask claim-confirmation over a real bus (§7)', () => {
     wireInboundLikeShell(B);
     // A REAL join, not hand-wired peers: the signed items lane verifies the sender's key↔ref binding
     // against the circle roster, so `addCirclePeer` (a transport peer, no membership) is refused.
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Claim circle', handle: 'bee' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Claim circle', handle: 'bee' });
     await warm(A, B);
     await warm(B, A);
 

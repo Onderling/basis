@@ -22,11 +22,12 @@
 //   Cato  — the second circle only. Bram and Cato must never learn of each other.
 import { checker } from './_util.mjs';
 import { bootAppCircle, formCircle, rosterOf, hasMember, untilTrue, sendCircleChat } from './_app.mjs';
+import { newCircleId } from '../../basis/test/support/pairRealAgents.js';
 
 export const name = 'J-scope (two circles, one person in both — what crosses, and what must not)';
 
-const HOUSE = 'e2e-scope-house';
-const STREET = 'e2e-scope-street';
+let HOUSE;
+let STREET;
 
 const chatSubjects = (node, circleId) =>
   node.chatRail.storedStatements(circleId).map((s) => s?.body?.subject);
@@ -41,10 +42,11 @@ export async function run({ relayUrl }) {
     // would make the unlinkability claim below vacuous — two different humans naturally have
     // different addresses, which proves nothing about whether one human can be tracked across circles.
     house = await bootAppCircle({
-      relayUrl, circleId: HOUSE, handles: ['anne', 'bram'], outsiders: ['cato'],
+      relayUrl, setId: (id) => { HOUSE = id; }, handles: ['anne', 'bram'], outsiders: ['cato'],
     });
     const [anne, bram] = house.people;
     const [cato] = house.outsiders;
+    STREET = newCircleId(anne);
     await formCircle({ admin: anne, joiners: [cato], circleId: STREET, handles: ['cato'] });
     // The same device, in both circles.
     const anneElsewhere = anne;

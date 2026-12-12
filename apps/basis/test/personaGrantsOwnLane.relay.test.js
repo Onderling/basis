@@ -17,13 +17,13 @@ import { describe, it, expect, afterAll, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { AgentIdentity } from '@onderling/core';
 import { GRANTS_BROADCAST } from '../src/v2/grantsRail.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const Y = 'werk-circle';
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const short = (a) => (a ? `${String(a).slice(0, 12)}…` : null);
 
@@ -44,6 +44,7 @@ describe("a persona's grants ride its own lane", () => {
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     const w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     const W = phone.agent.persona(w);
+    Y = newCircleId(phone);
     expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
     const st = createInitial();
     st.groupId = Y; st.name = 'Werk'; st.purpose = 't'; st.persona = w;

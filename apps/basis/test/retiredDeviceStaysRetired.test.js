@@ -25,14 +25,14 @@ async function putBack(agent, rec) {
 
 describe('a retired device stays retired when an old registry copy brings it back', () => {
   let node; let A; let phrase; let bId; let live; let bNode;
-  const C = 'kring-oud';
+  let C;
 
   beforeAll(async () => {
     // a device log composes the membership rail, as every shell does: without it the ceremony signs in no circle
     node = await bootRealAgentNode('A', { agentOpts: { ...vaults(), deviceLog: new EventLog({ initial: [], muted: [] }) } });
     A = node.agent;
     phrase = (await A.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
-    await createCircle(node, { groupId: C, name: 'Oud' });
+    await createCircle(node, { setId: (id) => { C = id; }, name: 'Oud' });
     const v = vaults();
     const pre = await bootRealAgentNode('B-pre', { agentOpts: v });
     expect((await pre.agent.callSkill('household', 'enrollDevice', { mnemonic: phrase, label: 'B' })).ok).toBe(true);

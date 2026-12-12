@@ -32,7 +32,7 @@ import { ownAnnouncementFor } from '../src/v2/circleAddressAnnounce.js';
 import { CONTACT_TURN_BROADCAST } from '../src/v2/contactTurnFan.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'contact-turn-fan-circle';
+let GROUP;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 // The enrolling device's first words to its sibling speak as the PERSON (its per-circle address is on nobody's roster
 // yet) — exactly what the production enrol consume does (`asPerson`, 2026-09-16). A stranger's send below stays plain.
@@ -56,7 +56,7 @@ describe('a contact-thread turn reaches the person\'s other devices', () => {
     });
     bea = await bootRealAgentNode('bea', { contactChannel: true });
     await connectNodesOverRelay([phone, bea], { relayUrl });
-    await pairCircle(phone, bea, { groupId: GROUP, name: 'Contact turn walk', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { GROUP = id; }, name: 'Contact turn walk', handle: 'bea' });
     await bindCircleAddresses([phone, bea], GROUP);
 
     // Anna's second device: the ceremony runs on the NEW device (the phrase is typed there, never

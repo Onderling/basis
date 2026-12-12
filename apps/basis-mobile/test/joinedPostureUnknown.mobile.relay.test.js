@@ -12,7 +12,7 @@ import { createCircle, joinExistingCircle, until } from '../../basis/test/suppor
 import { policyPatchFromState } from '../../basis/src/core/wizards/createGroupState.js';
 import { bootMobileNode } from './support/mobileNode.js';
 
-const G = 'joined-posture-unknown';
+let G;
 
 describe('a joined circle before its policy arrived', () => {
   let relay; let anna; let bram;
@@ -24,7 +24,7 @@ describe('a joined circle before its policy arrived', () => {
   it('the joiner\'s post at once is refused or sealed, never in the clear; once the policy lands it is sealed', async () => {
     relay = await startJourneyRelay();
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
-    const { state: made } = await createCircle(anna, { groupId: G, name: 'Gesloten', handle: 'anna' });
+    const { state: made } = await createCircle(anna, { setId: (id) => { G = id; }, name: 'Gesloten', handle: 'anna' });
     await anna.persistPolicy(G, policyPatchFromState(made));
     await anna.openCircle(G);
     await anna.bundle.registerCirclePresence?.([G]);
@@ -53,11 +53,11 @@ describe('a joined circle before its policy arrived', () => {
   // THE FOUNDER SIDE: the create is not done until its policy statement is written. A founder phone that restarts right
   // after 'Create' still holds the statement, so a joiner learns the circle is sealed (never holds it as plaintext).
   it('a founder who restarts right after Create: the joiner still learns the circle is sealed', async () => {
-    const G2 = 'founder-restarts-after-create';
+    let G2;
     relay = relay ?? await startJourneyRelay();
     for (const n of [anna, bram]) { try { await n?.dispose?.(); } catch { /* */ } }
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
-    const { state: made } = await createCircle(anna, { groupId: G2, name: 'Meteen weg', handle: 'anna' });
+    const { state: made } = await createCircle(anna, { setId: (id) => { G2 = id; }, name: 'Meteen weg', handle: 'anna' });
     await anna.persistPolicy(G2, policyPatchFromState(made));   // what the create modal awaits before it reports done
     const disk = await anna.snapshot();                         // …and the app is closed at once
     await anna.dispose();

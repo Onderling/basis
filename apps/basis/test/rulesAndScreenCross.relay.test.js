@@ -49,14 +49,14 @@ const rulesOn = async (n, C) => {
 };
 
 describe('over a relay', () => {
-  const C = 'rules-and-screen';
+  let C;
   let relay; let anna; let bram; let cato;
   beforeAll(async () => {
     relay = await startJourneyRelay();
     [anna, bram, cato] = await Promise.all(['anna', 'bram', 'cato'].map((n) => bootRealAgentNode(n, { itemsLane: true })));
     for (const n of [anna, bram, cato]) wireScreen(n);
     await connectNodesOverRelay([anna, bram, cato], { relayUrl: relay.url });
-    await createCircle(anna, { groupId: C, name: 'Rules and screen' });
+    await createCircle(anna, { setId: (id) => { C = id; }, name: 'Rules and screen' });
     await join(anna, bram, C, [anna, bram]);
   }, 120_000);
   afterAll(async () => { await teardown(anna, bram, cato); await relay?.close?.(); });
@@ -89,7 +89,7 @@ describe('over a relay', () => {
 });
 
 describe('to a member who was away', () => {
-  const C = 'screen-while-away';
+  let C;
   let anna; let bram;
   afterAll(async () => { await teardown(anna, bram); });
 
@@ -97,7 +97,7 @@ describe('to a member who was away', () => {
     [anna, bram] = await Promise.all(['anna', 'bram'].map((n) => bootRealAgentNode(n, { itemsLane: true })));
     for (const n of [anna, bram]) wireScreen(n);
     await connectNodesOverBus([anna, bram]);
-    await createCircle(anna, { groupId: C, name: 'Away' });
+    await createCircle(anna, { setId: (id) => { C = id; }, name: 'Away' });
     await join(anna, bram, C, [anna, bram]);
     await edit(anna, C, 'before');
     expect(await soon(() => bram.screenKept.get(C)?.name === 'before'), 'the edit before does not arrive: the case proves nothing').toBe(true);

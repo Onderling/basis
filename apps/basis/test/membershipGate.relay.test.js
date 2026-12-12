@@ -52,19 +52,20 @@ describe('the membership gate, over the relay', () => {
     expect(st?.body?.hash, `settings version ${version} stated`).toBeTruthy();
   };
 
-  async function circleOf3(circleId, governance, { promote = true } = {}) {
-    await createCircle(founder, { groupId: circleId, name: circleId });
+  async function circleOf3(name, governance, { promote = true } = {}) {
+    const { groupId: circleId } = await createCircle(founder, { name });
     for (const [who, handle] of [[bram, 'bram'], [cato, 'cato']]) {
       expect((await joinExistingCircle(founder, who, { groupId: circleId, handle })).joined?.ok).toBe(true);
     }
     await bindCircleAddresses([founder, bram, cato], circleId);
     await Promise.all([founder, bram, cato].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId })));
     await state(circleId, normalizeCirclePolicy({ governance }), 1);
-    if (!promote) return;
+    if (!promote) return circleId;
     // a second admin while any admin decides settings (role changes follow the settings rule): this one stands
     const promoted = await founder.agent.callSkill('pinboard', 'setMemberRole', { groupId: circleId, memberWebid: bram.pubKey, role: 'admin' });
     expect(promoted?.ok, JSON.stringify(promoted)).toBe(true);
     expect(await soon(async () => (await roleOn(bram, circleId, bram.pubKey)) === 'admin'), 'bram is an admin on his own device').toBe(true);
+    return circleId;
   }
 
   /** Founder proposes, bram votes yes (the second yes carries it; an admin's device enacts it with its proposal). */
@@ -97,8 +98,7 @@ describe('the membership gate, over the relay', () => {
   afterAll(async () => { try { await teardown(founder, bram, cato); } catch { /* */ } await relay?.close?.(); });
 
   it('admins decide removals together: a lone removal holds on bram\'s device; with both admins\' yes it takes effect', async () => {
-    const C = 'gate-relay-removal';
-    await circleOf3(C, { removeMember: 'admin-quorum', changePolicy: 'any-admin' });
+    const C = await circleOf3('gate-relay-removal', { removeMember: 'admin-quorum', changePolicy: 'any-admin' });
     const lone = await removeCircleMember({ agent: founder.agent, callSkill: (...a) => founder.agent.callSkill(...a), circleId: C, memberWebid: cato.pubKey });
     expect(lone.ok, JSON.stringify(lone)).toBe(true);   // the op ran: the statement went out over the relay
     await settle();
@@ -114,8 +114,7 @@ describe('the membership gate, over the relay', () => {
   // removal lands only when an admin's device enacts it (here the founder's `tally`, the admin's act: L893 gives the
   // shells that act), on the member's own device too.
   it('members decide removals: a plain member\'s yes approves it; the admin\'s act enacts it and the removal lands on both devices', async () => {
-    const C = 'gate-relay-member-vote';
-    await circleOf3(C, { removeMember: 'member-vote', changePolicy: 'any-admin' }, { promote: false });
+    const C = await circleOf3('gate-relay-member-vote', { removeMember: 'member-vote', changePolicy: 'any-admin' }, { promote: false });
     expect(await roleOn(bram, C, bram.pubKey), 'bram is a plain member here').toBe('member');
     const gF = govOf(founder); const gB = govOf(bram);
     const p = await gF.propose({ circleId: C, action: 'removeMember', subject: cato.pubKey, actor: { ref: founder.pubKey } });
@@ -136,8 +135,7 @@ describe('the membership gate, over the relay', () => {
   // report's resolution on that lane is admitted only from an admin. Asking the roster who the admins are, from there,
   // waited on the very read that asked: every later roster read on the reporter's device never answered.
   it('a report the admin closed, where members decide removals: the reporter\'s device still answers who is in the circle', async () => {
-    const C = 'gate-relay-closed-report';
-    await circleOf3(C, { removeMember: 'member-vote', changePolicy: 'any-admin' }, { promote: false });
+    const C = await circleOf3('gate-relay-closed-report', { removeMember: 'member-vote', changePolicy: 'any-admin' }, { promote: false });
     const gF = govOf(founder); const gC = govOf(cato);
     const filed = await gC.reports.file({ circleId: C, targetType: 'member', targetRef: bram.pubKey, targetLabel: 'bram', reason: 'for the walk' });
     expect(filed?.ok, JSON.stringify(filed)).toBe(true);
@@ -154,8 +152,7 @@ describe('the membership gate, over the relay', () => {
   }, 180_000);
 
   it('admins decide settings together: a lone promotion holds on bram\'s device; with both admins\' yes it takes effect', async () => {
-    const C = 'gate-relay-role';
-    await circleOf3(C, { removeMember: 'any-admin', changePolicy: 'any-admin' });
+    const C = await circleOf3('gate-relay-role', { removeMember: 'any-admin', changePolicy: 'any-admin' });
     await state(C, normalizeCirclePolicy({ governance: { removeMember: 'any-admin', changePolicy: 'admin-quorum' } }), 2);
     await settle(2000);
     const lone = await founder.agent.callSkill('pinboard', 'setMemberRole', { groupId: C, memberWebid: cato.pubKey, role: 'admin' });

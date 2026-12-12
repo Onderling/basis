@@ -29,7 +29,7 @@ function delayWireSends(node) {
   peer.sendTo = async (to, payload, opts) => { await null; return send(to, payload, opts); };
 }
 
-const G = 'posts-delayed';
+let G;
 const board = async (node) => ((await node.agent.callSkill('pinboard', 'listOpenRequests', { groupId: G }))?.items ?? []);
 
 describe('a circle post crosses with slower sends (an early envelope from a not-yet-bound member address is parked)', () => {
@@ -38,7 +38,7 @@ describe('a circle post crosses with slower sends (an early envelope from a not-
     [ann, bob, carol] = await Promise.all(['ann', 'bob', 'carol'].map((l) => bootRealAgentNode(l, { itemsLane: true, redeemTimeoutMs: 30_000 })));
     for (const n of [ann, bob, carol]) delayWireSends(n);
     await connectNodesOverBus([ann, bob, carol]);
-    await createCircle(ann, { groupId: G, name: 'Buurt', purpose: 'samen' });
+    await createCircle(ann, { setId: (id) => { G = id; }, name: 'Buurt', purpose: 'samen' });
     for (const [n, h] of [[bob, 'bob'], [carol, 'carol']]) {
       const j = await joinExistingCircle(ann, n, { groupId: G, handle: h });
       expect(j.joined?.ok, JSON.stringify(j.joined)).toBe(true);

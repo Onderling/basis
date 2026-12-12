@@ -24,8 +24,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const GROUP = 'refan-after-restart';
-const MSG = `${GROUP}-1`;
+let GROUP;
+const MSG = 'unconfirmedLineReFannedAfterRestart-1';
 const holds = (node) => node.chatEventLog.query({}).some((e) => e?.type === CHAT_LANE && e?.id === MSG);
 
 describe('an unconfirmed line after the sender restarts', () => {
@@ -46,7 +46,7 @@ describe('an unconfirmed line after the sender restarts', () => {
     };
     const [S, R] = await bootPeople({ relayUrl, handles: ['sender', 'receiver'], agentOptsFor: (h) => (h === 'sender' ? disk : null) });
     nodes.push(R);
-    await createCircle(S, { groupId: GROUP, name: 'Opnieuw' });
+    await createCircle(S, { setId: (id) => { GROUP = id; }, name: 'Opnieuw' });
     await bindCircleAddresses([S], GROUP);
     expect((await joinExistingCircle(S, R, { groupId: GROUP, handle: 'receiver' }))?.joined?.ok, 'receiver joined').toBe(true);
     await bindCircleAddresses([R], GROUP);

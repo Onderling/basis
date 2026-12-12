@@ -41,7 +41,7 @@ import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { removeCircleMember } from '../../src/v2/circleMembershipHygiene.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'circle-removed-member-refused';
+let CIRCLE;
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 const settleMember = async (node, circleId) => { await bindCircleAddresses([node], circleId); await bindCircleAddressKeysFor({ agent: node.agent, circleId }); };
 const textsIn = (node) => node.chatRail.storedStatements(CIRCLE).map((s) => s?.body?.payload?.text).filter(Boolean);
@@ -64,7 +64,7 @@ describe('a removed member is refused by every member\'s device', () => {
     const opts = () => ({ itemsLane: true, agentOpts: { allowAddressFallback: false, deviceLog: new EventLog({ initial: [], muted: [] }) } });
     [admin, bram, cato] = await Promise.all([bootRealAgentNode('admin', opts()), bootRealAgentNode('bram', opts()), bootAdversaryNode('cato', opts())]);
     await connectNodesOverRelay([admin, bram, cato], { relayUrl: relay.url });
-    await createCircle(admin, { groupId: CIRCLE, name: 'R' });
+    await createCircle(admin, { setId: (id) => { CIRCLE = id; }, name: 'R' });
     await settleMember(admin, CIRCLE);
     for (const [who, handle] of [[bram, 'bram'], [cato, 'cato']]) {
       expect((await joinExistingCircle(admin, who, { groupId: CIRCLE, handle })).joined.ok).toBe(true);

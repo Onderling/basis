@@ -19,7 +19,7 @@ import { EventLog } from '../src/eventLog.js';
 import { MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 import { asAdversary, refusedAtSenderCheck } from './support/adversaryNode.js';
 
-const CIRCLE = 'full-device-rekey';
+let CIRCLE;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 
 /** What a device's key lane holds and what its key store shows, for a failure message: author, version, recipients. */
@@ -52,7 +52,7 @@ async function enrolFull({ A, label, relay, circle, phrase }) {
 }
 
 /** Anna (phone + a FULL box, enrolled through the real offer) and Bea in one sealed circle; the phone is the point. */
-async function setup(circle, { phoneOpts = {} } = {}) {
+async function setup(setId, { phoneOpts = {} } = {}) {
   const relay = await startJourneyRelay();
   const [A, B] = await Promise.all([
     // as a shell composes them: each with its device log (the membership lane rides it)
@@ -60,7 +60,7 @@ async function setup(circle, { phoneOpts = {} } = {}) {
     bootRealAgentNode('B', { agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } }),
   ]);
   await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-  await createCircle(A, { groupId: circle, name: 'Re-key' });
+  const { groupId: circle } = await createCircle(A, { setId, name: 'Re-key' });
   const joined = await joinExistingCircle(A, B, { groupId: circle, handle: 'bea' });
   expect(joined.joined?.ok, JSON.stringify(joined.joined)).toBe(true);
   await bindCircleAddresses([A, B], circle);
@@ -82,7 +82,7 @@ describe('revoking a full device re-keys the persona', () => {
   afterAll(async () => { await teardown(A, B, A2); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the phone revokes the box: a new persona address in the circle, the old one retired, and the box opens nothing sealed after', async () => {
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(CIRCLE));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { CIRCLE = id; }));
 
     const beaIngests = [];
     { const rail = B.agent.membershipRail; const orig = rail.ingest.bind(rail);
@@ -143,12 +143,12 @@ describe('revoking a full device re-keys the persona', () => {
 });
 
 describe('a re-key run on a device that was not the point', () => {
-  const C2 = 'rekey-from-the-box';
+  let C2;
   let relay; let A; let B; let A2; let phrase; let oldAddr;
   afterAll(async () => { await teardown(A, B, A2); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the box revokes the phone — the point — after missing its newest statement: it takes the point, catches up, then re-keys; no fork', async () => {
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C2));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C2 = id; }));
     const phoneId = A.agent.persona('default').enrolledDevice?.deviceId;
     await A2.agent.spinePoint?.requestFromSiblings?.();
     expect(await until(() => (A2.agent.spinePointClaim()?.deviceId === phoneId ? true : null), { timeout: 15000, step: 200 }), 'the box does not know the phone is the point').toBe(true);
@@ -200,12 +200,12 @@ describe('a re-key run on a device that was not the point', () => {
 });
 
 describe('the surviving full devices take the next root', () => {
-  const C3 = 'rekey-survivor';
+  let C3;
   let relay; let A; let B; let A2; let A3; let A4; let phrase; let oldAddr;
   afterAll(async () => { await teardown(A, B, A2, A3, A4); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the phone revokes the laptop: the box (a survivor) moves to the new address and reads what comes next; the laptop does not', async () => {
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C3));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C3 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C3, phrase });
     expect(A3.agent.circleAddressFor(C3), 'the laptop is not a full device of Anna').toBe(oldAddr);
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
@@ -247,12 +247,12 @@ describe('the surviving full devices take the next root', () => {
 });
 
 describe('the revoked device was the point', () => {
-  const C4 = 'rekey-revoked-point';
+  let C4;
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
   afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the phone revokes the laptop that was the point: the phone takes the point, its re-key waits for the catch-up, and then it seals with a key for its new address', async () => {
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C4));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C4 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C4, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     // the laptop is the person's point, and the phone knows it
@@ -287,8 +287,8 @@ describe('the revoked device was the point', () => {
 
 
 describe('a surviving device that is offered the rotation before it has switched root', () => {
-  const C7 = 'rekey-survivor-early';
-  const C8 = 'rekey-survivor-slow';
+  let C7;
+  let C8;
   let relay; let A; let B; let A2; let A3;
   afterEach(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
   const boxReadsAfter = async (circle, text) => {
@@ -298,7 +298,7 @@ describe('a surviving device that is offered the rotation before it has switched
 
   it('the next root reaches the box AFTER the rotation that the new address signed: the box still gets the new key and reads', async () => {
     let oldAddr; let phrase;
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C7));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C7 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     // what the box's key lane is offered while it stands on the old root, and what it answers
@@ -319,7 +319,7 @@ describe('a surviving device that is offered the rotation before it has switched
 
   it('the box takes 5 ms to switch after the next root arrived: a key statement that arrives in between is judged after the switch', async () => {
     let phrase;
-    ({ relay, A, B, A2, phrase } = await setup(C8));
+    ({ relay, A, B, A2, phrase } = await setup((id) => { C8 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C8, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     const rt = A2.agent.persona('default'); const switchNow = rt.switchCircleRoot.bind(rt);
@@ -334,12 +334,12 @@ describe('a surviving device that is offered the rotation before it has switched
 });
 
 describe('the seal hold on a surviving device that stored the rotation before it switched root', () => {
-  const C7 = 'rekey-survivor-rotation-first';
+  let C7;
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
   afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the rotation is wrapped to the new address only, so it ends the hold: the box is not held at the rotation itself', async () => {
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C7));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C7 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     // the phone signs here and has caught up: its rotation runs inside the re-key, BEFORE the next root is handed over
@@ -364,13 +364,13 @@ describe('the seal hold on a surviving device that stored the rotation before it
 });
 
 describe('the seal hold: from the address move until the rotation past the old address is stored', () => {
-  const C5 = 'rekey-seal-hold';
+  let C5;
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
   let release = () => {};
   afterAll(async () => { release(); await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the phone seals nothing between the grant to its new address and the ban of the old one; after the ban it seals, Bea reads, the revoked laptop does not', async () => {
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C5));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C5 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C5, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     const { sealingPublicKeyFromNetworkKey } = await import('@onderling/pod-client');
@@ -401,8 +401,8 @@ describe('the seal hold: from the address move until the rotation past the old a
     expect(await until(() => (reads(A3, before.sealed) === 'voor de intrekking' ? true : null), { timeout: 15000, step: 200 }), `the laptop could not read before its revoke, so its read proves nothing: it holds ${JSON.stringify(versions(A3))}`).toBe(true);
     expect(A.agent.sealHeldAbove(C5), 'a hold stood before any address move').toBeNull();
     // ANOTHER sealed circle of Anna's, which the revoke below does NOT name: the root's move takes it along all the same
-    const OTHER = 'rekey-seal-hold-not-named';
-    await createCircle(A, { groupId: OTHER, name: 'Not named' });
+    let OTHER;
+    await createCircle(A, { setId: (id) => { OTHER = id; }, name: 'Not named' });
     await bindCircleAddresses([A], OTHER);
     await bindCircleAddressKeysFor({ agent: A.agent, circleId: OTHER });
     await sealCircleViaProducer({ admin: A, members: [], groupId: OTHER });
@@ -448,12 +448,12 @@ describe('the seal hold: from the address move until the rotation past the old a
 });
 
 describe('a held circle whose rotation did not come gets it tried again', () => {
-  const C6 = 'rekey-held-rotation-retried';
+  let C6;
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
   afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the ban of the old address fails at the re-key and at the next try: the circle stays held; the try the agent runs at its start rotates, and the phone seals again', async () => {
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C6));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C6 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C6, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     const { sealingPublicKeyFromNetworkKey } = await import('@onderling/pod-client');
@@ -514,7 +514,7 @@ describe('a held circle whose rotation did not come gets it tried again', () => 
 });
 
 describe('a circle whose introduction threw at the re-key is introduced again', () => {
-  const C7 = 'rekey-introduced-again';
+  let C7;
   let relay; let A; let B; let A2; let A3; let phrase; let oldAddr;
   afterAll(async () => { await teardown(A, B, A2, A3); try { await relay?.close?.(); } catch { /* */ } });
 
@@ -529,7 +529,7 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
         return false;
       },
     };
-    ({ relay, A, B, A2, phrase, oldAddr } = await setup(C7, { phoneOpts }));
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C7 = id; }, { phoneOpts }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
     const { circleContentStrategy, strategyFromKeyLog } = await import('../src/v2/keyEventStore.js');
@@ -590,7 +590,8 @@ describe('a re-key retires and hands over in every circle its root moved', () =>
 
   /** The phone revokes the laptop; the introduction in `circle` throws before the address moves and, with `twice`, at
    *  the second try after it too. */
-  const revokeWithThrows = async (circle, { twice }) => {
+  const revokeWithThrows = async ({ twice }) => {
+    let circle;
     // the first: every fan from the moment the circle's next announcement is built until the address has moved. The
     // second: every fan from there until the ceremony says the second try failed, so the retirement's own goes out.
     let A = null; let B; let oldAddr = null; let first = false; let second = false;
@@ -601,7 +602,7 @@ describe('a re-key retires and hands over in every circle its root moved', () =>
       if (second) { thrown.second += 1; throw new Error('the second introduction did not go out'); }
       return false;
     } };
-    const made = await setup(circle, { phoneOpts });
+    const made = await setup((id) => { circle = id; }, { phoneOpts });
     ({ A, B, oldAddr } = made);
     const { A2, phrase, relay } = made;
     const A3 = await enrolFull({ A, label: 'A3', relay, circle, phrase });
@@ -630,14 +631,14 @@ describe('a re-key retires and hands over in every circle its root moved', () =>
   };
 
   it('the introduction throws once: the ceremony tries again, so Bea holds the new address and not the old, and the box takes the root', async () => {
-    const { r, got, B, annaLive, newAddr } = await revokeWithThrows('rekey-moved-threw-once', { twice: false });
+    const { r, got, B, annaLive, newAddr } = await revokeWithThrows({ twice: false });
     const beaHasNew = await until(async () => ((await annaLive(B)).includes(newAddr) ? true : null), { timeout: 20000, step: 200 }) === true;
     expect({ ...got, beaHasNew }).toEqual({ beaDropsOld: true, boxMoved: true, beaHasNew: true });
     expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(1);
   }, 400_000);
 
   it('the introduction throws both times: the old address, which the revoked laptop holds, is retired at Bea all the same, and the box takes the root', async () => {
-    const { r, got, thrown } = await revokeWithThrows('rekey-moved-threw-twice', { twice: true });
+    const { r, got, thrown } = await revokeWithThrows({ twice: true });
     expect(got).toEqual({ beaDropsOld: true, boxMoved: true });
     expect(thrown.second, 'the second try never threw').toBeGreaterThan(0);
     expect(r.rekey?.introduced, JSON.stringify(r.rekey)).toBe(0);

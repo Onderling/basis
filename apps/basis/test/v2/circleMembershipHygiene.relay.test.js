@@ -35,8 +35,8 @@ import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { removeCircleMember, leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 
-const CIRCLE_A = 'circle-membership-hygiene';
-const CIRCLE_B = 'koor-membership-hygiene';
+let CIRCLE_A;
+let CIRCLE_B;
 const rnd = () => Math.random().toString(36).slice(2, 8);
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,14 +66,14 @@ describe('B4 — a removed member is silenced in THAT circle only (real relay)',
     await connectNodesOverRelay([admin, bram, cato], { relayUrl });
 
     // Circle A: admin + bram + cato. Circle B: admin + bram.
-    await createCircle(admin, { groupId: CIRCLE_A, name: 'Circle (hygiene)' });
+    await createCircle(admin, { setId: (id) => { CIRCLE_A = id; }, name: 'Circle (hygiene)' });
     await settleMember(admin, CIRCLE_A);
     expect((await joinExistingCircle(admin, bram, { groupId: CIRCLE_A, handle: 'bram' })).joined.ok).toBe(true);
     await settleMember(bram, CIRCLE_A);
     expect((await joinExistingCircle(admin, cato, { groupId: CIRCLE_A, handle: 'cato' })).joined.ok).toBe(true);
     await settleMember(cato, CIRCLE_A);
 
-    await createCircle(admin, { groupId: CIRCLE_B, name: 'Koor (hygiene)' });
+    await createCircle(admin, { setId: (id) => { CIRCLE_B = id; }, name: 'Koor (hygiene)' });
     await settleMember(admin, CIRCLE_B);
     expect((await joinExistingCircle(admin, bram, { groupId: CIRCLE_B, handle: 'bram-b' })).joined.ok).toBe(true);
     await settleMember(bram, CIRCLE_B);

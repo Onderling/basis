@@ -32,10 +32,9 @@ describe.skip('GATE — circle chat via the REAL receiver over REAL NKN', () => 
     console.log('[gate-nkn] both connected over NKN in', Date.now() - t0, 'ms');
 
     const tPair = Date.now();
-    await pairCircle(A, B);
+    const { groupId } = await pairCircle(A, B);
     console.log('[gate-nkn] paired over NKN in', Date.now() - tPair, 'ms');
 
-    const groupId = 'peer-circle';
     const msgId = 'm-' + Math.random().toString(36).slice(2);
     const text = 'hello over real NKN';
     const tChat = Date.now();

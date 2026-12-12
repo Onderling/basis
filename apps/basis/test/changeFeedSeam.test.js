@@ -6,7 +6,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, connectAgentsOverBus, pairCircle, until, teardown } from './support/pairRealAgents.js';
 
-const CIRCLE_ID = 'change-seam';
+let CIRCLE_ID;
 
 describe('the change seam between two real nodes', () => {
   let A; let B;
@@ -20,7 +20,7 @@ describe('the change seam between two real nodes', () => {
       bootRealAgentNode('B', { itemsLane: true, agentOpts: { onItemLanded: (circleId, item) => landedB.push({ circleId, id: item?.id, title: item?.title }) } }),
     ]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Seam', handle: 'seam' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Seam', handle: 'seam' });
     await A.agent.ensureCircleSync?.(CIRCLE_ID);
     await B.agent.ensureCircleSync?.(CIRCLE_ID);
     const made = await A.agent.circleStoreFor(CIRCLE_ID).put({ type: 'calendar-event', title: 'tandarts', startsAt: '2026-10-12T12:00:00.000Z' }, { by: 'a' });

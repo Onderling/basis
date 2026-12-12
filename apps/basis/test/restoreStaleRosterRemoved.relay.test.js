@@ -34,7 +34,7 @@ const memStorage = () => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } };
 };
 
-const HUIS = 'circle-huis';
+let HUIS;
 const AFTER = 'geschreven na het herstel';
 
 const chatIn = (node, circleId) => node.chatRail.storedStatements(circleId)
@@ -55,7 +55,7 @@ describe('a restore from an old copy does not write to a person removed since', 
     await connectNodesOverRelay([anna, bea, cas], { relayUrl: relay.url });
 
     // Anna founds Huis; Bea and Cas join.
-    await pairCircle(anna, bea, { groupId: HUIS, name: 'Huis', handle: 'bea' });
+    await pairCircle(anna, bea, { setId: (id) => { HUIS = id; }, name: 'Huis', handle: 'bea' });
     await joinExistingCircle(anna, cas, { groupId: HUIS, handle: 'cas' });
     await bindCircleAddresses([anna, bea, cas], HUIS);
     await Promise.all([anna, bea, cas].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: HUIS })));

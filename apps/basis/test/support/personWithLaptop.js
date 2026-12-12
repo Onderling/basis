@@ -17,12 +17,12 @@ const opts = (agentOpts = {}) => ({ itemsLane: true, agentOpts: { allowAddressFa
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 
 /** @returns {Promise<{relay, phone, bea, laptop, phrase: string}>} */
-export async function bootPersonWithLaptop(circleId) {
-  const bindKeys = (node) => bindCircleAddressKeysFor({ agent: node.agent, circleId });
+export async function bootPersonWithLaptop(setId) {
   const relay = await startJourneyRelay();
   const [phone, bea] = await Promise.all([bootRealAgentNode('phone', opts({ ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() })), bootRealAgentNode('bea', opts())]);
   await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-  await createCircle(phone, { groupId: circleId, name: 'R' });
+  const { groupId: circleId } = await createCircle(phone, { setId, name: 'R' });
+  const bindKeys = (node) => bindCircleAddressKeysFor({ agent: node.agent, circleId });
   expect((await joinExistingCircle(phone, bea, { groupId: circleId, handle: 'bea' })).joined.ok).toBe(true);
   await bindCircleAddresses([phone, bea], circleId);
   await Promise.all([phone, bea].map(bindKeys));

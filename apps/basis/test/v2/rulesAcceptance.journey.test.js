@@ -13,7 +13,7 @@ import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 import { joinCircleFromInvite, buildCircleInviteUri } from '../../src/v2/circleInvite.js';
 
-const C = 'rules-gated-circle';
+let C;
 const members = async (n) => (await n.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C }))?.members ?? [];
 const rowOf = (rows, webid) => rows.find((m) => (m.webid ?? m.addr ?? m.ref) === webid) ?? null;
 
@@ -42,7 +42,7 @@ describe('rules acceptance — J-RA1 + J-RA2 over the production join path', () 
 
     // A creates the circle — createGroupV2 writes a rules doc (version 1) for every circle, so this
     // circle is rules-gated from birth.
-    await createCircle(A, { groupId: C, name: 'Rules-gated' });
+    await createCircle(A, { setId: (id) => { C = id; }, name: 'Rules-gated' });
 
     // B joins THROUGH THE WIZARD CHAIN with the rules ticked (rulesAccepted: true → 'v'1 on the statement).
     const okJoin = await joinExistingCircle(A, B, { groupId: C, handle: 'bee' });

@@ -14,7 +14,7 @@ import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 
-const G = 'pod-circle';
+let G;
 const POD = 'https://pod.example/circles/pod-circle/';
 const WEBID = 'https://bo.pods.example/profile/card#me';
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -38,7 +38,7 @@ describe("a joiner's pod WebID goes to the admitting admin's grant, and nowhere 
     const route = admin.circleControlAgentRouter.addMember;
     admin.circleControlAgentRouter.addMember = async (a) => { grants.push(a); return route(a); };
 
-    await createCircle(admin, { groupId: G, name: 'Pod' });
+    await createCircle(admin, { setId: (id) => { G = id; }, name: 'Pod' });
     await bindCircleAddresses([admin], G);
     const corJoin = await joinExistingCircle(admin, cor, { groupId: G, handle: 'cor', podUrl: POD });
     expect(corJoin.joined?.error, JSON.stringify(corJoin.joined)).toBeUndefined();

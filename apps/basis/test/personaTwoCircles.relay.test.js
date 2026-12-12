@@ -24,8 +24,8 @@ import { buildCircleInviteUri, joinCircleFromInvite } from '../src/v2/circleInvi
 import { EventLog } from '../src/eventLog.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 
-const X = 'circle-x-default';
-const Y = 'circle-y-persona';
+let X;
+let Y;
 const rowOf = (roster, webid) => roster.find((m) => (m?.webid ?? m?.id) === webid) ?? null;
 
 describe('two personas of one device, seen by a co-member of both circles', () => {
@@ -44,8 +44,8 @@ describe('two personas of one device, seen by a co-member of both circles', () =
     personaId = (await dev.agent.callSkill('agents', 'createProfile', { name: 'Buurt' })).id;
     B = dev.agent.persona(personaId);
 
-    await createCircle(cor, { groupId: X, name: 'X' });
-    await createCircle(cor, { groupId: Y, name: 'Y' });
+    await createCircle(cor, { setId: (id) => { X = id; }, name: 'X' });
+    await createCircle(cor, { setId: (id) => { Y = id; }, name: 'Y' });
     // X as the default — the join as it has always been
     await joinExistingCircle(cor, dev, { groupId: X, handle: 'anne' });
     // Y as persona B: on the relay on B's own socket, then the wizard's own path (finalSubmit binds before the redeem)

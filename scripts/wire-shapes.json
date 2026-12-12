@@ -1,5 +1,5 @@
 {
-  "wire": 1,
+  "wire": 2,
   "rows": {
     "__pairReq": {"home":"direct","blockList":true,"v":1,"fields":"__pairReq:object"},
     "calendar-cancel": {"home":"direct","blockList":true,"v":1,"fields":"eventId:string sentAt:number subtype:string title:string? type:string"},
@@ -45,7 +45,7 @@
     "device-profile-facts": {"home":"own","v":1,"fields":"disclosure:object factsAt:number keyTimes:object properties:object subtype:string"},
     "device-profile-facts-catchup-request": {"home":"own","v":1,"fields":"subtype:string"},
     "file-share": {"home":"direct","blockList":true,"v":1,"fields":"file:object msgId:string? sealed:object? sentAt:number? subtype:string type:string"},
-    "group-redeem-request": {"home":"direct","blockList":true,"v":2,"fields":"circleAddress:string circleAddressProof:string code:string groupId:string memberProof:string? peerDisplay:string personKey:object podWebId:string? profileKind:string? requestId:string rulesAccepted:string? sentAt:number shareCard:boolean subtype:string type:string","additive":"one optional field (the joiner's own key over its address); an older admin ignores it and admits as before, and a re-tell from that row is then taken only where the address is already on the member's row"},
+    "group-redeem-request": {"home":"direct","blockList":true,"v":3,"fields":"circleAddress:string circleAddressProof:string code:string groupId:string joinPair:object? memberProof:string? peerDisplay:string podWebId:string? profileKind:string? requestId:string rulesAccepted:string? sentAt:number shareCard:boolean subtype:string type:string"},
     "group-redeem-response": {"home":"direct","blockList":true,"v":1,"fields":"circleAddress:string? circleAddressProof:string? codeId:string? confirmedByDisplay:string? error:string? joinStatement:object? ok:boolean? requestId:string sentAt:number subtype:string type:string validUntil:number?"},
     "identity-link": {"home":"direct","blockList":false,"v":1,"fields":"statement:object subtype:string unlinked:boolean?"},
     "identity-link-revoke": {"home":"direct","blockList":true,"v":1,"fields":"revocation:object subtype:string"},

@@ -47,6 +47,8 @@ export async function bootPersonWithLaptop(circleId) {
   });
   expect(consumed.circles?.find((c) => c.circleId === circleId)?.ok, JSON.stringify(consumed)).toBe(true);
   laptop.adversary.person = phone.pubKey;
+  // the person's member key, which every device of theirs holds: what a thief reads off the laptop
+  laptop.adversary.memberKey = laptop.agent.sa.agent.identity;
   await bindKeys(laptop);
   return { relay, phone, bea, laptop, phrase };
 }

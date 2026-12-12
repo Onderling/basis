@@ -20,4 +20,10 @@ describe('a partial ceremony', () => {
     expect(line).toMatch(/algemene persona/);
     expect(line).not.toBe('circle.revoke.outcome_partial');
   });
+  it('a key that was not renewed is its own line, behind both doors; a circle left out comes first', () => {
+    for (const keyPrefix of ['revoke', 'replace']) {
+      expect(ceremonyOutcomeText({ keyPrefix, outcome: 'partial', out: { undone: ['person-key:default'] }, t })).toMatch(/sleutel kon niet overal worden vernieuwd/);
+    }
+    expect(ceremonyOutcomeText({ keyPrefix: 'revoke', outcome: 'partial', out: { undone: ['general-circles', 'person-key:p-1'] }, t })).toMatch(/algemene persona/);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AgentIdentity, signSpine } from '@onderling/core';
+import { AgentIdentity, signJoinPair, signSpine } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import {
   makeMembershipRail, makeMembershipEmitter, makeMembershipPeerHandler,
@@ -206,22 +206,25 @@ describe('the membership rider — statements on the device log, roster folds th
 
 describe('the founder\'s own ANNOUNCE row does not cost them their foundership (the 08-27 lockout, second door — found 2026-09-16 in the two-relays walk)', () => {
   it('with an announce row + one admission on the trail, the creator is a founder, and their admin-signed join carries the joiner\'s person key onto the roster', async () => {
-    const rosterAll = [{ webid: FOUNDER, role: 'admin' }, { webid: 'webid:bea', role: 'member' }];
-    const wire = [];
-    const admin = await device(FOUNDER, rosterAll, wire);
+    // a member's webid is its own key: what each brings to the circle is signed by it
+    const founderKey = await AgentIdentity.generate(new VaultMemory()), beaId = await AgentIdentity.generate(new VaultMemory());
+    const founder = founderKey.pubKey, beaWebid = beaId.pubKey;
+    const brings = (id, name) => signJoinPair(id, { circleId: CIRCLE, commitment: `${name}-commitment`, personKey: { version: 1, pubKey: `${name}-person-key` } });
+    const rosterAll = [{ webid: founder, role: 'admin' }, { webid: beaWebid, role: 'member' }];
+    const admin = await device(founder, rosterAll, []);
     // The trail exactly as the real shell writes it on the creator's device: the creator's own per-circle
     // address announce (redeemedBy = me, no admitter) and the joiner's peer redemption confirmed by me.
     const rows = [
-      { id: 'ann-1', source: { groupId: CIRCLE, redeemedBy: FOUNDER, signingPublicKey: FOUNDER, channel: 'announce', announcedAt: 900 } },
-      { id: 'red-1', source: { groupId: CIRCLE, redeemedBy: 'webid:bea', confirmedBy: FOUNDER, channel: 'peer', redeemedAt: 1000 } },
+      { id: 'ann-1', source: { groupId: CIRCLE, redeemedBy: founder, signingPublicKey: founder, channel: 'announce', announcedAt: 900 } },
+      { id: 'red-1', source: { groupId: CIRCLE, redeemedBy: beaWebid, confirmedBy: founder, channel: 'peer', redeemedAt: 1000 } },
     ];
-    const beaKey = { version: 1, pubKey: 'BEA-PERSON-KEY' };
-    await admin.emit({ kind: 'create', circleId: CIRCLE, subject: FOUNDER, payload: { personKey: { version: 1, pubKey: 'ADMIN-PERSON-KEY' } } });
-    await admin.emit({ kind: 'join', circleId: CIRCLE, subject: 'webid:bea', payload: { redemptionRef: 'red-1', personKey: beaKey } });
-    const roster = await rosterOf(admin, rows, [{ webid: FOUNDER, role: 'admin' }]);
-    const me = roster.find((r) => r.webid === FOUNDER), bea = roster.find((r) => r.webid === 'webid:bea');
+    await admin.emit({ kind: 'create', circleId: CIRCLE, subject: founder, payload: { joinPair: brings(founderKey, 'admin') } });
+    await admin.emit({ kind: 'join', circleId: CIRCLE, subject: beaWebid, payload: { redemptionRef: 'red-1', joinPair: brings(beaId, 'bea') } });
+    const roster = await rosterOf(admin, rows, [{ webid: founder, role: 'admin' }]);
+    const me = roster.find((r) => r.webid === founder), bea = roster.find((r) => r.webid === beaWebid);
     expect(me?.adminVia, 'the creator lost foundership to their own announce row').toBe('founder');
-    expect(bea?.personKey, 'the admin-signed join was dropped before the key fold').toEqual(beaKey);
-    expect(me?.personKey).toEqual({ version: 1, pubKey: 'ADMIN-PERSON-KEY' });
+    expect(bea?.personKey, 'the admin-signed join was dropped before the key fold').toEqual({ version: 1, pubKey: 'bea-person-key' });
+    expect(me?.personKey).toEqual({ version: 1, pubKey: 'admin-person-key' });
+    expect([me?.ceremonyCommitment, bea?.ceremonyCommitment]).toEqual(['admin-commitment', 'bea-commitment']);
   });
 });

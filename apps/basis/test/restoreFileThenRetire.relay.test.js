@@ -36,7 +36,7 @@ describe('a restore from phrase and file, then the retire with "I was the only o
     const shared = 'nkn-aan-restore';
     const alone = 'solo-restore';
     relay = await startJourneyRelay();
-    const fairRef = {}; const newRef = {};
+    const fairRef = {};
     const phone = await bootRealAgentNode('noor-lost', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
     const fair = await bootRealAgentNode('fair', { verifyChatBinding: productionBinding(fairRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     fairRef.node = fair;
@@ -56,19 +56,20 @@ describe('a restore from phrase and file, then the retire with "I was the only o
 
     // 2 + 3, TWICE: the phone in the walk had been restored and retired once that morning (the heal), and its file was
     // made after that; the second restore, from that file, is the one that cut Noor off
-    let node = null; let r = null; let afterFile = null; let madeAt = null;
+    let node = null; let r = null; let afterFile = null; let madeAt = null; let other = null;
     let file = exported.file;
     for (const cycle of [1, 2]) {
+      const cycleRef = {};   // each phone verifies against its own roster
       // 2 — the restore, as the shells do it: the phrase, a restart, the file, its enrol offer consumed
       const opts = {
         agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), hostVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log(), restoreAnswerWaitMs: 3000 },
-        verifyChatBinding: productionBinding(newRef),
+        verifyChatBinding: productionBinding(cycleRef),
       };
       const pre = await bootRealAgentNode(`noor-pre-${cycle}`, { agentOpts: { ownerRootVault: opts.agentOpts.ownerRootVault, chatVault: opts.agentOpts.chatVault } });
       expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
       await teardown(pre);
       node = await bootRealAgentNode(`noor-new-${cycle}`, opts);
-      newRef.node = node;
+      cycleRef.node = node;
       nodes.push(node);
       await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
       const imported = await node.agent.callSkill('household', 'importRecoveryFile', { file });
@@ -91,6 +92,14 @@ describe('a restore from phrase and file, then the retire with "I was the only o
       if (cycle === 2) for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(shared, lane);
 
       // 3 — held for the solo circle, lifted by the person's word, then through
+      // …and in cycle 2 it ANSWERS the restored phone's asks in the shared circle, from its own device address, all through
+      // the retire (as the lanes report an answer: `restoreCatchUpAnswered`; this harness lists it as no sibling to ask)
+      let ownAnswers = null;
+      if (cycle === 2) {
+        const from = other.agent.ownDeviceAddress('default');
+        expect(from, 'the other device has no device address').toBeTruthy();
+        ownAnswers = setInterval(() => { for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(shared, lane, from); }, 100);
+      }
       const retire = () => node.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase });
       r = await retire();
       if (r?.outcome === HISTORY_LOADING) {
@@ -99,6 +108,7 @@ describe('a restore from phrase and file, then the retire with "I was the only o
         const done = await until(async () => { r = await retire(); return r?.ok ? true : null; }, { timeout: 60_000, step: 1000 });
         expect(done, `the retire never went through: ${JSON.stringify(r)}`).toBe(true);
       }
+      if (ownAnswers) clearInterval(ownAnswers);
       expect(r?.ok, JSON.stringify(r)).toBe(true);
       console.info(`[l1469-test] cycle ${cycle}: after the file ${afterFile}, after the retire ${node.agent.circleAddressFor(shared)}; rekey ${JSON.stringify(r.rekey)}`);
       if (cycle === 1) {
@@ -106,8 +116,10 @@ describe('a restore from phrase and file, then the retire with "I was the only o
         const again = await node.agent.callSkill('household', 'exportRecoveryFile', {});
         expect(again.ok, JSON.stringify(again)).toBe(true);
         file = again.file;
-        await teardown(node);
-        nodes = nodes.filter((n) => n !== node);
+        // NOOR'S OTHER DEVICE STAYS ONLINE (not lost after all, or the lost one still running): it is not tombstoned
+        // until the retire's own step, so the restored phone asks it first, and it answers whatever Fair's door says.
+        // Its answer must not keep the phone at an epoch Fair retired.
+        other = node;
       }
     }
     const now = node.agent.circleAddressFor(shared);

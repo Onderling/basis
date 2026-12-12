@@ -753,23 +753,38 @@ export async function createRealHouseholdAgent(opts = {}) {
    * DOES A MEMBER ANSWER THIS DEVICE WHERE IT STANDS NOW: each circle is asked (askHeldCircle, every lane), and the circles
    * a catch-up answer came back from within one answer window are returned. A member whose door refuses the address this
    * device speaks from never answers, so an answer is the one sign the address is admitted there; the device cannot know
-   * it before it asks. `all`: wait for every circle (else the first answer ends it). Asked twice, at the start and halfway:
-   * an ask that overtakes the announcement it follows is refused once.
+   * it before it asks. ONLY ANOTHER MEMBER'S ANSWER COUNTS (`from` on a row that is not this self's): the person's own
+   * other devices are asked first, and one of them (not tombstoned yet, or the lost one) answers from any epoch, whatever
+   * the members' doors say. An answer without `from` counts for nothing. The first answer ends it. Asked twice, at the start and halfway: an ask that overtakes the announcement it follows is refused once.
    */
-  const answeredHere = (circleIds, { all = false } = {}) => new Promise((resolve) => {
+  const answeredHere = async (circleIds) => {
     const want = new Set(circleIds);
     const got = new Set();
-    if (!want.size) { resolve(got); return; }
-    let done = false;
-    const timers = [];
-    const listen = (a) => { if (!want.has(a?.circleId)) return; got.add(a.circleId); if (!all || got.size === want.size) finish(); };
-    function finish() { if (done) return; done = true; catchUpAnswers.delete(listen); for (const t of timers) clearTimeout(t); resolve(got); }
-    catchUpAnswers.add(listen);
-    const lanes = [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE];
-    const ask = () => { if (!done) for (const c of want) if (!got.has(c)) askHeldCircle(c, lanes); };
-    timers.push(setTimeout(ask, Math.floor(RESTORE_ANSWER_WAIT_MS / 2)), setTimeout(finish, RESTORE_ANSWER_WAIT_MS));
-    ask();
-  });
+    if (!want.size) return got;
+    const membersAt = new Map();   // circle → the addresses its OTHER members' rows hold
+    for (const c of want) {
+      let rows = [];
+      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []; } catch { rows = []; }
+      const me = circleSelfRef(c);
+      membersAt.set(c, new Set(rows.filter((m) => (m?.webid ?? m?.addr ?? m?.ref) !== me)
+        .flatMap((m) => [m?.circleAddress, ...(m?.circleAddresses ?? []).map((x) => (typeof x === 'string' ? x : x?.address))]).filter(Boolean)));
+    }
+    return new Promise((resolve) => {
+      let done = false;
+      const timers = [];
+      const lanes = [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE];
+      const listen = (a) => {
+        if (!want.has(a?.circleId) || typeof a?.from !== 'string' || !membersAt.get(a.circleId)?.has(a.from)) return;
+        got.add(a.circleId);
+        finish();
+      };
+      function finish() { if (done) return; done = true; catchUpAnswers.delete(listen); for (const t of timers) clearTimeout(t); resolve(got); }
+      catchUpAnswers.add(listen);
+      const ask = () => { if (!done) for (const c of want) if (!got.has(c)) askHeldCircle(c, lanes); };
+      timers.push(setTimeout(ask, Math.floor(RESTORE_ANSWER_WAIT_MS / 2)), setTimeout(finish, RESTORE_ANSWER_WAIT_MS));
+      ask();
+    });
+  };
   /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
    *  member walk never asks them), then the members. Never waits. */
   async function askHeldCircle(c, lanes) {
@@ -5583,6 +5598,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (!epochSeeking.has(pid) && Date.now() - (epochSeekExhaustedAt.get(pid) ?? -Infinity) < RESTORE_EPOCH_SEEK_AGAIN_MS) continue;
       const profileSeed = root.deriveAgentSeed(pid);
       const mine = new Set(circles);
+      // one member answering in ANY circle keeps the whole persona here: the epoch is persona-wide, one root for every circle
       if (everyCircle && !epochSeeking.has(pid) && (await answeredHere(circles)).size) continue;   // a member answers here: stay
       // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
       let all = [];
@@ -5770,7 +5786,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     const retired = await retireAddresses({ root, circleIds: circles, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) });
     // 5. HAND the next root, with a proof for every circle it moved, to the surviving full devices (the revoked one's tombstone is already written)
     if (!handOver) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: circles }).catch(() => ({ handed: 0 }));
-    return { ok: true, epoch, introduced: introduced.length, rotated, retired: retired.length, handOver };
+    // ANNOUNCED, not taken: what went out; whether a member took it is the next line crossing, not a field (sent is not admitted)
+    return { ok: true, epoch, announced: introduced.length, rotated, retired: retired.length, handOver };
   };
 
   hostAgent.register('revokeDevice', async ({ parts }) => {
@@ -12257,7 +12274,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      *  a retire the hold stopped that no retire has finished since (Today's set-up strip says so). */
     restoreCatchUpAnswered: (circleId, lane, from = null) => {
       // every answer is told, whether or not the hold still waits for it: a ceremony asks whether a member answers HERE
-      for (const fn of catchUpAnswers) { try { fn({ circleId, lane, from }); } catch { /* a listener never breaks a receive */ } }
+        for (const fn of catchUpAnswers) { try { fn({ circleId, lane, from }); } catch { /* a listener never breaks a receive */ } }
       return restoreHold.answerCircle(circleId, lane);
     },
     // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored

@@ -1685,14 +1685,15 @@ the circle refused something, and pulls the circle's lanes once when its roster 
 history arrived. So it starts under the **restore hold** (`restoreHold.js`, decided 2026-12-03): nothing is signed as
 an address the registry lists in a circle until the pod's history read or a member's catch-up answered that lane in
 full. A circle it founds while held is not held; a circle the recovery file lists with only this person is released
-by the person (they confirm nobody else was in these). A restored device comes back at its persona's first epoch (it holds no
-root to move with until a ceremony with the phrase), which the members may have retired. So before the retire
+by the person (they confirm nobody else was in these). A restored device comes back at the epoch its recovery file names, or at
+its persona's first epoch when it has no file; either may be one the members have retired. So before the retire
 ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at
 (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
 whatever the members' doors say. When no member answers, it asks from other epochs in turn: first the ones its own
 rows show live, then upward. An epoch it only tried stays in memory; the one a member answers at is written down, and
 the ceremony then re-keys above it. A hold that was answered earlier does not count for this: the answer must be a
-fresh one, at the epoch tried.
+fresh one, at the epoch tried. When no epoch answers (the members are all away), the device goes back to the epoch it
+started at and does not seek again for five minutes.
 
 *Where the runtime does not match this yet:* a re-key run on a device that does not sign for the circle at that
 moment says the next address by announcement only; a restored device keeps no previous root, so in a circle of two

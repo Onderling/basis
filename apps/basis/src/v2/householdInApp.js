@@ -2,7 +2,7 @@
  * householdInApp — the household in a person's own app.
  *
  * A household bot's lists, chores and agenda are typed items in ONE circle store, under the bot's own circle id
- * (`householdCircleIdFor`). A person who links their Basis identity (`/koppel`) and says yes joins that circle from
+ * (`householdCircleOf`, minted at its first boot). A person who links their Basis identity (`/koppel`) and says yes joins that circle from
  * their app: an invite bound to the chat key they linked, single use, for a day. The circle's rules are made the first
  * time someone is invited — the bot founds it, so the bot is its admin — so a household nobody takes into an app never
  * becomes a circle at all.
@@ -32,7 +32,7 @@ export function createHouseholdInApp({ callSkill, circleId, selfWebid, name, rel
     // one of the bot's circles already (the question the pair roster asks; a rules read answers in words)
     const mine = await callSkill('pinboard', 'listMyCircles', {}).catch(() => null);
     if ((mine?.circles ?? []).includes(circleId)) return { created: false };
-    await quickCreateCircle({ callSkill, id: circleId, founderPubKey: selfWebid, name: (typeof name === 'function' ? name() : name) || 'Huishouden' });
+    await quickCreateCircle({ callSkill, id: circleId, name: (typeof name === 'function' ? name() : name) || 'Huishouden' });
     if (typeof onCreated === 'function') { try { await onCreated({ circleId }); } catch { /* the next boot registers */ } }
     return { created: true };
   }

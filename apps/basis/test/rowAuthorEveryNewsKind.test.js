@@ -15,7 +15,7 @@ import { VaultNodeFs } from '@onderling/vault';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 import { createRealHouseholdAgent } from '../src/core/agent/realAgent.js';
 import { ensureHouseholdLists } from '../src/v2/householdTemplate.js';
-import { HOUSEHOLD_BOT_STORE_OPTS, householdCircleIdFor } from '../src/v2/householdBotStore.js';
+import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
 import { landingKindOf, itemAuthor } from '../src/v2/itemLanding.js';
 
 const NAMES = { 'circle.lists.template.shopping': 'Boodschappen', 'circle.lists.template.chores': 'Klusjes', 'circle.lists.template.repairs': 'Reparaties', 'circle.lists.template.schedule': 'Agenda' };
@@ -37,7 +37,7 @@ describe('every news kind in a circle names its maker', () => {
     const call = (a, o, x) => agent.callSkill(a, o, x);
     await ensureHouseholdLists({ callSkill: call, t });
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-    const circleId = householdCircleIdFor(agent.identity?.chat?.pubKey ?? agent.circleSelf?.(null)?.webid);
+    const circleId = agent.householdCircleId;   // minted at its first boot
     const said = [
       await call('calendar', 'addEvent', { title: 'tandarts', when: `${tomorrow}T10:00:00.000Z`, duration: '30m' }),
       await call('lists', 'addToList', { list: 'Klusjes', text: 'ramen lappen', assignee: 'mij', due: tomorrow }),

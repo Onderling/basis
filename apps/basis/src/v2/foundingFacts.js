@@ -16,7 +16,7 @@ import { verifyJoinPair, signJoinPair, foundingGivesId, circleIdOfFounding, newF
  *                                                          (the agent's `membershipRead.landed`; [] before it exists)
  */
 export function createFoundingFacts({ landed } = {}) {
-  const held = new Map();   // circleId → { founder, nonce }: minted here, or kept by the recovery file
+  const held = new Map();   // circleId → { founder, nonce, personKey }: minted here, or kept (the recovery file, the bot's vault)
   const read = new Map();   // circleId|founder → nonce, once read off the lane (the facts never change)
 
   /** The creation's nonce where `founder` founded `circleId`, else null. */
@@ -48,7 +48,7 @@ export function createFoundingFacts({ landed } = {}) {
     if (!founder || !authority || !personKey) return { ok: false, reason: !authority ? 'no-authority' : (!founder ? 'no-founder' : 'no-person-key') };
     const nonce = newFoundingNonce();
     const circleId = circleIdOfFounding({ founder, commitment: ceremonyCommitment(authority, { nonce }), personKey, nonce }, { prefix });
-    held.set(circleId, { founder, nonce });
+    held.set(circleId, { founder, nonce, personKey });
     return { ok: true, circleId };
   };
 
@@ -64,11 +64,30 @@ export function createFoundingFacts({ landed } = {}) {
    */
   const keptPair = ({ circleId, from, kept, identity, commitmentFor }) => {
     if (!kept || kept.founder !== from || !identity) return null;
-    held.set(circleId, { founder: from, nonce: kept.nonce });
+    held.set(circleId, { founder: from, nonce: kept.nonce, personKey: kept.personKey });
     return signJoinPair(identity, { circleId, commitment: commitmentFor(circleId), personKey: kept.personKey, nonce: kept.nonce });
   };
 
-  return { nonceOf, mint, keptPair };
+  /**
+   * Hold again a nonce this device minted at an earlier start and kept itself (the household bot's circle, minted at its
+   * first boot and founded at its first invite), so the creation says it. Only when the kept facts give the id.
+   * @param {{circleId: string, founder: string, nonce: string, personKey: {version: number, pubKey: string}, authority: string}} k
+   * @returns {boolean}  held
+   */
+  const holdKept = ({ circleId, founder, nonce, personKey, authority } = {}) => {
+    if (typeof circleId !== 'string' || typeof nonce !== 'string' || !founder || !authority || !personKey) return false;
+    if (!foundingGivesId(circleId, { founder, commitment: ceremonyCommitment(authority, { nonce }), personKey, nonce })) return false;
+    held.set(circleId, { founder, nonce, personKey });
+    return true;
+  };
+
+  /**
+   * The person key a HELD founding was minted with, else null: the creation's pair says that one, never the key held
+   * now, which may have moved on since the mint (the facts must still give the id).
+   */
+  const heldPersonKeyOf = (circleId, founder) => { const h = held.get(circleId); return h?.founder === founder ? (h.personKey ?? null) : null; };
+
+  return { nonceOf, mint, keptPair, holdKept, heldPersonKeyOf };
 }
 
 /**

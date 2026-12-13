@@ -9,6 +9,7 @@ import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
+import { pairFounderOf } from '../src/v2/pairCircleId.js';
 import { EventLog } from '../src/eventLog.js';
 import { materializeScreen } from '../src/v2/userScreenBlocks.js';
 import { plusEditFor, plusShareTargets, plusShareOp } from '../src/v2/vandaagPlus.js';
@@ -33,6 +34,11 @@ describe('an own appointment shared with a contact', () => {
     // the pair circle, found on each side as the app finds it (its id is the founder's mint)
     pair = await pairCircleWith(anne, bob.pubKey);
     expect(await pairCircleWith(bob, anne.pubKey), 'the pair circle on Bob').toBe(pair);
+    // whom it was founded for is in its rules (how the founder finds it again before the other side joins)
+    const rulesOf = async (node) => (await node.agent.callSkill('pinboard', 'getGroupRules', { groupId: pair }))?.doc ?? null;
+    const founder = pairFounderOf(anne.pubKey, bob.pubKey) === anne.pubKey ? anne : bob;
+    const other = founder === anne ? bob : anne;
+    expect((await rulesOf(founder))?.pairFor, 'the founder\'s rules say whom it was founded for').toBe(other.pubKey);
     // …and each is on the other's roster: the pair circle with a contact is the one that names them (a lookup)
     const names = async (n, other) => (((await n.agent.callSkill('pinboard', 'listGroupMembers', { groupId: pair }))?.members ?? []).some((m) => m?.webid === other.pubKey) ? true : null);
     expect(await until(() => names(anne, bob), { timeout: 30_000, step: 300 }), 'Bob on Anne\'s pair roster').toBe(true);

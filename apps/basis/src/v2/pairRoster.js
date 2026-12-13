@@ -28,6 +28,7 @@ import { buildCircleInviteUri, joinCircleFromInvite } from './circleInvite.js';
 import { decodeInvite, applyJoinRevealState } from '../core/wizards/joinGroupState.js';
 import { personaOfContact } from './contactPersona.js';
 import { bookRowsOf } from './contactsSource.js';
+import { rulesDocFromAnswer } from './circleRules.js';
 import { isKeylessContact, KEYLESS_REFUSAL } from '@onderling/item-types';
 
 export { PAIR_CIRCLE_PREFIX, isPairCircleId, pairFounderOf } from './pairCircleId.js';
@@ -132,15 +133,7 @@ export function createPairRoster({
     return isKeylessContact(row ?? { webid });   // the book row decides; an id it does not hold, by its shape
   };
   /** Our pair circle with this contact: a lookup (`findPairCircle`), never an id summed from the two of us. */
-  // what this side founded for a contact who has not joined yet: until they do, the circle holds only me, so the lookup
-  // finds it by their book row (`recordFounded`) or, for one not in the book, by this note
-  const foundedFor = new Map();   // contact → circle id
-  const ourPairCircle = async (contactWebid) => {
-    const found = await findPairCircle({ callSkill, contactWebid, self: await meFor(contactWebid) });
-    if (found) return found;
-    const noted = foundedFor.get(contactWebid);
-    return noted && (await myCircles()).has(noted) ? noted : null;
-  };
+  const ourPairCircle = async (contactWebid) => findPairCircle({ callSkill, contactWebid, self: await meFor(contactWebid) });
   /**
    * The level the contact row records (chosen at the add, or on the thread) is set for the pair circle's context once
    * the circle exists: before it does there is no id to set it on, so the row carries it until the founding or the join.
@@ -182,17 +175,16 @@ export function createPairRoster({
       ...(persona && typeof relayUrl === 'function' && relayUrl() ? { relayUrl: relayUrl() } : {}),
       name: name ?? contactWebid.slice(0, 8),
       // the pair roster: hidden from Kringen, one place on its invite, no app in it — the roster is the point
-      rulesExtra: { pair: true, apps: [] },
+      // …and whom it was founded for: until they join it holds only me, and its rules are how it is found again
+      rulesExtra: { pair: true, pairFor: contactWebid, apps: [] },
       inviteMaxRedemptions: 1,
     });
     // The founder becomes reachable in its own circle at once (register this device's address there, announce
     // with the commitment) — the create wizard's `onDispatched` does this for a circle a person makes by hand;
     // a pair circle is made by the channel, so the same seam runs here.
     if (typeof onJoined === 'function') { try { await onJoined({ circleId }); } catch { /* the next boot registers */ } }
-    // found again at once: until they join the circle holds only me, and no one can sum its id — without this, every turn
-    // before they join would found another. On their row when they are in the book (never ADDED to it: founding is no
-    // reason to keep someone), and noted here either way
-    foundedFor.set(contactWebid, circleId);
+    // found again at once on their row when they are in the book (never ADDED to it: founding is no reason to keep
+    // someone); its rules (`pairFor`) find it otherwise, across a restart too
     let kept = false;
     try { kept = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).some((c) => c?.webid === contactWebid); } catch { kept = false; }
     if (kept) await recordOnContact(contactWebid, circleId);
@@ -427,18 +419,29 @@ export async function findPairCircle({ callSkill, contactWebid, self, mine = nul
   if (r === undefined) {
     try { r = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === contactWebid) ?? null; } catch { r = null; }
   }
-  /** The persons on a held circle's roster; null when it cannot be read. */
-  const personsOn = async (circleId) => {
-    try {
-      const members = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
-      return new Set(members.map((m) => m?.webid).filter((w) => typeof w === 'string' && w));
-    } catch { return null; }
+  /** The rows of a held circle's roster; null when it cannot be read. */
+  const rowsOn = async (circleId) => {
+    try { return (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { return null; }
   };
+  const personsIn = (rows) => (rows ? new Set(rows.map((m) => m?.webid).filter((w) => typeof w === 'string' && w)) : null);
+  const personsOn = async (circleId) => personsIn(await rowsOn(circleId));
   const onlyUs = (persons) => !!persons && [...persons].every((w) => w === self || w === contactWebid);
   if (typeof r?.pairCircleId === 'string' && pairs.includes(r.pairCircleId) && onlyUs(await personsOn(r.pairCircleId))) return r.pairCircleId;
+  const alone = [];
   for (const circleId of pairs) {
-    const persons = await personsOn(circleId);
+    const rows = await rowsOn(circleId);
+    const persons = personsIn(rows);
     if (persons?.has(contactWebid) && onlyUs(persons)) return circleId;
+    // I alone, and by FOUNDING it (my row's foundership, with the creation's nonce): one someone else founded "for" them,
+    // let me into and left, is not ours, and sharing there would share with whoever made it
+    const mine = rows?.find((m) => m?.webid === self);
+    if (persons?.size === 1 && mine?.adminVia === 'founder' && typeof mine?.ceremonyNonce === 'string') alone.push(circleId);
+  }
+  // one I founded that they have not joined yet: its rules say whom it was founded for
+  for (const circleId of alone) {
+    let rules = null;
+    try { rules = rulesDocFromAnswer(await callSkill('pinboard', 'getGroupRules', { groupId: circleId })); } catch { rules = null; }
+    if (rules?.pairFor === contactWebid) return circleId;
   }
   return null;
 }

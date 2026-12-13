@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import { View, Text, Pressable, Modal, StyleSheet } from 'react-native';
 
 import ThemedTextInput from './ThemedTextInput.js';
+import Btn from './Btn.js';   // the one button family
 import { theme } from './theme.js';
 import { t } from '../../core/localisation.js';
 import { typeBackSaid, checkSaid } from '../../../../basis/src/v2/ownerPhraseWords.js';
@@ -72,13 +73,10 @@ export default function OwnerPhraseTypeBack({ visible, mode = 'confirm', callSki
           {said ? <Text style={styles.said} testID={`owner-phrase-${mode}-said`}>{said}</Text> : null}
           <View style={styles.row}>
             {!done ? (
-              <Pressable style={[styles.button, styles.primary]} onPress={go} disabled={busy} testID={`owner-phrase-${mode}-go`}>
-                <Text style={styles.primaryLabel}>{t(mode === 'check' ? 'circle.mydata.check_submit' : 'circle.mydata.typeback_confirm')}</Text>
-              </Pressable>
+              <Btn variant="primary" onPress={go} disabled={busy} testID={`owner-phrase-${mode}-go`}
+                label={t(mode === 'check' ? 'circle.mydata.check_submit' : 'circle.mydata.typeback_confirm')} />
             ) : null}
-            <Pressable style={styles.button} onPress={close} testID={`owner-phrase-${mode}-close`}>
-              <Text style={styles.label}>{t('common.close')}</Text>
-            </Pressable>
+            <Btn variant="quiet" onPress={close} testID={`owner-phrase-${mode}-close`} label={t('common.close')} />
           </View>
         </Pressable>
       </Pressable>
@@ -94,8 +92,4 @@ const styles = StyleSheet.create({
   field: { minHeight: 96, fontSize: 15, lineHeight: 22, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 10, textAlignVertical: 'top' },
   said: { fontSize: 14, color: theme.color.ink, lineHeight: 20 },
   row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  button: { borderWidth: 1, borderColor: theme.color.accent, borderRadius: theme.radius.md, paddingVertical: 8, paddingHorizontal: 14 },
-  primary: { backgroundColor: theme.color.accent },
-  primaryLabel: { fontSize: 13, fontWeight: '600', color: theme.color.paper },
-  label: { fontSize: 13, fontWeight: '600', color: theme.color.accent },
 });

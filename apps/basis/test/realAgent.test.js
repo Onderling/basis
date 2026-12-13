@@ -350,15 +350,16 @@ describe('createRealHouseholdAgent — T5.2d secure-mesh seams', () => {
     const choices = makeNknChoiceStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } });
     const a = await createRealHouseholdAgent({ nknChoices: choices });
     await a.connectPeerTransport({ nknLib: lib });
-    const created = await a.callSkill('pinboard', 'createGroupV2', { groupId: 'circle-r', name: 'R', rules: {} });
+    const created = await a.callSkill('pinboard', 'createGroupV2', { name: 'R', rules: {} });
     expect(created?.error ?? null).toBeNull();
-    const code = (await a.callSkill('pinboard', 'getCurrentMembershipCode', { groupId: 'circle-r' }))?.code;
+    const circleR = created?.groupId;   // the create mints the id (core foundingId.js)
+    const code = (await a.callSkill('pinboard', 'getCurrentMembershipCode', { groupId: circleR }))?.code;
     expect(typeof code).toBe('string');
-    const r = await a.inviteNkn({ circleId: 'circle-r', inviteId: code, until: Date.now() + 3600_000, noConnectionPoint: true });
+    const r = await a.inviteNkn({ circleId: circleR, inviteId: code, until: Date.now() + 3600_000, noConnectionPoint: true });
     expect(r.keptOn).toBe(true);
     expect(Object.keys((await choices.read()).default?.invites ?? {})).toEqual([code]);
     // the admin rotates: the old code is superseded, so the invite it was in has ended
-    await a.callSkill('pinboard', 'rotateMyGroupCode', { groupId: 'circle-r' });
+    await a.callSkill('pinboard', 'rotateMyGroupCode', { groupId: circleR });
     let left = null;
     for (let i = 0; i < 50; i += 1) {
       left = await choices.read();

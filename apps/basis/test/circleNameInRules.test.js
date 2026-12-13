@@ -23,47 +23,47 @@ const headsOf = async (a, id) => ((await a.callSkill('pinboard', 'listOpenReques
 describe('a circle\'s name lives in its rules doc', () => {
   it('the maker\'s rules doc carries the name', async () => {
     const a = await boot();
-    await a.callSkill('pinboard', 'createGroupV2', { groupId: 'k1', name: 'Oud', rules: { text: 'Oud' } });
-    const [head] = await headsOf(a, 'k1');
+    const mintedK1 = (await a.callSkill('pinboard', 'createGroupV2', { name: 'Oud', rules: { text: 'Oud' } }))?.groupId;   // the create mints the id (core foundingId.js)
+    const [head] = await headsOf(a, mintedK1);
     expect(head?.source?.rules?.name).toBe('Oud');
     await a.shutdown?.();
   });
 
   it('a rules change through the rules screen\'s path keeps the name, and never writes the key as the name', async () => {
     const a = await boot();
-    await a.callSkill('pinboard', 'createGroupV2', { groupId: 'k1', name: 'Oud', rules: { text: 'Oud' } });
-    const got = await a.callSkill('pinboard', 'getGroupRules', { groupId: 'k1' });
+    const mintedK1 = (await a.callSkill('pinboard', 'createGroupV2', { name: 'Oud', rules: { text: 'Oud' } }))?.groupId;   // the create mints the id (core foundingId.js)
+    const got = await a.callSkill('pinboard', 'getGroupRules', { groupId: mintedK1 });
     const head = got?.rules?.source?.rules ?? got?.doc ?? null;
-    expect((await a.callSkill('pinboard', 'editGroupRules', { groupId: 'k1', rules: rulesForSave(head, { purpose: 'samen koken' }) }))?.version).toBe(2);
-    const v2 = (await headsOf(a, 'k1')).find((h) => Number(h?.source?.version) === 2);
+    expect((await a.callSkill('pinboard', 'editGroupRules', { groupId: mintedK1, rules: rulesForSave(head, { purpose: 'samen koken' }) }))?.version).toBe(2);
+    const v2 = (await headsOf(a, mintedK1)).find((h) => Number(h?.source?.version) === 2);
     expect(v2?.text, 'the newer head is named, not keyed').toBe('Oud');
-    expect(await nameOf(a, 'k1')).toBe('Oud');
+    expect(await nameOf(a, mintedK1)).toBe('Oud');
     await a.shutdown?.();
   });
 
   it('a newer head with a new name is the name (by version, not by which row came first)', async () => {
     const a = await boot();
-    await a.callSkill('pinboard', 'createGroupV2', { groupId: 'k1', name: 'Oud', rules: { text: 'Oud' } });
-    expect((await a.callSkill('pinboard', 'recordGroupRulesUpdate', { groupId: 'k1', rules: { name: 'Nieuw', text: 'x' }, version: 2 }))?.applied).toBe(true);
-    expect(await nameOf(a, 'k1')).toBe('Nieuw');
+    const mintedK1 = (await a.callSkill('pinboard', 'createGroupV2', { name: 'Oud', rules: { text: 'Oud' } }))?.groupId;   // the create mints the id (core foundingId.js)
+    expect((await a.callSkill('pinboard', 'recordGroupRulesUpdate', { groupId: mintedK1, rules: { name: 'Nieuw', text: 'x' }, version: 2 }))?.applied).toBe(true);
+    expect(await nameOf(a, mintedK1)).toBe('Nieuw');
     await a.shutdown?.();
   });
 
   it('a newer head WITHOUT a name never hides the name an older head carries', async () => {
     const a = await boot();
-    await a.callSkill('pinboard', 'createGroupV2', { groupId: 'k1', name: 'Oud', rules: { text: 'Oud' } });
-    await a.callSkill('pinboard', 'recordGroupRulesUpdate', { groupId: 'k1', rules: { text: 'x' }, version: 2 });
-    expect(await nameOf(a, 'k1')).toBe('Oud');
+    const mintedK1 = (await a.callSkill('pinboard', 'createGroupV2', { name: 'Oud', rules: { text: 'Oud' } }))?.groupId;   // the create mints the id (core foundingId.js)
+    await a.callSkill('pinboard', 'recordGroupRulesUpdate', { groupId: mintedK1, rules: { text: 'x' }, version: 2 });
+    expect(await nameOf(a, mintedK1)).toBe('Oud');
     await a.shutdown?.();
   });
 
   it('the recovery file\'s screen names a circle by its name, never its key', async () => {
     const a = await boot();
-    await a.callSkill('pinboard', 'createGroupV2', { groupId: 'k1', name: 'Oud', rules: { text: 'Oud' } });
+    const mintedK1 = (await a.callSkill('pinboard', 'createGroupV2', { name: 'Oud', rules: { text: 'Oud' } }))?.groupId;   // the create mints the id (core foundingId.js)
     // the membership the app's create flow files (a bare createGroupV2 files none; the file lists from memberships)
-    await a.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'k1', handle: 'me', address: 'relay:me-k1' });
+    await a.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: mintedK1, handle: 'me', address: 'relay:me-k1' });
     const listed = await a.callSkill('household', 'listRecoveryCircles', {});
-    expect(listed?.circles?.find((c) => c.id === 'k1')?.name).toBe('Oud');
+    expect(listed?.circles?.find((c) => c.id === mintedK1)?.name).toBe('Oud');
     await a.shutdown?.();
   });
 });

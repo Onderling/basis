@@ -11,8 +11,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './support/pairRealAgents.js';
-import { pairCircleIdFor } from '../src/v2/pairRoster.js';
+import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 
 describe('a contact holding both personas of one person', () => {
@@ -61,16 +60,15 @@ describe('a contact holding both personas of one person', () => {
 
   it('each self that writes forms its own pair circle with Cor, from its own key', async () => {
     const a = materialOf('default'); const w = materialOf(werkId);
-    const circles = { default: pairCircleIdFor(a.chat, cor.pubKey), werk: pairCircleIdFor(w.chat, cor.pubKey) };
-    expect(circles.werk).not.toBe(circles.default);
     // Anna files Cor under Werk and writes; Cor answers Werk — the circle that forms is Werk's
     await anna.agent.callSkill('pinboard', 'addContact', { webid: cor.pubKey, pubKey: cor.pubKey, displayName: 'Cor' });
     expect((await anna.agent.callSkill('pinboard', 'setContactPersona', { webid: cor.pubKey, persona: werkId }))?.error ?? null).toBe(null);
     await anna.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: cor.pubKey, text: 'hoi Cor, van het werk', messageId: 'w-1' }).sent;
     await cor.contactThreadChannel.sendTurn({ peerAddr: w.chat, threadId: w.chat, text: 'hoi collega', messageId: 'w-2' }).sent;
-    const mine = async () => ((await anna.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId));
-    expect(await until(async () => ((await mine()).includes(circles.werk) ? true : null), { timeout: 30_000, step: 300 }), 'Werk\'s pair circle with Cor').toBe(true);
-    expect(await mine()).not.toContain(circles.default);
+    // found as the app finds it, AS each self: Werk holds one with Cor, the default self none
+    const werkCircle = await pairCircleWith(anna, cor.pubKey, { self: w.chat });
+    expect(anna.agent.circleSelf(werkCircle)?.webid, 'Werk\'s pair circle with Cor is Werk\'s').toBe(w.chat);
+    expect(await pairCircleWith(anna, cor.pubKey, { self: a.chat, timeout: 1500 }).catch(() => null), 'the default self formed one too').toBe(null);
     // what reached Cor from Werk names nothing of the default self
     const thread = JSON.stringify((await cor.contactThreadChannel.rehydrate(w.chat)) ?? []);
     for (const [k, v] of Object.entries(a)) expect(thread.includes(v), `Werk's thread at Cor carries Anna's ${k}`).toBe(false);

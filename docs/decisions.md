@@ -2764,6 +2764,45 @@ signed by a key a lost device keeps.
 (a new address needs the member's own signature) stands, and what it says about the admin's relay holds here too: the
 admin carries the pair, and the pair is checked against the member's key.
 
+## 2026-12-13 — A circle's founder is the one its id names (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** a circle's founder was whoever wrote a creation statement for it, or whoever confirmed its first admissions.
+A device of the founder that was lost, and not revoked, holds the founder's member key, so it could write a second
+creation at a place in the lane that comes first, carrying a commitment and a person key of its own. Nothing in the lane
+said which creation was the real one.
+
+**Decision:** a circle's id is made from the facts of its creation: the founder's member key, the commitment to their
+phrase, their first person key and a nonce (`core/identity/foundingId.js`). Every way of making a circle mints its id
+that way and keeps the facts. The founder is the author of a creation whose signed pair says facts that give the id, and
+nobody else: confirming admissions founds nothing, and neither does a creation for an id somebody chose. The founder's
+pair (whose phrase speaks for them, their first person key) comes from that creation only. A creation that gives the id
+can be said again by a lost device; what the founder says about themselves in it (their address, handle and kind) counts
+only while every such creation says the same, and none of it counts once two disagree.
+
+A founder who leaves is gone like any member: a second creation, the real one said again, or their own join without an
+invite does not bring them back, and the other admins, or the caretaker, carry on. A founder let in again by an admin is
+a member, and keeps the pair of their creation. A device that does not hold a circle's creation yet knows no founder
+there: it shows the members its lane admits, and an act that needs the founder waits for the creation to arrive.
+
+**Why:** the id is the one fact every member already holds and nobody can change. Binding the founder to it ends the
+question of which creation came first: only one gives the id, and a lost device cannot make another that does.
+
+**Alternatives:** *the first creation by place in the lane:* a parentless creation has no place. *The lowest hash:* a
+lost device can search for one. *Creations that disagree set nothing (the rule of 2026-12-11):* it held the pair back
+but left the circle with a founder whose phrase spoke for nothing.
+
+**What it does not stop:** two people who each deleted the circle they shared (a pair circle) are first contacts
+again. The next invite makes a new circle, and a lost device that was not revoked can be the one to make it: nothing on
+either side remembers the other by then. And a founder's lost device that was not revoked can say the real creation
+again with an address of its own: it cannot take the founder's place that way, but the two creations then disagree, and
+the founder's row shows no address from either until the founder's retire (with the phrase) says the address it moves
+to and retires the lost one (`circleIdGate.test.js`). Until then members reach the founder by nothing on that row.
+
+**Amends:** 2026-12-11 (what a member brings is set once): a founder's pair comes from the creation that gives the id,
+not from the first creation that agrees with the others.
+
 ## 2026-12-13 — The first device stops keeping the root once the words are typed back, and the reveal asks for the device's own lock (Frits decided; Fable ruled the shape)
 
 **Status:** decided; built for the web with this entry, the phone follows.
@@ -2787,7 +2826,9 @@ than any other; typing every word back (not two of them) is also the only way to
 of need.
 
 **What it does not stop:** a check inside the op runs in the same process as the key. It stops the tap and the console
-line; it does not stop a person with tools on an unlocked browser. What would is storage: the root on a device that has
+line; it does not stop a person with tools on an unlocked browser. Nor does it slow a guess: a short lock code can be
+tried by a console loop, about a second a try (the lock's key derivation), so a four-digit code falls within hours.
+What would stop both is storage: the root on a device that has
 not confirmed kept under a key only the unlock releases (the phone's keystore with user authentication, the browser's
 lock slot). Not built here: larger than this step. After the cutover no device can show the words; the paper is the
 only copy until a second factor exists.

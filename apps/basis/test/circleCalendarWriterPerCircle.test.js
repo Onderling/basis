@@ -8,10 +8,9 @@ import { createCircleStores, memoryDataSource } from '@onderling/item-store';
 import { createRegistry, registerCanonicalTypes } from '@onderling/item-types';
 import { makeCircleCalendarOps } from '../src/v2/circleCalendarOps.js';
 import { rowAuthorFor } from '../src/v2/rowAuthor.js';
-import { pairCircleIdFor } from '../src/v2/pairCircleId.js';
 
-const PAIR_X = pairCircleIdFor('addr-a', 'addr-b');      // a pair circle whose self this device runs ('lens-key')
-const PAIR_NONE = pairCircleIdFor('addr-c', 'addr-d');   // one whose self it does not run
+const PAIR_X = 'pair-aaaaaaaaaaaaaaaaaaaaaaaa';      // a pair circle whose self this device runs ('lens-key')
+const PAIR_NONE = 'pair-cccccccccccccccccccccccc';   // one whose self it does not run
 
 const t = (k, v) => (v ? `${k} ${JSON.stringify(v)}` : k);
 const setup = () => {

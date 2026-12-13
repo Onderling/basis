@@ -63,13 +63,15 @@ test('the key card: the words never show by themselves — "Toon" opens them, ty
   await expect(field, 'the field is cleared').toHaveValue('');
   // every word right: done, and the card goes
   await field.fill(phrase);
+  // the confirm always asks for a restart, so the root leaves this browser's memory (restartRequired.js): the stop
+  // screen, and its one button starts the page again
   await page.locator('[data-testid="mnemonic-typeback-confirm"]').click();
-  await expect(page.locator('.cc-mydata-mnemonic__typeback'), 'typed back: the step is done').toHaveCount(0, { timeout: 30_000 });
-  await page.locator('.cc-mydata-mnemonic .cc-wizard-btn-primary').click();
-  await expect(key, 'typed back: the card goes').toHaveCount(0, { timeout: 20_000 });
-  await page.reload();
-  await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
-  await expect(key, 'and stays gone').toHaveCount(0);
+  await expect(page.locator('#cc-restart-stop'), 'the restart is asked').toBeVisible({ timeout: 30_000 });
+  const restarted = page.waitForEvent('load', { timeout: 60_000 });
+  await page.locator('#cc-restart-stop button').click();
+  await restarted;
+  await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 30_000 });
+  await expect(key, 'typed back: the card goes, and stays gone').toHaveCount(0);
   // the browser no longer keeps the words: the op says so after the start
   await page.waitForFunction(() => typeof window.onderlingCall === 'function', null, { timeout: 60_000 });
   const again = await page.evaluate(() => window.onderlingCall('household', 'revealOwnerPhrase', {}));

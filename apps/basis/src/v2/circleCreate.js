@@ -23,7 +23,7 @@
  * The name is not lost — it stays what people read, and the id becomes what machines match. The UI
  * already prefers the name and treats the id as a fallback, which is why this is cheap.
  */
-import { initialState, finalSubmit, resolveFounderKey, newFounderCircleId, chooseKind } from '../core/wizards/createGroupState.js';
+import { initialState, finalSubmit, chooseKind } from '../core/wizards/createGroupState.js';
 
 /**
  * @param {object} a
@@ -31,11 +31,12 @@ import { initialState, finalSubmit, resolveFounderKey, newFounderCircleId, choos
  * @param {string} a.name               what people will read
  * @param {string} [a.id]               pin a STABLE id — for a SYSTEM circle only (the help circle),
  *   where every device must independently arrive at the same one. A person's circle never pins.
- * @param {string} [a.founderPubKey]    the creating device's identity key; the id is derived from it
+ * @param {string} [a.personaId]        the persona that founds it (the default without one): the id is minted for it
+ * @param {string} [a.idPrefix]         `pair-` for a pair circle (the minted id carries it)
  * @param {string} [a.kind]            the circle's kind (the wizard asks it; a quick create names it): a household unless said
  * @returns {Promise<object>} `{ groupId, code, expiresAt, … }`
  */
-export async function quickCreateCircle({ callSkill, name, id, founderPubKey, rulesExtra = null, inviteMaxRedemptions = null, kind = 'household' } = {}) {
+export async function quickCreateCircle({ callSkill, name, id, personaId = null, idPrefix = '', relayUrl = null, rulesExtra = null, inviteMaxRedemptions = null, kind = 'household' } = {}) {
   const clean = String(name ?? '').trim();
   if (!clean) throw new Error('circle name required');
   // the kind, named: a new circle has none until someone picks one, and a quick create keeps the household it always
@@ -46,14 +47,11 @@ export async function quickCreateCircle({ callSkill, name, id, founderPubKey, ru
   if (rulesExtra && typeof rulesExtra === 'object') state.rulesExtra = rulesExtra;
   if (Number.isInteger(inviteMaxRedemptions) && inviteMaxRedemptions >= 1) state.inviteMaxRedemptions = inviteMaxRedemptions;
 
-  if (typeof id === 'string' && id.trim()) {
-    state.groupId = id.trim();                      // a system circle, pinned on purpose
-  } else {
-    // The founder's key is what makes this id theirs (the same helper both wizards use). Without it we would be
-    // back to deriving an id from something a stranger can also produce — so refuse instead of guessing.
-    const key = await resolveFounderKey({ founderPubKey, callSkill });
-    state.groupId = newFounderCircleId(key);
-  }
+  // a system circle pinned on purpose keeps its id; every other id is minted by the create, from the facts of its creation
+  if (typeof id === 'string' && id.trim()) state.groupId = id.trim();
+  if (typeof personaId === 'string' && personaId) state.persona = personaId;
+  if (typeof idPrefix === 'string' && idPrefix) state.idPrefix = idPrefix;
+  if (typeof relayUrl === 'string' && relayUrl) state.relayUrl = relayUrl;   // the persona dials it when bound
 
   const { result, state: after } = await finalSubmit({ state, callSkill });
   if (after.submitError) throw new Error(after.submitError);

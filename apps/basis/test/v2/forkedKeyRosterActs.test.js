@@ -6,24 +6,34 @@
  * gets those forked keys with the bodies and the agent's judge on the read (`membershipRead.forkedActJudge`), and drops an
  * act on someone else that key signed at or after its fork.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { projectCircleRoster } from '../../../pinboard/src/skills/index.js';
 import { forkedActJudge } from '../../src/v2/forkedKeyActs.js';
+import { foundCircle } from '../support/founding.js';
 
-const CIRCLE = 'c-fork-roster';
-const FOUNDER = 'webid:admin';
+// the admin founded the circle: its id is made from their creation (core foundingId.js), which the bodies carry
+let CIRCLE = null;
+let FOUNDER = null;
+let rows = [];
+let create = null;
+let melJoin = null;
 const K = 'key-admin-old';
-const rows = [{ id: 'red-1', source: { groupId: CIRCLE, redeemedBy: 'webid:mel', confirmedBy: FOUNDER, redeemedAt: 1000 } }];
+beforeAll(async () => {
+  const f = await foundCircle();
+  CIRCLE = f.circleId; FOUNDER = f.founder;
+  rows = [{ id: 'red-1', source: { groupId: CIRCLE, redeemedBy: 'webid:mel', confirmedBy: FOUNDER, redeemedAt: 1000 } }];
+  create = body('c0', 'create', FOUNDER, 'key-admin-create', FOUNDER, { payload: { joinPair: f.joinPair } });
+  melJoin = body('j-mel', 'join', 'webid:mel', 'key-mel', 'webid:mel', { payload: { redemptionRef: 'red-1' } });
+});
 function fakeStore() {
   const rulesItem = { id: 'rules-1', type: 'group-rules', addedBy: FOUNDER, addedAt: 1, source: { groupId: CIRCLE, rules: { name: CIRCLE }, version: 1 } };
   return { async listOpen({ type } = {}) { return type === 'membership-redemption' ? rows : type === 'group-rules' ? [rulesItem] : []; } };
 }
 const body = (hash, kind, author, authorKey, subject, { parentHash = null, deps = [], payload = {} } = {}) =>
   ({ hash, kind, author, authorKey, subject, parentHash, deps, payload: { ...payload, authorRef: author }, circleId: CIRCLE });
-const melJoin = body('j-mel', 'join', 'webid:mel', 'key-mel', 'webid:mel', { payload: { redemptionRef: 'red-1' } });
 
 const rosterWith = (bodies, forkedKeys, { judge = true } = {}) => {
-  const membershipRead = async () => ({ bodies, disputed: new Set(), forkedKeys });
+  const membershipRead = async () => ({ bodies: [create, ...bodies], disputed: new Set(), forkedKeys });
   if (judge) membershipRead.forkedActJudge = forkedActJudge;
   return projectCircleRoster({ store: fakeStore(), groupId: CIRCLE, memberMapList: [{ webid: FOUNDER, role: 'admin' }], membershipRead });
 };
@@ -32,9 +42,12 @@ const webids = (r) => (r ?? []).map((m) => m.webid).sort();
 describe('a forked key\'s removal of someone else', () => {
   // the admin's own chain on the old key: p0, then two siblings off p0 (the fork: f2 no longer binds, so the read hands
   // the fold f1 alone), then the removal after f1
-  const p0 = body('p0', 'member-props', FOUNDER, K, FOUNDER, { payload: { displayName: 'A' } });
-  const f1 = body('f1', 'member-props', FOUNDER, K, FOUNDER, { parentHash: 'p0', payload: { displayName: 'B' } });
+  let p0; let f1;
   const forked = new Map([[K, new Set(['p0'])]]);
+  beforeAll(() => {
+    p0 = body('p0', 'member-props', FOUNDER, K, FOUNDER, { payload: { displayName: 'A' } });
+    f1 = body('f1', 'member-props', FOUNDER, K, FOUNDER, { parentHash: 'p0', payload: { displayName: 'B' } });
+  });
 
   it('signed after the fork: mel stays, the admin stays admin', async () => {
     const evict = body('e-after', 'evict', FOUNDER, K, 'webid:mel', { parentHash: 'f1', deps: ['j-mel'] });

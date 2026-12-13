@@ -24,6 +24,7 @@
  * parentHash, hash, payload? }`, kind ∈ 'join' · 'leave' · 'evict' · 'role' (payload `{ role:'admin'|'member' }`).
  */
 import { verifyJoinPair } from '../identity/joinPair.js';
+import { foundingGivesId } from '../identity/foundingId.js';
 
 
 import { parentsOf } from './authorChain.js';
@@ -340,21 +341,14 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     const pair = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject });
     if (pair) joinPairs[s.subject] = { ...pair, hash: s.hash };
   };
-  // A FOUNDER'S CREATIONS THAT DISAGREE set nothing: a lost device of the founder can write a second creation with no
-  // parent, at the same depth as the real one, carrying a pair of its own (signed by the member key it holds). No place
-  // in the lane says which came first, so neither may decide, and the hash may not either: deny-wins until something
-  // binds the real creation (the circle id made from the facts of its creation). Creations that agree are one pair.
+  // A FOUNDER'S PAIR is the one from the creation whose facts give the circle's id (foundingId.js): a lost device of the
+  // founder can write a second creation, at any place in the lane, carrying a pair of its own (signed by the member key it
+  // holds), but it cannot make that pair's facts give the id. Every other creation of the founder sets nothing.
   const founderCreates = shaped.filter((x) => x.kind === 'create' && x.author === x.subject && founderSet.has(x.author)).sort(byPlace);
-  const pairText = (s) => { const p = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject }); return p ? JSON.stringify([p.commitment, p.personKey?.version ?? null, p.personKey?.pubKey ?? null]) : null; };
-  const disagree = new Set();
-  const seenPair = new Map();
   for (const s of founderCreates) {
-    const t = pairText(s);
-    if (t === null) continue;
-    if (seenPair.has(s.subject) && seenPair.get(s.subject) !== t) disagree.add(s.subject);
-    else seenPair.set(s.subject, t);
+    const p = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject });
+    if (p && typeof p.nonce === 'string' && foundingGivesId(s.circleId, { founder: s.subject, commitment: p.commitment, personKey: p.personKey, nonce: p.nonce })) takePair(s);
   }
-  for (const s of founderCreates) if (!disagree.has(s.subject)) takePair(s);
   // a member's KIND — 'function' only, from the statement that admitted it: a founder's own creation (handed in by the
   // caller from the verified \`create\` statement, as the founders are), or an admin-authored join (below)
   const kinds = {};

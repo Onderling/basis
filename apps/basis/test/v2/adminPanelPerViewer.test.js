@@ -14,7 +14,8 @@
  *   · the announcement: `postAnnouncement` refuses a member → greyed, with the reason;
  *   · a viewer the roster does not know yet → greyed (fail closed until it answers).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from '../support/founding.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
@@ -23,10 +24,12 @@ import { createNeighbourhoodAgent } from '@onderling-app/pinboard';
 import { removeControlFor, announceControlFor, policySaveControlFor } from '../../src/v2/circleRoleControl.js';
 import { foldPolicyUpdates } from '../../src/v2/policyUpdateLane.js';
 
-const ANNE  = 'https://id.example/anne';
+let ANNE = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const BOB   = 'https://id.example/bob';
 const CARLA = 'https://id.example/carla';
-const GROUP = 'oosterpoort';
+let GROUP = null;   // minted for the admin's founding
+let F = null;
+beforeAll(async () => { F = await founder(); ANNE = F.webid; GROUP = await F.mint(); });
 
 async function callSkill(agent, skillId, args, fromWebid = ANNE) {
   return agent.skills.get(skillId).handler({ parts: args === undefined ? [] : [DataPart(args)], from: fromWebid, agent, envelope: null });
@@ -34,10 +37,10 @@ async function callSkill(agent, skillId, args, fromWebid = ANNE) {
 
 /** A device holding a REAL circle (the same shape pinboard's own gate tests use): Anne made it, Bob and Carla joined. */
 async function buildCircle() {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const tx = new InternalTransport(new InternalBus(), id.pubKey);
   const bundle = await createNeighbourhoodAgent({
-    identity: id, transport: tx,
+    identity: id, joinPairFor: F.joinPairFor, transport: tx,
     offeringMatch: { group: GROUP, localActor: ANNE, peers: [] },
     members: [{ webid: ANNE }, { webid: BOB, stableId: 'sid-bob' }, { webid: CARLA, stableId: 'sid-carla' }],
   });

@@ -23,7 +23,7 @@ import { describe, it, expect } from 'vitest';
 import 'fake-indexeddb/auto';
 
 import {
-  bootRealAgentNode, newCircleId, connectAgentsOverBus, teardown, goOffline, goOnline,
+  bootRealAgentNode, connectAgentsOverBus, teardown, goOffline, goOnline,
 } from '../support/pairRealAgents.js';
 import {
   initialState as createGroupInitialState,
@@ -42,17 +42,15 @@ const TLS_POD = 'https://pod.example.org/anna/circles/podcircle';
 
 /** Create a pod-backed circle through the real create-wizard op path. */
 async function createPodCircle(admin, { groupPodUri }) {
-  const groupId = newCircleId(admin);
   const callSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
   const state = createGroupInitialState();
-  state.groupId = groupId;
-  state.name = groupId;
+  state.name = 'podcircle';
   state.purpose = 'pod-backed circle walk';
   state.storagePolicy = 'shared';   // = the `shared` pod axis = podBacked
   state.groupPodUri = groupPodUri;
   const { result, state: out } = await createGroupFinalSubmit({ state, callSkill });
   if (!result) throw new Error(`createGroupV2 failed: ${out?.submitError ?? 'unknown'}`);
-  return groupId;
+  return result.groupId;   // minted by the create
 }
 
 /** Build the invite exactly as both shells do: read the storage policy, derive podBacked from it. */
@@ -307,9 +305,8 @@ describe('found while walking the pod journeys', () => {
     try {
       const callSkill = (app, op, args) => anna.agent.callSkill(app, op, args);
       const state = createGroupInitialState();
-      const plainCircle = newCircleId(anna);
-      state.groupId = plainCircle; state.name = 'plaincircle'; state.purpose = 'no pod at create';
-      await createGroupFinalSubmit({ state, callSkill });
+      state.name = 'plaincircle'; state.purpose = 'no pod at create';
+      const plainCircle = (await createGroupFinalSubmit({ state, callSkill })).result?.groupId;   // minted by the create
 
       const pushed = await pushCircleStoragePolicy({
         callSkill, circleId: plainCircle, pod: 'shared', groupPodUri: TLS_POD,

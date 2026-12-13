@@ -88,6 +88,18 @@ describe('prepare — what the next turn carries', () => {
     expect(calls.filter((c) => c.op === 'addContact'), 'a stranger put in my book').toEqual([]);
     expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
   });
+  it('after a restart, before a stranger joins, the next turn finds the circle by its rules (whom it was founded for), and founds no second one', async () => {
+    const { callSkill, calls } = fakeSkills({ self: ANNA, contacts: [] });
+    const before = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    expect((await before.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    const created = calls.find((c) => c.op === 'createGroupV2');
+    expect(created?.args?.rules?.pairFor, 'the rules say whom it was founded for').toBe(BEA);
+    const after = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });   // the restart: nothing in memory
+    expect((await after.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
+    // …and a circle founded for someone else is never hers
+    expect(await findPairCircle({ callSkill, contactWebid: 'webid:cleo', self: ANNA })).toBeNull();
+  });
   it('the OTHER side never creates: its turn carries a request until the roster exists here', async () => {
     const { callSkill, calls, circles } = fakeSkills({ self: BEA });
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn() });

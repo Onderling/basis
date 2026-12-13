@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, until, teardown, addCardOf } from './support/pairRealAgents.js';
-import { pairFounderOf, pairCircleIdFor, isPairCircleId } from '../src/v2/pairCircleId.js';
+import { pairFounderOf, isPairCircleId } from '../src/v2/pairCircleId.js';
 
 const circlesOf = async (node) => ((await node.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [])
   .map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id)));
@@ -32,13 +32,12 @@ describe('a stranger who founds the pair circle cannot put it in my list', () =>
   afterAll(async () => { await teardown(a, b); await relay?.close?.(); });
 
   it('the founder\'s first turn carries the invite; on my side it is held and no pair circle appears', async () => {
-    const pairId = pairCircleIdFor(stranger.pubKey, me.pubKey);
     // the stranger holds my card (a link I shared, a card passed on): whoever writes holds the card of whom they write to;
     // I hold nothing of theirs, so to MY door they are a stranger
     await addCardOf(stranger, me);
     await stranger.contactThreadChannel.sendTurn({ peerAddr: me.pubKey, text: 'hoi, ik ken je niet', messageId: 's-1' });
     // the stranger made the pair circle on their side (the invite rode the turn)
-    expect(await until(async () => ((await circlesOf(stranger)).includes(pairId) ? true : null), { timeout: 20_000, step: 200 }),
+    expect(await until(async () => ((await circlesOf(stranger)).some(isPairCircleId) ? true : null), { timeout: 20_000, step: 200 }),
       'the founder never made the pair circle, so the invite never rode the turn and this walk proves nothing').toBe(true);
     expect(await until(async () => ((await requestsOf(me)).some((q) => q.from === stranger.pubKey) ? true : null), { timeout: 20_000, step: 200 })).toBe(true);
     await new Promise((r) => { setTimeout(r, 3000); });

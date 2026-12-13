@@ -66,10 +66,9 @@ console.log(`${people.length} booted`);
 
 const held = { circles: 0, members: 0, lines: 0 };
 for (let c = 1; c <= CIRCLES; c += 1) {
-  const circleId = `seed-${c}`;
-  step(`circle ${c}/${CIRCLES} (${circleId}): made by the founder`);
+  step(`circle ${c}/${CIRCLES}: made by the founder`);
   // one invite admits the whole group: the ceiling the create wizard asks for, set as a person would for 16 people
-  await createCircle(founder, { groupId: circleId, name: `Proefkring ${c}`, inviteMaxRedemptions: MEMBERS + 6 });
+  const { groupId: circleId } = await createCircle(founder, { name: `Proefkring ${c}`, inviteMaxRedemptions: MEMBERS + 6 });   // minted by the create
   await bindCircleAddresses([founder], circleId);
 
   step(`circle ${c}: the PHONE joins first, by the invite's link`);

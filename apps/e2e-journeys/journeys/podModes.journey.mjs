@@ -22,8 +22,9 @@ import { bootAppCircle, rosterOf, hasMember, untilTrue, makeSharedPod } from './
 export const name = 'J-podmodes (one corridor, run with and without a central pod)';
 
 /** The corridor. Identical assertions in both modes — that is the whole point. */
-async function corridor({ relayUrl, circleId, pod, check, label }) {
-  const circle = await bootAppCircle({ relayUrl, circleId, handles: ['anne', 'bram'], pod });
+async function corridor({ relayUrl, pod, check, label }) {
+  const circle = await bootAppCircle({ relayUrl, handles: ['anne', 'bram'], pod });
+  const { circleId } = circle;   // minted by the create
   try {
     const [anne, bram] = circle.people;
 
@@ -78,11 +79,11 @@ export async function run({ relayUrl }) {
 
   try {
     // ── mode A — no pod anywhere ─────────────────────────────────────────────────────────────────
-    a = await corridor({ relayUrl, circleId: 'e2e-mode-nopod', pod: null, check, label: 'no pod' });
+    a = await corridor({ relayUrl, pod: null, check, label: 'no pod' });
 
     // ── mode C — one central pod behind every member's store ─────────────────────────────────────
     const pod = makeSharedPod();
-    c = await corridor({ relayUrl, circleId: 'e2e-mode-pod', pod, check, label: 'central pod' });
+    c = await corridor({ relayUrl, pod, check, label: 'central pod' });
 
     // Where the modes SHOULD differ, say so: with a pod, content reaches it, and it is sealed at rest.
     const landed = await untilTrue(async () => pod.store.size > 0, 8000);

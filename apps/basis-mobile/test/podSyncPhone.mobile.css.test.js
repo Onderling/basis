@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { startJourneyRelay } from '../../basis/test/support/testRelay.js';
-import { createCircle, newCircleId, joinExistingCircle, until } from '../../basis/test/support/pairRealAgents.js';
+import { createCircle, joinExistingCircle, until } from '../../basis/test/support/pairRealAgents.js';
 import { circleChatMessageEvent, broadcastCircleFanOut } from '@onderling/kring-host/circleBroadcast';
 import { policyPatchFromState } from '../../basis/src/core/wizards/createGroupState.js';
 import { bootMobileNode } from './support/mobileNode.js';
@@ -68,8 +68,8 @@ async function walk({ openBeforeJoin }) {
       await signedIn(anna, 'A');
       await signedIn(bram, 'B');
 
-      const circle = newCircleId(anna);
-      const { created, state: made } = await createCircle(anna, { groupId: circle, name: 'Pod samen', storage: 'shared', groupPodUri: `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/${circle}/`, handle: 'anna' });
+      // the pod folder is the person's to name (the wizard's field), never made from the id: the create mints that
+      const { created, groupId: circle, state: made } = await createCircle(anna, { name: 'Pod samen', storage: 'shared', groupPodUri: `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/pod-samen-${Date.now().toString(36)}/`, handle: 'anna' });
       // …and what the phone's create wizard does next: the chosen policy into the phone's own policy store
       await anna.persistPolicy(circle, policyPatchFromState(made));
       // the launcher shows the new circle: its view builds the circle's pod producer before anyone is invited (or, the

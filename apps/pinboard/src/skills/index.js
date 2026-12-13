@@ -978,13 +978,15 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     const isCeremonyKind = isCeremonyStatementKind(body.kind);
     const facts = isCeremonyKind ? ceremonyRevealFacts(body) : null;
     const wellFormed = body.kind !== PERSON_KEY_KIND || (facts !== null && body.subject === claimed);
-    const revealBinds = (commitment) => !!commitment && wellFormed && verifyCeremonyReveal(body.payload?.reveal, {
-      circleId: body.circleId, kind: body.kind, subject: body.subject, authorRef: claimed, commitment, facts,
+    // a founder's commitment is made from the creation's nonce, which their pair carries (core foundingId.js)
+    const revealBinds = (pair) => !!pair?.commitment && wellFormed && verifyCeremonyReveal(body.payload?.reveal, {
+      circleId: body.circleId, kind: body.kind, subject: body.subject, authorRef: claimed, commitment: pair.commitment, facts,
+      nonce: typeof pair.nonce === 'string' ? pair.nonce : null,
     });
     for (const it of forGroup) {
       const src = it?.source ?? {};
       if (isCeremonyKind) {
-        if ((src.redeemedBy === claimed || src.confirmedBy === claimed) && revealBinds(pairs[claimed]?.commitment)) return { ...body, author: claimed };
+        if ((src.redeemedBy === claimed || src.confirmedBy === claimed) && revealBinds(pairs[claimed])) return { ...body, author: claimed };
         continue;
       }
       if (rowHolds(src.circleAddress, src.circleAddresses, body.author)

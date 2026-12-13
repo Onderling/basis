@@ -19,6 +19,7 @@ import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
+import { foundingGivesId } from '@onderling/core';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, teardown } from './support/pairRealAgents.js';
 import { HISTORY_LOADING } from '../src/v2/restoreHold.js';
 import { MEMBERSHIP_LANE } from '../src/v2/membershipManifest.js';
@@ -84,6 +85,10 @@ describe('(a) alone in a circle with no pod: the tap lifts the hold and the reti
     const me = (await fresh.agent.callSkill('pinboard', 'whoAmI', {}))?.webid;
     const rows = (await fresh.agent.callSkill('pinboard', 'listGroupMembers', { groupId: S }))?.members ?? [];
     expect(rows.find((m) => m.webid === me), JSON.stringify(rows)).toMatchObject({ role: 'admin', adminVia: 'founder' });
+    // …the SAME creation: its facts give the circle's id, as the first one's did (the file kept them), so the circle
+    // still says who founded it
+    const foundedBy = (row) => !!row && foundingGivesId(S, { founder: me, commitment: row.ceremonyCommitment, personKey: row.foundingPersonKey, nonce: row.ceremonyNonce });
+    expect(foundedBy(rows.find((m) => m.webid === me)), `the creation said again does not give the id: ${JSON.stringify(rows.find((m) => m.webid === me))}`).toBe(true);
 
     // a later joiner folds the same: the founder is the circle's admin there too
     joiner = await bootRealAgentNode('joiner-a', { agentOpts: { ...NO_FALLBACK, deviceLog: log() } });

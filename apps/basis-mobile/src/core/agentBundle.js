@@ -144,6 +144,7 @@ import { discoverA2A } from '@onderling/core';
 import { VaultAsyncStorage } from '@onderling/react-native/identity/VaultAsyncStorage';
 import { RootKeyStoreVault } from '@onderling/vault';
 import { makeSecureStoreRootKeyStore } from './secureStoreRootKeyStore.js';
+import { makeDeviceLockPresence } from './deviceLockPresence.js';
 
 async function loadCreateRealHouseholdAgent() {
   const mod = await import('../../../basis/src/core/agent/realAgent.js');
@@ -273,7 +274,10 @@ export async function bootAgentBundle(opts = {}) {
   // migration source (pre-cutover installs stored the cleartext phrase there) and as the fallback
   // door when no keystore module is provided (tests, Expo Go without the native module).
   const rootKeyStore = opts.rootKeyStore
-    ?? (opts.secureStore ? makeSecureStoreRootKeyStore(opts.secureStore)
+    ?? (opts.secureStore ? makeSecureStoreRootKeyStore(opts.secureStore, {
+      // the phone's screen lock before the words are shown (expo-local-authentication, passed in like secureStore)
+      confirmPresence: makeDeviceLockPresence(opts.localAuth, { promptMessage: () => (typeof opts.t === 'function' ? opts.t('circle.mydata.mnemonic_lock_prompt') : 'circle.mydata.mnemonic_lock_prompt') }),
+    })
       : ownerRootVault ? new RootKeyStoreVault({ vault: ownerRootVault })
         : undefined);
 

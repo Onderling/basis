@@ -32,6 +32,10 @@ punycode                          ^2.3.1      (whatwg-url's punycode.ucs2.decode
 
 # Storage / secure storage
 expo-secure-store                  ~14.0.1
+expo-local-authentication          ~15.0.2     (the version Expo 52's bundledNativeModules.json names; the phone's
+                                              screen lock before the recovery phrase is shown, device credential
+                                              allowed: apps/basis-mobile/src/core/deviceLockPresence.js. Added
+                                              2026-12-13; its Android manifest brings USE_BIOMETRIC, merged at build)
 expo-file-system                   ~18.0.12
 @react-native-async-storage/async-storage  ^1.24.0
 

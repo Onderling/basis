@@ -24,6 +24,7 @@ import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { asyncStorageMappingsStore, MAPPINGS_DEVICE } from './src/core/mappingsStoreRN.js';
 import * as SecureStore from 'expo-secure-store';
+import * as LocalAuthentication from 'expo-local-authentication';
 
 import { theme } from './src/screens/v2/theme.js';
 import { ThemeProvider } from './src/screens/v2/themeContext.js';
@@ -555,6 +556,8 @@ export default function App() {
           // The owner-root seed's key door — the OS keystore (Android Keystore / iOS Keychain
           // via expo-secure-store). The phrase itself is never persisted.
           secureStore: SecureStore,
+          // the phone's screen lock, asked by the OS before the recovery phrase is shown (deviceLockPresence.js)
+          localAuth: LocalAuthentication,
           // The restore-settings FLOW (web parity): the boot hooks only raise a flag — they fire
           // DURING boot, before the bundle exists, and the flow's first act is a waist call. The
           // modal (gated on the bundle state below) starts the declared flow, whose probe

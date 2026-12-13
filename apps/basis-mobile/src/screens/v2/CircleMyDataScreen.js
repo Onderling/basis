@@ -70,6 +70,7 @@ import PodProviderPicker from './PodProviderPicker.js';   // the one provider li
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 import OwnerPhraseTypeBack from './OwnerPhraseTypeBack.js';
 import { createOnboardingFlags, asyncStorageOnboardingIo } from '../../../../basis/src/v2/onboardingFlags.js';
+import { revealSaid } from '../../../../basis/src/v2/ownerPhraseWords.js';
 
 const CHAT_AI_KEY = { on: 'chat_ai_on', 'circle-off': 'chat_ai_circle_off', 'no-llm': 'chat_ai_no_llm', 'no-provider': 'chat_ai_no_provider' };
 
@@ -342,12 +343,12 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   const revealMnemonic = useCallback(async () => {
     // The OWNER-ROOT phrase (host `revealOwnerPhrase`, step 1b) — re-derives every
     // profile incl. the feedback pseudonym. Was pinboard `getMnemonicOnce` (wrong seed).
-    let words = '';
-    try {
-      const res = await callSkill('household', 'revealOwnerPhrase', {});
-      if (res && !res.error) words = res.mnemonic ?? res.phrase ?? res.words ?? '';
-    } catch { words = ''; }
-    setMnemonic({ words: Array.isArray(words) ? words.join(' ') : String(words || '') });
+    // The op asks the phone's own lock first (the OS prompt); a refusal is said and the words stay hidden.
+    let res = null;
+    try { res = await callSkill('household', 'revealOwnerPhrase', {}); } catch { res = null; }
+    const said = revealSaid(res);
+    if (said.refusedKey) { Alert.alert(t(said.refusedKey)); return; }
+    setMnemonic({ words: said.words, noLockKey: said.noLockKey });
   }, [callSkill]);
 
   const load = useCallback(async () => {
@@ -1332,6 +1333,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                 ? (<>
                     <Text style={styles.mWarn}>{t('circle.mydata.mnemonic_warn')}</Text>
                     <Text style={styles.mWords} selectable>{mnemonic.words}</Text>
+                    {mnemonic.noLockKey ? <Text style={styles.mWarn} testID="mydata-mnemonic-nolock">{t(mnemonic.noLockKey)}</Text> : null}
                   </>)
                 : (<Text style={styles.mWarn}>{t('circle.mydata.mnemonic_none')}</Text>)}
               {mnemonic?.words ? (

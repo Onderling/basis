@@ -5523,9 +5523,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
   seekMembersEpoch = async (heldCircles, root, { everyCircle = false } = {}) => {
     if ((!everyCircle && restoreHold.status().held !== true) || typeof root?.deriveAgentSeed !== 'function') return false;
-    if (everyCircle) heldCircles = [...new Set([...heldCircles, ...circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {}).catch(() => ({})))])];
-    const byPersona = await circlesWithMembersByPersona({ circleIds: heldCircles, pidOf, selfRefOf: (c) => circleSelfRef(c),
-      membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members });
+    const byPersona = await circlesWithMembersByPersona({ circleIds: heldCircles, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill, everyCircle });
     let kept = false;
     for (const [pid, circles] of byPersona) {
       const rt = personas.get(pid);

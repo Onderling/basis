@@ -20,6 +20,7 @@
  * Only the order and the stopping live here; the move, the ask and the wait are the agent's (realAgent.js).
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { circleIdsFrom } from './enrolForgets.js';
 
 /** How many epochs above the recovery file's a restored device tries before it goes back: each costs one answer window. */
 export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6 });
@@ -133,16 +134,20 @@ export function createMemberAnswers({ membersOf, selfRefOf, ask, waitMs }) {
  * answer, and its epoch moves with the persona's anyway). A roster that cannot be read counts as no member.
  * @param {object} a
  * @param {string[]} a.circleIds
- * @param {(circleId: string) => Promise<object[]|null>} a.membersOf
+ * @param {(app: string, op: string, args: object) => Promise<object>} a.callSkill  the agent's waist: pinboard's
+ *   `listGroupMembers` reads each roster, and `listMyCircles` the circles this device lists
  * @param {(circleId: string) => string|null} a.selfRefOf
  * @param {(circleId: string) => string} a.pidOf
+ * @param {boolean} [a.everyCircle]  the retire's seek: every circle this device lists, held or not, too
  * @returns {Promise<Map<string, string[]>>}  persona → its circles with a member
  */
-export async function circlesWithMembersByPersona({ circleIds, membersOf, selfRefOf, pidOf }) {
+export async function circlesWithMembersByPersona({ circleIds, callSkill, selfRefOf, pidOf, everyCircle = false }) {
   const byPersona = new Map();
-  for (const c of circleIds) {
+  let mine = [];
+  if (everyCircle) { try { mine = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})); } catch { mine = []; } }
+  for (const c of new Set([...circleIds, ...mine])) {
     let rows = null;
-    try { rows = await membersOf(c); } catch { rows = null; }
+    try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members; } catch { rows = null; }
     const me = selfRefOf(c);
     if (!Array.isArray(rows) || !rows.some((r) => { const id = r?.webid ?? r?.addr ?? r?.ref ?? null; return id && id !== me; })) continue;
     const pid = pidOf(c);

@@ -132,7 +132,7 @@ export function createPairRoster({
     return isKeylessContact(row ?? { webid });   // the book row decides; an id it does not hold, by its shape
   };
   /** Our pair circle with this contact: a lookup (`findPairCircle`), never an id summed from the two of us. */
-  const ourPairCircle = (contactWebid) => findPairCircle({ callSkill, contactWebid });
+  const ourPairCircle = async (contactWebid) => findPairCircle({ callSkill, contactWebid, self: await meFor(contactWebid) });
   /**
    * The level the contact row records (chosen at the add, or on the thread) is set for the pair circle's context once
    * the circle exists: before it does there is no id to set it on, so the row carries it until the founding or the join.
@@ -329,7 +329,7 @@ export async function pairRouteFor({ callSkill, selfWebid, contactWebid } = {}) 
   try { mine = (await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []; } catch { return null; }
   // the pair circle with this contact, when it exists
   try {
-    const circleId = await findPairCircle({ callSkill, contactWebid, mine });
+    const circleId = await findPairCircle({ callSkill, contactWebid, self: selfWebid, mine });
     if (circleId) {
       const row = ((await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []).find((m) => m?.webid === contactWebid);
       const to = typeof row?.circleAddress === 'string' && row.circleAddress ? row.circleAddress : null;
@@ -360,7 +360,7 @@ export async function pairRouteFor({ callSkill, selfWebid, contactWebid } = {}) 
 export async function pairRosterAddressesFor({ callSkill, selfWebid, contactWebid } = {}) {
   if (typeof callSkill !== 'function' || typeof selfWebid !== 'string' || typeof contactWebid !== 'string' || !contactWebid || contactWebid === selfWebid) return null;
   try {
-    const circleId = await findPairCircle({ callSkill, contactWebid });
+    const circleId = await findPairCircle({ callSkill, contactWebid, self: selfWebid });
     if (!circleId) return null;
     const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
     const addresses = new Set();
@@ -380,15 +380,21 @@ export async function pairRosterAddressesFor({ callSkill, selfWebid, contactWebi
  * none. Nothing here derives an id from the two persons: the founder chooses the id it mints, and only a circle that
  * exists can be ours.
  *
+ * ONLY THE TWO OF US: a circle with anyone on it besides me and them is nobody's pair, by either branch. A summed id
+ * made that impossible; a minted one does not: a third contact could found a `pair-` circle, invite us both, and each
+ * of us would take it for our pair with the other, so what I share with them would land where the third reads.
+ *
  * @param {object} a
  * @param {Function} a.callSkill
  * @param {string} a.contactWebid
+ * @param {string} a.self               the self this contact knows (my webid, or the persona's they are filed under)
  * @param {Iterable<string>} [a.mine]   the circles this device holds, when the caller has just read them
  * @param {object|null} [a.row]         the contact's book row, when the caller holds it
  * @returns {Promise<string|null>}
  */
-export async function findPairCircle({ callSkill, contactWebid, mine = null, row = undefined } = {}) {
+export async function findPairCircle({ callSkill, contactWebid, self, mine = null, row = undefined } = {}) {
   if (typeof callSkill !== 'function' || typeof contactWebid !== 'string' || !contactWebid) return null;
+  if (typeof self !== 'string' || !self || self === contactWebid) return null;
   let held = mine;
   if (!held) {
     try { held = ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))); } catch { return null; }
@@ -399,12 +405,18 @@ export async function findPairCircle({ callSkill, contactWebid, mine = null, row
   if (r === undefined) {
     try { r = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === contactWebid) ?? null; } catch { r = null; }
   }
-  if (typeof r?.pairCircleId === 'string' && pairs.includes(r.pairCircleId)) return r.pairCircleId;
-  for (const circleId of pairs) {
+  /** The persons on a held circle's roster; null when it cannot be read. */
+  const personsOn = async (circleId) => {
     try {
       const members = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
-      if (members.some((m) => m?.webid === contactWebid)) return circleId;
-    } catch { /* an unreadable roster names nobody */ }
+      return new Set(members.map((m) => m?.webid).filter((w) => typeof w === 'string' && w));
+    } catch { return null; }
+  };
+  const onlyUs = (persons) => !!persons && [...persons].every((w) => w === self || w === contactWebid);
+  if (typeof r?.pairCircleId === 'string' && pairs.includes(r.pairCircleId) && onlyUs(await personsOn(r.pairCircleId))) return r.pairCircleId;
+  for (const circleId of pairs) {
+    const persons = await personsOn(circleId);
+    if (persons?.has(contactWebid) && onlyUs(persons)) return circleId;
   }
   return null;
 }

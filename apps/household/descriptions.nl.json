@@ -153,7 +153,11 @@
   },
   "revealOwnerPhrase": {
     "what": "Laat je herstelzin zien.",
-    "params": {}
+    "params": {"lockCode": "de vergrendelcode van dit apparaat, indien ingesteld"}
+  },
+  "confirmOwnerPhrase": {
+    "what": "Typ je herstelzin terug, zodat dit apparaat hem niet meer bewaart.",
+    "params": {"mnemonic": "alle woorden van je herstelzin"}
   },
   "restoreOwnerPhrase": {
     "what": "Herstel wie je bent met je herstelzin.",

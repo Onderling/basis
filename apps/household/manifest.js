@@ -85,6 +85,7 @@ export const householdManifest = {
     'read-own-spine-outbox': 'read',
     'revoke-companion-grant': 'write',
     'reveal-owner-phrase': 'write',
+    'confirm-owner-phrase': 'write',
     'restore-owner-phrase': 'write',
     'replace-device': 'write',
     'list-recovery-circles': 'read',
@@ -615,12 +616,28 @@ export const householdManifest = {
       id:   'revealOwnerPhrase', visibility: 'private', group: 'device',
       verb: 'reveal-owner-phrase',
       writes: { scope: 'device', what: 'keys' },   // shows the phrase; nothing is written
-      // Shows the owner recovery phrase to the person already holding the device. Takes nothing:
-      // possession of an unlocked device IS the authority, and asking for a secret to reveal a
-      // secret would be theatre. Owner-only at the dispatch gate.
-      params: [],
+      // Shows the owner recovery phrase on the one device that keeps it (where the account was created, the words not
+      // typed back yet). It asks for the DEVICE'S OWN LOCK first where one is set (decision 2026-12-13): the lock is not
+      // the secret being shown, it is the difference between a device picked up unlocked and a person who knows its
+      // code. Checked in the op, so a call past the screen asks too; a shell only paints the question. A device without
+      // a lock answers `noLock`, and the screen offers one. Owner-only at the dispatch gate.
+      params: [
+        { name: 'lockCode', kind: 'secret', required: false },
+      ],
       // No chat/slash surface, for the same reason as the ceremonies: a phrase does not belong in
       // a transcript. Reached from the my-data screen on both shells.
+      surfaces: {},
+    },
+    {
+      id:   'confirmOwnerPhrase', visibility: 'private', group: 'device',
+      verb: 'confirm-owner-phrase',
+      writes: { scope: 'circle', what: 'keys' },   // widest of what it writes: this device's keys, and its new address in each circle
+      // THE WORDS TYPED BACK, every one: the person has them on paper, so this device stops keeping the root (the same
+      // cutover a phrase ceremony makes). Its next start is a delegation start, and the words cannot be shown here again.
+      // "Check my words" is restoreOwnerPhrase's check (checkOnly), on any device.
+      params: [
+        { name: 'mnemonic', kind: 'secret', required: true },
+      ],
       surfaces: {},
     },
     {

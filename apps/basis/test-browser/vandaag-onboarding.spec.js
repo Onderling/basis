@@ -37,7 +37,7 @@ test('the strip: closed, it counts what is left; open, each card goes once done;
   expect(errs).toEqual([]);
 });
 
-test('the key card: the words never show by themselves — "Toon" opens them, "Opgeschreven" ends the card', async ({ page }) => {
+test('the key card: the words never show by themselves — "Toon" opens them, typing every word back ends the card and the root', async ({ page }) => {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
   await page.goto('/');
@@ -50,13 +50,37 @@ test('the key card: the words never show by themselves — "Toon" opens them, "O
   await key.locator('.circle-screen__onb-btn').first().click();
   const words = page.locator('.cc-mydata-mnemonic__words');
   await expect(words, '"Toon" opens the words').toBeVisible({ timeout: 20_000 });
-  expect((await words.textContent()).trim().split(/\s+/).length).toBe(24);
+  const phrase = (await words.textContent()).trim();
+  expect(phrase.split(/\s+/).length).toBe(24);
   await page.locator('[data-testid="mnemonic-written"]').click();
   await expect(words).toHaveCount(0);
-  await expect(key, 'written down: the card goes').toHaveCount(0, { timeout: 20_000 });
+  // one word off: said, and nothing changes
+  const off = phrase.split(/\s+/); off[3] = off[3] === 'abandon' ? 'ability' : 'abandon';
+  const field = page.locator('[data-testid="mnemonic-typeback"]');
+  await field.fill(off.join(' '));
+  await page.locator('[data-testid="mnemonic-typeback-confirm"]').click();
+  await expect(page.locator('.cc-mydata-mnemonic__said'), 'a wrong word is said').not.toBeEmpty({ timeout: 20_000 });
+  await expect(field, 'the field is cleared').toHaveValue('');
+  // every word right: done, and the card goes
+  await field.fill(phrase);
+  await page.locator('[data-testid="mnemonic-typeback-confirm"]').click();
+  await expect(page.locator('.cc-mydata-mnemonic__typeback'), 'typed back: the step is done').toHaveCount(0, { timeout: 30_000 });
+  await page.locator('.cc-mydata-mnemonic .cc-wizard-btn-primary').click();
+  await expect(key, 'typed back: the card goes').toHaveCount(0, { timeout: 20_000 });
   await page.reload();
   await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
   await expect(key, 'and stays gone').toHaveCount(0);
+  // the browser no longer keeps the words: the op says so after the start
+  await page.waitForFunction(() => typeof window.onderlingCall === 'function', null, { timeout: 60_000 });
+  const again = await page.evaluate(() => window.onderlingCall('household', 'revealOwnerPhrase', {}));
+  expect(again?.error, JSON.stringify(again)).toBe('phrase-not-stored');
+  // …and Check my words says yes to the words on paper, from Settings → Herstel
+  await page.locator('.cc-persona-button__settings').click();
+  await page.locator('.cc-settings__group--recovery').click();
+  await page.locator('.cc-mydata__mnemonic-check').click();
+  await page.locator('[data-testid="mnemonic-check"]').fill(phrase);
+  await page.locator('[data-testid="mnemonic-check-submit"]').click();
+  await expect(page.locator('.cc-mydata-mnemonic__said'), 'the words are right').toHaveText(/^(Dit zijn jouw woorden\.|These are your words\.)$/, { timeout: 20_000 });
   expect(errs).toEqual([]);
 });
 

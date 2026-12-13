@@ -7560,8 +7560,60 @@
       "doc": "S5 — reveal-mnemonic warning."
     },
     "mnemonic_none": {
-      "text": "Dit apparaat bewaart je herstelzin niet: het is hersteld met je woorden of toegevoegd vanaf een ander apparaat, zodat een telefoon die wordt meegenomen ze niet kan weggeven. De woorden die je hebt opgeschreven werken nog steeds; bewaar ze goed, dit apparaat kan ze niet nog eens tonen.",
-      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored or added; it keeps no seed, by design)."
+      "text": "Dit apparaat bewaart je herstelzin niet: het is hersteld met je woorden, toegevoegd vanaf een ander apparaat, of je woorden zijn hier teruggetypt, zodat een telefoon die wordt meegenomen ze niet kan weggeven. De woorden die je hebt opgeschreven werken nog steeds; bewaar ze goed, dit apparaat kan ze niet nog eens tonen.",
+      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored, added, or its words typed back; it keeps no seed, by design)."
+    },
+    "mnemonic_lock_ask": {
+      "text": "Typ de vergrendelcode van deze browser om je woorden te zien.",
+      "doc": "The recovery phrase dialog, before the words: the browser has a lock code, and the reveal asks it (checked in the op)."
+    },
+    "mnemonic_no_lock": {
+      "text": "Deze browser heeft geen vergrendelcode, dus iedereen achter deze computer kan deze woorden openen. Je kunt er een instellen bij Instellingen → Herstel.",
+      "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
+    },
+    "mnemonic_typeback": {
+      "text": "Ik heb ze opgeschreven: typ ze terug",
+      "doc": "The recovery phrase dialog, under the words: go on to typing every word back."
+    },
+    "typeback_body": {
+      "text": "Typ alle woorden, op volgorde, zoals je ze hebt opgeschreven. Kloppen ze, dan bewaart dit apparaat ze niet meer: het kan ze niet nog eens tonen, en je papier is de weg terug.",
+      "doc": "Typing the words back: what happens when they are right (the device stops keeping the root)."
+    },
+    "typeback_confirm": {
+      "text": "Bevestigen",
+      "doc": "Typing the words back: the button that checks them and moves the device off the root."
+    },
+    "typeback_wrong": {
+      "text": "Dat zijn niet helemaal jouw woorden. Kijk op je papier en probeer het opnieuw.",
+      "doc": "Typing the words back: one or more words are wrong, or the phrase is another person's. Nothing changed."
+    },
+    "typeback_failed": {
+      "text": "Dat lukte niet. Je woorden staan nog op dit apparaat; probeer het later opnieuw.",
+      "doc": "Typing the words back: the words were right but the move did not happen. Nothing changed."
+    },
+    "typeback_done": {
+      "text": "Klaar. Dit apparaat bewaart je woorden niet meer: je papier is de weg terug.",
+      "doc": "Typing the words back: right, and the device no longer keeps the root."
+    },
+    "check_mnemonic": {
+      "text": "Mijn woorden controleren",
+      "doc": "My data, recovery: type your words and the device says whether they are right."
+    },
+    "check_body": {
+      "text": "Typ je woorden om ze te controleren. Ze worden alleen op dit apparaat gecontroleerd en niet bewaard.",
+      "doc": "Check my words: what the check does (on the device, nothing sent, nothing kept)."
+    },
+    "check_submit": {
+      "text": "Controleren",
+      "doc": "Check my words: the button."
+    },
+    "check_right": {
+      "text": "Dit zijn jouw woorden.",
+      "doc": "Check my words: the words are this person's."
+    },
+    "check_wrong": {
+      "text": "Dit zijn niet jouw woorden, of een ervan klopt niet.",
+      "doc": "Check my words: the words are not this person's, or a word is wrong."
     },
     "notifications": {
       "text": "Meldingen",
@@ -7944,10 +7996,6 @@
     "connection_offer_grant-failed": {
       "text": "Koppelen is niet gelukt. Probeer het opnieuw.",
       "doc": "Refusal: the grant op failed."
-    },
-    "mnemonic_written": {
-      "text": "Opgeschreven",
-      "doc": "The recovery-phrase dialog opened from Vandaag's key card: the words are saved; the card goes."
     },
     "mnemonic_later": {
       "text": "Later",

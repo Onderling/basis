@@ -5571,6 +5571,7 @@ async function showMyData(opts) {
     try { const w = makePrimaryResultWords(r); window.alert(t(w.key, w.params)); } catch { /* headless */ }
   };
   const onViewMnemonic = () => showMnemonicReveal();
+  const onCheckMnemonic = () => showCheckMnemonic();
   // web-push toggle. State is read from the live PushManager so the screen
   // reflects reality; toggling subscribes/unsubscribes + tells pinboard.
   let notifications = { supported: false, permission: 'default', subscribed: false };
@@ -5687,7 +5688,7 @@ async function showMyData(opts) {
       // the door key leaves this tab's memory, and every other tab's; the reload opens on the lock screen
       lockNow: () => { tellOtherTabsLocked(); keyDoor.lock(); window.location.reload(); },
     } : null,
-    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onRestore, onEnroll, onReceivePersonas, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
+    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
     // MY AGENTS — the nodes this person owns, and what another agent (their household bot) may do there. The picker's
     // rows come from the node itself and the shared projection; the grant is one op through the waist.
     companions,
@@ -6269,10 +6270,9 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
 // the one phrase that re-derives every profile incl. the default profile's pseudonym. Shown in
 // the same modal overlay with a destructive warning. (Was the pinboard `getMnemonicOnce`,
 // which revealed the unrelated pinboard sub-agent seed — not the recovery phrase.)
-async function showMnemonicReveal({ fromKeyCard = false } = {}) {
-  let res = null;
-  try { res = await rawCallSkill('household', 'revealOwnerPhrase', {}); } catch { res = null; }
-  const words = (res && !res.error && (res.mnemonic ?? res.phrase ?? res.words)) || '';
+// The op asks for this browser's lock code where one is set; the dialog only paints the question. Once the words are
+// on paper the person types them back (`confirmOwnerPhrase`) and this browser stops keeping them.
+function mnemonicDialog() {
   const overlay = document.createElement('div');
   overlay.className = 'cc-mydata-modal';
   const card = document.createElement('div');
@@ -6280,46 +6280,153 @@ async function showMnemonicReveal({ fromKeyCard = false } = {}) {
   const h = document.createElement('h3');
   h.textContent = t('circle.mydata.mnemonic_title');
   card.appendChild(h);
-  if (words) {
-    const warn = document.createElement('p');
-    warn.className = 'cc-mydata-mnemonic__warn';
-    warn.textContent = t('circle.mydata.mnemonic_warn');
-    const pre = document.createElement('pre');
-    pre.className = 'cc-mydata-mnemonic__words';
-    pre.textContent = Array.isArray(words) ? words.join(' ') : String(words);
-    card.appendChild(warn);
-    card.appendChild(pre);
-  } else {
-    const empty = document.createElement('p');
-    empty.textContent = t('circle.mydata.mnemonic_none');
-    card.appendChild(empty);
-  }
-  const done = document.createElement('button');
-  done.type = 'button';
-  done.className = 'cc-wizard-btn cc-wizard-btn-primary';
-  done.textContent = t('common.close');
-  done.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
-  // opened from Vandaag's key card: the person says what they did with the words — saved ends the card, later
-  // puts it away for a while
-  if (fromKeyCard && words) {
-    const close = () => { try { overlay.remove(); } catch { /* */ } _showVandaag(); };
-    done.textContent = t('circle.mydata.mnemonic_written');
-    done.dataset.testid = 'mnemonic-written';
-    done.addEventListener('click', () => { onboardingFlags.markKeySaved().then(close); });
-    const later = document.createElement('button');
-    later.type = 'button';
-    later.className = 'cc-wizard-btn';
-    later.dataset.testid = 'mnemonic-later';
-    later.textContent = t('circle.mydata.mnemonic_later');
-    later.addEventListener('click', () => { onboardingFlags.snoozeKey(keySnoozeUntil()).then(close); });
-    card.appendChild(done);
-    card.appendChild(later);
-  } else {
-    card.appendChild(done);
-  }
   overlay.appendChild(card);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
   document.body.appendChild(overlay);
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+  const button = (key, primary = false) => { const b = el('button', `cc-wizard-btn${primary ? ' cc-wizard-btn-primary' : ''}`, t(key)); b.type = 'button'; return b; };
+  // everything below the heading goes, for the next step
+  const clear = () => { while (card.childNodes.length > 1) card.removeChild(card.lastChild); };
+  return { overlay, card, el, button, clear, close: () => { try { overlay.remove(); } catch { /* */ } } };
+}
+
+// THE DEVICE'S OWN LOCK, asked while the op wants it: the code goes only into the op, and a wrong one asks again
+function askLockCodeThen(d, reveal) {
+  return new Promise((resolve) => {
+    d.clear();
+    d.card.appendChild(d.el('p', null, t('circle.mydata.mnemonic_lock_ask')));
+    const field = d.el('input', 'cc-mydata-mnemonic__code');
+    field.type = 'password';
+    field.autocomplete = 'off';
+    field.placeholder = t('circle.lock.field');
+    field.dataset.testid = 'mnemonic-lock-code';
+    const wrong = d.el('p', 'cc-mydata-mnemonic__wrong');
+    const open = d.button('circle.lock.open', true);
+    open.dataset.testid = 'mnemonic-lock-open';
+    const cancel = d.button('common.close');
+    cancel.addEventListener('click', () => { d.close(); resolve(null); });
+    const go = async () => {
+      const res = await reveal(field.value);
+      field.value = '';
+      if (res?.error === 'lock-code-wrong' || res?.error === 'lock-code-needed') { wrong.textContent = t('circle.lock.wrong'); return; }
+      resolve(res);
+    };
+    open.addEventListener('click', go);
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    for (const x of [field, wrong, open, cancel]) d.card.appendChild(x);
+    field.focus();
+  });
+}
+
+async function showMnemonicReveal({ fromKeyCard = false } = {}) {
+  const reveal = async (lockCode) => {
+    try { return await rawCallSkill('household', 'revealOwnerPhrase', lockCode ? { lockCode } : {}); } catch { return null; }
+  };
+  const d = mnemonicDialog();
+  let res = await reveal();
+  if (res?.error === 'lock-code-needed') res = await askLockCodeThen(d, reveal);
+  if (!d.overlay.isConnected) return;
+  d.clear();
+  const { card } = d;
+  const words = (res && !res.error && (res.mnemonic ?? res.phrase ?? res.words)) || '';
+  if (words) {
+    card.appendChild(d.el('p', 'cc-mydata-mnemonic__warn', t('circle.mydata.mnemonic_warn')));
+    card.appendChild(d.el('pre', 'cc-mydata-mnemonic__words', Array.isArray(words) ? words.join(' ') : String(words)));
+    // no lock to ask on this browser: said, with where to set one
+    if (res.noLock === true) card.appendChild(d.el('p', 'cc-mydata-mnemonic__nolock', t('circle.mydata.mnemonic_no_lock')));
+  } else {
+    card.appendChild(d.el('p', null, t('circle.mydata.mnemonic_none')));
+  }
+  const after = () => { d.close(); if (fromKeyCard) _showVandaag(); };
+  if (words) {
+    // the words are on paper: typing them back ends the card, and this browser stops keeping them
+    const back = d.button('circle.mydata.mnemonic_typeback', true);
+    back.dataset.testid = 'mnemonic-written';
+    back.addEventListener('click', () => showTypeBack(d, { fromKeyCard }));
+    card.appendChild(back);
+  }
+  if (fromKeyCard && words) {
+    // opened from Vandaag's key card: later puts it away for a while
+    const later = d.button('circle.mydata.mnemonic_later');
+    later.dataset.testid = 'mnemonic-later';
+    later.addEventListener('click', () => { onboardingFlags.snoozeKey(keySnoozeUntil()).then(after); });
+    card.appendChild(later);
+  } else {
+    const done = d.button('common.close', !words);
+    done.addEventListener('click', after);
+    card.appendChild(done);
+  }
+}
+
+// TYPE THE WORDS BACK, every one: right = `confirmOwnerPhrase` moves this browser off the root (the card ends); the
+// words are cleared from the field whatever the answer
+function showTypeBack(d, { fromKeyCard = false } = {}) {
+  d.clear();
+  const { card } = d;
+  card.appendChild(d.el('p', null, t('circle.mydata.typeback_body')));
+  const field = d.el('textarea', 'cc-mydata-mnemonic__typeback');
+  field.rows = 4;
+  field.autocomplete = 'off';
+  field.spellcheck = false;
+  field.placeholder = t('circle.enroll.mnemonic_placeholder');
+  field.dataset.testid = 'mnemonic-typeback';
+  const said = d.el('p', 'cc-mydata-mnemonic__said');
+  const confirm = d.button('circle.mydata.typeback_confirm', true);
+  confirm.dataset.testid = 'mnemonic-typeback-confirm';
+  const cancel = d.button('common.close');
+  cancel.addEventListener('click', () => { d.close(); if (fromKeyCard) _showVandaag(); });
+  confirm.addEventListener('click', async () => {
+    confirm.disabled = true;
+    let r = null;
+    try { r = await rawCallSkill('household', 'confirmOwnerPhrase', { mnemonic: field.value }); } catch { r = null; }
+    field.value = '';
+    confirm.disabled = false;
+    if (!r?.ok) {
+      said.textContent = t(r?.error === 'invalid-phrase' || r?.error === 'not-this-phrase' ? 'circle.mydata.typeback_wrong' : 'circle.mydata.typeback_failed');
+      return;
+    }
+    await onboardingFlags.markKeySaved().catch(() => {});
+    d.clear();
+    card.appendChild(d.el('p', null, t('circle.mydata.typeback_done')));
+    if (r.reloadRequired) {
+      const go = d.button('circle.enroll.reload', true);
+      go.addEventListener('click', () => { try { window.location.reload(); } catch { /* */ } });
+      card.appendChild(go);
+    } else {
+      const done = d.button('common.close', true);
+      done.addEventListener('click', () => { d.close(); if (fromKeyCard) _showVandaag(); });
+      card.appendChild(done);
+    }
+  });
+  for (const x of [field, said, confirm, cancel]) card.appendChild(x);
+  field.focus();
+}
+
+// CHECK MY WORDS, on any device: `restoreOwnerPhrase` with `checkOnly` restores nothing and asks nobody; the field is
+// cleared after each check
+function showCheckMnemonic() {
+  const d = mnemonicDialog();
+  const { card } = d;
+  card.appendChild(d.el('p', null, t('circle.mydata.check_body')));
+  const field = d.el('textarea', 'cc-mydata-mnemonic__typeback');
+  field.rows = 4;
+  field.autocomplete = 'off';
+  field.spellcheck = false;
+  field.placeholder = t('circle.enroll.mnemonic_placeholder');
+  field.dataset.testid = 'mnemonic-check';
+  const said = d.el('p', 'cc-mydata-mnemonic__said');
+  const check = d.button('circle.mydata.check_submit', true);
+  check.dataset.testid = 'mnemonic-check-submit';
+  check.addEventListener('click', async () => {
+    let r = null;
+    try { r = await rawCallSkill('household', 'restoreOwnerPhrase', { mnemonic: field.value, checkOnly: true }); } catch { r = null; }
+    field.value = '';
+    said.textContent = t(r?.alreadyYou === true ? 'circle.mydata.check_right' : 'circle.mydata.check_wrong');
+  });
+  const done = d.button('common.close');
+  done.addEventListener('click', () => d.close());
+  for (const x of [field, said, check, done]) card.appendChild(x);
+  field.focus();
 }
 
 // the composable LISTS panel: a circle's `list` containers + their `list-item` children,

@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-11** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-13** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -1344,7 +1344,9 @@ below) and revocable on its own.
   full devices. The ceremony is authorised by the owner root itself — a member's roster row carries a per-circle
   *commitment* to the root (from what the member signed when they joined, and from nothing later), and a revocation carries the root's public key and its signature over exactly that
   circle, subject and member. The root exists only inside a ceremony, reconstructed from the phrase, so no device —
-  stolen or not — holds anything that can revoke a sibling. A persona's runtime computes its commitment once per
+  stolen or not — holds anything that can revoke a sibling. The one exception: the device where the account was
+  created keeps the root until the person types every word of the phrase back (household `confirmOwnerPhrase`, the
+  same cutover a ceremony makes); until then it can show the words, behind its own lock where one is set. A persona's runtime computes its commitment once per
   circle and keeps it in memory (bounded, never written down), and the membership lane asks for it only when a stored
   address-revoke statement names the author it is checking; those statements come from an index rebuilt per log
   version.

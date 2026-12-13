@@ -2763,3 +2763,36 @@ signed by a key a lost device keeps.
 **Amends:** 2026-10-25 (the commitment rides the person-key statement, first one wins): it rides the join. 2026-12-04
 (a new address needs the member's own signature) stands, and what it says about the admin's relay holds here too: the
 admin carries the pair, and the pair is checked against the member's key.
+
+## 2026-12-13 — The first device stops keeping the root once the words are typed back, and the reveal asks for the device's own lock (Frits decided; Fable ruled the shape)
+
+**Status:** decided; built for the web with this entry, the phone follows.
+
+**Context:** the device where an account was created was the one device that kept the root, for as long as it lived. It
+could show the words again with one tap on an unlocked screen, and nothing asked the person to prove they had written
+them down. The reveal op's own comment said it took nothing on purpose: "possession of an unlocked device IS the
+authority, and asking for a secret to reveal a secret would be theatre". No entry here recorded that stance.
+
+**Decision:** once the person types EVERY word of the phrase back (household `confirmOwnerPhrase`), the device makes the
+same cutover a phrase ceremony makes: its storage is resealed under its own key, its delegation is written, and the root
+is dropped. Its next start is a delegation start; the words cannot be shown on it again. "Check my words" stays, on any
+device: the typed words are compared with the authority the device speaks as, without the network, and the root they
+make is dropped at once (`restoreOwnerPhrase` with `checkOnly`). Until the words are typed back, the reveal asks for the
+device's own lock code where one is set, checked in the op (`revealOwnerPhrase` `lockCode`), so a call that goes past
+the screen asks too; a device without a lock is told so and offered one.
+
+**Why:** the device's lock is not the secret being shown. It is the difference between a device picked up unlocked and
+a person who knows its code. And a root kept for good on the first device makes that one device worth more to a thief
+than any other; typing every word back (not two of them) is also the only way to find a copying mistake before the day
+of need.
+
+**What it does not stop:** a check inside the op runs in the same process as the key. It stops the tap and the console
+line; it does not stop a person with tools on an unlocked browser. What would is storage: the root on a device that has
+not confirmed kept under a key only the unlock releases (the phone's keystore with user authentication, the browser's
+lock slot). Not built here: larger than this step. After the cutover no device can show the words; the paper is the
+only copy until a second factor exists.
+
+**Alternatives:** *two words typed back:* they check 2 of 24, and a mistake elsewhere shows only on the day of need.
+*Keep the root and only ask the lock:* the first device stays the one worth stealing.
+
+**Amends:** the reveal's stance in `apps/household/manifest.js` (that it takes nothing), which had no entry here.

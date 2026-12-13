@@ -28,7 +28,12 @@ test('Today at 390 px: the strip closed and open, then with nothing left to set 
   await expect(card('intro')).toHaveCount(0, { timeout: 20_000 });
   if (await card('key').count()) {
     await card('key').locator('.circle-screen__onb-btn').first().click();
+    const phrase = (await page.locator('.cc-mydata-mnemonic__words').textContent({ timeout: 20_000 })).trim();
     await page.locator('[data-testid="mnemonic-written"]').click({ timeout: 20_000 });
+    // typing every word back ends the card (and this browser stops keeping them)
+    await page.locator('[data-testid="mnemonic-typeback"]').fill(phrase);
+    await page.locator('[data-testid="mnemonic-typeback-confirm"]').click();
+    await page.locator('.cc-mydata-mnemonic .cc-wizard-btn-primary').click({ timeout: 30_000 });
     await expect(card('key')).toHaveCount(0, { timeout: 20_000 });
   }
   if (await card('reach').count() === 0) {

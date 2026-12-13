@@ -72,6 +72,11 @@ test('the lock: switch on, reload asks, a wrong code stays locked, the right one
   await page.locator('[data-testid="app-lock-go"]').click();
   await expect(page.locator('[data-testid="app-lock-switch"]'), 'the section repaints with the lock on').toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
   await expect(page.locator('[data-testid="app-lock-now"]')).toBeVisible();
+  // THE REVEAL ASKS THE CODE now, in the op: a call past every screen too. No code and a wrong one are refused by name;
+  // the right one shows the same words
+  expect((await call(page, 'household', 'revealOwnerPhrase', {}))?.error, 'no code').toBe('lock-code-needed');
+  expect((await call(page, 'household', 'revealOwnerPhrase', { lockCode: `${CODE}x` }))?.error, 'a wrong code').toBe('lock-code-wrong');
+  expect((await call(page, 'household', 'revealOwnerPhrase', { lockCode: CODE }))?.mnemonic, 'the right code').toBe(phrase);
   await expect(lockScreen(other), 'the other tab is told and reloads onto the lock screen').toBeVisible({ timeout: 30_000 });
 
   // 2 · RELOAD: the lock screen, before the agent exists

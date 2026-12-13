@@ -25,7 +25,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, connectAgentsOverBus, pairCircle, until, teardown } from './support/pairRealAgents.js';
 import { CANONICAL_TYPES } from '@onderling/item-types';
 
-const CIRCLE_ID = 'per-type-matrix';
+let CIRCLE_ID;
 
 /**
  * Types that do NOT cross. **Measured 2026-09-03: all twenty do, so this is empty — and that is the
@@ -111,7 +111,7 @@ describe('per-type sync matrix (two real peers, the generic store door)', () => 
       bootRealAgentNode('A', { itemsLane: true }), bootRealAgentNode('B', { itemsLane: true }),
     ]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Matrix', handle: 'matrix' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Matrix', handle: 'matrix' });
     wireInboundLikeShell(B);
 
     // Arm the circle's fan on BOTH sides. `circleStoreFor` hands back the store; `ensureCircleSync` is

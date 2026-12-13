@@ -25,7 +25,7 @@ import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddress
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
-const CIRCLE = 'thuis-replace-after-restore';
+let CIRCLE;
 const NO_FALLBACK = { allowAddressFallback: false };   // the person's address-fallback setting, as it is by default
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const chatIn = (node, circleId) => node.chatRail.storedStatements(circleId).map((s) => s?.body?.payload?.text).filter(Boolean);
@@ -45,7 +45,7 @@ describe('the replace ceremony on a really restored phone, address fallback off'
     bea = await bootRealAgentNode('bea', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     beaRef.node = bea;
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await pairCircle(phone, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { CIRCLE = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE);
     await sendCircleChat(phone, { groupId: CIRCLE, msgId: 'pre-1', text: 'voordat de telefoon kwijtraakte' });
     await arrives(bea, CIRCLE, 'voordat de telefoon kwijtraakte', 'Bea never received the pre-loss message');

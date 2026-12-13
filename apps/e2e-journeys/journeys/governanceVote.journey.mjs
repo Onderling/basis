@@ -18,7 +18,7 @@ import { bootAppCircle, untilTrue, governanceFor } from './_app.mjs';
 
 export const name = 'J-govvote (propose → vote → tally → resolve, across three real devices)';
 
-const CIRCLE = 'e2e-governance-vote';
+let CIRCLE;
 // One person, one vote, tallied over the FULL proof-derived membership — so removal needs the circle.
 const POLICY = { governance: { removeMember: 'member-vote', changeRule: 'member-vote' } };
 
@@ -27,7 +27,7 @@ export async function run({ relayUrl }) {
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     const gov = {
       anne: governanceFor(anne, { policy: POLICY }),

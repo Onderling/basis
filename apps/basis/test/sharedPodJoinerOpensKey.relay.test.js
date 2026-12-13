@@ -20,7 +20,7 @@ import {
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { createCirclePodProducer } from '../src/v2/circlePodProducer.js';
 
-const CIRCLE = 'shared-pod-joiner-key';
+let CIRCLE;
 
 /** ONE pod both devices reach (the circle's), as a real shared pod is one place for every member. */
 function sharedPod() {
@@ -51,7 +51,7 @@ describe('a shared-pod circle: the joiner opens the stored group key', () => {
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
     const pod = sharedPod();
 
-    await createCircle(A, { groupId: CIRCLE, name: 'Shared pod' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Shared pod' });
     await bindCircleAddresses([A], CIRCLE);
     const a = await shellProducer(A, pod, { ownsRoot: true });
     expect(a.sealingKeyPair?.publicKey, 'the founder has a per-circle sealing key pair').toBeTruthy();

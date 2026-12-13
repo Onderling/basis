@@ -35,7 +35,7 @@ import {
 } from './support/pairRealAgents.js';
 import { circleContentStrategy, strategyFromKeyLog, SEALED_KEY_OUTDATED } from '../src/v2/keyEventStore.js';
 
-const GID = 'sealed-circle-live-remove';
+let GID;
 
 describe('no-pod key rotation fired by the REAL removeMember op (three real agents, one shared bus)', () => {
   let A; let B; let C;
@@ -49,7 +49,7 @@ describe('no-pod key rotation fired by the REAL removeMember op (three real agen
     await connectNodesOverBus([A, B, C]);
 
     // A creates ONE circle; B and C both join it (real join → membership trail + pinboard MemberMap).
-    await createCircle(A, { groupId: GID, name: 'Sealed Circle' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Sealed Circle' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' });
     await joinExistingCircle(A, C, { groupId: GID, handle: 'cee' });
 
@@ -97,8 +97,8 @@ describe('no-pod key rotation fired by the REAL removeMember op (three real agen
   // A STRATEGY KEPT FROM BEFORE THE ROTATION (the media gateway's sealer, a shell's cache that was not dropped) must not
   // go on sealing under the version the removed member holds.
   it('a strategy the admin kept from before the removal no longer seals after the rotation: the removed member reads nothing new', async () => {
-    const GID2 = 'sealed-circle-kept-strategy';
-    await createCircle(A, { groupId: GID2, name: 'Kept Strategy' });
+    let GID2;
+    await createCircle(A, { setId: (id) => { GID2 = id; }, name: 'Kept Strategy' });
     await joinExistingCircle(A, B, { groupId: GID2, handle: 'bee' });
     await joinExistingCircle(A, C, { groupId: GID2, handle: 'cee' });
     await sealCircleViaProducer({ admin: A, members: [B, C], groupId: GID2 });

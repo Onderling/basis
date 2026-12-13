@@ -19,7 +19,6 @@ const NAME = 'Werk Kring';
 
 async function namesAfterRestart({ asPersona }) {
   const relay = await startJourneyRelay();
-  const C = asPersona ? 'werk-kring-persona' : 'werk-kring-default';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-name-'));
   // what a shell keeps on its disk across a restart: the vaults, the registry, the circle stores, the device log
   const disk = {
@@ -37,7 +36,7 @@ async function namesAfterRestart({ asPersona }) {
     ]);
     nodes.push(phone, cor);
     await connectNodesOverRelay([phone, cor], { relayUrl: relay.url });
-    await createCircle(cor, { groupId: C, name: NAME });
+    const { groupId: C } = await createCircle(cor, { name: NAME });
     const persona = asPersona ? (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id : undefined;
     // the wizard's "who joins" step binds the circle to the persona at the invite's relay before the redeem (the shells'
     // join host does this; the persona's own socket opens there)

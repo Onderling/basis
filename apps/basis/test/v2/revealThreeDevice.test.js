@@ -26,7 +26,7 @@ import {
   bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, until, teardown,
 } from '../support/pairRealAgents.js';
 
-const GROUP = 'reveal-circle';
+let GROUP;
 const rosterOn = async (node) => {
   const r = await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: GROUP });
   return Array.isArray(r?.members) ? r.members : [];
@@ -43,7 +43,7 @@ describe('names and reveals across three devices', () => {
       bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C'),
     ]);
     await connectNodesOverBus([A, B, C]);
-    await createCircle(A, { groupId: GROUP, name: 'Reveal Circle' });
+    await createCircle(A, { setId: (id) => { GROUP = id; }, name: 'Reveal Circle' });
     expect((await joinExistingCircle(A, B, { groupId: GROUP, handle: 'bram' })).joined.ok).toBe(true);
     expect((await joinExistingCircle(A, C, { groupId: GROUP, handle: 'cato' })).joined.ok).toBe(true);
     await until(async () => (await rosterOn(A)).length >= 3, { timeout: 15_000 });

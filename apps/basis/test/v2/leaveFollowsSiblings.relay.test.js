@@ -16,14 +16,14 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { InternalTransport } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import {
-  bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
+  bootRealAgentNode, connectNodesOverBus, createCircle, newCircleId, joinExistingCircle, bindCircleAddresses, until, teardown,
 } from '../support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../../src/v2/enrollOffer.js';
 import { leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const X = 'leave-follows-x'; const Y = 'leave-follows-y'; const Z = 'leave-follows-z';   // Z stays: the sibling carry rides a circle the devices share
+let X; let Y; let Z;   // Z stays: the sibling carry rides a circle the devices share
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const myCircles = async (n) => (await n.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [];
 const registryHas = async (n, cid) => {
@@ -43,6 +43,9 @@ describe('a circle left on one device is left on the person\'s others', () => {
       bootRealAgentNode('A', { itemsLane: true, agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } }),
     ]);
     bus = await connectNodesOverBus([B, A]);
+    X = newCircleId(B);
+    Y = newCircleId(B);
+    Z = newCircleId(B);
     for (const cid of [X, Y, Z]) {
       await createCircle(B, { groupId: cid, name: cid });
       const j = await joinExistingCircle(B, A, { groupId: cid, handle: 'anna' });

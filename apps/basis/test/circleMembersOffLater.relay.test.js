@@ -24,7 +24,8 @@ const wait = (fn) => until(async () => ((await fn()) ? true : null), { timeout: 
 
 describe('switched off after a member already wrote', () => {
   let relay; let me; let cas; let bo;
-  const CIRCLE = 'straat';
+  let CIRCLE;
+let HOF;
 
   beforeAll(async () => {
     relay = await startJourneyRelay();
@@ -32,10 +33,10 @@ describe('switched off after a member already wrote', () => {
     cas = await bootRealAgentNode('cas', opts());
     bo = await bootRealAgentNode('bo', opts());
     await connectNodesOverRelay([me, cas, bo], { relayUrl: relay.url });
-    await pairCircle(me, cas, { groupId: CIRCLE, name: 'Straat' });
-    await pairCircle(me, bo, { groupId: 'hof', name: 'Hof' });
+    await pairCircle(me, cas, { setId: (id) => { CIRCLE = id; }, name: 'Straat' });
+    await pairCircle(me, bo, { setId: (id) => { HOF = id; }, name: 'Hof' });
     await bindCircleAddresses([me, cas], CIRCLE);
-    await bindCircleAddresses([me, bo], 'hof');
+    await bindCircleAddresses([me, bo], HOF);
   }, 180_000);
   afterAll(async () => { await teardown(me, cas, bo); await relay?.close?.(); });
 
@@ -69,12 +70,12 @@ describe('switched off after a member already wrote', () => {
 
   it('answered: the person\'s answer made them a contact, let on whatever the switch says', async () => {
     expect(await me.agent.setCircleMembersMayWrite(true)).toBe(true);
-    await bo.contactThreadChannel.sendTurn({ peerAddr: me.agent.circleAddressFor('hof'), threadId: me.pubKey, text: 'hoi', messageId: 'bo-1' });
+    await bo.contactThreadChannel.sendTurn({ peerAddr: me.agent.circleAddressFor(HOF), threadId: me.pubKey, text: 'hoi', messageId: 'bo-1' });
     expect(await wait(async () => has(await threadOf(me, bo.pubKey), 'hoi'))).toBe(true);
-    await me.contactThreadChannel.sendTurn({ peerAddr: bo.agent.circleAddressFor('hof'), threadId: bo.pubKey, text: 'hoi terug', messageId: 'me-1' });
+    await me.contactThreadChannel.sendTurn({ peerAddr: bo.agent.circleAddressFor(HOF), threadId: bo.pubKey, text: 'hoi terug', messageId: 'me-1' });
     expect(await wait(async () => has(await threadOf(bo, me.pubKey), 'hoi terug'))).toBe(true);
     expect(await me.agent.setCircleMembersMayWrite(false)).toBe(false);
-    await bo.contactThreadChannel.sendTurn({ peerAddr: me.agent.circleAddressFor('hof'), threadId: me.pubKey, text: 'nog eens', messageId: 'bo-2' });
+    await bo.contactThreadChannel.sendTurn({ peerAddr: me.agent.circleAddressFor(HOF), threadId: me.pubKey, text: 'nog eens', messageId: 'bo-2' });
     expect(await wait(async () => has(await threadOf(me, bo.pubKey), 'nog eens')), 'an answered member lands in the thread').toBe(true);
     expect((await requestsOf(me)).some((q) => q.from === bo.pubKey)).toBe(false);
   }, 60_000);

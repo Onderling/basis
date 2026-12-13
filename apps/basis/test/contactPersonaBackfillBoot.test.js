@@ -15,9 +15,11 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { VaultNodeFs } from '@onderling/vault';
+import { createNodeFsBackend } from '@onderling/pseudo-pod/node';
 import { createRealHouseholdAgent } from '../src/core/agent/realAgent.js';
 import { bookRowsOf } from '../src/v2/contactsSource.js';
 import { pairCircleIdFor } from '../src/v2/pairCircleId.js';
+import { quickCreateCircle } from '../src/v2/circleCreate.js';
 import { DEFAULT_PERSONA, personaOfContact } from '../src/v2/contactPersona.js';
 import { boxStores } from '../src/v2/boxStorage.js';
 import { createOwnDevicesStore } from '../src/v2/ownDevicesStore.js';
@@ -39,6 +41,9 @@ describe('the persona backfill at boot', () => {
       ownerRootVault: new VaultNodeFs(path.join(dir, 'vault.json'), pass),
       chatVault: new VaultNodeFs(path.join(dir, 'chat-vault.json'), pass),
       pinboardPersistDb: { path: path.join(dir, 'pinboard-state.json') },
+      // the circles a device holds outlive a restart the way the box keeps them (the backfill's proof is one of them)
+      registryBackend: createNodeFsBackend({ dir: path.join(dir, 'registry') }),
+      householdPersistDb: { path: path.join(dir, 'household-state.json') },
       seedDemoData: false, seedHousehold: false,
     });
     const rowOf = async (agent) => bookRowsOf(await agent.callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === THEM) ?? null;
@@ -46,7 +51,9 @@ describe('the persona backfill at boot', () => {
     // First boot: the row as a pre-persona device holds it — the pair roster's own write, no persona.
     const first = await boot();
     const self = first.meta.chatAddress;
+    // the pair circle the row names is HELD here (the proof is its persona binding: none = the default's)
     const pairCircleId = pairCircleIdFor(self, THEM);
+    await quickCreateCircle({ callSkill: first.callSkill, id: pairCircleId, founderPubKey: self, name: 'them', rulesExtra: { pair: true, apps: [] }, inviteMaxRedemptions: 1 });
     const added = await first.callSkill('pinboard', 'addContact', { webid: THEM, pairCircleId });
     expect(added?.contact, JSON.stringify(added)).toBeTruthy();
     const before = await rowOf(first);

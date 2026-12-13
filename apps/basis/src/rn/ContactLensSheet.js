@@ -85,7 +85,7 @@ export function ContactLensSheet({ visible, mode = 'change', model, t, theme, on
 /**
  * @param {object} a
  * @param {(app: string, op: string, args: object) => Promise<any>} a.callSkill
- * @param {(contactWebid: string) => string} [a.pairCircleIdOf]   the pair roster's own `pairCircleIdFor`
+ * @param {(contactWebid: string) => Promise<string|null>} [a.pairCircleIdOf]   the pair roster's own `pairCircleIdFor` (a lookup)
  * @param {(circleId: string, personaId: string) => Promise<any>} [a.shareRelease]   the bundle's `shareCircleRelease`
  * @param {(contact: object) => Promise<{adopted: string|null, say: string|null}>} [a.adoptPoint]   the host's adoption of a card's point
  * @param {(points: string[]) => Promise<{point: object|null, answers: boolean|null}>} [a.checkPoint]   the host's try of the card's point after the add (`agent.cardPointAnswers`)

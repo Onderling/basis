@@ -71,6 +71,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `circleAddressAnnouncement` | function | [`core.md`](core.md#circleaddressannouncement) |
 | `circleAddressSigner` | function | [`core.md`](core.md#circleaddresssigner) |
 | `circleIdentity` | function | [`core.md`](core.md#circleidentity) |
+| `circleIdOfFounding` | function | [`core.md`](core.md#circleidoffounding) |
 | `circleLinkMessage` | function | [`core.md`](core.md#circlelinkmessage) |
 | `CLAIM_VERSION` | constant | [`core.md`](core.md#claim_version) |
 | `CloudAdapter` | class | [`core.md`](core.md#cloudadapter) |
@@ -136,6 +137,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `foldPersonKeys` | function | [`core.md`](core.md#foldpersonkeys) |
 | `foldRoster` | function | [`core.md`](core.md#foldroster) |
 | `forgetHello` | function | [`core.md`](core.md#forgethello) |
+| `foundingGivesId` | function | [`core.md`](core.md#foundinggivesid) |
 | `frontier` | function | [`core.md`](core.md#frontier) |
 | `generateMnemonic` | function | [`core.md`](core.md#generatemnemonic) |
 | `generateTunnelKey` | function | [`core.md`](core.md#generatetunnelkey) |
@@ -200,6 +202,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `mkEnvelope` | function | [`core.md`](core.md#mkenvelope) |
 | `mnemonicToSeed` | function | [`core.md`](core.md#mnemonictoseed) |
 | `newAddressChallenge` | function | [`core.md`](core.md#newaddresschallenge) |
+| `newFoundingNonce` | function | [`core.md`](core.md#newfoundingnonce) |
 | `nknAddressOfSeed` | function | [`core.md`](core.md#nknaddressofseed) |
 | `nknCardMessage` | function | [`core.md`](core.md#nkncardmessage) |
 | `nknKeyMessage` | function | [`core.md`](core.md#nknkeymessage) |

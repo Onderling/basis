@@ -124,7 +124,7 @@ describe('a stranger writes nothing on my device but a request', () => {
   it('an address announced for my circle by a key that is not in it, proven by its own key: no row is made for it', async () => {
     const node = await bootRealAgentNode('founder', { contactChannel: true });
     try {
-      const { groupId } = await createCircle(node, { groupId: 'c-announce' });
+      const { groupId } = await createCircle(node);
       const seed = new Uint8Array(32).fill(9);
       const circleAddress = deriveCircleAddress(seed, groupId);
       const announce = makeCircleAddressAnnouncePeerHandler({ agent: node.agent, logger: QUIET });
@@ -144,7 +144,7 @@ describe('a stranger writes nothing on my device but a request', () => {
     const bram = await bootRealAgentNode('bram');
     try {
       await connectNodesOverBus([anna, bram]);
-      const { groupId } = await pairCircle(anna, bram, { groupId: 'c-bram', handle: 'bram' });
+      const { groupId } = await pairCircle(anna, bram, { handle: 'bram' });
       const rowOf = async () => ((await anna.agent.callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? [])
         .find((r) => r.webid === bram.agent.identity?.chat?.pubKey || r.webid === bram.pubKey) ?? null;
       const before = await rowOf();
@@ -166,7 +166,7 @@ describe('a stranger writes nothing on my device but a request', () => {
     const bea = await bootRealAgentNode('bea');
     try {
       await connectNodesOverBus([anna, bea]);
-      const { groupId } = await pairCircle(anna, bea, { groupId: 'c-recipe', handle: 'bea' });
+      const { groupId } = await pairCircle(anna, bea, { handle: 'bea' });
       await anna.agent.callSkill('pinboard', 'broadcastCircleRecipe', { groupId, recipe: { name: 'Ochtend' }, msgId: 'r-1' });
       // bea's harness router has no recipe entry: the envelope lands in `received` with the sender the wire names
       const got = await until(() => bea.received.find((r) => (r.payload?.subtype ?? r.payload?.parts?.[0]?.data?.subtype) === 'circle-recipe-broadcast') ?? null, { timeout: 8000, step: 50 });

@@ -20,6 +20,8 @@ function makeFakeNkn({ address = 'app.fake.hand' } = {}) {
   return { Client: function () { queueMicrotask(() => { for (const cb of instance.handlers.connect) cb(); }); return instance; } };
 }
 
+let HAND_ADDED;   // the circle ids, as the helper mints them
+
 describe('a point added by hand on a device that started with none', () => {
   let relay; let A; let B;
   afterAll(async () => { await teardown(A, B); await relay?.close?.(); });
@@ -39,10 +41,10 @@ describe('a point added by hand on a device that started with none', () => {
     expect(A.agent.relay?.supportsAliases, 'the presence step can register circle addresses on it').toBe(true);
 
     await connectNodesOverRelay([B], { relayUrl: relay.url });
-    await createCircle(A, { groupId: 'hand-added', name: 'Hand' });
-    await bindCircleAddresses([A], 'hand-added');
-    await joinExistingCircle(A, B, { groupId: 'hand-added', handle: 'b' });
+    await createCircle(A, { setId: (id) => { HAND_ADDED = id; }, name: 'Hand' });
+    await bindCircleAddresses([A], HAND_ADDED);
+    await joinExistingCircle(A, B, { groupId: HAND_ADDED, handle: 'b' });
     const names = (await B.agent.callSkill('pinboard', 'listMyCircles', {}))?.names ?? {};
-    expect(names['hand-added'], 'B joined over the relay A took up with no restart').toBe('Hand');
+    expect(names[HAND_ADDED], 'B joined over the relay A took up with no restart').toBe('Hand');
   }, 120_000);
 });

@@ -7,7 +7,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, connectAgentsOverBus, pairCircle, until, teardown } from './support/pairRealAgents.js';
 
-const CIRCLE_ID = 'circle-changed';
+let CIRCLE_ID;
 
 describe('the agent says a circle changed, with no hook handed to it', () => {
   let A; let B;
@@ -16,7 +16,7 @@ describe('the agent says a circle changed, with no hook handed to it', () => {
   it('the writer hears its own write; the other node hears what landed; an unsubscribe stops it', async () => {
     [A, B] = await Promise.all([bootRealAgentNode('A', { itemsLane: true }), bootRealAgentNode('B', { itemsLane: true })]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Changed', handle: 'changed' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Changed', handle: 'changed' });
     await A.agent.ensureCircleSync?.(CIRCLE_ID);
     await B.agent.ensureCircleSync?.(CIRCLE_ID);
     expect(typeof A.agent.onCircleChanged, 'the agent offers the subscription').toBe('function');

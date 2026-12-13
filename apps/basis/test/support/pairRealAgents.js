@@ -100,6 +100,7 @@ import {
   finalSubmit as createGroupFinalSubmit,
   loadFounderHandle,
   setStoragePolicy as createGroupSetStorage,
+  newFounderCircleId,
 } from '../../src/core/wizards/createGroupState.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 import { createConnectionPoints, circleRelayUrls, recordJoinedCirclePoints, recordMadeCirclePoints, inviteRelayUrl } from '../../src/v2/connectionPoints.js';
@@ -812,12 +813,14 @@ export async function goOnline(node, { announceTo = null } = {}) {
  * needs to assert (the invite URI, the join result, the resolved groupId).
  */
 export async function pairCircle(admin, joiner, {
-  groupId = 'peer-circle',
+  groupId: given = null,
+  setId = null,
   name = 'Peer Circle',
   handle = 'peerbee',
   purpose = 'node pairing test',
 } = {}) {
-  const { created } = await createCircle(admin, { groupId, name, purpose });
+  // an id GIVEN is a circle that exists already: the joiner joins that one
+  const { created, groupId } = given ? { created: null, groupId: given } : await createCircle(admin, { setId, name, purpose });
   const { invite, joined } = await joinExistingCircle(admin, joiner, { groupId, handle });
   // Both sides now do exactly what the shells do after a join:
   //   1. bind their per-circle address on the transport (the boot-call half), and
@@ -896,15 +899,24 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
 }
 
 
+/** The id of a circle `node` is about to make, as the app mints it. */
+export function newCircleId(node) { return newFounderCircleId(node.pubKey); }
+
 /**
  * Create a circle via the real create-wizard op path (createGroupState.finalSubmit → pinboard.createGroupV2).
  * The single-admin creator step, split out so ONE circle can then take MULTIPLE joiners (the sealed-circle
  * three-member case) instead of `pairCircle` minting a fresh circle per pair.
+ *
+ * The id is MINTED here, as the app mints it, and returned as `groupId`. A test that keeps it in a variable of its own
+ * passes `setId`, called before anything is made, so what runs during the create already sees it. One that needs the id
+ * before the create takes it from `newCircleId` and passes it as `groupId`.
  */
-export async function createCircle(admin, { groupId = 'peer-circle', name = 'Peer Circle', purpose = 'node pairing test', handle = null, kind = 'household', storage = null, groupPodUri = null, inviteMaxRedemptions = null } = {}) {
+export async function createCircle(admin, { groupId: given = null, setId = null, name = 'Peer Circle', purpose = 'node pairing test', handle = null, kind = 'household', storage = null, groupPodUri = null, inviteMaxRedemptions = null } = {}) {
   const adminCallSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
   // the kind, picked as the wizard's first step asks it (a new circle has none until someone picks one)
   let state = createGroupChooseKind(createGroupInitialState(), kind, null);
+  const groupId = given ?? newCircleId(admin);
+  setId?.(groupId);
   state.groupId = groupId;
   state.name = name;
   state.purpose = purpose;
@@ -935,7 +947,7 @@ export async function createCircle(admin, { groupId = 'peer-circle', name = 'Pee
  * in-process transport (the real join wizard op path → group-redeem peer bridge → membership trail). Callable
  * repeatedly against one circle to admit several members.
  */
-export async function joinExistingCircle(admin, joiner, { groupId = 'peer-circle', handle = 'peerbee', forFunction = false, podUrl = null } = {}) {
+export async function joinExistingCircle(admin, joiner, { groupId, handle = 'peerbee', forFunction = false, podUrl = null } = {}) {
   const adminCallSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
   const joinerCallSkill = (app, op, args) => joiner.agent.callSkill(app, op, args);
 

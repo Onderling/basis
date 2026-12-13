@@ -9,7 +9,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, teardown } from './support/pairRealAgents.js';
 
-const GID = 'rules-not-republished';
+let GID;
 const itemsSnapshotSubjects = (log) => log.query()
   .filter((e) => e?.type === 'items' && e?.payload?.body?.kind === 'snapshot')
   .map((e) => e.payload.body.subject);
@@ -25,7 +25,7 @@ describe('the catch-up republish leaves the rules head to its own lane', () => {
   it('founder and joiner each republish their circle (a reconnect): neither signs its rules head onto the items lane', async () => {
     [A, B] = await Promise.all([bootRealAgentNode('A', { itemsLane: true }), bootRealAgentNode('B', { itemsLane: true })]);
     await connectNodesOverBus([A, B]);
-    await createCircle(A, { groupId: GID, name: 'Kaartproef' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Kaartproef' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'tess' });
     for (const [label, node] of [['founder', A], ['joiner', B]]) {
       const rulesIds = await rulesIdsOf(node);

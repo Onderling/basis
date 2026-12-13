@@ -17,7 +17,7 @@ import { refusedAtSenderCheck } from '../support/adversaryNode.js';
 import { HOSTILE_CIRCLE_WRITES } from '../support/hostileCircleWrites.js';
 import { bootPersonWithLaptop } from '../support/personWithLaptop.js';
 
-const CIRCLE = 'circle-revoked-device-refused';
+let CIRCLE;
 const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The act a device of Anna's may sign on each lane that carries statements, signed by hand under its circle key. */
@@ -41,7 +41,7 @@ describe('a person\'s revoked device is refused on every circle message', () => 
   };
 
   beforeAll(async () => {
-    ({ relay, phone, bea, laptop, phrase } = await bootPersonWithLaptop(CIRCLE));
+    ({ relay, phone, bea, laptop, phrase } = await bootPersonWithLaptop((id) => { CIRCLE = id; }));
     retired = phone.agent.circleAddressFor(CIRCLE);
     expect(laptop.agent.circleAddressFor(CIRCLE), 'the laptop is not a full device of Anna (another address)').toBe(retired);
 

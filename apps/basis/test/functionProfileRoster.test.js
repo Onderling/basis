@@ -20,6 +20,9 @@ const both = async (A, B, groupId) => {
   return { a: a ?? [], b: b ?? [] };
 };
 
+let WITH_BOT;
+let PLAIN;   // the circle ids, as the helper mints them
+
 describe('a function profile on the roster', () => {
   let A; let B;
   afterEach(async () => { await teardown(A, B); A = B = null; });
@@ -28,7 +31,7 @@ describe('a function profile on the roster', () => {
     [A, B] = await Promise.all([bootRealAgentNode('bot', { itemsLane: true }), bootRealAgentNode('frits', { itemsLane: true })]);
     await A.agent.markFunctionProfile();
     await connectAgentsOverBus(A, B);
-    const { joined, groupId } = await pairCircle(A, B, { groupId: 'household', name: 'Huis', handle: 'frits' });
+    const { joined, groupId } = await pairCircle(A, B, { name: 'Huis', handle: 'frits' });
     expect(joined.ok).toBe(true);
     const { a, b } = await both(A, B, groupId);
     for (const node of [A, B]) expect(await kindOn(node, groupId, A.pubKey)).toBe('function');
@@ -39,19 +42,19 @@ describe('a function profile on the roster', () => {
     [A, B] = await Promise.all([bootRealAgentNode('frits', { itemsLane: true }), bootRealAgentNode('bot', { itemsLane: true })]);
     await B.agent.markFunctionProfile();
     await connectAgentsOverBus(A, B);
-    await createCircle(A, { groupId: 'with-bot', name: 'Met bot' });
-    const j1 = await joinExistingCircle(A, B, { groupId: 'with-bot', handle: 'bot', forFunction: true });
+    await createCircle(A, { setId: (id) => { WITH_BOT = id; }, name: 'Met bot' });
+    const j1 = await joinExistingCircle(A, B, { groupId: WITH_BOT, handle: 'bot', forFunction: true });
     expect(j1.joined.ok).toBe(true);
-    await bindCircleAddresses([A, B], 'with-bot');
-    const r1 = await both(A, B, 'with-bot');
-    for (const node of [A, B]) expect(await kindOn(node, 'with-bot', B.pubKey)).toBe('function');
+    await bindCircleAddresses([A, B], WITH_BOT);
+    const r1 = await both(A, B, WITH_BOT);
+    for (const node of [A, B]) expect(await kindOn(node, WITH_BOT, B.pubKey)).toBe('function');
     for (const roster of [r1.a, r1.b]) expect(rowOf(roster, A.pubKey)?.provenKind).toBeUndefined();
 
-    await createCircle(A, { groupId: 'plain', name: 'Gewoon' });
-    const j2 = await joinExistingCircle(A, B, { groupId: 'plain', handle: 'bot' });
+    await createCircle(A, { setId: (id) => { PLAIN = id; }, name: 'Gewoon' });
+    const j2 = await joinExistingCircle(A, B, { groupId: PLAIN, handle: 'bot' });
     expect(j2.joined.ok).toBe(true);
-    await bindCircleAddresses([A, B], 'plain');
-    const r2 = await both(A, B, 'plain');
+    await bindCircleAddresses([A, B], PLAIN);
+    const r2 = await both(A, B, PLAIN);
     for (const roster of [r2.a, r2.b]) expect(rowOf(roster, B.pubKey)?.provenKind).toBeUndefined();
   });
 });

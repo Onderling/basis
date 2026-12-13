@@ -18,7 +18,7 @@ import { lazyOwnStore } from '../src/v2/ownDevicesStore.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, readRoster, until, teardown } from './support/pairRealAgents.js';
 
-const G = 'emptied-store-circle';
+let G;
 const snapshot = async (node) => {
   const call = (op, args = {}) => node.agent.callSkill('pinboard', op, args);
   const circles = ((await call('listMyCircles'))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId ?? c?.id));
@@ -45,7 +45,7 @@ async function scenario({ second, first = `${OLD}-items.json` }) {
   let anne = await boot(first);
   const bob = await bootRealAgentNode('bob');
   await connectNodesOverRelay([bob], { relayUrl: relay.url });
-  await pairCircle(anne, bob, { groupId: G, name: 'Buurt', handle: 'bob' });
+  await pairCircle(anne, bob, { setId: (id) => { G = id; }, name: 'Buurt', handle: 'bob' });
   await anne.agent.callSkill('pinboard', 'postRequest', { intent: 'ask', text: 'wie heeft een ladder', groupId: G });
   await new Promise((r) => setTimeout(r, 2500));
   const before = await snapshot(anne);

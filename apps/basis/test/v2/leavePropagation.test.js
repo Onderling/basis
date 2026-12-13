@@ -19,7 +19,7 @@ import {
 } from '../support/pairRealAgents.js';
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 
-const CIRCLE = 'leave-probe-circle';
+let CIRCLE;
 
 function wireMembershipReceiver(node) {
   const handler = makeMembershipPeerHandler({ rail: node.agent.membershipRail });
@@ -42,7 +42,7 @@ describe('PROBE — a voluntary leave reaches the circle', () => {
     ]);
     await connectNodesOverBus([A, B]);
     for (const n of [A, B]) wireMembershipReceiver(n);
-    await createCircle(A, { groupId: CIRCLE, name: 'Leave probe' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Leave probe' });
     const joined = await joinExistingCircle(A, B, { groupId: CIRCLE, handle: 'bram' });
     expect(joined.joined?.ok, JSON.stringify(joined.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE);

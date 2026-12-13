@@ -13,7 +13,7 @@ import {
 } from '../support/pairRealAgents.js';
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST, rosterBindingVerifier } from '../../src/v2/membershipRail.js';
 
-const CIRCLE = 'exits-on-the-lane';
+let CIRCLE;
 function wireMembershipReceiver(node) {
   const handler = makeMembershipPeerHandler({ rail: node.agent.membershipRail });
   const inner = node._routerRef.fn;
@@ -41,7 +41,7 @@ describe('a leave and a removal are statements on the lane, not rows in a pile',
     [A, B, C] = await Promise.all(['A', 'B', 'C'].map((l) => bootRealAgentNode(l, { itemsLane: true })));
     await connectNodesOverBus([A, B, C]);
     for (const n of [A, B, C]) wireMembershipReceiver(n);
-    await createCircle(A, { groupId: CIRCLE, name: 'Exits' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Exits' });
     for (const [n, h] of [[B, 'bram'], [C, 'cas']]) {
       const j = await joinExistingCircle(A, n, { groupId: CIRCLE, handle: h });
       expect(j.joined?.ok, JSON.stringify(j.joined)).toBe(true);
@@ -92,14 +92,14 @@ describe('an exit the fold does not grant takes nobody out', () => {
   // `evict` of C, or a `leave` with C as subject that B wrote, lands on C's lane — and the fold keeps C in.
   for (const kind of ['evict', 'leave']) {
     it(`a plain member's ${kind} naming C: C stays in, its address stays registered, a line from C still binds on A`, async () => {
-      const CIRCLE2 = `exits-no-authority-${kind}`;   // a circle of its own: a local leave runs once per circle
+      let CIRCLE2;   // a circle of its own: a local leave runs once per circle
       if (!A) {
         [A, B, C] = await Promise.all(['A', 'B', 'C'].map((l) => bootRealAgentNode(l, { itemsLane: true })));
         await connectNodesOverBus([A, B, C]);
         for (const n of [A, B, C]) wireMembershipReceiver(n);
       }
       {
-        await createCircle(A, { groupId: CIRCLE2, name: `Geen gezag ${kind}` });
+        await createCircle(A, { setId: (id) => { CIRCLE2 = id; }, name: `Geen gezag ${kind}` });
         for (const [n, h] of [[B, 'bram'], [C, 'cas']]) {
           const j = await joinExistingCircle(A, n, { groupId: CIRCLE2, handle: h });
           expect(j.joined?.ok, JSON.stringify(j.joined)).toBe(true);

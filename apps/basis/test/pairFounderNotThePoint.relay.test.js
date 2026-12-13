@@ -20,7 +20,7 @@ import { EventLog } from '../src/eventLog.js';
 import { pairCircleIdFor, pairFounderOf } from '../src/v2/pairCircleId.js';
 import { FOUNDING_CREATE_WAIT_MS, MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 
-const GROUP = 'pair-founder-home';
+let GROUP;
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
 const membersOf = async (node, groupId) => ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? []).map((m) => m.webid);
 const textsIn = async (node, contactId) => ((await node.contactThreadChannel.rehydrate(contactId)) ?? []).map((t) => t.text);
@@ -56,7 +56,7 @@ describe('a pair circle founded by a device that is not the point', () => {
     }
     B = await bootRealAgentNode('bea', { agentOpts: log() });
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Thuis', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([A, B], GROUP);
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
     const pre = await bootRealAgentNode('box-pre', { agentOpts: vaults });

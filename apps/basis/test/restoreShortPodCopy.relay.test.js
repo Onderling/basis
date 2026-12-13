@@ -22,7 +22,7 @@ import { bootRealAgentNode, connectNodesOverRelay, pairCircle, createCircle, bin
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
-const CIRCLE = 'thuis-short-copy';
+let CIRCLE;
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -75,7 +75,7 @@ describe('a restore from a pod copy that is genuine but old', () => {
     bea = await bootRealAgentNode('bea-short', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     beaRef.node = bea;
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await pairCircle(phone, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { CIRCLE = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE);
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
@@ -143,7 +143,7 @@ describe('a restore from a pod copy that is genuine but old', () => {
 // device and nobody else on the roster is free at once (restoreHold.test.js: `hasOthers` false).
 describe('a restored solo founder with a pod', () => {
   let relay; let phone; let newPhone; let phrase; let file;
-  const SOLO = 'thuis-solo-restore';
+  let SOLO;
   const WINDOW_MS = 3000;
   const pod = new Map();
   const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
@@ -155,7 +155,7 @@ describe('a restored solo founder with a pod', () => {
       provisionHistoryMirror: provisionOver(pod),
     } });
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: SOLO, name: 'Alleen', handle: 'ann' });
+    await createCircle(phone, { setId: (id) => { SOLO = id; }, name: 'Alleen', handle: 'ann' });
     await bindCircleAddresses([phone], SOLO);
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});

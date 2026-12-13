@@ -9,13 +9,13 @@ import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { setDeviceDelegation } from '@onderling/agent-registry';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown, readRoster } from './support/pairRealAgents.js';
+import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown, readRoster } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const X = 'twee-p-circle';
-const Y = 'twee-q-circle';
+let X;
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
 
@@ -65,7 +65,9 @@ describe('a revoked device held two personas', () => {
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     p = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     q = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Club' })).id;
+    X = newCircleId(phone);
     await found(X, p, 'Werk');
+    Y = newCircleId(phone);
     await found(Y, q, 'Club');
     laptop = await enrolHolding('laptop', [p], [X]);
     lost = await enrolHolding('lost', [p, q], [X, Y]);

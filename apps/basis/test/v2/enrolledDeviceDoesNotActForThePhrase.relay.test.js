@@ -11,7 +11,7 @@ import { authorityPubKeyB64Of, ceremonyCommitment, signCeremonyReveal, signJoinP
 import { until, teardown } from '../support/pairRealAgents.js';
 import { bootPersonWithLaptop } from '../support/personWithLaptop.js';
 
-const CIRCLE = 'circle-enrolled-device';
+let CIRCLE;
 const LANE = 'circle-membership-broadcast';
 const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -49,7 +49,7 @@ describe('an enrolled device does not act for the recovery phrase', () => {
   };
 
   beforeAll(async () => {
-    ({ relay, phone, bea, laptop } = await bootPersonWithLaptop(CIRCLE));
+    ({ relay, phone, bea, laptop } = await bootPersonWithLaptop((id) => { CIRCLE = id; }));
     // the cases below prove nothing when the laptop's pair is not the person's by signature, or when the rows hold no key
     expect(verifyJoinPair(ownPair(), { circleId: CIRCLE, memberWebid: phone.pubKey }), 'the laptop does not hold the member key').not.toBe(null);
     expect((await annaOn(bea)).anna.personKey, 'Bea holds no key of Anna').not.toBe(null);

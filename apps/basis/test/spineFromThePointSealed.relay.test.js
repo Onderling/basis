@@ -14,7 +14,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 
-const CIRCLE = 'point-sealed-circle';
+let CIRCLE;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 
 // BOTH ARRIVAL ORDERS of the box's own ceremony: as the messages come, and with the retirement of the box's old address
@@ -33,7 +33,7 @@ describe.each([{ retirementFirst: false }, { retirementFirst: true }])('the key 
       bootRealAgentNode('B', { agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } }),
     ]);
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-    await createCircle(A, { groupId: CIRCLE, name: 'Point sealed' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Point sealed' });
     const joined = await joinExistingCircle(A, B, { groupId: CIRCLE, handle: 'bea' });
     expect(joined.joined?.ok, JSON.stringify(joined.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE);

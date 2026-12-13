@@ -17,7 +17,7 @@ import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'circle-relay-meddles';
+let CIRCLE;
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 const settleMember = async (node, circleId) => { await bindCircleAddresses([node], circleId); await bindCircleAddressKeysFor({ agent: node.agent, circleId }); };
 const rowOf = (roster, webid) => roster.find((m) => m?.webid === webid) ?? null;
@@ -40,7 +40,7 @@ describe('a relay that replays, reorders or withholds frames cannot bend the ros
     const opts = (name) => { logs[name] = new EventLog({ initial: [], muted: [] }); return { agentOpts: { allowAddressFallback: false, deviceLog: logs[name] } }; };
     [admin, bram, cato] = await Promise.all([bootRealAgentNode('admin', opts('admin')), bootRealAgentNode('bram', opts('bram')), bootRealAgentNode('cato', opts('cato'))]);
     await connectNodesOverRelay([admin, bram, cato], { relayUrl: relay.url });
-    await createCircle(admin, { groupId: CIRCLE, name: 'M' });
+    await createCircle(admin, { setId: (id) => { CIRCLE = id; }, name: 'M' });
     await settleMember(admin, CIRCLE);
     expect((await joinExistingCircle(admin, bram, { groupId: CIRCLE, handle: 'bram' })).joined.ok).toBe(true);
     await settleMember(bram, CIRCLE);

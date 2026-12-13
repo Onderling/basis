@@ -52,7 +52,7 @@ const confirm = (node, circleId) => node.agent.callSkill('household', 'confirmAl
 const retire = (node, phrase) => node.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase });
 
 describe('(a) alone in a circle with no pod: the tap lifts the hold and the retire finishes', () => {
-  const S = 'alleen-thuis';
+  let S;
   let relay; let phone; let fresh; let joiner;
   afterAll(async () => { await teardown(phone, fresh, joiner); await relay?.close?.(); });
 
@@ -60,7 +60,7 @@ describe('(a) alone in a circle with no pod: the tap lifts the hold and the reti
     relay = await startJourneyRelay();
     phone = await bootPhone('phone');
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: S, name: 'Alleen' });
+    await createCircle(phone, { setId: (id) => { S = id; }, name: 'Alleen' });
     await bindCircleAddresses([phone], S);
     const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
@@ -95,8 +95,8 @@ describe('(a) alone in a circle with no pod: the tap lifts the hold and the reti
 });
 
 describe('(b) and (c): only a circle the file lists with this person alone, and only while it is held', () => {
-  const T = 'met-cas';         // Cas was in it when the file was made, and is away for good
-  const S2 = 'ook-alleen';     // alone when the file was made; answered meanwhile
+  let T;         // Cas was in it when the file was made, and is away for good
+  let S2;     // alone when the file was made; answered meanwhile
   let relay; let phone; let cas; let fresh;
   afterAll(async () => { await teardown(phone, cas, fresh); await relay?.close?.(); });
 
@@ -105,9 +105,9 @@ describe('(b) and (c): only a circle the file lists with this person alone, and 
     phone = await bootPhone('phone-bc');
     cas = await bootRealAgentNode('cas', { agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     await connectNodesOverRelay([phone, cas], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: T, name: 'Met Cas' });
+    await createCircle(phone, { setId: (id) => { T = id; }, name: 'Met Cas' });
     await joinExistingCircle(phone, cas, { groupId: T, handle: 'cas' });
-    await createCircle(phone, { groupId: S2, name: 'Later met Bea' });
+    await createCircle(phone, { setId: (id) => { S2 = id; }, name: 'Later met Bea' });
     await bindCircleAddresses([phone, cas], T);
     await bindCircleAddresses([phone], S2);
     const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
@@ -138,7 +138,7 @@ describe('(b) and (c): only a circle the file lists with this person alone, and 
 // a circle cannot reach the restored phone and its history never answers. The retire's answer says so, so the screen
 // can name the reason ("set a connection point") rather than offer a "try again" that fails the same way.
 describe('(d) restored with no connection point: the held retire says why', () => {
-  const D = 'zonder-punt';
+  let D;
   let relay; let phone; let fresh;
   afterAll(async () => { await teardown(phone, fresh); await relay?.close?.(); });
 
@@ -146,7 +146,7 @@ describe('(d) restored with no connection point: the held retire says why', () =
     relay = await startJourneyRelay();
     phone = await bootPhone('phone-d');
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: D, name: 'Zonder punt' });
+    await createCircle(phone, { setId: (id) => { D = id; }, name: 'Zonder punt' });
     await bindCircleAddresses([phone], D);
     const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
@@ -161,7 +161,7 @@ describe('(d) restored with no connection point: the held retire says why', () =
 });
 
 describe('(e) a retire the hold stopped is remembered as unfinished, across a restart, until a retire goes through', () => {
-  const S = 'alleen-onaf';
+  let S;
   let relay; let phone; let fresh;
   afterAll(async () => { await teardown(phone, fresh); await relay?.close?.(); });
 
@@ -169,7 +169,7 @@ describe('(e) a retire the hold stopped is remembered as unfinished, across a re
     relay = await startJourneyRelay();
     phone = await bootPhone('phone-e');
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: S, name: 'Onaf' });
+    await createCircle(phone, { setId: (id) => { S = id; }, name: 'Onaf' });
     await bindCircleAddresses([phone], S);
     const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});

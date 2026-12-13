@@ -9,7 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { bootRealAgentNode, connectAgentsOverBus, pairCircle, until, teardown } from './support/pairRealAgents.js';
 import { createChangeFeed } from '../src/v2/changeFeed.js';
 
-const CIRCLE_ID = 'origin-seam';
+let CIRCLE_ID;
 
 describe('a write made by a fired row, between two real nodes', () => {
   let A; let B;
@@ -25,7 +25,7 @@ describe('a write made by a fired row, between two real nodes', () => {
       bootRealAgentNode('B', { itemsLane: true, agentOpts: { onItemLanded: (c, item) => feeds.B?.landed(c, item) } }),
     ]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Origin', handle: 'origin' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Origin', handle: 'origin' });
     await A.agent.ensureCircleSync?.(CIRCLE_ID);
     await B.agent.ensureCircleSync?.(CIRCLE_ID);
     feeds.A = createChangeFeed({ storeFor: (id) => A.agent.circleStoreFor(id), consumers: [(c) => heardA.push(c.after?.title)] });

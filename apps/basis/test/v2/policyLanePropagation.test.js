@@ -24,7 +24,7 @@ import { makeCirclePolicyLane, makePolicyHeadStore } from '../../src/v2/policyUp
 import { createCirclePolicyStore } from '../../src/v2/circlePolicyStore.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'policy-propagation-circle';
+let CIRCLE;
 
 function wireMembershipReceiver(node) {
   const handler = makeMembershipPeerHandler({ rail: node.agent.membershipRail });
@@ -73,7 +73,7 @@ describe('the circle policy on the governance lane — a later joiner catches it
     [A, B] = await Promise.all([bootRealAgentNode('A', { itemsLane: true }), bootRealAgentNode('B', { itemsLane: true })]);
     bus = await connectNodesOverBus([A, B]);
     wireMembershipReceiver(A);
-    await createCircle(A, { groupId: CIRCLE, name: 'Verzegeld' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Verzegeld' });
 
     laneA = laneFor(A);
     await laneA.policies.update(CIRCLE, { storagePosture: 'p2' });      // the founder's first write…

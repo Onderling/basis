@@ -120,7 +120,7 @@ in the app composition, reaches the admin and the bystander.
 ```js
 import { bootAppCircle, rosterOf, hasMember, untilTrue } from './_app.mjs';
 
-const circle = await bootAppCircle({ relayUrl, circleId: 'my-journey', handles: ['anne', 'bram'] });
+const circle = await bootAppCircle({ relayUrl, handles: ['anne', 'bram'] });   // circle.circleId: minted by the create
 const [anne, bram] = circle.people;
 // …drive real ops through the waist: anne.agent.callSkill('pinboard', 'listGroupMembers', { groupId })
 await circle.close();

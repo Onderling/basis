@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, newCircleId, connectNodesOverRelay, createCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
@@ -57,11 +57,10 @@ describe('the sibling carry is per self', () => {
 
     // the phone founds Y AS persona B (on B's own socket)
     personaId = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Buurt' })).id;
-    Y = newCircleId(phone);
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = Y; st.name = 'Buurt'; st.purpose = 't'; st.persona = personaId;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = 'Buurt'; st.purpose = 't'; st.persona = personaId; st.relayUrl = relay.url;
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], X, Y);
   }, 240_000);
 

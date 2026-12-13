@@ -16,7 +16,7 @@ import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { setDeviceDelegation } from '@onderling/agent-registry';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown, readRoster } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown, readRoster } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
@@ -63,11 +63,10 @@ describe("a persona's person key at a revoke, with the persona on two devices", 
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     // the phone founds Y AS persona W
     w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
-    Y = newCircleId(phone);
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = Y; st.name = 'Werk'; st.purpose = 't'; st.persona = w;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = 'Werk'; st.purpose = 't'; st.persona = w; st.relayUrl = relay.url;
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], Y);
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});
     laptop = await enrolHoldingW('laptop', offer.uri);

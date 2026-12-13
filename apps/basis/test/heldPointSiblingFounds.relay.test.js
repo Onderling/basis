@@ -21,7 +21,7 @@ import path from 'node:path';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, createCircle, newCircleId, shareDeviceRecords, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, shareDeviceRecords, until, teardown } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -34,7 +34,7 @@ describe('a held point signs a circle its sibling founds', () => {
   const nodes = [];
   const pointHeard = [];   // subtypes reaching the point's router, in order (the carry before or after the act)
   let delaySpineActs = 0;  // ms the point's router holds a handed spine act back (case 3)
-  let unmarkFor = null;    // a circle whose handed creation reaches the point WITHOUT its founding mark (an older sender)
+  let unmarkCreations = false;   // while on, a handed creation reaches the point WITHOUT its founding mark (an older sender)
 
   beforeAll(async () => {
     relay = await startJourneyRelay();
@@ -62,7 +62,7 @@ describe('a held point signs a circle its sibling founds', () => {
     const prior = point._routerRef.fn;
     point._routerRef.fn = (envIn) => {
       const sub = envIn?.payload?.subtype ?? envIn?.payload?.type ?? '?';
-      const env = sub === spineActSubtype && unmarkFor && envIn.payload?.act?.circleId === unmarkFor
+      const env = sub === spineActSubtype && unmarkCreations && envIn.payload?.act?.kind === 'create'
         ? { ...envIn, payload: { ...envIn.payload, act: { ...envIn.payload.act, founding: undefined } } }
         : envIn;
       pointHeard.push(`${sub}@${Date.now() % 100000}`);
@@ -91,9 +91,8 @@ describe('a held point signs a circle its sibling founds', () => {
 
   /** The phone founds a circle; the point signs the creation and the phone sees it back on its own rail. */
   async function phoneFounds(name) {
-    const G = newCircleId(phone);
     const from = pointHeard.length;
-    await createCircle(phone, { groupId: G, name });
+    const { groupId: G } = await createCircle(phone, { name });
     const signed = await until(() => creationOn(point, G), { timeout: 20000, step: 200 });
     const why = async () => JSON.stringify({
       heard: pointHeard.slice(from),
@@ -125,7 +124,7 @@ describe('a held point signs a circle its sibling founds', () => {
   }, 120_000);
 
   it('a founding mark from an address that is not one of the person\'s devices founds nothing (the sibling check binds, not the flag)', async () => {
-    const G = newCircleId(phone);
+    const G = `forged-${Date.now().toString(36)}`;   // a circle nobody made: the forged mark is all there is
     await point.agent.spineActHandler('not-a-device-of-anna', {
       subtype: point.agent.spineActSubtype, lane: 'membership', actId: 'forged-founding-1',
       act: { kind: 'create', circleId: G, founding: true, payload: {} },
@@ -135,17 +134,17 @@ describe('a held point signs a circle its sibling founds', () => {
   }, 30_000);
 
   it('an UNMARKED creation the hold keeps is not acked as done: it waits in the phone\'s outbox, and is signed once the hold answers', async () => {
-    const G = newCircleId(phone);
-    unmarkFor = G;
+    let G = null;
+    unmarkCreations = true;
     delaySpineActs = 4000;
     try {
-      await createCircle(phone, { groupId: G, name: 'Zonder vlag' });
+      ({ groupId: G } = await createCircle(phone, { name: 'Zonder vlag' }));
       await new Promise((r) => setTimeout(r, 7000));   // past the delayed act (4 s) and the point's answer to it
       expect(creationOn(point, G), 'the hold let an unmarked creation through after the carry: the case proves nothing').toBeNull();
       const waiting = (await phone.agent.spineOutboxWaiting()).waiting.filter((w) => w.circleId === G);
       expect(waiting.length, `the phone dropped the held creation as done: ${JSON.stringify(await phone.agent.spineOutboxWaiting())}`).toBeGreaterThan(0);
       expect(waiting.every((w) => !w.acked), 'the point acked a creation it never signed').toBe(true);
-    } finally { delaySpineActs = 0; unmarkFor = null; }
+    } finally { delaySpineActs = 0; unmarkCreations = false; }
     // the history answers that lane: the point tries what it kept again, signs it, and the phone's outbox lets it go
     point.agent.restoreCatchUpAnswered(G, 'membership');
     expect(await until(() => creationOn(point, G), { timeout: 20000, step: 200 }), 'the point never signed the kept creation after the answer').toBeTruthy();

@@ -11,7 +11,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer, consumeCircleEntry } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
@@ -20,10 +20,11 @@ let Y;
 let Z;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
-const found = async (node, cid, personaId) => {
+// the create mints the id, for the persona, bound first on its own socket (the agent's seam); the id is its answer
+const found = async (node, personaId, relayUrl) => {
   const st = createInitial();
-  st.groupId = cid; st.name = cid; st.purpose = 't'; st.persona = personaId;
-  return (await createSubmit({ state: st, callSkill: (a, o, x) => node.agent.callSkill(a, o, x) })).result;
+  st.name = 'Werk'; st.purpose = 't'; st.persona = personaId; st.relayUrl = relayUrl;
+  return (await createSubmit({ state: st, callSkill: (a, o, x) => node.agent.callSkill(a, o, x) })).result?.groupId ?? null;
 };
 
 describe("a persona's new circle follows to its devices", () => {
@@ -37,9 +38,8 @@ describe("a persona's new circle follows to its devices", () => {
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     const w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     const W = phone.agent.persona(w);
-    Y = newCircleId(phone);
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    expect(await found(phone, Y, w)).toBeTruthy();
+    Y = await found(phone, w, relay.url);
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], Y);
 
     // the box: enrolled with Werk picked, in Y as Werk
@@ -74,9 +74,8 @@ describe("a persona's new circle follows to its devices", () => {
     }, { timeout: 30_000, step: 300 }), "the phone sees the box under Werk").toBeTruthy();
 
     // NOW: the phone founds Z as Werk
-    Z = newCircleId(phone);
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Z, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    expect(await found(phone, Z, w)).toBeTruthy();
+    Z = await found(phone, w, relay.url);
+    expect(Z).toBeTruthy();
     await bindCircleAddresses([phone], Z);
 
     const joined = await until(() => (box.agent.circleSelf(Z)?.webid === W.chatId.pubKey ? true : null), { timeout: 45_000, step: 300 });

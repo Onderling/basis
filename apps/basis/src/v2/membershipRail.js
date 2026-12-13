@@ -123,7 +123,12 @@ export function rosterBindingVerifier(callSkill) {
  * revoked by statement at all — deny, never the any-attested rule. Spineless roster reads, like the base
  * verifier (no recursion, no breaker).
  */
-export function membershipBindingVerifier(callSkill, { circleIdentityFor = null, ownCeremonyCommitmentFor = null, chainFor = null, storedFor = null, revokesFor = null } = {}) {
+export function membershipBindingVerifier(callSkill, { circleIdentityFor = null, ownCeremonyCommitmentFor = null, ownCeremonyNonceFor = null, chainFor = null, storedFor = null, revokesFor = null } = {}) {
+  /** The creation's nonce where this device's self FOUNDED the circle (its commitment there is made from it), else null. */
+  const ownNonce = (circleId) => {
+    if (typeof ownCeremonyNonceFor !== 'function') return null;
+    try { const n = ownCeremonyNonceFor(circleId); return typeof n === 'string' && n ? n : null; } catch { return null; }
+  };
   /** The lane's stored `address-revoke` bodies in one circle: the rail's index when it hands one (`revokesFor`, built once
    *  per log version), else a scan of the stored statements. */
   const revokeBodies = (circleId) => (typeof revokesFor === 'function'
@@ -143,7 +148,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
       }
       if (!commitment) return null;
       const facts = ceremonyRevealFacts({ kind: b.kind, payload: b.payload });
-      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts })) return b.payload.upTo;
+      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts, nonce: ownNonce(circleId) })) return b.payload.upTo;
     }
     return null;
   };
@@ -170,17 +175,20 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
         // self: the rail says so), the commitment it derives from its self's authority public key (a device holds no row
         // for itself where it founded the circle, and records no commitment of its own). The reveal is required either way.
         let commitment = null;
+        let nonce = null;
         if (own && typeof ownCeremonyCommitmentFor === 'function') {
           try { commitment = ownCeremonyCommitmentFor(circleId) ?? null; } catch { commitment = null; }
+          nonce = ownNonce(circleId);
         }
         if (!commitment) {
           const r = await spinelessRoster(circleId, { retirements: false });   // the plain trail: the retirements fold through here
           const row = (Array.isArray(r?.members) ? r.members : []).find((m) => m && (m.webid ?? m.addr ?? m.ref) === ref);
           if (!row) return false;
           commitment = row.ceremonyCommitment ?? null;
+          nonce = typeof row.ceremonyNonce === 'string' ? row.ceremonyNonce : null;
         }
         return verifyCeremonyReveal(payload?.reveal, {
-          circleId, kind, subject, authorRef: ref, commitment, facts,
+          circleId, kind, subject, authorRef: ref, commitment, facts, nonce,
         });
       }
       // SELF-BINDING — a device can always verify its OWN key, with no roster involved. This is the
@@ -213,7 +221,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
   };
 }
 
-export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null, mayChain = null }) {
+export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null, ownCeremonyNonceFor = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   const railRef = { current: null };
@@ -254,7 +262,7 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     // the only statements the roster fold calls dead (`superseded`: member properties a later one replaced)
     compactableKinds: ['member-props'],
     verifyBinding: verifyBinding ?? membershipBindingVerifier(callSkill, {
-      circleIdentityFor, ownCeremonyCommitmentFor, chainFor, revokesFor,
+      circleIdentityFor, ownCeremonyCommitmentFor, ownCeremonyNonceFor, chainFor, revokesFor,
       storedFor: (circleId) => { try { return railRef.current?.storedStatements?.(circleId) ?? []; } catch { return []; } },
     }),
   });

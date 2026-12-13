@@ -3,23 +3,26 @@
  * one). Like a bound code it is never "the circle's current code" a member passes on, minting it closes no other
  * code, and a rotation of the shared code leaves it open.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
 
-const ADMIN = 'https://id.example/admin';
+let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const BOT = 'https://id.example/bot';
-const GROUP = 'household:8899aabbccddeeff';
+let GROUP = null;   // minted for the admin's founding
+let F = null;
+beforeAll(async () => { F = await founder(); ADMIN = F.webid; GROUP = await F.mint(); });
 const RULES = { purpose: 'circle', admins: [ADMIN], houseRules: ['wees aardig'], keyRotationMode: 'peer-distributable' };
 
 async function callSkill(agent, skillId, args, from = ADMIN) {
   return agent.skills.get(skillId).handler({ parts: args === undefined ? [] : [DataPart(args)], from, agent, envelope: null });
 }
 async function bundle() {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const b = await createNeighbourhoodAgent({
-    identity: id, transport: new InternalTransport(new InternalBus(), id.pubKey),
+    identity: id, joinPairFor: F.joinPairFor, transport: new InternalTransport(new InternalBus(), id.pubKey),
     offeringMatch: { group: GROUP, localActor: ADMIN, peers: [] }, members: [{ webid: ADMIN, role: 'admin' }],
   });
   await b.offeringMatch.start();

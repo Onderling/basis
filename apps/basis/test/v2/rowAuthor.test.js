@@ -8,14 +8,13 @@ import { describe, it, expect } from 'vitest';
 import { createCircleStores, memoryDataSource } from '@onderling/item-store';
 import { createRegistry, registerCanonicalTypes } from '@onderling/item-types';
 import { rowAuthorFor, LOCAL_ME } from '../../src/v2/rowAuthor.js';
-import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
 import { makeCircleCalendarOps } from '../../src/v2/circleCalendarOps.js';
 import { makeListsOps } from '../../src/v2/listsOps.js';
 import { itemAuthor, landingKindOf, landingEntryFor } from '../../src/v2/itemLanding.js';
 
-const PAIR = pairCircleIdFor('addr-a', 'addr-b');
-const PAIR_NONE = pairCircleIdFor('addr-c', 'addr-d');
+const PAIR = 'pair-aaaaaaaaaaaaaaaaaaaaaaaa';
+const PAIR_NONE = 'pair-cccccccccccccccccccccccc';
 // this device: its self in the household is 'self-h', in the pair circle 'lens-key'; it runs no self for PAIR_NONE or
 // for 'stranger' (a circle it holds no self in)
 const selves = { household: 'self-h', [PAIR]: 'lens-key' };

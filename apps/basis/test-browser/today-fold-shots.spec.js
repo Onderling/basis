@@ -32,9 +32,14 @@ test('Today at 390 px: the strip closed and open, then with nothing left to set 
     await page.locator('[data-testid="mnemonic-written"]').click({ timeout: 20_000 });
     // typing every word back ends the card (and this browser stops keeping them)
     await page.locator('[data-testid="mnemonic-typeback"]').fill(phrase);
+    // the confirm always asks for a restart, so the root leaves this browser's memory (restartRequired.js): the stop
+    // screen, and its one button starts the page again
     await page.locator('[data-testid="mnemonic-typeback-confirm"]').click();
-    await page.locator('.cc-mydata-mnemonic .cc-wizard-btn-primary').click({ timeout: 30_000 });
-    await expect(card('key')).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator('#cc-restart-stop'), 'the restart is asked').toBeVisible({ timeout: 30_000 });
+    const restarted = page.waitForEvent('load', { timeout: 60_000 });
+    await page.locator('#cc-restart-stop button').click();
+    await restarted;
+    await expect(card('key')).toHaveCount(0, { timeout: 30_000 });
   }
   if (await card('reach').count() === 0) {
     await expect(strip, 'nothing left to set up: no strip').toHaveCount(0, { timeout: 20_000 });

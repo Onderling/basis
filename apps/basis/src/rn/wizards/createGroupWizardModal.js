@@ -3,7 +3,7 @@
  * src/web/wizards/createGroupWizard.js.
  *
  * 5-step flow:
- *   1. Identity — name, groupId, purpose, tags
+ *   1. Identity — name, purpose, tags (the id is the create's)
  *   2. Governance — accessPolicy, leavePolicy
  *   3. Rules — rulesText, conflictPolicy
  *   4. Tech — keyRotationMode, rotationDays, inviteExpiresInHours,
@@ -30,8 +30,6 @@ import {
   ROLE_TEMPLATE_IDS, toggleRole,
   // The persona the circle is founded as (web parity).
   loadPersonas, withPersonas, founderPersonaName, personaLabel,
-  // The circle's id comes from its founder (web parity, L126).
-  resolveFounderKey, newFounderCircleId,
   // The founder's handle, asked only when their profile has none (the join wizard's field and checks).
   loadFounderHandle, founderHandleSuggestionsFor, identityComplete,
 } from '../../core/wizards/createGroupState.js';
@@ -72,18 +70,8 @@ export default function CreateGroupWizardModal({
     loadPersonas({ callSkill }).then((personas) => { if (active) setState((s) => withPersonas(s, personas)); }).catch(() => {});
     return () => { active = false; };
   }, [callSkill]);
-  // THE ID COMES FROM THE FOUNDER, derived once at mount — never from the name, and never typed (L126). It was
-  // `slugify(name)` here, with an editable id field: two people who both called their circle "Proeftuin" held one
-  // id, and a device that learned of both merged them. Web closed that on 2026-08-28; this wizard never followed.
-  // Until the founder is known the Next button stays off — a circle with no founder is not created at all.
-  useEffect(() => {
-    let active = true;
-    resolveFounderKey({ getMyPeerAddr, callSkill }).then((key) => {
-      if (!active || !key) return;
-      setState((s) => (s.groupId ? s : { ...s, groupId: newFounderCircleId(key) }));
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [callSkill]);   // not `getMyPeerAddr`: the shells pass an inline arrow, new on every render — read once is the point
+  // The circle's id is not made here: the create mints it from the facts of its creation, for the persona picked, and
+  // answers it (the agent's createGroupV2 seam, foundingFacts.js `mintAtCreate`). Only a circle that exists has an id.
   // Does the founder need a handle? Read once on open; a founder without one reached every member as `peer-xxxxxx`.
   useEffect(() => {
     let active = true;

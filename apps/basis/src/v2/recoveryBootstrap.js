@@ -36,6 +36,10 @@ export function projectMemberRow(m) {
     ...(typeof m.pubKey === 'string' && m.pubKey ? { pubKey: m.pubKey } : {}),
     ...(typeof m.circleAddress === 'string' && m.circleAddress ? { circleAddress: m.circleAddress } : {}),
     ...(Array.isArray(m.circleAddresses) && m.circleAddresses.length ? { circleAddresses: m.circleAddresses } : {}),
+    // the founder's FOUNDING FACTS (core foundingId.js): the nonce their commitment is made from and their first person
+    // key. A founder restored alone says the creation again from them, so it still gives the circle's id.
+    ...(typeof m.ceremonyNonce === 'string' && m.ceremonyNonce && m.foundingPersonKey && typeof m.foundingPersonKey === 'object'
+      ? { founding: { nonce: m.ceremonyNonce, personKey: { version: m.foundingPersonKey.version, pubKey: m.foundingPersonKey.pubKey } } } : {}),
   };
 }
 
@@ -147,6 +151,25 @@ export function aloneCirclesOf(body, selfRefs) {
  * @param {Iterable<string>} selfRefs  every ref this person goes by
  * @returns {string[]} circle ids
  */
+/**
+ * The circles this person FOUNDED, with the facts of each creation (`projectMemberRow`'s `founding`), from the file's
+ * snapshots: `{ [circleId]: { founder, nonce, personKey } }` for a row of one of the person's own refs that carries them.
+ * @param {object} body  the opened file
+ * @param {Iterable<string>} selfRefs
+ */
+export function foundingsOf(body, selfRefs) {
+  const mine = new Set([...(selfRefs ?? [])].filter((r) => typeof r === 'string' && r));
+  const out = {};
+  for (const [circleId, snap] of Object.entries(rostersOf(body))) {
+    const row = (Array.isArray(snap?.members) ? snap.members : []).find((m) => mine.has(m?.webid) && m?.founding);
+    const f = row?.founding;
+    if (typeof f?.nonce === 'string' && f.nonce && Number.isInteger(f.personKey?.version) && typeof f.personKey?.pubKey === 'string') {
+      out[circleId] = { founder: row.webid, nonce: f.nonce, personKey: { version: f.personKey.version, pubKey: f.personKey.pubKey } };
+    }
+  }
+  return out;
+}
+
 export function aloneAsAdminOf(body, selfRefs) {
   const mine = new Set([...(selfRefs ?? [])].filter((r) => typeof r === 'string' && r));
   const rosters = rostersOf(body);

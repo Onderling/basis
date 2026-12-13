@@ -9,13 +9,14 @@
  *         redeemMembershipCode (current OR within 24h grace)
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 
 import { createNeighbourhoodAgent } from '../src/index.js';
 
-const ADMIN = 'https://id.example/admin';
+let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const ANNE  = 'https://id.example/anne';
 const BOB   = 'https://id.example/bob';
 
@@ -31,18 +32,20 @@ async function callSkill(agent, skillId, args, fromWebid = ADMIN) {
 }
 
 async function buildBundle({ actor = ADMIN, role = 'admin' } = {}) {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const tx = new InternalTransport(new InternalBus(), id.pubKey);
   const bundle = await createNeighbourhoodAgent({
-    identity: id, transport: tx,
-    offeringMatch: { group: 'oosterpoort', localActor: actor, peers: [] },
+    identity: id, joinPairFor: F.joinPairFor, transport: tx,
+    offeringMatch: { group: GROUP, localActor: actor, peers: [] },
     members:    [{ webid: actor, role }],
   });
   await bundle.offeringMatch.start();
   return bundle;
 }
 
-const GROUP = 'oosterpoort';
+let GROUP = null;   // minted for the admin's founding
+let F = null;
+beforeAll(async () => { F = await founder(); ADMIN = F.webid; GROUP = await F.mint(); });
 const RULES = {
   purpose: 'circle-skills',
   admins:  [ADMIN],

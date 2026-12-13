@@ -219,7 +219,7 @@ describe('B4 — a removed member is silenced in THAT circle only (real relay)',
 describe('B5 — the invite ceiling is refused by the ISSUER, over a real relay', () => {
   let relay; let relayUrl;
   let admin; let one; let two;
-  const CIRCLE = 'circle-invite-ceiling';
+  let CIRCLE = null;   // minted by the create (core foundingId.js)
 
   beforeAll(async () => {
     relay = await startJourneyRelay();
@@ -231,9 +231,10 @@ describe('B5 — the invite ceiling is refused by the ISSUER, over a real relay'
     // A circle whose invites admit exactly one person — the create wizard's number, on the wire.
     const adminCallSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
     const created = await adminCallSkill('pinboard', 'createGroupV2', {
-      groupId: CIRCLE, name: 'Ceiling', rules: { purpose: 'ceiling' }, inviteMaxRedemptions: 1,
+      name: 'Ceiling', rules: { purpose: 'ceiling' }, inviteMaxRedemptions: 1,
     });
-    expect(created.groupId).toBe(CIRCLE);
+    CIRCLE = created.groupId;
+    expect(typeof CIRCLE).toBe('string');
     await bindCircleAddresses([admin], CIRCLE);
   }, 120000);
 

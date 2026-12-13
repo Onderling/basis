@@ -41,14 +41,14 @@ describe('StorageBackend — storage-swap / the seal is the gate (real sealed ci
   afterAll(async () => { await teardown(A, B, D); });
 
   it('sealed circle content persists through one backend, opens; the same bytes on a DIFFERENT backend still open; a non-member never opens', async () => {
-    const GID = 'storage-swap-circle';
+    let GID;
     [A, B, D] = await Promise.all([
       bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('D'),
     ]);
     await connectNodesOverBus([A, B, D]);
 
     // A REAL circle: A creates, B joins. D is booted but NEVER joins — the non-member.
-    await createCircle(A, { groupId: GID, name: 'Storage Swap Circle' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Storage Swap Circle' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' });
 
     // Seal the circle (v1 group key sealed to A + B's sealing keys, fanned as a key-event).

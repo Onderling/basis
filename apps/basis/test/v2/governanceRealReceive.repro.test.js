@@ -28,10 +28,9 @@ describe('governance/report propagation via the REAL receiver (InternalTransport
       verifyGovernanceBinding: async ({ author, ref }) => ref === A.pubKey && author === aCidHolder.pubKey,
     });
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B);
-    await warmMesh(A, B, 'peer-circle');
+    const { groupId } = await pairCircle(A, B);
+    await warmMesh(A, B, groupId);
 
-    const groupId = 'peer-circle';
     // The legacy-group harness records no circleAddress roster rows (that trail binding lands with the
     // membership rider), so the repro pins the ONE genuine binding explicitly: A's ref ↔ A's real circle key.
     aCidHolder.pubKey = (await A.agent.circleIdentityFor(groupId)).pubKey;
@@ -64,10 +63,9 @@ describe('governance/report propagation via the REAL receiver (InternalTransport
       verifyGovernanceBinding: async ({ author, ref }) => ref === A.pubKey && author === aCidHolder.pubKey,
     });
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B);
-    await warmMesh(A, B, 'peer-circle');
+    const { groupId } = await pairCircle(A, B);
+    await warmMesh(A, B, groupId);
 
-    const groupId = 'peer-circle';
     // a report is a SIGNED statement on the governance rail (report-file), signed with A's real per-circle key
     const cid = await A.agent.circleIdentityFor(groupId);
     aCidHolder.pubKey = cid.pubKey;

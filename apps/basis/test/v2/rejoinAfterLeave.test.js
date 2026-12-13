@@ -49,8 +49,8 @@ describe('leave or removal, then join again', () => {
 
   it('a member who left is in the circle again', async () => {
     [A, B] = await boot();
-    const id = 'rejoin-after-leave';
-    await createCircle(A, { groupId: id, name: 'Terug' });
+    let id;
+    await createCircle(A, { setId: (made) => { id = made; }, name: 'Terug' });
     expect((await joinExistingCircle(A, B, { groupId: id, handle: 'bea' })).joined?.ok).toBe(true);
     await bindCircleAddresses([A, B], id);
     const left = await B.agent.callSkill('pinboard', 'leaveGroup', { groupId: id, confirm: true });
@@ -60,8 +60,8 @@ describe('leave or removal, then join again', () => {
 
   it('the FOUNDER who left is brought back by the member who stayed (an admin there)', async () => {
     [A, B] = await boot();
-    const id = 'rejoin-founder';
-    await createCircle(B, { groupId: id, name: 'Van B' });
+    let id;
+    await createCircle(B, { setId: (made) => { id = made; }, name: 'Van B' });
     expect((await joinExistingCircle(B, A, { groupId: id, handle: 'anna' })).joined?.ok).toBe(true);
     await bindCircleAddresses([A, B], id);
     const promoted = await B.agent.callSkill('pinboard', 'setMemberRole', { groupId: id, memberWebid: selfIn(A, id), role: 'admin' });
@@ -76,8 +76,8 @@ describe('leave or removal, then join again', () => {
 
   it('a member who was removed is in the circle again on a new invite', async () => {
     [A, B] = await boot();
-    const id = 'rejoin-after-evict';
-    await createCircle(A, { groupId: id, name: 'Weg en terug' });
+    let id;
+    await createCircle(A, { setId: (made) => { id = made; }, name: 'Weg en terug' });
     expect((await joinExistingCircle(A, B, { groupId: id, handle: 'bea' })).joined?.ok).toBe(true);
     await bindCircleAddresses([A, B], id);
     const removed = await A.agent.callSkill('pinboard', 'removeMember', { groupId: id, memberWebid: selfIn(B, id) });

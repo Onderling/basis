@@ -26,7 +26,7 @@ import { bootAdversaryNode } from '../support/adversaryNode.js';
 import { HOSTILE_OPS, NOTE_ID, OWN_NOTE_ID, PROPOSAL_ID, REPORT_ID, signedBy, ownNoteByHand } from '../support/hostileOps.js';
 import { foldGovernance } from '../../src/v2/governanceLog.js';
 
-const C = 'circle-member-without-authority';
+let C;
 const opts = () => ({ itemsLane: true, settingsLane: true });
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 
@@ -67,7 +67,7 @@ describe('a member without the authority signs it anyway: every honest device sh
     member = await bootRealAgentNode('member', opts());
     mal = await bootAdversaryNode('mal', opts());
     await connectNodesOverRelay([admin, member, mal], { relayUrl: relay.url });
-    await createCircle(admin, { groupId: C, name: 'Gezag' });
+    await createCircle(admin, { setId: (id) => { C = id; }, name: 'Gezag' });
     await joinExistingCircle(admin, member, { groupId: C, handle: 'member' });
     await joinExistingCircle(admin, mal, { groupId: C, handle: 'mal' });
     await bindCircleAddresses([admin, member, mal], C);

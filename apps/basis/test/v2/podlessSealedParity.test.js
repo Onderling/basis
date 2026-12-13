@@ -29,7 +29,7 @@ import {
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../../src/v2/enrollOffer.js';
 
-const CIRCLE = 'podless-sealed-circle';
+let CIRCLE;
 
 const memStorage = () => {
   const m = new Map();
@@ -53,7 +53,7 @@ describe('pod-less sealed parity — the enrolled device opens what was sealed b
       bootRealAgentNode('S'),   // the stranger — a different person's device, honestly signed
     ]);
     bus = await connectNodesOverBus([B, A, S]);
-    await createCircle(B, { groupId: CIRCLE, name: 'Sealed parity' });
+    await createCircle(B, { setId: (id) => { CIRCLE = id; }, name: 'Sealed parity' });
     const okJoin = await joinExistingCircle(B, A, { groupId: CIRCLE, handle: 'anna' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([B, A], CIRCLE);

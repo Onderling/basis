@@ -23,7 +23,7 @@ import { describe, it, expect } from 'vitest';
 import 'fake-indexeddb/auto';
 
 import {
-  bootRealAgentNode, connectAgentsOverBus, teardown, goOffline, goOnline,
+  bootRealAgentNode, newCircleId, connectAgentsOverBus, teardown, goOffline, goOnline,
 } from '../support/pairRealAgents.js';
 import {
   initialState as createGroupInitialState,
@@ -41,7 +41,8 @@ const LIVE_POD = 'http://localhost:3000/anna/circles/podcircle';
 const TLS_POD = 'https://pod.example.org/anna/circles/podcircle';
 
 /** Create a pod-backed circle through the real create-wizard op path. */
-async function createPodCircle(admin, { groupId, groupPodUri }) {
+async function createPodCircle(admin, { groupPodUri }) {
+  const groupId = newCircleId(admin);
   const callSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
   const state = createGroupInitialState();
   state.groupId = groupId;
@@ -51,7 +52,7 @@ async function createPodCircle(admin, { groupId, groupPodUri }) {
   state.groupPodUri = groupPodUri;
   const { result, state: out } = await createGroupFinalSubmit({ state, callSkill });
   if (!result) throw new Error(`createGroupV2 failed: ${out?.submitError ?? 'unknown'}`);
-  return result;
+  return groupId;
 }
 
 /** Build the invite exactly as both shells do: read the storage policy, derive podBacked from it. */
@@ -78,9 +79,9 @@ describe('J-NP1 — the pod as this circle’s connection point', () => {
     const bo = await bootRealAgentNode('bo');
     try {
       await connectAgentsOverBus(anna, bo);
-      await createPodCircle(anna, { groupId: 'tlscircle', groupPodUri: TLS_POD });
+      const tlsCircle = await createPodCircle(anna, { groupPodUri: TLS_POD });
 
-      const { storage, invite } = await inviteAsShellsBuildIt(anna, 'tlscircle');
+      const { storage, invite } = await inviteAsShellsBuildIt(anna, tlsCircle);
       expect(storage).toEqual({ pod: 'shared', groupPodUri: TLS_POD });
       // The disclosure AND the place both survive the wire (both were silently dropped by the URI
       // encoder until 2026-07-28 — the object-path tests passed while the real pasted invite did not).
@@ -95,15 +96,15 @@ describe('J-NP1 — the pod as this circle’s connection point', () => {
         sendPeerRedeem: bo.sendPeerRedeem,
         handle: 'bobbie',
       });
-      expect(joined).toMatchObject({ ok: true, circleId: 'tlscircle' });
+      expect(joined).toMatchObject({ ok: true, circleId: tlsCircle });
 
       // Rule 1, on Bo's device: the joined circle's points come from what the invite carried.
       const points = createConnectionPoints({});
-      expect(recordJoinedCirclePoints({ store: points, invite, circleId: 'tlscircle' }).recorded)
+      expect(recordJoinedCirclePoints({ store: points, invite, circleId: tlsCircle }).recorded)
         .toEqual(['pod']);
       // …and the list shows the POD — not a relay url, not nothing. This is J-NP1's actual claim.
       expect(points.list()).toEqual([expect.objectContaining({
-        url: TLS_POD, kind: 'pod', source: 'join', circles: ['tlscircle'],
+        url: TLS_POD, kind: 'pod', source: 'join', circles: [tlsCircle],
         adopted: true,
         // A pod has no socket, so it is never "active" — the renderers show a pod line instead of
         // active/standby. Claiming a pod was standby would be the same lie in the other direction.
@@ -117,8 +118,8 @@ describe('J-NP1 — the pod as this circle’s connection point', () => {
   it('FIXED — against the real (http) local pod, the point lands and the invite names it', async () => {
     const anna = await bootRealAgentNode('anna-http');
     try {
-      await createPodCircle(anna, { groupId: 'podcircle', groupPodUri: LIVE_POD });
-      const { storage, invite } = await inviteAsShellsBuildIt(anna, 'podcircle');
+      const podCircle = await createPodCircle(anna, { groupPodUri: LIVE_POD });
+      const { storage, invite } = await inviteAsShellsBuildIt(anna, podCircle);
 
       expect(storage).toEqual({ pod: 'shared', groupPodUri: LIVE_POD });
 
@@ -135,7 +136,7 @@ describe('J-NP1 — the pod as this circle’s connection point', () => {
       // …so rule 1 records the pod, and "if I remove this, what breaks?" is answerable for a circle
       // with no relay to point at — which is what J-NP1 exists to check.
       const points = createConnectionPoints({});
-      expect(recordJoinedCirclePoints({ store: points, invite, circleId: 'podcircle' }).recorded)
+      expect(recordJoinedCirclePoints({ store: points, invite, circleId: podCircle }).recorded)
         .toEqual(['pod']);
       expect(points.list().map((p) => p.url)).toEqual([LIVE_POD]);
     } finally {
@@ -161,8 +162,8 @@ describe('J-NP2 — no admin online is a notice, and the invite survives it', ()
     const bo = await bootRealAgentNode('bo', { redeemTimeoutMs: 1500 });
     try {
       await connectAgentsOverBus(anna, bo);
-      await createPodCircle(anna, { groupId: 'nachtcircle', groupPodUri: TLS_POD });
-      const { invite } = await inviteAsShellsBuildIt(anna, 'nachtcircle');
+      const nachtCircle = await createPodCircle(anna, { groupPodUri: TLS_POD });
+      const { invite } = await inviteAsShellsBuildIt(anna, nachtCircle);
       const boCallSkill = (app, op, args) => bo.agent.callSkill(app, op, args);
 
       // 3am: Anna's phone is off.
@@ -183,7 +184,7 @@ describe('J-NP2 — no admin online is a notice, and the invite survives it', ()
         inviteUri: invite, callSkill: boCallSkill, sendPeerRedeem: bo.sendPeerRedeem, handle: 'bobbie',
       rulesAccepted: true,   // task #80 — these tests simulate a joiner who ticked the rules
       });
-      expect(awake).toMatchObject({ ok: true, circleId: 'nachtcircle' });
+      expect(awake).toMatchObject({ ok: true, circleId: nachtCircle });
     } finally {
       await teardown(anna, bo);
     }
@@ -192,8 +193,8 @@ describe('J-NP2 — no admin online is a notice, and the invite survives it', ()
   it('DEFECT — the notice exists in the state and NO shell renders it', async () => {
     const anna = await bootRealAgentNode('anna');
     try {
-      await createPodCircle(anna, { groupId: 'stillecircle', groupPodUri: TLS_POD });
-      const { invite } = await inviteAsShellsBuildIt(anna, 'stillecircle');
+      const stilleCircle = await createPodCircle(anna, { groupPodUri: TLS_POD });
+      const { invite } = await inviteAsShellsBuildIt(anna, stilleCircle);
 
       // Drive `joinGroupState.finalSubmit` exactly as both wizards do, with a peer redeem that reaches
       // nobody (the throw an offline admin produces).
@@ -231,8 +232,8 @@ describe('J-NP3 — the pod-host disclosure reaches the JOINER before they redee
   it('podBacked is on the decoded invite before any skill call happens', async () => {
     const anna = await bootRealAgentNode('anna');
     try {
-      await createPodCircle(anna, { groupId: 'opencircle', groupPodUri: TLS_POD });
-      const { invite } = await inviteAsShellsBuildIt(anna, 'opencircle');
+      const openCircle = await createPodCircle(anna, { groupPodUri: TLS_POD });
+      const { invite } = await inviteAsShellsBuildIt(anna, openCircle);
 
       // The sequence property, stated where it is actually decided: decoding is what the join wizard
       // does on mount, and the wizard's step 1 (Rules) renders the disclosure off `state.invite
@@ -306,11 +307,12 @@ describe('found while walking the pod journeys', () => {
     try {
       const callSkill = (app, op, args) => anna.agent.callSkill(app, op, args);
       const state = createGroupInitialState();
-      state.groupId = 'plaincircle'; state.name = 'plaincircle'; state.purpose = 'no pod at create';
+      const plainCircle = newCircleId(anna);
+      state.groupId = plainCircle; state.name = 'plaincircle'; state.purpose = 'no pod at create';
       await createGroupFinalSubmit({ state, callSkill });
 
       const pushed = await pushCircleStoragePolicy({
-        callSkill, circleId: 'plaincircle', pod: 'shared', groupPodUri: TLS_POD,
+        callSkill, circleId: plainCircle, pod: 'shared', groupPodUri: TLS_POD,
       });
 
       // Was: `ok: true` with the requested policy echoed back, while `podRouting` — a tasks-* concept
@@ -322,7 +324,7 @@ describe('found while walking the pod journeys', () => {
 
       // The circle is unchanged either way — but now the caller was TOLD, so a surface can say
       // "this cannot be changed here" instead of showing a toggle that lies.
-      expect(await loadCircleStoragePod({ callSkill, circleId: 'plaincircle' }))
+      expect(await loadCircleStoragePod({ callSkill, circleId: plainCircle }))
         .toEqual({ pod: 'none', groupPodUri: null });
     } finally {
       await teardown(anna);

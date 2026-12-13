@@ -32,7 +32,7 @@ import { deliveryAfterSend, RECEIPT_MESSAGE } from '../../basis/src/v2/deliveryS
 
 export const name = 'J-receipts (did it arrive — and what a silent peer is allowed to reveal)';
 
-const CIRCLE = 'e2e-receipts';
+let CIRCLE;
 
 /** The delivery half of a device, wired as the shells wire it. */
 function deliveryFor(node, { sendReceipts = true } = {}) {
@@ -65,7 +65,7 @@ export async function run({ relayUrl }) {
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
 
     const mine = deliveryFor(anne);

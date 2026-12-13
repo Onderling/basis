@@ -15,9 +15,9 @@ import { signSpine } from '@onderling/core';
 let relay = null;
 let RELAY = null;
 
-async function warmMesh(A, B) {
+async function warmMesh(A, B, groupId) {
   const text = 'warmup-' + Math.random().toString(36).slice(2);
-  await sendCircleChat(A, { groupId: 'peer-circle', msgId: 'w-' + Math.random().toString(36).slice(2), text });
+  await sendCircleChat(A, { groupId, msgId: 'w-' + Math.random().toString(36).slice(2), text });
   await until(() => B.chatEvents.some((e) => e?.payload?.text === text), { timeout: 8000 });
 }
 
@@ -32,20 +32,20 @@ describe('governance/report propagation over a REAL relay', () => {
       verifyGovernanceBinding: async ({ author, ref }) => ref === A.pubKey && author === aCidHolder.pubKey,
     });
     await connectAgentsOverRelay(A, B, { relayUrl: RELAY });
-    await pairCircle(A, B);
-    await warmMesh(A, B);
+    const { groupId } = await pairCircle(A, B);
+    await warmMesh(A, B, groupId);
 
     // The legacy-group harness records no circleAddress roster rows (that trail binding lands with the
     // membership rider) — the repro pins the ONE genuine binding: A's ref ↔ A's real circle key.
-    aCidHolder.pubKey = (await A.agent.circleIdentityFor('peer-circle')).pubKey;
+    aCidHolder.pubKey = (await A.agent.circleIdentityFor(groupId)).pubKey;
     // Signed with A's REAL per-circle identity — B's receiver rail verifies before it lands.
-    const cid = await A.agent.circleIdentityFor('peer-circle');
+    const cid = await A.agent.circleIdentityFor(groupId);
     const event = signSpine(cid, {
-      kind: 'propose', circleId: 'peer-circle', subject: 'p-relay',
+      kind: 'propose', circleId: groupId, subject: 'p-relay',
       payload: { action: 'removeMember', subject: 'x', by: A.pubKey, authorRef: A.pubKey, at: 1 },
       parent: null,
     });
-    const r = await A.agent.callSkill('pinboard', 'broadcastCircleGovernance', { groupId: 'peer-circle', event, msgId: `gov:${event.body.hash}` });
+    const r = await A.agent.callSkill('pinboard', 'broadcastCircleGovernance', { groupId, event, msgId: `gov:${event.body.hash}` });
     expect(r?.sent, `broadcast should send over the relay: ${JSON.stringify(r)}`).toBeGreaterThan(0);
 
     const got = await until(() => B.chatEvents.some((e) => e?.type === 'governance' && e?.payload?.body?.subject === 'p-relay'), { timeout: 8000 });
@@ -60,18 +60,18 @@ describe('governance/report propagation over a REAL relay', () => {
       verifyGovernanceBinding: async ({ author, ref }) => ref === A.pubKey && author === aCidHolder.pubKey,
     });
     await connectAgentsOverRelay(A, B, { relayUrl: RELAY });
-    await pairCircle(A, B);
-    await warmMesh(A, B);
+    const { groupId } = await pairCircle(A, B);
+    await warmMesh(A, B, groupId);
 
     // a report is a SIGNED statement on the governance rail (report-file), signed with A's real per-circle key
-    const cid = await A.agent.circleIdentityFor('peer-circle');
+    const cid = await A.agent.circleIdentityFor(groupId);
     aCidHolder.pubKey = cid.pubKey;
     const event = signSpine(cid, {
-      kind: 'report-file', circleId: 'peer-circle', subject: 'r-relay',
+      kind: 'report-file', circleId: groupId, subject: 'r-relay',
       payload: { targetType: 'member', targetRef: 'someone', reason: 'spam', by: A.pubKey, authorRef: A.pubKey, at: 1 },
       parent: null,
     });
-    const r = await A.agent.callSkill('pinboard', 'broadcastCircleReport', { groupId: 'peer-circle', event, msgId: `gov:${event.body.hash}` });
+    const r = await A.agent.callSkill('pinboard', 'broadcastCircleReport', { groupId, event, msgId: `gov:${event.body.hash}` });
     expect(r?.sent).toBeGreaterThan(0);
 
     const got = await until(() => B.chatEvents.some((e) => e?.type === 'governance' && e?.payload?.body?.kind === 'report-file' && e?.payload?.body?.subject === 'r-relay'), { timeout: 8000 });

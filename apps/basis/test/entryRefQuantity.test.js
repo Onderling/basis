@@ -16,7 +16,7 @@ import {
 import { makeListsOps } from '../src/v2/listsOps.js';
 import { listsManifest } from '../../lists/manifest.js';
 
-const CIRCLE_ID = 'entry-ref-circle';
+let CIRCLE_ID;
 const MILK = { type: 'shop.product', ref: 'ah:wi1525' };
 
 function wireInboundLikeShell(node) {
@@ -49,7 +49,7 @@ describe('a list entry carries a reference to a thing and a quantity', () => {
       bootRealAgentNode('A', { itemsLane: true }), bootRealAgentNode('B', { itemsLane: true }),
     ]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Ref Fan', handle: 'lister' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Ref Fan', handle: 'lister' });
     wireInboundLikeShell(B);
     mountListsOn(A);
 

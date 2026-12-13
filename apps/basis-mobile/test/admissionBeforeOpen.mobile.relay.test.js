@@ -12,7 +12,7 @@ import { circleChatMessageEvent, broadcastCircleFanOut } from '@onderling/kring-
 import { policyPatchFromState } from '../../basis/src/core/wizards/createGroupState.js';
 import { bootMobileNode } from './support/mobileNode.js';
 
-const G = 'admitted-before-open';
+let G;
 const chatIn = (node) => node.eventLog.query({}).map((e) => e?.payload?.text ?? e?.payload?.payload?.text ?? null).filter(Boolean);
 /** A line posted as the circle screen posts it (CircleLauncherScreen: appendCircleMessage + broadcastFanOut). */
 function post(node, text) {
@@ -36,7 +36,7 @@ describe('an admission on a founder phone that has not opened the circle since i
     relay = await startJourneyRelay();
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
     // the wizard's circle (no pod; sealed, as every wizard circle) and its policy as the create modal persists it
-    const { state: made } = await createCircle(anna, { groupId: G, name: 'Straat', handle: 'anna' });
+    const { state: made } = await createCircle(anna, { setId: (id) => { G = id; }, name: 'Straat', handle: 'anna' });
     await anna.persistPolicy(G, policyPatchFromState(made));
     expect((await anna.policyOf(G))?.storagePosture, 'a wizard circle is sealed').toBe('p2');
 
@@ -65,11 +65,11 @@ describe('an admission on a founder phone that has not opened the circle since i
   // THE KEY'S CONSUMER: the scoped write (the noticeboard through the circle's scope), each way, after Anna's real restart
   // and without her opening the circle before Bram posts.
   it('a noticeboard post each way through the circle\'s scope: Anna reads Bram\'s, Bram reads Anna\'s', async () => {
-    const G2 = 'admitted-before-open-post';
+    let G2;
     relay = relay ?? await startJourneyRelay();
     for (const n of [anna, bram]) { try { await n?.dispose?.(); } catch { /* */ } }
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
-    const { state: made } = await createCircle(anna, { groupId: G2, name: 'Bord', handle: 'anna' });
+    const { state: made } = await createCircle(anna, { setId: (id) => { G2 = id; }, name: 'Bord', handle: 'anna' });
     await anna.persistPolicy(G2, policyPatchFromState(made));
     expect(await until(() => anna.eventLog.query({}).some((e) => e?.type === 'governance' && JSON.stringify(e).includes(G2) && /policy-update/.test(JSON.stringify(e))), { timeout: 15_000, step: 200 })).toBe(true);
     const disk = await anna.snapshot();
@@ -103,11 +103,11 @@ describe('an admission on a founder phone that has not opened the circle since i
   // THE PLAIN FLOW: no restart, the founder's circle open (her producer live) when she admits Bram, so her key IS wrapped
   // to him. Bram opens the circle and posts on the noticeboard; Anna reads it.
   it('the plain flow: Anna\'s circle open at the admission, Bram opens and posts, Anna reads it', async () => {
-    const G3 = 'plain-flow-post';
+    let G3;
     relay = relay ?? await startJourneyRelay();
     for (const n of [anna, bram]) { try { await n?.dispose?.(); } catch { /* */ } }
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
-    const { state: made } = await createCircle(anna, { groupId: G3, name: 'Gewoon', handle: 'anna' });
+    const { state: made } = await createCircle(anna, { setId: (id) => { G3 = id; }, name: 'Gewoon', handle: 'anna' });
     await anna.persistPolicy(G3, policyPatchFromState(made));
     expect(await until(() => anna.eventLog.query({}).some((e) => e?.type === 'governance' && JSON.stringify(e).includes(G3) && /policy-update/.test(JSON.stringify(e))), { timeout: 15_000, step: 200 })).toBe(true);
     await anna.openCircle(G3);
@@ -131,11 +131,11 @@ describe('an admission on a founder phone that has not opened the circle since i
   // either REFUSED ('sealed-circle-key-not-ready': the key has not reached him) or sealed under the circle's one key;
   // never under a key of his own making. Once the key has landed his post goes, and Anna reads it.
   it('the joiner opens at once: refused until the key arrives, then his post reaches the founder', async () => {
-    const G4 = 'joiner-opens-at-once';
+    let G4;
     relay = relay ?? await startJourneyRelay();
     for (const n of [anna, bram]) { try { await n?.dispose?.(); } catch { /* */ } }
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
-    const { state: made } = await createCircle(anna, { groupId: G4, name: 'Meteen', handle: 'anna' });
+    const { state: made } = await createCircle(anna, { setId: (id) => { G4 = id; }, name: 'Meteen', handle: 'anna' });
     await anna.persistPolicy(G4, policyPatchFromState(made));
     expect(await until(() => anna.eventLog.query({}).some((e) => e?.type === 'governance' && JSON.stringify(e).includes(G4) && /policy-update/.test(JSON.stringify(e))), { timeout: 15_000, step: 200 })).toBe(true);
     await anna.openCircle(G4);
@@ -169,11 +169,11 @@ describe('an admission on a founder phone that has not opened the circle since i
   // A ROTATION AFTER A REMOVAL: the member's NEXT post is sealed under the new version (the one his key log now holds,
   // not a strategy he cached), the founder reads it, and the removed member is not given that version.
   it('after a removal the member\'s next post is sealed under the new version, and the founder reads it', async () => {
-    const G5 = 'rotation-next-post';
+    let G5;
     relay = relay ?? await startJourneyRelay();
     for (const n of [anna, bram]) { try { await n?.dispose?.(); } catch { /* */ } }
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
-    const { state: made } = await createCircle(anna, { groupId: G5, name: 'Wissel', handle: 'anna' });
+    const { state: made } = await createCircle(anna, { setId: (id) => { G5 = id; }, name: 'Wissel', handle: 'anna' });
     await anna.persistPolicy(G5, policyPatchFromState(made));
     expect(await until(() => anna.eventLog.query({}).some((e) => e?.type === 'governance' && JSON.stringify(e).includes(G5) && /policy-update/.test(JSON.stringify(e))), { timeout: 15_000, step: 200 })).toBe(true);
     await anna.openCircle(G5);

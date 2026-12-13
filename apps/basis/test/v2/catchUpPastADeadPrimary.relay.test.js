@@ -17,7 +17,7 @@ import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'circle-dead-primary';
+let CIRCLE;
 const NAME = 'Anna Heel';
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,7 +30,7 @@ describe('a member whose primary address is dead', () => {
     const opts = () => ({ agentOpts: { allowAddressFallback: false, deviceLog: new EventLog({ initial: [], muted: [] }) } });
     [anna, bea] = await Promise.all(['anna', 'bea'].map((n) => bootRealAgentNode(n, opts())));
     await connectNodesOverRelay([anna, bea], { relayUrl: relay.url });
-    await createCircle(anna, { groupId: CIRCLE, name: 'C' });
+    await createCircle(anna, { setId: (id) => { CIRCLE = id; }, name: 'C' });
     expect((await joinExistingCircle(anna, bea, { groupId: CIRCLE, handle: 'bea' })).joined.ok).toBe(true);
     for (const n of [anna, bea]) { await bindCircleAddresses([n], CIRCLE); await primeCircleSecurity({ agent: n.agent, onWarn: () => {} }); }
     await settle();

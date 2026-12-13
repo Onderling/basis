@@ -9,7 +9,7 @@ import { VaultMemory } from '@onderling/vault';
 import { bootRealAgentNode, connectNodesOverBus, pairCircle, until, teardown } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'role-after-revoke';
+let GROUP;
 const roleOn = async (node, webid) => (((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: GROUP }))?.members ?? []).find((m) => m.webid === webid)?.role ?? null);
 
 describe('a person who revoked a lost device still governs their circle', () => {
@@ -21,7 +21,7 @@ describe('a person who revoked a lost device still governs their circle', () => 
       bootRealAgentNode('B', { agentOpts: log() }), bootRealAgentNode('C', { agentOpts: log() }),
     ]);
     await connectNodesOverBus([A, B, C]);
-    await pairCircle(A, B, { groupId: GROUP, name: 'Na intrekking', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Na intrekking', handle: 'bea' });
     await pairCircle(A, C, { groupId: GROUP, name: 'Na intrekking', handle: 'cas' });
   }, 120_000);
   afterAll(async () => { await teardown(A, B, C); });

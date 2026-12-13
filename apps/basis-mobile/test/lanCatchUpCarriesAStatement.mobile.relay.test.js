@@ -23,7 +23,7 @@ import { registerCircleAddressesOnRelays } from '../../basis/src/v2/circleAddres
 import { rosterBindingVerifier } from '../../basis/src/v2/membershipRail.js';
 import { bootMobileNode } from './support/mobileNode.js';
 
-const CIRCLE = 'lan-catch-up-phone';
+let CIRCLE;
 const TEXT = 'de container staat bij nummer 12';
 const chatIn = (node) => node.chatRail.storedStatements(CIRCLE).map((s) => s?.body?.payload?.text).filter(Boolean);
 
@@ -57,7 +57,7 @@ describe('the phone that reaches both sides serves the catch-up to a member only
     await dana.agent.connectPeerTransport({ relayUrl: lan.url, onPeerMessage: (e) => dana._routerRef.fn?.(e), awaitRelayReady: true });
 
     // the phone founds the circle through the same create path its wizard submits; Cas and Dana join by its invite
-    await createCircle(anna, { groupId: CIRCLE, name: 'Straat' });
+    await createCircle(anna, { setId: (id) => { CIRCLE = id; }, name: 'Straat' });
     // A circle made on the phone is recorded on the relay its invites name, and its sends are scoped to its points. This
     // circle rides the LAN too: recorded in the phone's own points store, the way a join over that point records it,
     // and read again by the phone (its presence registration) before anyone joins.

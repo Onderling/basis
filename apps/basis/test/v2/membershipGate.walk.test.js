@@ -30,8 +30,8 @@ const roster = async (node, circleId) => ((await node.agent.callSkill('pinboard'
 const names = async (node, circleId, webid) => (await roster(node, circleId)).some((m) => m?.webid === webid);
 const adminOn = async (node, circleId, webid) => (await roster(node, circleId)).some((m) => m?.webid === webid && m.role === 'admin');
 
-async function circleOf3({ founder, second, third }, circleId, removeMember) {
-  await createCircle(founder, { groupId: circleId, name: circleId });
+async function circleOf3({ founder, second, third }, name, removeMember) {
+  const { groupId: circleId } = await createCircle(founder, { name });
   for (const [who, handle] of [[second, 'bram'], [third, 'cato']]) {
     expect((await joinExistingCircle(founder, who, { groupId: circleId, handle })).joined?.ok).toBe(true);
   }
@@ -41,6 +41,7 @@ async function circleOf3({ founder, second, third }, circleId, removeMember) {
   const policy = normalizeCirclePolicy({ governance: { removeMember, changePolicy: 'any-admin' } });
   const st = await founder.agent.emitPolicyUpdate({ groupId: circleId, policy, version: 1 });
   expect(st?.body?.hash, 'the founding settings were stated').toBeTruthy();
+  return circleId;
 }
 
 describe('the membership gate, walked', () => {
@@ -54,8 +55,7 @@ describe('the membership gate, walked', () => {
     for (const n of [founder, second, third]) wireMembershipReceiver(n);
 
     // ── the circle whose admins decide removals together ──
-    const TOGETHER = 'gate-walk-together';
-    await circleOf3({ founder, second, third }, TOGETHER, 'admin-quorum');
+    const TOGETHER = await circleOf3({ founder, second, third }, 'gate-walk-together', 'admin-quorum');
     // a second admin (role changes follow the settings class: any admin here, so this stands)
     const promoted = await founder.agent.callSkill('pinboard', 'setMemberRole', { groupId: TOGETHER, memberWebid: second.pubKey, role: 'admin' });
     expect(promoted?.ok, JSON.stringify(promoted)).toBe(true);
@@ -68,8 +68,7 @@ describe('the membership gate, walked', () => {
     expect(await names(founder, TOGETHER, third.pubKey), 'the founder\'s own device folds the same: cato stays').toBe(true);
 
     // ── the control: any admin decides removals ──
-    const ANY = 'gate-walk-any-admin';
-    await circleOf3({ founder, second, third }, ANY, 'any-admin');
+    const ANY = await circleOf3({ founder, second, third }, 'gate-walk-any-admin', 'any-admin');
     const r2 = await removeCircleMember({ agent: founder.agent, callSkill: (...a) => founder.agent.callSkill(...a), circleId: ANY, memberWebid: third.pubKey });
     expect(r2.ok, JSON.stringify(r2)).toBe(true);
     expect(await until(async () => ((await names(second, ANY, third.pubKey)) ? null : true), { timeout: 20_000, step: 300 }), 'bram\'s device removes cato where any admin decides').toBe(true);

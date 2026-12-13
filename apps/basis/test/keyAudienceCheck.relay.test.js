@@ -11,13 +11,13 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { unwrapGroupKey, generateKeypair } from '@onderling/pod-client';
 import {
-  bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, sealCircleViaProducer, memberSealingPubKey, teardown, until,
+  bootRealAgentNode, connectNodesOverBus, createCircle, newCircleId, joinExistingCircle, sealCircleViaProducer, memberSealingPubKey, teardown, until,
 } from './support/pairRealAgents.js';
 import { Bootstrap, deriveCircleAddress, deriveDeviceSeed } from '@onderling/core';
 import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { runKeyAudienceCheck } from '../src/v2/keyAudienceCheck.js';
 
-const GID = 'audience-follows';
+let GID;
 const opensWith = (res, priv) => { try { unwrapGroupKey(res, priv); return true; } catch { return false; } };
 
 describe('the key audience follows the membership', () => {
@@ -27,7 +27,7 @@ describe('the key audience follows the membership', () => {
   it('a lost removal and the removed member\'s device are taken out, one per round; a member keeps the key; an unnoted key stays', async () => {
     [A, B, C] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C')]);
     await connectNodesOverBus([A, B, C]);
-    await createCircle(A, { groupId: GID, name: 'Audience' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Audience' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' });
     await joinExistingCircle(A, C, { groupId: GID, handle: 'cee' });
     const producer = await sealCircleViaProducer({ admin: A, members: [B, C], groupId: GID });
@@ -69,7 +69,7 @@ describe('the key audience follows the membership', () => {
   }, 120_000);
 
   it('a holder another instance granted (no note here) is kept and counted, even once they are removed', async () => {
-    const GID2 = `${GID}-2`;
+    const GID2 = newCircleId(A);
     await createCircle(A, { groupId: GID2, name: 'Audience two' });
     const sealed = await sealCircleViaProducer({ admin: A, members: [], groupId: GID2 });
     A.circlePods.delete(GID2);
@@ -85,7 +85,7 @@ describe('the key audience follows the membership', () => {
   }, 120_000);
 
   it('a grant that finds the key already in the file leaves no note (a presented address of someone else)', async () => {
-    const GID3 = `${GID}-3`;
+    const GID3 = newCircleId(A);
     await createCircle(A, { groupId: GID3, name: 'Audience three' });
     await joinExistingCircle(A, B, { groupId: GID3, handle: 'bee' });
     const sealed = await sealCircleViaProducer({ admin: A, members: [B], groupId: GID3 });
@@ -103,7 +103,7 @@ describe('the key audience follows the membership', () => {
     const [O, M] = await Promise.all([bootRealAgentNode('owner', { itemsLane: true }), bootRealAgentNode('member', { itemsLane: true })]);
     try {
       await connectNodesOverBus([O, M]);
-      const G = `${GID}-lost`;
+      const G = newCircleId(O);
       await createCircle(O, { groupId: G, name: 'Audience lost' });
       await joinExistingCircle(O, M, { groupId: G, handle: 'em' });
       const sealed = await sealCircleViaProducer({ admin: O, members: [M], groupId: G });

@@ -26,14 +26,14 @@ const log = () => new EventLog({ initial: [], muted: [] });
 const productionBinding = (ref) => rosterBindingVerifier((app, op, args) => ref.node.agent.callSkill(app, op, args));
 
 /** The phone and Bea, one re-key behind them; the phone is lost and a new one restored from its current file. */
-async function restoredPhone(circle) {
+async function restoredPhone() {
   const relay = await startJourneyRelay();
   const beaRef = {}; const newRef = {};
   const phone = await bootRealAgentNode('phone-sc', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
   const bea = await bootRealAgentNode('bea-sc', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
   beaRef.node = bea;
   await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-  await pairCircle(phone, bea, { groupId: circle, name: 'Thuis', handle: 'bea' });
+  const { groupId: circle } = await pairCircle(phone, bea, { name: 'Thuis', handle: 'bea' });
   await bindCircleAddresses([phone, bea], circle);
   const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
   const before = phone.agent.circleAddressFor(circle);
@@ -76,7 +76,7 @@ async function restoredPhone(circle) {
   });
   const started = node.agent.circleAddressFor(circle);
   expect(node.agent.restoreHeld(), 'the restored phone is not held').toBe(true);
-  return { relay, bea, node, start, phrase, started, beaBack: () => { bea._routerRef.fn = hears; } };
+  return { circle, relay, bea, node, start, phrase, started, beaBack: () => { bea._routerRef.fn = hears; } };
 }
 
 describe('a restored device whose seek was cut off', () => {
@@ -84,8 +84,8 @@ describe('a restored device whose seek was cut off', () => {
   afterEach(async () => { await teardown(...[again, at?.node, at?.bea].filter(Boolean)); try { await at?.relay?.close?.(); } catch { /* */ } at = null; again = null; });
 
   it('the app is closed while the seek tries a later epoch: the next start stands where the seek began', async () => {
-    const circle = 'thuis-seek-cut-off';
-    at = await restoredPhone(circle);
+    at = await restoredPhone();
+    const { circle } = at;
     // CUT OFF: the second epoch tried is told of, and the listener never answers (the app is closed there)
     let cut; const reached = new Promise((res) => { cut = res; });
     let told = 0;
@@ -100,8 +100,8 @@ describe('a restored device whose seek was cut off', () => {
   }, 240_000);
 
   it('a phone left at an epoch it only tried: the next retire finds the member at the lower epoch, and a line goes both ways', async () => {
-    const circle = 'thuis-seek-left-above';
-    at = await restoredPhone(circle);
+    at = await restoredPhone();
+    const { circle } = at;
     const { node, bea } = at;
     // as a seek cut off by an earlier build left a phone: above the epoch Bea holds, and written down
     const me = node.agent.persona('default');

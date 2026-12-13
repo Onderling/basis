@@ -38,8 +38,8 @@ describe('app-level circle join between two real agents over a shared InternalBu
     await connectAgentsOverBus(A, B);
 
     // Drive the REAL pairing: A creates + invites, B redeems over the peer bridge.
-    const groupId = 'peer-circle';
-    const { created, invite, joined } = await pairCircle(A, B, { groupId, name: 'Peer Circle', handle: 'peerbee' });
+    let groupId;
+    const { created, invite, joined } = await pairCircle(A, B, { setId: (id) => { groupId = id; }, name: 'Peer Circle', handle: 'peerbee' });
 
     // The circle + invite were produced.
     expect(created.groupId).toBe(groupId);

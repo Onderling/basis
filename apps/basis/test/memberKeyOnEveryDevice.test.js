@@ -29,6 +29,8 @@ const memberKeyOf = (node, pid, address) => {
   return { pubKey: id.pubKey, sig, msg };
 };
 
+let THUIS;   // the circle ids, as the helper mints them
+
 describe("the member's own key is on every device of that member", () => {
   const nodes = [];
   afterAll(async () => { await teardown(...nodes); });
@@ -41,7 +43,7 @@ describe("the member's own key is on every device of that member", () => {
     expect(typeof phrase, 'the phone shows its phrase').toBe('string');
 
     // ENROLLED: the add-a-device ceremony, with both personas picked (an offer names the circles to bring along)
-    await createCircle(phone, { groupId: 'c-thuis', name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { THUIS = id; }, name: 'Thuis' });
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});
     const storage = memStorage();
     const stashed = await stashEnrollOffer(storage, offer.uri);

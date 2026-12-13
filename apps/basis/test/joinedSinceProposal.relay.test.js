@@ -41,8 +41,8 @@ describe('the joined-since line, over the relay, from real joins', () => {
   afterAll(async () => { try { await teardown(founder, bram, cato); } catch { /* */ } await relay?.close?.(); });
 
   it('a member who joins after the proposal is counted on the founder\'s Decisions view; one who joined before is not', async () => {
-    const C = 'joined-since-relay';
-    await createCircle(founder, { groupId: C, name: C });
+    let C;
+    await createCircle(founder, { setId: (id) => { C = id; }, name: C });
     expect((await joinExistingCircle(founder, bram, { groupId: C, handle: 'bram' })).joined?.ok, 'bram joins before the proposal').toBe(true);
     await bindCircleAddresses([founder, bram], C);
     await Promise.all([founder, bram].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: C })));

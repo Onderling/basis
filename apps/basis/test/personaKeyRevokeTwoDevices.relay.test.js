@@ -16,14 +16,14 @@ import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { setDeviceDelegation } from '@onderling/agent-registry';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown, readRoster } from './support/pairRealAgents.js';
+import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown, readRoster } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 import { PERSON_KEY_CARRY } from '../src/v2/personKeySync.js';
 
-const Y = 'werk-circle';
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
 
@@ -63,6 +63,7 @@ describe("a persona's person key at a revoke, with the persona on two devices", 
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     // the phone founds Y AS persona W
     w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
+    Y = newCircleId(phone);
     expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
     const st = createInitial();
     st.groupId = Y; st.name = 'Werk'; st.purpose = 't'; st.persona = w;

@@ -11,7 +11,7 @@ import { bootPersonWithLaptop } from './support/personWithLaptop.js';
 import { until, teardown } from './support/pairRealAgents.js';
 import { nextPersonKey, highestDerivedVersion } from '../src/v2/personKeyRotation.js';
 
-const C = 'one-rotation';
+let C = null;   // the circle's id, minted by its create (bootPersonWithLaptop hands it over)
 const rowOf = async (node, webid) => ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C }))?.members ?? []).find((m) => m.webid === webid) ?? null;
 
 describe('the next person key, from the phrase and what the rows show', () => {
@@ -45,7 +45,7 @@ describe('retiring every other device', () => {
   afterAll(async () => { await teardown(p?.phone, p?.bea, p?.laptop); await p?.relay?.close?.(); });
 
   it('rotates the person key: Bea folds the next version, and the retired laptop is not handed it', async () => {
-    p = await bootPersonWithLaptop(C);
+    p = await bootPersonWithLaptop((id) => { C = id; });
     const { phone, bea, laptop, phrase } = p;
     const before = phone.agent.personKey();
     const r = await phone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: [C] });
@@ -62,7 +62,7 @@ describe('a key that did not rotate is said', () => {
   afterAll(async () => { await teardown(p?.phone, p?.bea, p?.laptop); await p?.relay?.close?.(); });
 
   it('the revoke answers partial and names it', async () => {
-    p = await bootPersonWithLaptop(C);
+    p = await bootPersonWithLaptop((id) => { C = id; });
     const { phone, laptop, phrase } = p;
     // the sealed vault refuses the write of the new key
     const vault = phone.agent.persona('default').vault;
@@ -80,7 +80,7 @@ describe('the lost device is the one that signs for the person', () => {
   afterAll(async () => { await teardown(p?.phone, p?.bea, p?.laptop); await p?.relay?.close?.(); });
 
   it('the new key is not handed to it to announce: Bea folds it though the laptop withholds everything', async () => {
-    p = await bootPersonWithLaptop(C);
+    p = await bootPersonWithLaptop((id) => { C = id; });
     const { phone, bea, laptop, phrase } = p;
     await laptop.agent.spinePoint.claim();
     const id = laptop.agent.persona('default').enrolledDevice?.deviceId;

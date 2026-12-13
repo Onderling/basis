@@ -28,8 +28,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const GROUP = 'line-waits-restart';
-const MSG = `${GROUP}-1`;
+let GROUP;
+const MSG = 'lineWaitsForAddressAcrossRestart-1';
 const holds = (node) => node.chatEventLog.query({}).some((e) => e?.type === CHAT_LANE && e?.id === MSG);
 
 describe('a line waiting for one member across a restart', () => {
@@ -50,7 +50,7 @@ describe('a line waiting for one member across a restart', () => {
     };
     const [F, S, R, L] = await bootPeople({ relayUrl, handles: ['founder', 'sender', 'receiver', 'late'], agentOptsFor: (h) => (h === 'sender' ? disk : null) });
     nodes.push(F, R, L);
-    await createCircle(F, { groupId: GROUP, name: 'Wacht' });
+    await createCircle(F, { setId: (id) => { GROUP = id; }, name: 'Wacht' });
     await bindCircleAddresses([F], GROUP);
     for (const [n, h] of [[S, 'sender'], [R, 'receiver']]) {
       expect((await joinExistingCircle(F, n, { groupId: GROUP, handle: h }))?.joined?.ok, `${h} joined`).toBe(true);

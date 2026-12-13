@@ -54,8 +54,8 @@ const memStorage = () => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } };
 };
 
-const HUIS = 'circle-huis';
-const KOOR = 'circle-koor';
+let HUIS;
+let KOOR;
 
 /** Every message body this node's chat lane holds for a circle — what the person would see. */
 const chatIn = (node, circleId) => node.chatRail.storedStatements(circleId)
@@ -90,8 +90,8 @@ describe('a restored phone is still a member — the circles talk to it again', 
     await connectNodesOverRelay([anna, bea], { relayUrl: relay.url });
 
     // TWO circles: one is a coincidence, two is the circle LIST coming back.
-    await pairCircle(anna, bea, { groupId: HUIS, name: 'Huis', handle: 'bea' });
-    await pairCircle(anna, bea, { groupId: KOOR, name: 'Koor', handle: 'bea' });
+    await pairCircle(anna, bea, { setId: (id) => { HUIS = id; }, name: 'Huis', handle: 'bea' });
+    await pairCircle(anna, bea, { setId: (id) => { KOOR = id; }, name: 'Koor', handle: 'bea' });
     await bindCircleAddresses([anna, bea], HUIS, KOOR);
 
     // Something said before the phone was lost, so the walk can tell "she is back" from "she is new" —

@@ -32,7 +32,7 @@ import { CONNECTION_MANIFESTS } from '../src/v2/connectionManifests.js';
 import { GRANTS_BROADCAST, GRANTS_CATCHUP_SUBTYPES, OWN_DEVICES_SCOPE } from '../src/v2/grantsRail.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'grants-lane-circle';
+let GROUP;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 
 describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)', () => {
@@ -100,7 +100,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
     });
     B = await bootRealAgentNode('B');
     bus = await connectNodesOverBus([P, B]);
-    await pairCircle(P, B, { groupId: GROUP, name: 'Grants walk', handle: 'bea' });
+    await pairCircle(P, B, { setId: (id) => { GROUP = id; }, name: 'Grants walk', handle: 'bea' });
 
     // The ceremony: L enrolls with Anna's phrase and boots as her second device.
     logL = new EventLog({ initial: [], muted: [] });

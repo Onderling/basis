@@ -38,7 +38,7 @@ import { applyRulesUpdates } from '../../src/v2/rulesUpdateLane.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../../src/v2/enrollOffer.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'podless-parity-circle';
+let CIRCLE;
 
 const memStorage = () => {
   const m = new Map();
@@ -143,7 +143,7 @@ describe('pod-less roster parity — the enrolled device sees what its sibling s
     ]);
     bus = await connectNodesOverBus([B, A]);
     for (const n of [B, A]) { wireMembershipReceiver(n); wireMembershipCatchUp(n); wireGovernanceCatchUp(n); wireContentCatchUp(n); }
-    await createCircle(B, { groupId: CIRCLE, name: 'Podless parity' });
+    await createCircle(B, { setId: (id) => { CIRCLE = id; }, name: 'Podless parity' });
     const okJoin = await joinExistingCircle(B, A, { groupId: CIRCLE, handle: 'anna' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([B, A], CIRCLE);

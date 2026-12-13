@@ -11,9 +11,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { personaOfContact, backfillContactPersonas, DEFAULT_PERSONA } from '../../src/v2/contactPersona.js';
-import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
 
-const ME = 'webid-me';
+// the pair circles this device holds, and the persona each is bound to (the fact the backfill proves by)
+const P_THEM = 'pair-aaaaaaaaaaaaaaaaaaaaaaaa', P_A = 'pair-bbbbbbbbbbbbbbbbbbbbbbbb', P_WORK = 'pair-cccccccccccccccccccccccc';
+const BOUND = { [P_THEM]: 'default', [P_A]: 'default', [P_WORK]: 'werk' };
+const personaOfCircle = (id) => BOUND[id] ?? null;
+
 const THEM = 'webid-them';
 
 describe('personaOfContact — the profile a contact was made through', () => {
@@ -32,45 +35,46 @@ describe('personaOfContact — the profile a contact was made through', () => {
 });
 
 describe('backfillContactPersonas — an explicit one-time write, and it is CHECKABLE', () => {
-  it('writes `default` onto rows that predate the field, and proves it by the pair id', async () => {
-    // Not a guess: a contact made before this shipped holds the DEFAULT identity's card, so its pair circle
-    // is `pairCircleIdFor(default.webid, them)`. That is a fact the backfill can verify, and it does.
-    const rows = [{ webid: THEM, pairCircleId: pairCircleIdFor(ME, THEM) }];
+  it('writes `default` onto rows that predate the field, and proves it by the pair circle\'s own persona binding', async () => {
+    // Not a guess: the pair circle was founded or joined AS the persona the contact knows, and this device holds that
+    // binding. A circle bound to the default is a fact the backfill can verify, and it does.
+    const rows = [{ webid: THEM, pairCircleId: P_THEM }];
     const written = [];
     const r = await backfillContactPersonas({
-      rows, selfWebid: ME, setPersona: async (id, persona) => { written.push([id, persona]); },
+      rows, personaOfCircle, setPersona: async (id, persona) => { written.push([id, persona]); },
     });
     expect(written).toEqual([[THEM, DEFAULT_PERSONA]]);
     expect(r).toMatchObject({ written: 1, skipped: 0, mismatched: 0 });
   });
 
-  it('does NOT write onto a row whose pair id does not match the default identity — it reports it', async () => {
-    // If the pair id is not the default's, the premise is false for that row and writing `default` onto it
+  it('does NOT write onto a row whose pair circle is bound to another persona — it reports it', async () => {
+    // If the circle is another persona's, the premise is false for that row and writing `default` onto it
     // would record something untrue. Say so instead; that is the whole point of checking rather than assuming.
-    const rows = [{ webid: THEM, pairCircleId: 'kp-deadbeefdeadbeefdeadbeef' }];
+    const rows = [{ webid: THEM, pairCircleId: P_WORK }];
     const written = [];
-    const r = await backfillContactPersonas({ rows, selfWebid: ME, setPersona: async (...a) => { written.push(a); } });
+    const r = await backfillContactPersonas({ rows, personaOfCircle, setPersona: async (...a) => { written.push(a); } });
     expect(written, 'nothing written for a row that cannot be proved').toEqual([]);
     expect(r).toMatchObject({ written: 0, mismatched: 1 });
   });
 
-  it('leaves a row that already has a persona alone, and one with no pair circle yet', async () => {
+  it('leaves a row that already has a persona alone, one with no pair circle yet, and one naming a circle not held here', async () => {
     const rows = [
-      { webid: 'a', persona: 'buurt', pairCircleId: pairCircleIdFor(ME, 'a') },
+      { webid: 'a', persona: 'buurt', pairCircleId: P_A },
       { webid: 'b' },                                    // card-only: no pair circle exists yet
+      { webid: 'c', pairCircleId: 'pair-dddddddddddddddddddddddd' },   // not held on this device: nothing to check by
     ];
     const written = [];
-    const r = await backfillContactPersonas({ rows, selfWebid: ME, setPersona: async (...a) => { written.push(a); } });
+    const r = await backfillContactPersonas({ rows, personaOfCircle, setPersona: async (...a) => { written.push(a); } });
     expect(written).toEqual([]);
-    expect(r).toMatchObject({ written: 0, skipped: 2 });
+    expect(r).toMatchObject({ written: 0, skipped: 3, mismatched: 0 });
   });
 
   it('is idempotent — a second run writes nothing', async () => {
-    const rows = [{ webid: THEM, pairCircleId: pairCircleIdFor(ME, THEM) }];
+    const rows = [{ webid: THEM, pairCircleId: P_THEM }];
     const write = async (id, persona) => { rows.find((x) => x.webid === id).persona = persona; };
-    await backfillContactPersonas({ rows, selfWebid: ME, setPersona: write });
+    await backfillContactPersonas({ rows, personaOfCircle, setPersona: write });
     const second = [];
-    await backfillContactPersonas({ rows, selfWebid: ME, setPersona: async (...a) => { second.push(a); } });
+    await backfillContactPersonas({ rows, personaOfCircle, setPersona: async (...a) => { second.push(a); } });
     expect(second).toEqual([]);
   });
 });

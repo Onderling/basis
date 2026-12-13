@@ -1,8 +1,8 @@
 /**
  * DELETING A CONTACT (L114, Frits 2026-09-24: Fable's option (i)) — a relationship act, not a row drop.
  *
- * The pair circle's id is derived from the two webids (`pairCircleIdFor`), so there is no "second relationship"
- * to start later: whatever the two of you have is that circle. Deleting therefore PAUSES the relationship on this
+ * A side that holds a pair circle with a contact joins no second one with them (`pairRoster.js`), so there is no
+ * "second relationship" to start later: whatever the two of you have is that circle. Deleting therefore PAUSES the relationship on this
  * side, visibly and honestly:
  *
  *   1. the row is hidden and marked deleted (`deletedAt`) — out of Contacten on every device of the person (the

@@ -16,7 +16,8 @@ import {
   contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine, takeUpCardPointOnSheet, onContactAdded,
 } from '../../src/v2/contactLens.js';
 import { cardPointOnAddSheet, createConnectionPoints, takeUpPointByHand } from '../../src/v2/connectionPoints.js';
-import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
+// a pair circle's id is the founder's to mint: the lens FINDS it among the circles held, it never sums one
+const PAIR = 'pair-0123456789abcdef01234567';
 import { personaPresetKeys } from '../../src/v2/memberCards.js';
 import { encodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 
@@ -24,7 +25,8 @@ const card = (o = {}) => {
   return `onderling-contact://${encodeContactCard({ webid: 'them', displayName: 'Anne', handle: 'anne', ...o })}`;
 };
 
-function fakeSkills({ personas = [{ agentId: 'default', name: 'Frits', role: 'profile' }, { agentId: 'buurt', name: 'Buurt', role: 'profile' }], usual = 'profile', perContext = {} } = {}) {
+function fakeSkills({ personas = [{ agentId: 'default', name: 'Frits', role: 'profile' }, { agentId: 'buurt', name: 'Buurt', role: 'profile' }], usual = 'profile', perContext = {}, pairs = {} } = {}) {
+  // `pairs`: the pair circles this device holds, id → the webids on its roster
   const calls = [];
   const callSkill = vi.fn(async (app, op, args) => {
     calls.push({ app, op, args });
@@ -32,6 +34,9 @@ function fakeSkills({ personas = [{ agentId: 'default', name: 'Frits', role: 'pr
     if (op === 'getProfileProperties') return { properties: { 'reveal.default': usual } };
     if (op === 'getPersonaView') return { properties: {}, disclosure: { perContext } };
     if (op === 'whoAmI') return { webid: 'me' };
+    if (op === 'listMyCircles') return { circles: Object.keys(pairs) };
+    if (op === 'listGroupMembers') return { members: (pairs[args.groupId] ?? []).map((webid) => ({ webid })) };
+    if (op === 'listContacts') return { contacts: [] };
     if (op === 'addContactFromQr') return { contact: { webid: 'them', persona: args.persona } };
     if (op === 'setContactPersona') return { contact: { webid: args.webid, persona: args.persona } };
     return { ok: true };
@@ -113,11 +118,19 @@ describe('the add sheet', () => {
 });
 
 describe('adding AS a persona', () => {
-  it('sets the chosen level for the pair circle BEFORE the add, then records the persona on the row', async () => {
+  it('a NEW contact has no pair circle yet: the row records the persona AND the level, and no circle\'s disclosure is set', async () => {
     const { callSkill, calls } = fakeSkills();
     const r = await addContactAs({ callSkill, payload: card(), persona: 'buurt', revealPreset: 'handle' });
     expect(r.contact.persona).toBe('buurt');
-    const pairId = pairCircleIdFor('me', 'them');
+    expect(calls.filter((c) => c.op === 'setProfileDisclosure'), 'no id is summed for a circle that does not exist').toEqual([]);
+    expect(calls.find((c) => c.op === 'addContactFromQr').args).toMatchObject({ persona: 'buurt', revealPreset: 'handle' });
+  });
+
+  it('a pair circle already held with them gets the chosen level BEFORE the add, then the persona is recorded on the row', async () => {
+    const { callSkill, calls } = fakeSkills({ pairs: { [PAIR]: ['me', 'them'] } });
+    const r = await addContactAs({ callSkill, payload: card(), persona: 'buurt', revealPreset: 'handle' });
+    expect(r.contact.persona).toBe('buurt');
+    const pairId = PAIR;
     const disclosures = calls.filter((c) => c.op === 'setProfileDisclosure');
     expect(disclosures.length).toBeGreaterThan(0);
     expect(disclosures.every((c) => c.args.id === 'buurt' && c.args.contextId === pairId)).toBe(true);
@@ -192,12 +205,12 @@ describe('adding AS a persona', () => {
 
 describe('changing it later, on the thread', () => {
   it('records the new persona, sets its level for the pair circle, and says its release there', async () => {
-    const { callSkill, calls } = fakeSkills();
+    const { callSkill, calls } = fakeSkills({ pairs: { [PAIR]: ['me', 'them'] } });
     const shareRelease = vi.fn(async () => ({ ok: true }));
     const r = await changeContactLens({
       callSkill, contactId: 'them', persona: 'buurt', revealPreset: 'full', shareRelease, pairCircleExists: true,
     });
-    const pairId = pairCircleIdFor('me', 'them');
+    const pairId = PAIR;
     expect(calls.find((c) => c.op === 'setContactPersona').args).toMatchObject({ webid: 'them', persona: 'buurt' });
     expect(shareRelease).toHaveBeenCalledWith(pairId, 'buurt');
     expect(r.releaseShared).toBe(true);
@@ -221,10 +234,10 @@ describe('reading the lens back for the header', () => {
   });
 
   it('a row that records no level: read from the disclosure for the pair circle', async () => {
-    const pairId = pairCircleIdFor('me', 'them');
+    const pairId = PAIR;
     const ctx = {};
     for (const k of [...personaPresetKeys('handle'), ...personaPresetKeys('profile')]) ctx[k] = { enabled: true };
-    const { callSkill } = fakeSkills({ perContext: { [pairId]: ctx } });
+    const { callSkill } = fakeSkills({ perContext: { [pairId]: ctx }, pairs: { [PAIR]: ['me', 'them'] } });
     const m = await contactLensModel({ callSkill, row: { webid: 'them', persona: 'buurt' } });
     expect(m.persona).toBe('buurt');
     expect(m.revealPreset).toBe('profile');

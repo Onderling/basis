@@ -137,6 +137,20 @@ until the rest of this page is written.
   `apps/basis/test/v2/keyLaneRetiredDescent.test.js`, `apps/basis/test/keyStatementsOfARetiredAddress.test.js`,
   `apps/basis/test/spineFromThePointSealed.relay.test.js` (both arrival orders).
 
+## The seal hold after a re-key
+
+- From the moment a device moves to its next circle root until a key version newer than the one its old address held
+  is in its key store, it seals nothing in that circle: the circle key it held until then is one the revoked device
+  holds too. A write in the hold is refused the way a write with no key yet is (`sealed-circle-key-not-ready`); reading
+  still works. There is no time-out and no way back to the old key. The hold is set before the move runs and taken back
+  when the move did not happen; it is kept in the vault, so a restart inside it stays held. A seal the hold refused asks
+  for the rotation to be tried again, once per refused seal. Not covered, on purpose: the other members seal under the
+  old version until the rotation reaches them.
+- Lives in `apps/basis/src/v2/sealHold.js` (`hold`, `heldNow`, `heldAbove`), recorded by the re-key in
+  `apps/basis/src/core/agent/realAgent.js`, asked at every seal by the shells' one strategy wrapper
+  (`apps/basis/web/v2/circleApp.js`, `apps/basis-mobile/src/core/circlePods.js`) over `apps/basis/src/v2/keyEventStore.js`.
+  Proof: `apps/basis/test/sealHold.test.js`.
+
 <!-- catalogue-ops
 household: podSessionReady
 household: flushHistoryMirror

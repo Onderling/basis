@@ -309,7 +309,7 @@ import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@o
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
 import { createRestoreHold, HISTORY_LOADING, isHandedFounding, saysCreationAgain } from '../../v2/restoreHold.js';
-import { createRestoreEpochSeek, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
+import { createRestoreEpochSeek, createMemberAnswers, circlesWithMembersByPersona, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
 import { KEY_LANE } from '../../v2/keyManifest.js';
@@ -747,44 +747,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   };
   // set beside the re-key, where the persona's move lives: true when a later epoch answered and was kept
   let seekMembersEpoch = async () => false;
-  /** Every catch-up answer as it lands (`restoreCatchUpAnswered`), held or not: who listens is a ceremony asking. */
-  const catchUpAnswers = new Set();
-  /**
-   * DOES A MEMBER ANSWER THIS DEVICE WHERE IT STANDS NOW: each circle is asked (askHeldCircle, every lane), and the circles
-   * a catch-up answer came back from within one answer window are returned. A member whose door refuses the address this
-   * device speaks from never answers, so an answer is the one sign the address is admitted there; the device cannot know
-   * it before it asks. ONLY ANOTHER MEMBER'S ANSWER COUNTS (`from` on a row that is not this self's): the person's own
-   * other devices are asked first, and one of them (not tombstoned yet, or the lost one) answers from any epoch, whatever
-   * the members' doors say. An answer without `from` counts for nothing. The first answer ends it. Asked twice, at the start and halfway: an ask that overtakes the announcement it follows is refused once.
-   */
-  const answeredHere = async (circleIds) => {
-    const want = new Set(circleIds);
-    const got = new Set();
-    if (!want.size) return got;
-    const membersAt = new Map();   // circle → the addresses its OTHER members' rows hold
-    for (const c of want) {
-      let rows = [];
-      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []; } catch { rows = []; }
-      const me = circleSelfRef(c);
-      membersAt.set(c, new Set(rows.filter((m) => (m?.webid ?? m?.addr ?? m?.ref) !== me)
-        .flatMap((m) => [m?.circleAddress, ...(m?.circleAddresses ?? []).map((x) => (typeof x === 'string' ? x : x?.address))]).filter(Boolean)));
-    }
-    return new Promise((resolve) => {
-      let done = false;
-      const timers = [];
-      const lanes = [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE];
-      const listen = (a) => {
-        if (!want.has(a?.circleId) || typeof a?.from !== 'string' || !membersAt.get(a.circleId)?.has(a.from)) return;
-        got.add(a.circleId);
-        finish();
-      };
-      function finish() { if (done) return; done = true; catchUpAnswers.delete(listen); for (const t of timers) clearTimeout(t); resolve(got); }
-      catchUpAnswers.add(listen);
-      const ask = () => { if (!done) for (const c of want) if (!got.has(c)) askHeldCircle(c, lanes); };
-      timers.push(setTimeout(ask, Math.floor(RESTORE_ANSWER_WAIT_MS / 2)), setTimeout(finish, RESTORE_ANSWER_WAIT_MS));
-      ask();
-    });
-  };
+  // does a member answer this device where it stands now (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
+  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [], selfRefOf: (c) => circleSelfRef(c),
+    ask: (c) => askHeldCircle(c, [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE]), waitMs: RESTORE_ANSWER_WAIT_MS });
   /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
    *  member walk never asks them), then the members. Never waits. */
   async function askHeldCircle(c, lanes) {
@@ -5201,11 +5166,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE EPOCH THE MEMBERS HOLD, in every circle with a member, held or not: a restored device comes back at its
       // persona's first epoch (it holds no root to move with until a ceremony like this one), and a hold can be answered
       // while it still speaks from an epoch the members retired. Everything below speaks from where this leaves it.
-      try {
-        let mineNow = [];
-        try { mineNow = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})); } catch { mineNow = []; }
-        await seekMembersEpoch([...new Set([...circles, ...mineNow])], root, { everyCircle: true });
-      } catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
+      try { await seekMembersEpoch(circles, root, { everyCircle: true }); }
+      catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
       let historyKeys = 0;
       // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two
       //    key families derive from the phrase: a device's per-circle address key, and the profile's chat
@@ -5576,21 +5538,12 @@ export async function createRealHouseholdAgent(opts = {}) {
    *  member are asked from each later epoch in turn; the device speaks and listens there while it asks. */
   const epochSeeking = new Map();   // pid → the running seek, one at a time
   const epochSeekExhaustedAt = new Map();   // pid → when a seek last found no epoch (RESTORE_EPOCH_SEEK_AGAIN_MS)
-  // `everyCircle` (the restore's retire, before its re-key): every circle with a member, held or not, and the epoch this
-  // device stands at is asked first. A hold answered while the device spoke from an epoch the members retired (who
-  // answered is not always a member that admits it) left the seek out, and the re-key then introduced the next address
-  // from the retired one: refused at every member's door, the person cut off.
+  // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
   seekMembersEpoch = async (heldCircles, root, { everyCircle = false } = {}) => {
     if ((!everyCircle && restoreHold.status().held !== true) || typeof root?.deriveAgentSeed !== 'function') return false;
-    const byPersona = new Map();
-    for (const c of heldCircles) {
-      let rows = null;
-      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members; } catch { rows = null; }
-      const me = circleSelfRef(c);
-      if (!Array.isArray(rows) || !rows.some((r) => { const id = r?.webid ?? r?.addr ?? r?.ref ?? null; return id && id !== me; })) continue;
-      const pid = pidOf(c);
-      byPersona.set(pid, [...(byPersona.get(pid) ?? []), c]);
-    }
+    if (everyCircle) heldCircles = [...new Set([...heldCircles, ...circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {}).catch(() => ({})))])];
+    const byPersona = await circlesWithMembersByPersona({ circleIds: heldCircles, pidOf, selfRefOf: (c) => circleSelfRef(c),
+      membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members });
     let kept = false;
     for (const [pid, circles] of byPersona) {
       const rt = personas.get(pid);
@@ -5599,7 +5552,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const profileSeed = root.deriveAgentSeed(pid);
       const mine = new Set(circles);
       // one member answering in ANY circle keeps the whole persona here: the epoch is persona-wide, one root for every circle
-      if (everyCircle && !epochSeeking.has(pid) && (await answeredHere(circles)).size) continue;   // a member answers here: stay
+      if (everyCircle && !epochSeeking.has(pid) && (await memberAnswers.answeredHere(circles)).size) continue;   // a member answers here: stay
       // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
       let all = [];
       try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); } catch { all = []; }
@@ -5619,7 +5572,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: moved }); } catch { /* a shell's re-registration is best-effort */ } }));
           },
           // a fresh answer, not the hold's: a circle the hold counts answered must answer again at the epoch tried
-          answeredAt: async () => (await answeredHere([...mine])).size > 0,
+          answeredAt: async () => (await memberAnswers.answeredHere([...mine])).size > 0,
         });
         const first = await liveEpochsOnRows(profileSeed, circles);
         // asked again after that read: another ceremony may have started this persona's seek meanwhile
@@ -12272,11 +12225,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** THE RESTORE'S HOLD (restoreHold.js): a lane's catch-up answered in full for a circle (circleLanes.js reports it),
      *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered, and `retirePending`:
      *  a retire the hold stopped that no retire has finished since (Today's set-up strip says so). */
-    restoreCatchUpAnswered: (circleId, lane, from = null) => {
-      // every answer is told, whether or not the hold still waits for it: a ceremony asks whether a member answers HERE
-        for (const fn of catchUpAnswers) { try { fn({ circleId, lane, from }); } catch { /* a listener never breaks a receive */ } }
-      return restoreHold.answerCircle(circleId, lane);
-    },
+    // every answer is told, whether or not the hold still waits for it: a ceremony asks whether a member answers HERE
+    restoreCatchUpAnswered: (circleId, lane, from = null) => { memberAnswers.tell({ circleId, lane, from }); return restoreHold.answerCircle(circleId, lane); },
     // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,

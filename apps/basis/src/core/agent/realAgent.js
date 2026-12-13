@@ -148,7 +148,8 @@ import { makePolicyUpdateEmitter, denyWinsMerge, POLICY_UPDATE_KIND } from '../.
 import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.js';
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
-import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair, verifyJoinPair, foundingGivesId, circleIdOfFounding, newFoundingNonce } from '@onderling/core';
+import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
+import { createFoundingFacts, mintAtCreate } from '../../v2/foundingFacts.js';
 import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
@@ -308,7 +309,7 @@ import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { createRestoreHold, HISTORY_LOADING, isHandedFounding, saysCreationAgain } from '../../v2/restoreHold.js';
+import { createRestoreHold, HISTORY_LOADING, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
 import { createRestoreEpochSeek, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
@@ -500,8 +501,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const RESTORE_ALONE_KEY = 'restore-alone-offer';
   // ...and of those, the ones the file names this person ADMIN of: the alone answer says their creation again there
   const RESTORE_ALONE_ADMIN_KEY = 'restore-alone-admin';
-  // the facts of the creations this person founded, as the last recovery file carried them (`foundingsOf`)
-  const RESTORE_FOUNDINGS_KEY = 'restore-foundings';
+  const RESTORE_FOUNDINGS_KEY = 'restore-foundings';   // the facts of the creations this person founded, as the last recovery file kept them
   // how long a held ceremony waits for the catch-up answers it asked for: the window a new point gives its catch-up
   const RESTORE_ANSWER_WAIT_MS = Number(opts.restoreAnswerWaitMs) || 15_000;   // a test that knows nobody answers may shorten it
   let historyMirrorOp = Promise.resolve();
@@ -1070,33 +1070,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     return a && a !== p.circleAddressFor(circleId) ? a : null;
   };
   const circleSealingKeyPairFor = (circleId) => personaOf(circleId).circleSealingKeyPairFor(circleId);
-  // THE FOUNDER'S NONCE (core foundingId.js): a self that FOUNDED a circle committed to its phrase from the creation's nonce,
-  // because the id is made from that commitment. Every device of the founder reads it where it is said: the creation on
-  // the circle's lane, the one whose facts give the id (a second creation cannot), signed in the founder's pair. Until
-  // the creation lands here, the mint holds it (`pendingFoundings`). Null for a circle this self joined.
-  const pendingFoundings = new Map();   // circleId → { founder, nonce }
-  const foundingNoncesRead = new Map(); // circleId|founder → nonce, once read (the facts never change)
-  const foundingNonceOf = (circleId, founder) => {
-    if (typeof circleId !== 'string' || !circleId || typeof founder !== 'string' || !founder) return null;
-    const pending = pendingFoundings.get(circleId);
-    if (pending?.founder === founder) return pending.nonce;
-    const memo = `${circleId}|${founder}`;
-    if (foundingNoncesRead.has(memo)) return foundingNoncesRead.get(memo);
-    let bodies = [];
-    try { bodies = typeof membershipRead?.landed === 'function' ? (membershipRead.landed(circleId) ?? []) : []; } catch { bodies = []; }
-    for (const b of bodies) {
-      if (b?.kind !== 'create' || b.author !== founder) continue;
-      const pair = verifyJoinPair(b.payload?.joinPair, { circleId, memberWebid: founder });
-      if (typeof pair?.nonce !== 'string') continue;
-      if (!foundingGivesId(circleId, { founder, commitment: pair.commitment, personKey: pair.personKey, nonce: pair.nonce })) continue;
-      foundingNoncesRead.set(memo, pair.nonce);
-      return pair.nonce;
-    }
-    return null;
-  };
-  /** The member ref a persona runtime signs as (its chat key): the default's is `chatId`. */
-  const selfRefOfRuntime = (rt) => ((rt === persona ? chatId : rt?.chatId)?.pubKey ?? null);
-  /** This device's self in a circle: the creation's nonce where it founded it, else null. */
+  // THE FACTS OF A CIRCLE'S CREATION (foundingFacts.js): where this self founded a circle, its commitment is made from the creation's nonce
+  const foundings = createFoundingFacts({ landed: (circleId) => (typeof membershipRead?.landed === 'function' ? membershipRead.landed(circleId) : []) });
+  const foundingNonceOf = foundings.nonceOf;
+  const selfRefOfRuntime = (rt) => ((rt === persona ? chatId : rt?.chatId)?.pubKey ?? null);   // the member ref a persona runtime signs as
   const ownCeremonyNonceFor = (circleId) => foundingNonceOf(circleId, selfRefOfRuntime(personaOf(circleId)));
   const ceremonyCommitmentFor = (circleId) => personaOf(circleId).ceremonyCommitmentFor(circleId, ownCeremonyNonceFor(circleId));
   // Which persona an identity of ours belongs to, for the secure agent's routing: its chat key (the default's too, said
@@ -5072,40 +5049,14 @@ export async function createRealHouseholdAgent(opts = {}) {
     };
   };
 
-  /**
-   * A FOUNDER ALONE IN THEIR CIRCLE, RESTORED WITHOUT A POD, got its lane back from nobody: no creation, so no founder,
-   * and they came back a plain member of their own circle (the Samsung, 2026-12-08). On their alone answer the creation is
-   * said again, from this device's address now, ONLY where the file names them admin and the lane holds no creation (a
-   * pod or a member that gave the lane back brought the original, and nothing is said). The founder gate takes it as it
-   * takes a new circle's (no admissions here), and every later joiner folds the same. Was the answer false (someone holds
-   * the original lane), the same person's creation adds no one: the founder set is that person either way.
-   */
-  const resayCreationIfLost = async (circleId) => {
-    try {
-      if (typeof membershipEmit !== 'function' || typeof membershipRead !== 'function') return;
-      const raw = await hostVault.get(RESTORE_ALONE_ADMIN_KEY);
-      const { bodies } = await membershipRead(circleId);
-      if (!saysCreationAgain(circleId, { aloneAdmin: raw ? JSON.parse(raw) : [], laneStatements: bodies ?? [] })) return;
-      const from = circleSelfRef(circleId);
-      const a = { groupId: circleId };
-      try {
-        a.circleAddress = circleAddressFor(circleId);
-        const proof = signCircleLinkFromSeed(circleSeedFor(circleId), circleId, circleId, a.circleAddress, from);
-        if (proof) a.circleAddressProof = proof;
-      } catch { /* unproven: the row keeps the address the trail has */ }
-      try { const h = (await rawPinboard('whoAmI', {}))?.handle; if (typeof h === 'string' && h.trim()) a.peerDisplay = h.trim(); } catch { /* nameless */ }
-      // THE SAME CREATION: the facts the file kept (the nonce, the first person key), so it still gives the circle's id;
-      // the person key now may be a later version, and a fresh nonce would make another id
-      let founding = null;
-      try { const raw = await hostVault.get(RESTORE_FOUNDINGS_KEY); founding = (raw ? JSON.parse(raw) : {})?.[circleId] ?? null; } catch { founding = null; }
-      if (founding?.founder === from) pendingFoundings.set(circleId, { founder: from, nonce: founding.nonce });
-      const pairFor = founding?.founder === from
-        ? (cid) => { const p = personaOf(cid); const id = p === persona ? chatId : p.chatId; return id ? signJoinPair(id, { circleId: cid, commitment: ceremonyCommitmentFor(cid), personKey: founding.personKey, nonce: founding.nonce }) : null; }
-        : joinPairFor;
-      await membershipEmit(creationStatement(pairFor, a, from));
-      console.info(`[restore] the creation of ${circleId} said again: alone, the file names this person admin, the lane held none`);
-    } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }
-  };
+  /** A founder alone in their circle, restored without a pod, says its creation again: the same one (restoreHold.js). */
+  const resayCreationIfLost = (circleId) => resayCreation(circleId, {
+    emit: membershipEmit, read: membershipRead, kept: async (key) => { const raw = await hostVault.get(key); return raw ? JSON.parse(raw) : null; },
+    keys: { aloneAdmin: RESTORE_ALONE_ADMIN_KEY, foundings: RESTORE_FOUNDINGS_KEY }, from: circleSelfRef(circleId), foundings, joinPairFor,
+    addressAndProof: () => { const address = circleAddressFor(circleId); return { address, proof: signCircleLinkFromSeed(circleSeedFor(circleId), circleId, circleId, address, circleSelfRef(circleId)) }; },
+    handle: async () => (await rawPinboard('whoAmI', {}))?.handle, identity: personaOf(circleId) === persona ? chatId : personaOf(circleId).chatId,
+    commitmentFor: ceremonyCommitmentFor, statementOf: creationStatement,
+  });
   /** The circles the last recovery file listed with only this person (RESTORE_ALONE_KEY); none when unreadable. */
   const restoreAloneOffer = async () => {
     try { const raw = await hostVault.get(RESTORE_ALONE_KEY); const v = raw ? JSON.parse(raw) : []; return Array.isArray(v) ? v.filter((c) => typeof c === 'string' && c) : []; }
@@ -6277,30 +6228,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   const joinPairFor = (circleId) => {
     const p = personaOf(circleId);
     const id = p === persona ? chatId : p.chatId;
-    if (!id) return null;
-    // the founder's pair carries the creation's nonce (inside the signature): the id is made from it, and every device
-    // reads its founding commitment back from it
-    const nonce = foundingNonceOf(circleId, id.pubKey);
-    return signJoinPair(id, { circleId, commitment: ceremonyCommitmentFor(circleId), personKey: circleSelf(circleId).personKey, ...(nonce ? { nonce } : {}) });
+    const nonce = id ? foundingNonceOf(circleId, id.pubKey) : null;   // a founder's pair carries the creation's nonce, signed
+    return !id ? null : signJoinPair(id, { circleId, commitment: ceremonyCommitmentFor(circleId), personKey: circleSelf(circleId).personKey, ...(nonce ? { nonce } : {}) });
   };
-  /**
-   * MINT A CIRCLE'S ID from the facts of its creation (core foundingId.js), for the self that will found it: that
-   * persona's member key, its founding commitment (from a fresh nonce), its person key, the nonce. The nonce is held
-   * until the creation says it (the founder's pair carries it); a creation under this id from another self founds
-   * nothing of these facts. `prefix`: what the circle is for (`pair-`).
-   * @returns {{ok: true, circleId: string}|{ok: false, reason: string}}
-   */
-  const mintCircleId = ({ personaId = null, prefix = '' } = {}) => {
+  const mintCircleId = ({ personaId = null, prefix = '' } = {}) => {   // a circle's id from the facts of its creation, for its founding self
     const p = personaId && personaId !== primaryId ? personas.get(personaId) : persona;
-    if (!p) return { ok: false, reason: 'no-such-persona' };
-    const founder = selfRefOfRuntime(p);
-    const authority = p.authorityPubKeyB64 ?? null;
-    const personKey = p.personKey ? { version: p.personKey.version, pubKey: p.personKeyPubOf(p.personKey) } : null;
-    if (!founder || !authority || !personKey) return { ok: false, reason: !authority ? 'no-authority' : 'no-person-key' };
-    const nonce = newFoundingNonce();
-    const circleId = circleIdOfFounding({ founder, commitment: ceremonyCommitment(authority, { nonce }), personKey, nonce }, { prefix });
-    pendingFoundings.set(circleId, { founder, nonce });
-    return { ok: true, circleId };
+    return !p ? { ok: false, reason: 'no-such-persona' } : foundings.mint({ founder: selfRefOfRuntime(p), authority: p.authorityPubKeyB64 ?? null, personKey: p.personKey ? { version: p.personKey.version, pubKey: p.personKeyPubOf(p.personKey) } : null, prefix });
   };
   /**
    * WHO I AM TO A CONTACT: the persona its book row is filed under, when this device runs it —
@@ -9738,6 +9671,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // groupId off the default profile seed; additive — an explicit caller value
       // wins, an op without a groupId is untouched. NOT verifyMembershipCodeForPeer:
       // there the JOINER's address is forwarded by the peer bridge, not the admin's.
+      const minted = realOpId === 'createGroupV2' ? await mintAtCreate(realArgs, { mint: mintCircleId, bind: bindCirclePersona }) : null;   // a new circle's id is minted in its create (foundingFacts.js)
+      if (minted?.error) return { error: minted.error }; else if (minted) realArgs = minted.args;
       const PRESENTS_CIRCLE_ADDRESS = new Set(['redeemMembershipCode', 'createGroupV2']);
       if (PRESENTS_CIRCLE_ADDRESS.has(realOpId)
           && typeof realArgs.groupId === 'string' && realArgs.groupId
@@ -9812,7 +9747,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         await rememberFanRef.current?.(realArgs.groupId, realArgs.event, (cid, st, { only = null } = {}) => callSkill('pinboard', realOpId, { ...realArgs, groupId: cid, event: st, ts: Date.now(), ...(only ? { only } : {}) }),
           realOpId === 'broadcastCircleChatStatement' && typeof realArgs.msgId === 'string' ? { msgId: realArgs.msgId } : null);
       }
-      const out = await runPinboard();
+      const out = await runPinboard().then(async (o) => { if (o?.error) await minted?.undo(); return o; }, async (err) => { await minted?.undo(); throw err; });
       // a chat line's fan that left members without an address — or a re-tell that reached them — is said on the log
       if (realOpId === 'broadcastCircleChatStatement' && typeof realArgs?.groupId === 'string' && typeof realArgs?.msgId === 'string') {
         try { chatFanEndedRef.current?.(realArgs.groupId, realArgs.msgId, out); } catch { /* the fan itself stands */ }
@@ -12213,8 +12148,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     // Who may retire this device's addresses: the persona's authority, at a ceremony (core ceremonyCommitment.js).
     ceremonyCommitmentFor,
-    // a circle's id from the facts of its creation, for the self that will found it (core foundingId.js)
-    mintCircleId,
     /** The persona runtime this device runs for a persona id (personaRuntime.js) — 'default' only today. */
     persona: (id = 'default') => personas.get(id) ?? null,
     /** The selves this device runs, for the header switcher: the default first, then each held persona — `{ id, name,

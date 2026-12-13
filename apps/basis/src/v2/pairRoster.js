@@ -22,7 +22,7 @@
  * The contact row carries `pairCircleId` once the roster exists (Contacten paints "verbonden"); the launcher hides
  * the `pair-` ids. Nothing new on the wire: an invite, a redeem, a join, a role statement.
  */
-import { pairCircleIdFor, isPairCircleId, pairFounderOf } from './pairCircleId.js';
+import { PAIR_CIRCLE_PREFIX, isPairCircleId, pairFounderOf } from './pairCircleId.js';
 import { quickCreateCircle } from './circleCreate.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from './circleInvite.js';
 import { decodeInvite, applyJoinRevealState } from '../core/wizards/joinGroupState.js';
@@ -30,7 +30,7 @@ import { personaOfContact } from './contactPersona.js';
 import { bookRowsOf } from './contactsSource.js';
 import { isKeylessContact, KEYLESS_REFUSAL } from '@onderling/item-types';
 
-export { PAIR_CIRCLE_PREFIX, pairCircleIdFor, isPairCircleId, pairFounderOf } from './pairCircleId.js';
+export { PAIR_CIRCLE_PREFIX, isPairCircleId, pairFounderOf } from './pairCircleId.js';
 
 /**
  * @param {object} a
@@ -154,17 +154,12 @@ export function createPairRoster({
     const held = await ourPairCircle(contactWebid);
     if (held) return { circleId: held, created: false };
     if (pairFounderOf(me, contactWebid) !== me) return { circleId: null, created: false, founder: contactWebid };
-    // the id this founder mints for the new circle (a held circle under that id, the contact gone from it, is ours still)
-    const circleId = pairCircleIdFor(me, contactWebid);
-    if ((await myCircles()).has(circleId)) return { circleId, created: false };
-    // a persona's pair circle is founded AS it: bound to it before the create (its keys, its address, its "me")
-    if (me !== selfWebid) {
-      const persona = await personaOf(contactWebid);
-      const b = await callSkill('household', 'bindCirclePersona', { circleId, personaId: persona, ...(typeof relayUrl === 'function' && relayUrl() ? { relayUrl: relayUrl() } : {}) }).catch(() => null);
-      if (!b?.ok) throw new Error(`persona-not-bound: ${b?.reason ?? 'unknown'}`);
-    }
-    await quickCreateCircle({
-      callSkill, id: circleId, founderPubKey: me,
+    // the create mints the id from the facts of this creation (`pair-` before it), for the persona the contact is filed
+    // under, bound to it before anything is said (its keys, its address, its "me"): only a circle that exists has an id
+    const persona = me !== selfWebid ? await personaOf(contactWebid) : null;
+    const { groupId: circleId } = await quickCreateCircle({
+      callSkill, idPrefix: PAIR_CIRCLE_PREFIX, ...(persona ? { personaId: persona } : {}),
+      ...(persona && typeof relayUrl === 'function' && relayUrl() ? { relayUrl: relayUrl() } : {}),
       name: name ?? contactWebid.slice(0, 8),
       // the pair roster: hidden from Kringen, one place on its invite, no app in it — the roster is the point
       rulesExtra: { pair: true, apps: [] },
@@ -174,6 +169,9 @@ export function createPairRoster({
     // with the commitment) — the create wizard's `onDispatched` does this for a circle a person makes by hand;
     // a pair circle is made by the channel, so the same seam runs here.
     if (typeof onJoined === 'function') { try { await onJoined({ circleId }); } catch { /* the next boot registers */ } }
+    // the contact's row names it at once: until they join, the circle holds only me, and the lookup finds it by the row
+    // (no one can sum its id) — without this, every turn before they join would found another
+    await recordOnContact(contactWebid, circleId);
     await levelOntoCircle(contactWebid, circleId);
     // …and says, on the new pair circle, what THIS contact's persona discloses (the lens). Best-effort: a release
     // that fails to land is pushed again by the next Mij save; the contact's row then names by the card meanwhile.

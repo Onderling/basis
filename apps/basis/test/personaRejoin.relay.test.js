@@ -9,7 +9,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory, RootKeyStoreVault } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, createCircle, newCircleId, joinExistingCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
@@ -34,9 +34,7 @@ describe('a restored device rejoins a persona\'s circle as the persona', () => {
     const b = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Buurt' })).id;
     const B = phone.agent.persona(b);
     // Buurt founds Y (bound before the create, on its own socket); Cor joins it
-    Y = newCircleId(phone);
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: b, relayUrl: relay.url })).ok).toBe(true);
-    await createCircle(phone, { groupId: Y, name: 'Buurt' });
+    ({ groupId: Y } = await createCircle(phone, { personaId: b, relayUrl: relay.url, name: 'Buurt' }));
     await bindCircleAddresses([phone], Y);
     await joinExistingCircle(phone, cor, { groupId: Y, handle: 'cor' });
     for (const n of [phone, cor]) { await bindCircleAddresses([n], Y); await bindCircleAddressKeysFor({ agent: n.agent, circleId: Y }); }

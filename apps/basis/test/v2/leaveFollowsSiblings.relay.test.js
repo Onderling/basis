@@ -16,7 +16,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { InternalTransport } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import {
-  bootRealAgentNode, connectNodesOverBus, createCircle, newCircleId, joinExistingCircle, bindCircleAddresses, until, teardown,
+  bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
 } from '../support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../../src/v2/enrollOffer.js';
@@ -43,11 +43,10 @@ describe('a circle left on one device is left on the person\'s others', () => {
       bootRealAgentNode('A', { itemsLane: true, agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } }),
     ]);
     bus = await connectNodesOverBus([B, A]);
-    X = newCircleId(B);
-    Y = newCircleId(B);
-    Z = newCircleId(B);
+    ({ groupId: X } = await createCircle(B, { name: 'X' }));
+    ({ groupId: Y } = await createCircle(B, { name: 'Y' }));
+    ({ groupId: Z } = await createCircle(B, { name: 'Z' }));
     for (const cid of [X, Y, Z]) {
-      await createCircle(B, { groupId: cid, name: cid });
       const j = await joinExistingCircle(B, A, { groupId: cid, handle: 'anna' });
       expect(j.joined?.ok, JSON.stringify(j.joined)).toBe(true);
       await bindCircleAddresses([B, A], cid);

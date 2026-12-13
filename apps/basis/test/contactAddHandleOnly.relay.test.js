@@ -10,8 +10,7 @@
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, until, teardown, readRoster } from './support/pairRealAgents.js';
-import { pairCircleIdFor } from '../src/v2/pairRoster.js';
+import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith, readRoster } from './support/pairRealAgents.js';
 import { addContactAs } from '../src/v2/contactLens.js';
 import { EventLog } from '../src/eventLog.js';
 import { acceptMessageRequest } from '../src/v2/messageRequestAccept.js';
@@ -38,9 +37,7 @@ async function walk(level) {
   await acceptMessageRequest({ callSkill: (a, o, x) => anna.agent.callSkill(a, o, x), channel: anna.contactThreadChannel, from: bea.pubKey });
   await until(async () => ((await book(anna)).find((c) => c.webid === bea.pubKey) ? true : null), { timeout: 20_000, step: 200 });
   await anna.contactThreadChannel.sendTurn({ peerAddr: bea.pubKey, threadId: bea.pubKey, text: `hoi Bea (${level})`, messageId: `a-${level}` }).sent;
-  const pairId = pairCircleIdFor(anna.pubKey, bea.pubKey);
-  await until(async () => (((await anna.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [])
-    .map((c) => (typeof c === 'string' ? c : c?.groupId)).includes(pairId) ? true : null), { timeout: 30_000, step: 300 });
+  const pairId = await pairCircleWith(anna, bea.pubKey);   // found as the app finds it: its id is the founder's mint
   // let the releases land, then read what Anna sees of Bea, in her book and on the pair roster
   await new Promise((r) => setTimeout(r, 3000));
   const row = (await book(anna)).find((c) => c.webid === bea.pubKey) ?? null;

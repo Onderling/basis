@@ -27,11 +27,7 @@ describe('a founder\'s ceremony in a circle whose id is made from its creation',
     B = await bootRealAgentNode('B', { agentOpts: deviceLog() });
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
     phrase = (await A.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
-    const minted = A.agent.mintCircleId({});
-    expect(minted?.ok, JSON.stringify(minted)).toBe(true);
-    C = minted.circleId;
-    await createCircle(A, { groupId: C, name: 'Gemaakt' });
-    await pairCircle(A, B, { groupId: C, handle: 'bea' });
+    ({ groupId: C } = await pairCircle(A, B, { name: 'Gemaakt', handle: 'bea' }));   // the id minted by the create
     // a second device of the person, enrolled from the phrase: the one the founder will retire
     const v = vaults();
     const pre = await bootRealAgentNode('A2-pre', { agentOpts: v });

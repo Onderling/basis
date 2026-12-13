@@ -16,9 +16,9 @@
  * someone who left", ledger L127).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { bootRealAgentNode, connectNodesOverBus, until, teardown, readRoster } from '../support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverBus, until, teardown, readRoster, pairCircleWith } from '../support/pairRealAgents.js';
 import { EventLog } from '../../src/eventLog.js';
-import { pairCircleIdFor, pairFounderOf } from '../../src/v2/pairRoster.js';
+import { pairFounderOf } from '../../src/v2/pairRoster.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
 import { bookRowsOf } from '../../src/v2/contactsSource.js';
 
@@ -39,10 +39,10 @@ async function pairWith(deleterIsFounder) {
     const card = await o.agent.callSkill('pinboard', 'getContactShareQr', {});
     expect((await me.agent.callSkill('pinboard', 'addContactFromQr', { payload: card.payload })).error).toBeUndefined();
   }
-  const pairId = pairCircleIdFor(X.pubKey, Y.pubKey);
   const founder = pairFounderOf(X.pubKey, Y.pubKey) === X.pubKey ? X : Y;
   const other = founder === X ? Y : X;
   await dm(other, founder, 'hoi', 'd1');
+  const pairId = await pairCircleWith(founder, other.pubKey, { timeout: 25_000 });   // found as the app finds it
   const formed = await until(async () => {
     const [rf, ro] = await Promise.all([readRoster(founder, pairId), readRoster(other, pairId)]);
     return rowOf(rf, other.pubKey)?.personKey && rowOf(ro, founder.pubKey)?.personKey ? true : null;

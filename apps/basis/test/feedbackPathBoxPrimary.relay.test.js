@@ -28,10 +28,9 @@ import { fileURLToPath } from 'node:url';
 import { VaultMemory } from '@onderling/vault';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddresses, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { seedContactCard } from '../src/v2/seededContact.js';
 import { pinboardContactToRow } from '../src/v2/contactsSource.js';
-import { pairCircleIdFor } from '../src/v2/pairRoster.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
 let CIRCLE;
@@ -128,8 +127,9 @@ describe('the feedback path with the box as PRIMARY device and the web app besid
     // The pair roster (L105) forms on the first exchange: the box — the maker's device that took the first
     // message — founds it or joins it, as both shells do. Since 2026-09-19 the box speaks it; before, the second
     // message rode a route to a per-circle address the box had never registered, and the fallback carried it.
-    const pairId = pairCircleIdFor(visitor.pubKey, web.pubKey);
-    const formed = await until(async () => {
+    // the pair circle as the visitor's app finds it (its id is the founder's mint), and the book row naming it
+    const pairId = await pairCircleWith(visitor, web.pubKey, { timeout: 25_000 }).catch(() => null);
+    const formed = pairId && await until(async () => {
       const res = await visitor.agent.callSkill('pinboard', 'listContacts', {});
       const row = (res?.contacts ?? []).find((c) => c.webid === web.pubKey);
       return row?.pairCircleId === pairId ? row : null;

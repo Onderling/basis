@@ -59,7 +59,7 @@ import { makePeerRouter, NOT_TAKEN } from '../../src/core/handlers/peerRouter.js
 // The contact-thread channel + its own-devices fan — composed here ONLY when a walk asks for it
 // (`contactChannel: true`), so every existing node keeps sending contact turns to `received`.
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
-import { createPairRoster } from '../../src/v2/pairRoster.js';
+import { createPairRoster, findPairCircle } from '../../src/v2/pairRoster.js';
 import { consumeCircleEntry } from '../../src/v2/enrollOffer.js';
 import { announceOwnCircleAddress } from '../../src/v2/circleAddressAnnounce.js';
 import { makeCircleGroupsIndex } from '../../src/v2/circleMembrane.js';
@@ -898,12 +898,16 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
 }
 
 
-/** The id of a circle `node` is about to make, as the app mints it: from the facts of its creation (the agent's
- *  `mintCircleId`), for the node's own self. `prefix`: what the circle is for (`pair-`). */
-export function newCircleId(node, { prefix = '', personaId = null } = {}) {
-  const m = node.agent.mintCircleId({ prefix, personaId });
-  if (!m?.ok) throw new Error(`newCircleId: ${node.label ?? 'the node'} could not mint a circle id: ${m?.reason ?? 'unknown'}`);
-  return m.circleId;
+/**
+ * The pair circle `node` holds with `contactWebid`, found as the app finds it (`findPairCircle`: a held `pair-` circle
+ * whose members are the two of them); waits until there is one. `self`: the self the contact knows (a persona's chat
+ * key; the node's own by default). The id is minted by its founder's create, so no one can sum it beforehand.
+ */
+export async function pairCircleWith(node, contactWebid, { self = node.pubKey, timeout = 30000 } = {}) {
+  const callSkill = (app, op, args) => node.agent.callSkill(app, op, args);
+  const id = await until(() => findPairCircle({ callSkill, contactWebid, self }), { timeout, step: 300 });
+  if (!id) throw new Error(`pairCircleWith: ${node.label ?? 'the node'} holds no pair circle with ${String(contactWebid).slice(0, 12)}`);
+  return id;
 }
 
 /**
@@ -911,17 +915,15 @@ export function newCircleId(node, { prefix = '', personaId = null } = {}) {
  * The single-admin creator step, split out so ONE circle can then take MULTIPLE joiners (the sealed-circle
  * three-member case) instead of `pairCircle` minting a fresh circle per pair.
  *
- * The id is MINTED here, as the app mints it, and returned as `groupId`. A test that keeps it in a variable of its own
- * passes `setId`, called before anything is made, so what runs during the create already sees it. One that needs the id
- * before the create takes it from `newCircleId` and passes it as `groupId`.
+ * The id is MINTED by the create, as the app's create mints it (the agent's createGroupV2 seam), for `personaId` when
+ * given, and returned as `groupId`; `setId` hands it to a variable of the test's own. Only a circle that exists has an id.
  */
-export async function createCircle(admin, { groupId: given = null, setId = null, name = 'Peer Circle', purpose = 'node pairing test', handle = null, kind = 'household', storage = null, groupPodUri = null, inviteMaxRedemptions = null } = {}) {
+export async function createCircle(admin, { setId = null, personaId = null, relayUrl = null, name = 'Peer Circle', purpose = 'node pairing test', handle = null, kind = 'household', storage = null, groupPodUri = null, inviteMaxRedemptions = null } = {}) {
   const adminCallSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
   // the kind, picked as the wizard's first step asks it (a new circle has none until someone picks one)
   let state = createGroupChooseKind(createGroupInitialState(), kind, null);
-  const groupId = given ?? newCircleId(admin);
-  setId?.(groupId);
-  state.groupId = groupId;
+  if (typeof personaId === 'string' && personaId) state.persona = personaId;
+  if (typeof relayUrl === 'string' && relayUrl) state.relayUrl = relayUrl;   // the persona's socket, dialled when bound
   state.name = name;
   state.purpose = purpose;
   // how many people one invite may admit, as the wizard's ceiling field sets it (the kind's template fills it otherwise)
@@ -937,6 +939,8 @@ export async function createCircle(admin, { groupId: given = null, setId = null,
   }
   const { result: created, state: outState, named } = await createGroupFinalSubmit({ state, callSkill: adminCallSkill });
   if (!created) throw new Error(`createGroupV2 failed: ${outState?.submitError ?? 'unknown'}`);
+  const groupId = created.groupId;
+  setId?.(groupId);
   await named;
   // the founder's presence in the new circle, as both shells register it once the launcher reloads after a create
   // (web: the create wizard's onDispatched → registerCirclePresence; mobile: the launcher's load). Without it the

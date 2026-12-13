@@ -8,8 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './support/pairRealAgents.js';
-import { pairCircleIdFor } from '../src/v2/pairRoster.js';
+import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 import { materializeScreen } from '../src/v2/userScreenBlocks.js';
 import { plusEditFor, plusShareTargets, plusShareOp } from '../src/v2/vandaagPlus.js';
@@ -31,10 +30,9 @@ describe('an own appointment shared with a contact', () => {
     await bob.agent.callSkill('pinboard', 'addContact', { webid: anne.pubKey, pubKey: anne.pubKey, displayName: 'Anne' });
     await anne.contactThreadChannel.sendTurn({ peerAddr: bob.pubKey, threadId: bob.pubKey, text: 'hoi Bob', messageId: 'a-1' }).sent;
     await bob.contactThreadChannel.sendTurn({ peerAddr: anne.pubKey, threadId: anne.pubKey, text: 'hoi Anne', messageId: 'b-1' }).sent;
-    pair = pairCircleIdFor(anne.pubKey, bob.pubKey);
-    const formed = async (n) => (((await n.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId)).includes(pair) ? true : null);
-    expect(await until(() => formed(anne), { timeout: 30_000, step: 300 }), 'the pair circle on Anne').toBe(true);
-    expect(await until(() => formed(bob), { timeout: 30_000, step: 300 }), 'the pair circle on Bob').toBe(true);
+    // the pair circle, found on each side as the app finds it (its id is the founder's mint)
+    pair = await pairCircleWith(anne, bob.pubKey);
+    expect(await pairCircleWith(bob, anne.pubKey), 'the pair circle on Bob').toBe(pair);
     // …and each is on the other's roster: the pair circle with a contact is the one that names them (a lookup)
     const names = async (n, other) => (((await n.agent.callSkill('pinboard', 'listGroupMembers', { groupId: pair }))?.members ?? []).some((m) => m?.webid === other.pubKey) ? true : null);
     expect(await until(() => names(anne, bob), { timeout: 30_000, step: 300 }), 'Bob on Anne\'s pair roster').toBe(true);

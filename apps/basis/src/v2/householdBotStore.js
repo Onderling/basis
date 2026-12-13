@@ -23,12 +23,18 @@ export const HOUSEHOLD_CIRCLE_VAULT_KEY = 'household-circle';
  * @param {{get: Function, set: Function}} a.vault
  * @param {{mint: Function, holdKept: Function}} a.foundings   the agent's founding facts (`foundingFacts.js`)
  * @param {string} a.founder · @param {string} a.authority · @param {{version: number, pubKey: string}} a.personKey
+ * @param {{warn: Function}} [a.logger]   kept facts that do not hold again are said, with the id left behind
  * @returns {Promise<{ok: true, circleId: string, minted: boolean}|{ok: false, reason: string}>}
  */
-export async function householdCircleOf({ vault, foundings, founder, authority, personKey }) {
+export async function householdCircleOf({ vault, foundings, founder, authority, personKey, logger = console }) {
   let kept = null;
   try { kept = JSON.parse((await vault.get(HOUSEHOLD_CIRCLE_VAULT_KEY)) ?? 'null'); } catch { kept = null; }
-  if (kept && kept.founder === founder && foundings.holdKept({ ...kept, authority })) return { ok: true, circleId: kept.circleId, minted: false };
+  if (kept) {
+    if (kept.founder === founder && foundings.holdKept({ ...kept, authority })) return { ok: true, circleId: kept.circleId, minted: false };
+    // never minted over in silence: the household under the kept id is left behind from here, and the box says so
+    const why = kept.founder !== founder ? 'they were kept for another founder' : 'its kept facts do not give its id';
+    logger?.warn?.(`[household] the household circle ${kept.circleId ?? '(no id)'} is left behind: ${why}; a new one is minted`);
+  }
   const m = foundings.mint({ founder, authority, personKey, prefix: HOUSEHOLD_CIRCLE_PREFIX });
   if (!m?.ok) return { ok: false, reason: m?.reason ?? 'not-minted' };
   const nonce = foundings.nonceOf(m.circleId, founder);
@@ -47,7 +53,7 @@ export async function householdCircleOf({ vault, foundings, founder, authority, 
  * @returns {Promise<{circleId: string|null, move: object|null}>}
  */
 export async function householdAtBoot({ stores, logger = console, ...facts }) {
-  const id = await householdCircleOf(facts);
+  const id = await householdCircleOf({ ...facts, logger });
   if (!id.ok) { logger?.warn?.(`[household] the household circle has no id: ${id.reason}`); return { circleId: null, move: null }; }
   const rows = await stores.rename('household', id.circleId);
   const leftover = rows ? 0 : await stores.count('household');

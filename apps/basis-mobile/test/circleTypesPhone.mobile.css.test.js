@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { startJourneyRelay } from '../../basis/test/support/testRelay.js';
-import { createCircle, newCircleId, joinExistingCircle, until } from '../../basis/test/support/pairRealAgents.js';
+import { createCircle, joinExistingCircle, until } from '../../basis/test/support/pairRealAgents.js';
 import { circleChatMessageEvent, broadcastCircleFanOut } from '@onderling/kring-host/circleBroadcast';
 import { policyPatchFromState } from '../../basis/src/core/wizards/createGroupState.js';
 import { bootMobileNode } from './support/mobileNode.js';
@@ -73,9 +73,9 @@ describe('the circle types, on the phone', () => {
       bram.onJoined = bram.bundle.onCircleJoined;
       if (c.pod) { await signedIn(anna, 'A'); await signedIn(bram, 'B'); }
 
-      const circle = newCircleId(anna);
-      const groupPodUri = c.pod ? `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/${circle}/` : null;
-      const { created, state: made } = await createCircle(anna, { groupId: circle, name: `Soort ${c.type}`, storage: c.storage, groupPodUri, handle: 'anna' });
+      // the pod folder is the person's to name (the wizard's field), never made from the id: the create mints that
+      const groupPodUri = c.pod ? `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/soort-${c.type}-${Date.now().toString(36)}/` : null;
+      const { created, groupId: circle, state: made } = await createCircle(anna, { name: `Soort ${c.type}`, storage: c.storage, groupPodUri, handle: 'anna' });
       await anna.persistPolicy(circle, policyPatchFromState(made));
       await anna.openCircle(circle);
       expect((await anna.callSkill('pinboard', 'getCircleStoragePolicy', { groupId: circle }))?.policy, 'the circle has the type the radio gave it').toBe(c.policy);

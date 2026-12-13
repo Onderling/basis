@@ -80,6 +80,14 @@ describe('prepare — what the next turn carries', () => {
     expect(b?.pairInvite).toMatch(/^onderling-invite:/);
     expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
   });
+  it('founding for someone NOT in my book adds nobody to it (a kept contact opens the send gate), and the next turn still finds the circle', async () => {
+    const { callSkill, calls } = fakeSkills({ self: ANNA, contacts: [] });
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    expect((await pr.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    expect((await pr.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(calls.filter((c) => c.op === 'addContact'), 'a stranger put in my book').toEqual([]);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
+  });
   it('the OTHER side never creates: its turn carries a request until the roster exists here', async () => {
     const { callSkill, calls, circles } = fakeSkills({ self: BEA });
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn() });

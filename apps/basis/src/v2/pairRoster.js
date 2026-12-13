@@ -132,7 +132,15 @@ export function createPairRoster({
     return isKeylessContact(row ?? { webid });   // the book row decides; an id it does not hold, by its shape
   };
   /** Our pair circle with this contact: a lookup (`findPairCircle`), never an id summed from the two of us. */
-  const ourPairCircle = async (contactWebid) => findPairCircle({ callSkill, contactWebid, self: await meFor(contactWebid) });
+  // what this side founded for a contact who has not joined yet: until they do, the circle holds only me, so the lookup
+  // finds it by their book row (`recordFounded`) or, for one not in the book, by this note
+  const foundedFor = new Map();   // contact → circle id
+  const ourPairCircle = async (contactWebid) => {
+    const found = await findPairCircle({ callSkill, contactWebid, self: await meFor(contactWebid) });
+    if (found) return found;
+    const noted = foundedFor.get(contactWebid);
+    return noted && (await myCircles()).has(noted) ? noted : null;
+  };
   /**
    * The level the contact row records (chosen at the add, or on the thread) is set for the pair circle's context once
    * the circle exists: before it does there is no id to set it on, so the row carries it until the founding or the join.
@@ -181,9 +189,13 @@ export function createPairRoster({
     // with the commitment) — the create wizard's `onDispatched` does this for a circle a person makes by hand;
     // a pair circle is made by the channel, so the same seam runs here.
     if (typeof onJoined === 'function') { try { await onJoined({ circleId }); } catch { /* the next boot registers */ } }
-    // the contact's row names it at once: until they join, the circle holds only me, and the lookup finds it by the row
-    // (no one can sum its id) — without this, every turn before they join would found another
-    await recordOnContact(contactWebid, circleId);
+    // found again at once: until they join the circle holds only me, and no one can sum its id — without this, every turn
+    // before they join would found another. On their row when they are in the book (never ADDED to it: founding is no
+    // reason to keep someone), and noted here either way
+    foundedFor.set(contactWebid, circleId);
+    let kept = false;
+    try { kept = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).some((c) => c?.webid === contactWebid); } catch { kept = false; }
+    if (kept) await recordOnContact(contactWebid, circleId);
     await levelOntoCircle(contactWebid, circleId);
     // …and says, on the new pair circle, what THIS contact's persona discloses (the lens). Best-effort: a release
     // that fails to land is pushed again by the next Mij save; the contact's row then names by the card meanwhile.

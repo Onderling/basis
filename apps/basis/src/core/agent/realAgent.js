@@ -296,7 +296,7 @@ import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSON
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
 import { createRegistryCarrier, registryPodName, sealRecoveryFile, openRecoveryFile } from '../../v2/registryCarrier.js';
 import { podSpaceName, withinPodSpace } from '../../v2/podSpace.js'; // several people or personas on one pod: each its own space // the registry survives the device
-import { rosterSnapshot, bodyWithRosters, bodyWithRiddenRelays, rostersOf, bootstrapOfferFromRosters, aloneCirclesOf, aloneAsAdminOf } from '../../v2/recoveryBootstrap.js';
+import { rosterSnapshot, bodyWithRosters, bodyWithRiddenRelays, rostersOf, bootstrapOfferFromRosters, aloneCirclesOf, aloneAsAdminOf, foundingsOf } from '../../v2/recoveryBootstrap.js';
 import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOfferDevices, offeredDevicesFor, parseEnrollOffer, openOfferEpochs } from '../../v2/enrollOffer.js';
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
@@ -499,6 +499,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   const RESTORE_ALONE_KEY = 'restore-alone-offer';
   // ...and of those, the ones the file names this person ADMIN of: the alone answer says their creation again there
   const RESTORE_ALONE_ADMIN_KEY = 'restore-alone-admin';
+  // the facts of the creations this person founded, as the last recovery file carried them (`foundingsOf`)
+  const RESTORE_FOUNDINGS_KEY = 'restore-foundings';
   // how long a held ceremony waits for the catch-up answers it asked for: the window a new point gives its catch-up
   const RESTORE_ANSWER_WAIT_MS = Number(opts.restoreAnswerWaitMs) || 15_000;   // a test that knows nobody answers may shorten it
   let historyMirrorOp = Promise.resolve();
@@ -5091,7 +5093,15 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (proof) a.circleAddressProof = proof;
       } catch { /* unproven: the row keeps the address the trail has */ }
       try { const h = (await rawPinboard('whoAmI', {}))?.handle; if (typeof h === 'string' && h.trim()) a.peerDisplay = h.trim(); } catch { /* nameless */ }
-      await membershipEmit(creationStatement(joinPairFor, a, from));
+      // THE SAME CREATION: the facts the file kept (the nonce, the first person key), so it still gives the circle's id;
+      // the person key now may be a later version, and a fresh nonce would make another id
+      let founding = null;
+      try { const raw = await hostVault.get(RESTORE_FOUNDINGS_KEY); founding = (raw ? JSON.parse(raw) : {})?.[circleId] ?? null; } catch { founding = null; }
+      if (founding?.founder === from) pendingFoundings.set(circleId, { founder: from, nonce: founding.nonce });
+      const pairFor = founding?.founder === from
+        ? (cid) => { const p = personaOf(cid); const id = p === persona ? chatId : p.chatId; return id ? signJoinPair(id, { circleId: cid, commitment: ceremonyCommitmentFor(cid), personKey: founding.personKey, nonce: founding.nonce }) : null; }
+        : joinPairFor;
+      await membershipEmit(creationStatement(pairFor, a, from));
       console.info(`[restore] the creation of ${circleId} said again: alone, the file names this person admin, the lane held none`);
     } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }
   };
@@ -6649,6 +6659,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         const selfRefs = [chatId.pubKey, ...[...personas.values()].map((p) => p?.chatId?.pubKey)];
         await hostVault.set(RESTORE_ALONE_KEY, JSON.stringify(aloneCirclesOf(body, selfRefs)));
         await hostVault.set(RESTORE_ALONE_ADMIN_KEY, JSON.stringify(aloneAsAdminOf(body, selfRefs)));
+        await hostVault.set(RESTORE_FOUNDINGS_KEY, JSON.stringify(foundingsOf(body, selfRefs)));
       } catch { /* nothing proposed: the hold waits for an answer, as before */ }
       // THE BOOTSTRAP: the members the file named become an enrol offer — the same artefact the
       // add-a-device path consumes (announce this device's fresh address to every member, pull every

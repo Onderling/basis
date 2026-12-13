@@ -100,7 +100,6 @@ import {
   finalSubmit as createGroupFinalSubmit,
   loadFounderHandle,
   setStoragePolicy as createGroupSetStorage,
-  newFounderCircleId,
 } from '../../src/core/wizards/createGroupState.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 import { createConnectionPoints, circleRelayUrls, recordJoinedCirclePoints, recordMadeCirclePoints, inviteRelayUrl } from '../../src/v2/connectionPoints.js';
@@ -899,8 +898,13 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
 }
 
 
-/** The id of a circle `node` is about to make, as the app mints it. */
-export function newCircleId(node) { return newFounderCircleId(node.pubKey); }
+/** The id of a circle `node` is about to make, as the app mints it: from the facts of its creation (the agent's
+ *  `mintCircleId`), for the node's own self. `prefix`: what the circle is for (`pair-`). */
+export function newCircleId(node, { prefix = '', personaId = null } = {}) {
+  const m = node.agent.mintCircleId({ prefix, personaId });
+  if (!m?.ok) throw new Error(`newCircleId: ${node.label ?? 'the node'} could not mint a circle id: ${m?.reason ?? 'unknown'}`);
+  return m.circleId;
+}
 
 /**
  * Create a circle via the real create-wizard op path (createGroupState.finalSubmit → pinboard.createGroupV2).

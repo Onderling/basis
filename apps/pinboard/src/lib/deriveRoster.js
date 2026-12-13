@@ -474,8 +474,10 @@ export function deriveRoster({
       ...rec,
       // THE CEREMONY COMMITMENT (core ceremonyCommitment.js): whose phrase may speak for this member, from their join
       ...(joinPairs[rec.webid] ? { ceremonyCommitment: joinPairs[rec.webid].commitment } : {}),
-      // …made from the creation's nonce when this member FOUNDED the circle (core foundingId.js): a reveal is checked with it
-      ...(typeof joinPairs[rec.webid]?.nonce === 'string' ? { ceremonyNonce: joinPairs[rec.webid].nonce } : {}),
+      // …made from the creation's nonce when this member FOUNDED the circle (core foundingId.js): a reveal is checked with
+      // it, and with the first person key it says the facts the circle's id is made from (a founder restored alone says
+      // the same creation again from them; the recovery file carries this row)
+      ...(typeof joinPairs[rec.webid]?.nonce === 'string' ? { ceremonyNonce: joinPairs[rec.webid].nonce, foundingPersonKey: joinPairs[rec.webid].personKey } : {}),
       ...(typeof said.handle === 'string' && said.handle ? { handle: said.handle } : {}),
       ...(typeof said.displayName === 'string' && said.displayName ? { displayName: said.displayName } : {}),
       ...(typeof said.avatarRef === 'string' && said.avatarRef ? { avatarRef: said.avatarRef } : {}),

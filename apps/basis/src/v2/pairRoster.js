@@ -419,20 +419,23 @@ export async function findPairCircle({ callSkill, contactWebid, self, mine = nul
   if (r === undefined) {
     try { r = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === contactWebid) ?? null; } catch { r = null; }
   }
-  /** The persons on a held circle's roster; null when it cannot be read. */
-  const personsOn = async (circleId) => {
-    try {
-      const members = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
-      return new Set(members.map((m) => m?.webid).filter((w) => typeof w === 'string' && w));
-    } catch { return null; }
+  /** The rows of a held circle's roster; null when it cannot be read. */
+  const rowsOn = async (circleId) => {
+    try { return (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { return null; }
   };
+  const personsIn = (rows) => (rows ? new Set(rows.map((m) => m?.webid).filter((w) => typeof w === 'string' && w)) : null);
+  const personsOn = async (circleId) => personsIn(await rowsOn(circleId));
   const onlyUs = (persons) => !!persons && [...persons].every((w) => w === self || w === contactWebid);
   if (typeof r?.pairCircleId === 'string' && pairs.includes(r.pairCircleId) && onlyUs(await personsOn(r.pairCircleId))) return r.pairCircleId;
   const alone = [];
   for (const circleId of pairs) {
-    const persons = await personsOn(circleId);
+    const rows = await rowsOn(circleId);
+    const persons = personsIn(rows);
     if (persons?.has(contactWebid) && onlyUs(persons)) return circleId;
-    if (persons && [...persons].every((w) => w === self)) alone.push(circleId);
+    // I alone, and by FOUNDING it (my row's foundership, with the creation's nonce): one someone else founded "for" them,
+    // let me into and left, is not ours, and sharing there would share with whoever made it
+    const mine = rows?.find((m) => m?.webid === self);
+    if (persons?.size === 1 && mine?.adminVia === 'founder' && typeof mine?.ceremonyNonce === 'string') alone.push(circleId);
   }
   // one I founded that they have not joined yet: its rules say whom it was founded for
   for (const circleId of alone) {

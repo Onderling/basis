@@ -34,10 +34,11 @@ function fakeSkills({ self, circles = {}, code = 'CODE1', contacts = [ANNA, BEA]
   const callSkill = vi.fn(async (app, op, args = {}) => {
     calls.push({ op, args });
     if (op === 'listMyCircles') return { circles: Object.keys(circles), names: Object.fromEntries(Object.keys(circles).map((c) => [c, circles[c].name ?? c])) };
-    if (op === 'listGroupMembers') return { members: (circles[args.groupId]?.members ?? []).map((w) => ({ webid: w })) };
+    // the founder's own row says it founded the circle (as the real roster does: by foundership, with the creation's nonce)
+    if (op === 'listGroupMembers') return { members: (circles[args.groupId]?.members ?? []).map((w) => (w === circles[args.groupId]?.founder ? { webid: w, adminVia: 'founder', ceremonyNonce: 'nonce' } : { webid: w })) };
     if (op === 'createGroupV2') {
       const groupId = args.groupId ?? `${args.idPrefix ?? ''}${self}-${++minted}`;   // the create mints (the agent's seam)
-      circles[groupId] = { name: args.name, members: [self], rules: args.rules, inviteMaxRedemptions: args.inviteMaxRedemptions };
+      circles[groupId] = { name: args.name, members: [self], founder: self, rules: args.rules, inviteMaxRedemptions: args.inviteMaxRedemptions };
       return { ok: true, groupId };
     }
     if (op === 'getCurrentMembershipCode') return { code, expiresAt: 9e12, maxRedemptions: 1, redemptionsUsed: 0 };
@@ -99,6 +100,15 @@ describe('prepare — what the next turn carries', () => {
     expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
     // …and a circle founded for someone else is never hers
     expect(await findPairCircle({ callSkill, contactWebid: 'webid:cleo', self: ANNA })).toBeNull();
+  });
+  it('a pair circle someone ELSE founded for her, which I was let into and they left, is never taken for ours', async () => {
+    // mallory founds a pair- circle whose rules say it is for Bea, invites Anna, and leaves: Anna alone holds it
+    const circles = { 'pair-mallory-1': { name: 'x', members: [ANNA], founder: 'webid:mallory', rules: { pair: true, pairFor: BEA, apps: [] } } };
+    const { callSkill, calls } = fakeSkills({ self: ANNA, circles, contacts: [] });
+    expect(await findPairCircle({ callSkill, contactWebid: BEA, self: ANNA }), 'shared with Bea in a circle someone else made').toBeNull();
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    await pr.prepare(BEA);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'Anna founds her own').toHaveLength(1);
   });
   it('the OTHER side never creates: its turn carries a request until the roster exists here', async () => {
     const { callSkill, calls, circles } = fakeSkills({ self: BEA });

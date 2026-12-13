@@ -28,7 +28,7 @@ describe('the household circle and the bound invite', () => {
     nodes.push(bot, bob, eve);
     await connectNodesOverBus([bot, bob, eve]);
     const circleId = bot.agent.householdCircleId;
-    expect(circleId).toMatch(/^household:[0-9a-f]{16}$/);
+    expect(circleId).toMatch(/^house-[0-9a-f]+$/);   // minted at the bot's first boot
     const inApp = createHouseholdInApp({ callSkill: (a, o, x) => bot.agent.callSkill(a, o, x), circleId, selfWebid: bot.pubKey, name: () => 'Thuis', identityOf: (a) => bot.agent.identityOfAddress?.(a) ?? a,
       // as the box does after founding: the bot present at its address in the new circle
       onCreated: ({ circleId: cid }) => bindCircleAddresses([bot], cid) });

@@ -150,6 +150,7 @@ import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from 
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
 import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
 import { createFoundingFacts, mintAtCreate } from '../../v2/foundingFacts.js';
+import { householdAtBoot } from '../../v2/householdBotStore.js';
 import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
@@ -466,7 +467,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The active circle (shell-supplied) scopes a household call when the chat args don't carry one
   // (read verbs like listOpen aren't auto-scoped by the dispatch). circleId in args still wins.
   const getActiveHouseholdCircleId = typeof opts.getActiveCircleId === 'function' ? opts.getActiveCircleId : () => null;
-  // The circle a call means when it names none: a household bot's own circle (its id is derived from the bot's key once
+  // The circle a call means when it names none: a household bot's own circle (its id is minted at its first boot and kept, once
   // the identity is up, below), else the legacy bucket.
   let homeCircleId = 'household';
   function resolveCircleId(args) {
@@ -1076,6 +1077,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE FACTS OF A CIRCLE'S CREATION (foundingFacts.js): where this self founded a circle, its commitment is made from the creation's nonce
   const foundings = createFoundingFacts({ landed: (circleId) => (typeof membershipRead?.landed === 'function' ? membershipRead.landed(circleId) : []) });
   const selfRefOfRuntime = (rt) => ((rt === persona ? chatId : rt?.chatId)?.pubKey ?? null);   // the member ref a persona runtime signs as
+  const foundingSelfOf = (p) => ({ founder: selfRefOfRuntime(p), authority: p.authorityPubKeyB64 ?? null, personKey: p.personKey ? { version: p.personKey.version, pubKey: p.personKeyPubOf(p.personKey) } : null });
   const ownCeremonyNonceFor = (circleId) => foundings.nonceOf(circleId, selfRefOfRuntime(personaOf(circleId)));
   const ceremonyCommitmentFor = (circleId) => personaOf(circleId).ceremonyCommitmentFor(circleId, ownCeremonyNonceFor(circleId));
   // Which persona an identity of ours belongs to, for the secure agent's routing: its chat key (the default's too, said
@@ -1324,19 +1326,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE PERSON'S OWN SPACE ON A POD, from the same identity everything there is sealed to: the settings and history
   // mirrors write under it, so another person or persona with its own keys on the same pod has a space of its own.
   const ownPodSpace = recoverySealIdentity ? podSpaceName(recoverySealIdentity) : null;
-  // A household bot's circle id is its own, derived from its key (`tasksCircleId` is then a function of it). Its rows
-  // from before (under the bare `household` id) move there ONCE, beneath the store: item ids unchanged, nothing fanned;
-  // a second boot finds the circle holding rows and moves nothing.
-  const botHouseholdId = typeof opts.tasksCircleId === 'function' ? opts.tasksCircleId(chatId.pubKey) : null;
-  let householdCircleMove = null;
-  if (botHouseholdId) {
-    homeCircleId = botHouseholdId;
-    const rows = await householdService.stores.rename('household', botHouseholdId);
-    // rows still under `household` once the circle holds rows (an older version wrote there again): never merged
-    // over the circle's own; counted, so the box says so
-    const leftover = rows ? 0 : await householdService.stores.count('household');
-    if (rows || leftover) householdCircleMove = { from: 'household', to: botHouseholdId, rows, ...(leftover ? { leftover } : {}) };
-  }
+  // A household bot's circle id, minted at its first boot and kept, and its rows from before moved there once (householdBotStore.js)
+  const { circleId: botHouseholdId = null, move: householdCircleMove = null } = opts.householdBot ? await householdAtBoot({ vault: chatVault, foundings, ...foundingSelfOf(persona), stores: householdService.stores }) : {};
+  if (botHouseholdId) homeCircleId = botHouseholdId;
   // A token this agent mints (a screen's grant) is checked at its own door, which wants the issuer at `trusted` in
   // this registry — the kernel's documented enablement step. On every agent now that the door ALLOWS only surface
   // tokens active on the grants lane (`isAllowed` below): a token signed off the record with this key — a revoked
@@ -6228,11 +6220,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     const p = personaOf(circleId);
     const id = p === persona ? chatId : p.chatId;
     const nonce = id ? foundings.nonceOf(circleId, id.pubKey) : null;   // a founder's pair carries the creation's nonce, signed
-    return !id ? null : signJoinPair(id, { circleId, commitment: ceremonyCommitmentFor(circleId), personKey: circleSelf(circleId).personKey, ...(nonce ? { nonce } : {}) });
+    return !id ? null : signJoinPair(id, { circleId, commitment: ceremonyCommitmentFor(circleId), personKey: foundings.heldPersonKeyOf(circleId, id.pubKey) ?? circleSelf(circleId).personKey, ...(nonce ? { nonce } : {}) });
   };
   const mintCircleId = ({ personaId = null, prefix = '' } = {}) => {   // a circle's id from the facts of its creation, for its founding self
     const p = personaId && personaId !== primaryId ? personas.get(personaId) : persona;
-    return !p ? { ok: false, reason: 'no-such-persona' } : foundings.mint({ founder: selfRefOfRuntime(p), authority: p.authorityPubKeyB64 ?? null, personKey: p.personKey ? { version: p.personKey.version, pubKey: p.personKeyPubOf(p.personKey) } : null, prefix });
+    return !p ? { ok: false, reason: 'no-such-persona' } : foundings.mint({ ...foundingSelfOf(p), prefix });
   };
   /**
    * WHO I AM TO A CONTACT: the persona its book row is filed under, when this device runs it —
@@ -7122,8 +7114,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // call from basis would be treated as a stranger + denied
   // by RolePolicy.
   // WHICH CIRCLE the tasks engine runs in when the shell names none. An engine is verbs over the circle's ONE store,
-  // not a store of its own: on the bot (`tasksCircleId`, the box) its tasks are the household circle's, so a task
+  // not a store of its own: on the bot (`householdBot`, the box) its tasks are the household circle's, so a task
   // on a list (Klusjes) is the engine's to list, claim and complete. The painting shells keep their own default.
+  const choresInHousehold = Boolean(opts.householdBot || opts.tasksCircleId);   // a bot's chores are its household's (lists, reads, the gate below)
   const tasksDefaultCircleId = botHouseholdId ?? ((typeof opts.tasksCircleId === 'string' && opts.tasksCircleId) ? opts.tasksCircleId : 'cc-default');
   const tasksCircle = await createBrowserMultiCircleTasksAgent({
     bus,
@@ -8652,9 +8645,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         // the row's maker per circle (rowAuthor.js): the door person or the circle's self, never the local 'me'
         localActor: rowAuthor,
         // a household bot: a chore ticked by its words is the chore's own `completeTask`, as the person (the gate)
-        ...(opts.tasksCircleId ? { completeChore: ({ circleId, entry, ctx }) => callSkill('tasks', 'completeTask', { id: entry.id, circleId }, ctx) } : {}),
+        ...(choresInHousehold ? { completeChore: ({ circleId, entry, ctx }) => callSkill('tasks', 'completeTask', { id: entry.id, circleId }, ctx) } : {}),
         // a household bot: what is done or has passed follows the household's setting
-        ...(opts.tasksCircleId ? { passed: () => ({
+        ...(choresInHousehold ? { passed: () => ({
           mode: passedPolicyFrom(paramsService.register.valueOf(PASSED_KEY)),
           days: passedDaysFrom(paramsService.register.valueOf(PASSED_DAYS_KEY)),
         }) } : {}),
@@ -9036,17 +9029,17 @@ export async function createRealHouseholdAgent(opts = {}) {
     // is the bot's setting (`assistant.assignPolicy`), decided here — the model only passes the words on.
     // An appointment that NAMES people ("tandarts voor Henk"): the names become the household's people, as a chore's who
     // is read — so its reminder goes to them (and its maker), never everyone. "iedereen" names nobody: the shared agenda.
-    if (appOrigin === 'calendar' && opId === 'addEvent' && opts.tasksCircleId && typeof args?.attendees === 'string' && args.attendees.trim()) {
+    if (appOrigin === 'calendar' && opId === 'addEvent' && choresInHousehold && typeof args?.attendees === 'string' && args.attendees.trim()) {
       const named = await peopleNamed(args.attendees, ctx);
       if (!named.ok) return named;
       const { attendees, ...rest } = args;
       return callSkill('calendar', 'addEvent', named.ids.length ? { ...rest, attendees: named.ids } : rest, ctx);
     }
-    if (appOrigin === 'lists' && (opId === 'addToList' || opId === 'makeChore') && opts.tasksCircleId && (args?.assignee || args?.due)) {
+    if (appOrigin === 'lists' && (opId === 'addToList' || opId === 'makeChore') && choresInHousehold && (args?.assignee || args?.due)) {
       return addChoreFor(args ?? {}, ctx, opId);
     }
     let namedTask = null;   // the task's words, when the door named it by them
-    if (appOrigin === 'tasks' && opts.tasksCircleId && TASK_BY_ID_OPS.has(opId) && typeof args?.id === 'string' && args.id.trim()) {
+    if (appOrigin === 'tasks' && choresInHousehold && TASK_BY_ID_OPS.has(opId) && typeof args?.id === 'string' && args.id.trim()) {
       const store = householdService?.stores?.getStore?.(resolveCircleId(args ?? {}));
       if (store && typeof store.listByType === 'function') {
         const open = ((await store.listByType('task')) ?? []).filter((it) => !it?.completedAt);
@@ -9070,7 +9063,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // read as an add's who is read — never the word itself as its holder. No one named: the chore is given up. The
     // reply says who got it as the asker may see them (`readerNamer`: themself, a name, or only that it was given).
     let givenTo = null;
-    if (appOrigin === 'tasks' && opId === 'reassignTask' && opts.tasksCircleId && typeof args?.newAssignee === 'string' && args.newAssignee.trim()) {
+    if (appOrigin === 'tasks' && opId === 'reassignTask' && choresInHousehold && typeof args?.newAssignee === 'string' && args.newAssignee.trim()) {
       const given = await choreHolderFor(args.newAssignee, ctx, { mayGive: false, circleId: args?.circleId ?? null });
       if (!given.ok) return given;
       args = { ...args, newAssignee: given.who };
@@ -9477,7 +9470,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const adapted = adaptTasksReply(opId, data, { actor: realArgs?.actor ?? args?.actor ?? null, named: namedTask, givenTo, args: realArgs ?? args ?? {} });
       // On a household bot "wat moet ik nog doen" is MINE: the open chores this person claimed (the chat-shell reading of
       // `listMine` — everything open — stays for the painting shells, which show every chore on their own screen).
-      const mineOf = opts.tasksCircleId && opId === 'listMine' ? (args?.actor ?? null) : null;
+      const mineOf = choresInHousehold && opId === 'listMine' ? (args?.actor ?? null) : null;
       if (mineOf && Array.isArray(adapted?.items)) {
         const holds = (it) => [...(Array.isArray(it?.assignees) ? it.assignees : []), it?.assignee].filter(Boolean).includes(mineOf);
         return { ...adapted, items: adapted.items.filter(holds) };
@@ -12064,7 +12057,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      * Every item of the household's store, as stored (the export writes its public fields from these). The household,
      * by name: a circle the bot joined is never in its export, whatever circle a shell calls active.
      */
-    /** A household bot's circle id (derived from its key), and what its first boot of this version moved there. */
+    /** A household bot's circle id (minted at its first boot), and what its first boot of this version moved there. */
     householdCircleId: botHouseholdId,
     householdCircleMove,
     householdItems: async () => (await householdService.stores.getStore(homeCircleId).list()) ?? [],

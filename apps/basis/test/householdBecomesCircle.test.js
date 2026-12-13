@@ -1,8 +1,8 @@
 /**
  * The household becomes a circle with an id of its own. A circle id is the scope key on every device, so two households
- * both called `household` would MERGE on the phone of a person who is in both: the id is the bot's, derived from its
- * key (`household:<16 hex>`), the same after a restore. The box's existing household moves ONCE, on the first boot of
- * this version: the rows under `household` are renamed to the derived id (item ids unchanged), and never again.
+ * both called `household` would MERGE on the phone of a person who is in both: the id is minted from the bot's founding
+ * (`house-<hex>`) at its first boot, and kept in its vault before anything uses it. The box's existing household moves
+ * ONCE, on the first boot of this version: the rows under `household` are renamed to the id (item ids unchanged).
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -10,10 +10,12 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { VaultNodeFs } from '@onderling/vault';
+import { foundingGivesId } from '@onderling/core';
 import { createRealHouseholdAgent } from '../src/core/agent/realAgent.js';
 import { ensureHouseholdLists } from '../src/v2/householdTemplate.js';
 import { botOpLevel, botRoleAllows } from '../src/v2/botOpMap.js';
-import { HOUSEHOLD_BOT_STORE_OPTS, householdCircleIdFor } from '../src/v2/householdBotStore.js';
+import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
+import { createHouseholdInApp } from '../src/v2/householdInApp.js';
 import { exportFromHost, importHousehold } from '../src/v2/householdExport.js';
 
 const NAMES = { 'circle.lists.template.shopping': 'Boodschappen', 'circle.lists.template.chores': 'Klusjes', 'circle.lists.template.repairs': 'Reparaties', 'circle.lists.template.schedule': 'Agenda' };
@@ -21,7 +23,8 @@ const t = (k, p) => NAMES[k] ?? (p ? `${k} ${JSON.stringify(p)}` : k);
 const ADMIN = 'telegram:9';
 
 /** The store opts before this version: the household's rows under the bare `household` id. */
-const BEFORE = Object.freeze({ ...HOUSEHOLD_BOT_STORE_OPTS, tasksCircleId: 'household' });
+const BEFORE = Object.freeze({ ...HOUSEHOLD_BOT_STORE_OPTS, householdBot: false, tasksCircleId: 'household' });
+const HOUSE_ID = /^house-[0-9a-f]+$/;
 
 const dirs = [];
 const agents = [];
@@ -63,17 +66,41 @@ async function saved(dir) {
 const listNames = async (agent) => ((await agent.callSkill('lists', 'listLists', {})).items ?? []).map((l) => l.label ?? l.text).sort();
 
 describe('the household circle id', () => {
-  it('is derived from the bot\'s key: the same key the same id, two bots two ids', () => {
-    const a = householdCircleIdFor('A'.repeat(43));
-    expect(a).toMatch(/^household:[0-9a-f]{16}$/);
-    expect(householdCircleIdFor('A'.repeat(43))).toBe(a);
-    expect(householdCircleIdFor('B'.repeat(43))).not.toBe(a);
-    expect(() => householdCircleIdFor('')).toThrow();
-  });
+  it('is minted at the first boot and kept: the same box the same id, two boxes two ids', async () => {
+    const dir = await boxDir();
+    const first = await boot(dir, HOUSEHOLD_BOT_STORE_OPTS);
+    expect(first.householdCircleId).toMatch(HOUSE_ID);
+    await first.stop?.().catch(() => {});
+    const again = await boot(dir, HOUSEHOLD_BOT_STORE_OPTS);
+    expect(again.householdCircleId).toBe(first.householdCircleId);
+    const other = await boot(await boxDir(), HOUSEHOLD_BOT_STORE_OPTS);
+    expect(other.householdCircleId).toMatch(HOUSE_ID);
+    expect(other.householdCircleId).not.toBe(first.householdCircleId);
+  }, 120_000);
+
+  it('a box stopped between the boot that minted it and the first invite founds ONE circle, under the kept id, and its creation gives that id', async () => {
+    const dir = await boxDir();
+    const first = await boot(dir, HOUSEHOLD_BOT_STORE_OPTS);
+    const id = first.householdCircleId;
+    await first.stop?.().catch(() => {});   // the crash: no circle yet, the id already kept (sealed in its vault)
+
+    const bot = await boot(dir, HOUSEHOLD_BOT_STORE_OPTS);
+    expect(bot.householdCircleId).toBe(id);
+    const self = bot.identity?.chat?.pubKey;
+    const inApp = createHouseholdInApp({ callSkill: (a, o, x) => bot.callSkill(a, o, x), circleId: id, selfWebid: self, name: () => 'Thuis' });
+    expect(await inApp.ensureCircle()).toEqual({ created: true });
+    expect(await inApp.ensureCircle()).toEqual({ created: false });
+    const mine = ((await bot.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId ?? c?.id));
+    expect(mine.filter((c) => HOUSE_ID.test(c))).toEqual([id]);
+    // the creation says the founding the id was minted from: the nonce held again from the vault, not a new one
+    const row = ((await bot.callSkill('pinboard', 'listGroupMembers', { groupId: id }))?.members ?? []).find((m) => m?.webid === self);
+    expect(typeof row?.ceremonyNonce, `the founder's row carries the creation's nonce: ${JSON.stringify(row)}`).toBe('string');
+    expect(foundingGivesId(id, { founder: self, commitment: row.ceremonyCommitment, personKey: row.personKey, nonce: row.ceremonyNonce }), 'its facts give the kept id').toBe(true);
+  }, 120_000);
 });
 
 describe('the box\'s household moves to its circle id once', () => {
-  it('a box with data under `household` boots the new version: the same lists and chores, under the derived id; a second boot moves nothing', async () => {
+  it('a box with data under `household` boots the new version: the same lists and chores, under the minted id; a second boot moves nothing', async () => {
     const dir = await boxDir();
     const old = await boot(dir, BEFORE);
     await ensureHouseholdLists({ callSkill: (a, o, x) => old.callSkill(a, o, x), t });
@@ -89,7 +116,7 @@ describe('the box\'s household moves to its circle id once', () => {
     await saved(dir);
 
     const moved = await boot(dir, HOUSEHOLD_BOT_STORE_OPTS);
-    expect(moved.householdCircleId).toMatch(/^household:[0-9a-f]{16}$/);
+    expect(moved.householdCircleId).toMatch(HOUSE_ID);
     expect(moved.householdCircleMove).toMatchObject({ from: 'household', to: moved.householdCircleId });
     expect(moved.householdCircleMove.rows).toBeGreaterThan(4);
     expect(await listNames(moved)).toEqual(before);
@@ -104,7 +131,7 @@ describe('the box\'s household moves to its circle id once', () => {
     expect(done.ok, JSON.stringify(done)).not.toBe(false);
     expect(((await moved.callSkill('tasks', 'listOpen', {})).items ?? []).map((x) => x.text)).toEqual(expect.arrayContaining(['stoffen']));
     expect(((await moved.callSkill('tasks', 'listOpen', {})).items ?? []).map((x) => x.text)).not.toContain('ramen');
-    // a new line lands under the derived id too, not back under `household`
+    // a new line lands under the minted id too, not back under `household`
     await moved.callSkill('lists', 'addToList', { list: 'Boodschappen', text: 'kaas' });
     const ids = (await moved.householdItems()).length;
     await moved.stop?.().catch(() => {});
@@ -116,7 +143,7 @@ describe('the box\'s household moves to its circle id once', () => {
     expect((await again.callSkill('lists', 'listEntries', { list: 'Boodschappen' })).items.map((i) => i.label)).toEqual(expect.arrayContaining(['melk', 'kaas']));
   }, 120_000);
 
-  it('a restore from an export made before the move lands under the derived id', async () => {
+  it('a restore from an export made before the move lands under the minted id', async () => {
     const old = await boot(await boxDir(), BEFORE);
     await ensureHouseholdLists({ callSkill: (a, o, x) => old.callSkill(a, o, x), t });
     await old.callSkill('lists', 'addToList', { list: 'Boodschappen', text: 'appels' });

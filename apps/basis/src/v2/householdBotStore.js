@@ -4,33 +4,59 @@
  * declaration, spread by the box (`bin/device-runner.mjs`) and by every test that composes the bot — so a test can
  * never boot a bot whose chores live somewhere the box's do not.
  *
- * The household's circle id is the BOT's, derived from its key: a circle id is the scope key on every device, so two
- * households under one fixed id would merge on the phone of a person who is in both. Derived, not random, so it is
- * the same after a restore.
+ * The household's circle id is minted like every circle's (core foundingId.js), from the facts of its founding by the
+ * bot: at the bot's first boot, because the id keys the store before anything else runs, and kept in the bot's own
+ * vault BEFORE anything is created under it. The circle itself is founded later, at the first invite
+ * (`householdInApp.js`), with that id and the kept nonce: a crash anywhere in between founds nothing twice, since the id
+ * exists before any create. Two bots, two foundings, two ids: households never merge on a phone that is in both.
  */
 
-const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+/** Before the minted id: what a household circle's id starts with (`house-<hex>`). */
+export const HOUSEHOLD_CIRCLE_PREFIX = 'house-';
+/** Where the bot keeps its household's founding facts (its chat vault, sealed). */
+export const HOUSEHOLD_CIRCLE_VAULT_KEY = 'household-circle';
 
 /**
- * The household circle's id for a bot: `household:` and the first 16 hex of its chat key (base64url).
- * @param {string} pubKey  the bot's chat agent's public key
- * @returns {string}
+ * The household circle's id for this bot: the one its vault kept (its nonce held again, so the founding says it), or,
+ * on a first boot, a new one, minted and KEPT before it is returned.
+ * @param {object} a
+ * @param {{get: Function, set: Function}} a.vault
+ * @param {{mint: Function, holdKept: Function}} a.foundings   the agent's founding facts (`foundingFacts.js`)
+ * @param {string} a.founder · @param {string} a.authority · @param {{version: number, pubKey: string}} a.personKey
+ * @returns {Promise<{ok: true, circleId: string, minted: boolean}|{ok: false, reason: string}>}
  */
-export function householdCircleIdFor(pubKey) {
-  if (typeof pubKey !== 'string' || pubKey.length < 11) throw new Error('householdCircleIdFor: the bot\'s key is required');
-  // 11 base64url characters carry 66 bits: enough for the first 8 bytes
-  let bits = 0n;
-  for (const ch of pubKey.slice(0, 11)) {
-    const v = B64URL.indexOf(ch);
-    if (v < 0) throw new Error('householdCircleIdFor: not a base64url key');
-    bits = (bits << 6n) | BigInt(v);
-  }
-  return `household:${(bits >> 2n).toString(16).padStart(16, '0')}`;
+export async function householdCircleOf({ vault, foundings, founder, authority, personKey }) {
+  let kept = null;
+  try { kept = JSON.parse((await vault.get(HOUSEHOLD_CIRCLE_VAULT_KEY)) ?? 'null'); } catch { kept = null; }
+  if (kept && kept.founder === founder && foundings.holdKept({ ...kept, authority })) return { ok: true, circleId: kept.circleId, minted: false };
+  const m = foundings.mint({ founder, authority, personKey, prefix: HOUSEHOLD_CIRCLE_PREFIX });
+  if (!m?.ok) return { ok: false, reason: m?.reason ?? 'not-minted' };
+  const nonce = foundings.nonceOf(m.circleId, founder);
+  // kept BEFORE the id is used: a store or a circle under an id the next boot would not find again is a second household
+  await vault.set(HOUSEHOLD_CIRCLE_VAULT_KEY, JSON.stringify({ circleId: m.circleId, founder, nonce, personKey }));
+  return { ok: true, circleId: m.circleId, minted: true };
+}
+
+/**
+ * The household at a bot's boot: its circle id (`householdCircleOf`), and its rows from before (under the bare
+ * `household` id) moved there ONCE, beneath the store: item ids unchanged, nothing fanned. A second boot finds the circle
+ * holding rows and moves nothing; rows still under `household` then (an older version wrote there again) are never
+ * merged over the circle's own, only counted, so the box says so.
+ * @param {object} a   `householdCircleOf`'s, and `stores` (the household service's: `rename`, `count`)
+ * @param {{warn: Function}} [a.logger]
+ * @returns {Promise<{circleId: string|null, move: object|null}>}
+ */
+export async function householdAtBoot({ stores, logger = console, ...facts }) {
+  const id = await householdCircleOf(facts);
+  if (!id.ok) { logger?.warn?.(`[household] the household circle has no id: ${id.reason}`); return { circleId: null, move: null }; }
+  const rows = await stores.rename('household', id.circleId);
+  const leftover = rows ? 0 : await stores.count('household');
+  return { circleId: id.circleId, move: rows || leftover ? { from: 'household', to: id.circleId, rows, ...(leftover ? { leftover } : {}) } : null };
 }
 
 export const HOUSEHOLD_BOT_STORE_OPTS = Object.freeze({
-  // a function of the bot's key: the agent calls it once its identity is up
-  tasksCircleId: householdCircleIdFor,
+  // the household's circle id is minted at the bot's first boot and kept (`householdCircleOf`)
+  householdBot: true,
   calendarInCircle: true,
   tasksInCircle: true,
 });

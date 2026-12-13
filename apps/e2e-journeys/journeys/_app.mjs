@@ -24,7 +24,7 @@
 // Everything here runs against WHATEVER relay the runner was given, so an app-composition journey
 // works locally and against a deployment (`node run.mjs wss://relay.example.com`) unchanged.
 import {
-  bootRealAgentNode, connectNodesOverRelay, createCircle, newCircleId, joinExistingCircle,
+  bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle,
   bindCircleAddresses, teardown, sendCircleChat,
 } from '../../basis/test/support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../basis/src/v2/householdRosterPairing.js';
@@ -87,7 +87,9 @@ export function makeSharedPod() {
   };
 }
 
-const mediumFor = (label, pod, circleId) => (id) => (id === circleId
+// every circle the people make goes on the pod (a pod-mode journey's circles are pod-backed): the id is minted by the
+// create, so nothing names it at boot
+const mediumFor = (label, pod) => (id) => (id
   ? createCircleCacheMedium({
     localBackend: createMemoryBackend(),
     deviceId:     `${label}-${id}`,
@@ -193,8 +195,7 @@ export function wireLanes(node) {
  *
  * @param {object} a
  * @param {string} a.relayUrl
- * @param {string|null} [a.circleId]  only for a pod-backed circle, whose people are booted on its pod; else it is minted here
- * @param {((id: string) => void)|null} [a.setId]  handed the id before the circle is made
+ * @param {((id: string) => void)|null} [a.setId]  handed the id the create minted (only a circle that exists has one)
  * @param {string[]} a.handles  one per person; the FIRST is the circle's creator/admin
  * @param {object|null} [a.pod]  a `makeSharedPod()` — every member's circle store then write-throughs
  *   to it (the "with a central pod" mode). Omit for the pod-less mode.
@@ -202,26 +203,26 @@ export function wireLanes(node) {
  *   safety journey needs in order to ask "what can someone who was never let in actually do?"
  * @returns {Promise<{people: object[], admin: object, outsiders: object[], circleId: string, pod: object|null, close: () => Promise<void>}>}
  */
-export async function bootAppCircle({ relayUrl, circleId: given = null, setId = null, handles, pod = null, outsiders = [] }) {
-  const people = await bootPeople({ relayUrl, handles: [...handles, ...outsiders], pod, circleId: given });
+export async function bootAppCircle({ relayUrl, setId = null, handles, pod = null, outsiders = [] }) {
+  const people = await bootPeople({ relayUrl, handles: [...handles, ...outsiders], pod });
 
   const guests = people.slice(handles.length);   // on the relay, deliberately not in the circle
   const members = people.slice(0, handles.length);
   const [admin, ...joiners] = members;
-  const circleId = given ?? newCircleId(admin);
-  setId?.(circleId);
+  let circleId = null;
   // A circle's storage mode is chosen AT CREATION — `setCircleStoragePolicy` cannot move an existing
   // circle onto a pod (`storage-policy-writer-unavailable`; the code records why: "the only way a
   // basis circle becomes pod-backed is to be CREATED that way"). So the pod mode creates it that way.
   if (pod) {
     const created = await admin.agent.callSkill('pinboard', 'createGroupV2', {
-      groupId: circleId, name: circleId, rules: {},
-      storagePolicy: 'shared', groupPodUri: `mem://${circleId}/`,
+      name: 'Kring', rules: {}, storagePolicy: 'shared', groupPodUri: `mem://kring-${Date.now().toString(36)}/`,
     });
     if (created?.error) throw new Error(`pod-backed create failed: ${JSON.stringify(created)}`);
+    circleId = created.groupId;   // minted by the create
   } else {
-    await createCircle(admin, { groupId: circleId, name: 'Kring' });
+    ({ groupId: circleId } = await createCircle(admin, { name: 'Kring' }));
   }
+  setId?.(circleId);
   for (let i = 0; i < joiners.length; i += 1) {
     const r = await joinExistingCircle(admin, joiners[i], { groupId: circleId, handle: handles[i + 1] });
     if (!r?.joined?.ok) throw new Error(`join failed for ${handles[i + 1]}: ${JSON.stringify(r?.joined)}`);
@@ -239,9 +240,9 @@ export async function bootAppCircle({ relayUrl, circleId: given = null, setId = 
  * Boot people the way a shell composes a device (the device log on, the lane receivers a shell registers), on one
  * relay. `bootAppCircle` builds its circle on these; a script that makes several circles out of the same people
  * (`seed-alpha-size.mjs`) starts here too.
- * @param {{relayUrl: string, handles: string[], pod?: object|null, circleId?: string, onUndelivered?: (handle: string, info: object) => void}} a
+ * @param {{relayUrl: string, handles: string[], pod?: object|null, onUndelivered?: (handle: string, info: object) => void}} a
  */
-export async function bootPeople({ relayUrl, handles, pod = null, circleId = null, onUndelivered = null, agentOptsFor = null }) {
+export async function bootPeople({ relayUrl, handles, pod = null, onUndelivered = null, agentOptsFor = null }) {
   const people = await Promise.all(
     handles.map((h) => {
       // a shell hands its give-up consumers to the secure agent (`makeGiveUpConsumers`); a script that counts what the
@@ -249,7 +250,7 @@ export async function bootPeople({ relayUrl, handles, pod = null, circleId = nul
       // (the vaults, the stores, the device log), so a test can restart that person on the same disk
       const agentOpts = {
         ...(typeof agentOptsFor === 'function' ? (agentOptsFor(h) ?? {}) : {}),
-        ...(pod ? { provisionCircleMedium: mediumFor(h, pod, circleId) } : {}),
+        ...(pod ? { provisionCircleMedium: mediumFor(h, pod) } : {}),
         ...(typeof onUndelivered === 'function' ? { secureAgentOpts: { onUndelivered: (info) => onUndelivered(h, info) } } : {}),
       };
       return bootRealAgentNode(h, {
@@ -336,8 +337,8 @@ export function keySinkFor(node, circleId) {
  * in two circles, which is the only way to ask an unlinkability question honestly. (Booting a second
  * `bootAppCircle` gives you a second SET of people; comparing their addresses proves nothing.)
  */
-export async function formCircle({ admin, joiners = [], circleId, handles = [] }) {
-  await createCircle(admin, { groupId: circleId, name: circleId });
+export async function formCircle({ admin, joiners = [], name = 'Kring', handles = [] }) {
+  const { groupId: circleId } = await createCircle(admin, { name });   // the id the create minted
   for (let i = 0; i < joiners.length; i += 1) {
     const r = await joinExistingCircle(admin, joiners[i], {
       groupId: circleId, handle: handles[i] ?? `member-${i}`,

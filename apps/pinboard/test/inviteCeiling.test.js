@@ -13,7 +13,8 @@
  * drive the admin-side skill rather than the joiner's wizard.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 
@@ -23,8 +24,11 @@ import {
   circleInviteCeiling, clampInviteMaxRedemptions,
 } from '../src/lib/inviteCeiling.js';
 
-const ADMIN = 'https://id.example/admin';
-const G = 'circle-ceiling';
+// the admin founds the circle through pinboard's create: its ref is its member key, and the id is minted from the founding
+let F = null;
+let ADMIN = null;
+let G = null;
+beforeAll(async () => { F = await founder(); ADMIN = F.webid; G = await F.mint(); });
 
 async function callSkill(agent, skillId, args, fromWebid = ADMIN) {
   const def = agent.skills.get(skillId);
@@ -33,9 +37,9 @@ async function callSkill(agent, skillId, args, fromWebid = ADMIN) {
 }
 
 async function buildAdmin() {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;
   const bundle = await createNeighbourhoodAgent({
-    identity: id, transport: new InternalTransport(new InternalBus(), id.pubKey),
+    identity: id, transport: new InternalTransport(new InternalBus(), id.pubKey), joinPairFor: F.joinPairFor,
     offeringMatch: { group: G, localActor: ADMIN, peers: [] },
     members: [{ webid: ADMIN, role: 'admin' }],
   });

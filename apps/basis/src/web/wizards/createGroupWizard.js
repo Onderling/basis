@@ -36,8 +36,6 @@ import {
   setStoragePolicy,
   // The persona the circle is founded as — the list, and the choice kept honest against it.
   loadPersonas, withPersonas, founderPersonaName, personaLabel, loadFounderHandle, founderHandleSuggestionsFor, identityComplete,
-  // The circle's id comes from its founder — one helper, both wizards and the quick create.
-  resolveFounderKey, newFounderCircleId,
 } from '../../core/wizards/createGroupState.js';
 import { ROLE_TEMPLATES } from '../../v2/roleTemplates.js';
 // B5 — the ceiling field. `markAxisTouched` so an explicit choice survives a kind switch (the same
@@ -87,20 +85,8 @@ export function renderCreateGroupWizard(opts) {
   // what the host knows: no connected pod → the radio offers only a normal circle, and the create makes one
   if (typeof podConnected === 'boolean') state.podConnected = podConnected;
 
-  // The circle's identity, derived ONCE at mount from the founder — never from the name, and never
-  // from what a person types. See the note where the id field used to be. Derived here rather than in
-  // the name field because it must not change with every keystroke, and because this is the one scope
-  // that holds the founder's identity.
-  //
-  // The "Next" button is gated on a valid id, so the wizard simply waits if the identity is a moment
-  // late — which is honest: a circle with no derivable founder should not be created at all.
-  (async () => {
-    if (state.groupId) return;
-    const key = await resolveFounderKey({ getMyPeerAddr, callSkill });
-    if (!key || state.groupId) return;      // no founder → no id → the wizard cannot advance
-    state.groupId = newFounderCircleId(key);
-    rerender();
-  })();
+  // The circle's id is not made here: the create mints it from the facts of its creation, for the persona picked, and
+  // answers it (the agent's createGroupV2 seam, foundingFacts.js `mintAtCreate`). Only a circle that exists has an id.
 
   // Which persona founds the circle: the join wizard's list, read once at mount. Until it lands the picker is
   // not painted and the default stays chosen — the same value the picker would show preselected.
@@ -177,10 +163,6 @@ function renderStepHeader(container, doc, state) {
 function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   const wrap = makeBody(doc, t('circle.wizard.create.step_identity'), t('circle.wizard.create.step_identity_intro'));
 
-  // The name input updates the auto-derived groupId field WITHOUT
-  // rerendering the panel (which would lose focus).  We grab a
-  // direct reference to the groupId input after it's appended +
-  // mutate its .value on each keystroke.
   const refreshNextBtn = () => refreshActionsLocal(container, () => identityComplete(state));
 
   // THE ID IS NOT A FIELD ANY MORE — and it is not derived from the name.
@@ -196,13 +178,11 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   // FOUNDER makes the collision unrepresentable rather than detectable, and asking a person to choose an
   // identifier was always the wrong question: they are naming a circle, not addressing one.
   //
-  // Derived once, on first sight of a name, and kept: re-deriving per keystroke would hand the same
-  // circle a new identity with every letter typed.
+  // Not derived from anything typed here at all now: the create mints it (above).
   appendField(wrap, doc, t('circle.wizard.create.name'), 'name',
     state.name, (v) => {
       state.name = v;
-      // The id is derived once, at mount, from the founder (above); typing never makes one. Until the founder
-      // is known the Next button stays off — this used to call a `founderKey()` that was never defined.
+      // typing never makes an id: the create mints it
       refreshNextBtn();
     },
     { placeholder: t('circle.wizard.create.name_placeholder') });

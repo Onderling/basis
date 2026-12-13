@@ -8,8 +8,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './support/pairRealAgents.js';
-import { pairCircleIdFor } from '../src/v2/pairRoster.js';
+import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 import { capabilityKey } from '../src/v2/capabilityGate.js';
 import { noteKeptPolicyChanges } from '../src/v2/keptPolicyChanges.js';
@@ -31,9 +30,7 @@ describe('a share into a pair circle asks that circle\'s switches', () => {
     // a turn each way: the roster of the two forms the pair circle
     await phone.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: cor.pubKey, text: 'hoi Cor', messageId: 't-1' }).sent;
     await cor.contactThreadChannel.sendTurn({ peerAddr: phone.pubKey, threadId: phone.pubKey, text: 'hoi Anna', messageId: 't-2' }).sent;
-    pair = pairCircleIdFor(phone.pubKey, cor.pubKey);
-    const mine = async () => ((await phone.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId));
-    expect(await until(async () => ((await mine()).includes(pair) ? true : null), { timeout: 30000, step: 300 }), 'no pair circle with Cor').toBe(true);
+    pair = await pairCircleWith(phone, cor.pubKey);   // found as the app finds it: its id is the founder's mint
     // …and Cor is IN it: the pair circle with a contact is the one that names them (a lookup), not one merely held
     const corOn = async () => ((await phone.agent.callSkill('pinboard', 'listGroupMembers', { groupId: pair }))?.members ?? []).some((m) => m?.webid === cor.pubKey);
     expect(await until(async () => ((await corOn()) ? true : null), { timeout: 30000, step: 300 }), 'Cor never joined the pair circle').toBe(true);

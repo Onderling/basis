@@ -17,13 +17,18 @@ import {
   bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, until, teardown, shareDeviceRecords, addCardOf,
 } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
-import { pairCircleIdFor, pairFounderOf } from '../src/v2/pairCircleId.js';
+import { pairFounderOf, isPairCircleId } from '../src/v2/pairCircleId.js';
+import { decodeInvite } from '../src/core/wizards/joinGroupState.js';
 import { FOUNDING_CREATE_WAIT_MS, MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 
 let GROUP;
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
 const membersOf = async (node, groupId) => ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? []).map((m) => m.webid);
 const textsIn = async (node, contactId) => ((await node.contactThreadChannel.rehydrate(contactId)) ?? []).map((t) => t.text);
+/** The pair circle an invite names (its id is the founder's mint: nobody sums it beforehand). */
+const circleOfInvite = (uri) => { const st = {}; decodeInvite(uri, st); return st.invite?.groupId ?? null; };
+/** The pair circles a node holds. */
+const pairsOn = async (node) => ((await node.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId)).filter(isPairCircleId);
 const kindsOn = (node, circleId) => (node.agent.membershipRail?.storedStatements?.(circleId) ?? []).map((x) => x?.body?.kind);
 
 describe('a pair circle founded by a device that is not the point', () => {
@@ -81,11 +86,11 @@ describe('a pair circle founded by a device that is not the point', () => {
 
   it('the box founds on a contact\'s request: its answer is an invite, and the contact joins', async () => {
     const V = await contactAfter('visitor');
-    const pairId = pairCircleIdFor(A.pubKey, V.pubKey);
     const restore = slowPoint(1500);
     let asked;
     try { asked = await A2.pairRoster.onRequest(V.pubKey); } finally { restore(); }
-    expect(asked?.pairInvite, `the box answered the request with no invite: ${JSON.stringify(asked)}; its rail for the pair holds ${JSON.stringify(kindsOn(A2, pairId))}`).toBeTruthy();
+    expect(asked?.pairInvite, `the box answered the request with no invite: ${JSON.stringify(asked)}`).toBeTruthy();
+    const pairId = circleOfInvite(asked.pairInvite);
     const joined = await V.pairRoster.onInvite(A.pubKey, asked.pairInvite);
     expect(joined?.joined, JSON.stringify(joined)).toBe(true);
     // the join is signed on the point (the redeem reaches the person's address there); the box's copy is the carry's
@@ -100,8 +105,8 @@ describe('a pair circle founded by a device that is not the point', () => {
 
   it('the point is OFF at the first contact: the turn shows at once, the request gives up at the bound with no invite, and the next turn completes the roster', async () => {
     const V = await contactAfter('late', { contactChannel: true });
-    const pairId = pairCircleIdFor(A.pubKey, V.pubKey);
     await addCardOf(V, A2);
+    const pairsBefore = new Set(await pairsOn(A2));   // the box's new pair circle is the one this contact's request founds
     // what the request path answered, and when (the channel runs it beside the turn, never before it)
     const answers = [];
     const onRequest = A2.pairRoster.onRequest.bind(A2.pairRoster);
@@ -123,6 +128,8 @@ describe('a pair circle founded by a device that is not the point', () => {
     // the point comes back: the held creation goes to it and lands back on the box
     await A.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => A._routerRef.fn?.(env), awaitRelayReady: true });
     await bindCircleAddresses([A], GROUP);
+    const pairId = await until(async () => (await pairsOn(A2)).find((c) => !pairsBefore.has(c)) ?? null, { timeout: 30000, step: 300 });
+    expect(pairId, 'the box founded no pair circle for the contact').toBeTruthy();
     expect(await until(() => (kindsOn(A2, pairId).includes('create') ? true : null), { timeout: 30000, step: 300 }),
       'the held creation never landed on the box once the point was back').toBe(true);
     // (iii) the contact's next turn asks again (it does not found); whichever of the person's devices takes it holds the
@@ -134,9 +141,9 @@ describe('a pair circle founded by a device that is not the point', () => {
 
   it('a statement signed on the point reaches the person\'s other device within seconds while the member fan cannot be delivered', async () => {
     const V = await contactAfter('slow');
-    const pairId = pairCircleIdFor(A.pubKey, V.pubKey);
     const asked = await A2.pairRoster.onRequest(V.pubKey);
     expect(asked?.pairInvite, JSON.stringify(asked)).toBeTruthy();
+    const pairId = circleOfInvite(asked.pairInvite);
     // the member fan cannot be delivered: every membership statement of this circle the phone sends to anyone but its
     // own other device is held back half a minute (a brand-new member whose address is not reachable yet)
     const boxAddr = A2.agent.ownDeviceAddress?.('default');

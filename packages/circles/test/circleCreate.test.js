@@ -86,5 +86,16 @@ describe('createGroupV2 — zero-key self-create writer (§8c slice-a lift)', ()
     expect(await createGroupV2(d, { a: { groupId: 'g', name: 'n', rules: {} }, from: 'x' })).toEqual({ error: 'bad-storage-policy' });
     expect(store.items).toHaveLength(0);
   });
+
+  it('called past the agent\'s mint (no id): refuses and writes nothing — only the agent\'s create mints an id', async () => {
+    const store = fakeStore();
+    const calls = { metrics: [], policy: [] };
+    const members = { resolveByWebid: async () => null, addMember: async () => { throw new Error('no member may be added'); } };
+    for (const groupId of [undefined, null, '']) {
+      expect(await createGroupV2(deps(store, members, calls), { a: { ...(groupId === undefined ? {} : { groupId }), name: 'n', rules: {} }, from: 'x' })).toEqual({ error: 'groupId required' });
+    }
+    expect(store.items).toHaveLength(0);
+    expect(calls.metrics).toEqual([]);
+  });
 });
 

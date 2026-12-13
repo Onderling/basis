@@ -67,6 +67,42 @@ export function saysCreationAgain(circleId, { aloneAdmin = [], laneStatements = 
     && !(Array.isArray(laneStatements) ? laneStatements : []).some((b) => b?.kind === 'create');
 }
 
+/**
+ * A FOUNDER ALONE IN THEIR CIRCLE, RESTORED WITHOUT A POD, got its lane back from nobody: no creation, so no founder,
+ * and they came back a plain member of their own circle (the Samsung, 2026-12-08). On their alone answer the creation is
+ * said again, from this device's address now, ONLY where the file names them admin and the lane holds no creation (a
+ * pod or a member that gave the lane back brought the original, and nothing is said). The founder gate takes it as it
+ * takes a new circle's (no admissions here), and every later joiner folds the same. Was the answer false (someone holds
+ * the original lane), the same person's creation adds no one: the founder set is that person either way.
+ *
+ * THE SAME CREATION: it signs the facts the recovery file kept (foundingFacts.js `keptPair`: the nonce, the first person
+ * key), so it still gives the circle's id; a fresh nonce, or the person key held now, would not.
+ *
+ * @param {string} circleId
+ * @param {object} d   the agent's seams: `emit`/`read` (the membership lane), `kept(key)` (a parsed host-vault value),
+ *   `keys` ({aloneAdmin, foundings}), `from` (the circle's self), `addressAndProof()`, `handle()`, `identity` (the self's
+ *   member key), `foundings` (foundingFacts.js), `commitmentFor`, `joinPairFor`, `statementOf` (circles `creationStatement`)
+ */
+export async function resayCreation(circleId, d) {
+  try {
+    if (typeof d.emit !== 'function' || typeof d.read !== 'function') return;
+    const { bodies } = await d.read(circleId);
+    if (!saysCreationAgain(circleId, { aloneAdmin: (await d.kept(d.keys.aloneAdmin)) ?? [], laneStatements: bodies ?? [] })) return;
+    const a = { groupId: circleId };
+    try {
+      const { address, proof } = d.addressAndProof();
+      a.circleAddress = address;
+      if (proof) a.circleAddressProof = proof;
+    } catch { /* unproven: the row keeps the address the trail has */ }
+    try { const h = await d.handle(); if (typeof h === 'string' && h.trim()) a.peerDisplay = h.trim(); } catch { /* nameless */ }
+    let kept = null;
+    try { kept = ((await d.kept(d.keys.foundings)) ?? {})[circleId] ?? null; } catch { kept = null; }
+    const pair = d.foundings.keptPair({ circleId, from: d.from, kept, identity: d.identity, commitmentFor: d.commitmentFor });
+    await d.emit(d.statementOf(pair ? () => pair : d.joinPairFor, a, d.from));
+    console.info(`[restore] the creation of ${circleId} said again: alone, the file names this person admin, the lane held none`);
+  } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }
+}
+
 /** The code an act answers with while the hold is on; the ceremonies word it (`circle.<ceremony>.outcome_history_loading`). */
 export const HISTORY_LOADING = 'history-loading';
 

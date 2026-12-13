@@ -44,19 +44,19 @@ describe('a rename reaches the pod copy without a registry write', () => {
     const lastBody = { current: null };
     const phone = await boot({ vaults: anna, podSource: pod, lastBody });
     expect(phone.registryCarrierStatus()).toMatchObject({ mode: 'cache' });
-    await phone.callSkill('pinboard', 'createGroupV2', { groupId: 'k1', name: 'Oud', rules: { text: 'Oud' } });
+    const mintedK1 = (await phone.callSkill('pinboard', 'createGroupV2', { name: 'Oud', rules: { text: 'Oud' } }))?.groupId;   // the create mints the id (core foundingId.js)
     // the making's own statements may ask for an upload too: let them settle, then put a registry write in (the snapshot says "Oud")
     await new Promise((r) => setTimeout(r, 2_500));
-    await phone.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'k1', handle: 'anna', address: 'relay:anna-k1' });
-    expect(await until(async () => podRulesNames(lastBody, 'k1').includes('Oud')), 'the registry write never carried the circle').toBe(true);
+    await phone.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: mintedK1, handle: 'anna', address: 'relay:anna-k1' });
+    expect(await until(async () => podRulesNames(lastBody, mintedK1).includes('Oud')), 'the registry write never carried the circle').toBe(true);
     const before = pod.writes();
 
     // the rename: a rules write (it rides the governance lane), not a registry write
-    const got = await phone.callSkill('pinboard', 'getGroupRules', { groupId: 'k1' });
+    const got = await phone.callSkill('pinboard', 'getGroupRules', { groupId: mintedK1 });
     const head = got?.rules?.source?.rules ?? got?.doc ?? null;
-    expect((await phone.callSkill('pinboard', 'editGroupRules', { groupId: 'k1', rules: { ...head, name: 'Nieuw' } }))?.version).toBe(2);
-    expect(await nameOf(phone, 'k1')).toBe('Nieuw');
-    expect(await until(async () => podRulesNames(lastBody, 'k1').includes('Nieuw')), `the pod copy still says ${JSON.stringify(podRulesNames(lastBody, 'k1'))}`).toBe(true);
+    expect((await phone.callSkill('pinboard', 'editGroupRules', { groupId: mintedK1, rules: { ...head, name: 'Nieuw' } }))?.version).toBe(2);
+    expect(await nameOf(phone, mintedK1)).toBe('Nieuw');
+    expect(await until(async () => podRulesNames(lastBody, mintedK1).includes('Nieuw')), `the pod copy still says ${JSON.stringify(podRulesNames(lastBody, mintedK1))}`).toBe(true);
     expect(pod.writes() - before, 'one upload for the rename').toBe(1);
     await phone.shutdown?.();
   }, 60_000);

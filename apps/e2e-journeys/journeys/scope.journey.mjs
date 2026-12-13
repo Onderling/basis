@@ -22,7 +22,6 @@
 //   Cato  — the second circle only. Bram and Cato must never learn of each other.
 import { checker } from './_util.mjs';
 import { bootAppCircle, formCircle, rosterOf, hasMember, untilTrue, sendCircleChat } from './_app.mjs';
-import { newCircleId } from '../../basis/test/support/pairRealAgents.js';
 
 export const name = 'J-scope (two circles, one person in both — what crosses, and what must not)';
 
@@ -46,8 +45,7 @@ export async function run({ relayUrl }) {
     });
     const [anne, bram] = house.people;
     const [cato] = house.outsiders;
-    STREET = newCircleId(anne);
-    await formCircle({ admin: anne, joiners: [cato], circleId: STREET, handles: ['cato'] });
+    ({ circleId: STREET } = await formCircle({ admin: anne, joiners: [cato], name: 'Straat', handles: ['cato'] }));
     // The same device, in both circles.
     const anneElsewhere = anne;
 

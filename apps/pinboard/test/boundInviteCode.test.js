@@ -3,16 +3,19 @@
  * can redeem (their authenticated key is the redeem's sender), once, for a day. Minting it closes nobody else's code,
  * and it is never "the circle's current code" that a member may pass on. A code without `boundTo` behaves as before.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
 
-const ADMIN = 'https://id.example/admin';
+let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const BOB = 'https://id.example/bob';
 const EVE = 'https://id.example/eve';
 const CAROL = 'https://id.example/carol';
-const GROUP = 'household:0011223344556677';
+let GROUP = null;   // minted for the admin's founding
+let F = null;
+beforeAll(async () => { F = await founder(); ADMIN = F.webid; GROUP = await F.mint(); });
 const RULES = { purpose: 'circle', admins: [ADMIN], houseRules: ['wees aardig'], keyRotationMode: 'peer-distributable' };
 
 async function callSkill(agent, skillId, args, from = ADMIN) {
@@ -21,9 +24,9 @@ async function callSkill(agent, skillId, args, from = ADMIN) {
   return def.handler({ parts: args === undefined ? [] : [DataPart(args)], from, agent, envelope: null });
 }
 async function bundle() {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const b = await createNeighbourhoodAgent({
-    identity: id, transport: new InternalTransport(new InternalBus(), id.pubKey),
+    identity: id, joinPairFor: F.joinPairFor, transport: new InternalTransport(new InternalBus(), id.pubKey),
     offeringMatch: { group: GROUP, localActor: ADMIN, peers: [] }, members: [{ webid: ADMIN, role: 'admin' }],
   });
   await b.offeringMatch.start();

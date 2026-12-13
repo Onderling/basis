@@ -38,7 +38,7 @@ describe('the history mirror is on once a pod is attached', () => {
     });
     const got = await agent.callSkill('params', 'get-param', { key: 'history.mirror' });
     expect(got?.value, 'the mirror switch is not on by default').toBe(true);
-    await agent.callSkill('pinboard', 'createGroupV2', { groupId: 'kring-zonder-pod', name: 'Zonder pod', rules: { text: 'Zonder pod' } });
+    const mintedKringZonderPod = (await agent.callSkill('pinboard', 'createGroupV2', { name: 'Zonder pod', rules: { text: 'Zonder pod' } }))?.groupId;   // the create mints the id (core foundingId.js)
     await wait(2_500);
     expect(batchesIn(podMap), 'something was mirrored without a pod session').toEqual([]);
     await agent.shutdown?.();
@@ -54,7 +54,7 @@ describe('the history mirror is on once a pod is attached', () => {
     });
     const logA = new EventLog({ initial: [], muted: [] });
     const A = await boot(logA, { on: true });
-    await A.callSkill('pinboard', 'createGroupV2', { groupId: 'kring-hersteld', name: 'Hersteld', rules: { text: 'Hersteld' }, handle: 'anna' });
+    const mintedKringHersteld = (await A.callSkill('pinboard', 'createGroupV2', { name: 'Hersteld', rules: { text: 'Hersteld' }, handle: 'anna' }))?.groupId;   // the create mints the id (core foundingId.js)
     await until(async () => batchesIn(podMap).length > 0);
     await wait(2_500);
     const idsA = logA.query().map((e) => e.id);
@@ -71,7 +71,7 @@ describe('the history mirror is on once a pod is attached', () => {
     await B.callSkill('household', 'podSessionReady', {});
     const back = await until(async () => { const held = new Set(logB.query().map((e) => e.id)); return idsA.every((id) => held.has(id)) ? true : null; });
     expect(back, 'the restore was skipped: the history did not come back because the log was not empty').toBe(true);
-    const members = (await B.callSkill('pinboard', 'listGroupMembers', { groupId: 'kring-hersteld' }))?.members ?? [];
+    const members = (await B.callSkill('pinboard', 'listGroupMembers', { groupId: mintedKringHersteld }))?.members ?? [];
     expect(members.map((m) => m.role), 'the founder is not admin again after the restore').toContain('admin');
     await B.shutdown?.();
   }, 60_000);
@@ -92,7 +92,7 @@ describe('the history mirror is on once a pod is attached', () => {
     // A writes its history
     const logA = new EventLog({ initial: [], muted: [] });
     const A = await boot(logA);
-    await A.callSkill('pinboard', 'createGroupV2', { groupId: 'kring-later', name: 'Later', rules: { text: 'Later' }, handle: 'anna' });
+    const mintedKringLater = (await A.callSkill('pinboard', 'createGroupV2', { name: 'Later', rules: { text: 'Later' }, handle: 'anna' }))?.groupId;   // the create mints the id (core foundingId.js)
     await A.callSkill('household', 'flushHistoryMirror', {});
     const idsA = logA.query().map((e) => e.id);
     await A.shutdown?.();
@@ -113,7 +113,7 @@ describe('the history mirror is on once a pod is attached', () => {
     });
     await until(async () => batchesIn(podMap).length > 0 || null, 4_000);
     const before = batchesIn(podMap).length;
-    await agent.callSkill('pinboard', 'createGroupV2', { groupId: 'kring-net-voor-weg', name: 'Net voor weg', rules: { text: 'Net voor weg' } });
+    const mintedKringNetVoorWeg = (await agent.callSkill('pinboard', 'createGroupV2', { name: 'Net voor weg', rules: { text: 'Net voor weg' } }))?.groupId;   // the create mints the id (core foundingId.js)
     const flushed = await agent.callSkill('household', 'flushHistoryMirror', {});
     expect(flushed?.ok, `the flush door: ${JSON.stringify(flushed)}`).toBe(true);
     expect(batchesIn(podMap).length, 'the act right before the flush is still only in the buffer').toBeGreaterThan(before);

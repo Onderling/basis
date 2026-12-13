@@ -56,6 +56,7 @@ import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND, verifyCircleAddressAnnouncement, verifyCircleAddressAnnouncements,
   createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM, foldRoster,
   verifyCeremonyReveal, isCeremonyKind as isCeremonyStatementKind, ceremonyRevealFacts, PERSON_KEY_KIND, verifyPersonKeyChain, memberStatusFrom,
+  verifyJoinPair, foundingGivesId,
 } from '@onderling/core';
 import { wireSkill } from '@onderling/sdk';
 import { pinboardManifest } from '../../manifest.js';
@@ -771,102 +772,49 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   // peer-carried rules UPDATE's verified `updatedBy`.
   //
   // There is deliberately NO fallback to the MemberMap here. See the absence rule below.
-  // FOUNDERS — derived from the trail's ADMISSION STRUCTURE, not from who recorded a rules item.
-  //
-  //     founders = { every non-null `confirmedBy` } minus { every `redeemedBy` }
-  //
-  // Two facts make this sound, and both hold on any device holding any part of the trail: the
-  // creator admitted people, so they appear as `confirmedBy`; and a founder never redeems their own
-  // code, so they never appear as `redeemedBy` — whereas a member's `redeemedBy` row IS their
-  // membership.
-  //
-  // A member cannot forge their way in. To be derived a founder they must appear as somebody's
-  // admitter AND nowhere as a redeemer, but their own membership row keeps them in the right-hand
-  // set; the subtraction removes them. Writing a row that names themselves as `confirmedBy` fails
-  // the same way. The forgery is refused on every device INCLUDING their own.
-  //
-  // Rows on the `intro` / `announce` channels carry no `confirmedBy` and contribute nothing: only a
-  // real admission names an admitter. And a promoted admin who then admits people appears in both
-  // sets, so promotion grants admin without ever granting foundership.
-  //
-  // What this replaces: harvesting `addedBy` off `group-rules` items. On a MIRRORED store `addedBy`
-  // is the local recorder rather than the author, so every device read itself as the circle's
-  // founder — and a member's own rules write promoted them to admin two steps later.
+  // FOUNDERS — the author of the creation whose facts give the circle's id (core foundingId.js), folded in by
+  // `addGenesisFounders` below once the spine has been read. Nothing else founds: not who admitted people, not who
+  // recorded a rules item (on a MIRRORED store `addedBy` is the local recorder, so every device read itself as the
+  // founder). A device that does not hold the creation yet has no founder for the circle until the lane brings it.
   const founderWebids = new Set();
   const founderKinds = {};   // founder → 'function', from its own verified creation statement
   const founderFacts = {};   // founder → what their creation statement says: their proven address, their handle
-  {
-    const admitters = new Set();
-    const redeemers = new Set();
-    for (const it of forGroup) {
-      const src = it?.source ?? {};
-      // A REDEEMER is someone the trail ADMITTED — never someone who wrote a row about themselves. A device
-      // announces its own per-circle address as a trail row with `redeemedBy = me` and no admitter, and
-      // counting that as a redemption subtracted every creator from their own founder set the moment they
-      // announced (the 08-27 lockout's second door, found 2026-09-16: the creator's admin-signed joins were
-      // then dropped as "someone else's join without a founder's authority", so a joiner's person key never
-      // reached the creator's roster). Admissions, not rows — the same rule `addGenesisFounders` states.
-      if (typeof src.redeemedBy === 'string' && src.redeemedBy && src.channel !== 'announce') redeemers.add(src.redeemedBy);
-      if (typeof src.confirmedBy === 'string' && src.confirmedBy) admitters.add(src.confirmedBy);
-    }
-    for (const w of admitters) if (!redeemers.has(w)) founderWebids.add(w);
-    // The circle's own CREATION statement is folded in below, once the spine has been read — see
-    // `addGenesisFounders`. It has to wait for that read because a creation statement can arrive by
-    // EITHER route (the lane, or the store-spine in a log-less composition), and a founder that only
-    // one route can see is a founder half the compositions do not have.
-  }
   /**
-   * Fold the circle's CREATION statements into the founder set. A brand-new circle has admitted
-   * nobody, so the admission structure above cannot name its creator — which locked that creator out
-   * of the circle they had just made. `create` says "I made this", signed with the per-circle key.
-   *
-   * Accepted as foundership only where this device can already corroborate the author:
-   *   • the trail names them as somebody's admitter (they really did admit people here), or
-   *   • this device holds NO ADMISSIONS for the circle — which is exactly what a new circle is, and
-   *     where the only holder of it is its creator. Admissions, not rows: a device writes rows about
-   *     ITSELF (an `announce` of its own per-circle address) that admit nobody, and counting those
-   *     closed this window on the founder's own first act (L52).
-   * So on a circle with members, a member's self-signed `create` names an author the trail already
-   * places among the redeemers, and it confers nothing.
+   * Fold the circle's CREATION statement into the founder set: its author founded the circle only when the facts its
+   * pair says (the founder's commitment, their first person key, the nonce) give the circle's id. A second creation, a
+   * member's own `create`, a creation for an id someone chose: none gives the id, and none founds. A creation that gives
+   * it can be said again, at any place in the lane, by a lost device of the founder: what the founder says there about
+   * themselves (their address, handle and kind) counts only while every such creation says the same. When two disagree
+   * none of it counts (deny-wins): no place in the lane, no hash and no order of reading says which one is real.
    */
-  const founds = (who) => founderWebids.has(who) || !forGroup.some((it) => {
-    const c = it?.source?.confirmedBy;
-    return typeof c === 'string' && !!c;
-  });
+  const founds = (b) => {
+    const pair = verifyJoinPair(b?.payload?.joinPair, { circleId: groupId, memberWebid: b.author });
+    return typeof pair?.nonce === 'string'
+      && foundingGivesId(groupId, { founder: b.author, commitment: pair.commitment, personKey: pair.personKey, nonce: pair.nonce });
+  };
+  const foundingSays = new Map();   // founder → what their founding creations say about them; null once two disagree
   const addGenesisFounders = (bodies) => {
-    // WHICH rows count as "this device has a trail". Only an ADMISSION can corroborate an author, and
-    // only `confirmedBy` names an admitter — the same rule the founder derivation above states. The
-    // gate used to count EVERY row in `forGroup`, and that is what locked founders out of their own
-    // circles (L52, found by walking the real app 2026-08-27):
-    //
-    //   create the circle                → 0 rows  → the creation statement folds, founder derived ✓
-    //   this device announces ITS OWN     → 1 row   → `forGroup.length === 0` is now false, and an
-    //   per-circle address (channel                   announce row carries no `confirmedBy`, so the
-    //   'announce', redeemedBy = me)                  admission derivation yields nothing either
-    //                                    → founder LOST, permanently: not admin, cannot invite,
-    //                                      cannot promote anyone, in a circle they just made.
-    //
-    // The window closed on a row the founder wrote about THEMSELVES. Counting admissions keeps the
-    // anti-forgery property exactly as it was — the moment real admissions exist, a self-signed
-    // `create` must still be corroborated by the trail, and a member's own row places them among the
-    // redeemers where the subtraction removes them.
     for (const b of bodies ?? []) {
       if (b?.kind !== 'create' || typeof b.author !== 'string' || !b.author) continue;
       if (b.author !== b.subject) continue;                       // self-subject only
-      if (founds(b.author)) {
-        founderWebids.add(b.author);
-        // a function profile that FOUNDS says so in its own signed creation: the founder is the circle's root
-        // authority, so the claim grants nothing it could not take; the fold carries it as the founder's kind
-        if (b.payload && typeof b.payload === 'object' && b.payload.kind === 'function') founderKinds[b.author] = 'function';
-        // …and what the founder said about themselves there: their per-circle address (proven like a joiner's;
-        // deriveRoster checks the proof before it projects) and the handle they go by
-        const p = b.payload && typeof b.payload === 'object' ? b.payload : {};
-        founderFacts[b.author] = {
-          groupId,
-          ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof } : {}),
-          ...(typeof p.peerDisplay === 'string' && p.peerDisplay ? { handle: p.peerDisplay } : {}),
-        };
-      }
+      if (!founds(b)) continue;
+      founderWebids.add(b.author);
+      // what the founder said about themselves: their per-circle address (proven like a joiner's; deriveRoster checks
+      // the proof before it projects), the handle they go by, and a function profile's kind (the founder is the
+      // circle's root authority, so the claim grants nothing it could not take)
+      const p = b.payload && typeof b.payload === 'object' ? b.payload : {};
+      const says = {
+        ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof } : {}),
+        ...(typeof p.peerDisplay === 'string' && p.peerDisplay ? { handle: p.peerDisplay } : {}),
+        ...(p.kind === 'function' ? { kind: 'function' } : {}),
+      };
+      const seen = foundingSays.get(b.author);
+      if (seen === undefined) foundingSays.set(b.author, says);
+      else if (seen !== null && JSON.stringify(seen) !== JSON.stringify(says)) foundingSays.set(b.author, null);
+      const agreed = foundingSays.get(b.author);
+      const { kind = null, ...facts } = agreed ?? {};
+      founderFacts[b.author] = { groupId, ...facts };
+      if (kind === 'function') founderKinds[b.author] = 'function'; else delete founderKinds[b.author];
     }
   };
   // The circle's policy blob rides the same read: the LATEST rules item's `source.rules`
@@ -978,13 +926,15 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     const isCeremonyKind = isCeremonyStatementKind(body.kind);
     const facts = isCeremonyKind ? ceremonyRevealFacts(body) : null;
     const wellFormed = body.kind !== PERSON_KEY_KIND || (facts !== null && body.subject === claimed);
-    const revealBinds = (commitment) => !!commitment && wellFormed && verifyCeremonyReveal(body.payload?.reveal, {
-      circleId: body.circleId, kind: body.kind, subject: body.subject, authorRef: claimed, commitment, facts,
+    // a founder's commitment is made from the creation's nonce, which their pair carries (core foundingId.js)
+    const revealBinds = (pair) => !!pair?.commitment && wellFormed && verifyCeremonyReveal(body.payload?.reveal, {
+      circleId: body.circleId, kind: body.kind, subject: body.subject, authorRef: claimed, commitment: pair.commitment, facts,
+      nonce: typeof pair.nonce === 'string' ? pair.nonce : null,
     });
     for (const it of forGroup) {
       const src = it?.source ?? {};
       if (isCeremonyKind) {
-        if ((src.redeemedBy === claimed || src.confirmedBy === claimed) && revealBinds(pairs[claimed]?.commitment)) return { ...body, author: claimed };
+        if ((src.redeemedBy === claimed || src.confirmedBy === claimed) && revealBinds(pairs[claimed])) return { ...body, author: claimed };
         continue;
       }
       if (rowHolds(src.circleAddress, src.circleAddresses, body.author)
@@ -1000,7 +950,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   let unheardJoins = null;   // joins left out below for their author's fork: what the joiner brought stands
   /** What each member brought when they joined (core joinPair.js), by the roster's own fold over `bodies`. */
   const joinPairsOf = (bodies) => foldRoster(bodies, {
-    founders: [...founderWebids, ...(bodies ?? []).filter((b) => b?.kind === 'create' && b.author === b.subject && founds(b.author)).map((b) => b.author)],
+    founders: [...founderWebids, ...(bodies ?? []).filter((b) => b?.kind === 'create' && b.author === b.subject && founds(b)).map((b) => b.author)],
   }).joinPairs;
   if (skipSpine) {
     // TRAIL + display only (the binding verifiers' read): no statement fold, no spine store —

@@ -11,7 +11,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { unwrapGroupKey, generateKeypair } from '@onderling/pod-client';
 import {
-  bootRealAgentNode, connectNodesOverBus, createCircle, newCircleId, joinExistingCircle, sealCircleViaProducer, memberSealingPubKey, teardown, until,
+  bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, sealCircleViaProducer, memberSealingPubKey, teardown, until,
 } from './support/pairRealAgents.js';
 import { Bootstrap, deriveCircleAddress, deriveDeviceSeed } from '@onderling/core';
 import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
@@ -69,8 +69,7 @@ describe('the key audience follows the membership', () => {
   }, 120_000);
 
   it('a holder another instance granted (no note here) is kept and counted, even once they are removed', async () => {
-    const GID2 = newCircleId(A);
-    await createCircle(A, { groupId: GID2, name: 'Audience two' });
+    const { groupId: GID2 } = await createCircle(A, { name: 'Audience two' });
     const sealed = await sealCircleViaProducer({ admin: A, members: [], groupId: GID2 });
     A.circlePods.delete(GID2);
     await joinExistingCircle(A, B, { groupId: GID2, handle: 'bee' });
@@ -85,8 +84,7 @@ describe('the key audience follows the membership', () => {
   }, 120_000);
 
   it('a grant that finds the key already in the file leaves no note (a presented address of someone else)', async () => {
-    const GID3 = newCircleId(A);
-    await createCircle(A, { groupId: GID3, name: 'Audience three' });
+    const { groupId: GID3 } = await createCircle(A, { name: 'Audience three' });
     await joinExistingCircle(A, B, { groupId: GID3, handle: 'bee' });
     const sealed = await sealCircleViaProducer({ admin: A, members: [B], groupId: GID3 });
     const bKey = memberSealingPubKey(B, GID3);
@@ -103,8 +101,7 @@ describe('the key audience follows the membership', () => {
     const [O, M] = await Promise.all([bootRealAgentNode('owner', { itemsLane: true }), bootRealAgentNode('member', { itemsLane: true })]);
     try {
       await connectNodesOverBus([O, M]);
-      const G = newCircleId(O);
-      await createCircle(O, { groupId: G, name: 'Audience lost' });
+      const { groupId: G } = await createCircle(O, { name: 'Audience lost' });
       await joinExistingCircle(O, M, { groupId: G, handle: 'em' });
       const sealed = await sealCircleViaProducer({ admin: O, members: [M], groupId: G });
       const file = () => sealed.controlAgent.keyStore.read();

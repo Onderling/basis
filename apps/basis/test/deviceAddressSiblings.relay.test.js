@@ -12,7 +12,7 @@ import { describe, it, expect, afterAll, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
@@ -36,9 +36,9 @@ describe('my own devices reach each other at their device address', () => {
     nodes.push(phone);
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     const st = createInitial();
-    Y = newCircleId(phone);
-    st.groupId = Y; st.name = 'Thuis'; st.purpose = 't';
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    st.name = 'Thuis'; st.purpose = 't';
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;   // minted by the create
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], Y);
 
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});

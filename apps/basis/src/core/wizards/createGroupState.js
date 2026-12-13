@@ -8,7 +8,6 @@
  * basis-mobile's RN wizard imports these helpers verbatim.
  */
 import { CIRCLE_STORAGE_POSTURE_NAMES, DEFAULT_CIRCLE_STORAGE_POSTURE } from '@onderling/pod-routing';
-import { deriveCircleId } from '@onderling/core';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 
@@ -474,36 +473,11 @@ function blankState() {
   };
 }
 
-/* ─── The circle's id comes from its founder ───────────────── */
-
-/**
- * A circle's id is derived from its FOUNDER, never from its name (2026-08-28, and on mobile 2026-09-24, L126).
- * A name-derived id let two people who both called their circle "Proeftuin" hold one id, and a device that
- * learned of both merged them — a second door into a circle, since names are public and often obvious.
- * Deriving from the founder's key makes the collision unrepresentable. 16 random bytes beside the key, so one
- * founder's two circles differ even when named the same thing. Refuses without a founder — never falls back to
- * anything a stranger could also produce.
- * @param {string} founderKey  the creating device's identity key
- */
-export function newFounderCircleId(founderKey) {
-  if (typeof founderKey !== 'string' || !founderKey) throw new Error('circle create: no founder identity — a circle id must come from its founder');
-  const nonce = new Uint8Array(16);
-  (globalThis.crypto ?? {}).getRandomValues?.(nonce);
-  return deriveCircleId(founderKey, nonce);
-}
-
-/**
- * Who is founding: a key the caller pins, else the shell's peer address, else the app's `whoAmI`. `null` when
- * none answers — and then no id, so the wizard waits rather than inventing one.
- */
-export async function resolveFounderKey({ founderPubKey = null, getMyPeerAddr = null, callSkill = null } = {}) {
-  if (typeof founderPubKey === 'string' && founderPubKey) return founderPubKey;
-  try { const k = typeof getMyPeerAddr === 'function' ? getMyPeerAddr() : null; if (typeof k === 'string' && k) return k; } catch { /* next rung */ }
-  if (typeof callSkill === 'function') {
-    try { const w = (await callSkill('pinboard', 'whoAmI', {}))?.webid; if (typeof w === 'string' && w) return w; } catch { /* none */ }
-  }
-  return null;
-}
+/* ─── The circle's id ──────────────────────────────────────── */
+// Not made here: the create mints it from the facts of its creation (founder, commitment, first person key, nonce),
+// for the persona picked, in the one act that founds it (the agent's createGroupV2 seam, foundingFacts.js
+// `mintAtCreate`). A name-derived id once let two circles share one (2026-08-28); one minted before the create let a
+// nonce wait between two calls. Only a circle that exists has an id.
 
 /* ─── The founding persona ─────────────────────────────────── */
 
@@ -560,9 +534,9 @@ export function founderHandleSuggestionsFor(state) {
   return founderHandleSuggestions({ personaName, profileName: state?.profileName ?? null, prior: state?.priorHandles ?? [] });
 }
 
-/** Can the identity step be left? A name, a valid id, a kind, and — when the founder needs one — a valid handle. */
+/** Can the identity step be left? A name, a kind, and — when the founder needs one — a valid handle (the id is the create's). */
 export function identityComplete(state) {
-  if (!state?.name?.trim() || !isValidSlug(state.groupId)) return false;
+  if (!state?.name?.trim()) return false;
   if (!CREATE_KIND_CHOICES.includes(state.kind)) return false;   // the kind is asked, never assumed
   return !state.needsHandle || isValidName(String(state.handle ?? '').trim());
 }
@@ -707,20 +681,17 @@ export async function finalSubmit({ state, callSkill, shareRelease = null, relea
     state.pod = 'none';
     delete state.groupPodUri;
   }
-  // FOUNDING AS A PERSONA: the circle is bound to the persona before the create, as a join binds before its redeem —
-  // so the founding statements, the address and the circle's "me" are the persona's from the first byte.
+  // FOUNDING AS A PERSONA: the create is handed the persona, and the agent mints the circle's id in that act, for that
+  // persona, bound before anything is said (foundingFacts.js `mintAtCreate`) — so the founding statements, the address and
+  // the circle's "me" are the persona's from the first byte. The id is the create's answer; a failed create binds nothing.
   const asPersona = typeof state.persona === 'string' && state.persona && state.persona !== DEFAULT_PERSONA ? state.persona : null;
-  let bound = false;
   try {
-    if (asPersona && state.groupId) {
-      const b = await callSkill('household', 'bindCirclePersona', { circleId: state.groupId, personaId: asPersona })
-        .catch((err) => ({ ok: false, reason: err?.message ?? 'bind-failed' }));
-      if (!b?.ok) throw new Error(`persona-not-bound: ${b?.reason ?? 'unknown'}`);
-      bound = true;
-    }
     const rules  = { ...buildRulesObjectFromState(state), ...(state.rulesExtra && typeof state.rulesExtra === 'object' ? state.rulesExtra : {}) };
     const result = await callSkill('pinboard', 'createGroupV2', {
-      groupId:              state.groupId,
+      ...(state.groupId ? { groupId: state.groupId } : {}),
+      ...(asPersona ? { personaId: asPersona } : {}),
+      ...(state.idPrefix ? { idPrefix: state.idPrefix } : {}),
+      ...(asPersona && state.relayUrl ? { relayUrl: state.relayUrl } : {}),
       name:                 state.name,
       rules,
       keyRotationMode:      state.keyRotationMode,
@@ -731,6 +702,7 @@ export async function finalSubmit({ state, callSkill, shareRelease = null, relea
       ...(state.groupPodUri ? { groupPodUri: state.groupPodUri } : {}),
     });
     if (result?.error) throw new Error(result.error);
+    state.groupId = result.groupId ?? state.groupId;
     // The founder's persona says what it discloses here — through the same seam the pair roster founds with.
     // AFTER the create, and never able to undo it: a release that does not land is reported on the result and
     // the next Mij share carries it. No seam (the programmatic creates: the help circle, the pair circles) or
@@ -761,8 +733,6 @@ export async function finalSubmit({ state, callSkill, shareRelease = null, relea
     }
     return { result, state, released, named };
   } catch (err) {
-    // a create that did not happen gives the circle back to the default
-    if (bound) await callSkill('household', 'bindCirclePersona', { circleId: state.groupId, personaId: null }).catch(() => {});
     state.submitError = err?.message ?? String(err);
     state.submitting  = false;
     return { state, released: Promise.resolve(false), named: Promise.resolve(false) };

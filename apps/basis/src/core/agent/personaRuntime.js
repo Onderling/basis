@@ -41,7 +41,7 @@ const CIRCLE_ADDRESS_MEMO_MAX = param({ key: 'persona.circleAddressMemoMax', sco
  *   circleRoot: {epoch: number, seed: Uint8Array}|null, enrolledDevice: object|null,
  *   circleIdentityFor: (circleId: string) => Promise<object>, circleAddressFor: (circleId: string) => string,
  *   circleSealingKeyPairFor: (circleId: string) => object, authorityPubKeyB64: string|null,
- *   ceremonyCommitmentFor: (circleId: string) => string|null,
+ *   ceremonyCommitmentFor: (circleId: string, nonce?: string|null) => string|null,
  *   initialPersonKey: object|null, derivedLinkKeyPub: string|null,
  *   chatId: object|null, personKey: object|null, personIdentity: object|null,
  * }>}
@@ -246,14 +246,17 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
   // Memoised per circle on THIS runtime: both inputs (this const authority key and the circle id) never change while the
   // runtime lives — a re-key moves the circle ROOT (`switchCircleRoot`), not the authority — and the membership lane
   // asked for it at every statement it checked. Bounded like the address memo; never persisted.
-  const commitments = new Map();   // circleId → commitment
-  const ceremonyCommitmentFor = (circleId) => {
+  // `nonce`: the creation's, when this persona FOUNDED the circle (its commitment there is made from the nonce, because
+  // the circle's id is made from the commitment: core foundingId.js); null for a circle it joined.
+  const commitments = new Map();   // circleId|nonce → commitment
+  const ceremonyCommitmentFor = (circleId, nonce = null) => {
     if (!authorityPubKeyB64) return null;
-    let c = commitments.get(circleId);
+    const memo = `${circleId}|${nonce ?? ''}`;
+    let c = commitments.get(memo);
     if (c === undefined) {
-      c = ceremonyCommitment(authorityPubKeyB64, circleId);
+      c = ceremonyCommitment(authorityPubKeyB64, typeof nonce === 'string' && nonce ? { nonce } : circleId);
       if (commitments.size >= CIRCLE_ADDRESS_MEMO_MAX) commitments.delete(commitments.keys().next().value);
-      commitments.set(circleId, c);
+      commitments.set(memo, c);
     }
     return c;
   };

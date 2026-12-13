@@ -5,11 +5,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { nameCoMembersFromCircles } from '../../src/v2/contactsSource.js';
-import { pairCircleIdFor } from '../../src/v2/pairCircleId.js';
 
 const KEY = 'VM6Qo3copBNTabcdefghijklmnopqrstuvwxyz01234';
 const row = { contactId: KEY, name: KEY };
-const pair = pairCircleIdFor('me-webid', KEY);
+const pair = 'pair-9a9a9a9a9a9a9a9a9a9a9a9a';
 
 describe('nameCoMembersFromCircles', () => {
   it('a shared circle names the row by the handle there', async () => {

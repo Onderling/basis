@@ -269,7 +269,7 @@
   },
   "createGroupV2": {
     "what": "Maak een kring die jij beheert, met regels en uitnodigingen.",
-    "params": {"groupId": "een vast kenmerk", "name": "de naam", "rules": "de regels", "storagePolicy": "waar de gegevens staan", "groupPodUri": "de pod van de kring", "inviteExpiresInHours": "hoeveel uur een uitnodiging geldt", "inviteMaxRedemptions": "hoe vaak een uitnodiging werkt", "keyRotationMode": "wanneer de sleutel wisselt", "rotationDays": "na hoeveel dagen"}
+    "params": {"groupId": "een vast kenmerk", "personaId": "de persona die de kring opricht", "name": "de naam", "rules": "de regels", "storagePolicy": "waar de gegevens staan", "groupPodUri": "de pod van de kring", "inviteExpiresInHours": "hoeveel uur een uitnodiging geldt", "inviteMaxRedemptions": "hoe vaak een uitnodiging werkt", "keyRotationMode": "wanneer de sleutel wisselt", "rotationDays": "na hoeveel dagen"}
   },
   "redeemMembershipCode": {
     "what": "Doe mee met een kring met een code.",

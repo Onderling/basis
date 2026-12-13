@@ -33,7 +33,7 @@ import {
 } from '../../src/v2/enrollOffer.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'enroll-offer-circle';
+let CIRCLE;
 
 const memStorage = () => {
   const m = new Map();
@@ -157,7 +157,7 @@ describe('the enroll offer — the transport-bootstrap corridor over the real ha
     ]);
     bus = await connectNodesOverBus([B, A]);
     for (const n of [B, A]) { wireMembershipReceiver(n); wireMembershipCatchUp(n); }
-    await createCircle(B, { groupId: CIRCLE, name: 'Enroll offer' });
+    await createCircle(B, { setId: (id) => { CIRCLE = id; }, name: 'Enroll offer' });
     const okJoin = await joinExistingCircle(B, A, { groupId: CIRCLE, handle: 'anna' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([B, A], CIRCLE);
@@ -282,7 +282,7 @@ describe('the enroll offer — the sibling is not there when the new device firs
     ]);
     bus = await connectNodesOverBus([B, A]);
     for (const n of [B, A]) { wireMembershipReceiver(n); wireMembershipCatchUp(n); }
-    await createCircle(B, { groupId: CIRCLE, name: 'Enroll offer' });
+    await createCircle(B, { setId: (id) => { CIRCLE = id; }, name: 'Enroll offer' });
     const okJoin = await joinExistingCircle(B, A, { groupId: CIRCLE, handle: 'anna' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([B, A], CIRCLE);

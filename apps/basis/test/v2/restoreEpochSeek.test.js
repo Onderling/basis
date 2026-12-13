@@ -25,6 +25,14 @@ describe('a restored device finds the epoch its members hold', () => {
     expect(moves).toEqual([2, 3, 4, 1]);
   });
 
+  it('the epoch the own row names comes first, also below the start, and is not tried twice', async () => {
+    const below = harness([1]);
+    expect(await below.seek.seek(4, { first: [1] })).toEqual({ found: 1, tried: [1] });
+    const above = harness([9], 3);
+    expect(await above.seek.seek(1, { first: [3, 1] })).toEqual({ found: null, tried: [3, 2, 4] });
+    expect(above.moves).toEqual([3, 2, 4, 1]);
+  });
+
   it('a bound of 0 tries nothing and moves nowhere', async () => {
     const { seek, moves } = harness([1], 0);
     expect(await seek.seek(0)).toEqual({ found: null, tried: [] });

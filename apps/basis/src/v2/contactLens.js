@@ -10,9 +10,9 @@
  * pair circle — and the LEVEL sets that persona's disclosure for the pair circle's context. Say it that way on every
  * surface: "dit contact kent een andere jij".
  *
- * The pair circle's id is computable before the circle exists (`pairCircleIdFor`), so the level can be set at add
- * time for a circle that is founded only at the first exchange — and the founding then says a release that
- * already honours it.
+ * The pair circle is founded only at the first exchange, and its id is the founder's to mint, so at the add there is
+ * usually no circle to set the level for: the contact ROW records it (`revealPreset`), and the founding and the join
+ * set it for the circle before its release is said (`pairRoster.js`). A pair circle that already exists gets it here.
  */
 import { decodeContactCard, contactCardFromLink, CONTACT_SCHEME } from './contactCardLink.js';
 
@@ -22,7 +22,7 @@ const cardOf = (p) => {
   const o = contactCardFromLink(p);
   return o.ok ? o.payload : p;
 };
-import { pairCircleIdFor } from './pairCircleId.js';
+import { findPairCircle } from './pairRoster.js';
 import { DEFAULT_PERSONA, personaOfContact } from './contactPersona.js';
 import { personaPresetKeys } from './memberCards.js';
 import { bookRowsOf } from './contactsSource.js';
@@ -33,16 +33,15 @@ import {
 } from '../core/wizards/joinGroupState.js';
 
 /**
- * The pair circle's id for a contact. The shell hands in the pair roster's own `pairCircleIdFor` — the one that
- * founds the circle, so the two can never disagree about which circle "theirs" is; `whoAmI` is only the fallback.
+ * The pair circle with a contact, when this device holds one; null before it is founded. The shell hands in the pair
+ * roster's own `pairCircleIdFor`; without it, the same lookup (`findPairCircle`), so the two never disagree.
  */
 async function pairIdFor(contactWebid, { pairCircleIdOf = null, callSkill } = {}) {
   if (typeof contactWebid !== 'string' || !contactWebid) return null;
-  if (typeof pairCircleIdOf === 'function') { try { return pairCircleIdOf(contactWebid) ?? null; } catch { return null; } }
-  let me = null;
-  try { me = (await callSkill('pinboard', 'whoAmI', {}))?.webid ?? null; } catch { me = null; }
-  if (typeof me !== 'string' || !me || me === contactWebid) return null;
-  try { return pairCircleIdFor(me, contactWebid); } catch { return null; }
+  if (typeof pairCircleIdOf === 'function') { try { return (await pairCircleIdOf(contactWebid)) ?? null; } catch { return null; } }
+  let self = null;
+  try { self = (await callSkill('pinboard', 'whoAmI', {}))?.webid ?? null; } catch { self = null; }
+  return findPairCircle({ callSkill, contactWebid, self });
 }
 
 /**
@@ -138,9 +137,9 @@ function tellContactAdded(contact) {
 }
 
 /**
- * Add the contact AS the chosen persona, at the chosen level. The level is set for the pair circle's context
- * FIRST, so whatever founds that circle later says a release that already honours it; then the row is written
- * with the persona. A level that fails to set does not stop the add — the default disclosure is strict.
+ * Add the contact AS the chosen persona, at the chosen level. The row records both; a pair circle already held with
+ * them gets the level FIRST (a new contact has none yet: the founding sets it from the row). A level that fails to set
+ * does not stop the add — the default disclosure is strict.
  */
 export async function addContactAs({ callSkill, payload: given, persona = DEFAULT_PERSONA, revealPreset = null, pairCircleIdOf = null, adoptPoint = null, checkPoint = null, linkToken: tokenGiven = null } = {}) {
   // a shared link: its card is added, its one-time token kept with the contact (L806); a bare card carries none

@@ -65,6 +65,22 @@ export function referringAround(words = GATE_WORDS) {
   return out;
 }
 
+/** The words for a list ("de lijst Feest", "boodschappenlijstje"; the gate files' `_list`), every language together,
+ *  lower-cased, longest first. */
+export function listWords(words = GATE_WORDS) {
+  const out = new Set();
+  for (const entries of Object.values(words)) for (const w of entries?._list?.words ?? []) out.add(String(w).toLowerCase());
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** The words before a circle's name at the end of a line ("… in de kring Thuis"; the gate files' `_inCircle`), every
+ *  language together, lower-cased, longest first. */
+export function inCircleWords(words = GATE_WORDS) {
+  const out = new Set();
+  for (const entries of Object.values(words)) for (const w of [...(entries?._inCircle?.words ?? []), ...(entries?._inCircle?.bare ?? [])]) out.add(String(w).toLowerCase());
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
 /** The whole lines that ask for help, every language together, lower-cased. */
 export function helpWords(words = GATE_WORDS) {
   const out = new Set();

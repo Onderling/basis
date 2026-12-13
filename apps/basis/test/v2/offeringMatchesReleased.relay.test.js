@@ -14,7 +14,7 @@ import { shareDisclosureToCircle, createDisclosureShareMemo } from '../../src/co
 import { findOfferingMatches } from '@onderling/kring-host/findOfferingMatches';
 import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 
-const G = 'offer-released';
+let G;
 let relay; let A; let B;
 afterAll(async () => { await teardown(A, B); await relay?.stop?.(); });
 
@@ -22,7 +22,7 @@ it("the asker's matcher finds a member for what they released — and never for 
   relay = await startJourneyRelay();
   [A, B] = await Promise.all([bootRealAgentNode('asker', { itemsLane: true }), bootRealAgentNode('offerer', { itemsLane: true })]);
   await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-  await createCircle(A, { groupId: G, name: 'Straat' });
+  await createCircle(A, { setId: (id) => { G = id; }, name: 'Straat' });
   await bindCircleAddresses([A], G); await bindCircleAddressKeysFor({ agent: A.agent, circleId: G });
   expect((await joinExistingCircle(A, B, { groupId: G, handle: 'bram' })).joined.ok).toBe(true);
   await bindCircleAddresses([B], G); await bindCircleAddressKeysFor({ agent: B.agent, circleId: G });

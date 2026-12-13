@@ -128,7 +128,6 @@ export function makeRosterSeedServer({ callSkill, signerPromise, delegationRecor
             ...(typeof m.pubKey === 'string' && m.pubKey ? { pubKey: m.pubKey } : {}),
             ...(typeof m.circleAddress === 'string' && m.circleAddress ? { circleAddress: m.circleAddress } : {}),
             ...(Array.isArray(m.circleAddresses) && m.circleAddresses.length ? { circleAddresses: m.circleAddresses } : {}),
-            ...(typeof m.ceremonyCommitment === 'string' && m.ceremonyCommitment ? { ceremonyCommitment: m.ceremonyCommitment } : {}),
           }));
       } catch { memberRows = []; }
       // nothing to seed — silence, not an empty parcel. A circle with only its FOUNDER has no trail row (a creator never
@@ -214,7 +213,6 @@ export function makeRosterSeedReceiver({ callSkill, verifyDeviceSet, selfPubKey,
           const a = await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
             groupId: body.circleId, memberWebid: body.own.memberWebid, circleAddress: body.own.circleAddress,
             circleAddressProof: body.own.circleAddressProof,
-            ...(body.own.ceremonyCommitment ? { ceremonyCommitment: body.own.ceremonyCommitment, ceremonyCommitmentProof: body.own.ceremonyCommitmentProof } : {}),
             ...(body.own.personaProperties ? { personaProperties: body.own.personaProperties } : {}),
           });
           // A refusal here is worth a line: the sibling's own address did not bind, so everything it

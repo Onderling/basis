@@ -85,7 +85,7 @@ export function makeHandleGroupRedeemRequest({
   if (typeof sendPeer  !== 'function') throw new Error('makeHandleGroupRedeemRequest: sendPeer required');
 
   return async function handleGroupRedeemRequest(fromAddr, payload) {
-    const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, memberProof, personaProperties, rulesAccepted, personKey, profileKind, podWebId } = payload ?? {};
+    const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, memberProof, personaProperties, rulesAccepted, joinPair, profileKind, podWebId } = payload ?? {};
     if (!requestId || !groupId || !code) {
       logger.warn?.('[peer] group-redeem-request missing fields', payload);
       return;
@@ -108,8 +108,8 @@ export function makeHandleGroupRedeemRequest({
         ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}),
         // task #80 — the joiner's acceptance, recorded verbatim onto the admin-signed join statement.
         ...(typeof rulesAccepted === 'string' && rulesAccepted ? { rulesAccepted } : {}),
-        // The joiner's FIRST person key (2026-09-16), forwarded verbatim onto the admin-signed join like the acceptance.
-        ...(personKey && typeof personKey === 'object' ? { personKey } : {}),
+        // What the joiner brings (core joinPair.js), forwarded onto the admin-signed join; the writer checks they signed it.
+        ...(joinPair && typeof joinPair === 'object' ? { joinPair } : {}),
         // The joiner's own profile kind: it counts only on a code the admin minted for a bot — the admin decides.
         ...(profileKind === 'function' ? { profileKind: 'function' } : {}),
         // Property layer — the joiner's disclosed persona properties, forwarded to the admin's roster.
@@ -260,7 +260,7 @@ export function ownProvenCircleAddress(groupId, { circleAddressFor, signCircleAd
  * @returns {(args: {adminPeerAddr: string, groupId: string, code: string, shareCard?: boolean, peerDisplay?: string}) => Promise<{ok?: boolean, codeId?: string, validUntil?: number, error?: string}>}
  */
 export function makeSendGroupRedeemRequest({
-  currentPersonKey = null,   // () => { version, pubKey } | null — this device's person key, announced on the join
+  joinPairFor = null,   // (groupId) => joinPair | null — what the joining self brings, signed by it (core joinPair.js)
   // (groupId) => { webid, sendAs, personKey } | null — WHO joins this circle: the persona it is being joined as. A
   // persona's redeem leaves AS that persona (its own socket) and announces ITS person key; the default's is unchanged.
   circleSelfFor = null,
@@ -335,11 +335,8 @@ export function makeSendGroupRedeemRequest({
     let self = null;
     try { self = typeof circleSelfFor === 'function' ? (circleSelfFor(groupId) ?? null) : null; } catch { self = null; }
     const asPersona = typeof self?.sendAs === 'string' && self.sendAs ? self.sendAs : null;
-    let ownKey = null;
-    if (asPersona) ownKey = self.personKey ?? null;
-    else {
-      try { ownKey = typeof currentPersonKey === 'function' ? (currentPersonKey() ?? null) : null; } catch { ownKey = null; }
-    }
+    let joinPair = null;
+    try { joinPair = typeof joinPairFor === 'function' ? (joinPairFor(groupId) ?? null) : null; } catch { joinPair = null; }
     let kind = null;
     try { kind = typeof profileKind === 'function' ? await profileKind() : null; } catch { kind = null; }
     let ownPodWebId = null;
@@ -382,8 +379,8 @@ export function makeSendGroupRedeemRequest({
         ...(peerDisplay ? { peerDisplay }     : {}),
         ...linkArg,
         ...(typeof rulesAccepted === 'string' && rulesAccepted ? { rulesAccepted } : {}),
-        // This device's FIRST person key, for the admin-signed join (the self-join path announces it itself).
-        ...(ownKey ? { personKey: ownKey } : {}),
+        // What this self brings, for the admin-signed join.
+        ...(joinPair ? { joinPair } : {}),
         ...(kind === 'function' ? { profileKind: 'function' } : {}),
         // Property layer — the joiner's disclosed persona properties (from finalSubmit), forwarded to the admin.
         ...(personaProperties && Object.keys(personaProperties).length ? { personaProperties } : {}),

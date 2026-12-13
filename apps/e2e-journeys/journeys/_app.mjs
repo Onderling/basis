@@ -24,7 +24,7 @@
 // Everything here runs against WHATEVER relay the runner was given, so an app-composition journey
 // works locally and against a deployment (`node run.mjs wss://relay.example.com`) unchanged.
 import {
-  bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle,
+  bootRealAgentNode, connectNodesOverRelay, createCircle, newCircleId, joinExistingCircle,
   bindCircleAddresses, teardown, sendCircleChat,
 } from '../../basis/test/support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../basis/src/v2/householdRosterPairing.js';
@@ -193,7 +193,8 @@ export function wireLanes(node) {
  *
  * @param {object} a
  * @param {string} a.relayUrl
- * @param {string} a.circleId
+ * @param {string|null} [a.circleId]  only for a pod-backed circle, whose people are booted on its pod; else it is minted here
+ * @param {((id: string) => void)|null} [a.setId]  handed the id before the circle is made
  * @param {string[]} a.handles  one per person; the FIRST is the circle's creator/admin
  * @param {object|null} [a.pod]  a `makeSharedPod()` — every member's circle store then write-throughs
  *   to it (the "with a central pod" mode). Omit for the pod-less mode.
@@ -201,12 +202,14 @@ export function wireLanes(node) {
  *   safety journey needs in order to ask "what can someone who was never let in actually do?"
  * @returns {Promise<{people: object[], admin: object, outsiders: object[], circleId: string, pod: object|null, close: () => Promise<void>}>}
  */
-export async function bootAppCircle({ relayUrl, circleId, handles, pod = null, outsiders = [] }) {
-  const people = await bootPeople({ relayUrl, handles: [...handles, ...outsiders], pod, circleId });
+export async function bootAppCircle({ relayUrl, circleId: given = null, setId = null, handles, pod = null, outsiders = [] }) {
+  const people = await bootPeople({ relayUrl, handles: [...handles, ...outsiders], pod, circleId: given });
 
   const guests = people.slice(handles.length);   // on the relay, deliberately not in the circle
   const members = people.slice(0, handles.length);
   const [admin, ...joiners] = members;
+  const circleId = given ?? newCircleId(admin);
+  setId?.(circleId);
   // A circle's storage mode is chosen AT CREATION — `setCircleStoragePolicy` cannot move an existing
   // circle onto a pod (`storage-policy-writer-unavailable`; the code records why: "the only way a
   // basis circle becomes pod-backed is to be CREATED that way"). So the pod mode creates it that way.
@@ -217,7 +220,7 @@ export async function bootAppCircle({ relayUrl, circleId, handles, pod = null, o
     });
     if (created?.error) throw new Error(`pod-backed create failed: ${JSON.stringify(created)}`);
   } else {
-    await createCircle(admin, { groupId: circleId, name: circleId });
+    await createCircle(admin, { groupId: circleId, name: 'Kring' });
   }
   for (let i = 0; i < joiners.length; i += 1) {
     const r = await joinExistingCircle(admin, joiners[i], { groupId: circleId, handle: handles[i + 1] });

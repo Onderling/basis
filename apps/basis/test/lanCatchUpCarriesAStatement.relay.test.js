@@ -23,7 +23,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { registerCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
-const CIRCLE = 'lan-catch-up-circle';
+let CIRCLE;
 const chatIn = (node) => node.chatRail.storedStatements(CIRCLE).map((s) => s?.body?.payload?.text).filter(Boolean);
 
 describe('a member only the LAN reaches catches up a statement from the member who reaches both', () => {
@@ -54,7 +54,7 @@ describe('a member only the LAN reaches catches up a statement from the member w
     await dana.agent.connectPeerTransport({ relayUrl: lan.url, onPeerMessage: (e) => dana._routerRef.fn?.(e), awaitRelayReady: true });
     expect((anna.agent.relays?.list?.() ?? []).map((r) => r.url).sort(), 'Anna is on both rungs').toEqual([relay.url, lan.url].sort());
 
-    await createCircle(anna, { groupId: CIRCLE, name: 'Straat' });
+    await createCircle(anna, { setId: (id) => { CIRCLE = id; }, name: 'Straat' });
     const casJoin = await joinExistingCircle(anna, cas, { groupId: CIRCLE, handle: 'cas' });
     expect(casJoin.joined?.ok, JSON.stringify(casJoin.joined)).toBe(true);
     const danaJoin = await joinExistingCircle(anna, dana, { groupId: CIRCLE, handle: 'dana' });

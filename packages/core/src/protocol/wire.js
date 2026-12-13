@@ -13,10 +13,10 @@
  */
 
 /** The wire this build speaks. */
-export const WIRE_VERSION = 1;
+export const WIRE_VERSION = 2;
 
 /** The lowest wire this build accepts from a peer. */
-export const MIN_WIRE = 1;
+export const MIN_WIRE = 2;
 
 /** The envelope field that carries the wire, inside the signature. */
 export const WIRE_FIELD = '_w';

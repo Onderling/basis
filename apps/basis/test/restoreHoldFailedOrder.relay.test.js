@@ -25,7 +25,7 @@ import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 import { HISTORY_LOADING } from '../src/v2/restoreHold.js';
 import { DEVICE_DELEGATIONS_KEY } from '@onderling/agent-registry';
 
-const CIRCLE = 'thuis-restore-hold';
+let CIRCLE;
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -86,7 +86,7 @@ describe('the restore\'s hold, in the failed order of the phone walks', () => {
     bea = await bootRealAgentNode('bea', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     beaRef.node = bea;
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await pairCircle(phone, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { CIRCLE = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE);
     await sendCircleChat(phone, { groupId: CIRCLE, msgId: 'pre-1', text: 'voordat de telefoon kwijtraakte' });
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
@@ -163,7 +163,7 @@ describe('the restore\'s hold, with the mirror off: an empty pod waits for a mem
   const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
   const beaRef = {}; const newRef = {};
   const productionBinding = (ref) => rosterBindingVerifier((app, op, args) => ref.node.agent.callSkill(app, op, args));
-  const CIRCLE2 = 'thuis-mirror-off';
+  let CIRCLE2;
 
   beforeAll(async () => {
     relay = await startJourneyRelay();
@@ -172,7 +172,7 @@ describe('the restore\'s hold, with the mirror off: an empty pod waits for a mem
     bea = await bootRealAgentNode('bea-off', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     beaRef.node = bea;
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await pairCircle(phone, bea, { groupId: CIRCLE2, name: 'Thuis', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { CIRCLE2 = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE2);
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});

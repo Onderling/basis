@@ -13,12 +13,12 @@ import { until } from '../support/pairRealAgents.js';
 import { bootAnnaTwoDevices } from '../support/annaTwoDevices.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
 
-const GROUP = 'anna-own-lists';
+let GROUP;
 const OWN = OWN_DEVICES_SCOPE;
 
 describe("a person's own lists between their devices", () => {
   let w;
-  beforeAll(async () => { w = await bootAnnaTwoDevices({ group: GROUP }); }, 180_000);
+  beforeAll(async () => { w = await bootAnnaTwoDevices({ setGroup: (id) => { GROUP = id; } }); }, 180_000);
   afterAll(async () => { await w?.close?.(); });
 
   it('a list made as the general self is read on the other device; one made as Werk does not go to a device without Werk', async () => {

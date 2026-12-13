@@ -125,10 +125,6 @@ export function ownAnnouncementFor({ agent, circleId, primary = false } = {}) {
     signCircleAddress: (cid, address) => agent?.signCircleLink?.(cid, cid, address) ?? null,
     // …and the member's own key over the same message (`memberProof`): a new address on a member's row needs it
     memberProofFor: (cid, address) => agent?.memberProofFor?.(cid, address) ?? null,
-    // The ceremony commitment (who may retire this address: the owner root — core ceremonyCommitment.js),
-    // declared by this device and signed with this circle's key. Absent on a host that has no root pubkey.
-    ceremonyCommitmentFor: (cid) => agent?.ceremonyCommitmentFor?.(cid) ?? null,
-    signCeremonyCommitment: (cid, address, commitment) => agent?.signCeremonyCommitment?.(cid, address, commitment) ?? null,
   });
 }
 
@@ -239,7 +235,6 @@ export async function announceOwnCircleAddress({ agent, circleId, primary = fals
         circleAddress:      announcement.circleAddress,
         circleAddressProof: announcement.circleAddressProof,
         ...(announcement.primary ? { primary: true } : {}),
-        ...(announcement.ceremonyCommitment ? { ceremonyCommitment: announcement.ceremonyCommitment, ceremonyCommitmentProof: announcement.ceremonyCommitmentProof } : {}),
       });
     } catch (err) {
       logger?.warn?.('[circle-address] recording my own address failed', err?.message ?? err);
@@ -530,7 +525,6 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           circleAddressProof: one.circleAddressProof,
           // the member's choice of primary rides the announcement (sync-policy §12)
           ...(one.primary ? { primary: true } : {}),
-          ...(one.ceremonyCommitment ? { ceremonyCommitment: one.ceremonyCommitment, ceremonyCommitmentProof: one.ceremonyCommitmentProof } : {}),
           // The member's release rides along, completing the roster projection (a released name
           // reaches this device). Absent on a release-less announcement — carried only when present.
           ...(one.personaProperties ? { personaProperties: one.personaProperties } : {}),

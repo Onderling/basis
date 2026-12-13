@@ -29,8 +29,8 @@ import {
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { shareDisclosureToCircle, createDisclosureShareMemo } from '../../src/core/handlers/personaPropsUpdate.js';
 
-const X = 'circle-x-release-bus';
-const Y = 'circle-y-release-bus';
+let X;
+let Y;
 // `itemsLane: true` gives each node its DEVICE LOG — without one the factory builds no membership rail, so
 // nothing can be said on the lane at all (the release included). The shells always have one.
 const NO_FALLBACK = { itemsLane: true, agentOpts: { allowAddressFallback: false } };
@@ -62,7 +62,7 @@ describe('release propagation over the BUS — per-circle gated delivery to a th
     await connectNodesOverBus([admin, cato, anne, yuri]);
 
     // Circle X — admin, cato, anne
-    await createCircle(admin, { groupId: X, name: 'Circle X' });
+    await createCircle(admin, { setId: (id) => { X = id; }, name: 'Circle X' });
     await settle(admin, X);
     expect((await joinExistingCircle(admin, cato, { groupId: X, handle: 'cato' })).joined.ok).toBe(true);
     await settle(cato, X);
@@ -70,7 +70,7 @@ describe('release propagation over the BUS — per-circle gated delivery to a th
     await settle(anne, X);
 
     // Circle Y — admin, cato (SAME person, second circle), yuri
-    await createCircle(admin, { groupId: Y, name: 'Circle Y' });
+    await createCircle(admin, { setId: (id) => { Y = id; }, name: 'Circle Y' });
     await settle(admin, Y);
     expect((await joinExistingCircle(admin, cato, { groupId: Y, handle: 'cato-y' })).joined.ok).toBe(true);
     await settle(cato, Y);

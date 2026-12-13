@@ -89,7 +89,7 @@ export async function createBrowserPinboardAgent({
   // The membership rider: device-log emitter + verified reader (absent → the store-based spine path).
   membershipEmit,
   membershipRead,
-  currentPersonKey = null,
+  joinPairFor = null,
   // The person's own profile (handle, display name, availability, place) — host-injected over the persona record
   // (lib/selfProfile.js); absent → held in memory.
   selfProfile = null,
@@ -144,7 +144,7 @@ export async function createBrowserPinboardAgent({
     circleSignerFor,       // circle-scoped spine signing (absent → legacy global-identity signer, unchanged)
     membershipEmit,        // the membership rider's device-log emitter (absent → store-based, unchanged)
     membershipRead,        // the rider's verified reader for the roster fold
-    currentPersonKey,      // the person key announced on a join/create (absent → none announced)
+    joinPairFor,      // what this person brings on a create (absent → nothing)
     selfProfile,           // the person's own profile over the persona record (absent → in memory)
     contactStore,          // the contact book's rows: the own-devices store (absent → in memory)
     contactSelfFor,        // which self a contact row is written as

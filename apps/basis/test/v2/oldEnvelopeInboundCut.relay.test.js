@@ -12,7 +12,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { startJourneyRelay } from '../support/testRelay.js';
 import { bootAppCircle, untilTrue, sendBypassingTheGate } from '../../../e2e-journeys/journeys/_app.mjs';
 
-const CIRCLE = 'old-envelope-cut';
+let CIRCLE;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const WHY = 'the receiver\'s refusal of an old or a stranger\'s shape is what is measured';
 const raw = (node, to, payload) => sendBypassingTheGate(node, to, payload, { reason: WHY });
@@ -23,7 +23,7 @@ describe('the old envelope wire, inbound', () => {
 
   it('writes nothing for a member or a stranger, counts the refusal; a stranger\'s pair request gets no items', async () => {
     relay = await startJourneyRelay();
-    circle = await bootAppCircle({ relayUrl: relay.url, circleId: CIRCLE, handles: ['anne', 'bram'], outsiders: ['eve'] });
+    circle = await bootAppCircle({ relayUrl: relay.url, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram'], outsiders: ['eve'] });
     const [anne, bram] = circle.people;
     const [eve] = circle.outsiders;
     const ref = `pseudo-pod://${anne.pubKey}/public/endorsements`;

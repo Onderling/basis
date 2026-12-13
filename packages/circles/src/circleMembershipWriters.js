@@ -1,6 +1,6 @@
 import { hasHumanRules } from './circleRulesDoc.js';
 import { addressHolderIn } from './circleAddress.js';
-import { personKeyAnnouncement, MEMBER_PROPS_FIELDS, verifyMemberProof } from '@onderling/core';
+import { verifyJoinPair, MEMBER_PROPS_FIELDS, verifyMemberProof } from '@onderling/core';
 import { releaseUnchanged } from '@onderling/agent-registry';
 
 /**
@@ -113,7 +113,7 @@ async function rulesAcceptanceRefusal(store, groupId, rulesAccepted) {
 }
 
 export async function redeemMembershipCode({
-  store, members, metrics, simulateSync, grantKey, emitSpine, currentPersonKey = null,
+  store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink, deriveSealingKey = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
@@ -243,7 +243,6 @@ export async function redeemMembershipCode({
   // unchanged. Optional — a caller that has not wired the spine simply skips it.
   // The join's authorization rides the SIGNED payload: the redemption row it stands on. The fold admits a
   // self-authored join only when that row exists (deny-favouring: a not-yet-arrived row defers, never forges).
-  const ownKey = personKeyAnnouncement(typeof currentPersonKey === 'function' ? currentPersonKey() : null);
   const ownJoin = await emitSpine?.({ kind: 'join', circleId: a.groupId, subject: from, actor: from, payload: {
     redemptionRef: item.id,
     // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
@@ -256,9 +255,7 @@ export async function redeemMembershipCode({
     // Rules acceptance rides the SIGNED join (task #80): the version the joiner accepted, or absent —
     // and absence is what a rules-gated fold refuses, on every receiving device.
     ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
-    // The FIRST person key rides the join (Frits 2026-09-16): device-in-circle signed, the same trust as the
-    // join; every later version is announced root-revealed (the person-key statement).
-    ...(ownKey ? { personKey: ownKey } : {}),
+    // No join pair (core joinPair.js): a join its own subject signs sets none, on every device that folds it.
   } });
   // MEMBERSHIP FIRST, THE KEY FOLLOWS: the grant comes after the join stands on the lane, and names it as the admission
   // it follows, so a recompute after a lost race can ask whether an exit came AFTER it (memberStatus). A grant that fails
@@ -372,7 +369,8 @@ export async function verifyMembershipCodeForPeer({
 
   // THE JOIN THIS ADMISSION SIGNS, built once: signed below, and kept on the redemption row, so a join the restore's hold
   // kept back (a restored device whose history has not answered) is signed from the row when it does (`signHeldJoins`)
-  const joinerKey = personKeyAnnouncement(a.personKey);
+  // what the joiner brings, passed on only when they signed it themselves (every device that folds this join checks again)
+  const pairHolds = verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid }) !== null;
   const joinPayload = {
     // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
     // as a shown hint only; nothing decides on it
@@ -388,8 +386,8 @@ export async function verifyMembershipCodeForPeer({
     // join; the acceptance value is the joiner's — recorded verbatim, refused-at-fold when absent on a
     // rules-gated circle.
     ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
-    // The joiner's FIRST person key, forwarded from the redeem request the same way — recorded verbatim.
-    ...(joinerKey ? { personKey: joinerKey } : {}),
+    // WHAT THE JOINER BRINGS (core joinPair.js): whose phrase may speak for them, and their first person key
+    ...(pairHolds ? { joinPair: a.joinPair } : {}),
     // THE ADDRESS THIS ADMISSION ADMITS, as verified above (its proof checked): for a person whose key forked, the fold
     // hears again what this address signs from here, and only this address (rosterFold.js, the way back after a fork)
     ...(verifiedCircleAddress ? { circleAddress: verifiedCircleAddress } : {}),

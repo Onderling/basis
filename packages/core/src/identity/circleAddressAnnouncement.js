@@ -40,7 +40,6 @@
 // across its circles; who wants it otherwise uses a persona per circle. A verifier takes the member from the ROW it
 // writes or reads (never from a field that travels with the proof), so a carrier who re-attributes a proven address
 // to another member breaks the proof.
-import { verifyCeremonyCommitmentDeclaration } from './ceremonyCommitment.js';
 import { circleLinkMessage, signCircleLink, signCircleLinkFromSeed, verifyCircleLink } from './circleLink.js';
 import { AgentIdentity } from './AgentIdentity.js';
 import { encode as b64encode } from '../crypto/b64.js';
@@ -74,7 +73,7 @@ export const CIRCLE_ADDRESS_ANNOUNCE_KIND = 'circle-address-announce';
  */
 export function circleAddressAnnouncement({
   circleId, memberWebid, circleAddress, circleAddressProof, personaProperties,
-  ceremonyCommitment, ceremonyCommitmentProof, primary, memberProof,
+  primary, memberProof,
 } = {}) {
   const s = (v) => (typeof v === 'string' ? v : '');
   const out = {
@@ -90,13 +89,6 @@ export function circleAddressAnnouncement({
   // the MEMBER's own key over the same link message (`memberProof`): the address proof is signed by the address's key,
   // which anyone can mint for any member; only this one says the member gave the address. Passed on unchanged.
   if (typeof memberProof === 'string' && memberProof) out.memberProof = memberProof;
-  // The member's CEREMONY COMMITMENT for this circle (who may retire this address: the owner root — see
-  // ceremonyCommitment.js), declared by the device and signed with the circle key the address proves, so a
-  // relaying carrier cannot substitute it. Optional on the wire; verified when present.
-  if (typeof ceremonyCommitment === 'string' && ceremonyCommitment && typeof ceremonyCommitmentProof === 'string' && ceremonyCommitmentProof) {
-    out.ceremonyCommitment = ceremonyCommitment;
-    out.ceremonyCommitmentProof = ceremonyCommitmentProof;
-  }
   // Only a non-empty plain object rides — never an array, never junk, and absent when empty so the
   // wire shape is byte-identical to a release-less announcement (conservation).
   if (personaProperties && typeof personaProperties === 'object' && !Array.isArray(personaProperties)
@@ -120,7 +112,7 @@ export function circleAddressAnnouncement({
  * @returns {{circleId, memberWebid, circleAddress, circleAddressProof}|null}
  */
 export function ownCircleAddressAnnouncement({
-  circleId, memberWebid, circleAddressFor, signCircleAddress, ceremonyCommitmentFor = null, signCeremonyCommitment = null, primary = false,
+  circleId, memberWebid, circleAddressFor, signCircleAddress, primary = false,
   memberProofFor = null,
 } = {}) {
   if (typeof circleAddressFor !== 'function' || typeof signCircleAddress !== 'function') return null;
@@ -131,15 +123,6 @@ export function ownCircleAddressAnnouncement({
     if (typeof circleAddress !== 'string' || !circleAddress) return null;
     const circleAddressProof = signCircleAddress(circleId, circleAddress, memberWebid);
     if (typeof circleAddressProof !== 'string' || !circleAddressProof) return null;
-    // The ceremony commitment rides when the host can declare one (it knows its owner root's public key)
-    // and sign the declaration with this circle's key. A host that cannot announces the address alone.
-    let commitment = null; let commitmentProof = null;
-    if (typeof ceremonyCommitmentFor === 'function' && typeof signCeremonyCommitment === 'function') {
-      try {
-        commitment = ceremonyCommitmentFor(circleId) ?? null;
-        commitmentProof = commitment ? signCeremonyCommitment(circleId, circleAddress, commitment) : null;
-      } catch { commitment = null; commitmentProof = null; }
-    }
     // …and the member's own key signs the same message (every device of the member holds it: an enrolled one too)
     let memberProof = null;
     if (typeof memberProofFor === 'function') {
@@ -148,7 +131,6 @@ export function ownCircleAddressAnnouncement({
     return circleAddressAnnouncement({
       circleId, memberWebid, circleAddress, circleAddressProof, primary,
       ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}),
-      ...(commitment && commitmentProof ? { ceremonyCommitment: commitment, ceremonyCommitmentProof: commitmentProof } : {}),
     });
   } catch {
     return null;   // no signable address → announce nothing, exactly as `ownProvenCircleAddress` does
@@ -206,11 +188,6 @@ export function verifyCircleAddressAnnouncement(announcement, expectedCircleId =
     proof:     a.circleAddressProof,
   });
   if (!proven) return null;
-  // A declared commitment must be signed by the very key the address proves; a bad one voids the whole
-  // announcement rather than being silently dropped (a forged commitment is an attack, not noise).
-  if (a.ceremonyCommitment && !verifyCeremonyCommitmentDeclaration({
-    circleId: a.circleId, circleAddress: a.circleAddress, commitment: a.ceremonyCommitment, proof: a.ceremonyCommitmentProof,
-  })) return null;
   return a;
 }
 

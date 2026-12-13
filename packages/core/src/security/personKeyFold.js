@@ -15,10 +15,9 @@
  *
  *   · SELF-SUBJECT: a `person-key` statement whose author is not its subject is ignored (one announces only one's
  *     own key).
- *   · THE FIRST KEY RIDES THE JOIN (Frits 2026-09-16, option A): a `join` or `create` statement may carry
- *     `payload.personKey = { version, pubKey }` for its SUBJECT — device-in-circle signed, the same trust as the
- *     join itself (an admin-authored join forwards the joiner's announcement verbatim, as it does the rules
- *     acceptance). A root-revealed `person-key` statement outranks a join-carried key at the same version.
+ *   · THE FIRST KEY RIDES THE JOIN (Frits 2026-09-16, option A), in the pair the member signed (`payload.joinPair`,
+ *     identity/joinPair.js). Only the member's FIRST one counts (`foldRoster` says which); every later key is root-revealed, and
+ *     a root-revealed `person-key` statement outranks the pair's key at the same version.
  *   · The HIGHEST version is current. Two announcements at one version and rank (the person's own
  *     equivocation, or a replay) resolve deterministically: the smaller hash wins, so every replica agrees.
  *   · Junk (no version, no key) is skipped, never thrown on.
@@ -45,30 +44,27 @@ export function isSelfPersonKeyStatement(s) {
     && personKeyFacts(s.payload) !== null;
 }
 
-/** The kinds whose payload may carry the subject's FIRST (or current) key, device-in-circle signed. */
-export const PERSON_KEY_CARRIER_KINDS = Object.freeze(new Set(['join', 'create']));
-
-/** A candidate `{ version, pubKey, hash, rank }` from a statement, or null. Rank 1 = root-revealed, 0 = join-carried. */
+/** A candidate `{ version, pubKey, hash, rank }` from a root-revealed statement (rank 1), or null. */
 function candidateOf(s) {
   if (!s || typeof s.subject !== 'string' || !s.subject) return null;
   const hash = typeof s.hash === 'string' ? s.hash : null;
   if (isSelfPersonKeyStatement(s)) return { version: s.payload.version, pubKey: s.payload.pubKey, hash, rank: 1 };
-  if (PERSON_KEY_CARRIER_KINDS.has(s.kind) && personKeyFacts(s.payload?.personKey) !== null) {
-    return { version: s.payload.personKey.version, pubKey: s.payload.personKey.pubKey, hash, rank: 0 };
-  }
   return null;
 }
 
 /**
  * Fold verified spine statements into each member's current person key: the higher version wins; at one version a
- * root-revealed person-key statement outranks a key carried by a join or create; then the smaller hash, so every
+ * root-revealed person-key statement outranks the key of the member's join pair; then the smaller hash, so every
  * replica settles on the same key.
  * @param {Array<object>} statements  verified spine bodies, authors resolved to member refs
+ * @param {Record<string, {personKey: {version: number, pubKey: string}, hash: string}>} [joinPairs]  what each member
+ *   brought when they joined (`foldRoster`'s answer)
  * @returns {Map<string, { version: number, pubKey: string, hash: string|null }>}  member ref → current key
  */
-export function foldPersonKeys(statements) {
+export function foldPersonKeys(statements, joinPairs = {}) {
   const out = new Map();
   if (!Array.isArray(statements)) return out;
+  for (const [subject, { personKey, hash }] of Object.entries(joinPairs ?? {})) out.set(subject, { ...personKey, hash, rank: 0 });
   for (const s of statements) {
     const next = candidateOf(s);
     if (!next) continue;

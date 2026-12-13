@@ -17,25 +17,32 @@
 // What a revocation reveals — the root public key — is seen by that circle's members only; someone who
 // sits in two of the person's circles and witnesses a revocation in both can link them. Stated cost.
 //
-// The commitment is DECLARED by the member's device and signed with the circle key the address proves
-// (`signCeremonyCommitment`), so a carrier relaying a member's announcement cannot substitute one.
+// The member's device declares the commitment once, when they join or make the circle, signed with the member key
+// (joinPair.js); every device reads it from that join.
 import { processSignatureMemo } from '../security/signatureMemo.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { encode as b64encode, decode as b64decode } from '../crypto/b64.js';
-import { verifyEd25519Strict } from '../crypto/ed25519Strict.js';
 import { ed25519KeyPairFromSeed, ed25519Sign } from '../crypto/ed25519Sign.js';   // signing + derivation behind the port a shell may speed up (L619)
 
 const COMMIT_DOMAIN = 'onderling-ceremony-commitment-v1';
+const FOUNDING_COMMIT_DOMAIN = 'onderling-founding-commitment-v1';
 const REVEAL_DOMAIN = 'onderling-ceremony-reveal-v1';
-const DECLARE_DOMAIN = 'onderling-ceremony-commitment-declare-v1';
 
 const hex = (bytes) => { let s = ''; for (const b of bytes) s += b.toString(16).padStart(2, '0'); return s; };
 
-/** The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation record's `by`). */
-export function ceremonyCommitment(authorityPubKeyB64, circleId) {
+/**
+ * The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation
+ * record's `by`). `from` is what it is made from: the circle's id, or for the person who FOUNDS the circle `{ nonce }`,
+ * the creation's nonce, because the id is made from this commitment (foundingId.js). The two never coincide.
+ * @param {string} authorityPubKeyB64
+ * @param {string|{nonce: string}} from
+ */
+export function ceremonyCommitment(authorityPubKeyB64, from) {
   if (typeof authorityPubKeyB64 !== 'string' || !authorityPubKeyB64) throw new Error('ceremonyCommitment: authorityPubKeyB64 required');
-  if (typeof circleId !== 'string' || !circleId) throw new Error('ceremonyCommitment: circleId required');
-  return hex(sha256(new TextEncoder().encode(`${COMMIT_DOMAIN}|${authorityPubKeyB64}|${circleId}`)));
+  const founding = !!from && typeof from === 'object';
+  const source = founding ? from.nonce : from;
+  if (typeof source !== 'string' || !source) throw new Error('ceremonyCommitment: a circleId or a founding nonce required');
+  return hex(sha256(new TextEncoder().encode(`${founding ? FOUNDING_COMMIT_DOMAIN : COMMIT_DOMAIN}|${authorityPubKeyB64}|${source}`)));
 }
 
 /** The signer's pubkey in the encoding every commitment and reveal uses — a persona's authority (`deriveProfileAuthority`). */
@@ -69,40 +76,18 @@ export function signCeremonyReveal(authoritySecret, { circleId, kind, subject, a
 
 /**
  * Verify a reveal against a row's commitment. Deny-by-default: no reveal, no commitment, a key that does not
- * hash to the commitment, or a signature that does not cover these exact facts → false.
+ * hash to the commitment, or a signature that does not cover these exact facts → false. `nonce`: the creation's, when
+ * the subject founded the circle; their commitment is then the founding one, and no other kind passes.
  */
-export function verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null } = {}) {
+export function verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null, nonce = null } = {}) {
   try {
     if (!reveal || typeof reveal.authorityPubKey !== 'string' || typeof reveal.sig !== 'string') return false;
     if (typeof commitment !== 'string' || !commitment) return false;
-    if (ceremonyCommitment(reveal.authorityPubKey, circleId) !== commitment) return false;
+    if (ceremonyCommitment(reveal.authorityPubKey, nonce === null ? circleId : { nonce }) !== commitment) return false;
     const msg = ceremonyRevealMessage({ circleId, kind, subject, authorRef, facts });
     const key = b64decode(reveal.authorityPubKey);
     const sig = b64decode(reveal.sig);
     if (key.length !== 32 || sig.length !== 64) return false;
     return processSignatureMemo().verifierFor('ceremony-reveal')(msg, reveal.sig, reveal.authorityPubKey) === true;
-  } catch { return false; }
-}
-
-/** The declaration a device signs with its per-circle key when it announces a commitment for its address. */
-export function ceremonyCommitmentDeclaration({ circleId, circleAddress, commitment }) {
-  return `${DECLARE_DOMAIN}|${String(circleId)}|${String(circleAddress)}|${String(commitment)}`;
-}
-
-/** Sign the declaration with a per-circle seed (the same key the address proves). Returns b64. */
-export function signCeremonyCommitmentFromSeed(circleSeed, { circleId, circleAddress, commitment } = {}) {
-  const kp = ed25519KeyPairFromSeed(circleSeed);
-  const msg = new TextEncoder().encode(ceremonyCommitmentDeclaration({ circleId, circleAddress, commitment }));
-  return b64encode(ed25519Sign(msg, kp.secretKey));
-}
-
-/** Verify a declared commitment against the (proven) circle address that declared it. */
-export function verifyCeremonyCommitmentDeclaration({ circleId, circleAddress, commitment, proof } = {}) {
-  try {
-    if (typeof commitment !== 'string' || !commitment || typeof proof !== 'string' || !proof) return false;
-    const msg = new TextEncoder().encode(ceremonyCommitmentDeclaration({ circleId, circleAddress, commitment }));
-    const key = b64decode(circleAddress); const sig = b64decode(proof);
-    if (key.length !== 32 || sig.length !== 64) return false;
-    return verifyEd25519Strict(msg, sig, key);
   } catch { return false; }
 }

@@ -15,7 +15,7 @@ import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'circle-caretaker-handover';
+let CIRCLE;
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 const settleMember = async (node, circleId) => { await bindCircleAddresses([node], circleId); await bindCircleAddressKeysFor({ agent: node.agent, circleId }); };
 const admins = (roster) => roster.filter((m) => m?.role === 'admin').map((m) => m.webid).sort();
@@ -29,7 +29,7 @@ describe('handing a circle over, and the last admin walking out', () => {
     const opts = () => ({ agentOpts: { allowAddressFallback: false, deviceLog: new EventLog({ initial: [], muted: [] }) } });
     [founder, bram, cato] = await Promise.all(['founder', 'bram', 'cato'].map((n) => bootRealAgentNode(n, opts())));
     await connectNodesOverRelay([founder, bram, cato], { relayUrl: relay.url });
-    await createCircle(founder, { groupId: CIRCLE, name: 'Overdracht' });
+    await createCircle(founder, { setId: (id) => { CIRCLE = id; }, name: 'Overdracht' });
     await settleMember(founder, CIRCLE);
     for (const [who, handle] of [[bram, 'bram'], [cato, 'cato']]) {
       expect((await joinExistingCircle(founder, who, { groupId: CIRCLE, handle })).joined.ok).toBe(true);

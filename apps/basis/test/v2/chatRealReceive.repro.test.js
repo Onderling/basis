@@ -7,13 +7,13 @@ import { bootRealAgentNode, connectAgentsOverBus, pairCircle, until, teardown, s
 describe('REPRO — circle chat via the REAL receiver (InternalTransport)', () => {
   it('a signed statement A -> B verifies at the rail and renders', async () => {
     const A = await bootRealAgentNode('A');
-    const aCid = await A.agent.circleIdentityFor('peer-circle');
+    let aCid = null;
     const B = await bootRealAgentNode('B', {
-      verifyChatBinding: async ({ author, ref }) => ref === A.pubKey && author === aCid.pubKey,
+      verifyChatBinding: async ({ author, ref }) => ref === A.pubKey && author === aCid?.pubKey,
     });
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B);
-    const groupId = 'peer-circle';
+    const { groupId } = await pairCircle(A, B);
+    aCid = await A.agent.circleIdentityFor(groupId);
     const msgId = 'm-' + Math.random().toString(36).slice(2);
     const text = 'hello via the real receiver';
     const r = await sendCircleChat(A, { groupId, msgId, text });

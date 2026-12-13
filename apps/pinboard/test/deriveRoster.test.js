@@ -7,7 +7,7 @@
  * `confirmedBy`, display-field left-join, and key backfill from the trail.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { signSpine, AgentIdentity, deriveCircleAddress, signCircleLinkFromSeed, Bootstrap } from '@onderling/core';
+import { signJoinPair, signSpine, AgentIdentity, deriveCircleAddress, signCircleLinkFromSeed, Bootstrap } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { deriveRoster, proveLinksAhead } from '../src/lib/deriveRoster.js';
 
@@ -151,15 +151,16 @@ describe('deriveRoster', () => {
       expect(b.circleAddresses, 'both proven addresses, primary first').toEqual([addrOf(1), addrOf(2)]);
     });
 
-    it('the CEREMONY COMMITMENT rides the row (who may retire this member: their owner root)', () => {
+    it('the CEREMONY COMMITMENT on the row (who may retire this member: their owner root) is what they brought when they joined', () => {
       const commitment = 'c0ffee'.padEnd(64, '0');
       const roster = deriveRoster({
-        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1), ceremonyCommitment: commitment })],
+        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1) })],
+        joinPairs: { B: { commitment, personKey: { version: 1, pubKey: 'B-1' }, hash: 'h' } },
       });
       expect(roster.find((m) => m.webid === 'B').ceremonyCommitment).toBe(commitment);
-      // absent on the trail → absent on the row (a row without one cannot be revoked by statement — deny)
+      // brought nothing → nothing on the row, also when the trail row says one (a row without one cannot be revoked by statement — deny)
       const bare = deriveRoster({
-        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1) })],
+        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1), ceremonyCommitment: commitment })],
       });
       expect(bare.find((m) => m.webid === 'B').ceremonyCommitment).toBeUndefined();
     });
@@ -562,15 +563,17 @@ describe('the roster row carries the member\'s CURRENT person key (the person-ke
 });
 
 describe('the FIRST person key rides the join (option A) — the row carries it before any ceremony', () => {
-  it('a join-carried key lands on the row; a root-revealed statement supersedes it', () => {
-    const base = { redemptions: [redemption({ redeemedBy: 'B', circleAddress: 'addrB' })] };
-    const fromJoin = deriveRoster({ ...base, spineStatements: [{ kind: 'join', author: 'B', subject: 'B', payload: { redemptionRef: 'r', personKey: { version: 1, pubKey: 'B-1' } } }] });
-    expect(fromJoin.find((m) => m.webid === 'B').personKey).toEqual({ version: 1, pubKey: 'B-1' });
-    const rotated = deriveRoster({ ...base, spineStatements: [
-      { kind: 'join', author: 'B', subject: 'B', payload: { redemptionRef: 'r', personKey: { version: 1, pubKey: 'B-1' } } },
-      { kind: 'person-key', author: 'B', subject: 'B', payload: { version: 2, pubKey: 'B-2' } },
-    ] });
-    expect(rotated.find((m) => m.webid === 'B').personKey).toEqual({ version: 2, pubKey: 'B-2' });
+  it('the key a member brought, on the join an admin signed, lands on the row; one only written there does not; a root-revealed statement supersedes it', async () => {
+    const founder = await AgentIdentity.generate(new VaultMemory());
+    const bea = await AgentIdentity.generate(new VaultMemory());
+    const base = { redemptions: [redemption({ redeemedBy: bea.pubKey, signingPublicKey: bea.pubKey })], founderWebids: [founder.pubKey], foldAuthoritative: true };
+    const joined = (payload) => signSpine(founder, { kind: 'join', circleId: 'g1', subject: bea.pubKey, payload }).body;
+    const keyOf = (spineStatements) => deriveRoster({ ...base, spineStatements }).find((m) => m.webid === bea.pubKey)?.personKey;
+    expect(keyOf([joined({ personKey: { version: 1, pubKey: 'written' } })])).toBeUndefined();
+    const join = joined({ joinPair: signJoinPair(bea, { circleId: 'g1', commitment: 'c', personKey: { version: 1, pubKey: 'bea-1' } }) });
+    expect(keyOf([join])).toEqual({ version: 1, pubKey: 'bea-1' });
+    const rotated = signSpine(bea, { kind: 'person-key', circleId: 'g1', subject: bea.pubKey, parent: join.hash, payload: { authorRef: bea.pubKey, version: 2, pubKey: 'bea-2' } }).body;
+    expect(keyOf([join, rotated])).toEqual({ version: 2, pubKey: 'bea-2' });
   });
 });
 

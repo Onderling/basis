@@ -1437,10 +1437,17 @@ must be one this verifier answers to (`isOwnRelayName`), or the proof is refused
 **Kind:** function · **Import:** `ceremonyCommitment` from `'@onderling/core'`
 
 ```js
-ceremonyCommitment(authorityPubKeyB64, circleId)
+ceremonyCommitment(authorityPubKeyB64, from)
 ```
 
-The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation record's `by`).
+The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation
+record's `by`). `from` is what it is made from: the circle's id, or for the person who FOUNDS the circle `{ nonce }`,
+the creation's nonce, because the id is made from this commitment (foundingId.js). The two never coincide.
+
+**Parameters**
+
+- `authorityPubKeyB64` `string`
+- `from` `string|{nonce: string}`
 
 ### `authorityPubKeyB64Of`
 
@@ -1483,31 +1490,12 @@ authority derived from it, never by the root itself.
 **Kind:** function · **Import:** `verifyCeremonyReveal` from `'@onderling/core'`
 
 ```js
-verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null } = {})
+verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null, nonce = null } = {})
 ```
 
 Verify a reveal against a row's commitment. Deny-by-default: no reveal, no commitment, a key that does not
-hash to the commitment, or a signature that does not cover these exact facts → false.
-
-### `signCeremonyCommitmentFromSeed`
-
-**Kind:** function · **Import:** `signCeremonyCommitmentFromSeed` from `'@onderling/core'`
-
-```js
-signCeremonyCommitmentFromSeed(circleSeed, { circleId, circleAddress, commitment } = {})
-```
-
-Sign the declaration with a per-circle seed (the same key the address proves). Returns b64.
-
-### `verifyCeremonyCommitmentDeclaration`
-
-**Kind:** function · **Import:** `verifyCeremonyCommitmentDeclaration` from `'@onderling/core'`
-
-```js
-verifyCeremonyCommitmentDeclaration({ circleId, circleAddress, commitment, proof } = {})
-```
-
-Verify a declared commitment against the (proven) circle address that declared it.
+hash to the commitment, or a signature that does not cover these exact facts → false. `nonce`: the creation's, when
+the subject founded the circle; their commitment is then the founding one, and no other kind passes.
 
 ## `src/identity/circleAddress.js`
 
@@ -1645,7 +1633,7 @@ by the substrate that fans it and the app that receives it, so the two cannot dr
 **Kind:** function · **Import:** `circleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, ceremonyCommitment, ceremonyCommitmentProof, primary, memberProof, } = {})
+circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, primary, memberProof, } = {})
 ```
 
 Shape one announcement — a WHITELIST: anything a caller passes that
@@ -1675,7 +1663,7 @@ empty release, so nothing travels. A future hardening could sign the release; re
 **Kind:** function · **Import:** `ownCircleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, ceremonyCommitmentFor = null, signCeremonyCommitment = null, primary = false, memberProofFor = null, } = {})
+ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, primary = false, memberProofFor = null, } = {})
 ```
 
 Mint this device's own announcement for one circle, from the seams every host already exposes.
@@ -2153,6 +2141,76 @@ remembered, so the same statement is refused the second time.
 - `[expect.windowMs]` `number`
 
 **Returns:** `{ok: true, root: string, deviceId: string, devicePubKey: string, nonce: string, ts: number} | {ok: false, reason: string}`
+
+## `src/identity/foundingId.js`
+
+### `newFoundingNonce`
+
+**Kind:** function · **Import:** `newFoundingNonce` from `'@onderling/core'`
+
+```js
+newFoundingNonce()
+```
+
+A fresh nonce for one creation: 16 random bytes, as base64url.
+
+### `circleIdOfFounding`
+
+**Kind:** function · **Import:** `circleIdOfFounding` from `'@onderling/core'`
+
+```js
+circleIdOfFounding({ founder, commitment, personKey, nonce } = {}, { prefix = '' } = {})
+```
+
+The id of the circle these facts found.
+
+**Parameters**
+
+- `facts` `{founder: string, commitment: string, personKey: {version: number, pubKey: string}, nonce: string}`
+- `[o]` `{prefix?: string}` — up to five letters and a dash; part of what is hashed
+
+**Returns:** `string` — throws when a fact is missing: an id is never made from less
+
+### `foundingGivesId`
+
+**Kind:** function · **Import:** `foundingGivesId` from `'@onderling/core'`
+
+```js
+foundingGivesId(circleId, facts)
+```
+
+Do these facts give this id? False for anything malformed; the prefix is read from the id.
+
+## `src/identity/joinPair.js`
+
+### `signJoinPair`
+
+**Kind:** function · **Import:** `signJoinPair` from `'@onderling/core'`
+
+```js
+signJoinPair(identity, { circleId, commitment, personKey, nonce = null } = {})
+```
+
+What a person brings when they join or make a circle, signed by their member key (the static key).
+
+**Parameters**
+
+- `identity` `{pubKey: string, sign: (msg: string) => Uint8Array}` — the member's own key (the persona's chat key)
+- `a` `{circleId: string, commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}`
+
+**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string, sig: string}|null` — null when a part is missing
+
+### `verifyJoinPair`
+
+**Kind:** function · **Import:** `verifyJoinPair` from `'@onderling/core'`
+
+```js
+verifyJoinPair(pair, { circleId, memberWebid } = {})
+```
+
+The pair, when `memberWebid` signed it for this circle; else null.
+
+**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}|null`
 
 ## `src/identity/personKey.js`
 
@@ -4282,10 +4340,9 @@ member's own statements is CURRENT.
 
   · SELF-SUBJECT: a `person-key` statement whose author is not its subject is ignored (one announces only one's
     own key).
-  · THE FIRST KEY RIDES THE JOIN (Frits 2026-09-16, option A): a `join` or `create` statement may carry
-    `payload.personKey = { version, pubKey }` for its SUBJECT — device-in-circle signed, the same trust as the
-    join itself (an admin-authored join forwards the joiner's announcement verbatim, as it does the rules
-    acceptance). A root-revealed `person-key` statement outranks a join-carried key at the same version.
+  · THE FIRST KEY RIDES THE JOIN (Frits 2026-09-16, option A), in the pair the member signed (`payload.joinPair`,
+    identity/joinPair.js). Only the member's FIRST one counts (`foldRoster` says which); every later key is root-revealed, and
+    a root-revealed `person-key` statement outranks the pair's key at the same version.
   · The HIGHEST version is current. Two announcements at one version and rank (the person's own
     equivocation, or a replay) resolve deterministically: the smaller hash wins, so every replica agrees.
   · Junk (no version, no key) is skipped, never thrown on.
@@ -4318,16 +4375,17 @@ Whether a body is a well-formed person-key statement about its own author.
 **Kind:** function · **Import:** `foldPersonKeys` from `'@onderling/core'`
 
 ```js
-foldPersonKeys(statements)
+foldPersonKeys(statements, joinPairs = {})
 ```
 
 Fold verified spine statements into each member's current person key: the higher version wins; at one version a
-root-revealed person-key statement outranks a key carried by a join or create; then the smaller hash, so every
+root-revealed person-key statement outranks the key of the member's join pair; then the smaller hash, so every
 replica settles on the same key.
 
 **Parameters**
 
 - `statements` `Array<object>` — verified spine bodies, authors resolved to member refs
+- `[joinPairs]` `Record<string, {personKey: {version: number, pubKey: string}, hash: string}>` — what each member brought when they joined (`foldRoster`'s answer)
 
 **Returns:** `Map<string, { version: number, pubKey: string, hash: string|null }>` — member ref → current key
 
@@ -4505,7 +4563,7 @@ the answer is null, not 'out' (there is no admission to place the exit after): s
 **Kind:** function · **Import:** `foldRoster` from `'@onderling/core'`
 
 ```js
-foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null } = {})
+foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null, unheardJoins = null } = {})
 ```
 
 Fold spine membership statements into the roster head.
@@ -4519,6 +4577,7 @@ Fold spine membership statements into the roster head.
 - `[opts.seed]` `{ members?: string[], admins?: string[] }` — the roster the spine folds ON TOP OF — the pre-spine materialised HEAD at cutover (the current trail-derived roster). Seed members/admins are the starting state; UNLIKE founders they are ordinary members (evictable, demotable). Absent (the default) the fold starts from the founders alone, exactly as before — so pure-spine callers are unchanged.
 - `[opts.governedGate]` `(statement: object, ctx: {admins: Set<string>}) => boolean` — the circle's "who decides" at the receiver: asked for another person's `evict` / `role` (never a person's own acts); false → it does not take effect. Absent → unchanged (the kernel holds no policy).
 - `[opts.rulesGate]` `{ versions?: string[]|Set<string> }` — RULES-GATED JOINS (task #80, sitting-A decision). When present, a `join` folds ONLY if its signed payload carries a non-empty `rulesAccepted` string — and, when `versions` is a non-empty set, one that is IN it (the set of rules-doc versions this circle has ever had; acceptance of a then-current version stays valid forever). Deny-favouring both ways: no acceptance → the join does not fold, on every device independently — the statement stays on the log as evidence, the joiner lands on nobody's roster. Founders and seed members never fold via `join`, so the gate cannot touch them. Absent (the default), joins fold exactly as before — the projector opts in, the kernel stays pure.
+- `[opts.unheardJoins]` `Array<object>|null` — joins the host does not hand in because their author's key forked; they admit nobody, and say only what their subject brought (`joinPairs`)
 
 **Returns:** `{ members: string[], admins: string[], rulesAccepted: Record<string,string>, handles: Record<string,string>, adminProvenance: Record<string,string>, caretakerAcknowledged: Record<string,string> }` — sorted members/admins for a stable, comparable result, plus each member's latest accepted rules version (from the join's payload, superseded by later `rules-accept` statements — the per-member "accepted v1, current v2" visibility rides this map), plus HOW each admin holds it: `'founder'` · `'role'` · `` `caretaker:<hash>` `` (see the note where `adminVia` is built), plus which caretakers have SIGNED for their own appointment (`caretakerAcknowledged`: ref → seed hash).
 

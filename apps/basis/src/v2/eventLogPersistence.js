@@ -18,7 +18,7 @@
  * the app to the old in-memory behaviour (logged loudly once), it never breaks an append.
  */
 
-import { trackPendingSave } from '@onderling/local-store';
+import { trackPendingSave, trackRunningSave, onePerFile } from '@onderling/local-store';
 
 /** Debounce a snapshot sink: bursts of appends coalesce into one trailing write. */
 function debounced(save, ms) {
@@ -29,12 +29,12 @@ function debounced(save, ms) {
     timer = null;
     const events = last;
     last = null;
-    return Promise.resolve(save(events)).catch((err) => {
+    return trackRunningSave(Promise.resolve(save(events)).catch((err) => {
       if (!warned) {
         warned = true;   // once — a broken medium would otherwise warn on every keystroke
         console.warn('[device-log] persist failed — the log is running in-memory this session:', err?.message ?? err);
       }
-    });
+    }));
   };
   let untrack = null;
   const flushNow = () => { if (timer) { clearTimeout(timer); timer = null; } untrack = null; return flush(); };
@@ -211,22 +211,6 @@ export function backendSnapshotIo(backend, ref = REF) {
  *  degrades to an empty log rather than a broken boot. The write goes to a temporary neighbour first and
  *  is renamed over the target, which on every filesystem this runs on is atomic — so a process killed
  *  mid-save leaves the previous snapshot intact instead of a truncated one. */
-/**
- * One file's operations, one at a time. A write is a temp file and a rename, and a key-value change is a read, a
- * change and a write: run two at once and they share the temp name (the second rename finds nothing — ENOENT, which
- * crashed the box when it joined two circles together) and each writes back only its own change. Every operation on
- * one path waits for the one before; a failed one does not stop the next.
- */
-const fileQueues = new Map();
-function onePerFile(filePath, op) {
-  const prev = fileQueues.get(filePath) ?? Promise.resolve();
-  const run = prev.catch(() => {}).then(op);
-  const tail = run.catch(() => {});
-  fileQueues.set(filePath, tail);
-  tail.then(() => { if (fileQueues.get(filePath) === tail) fileQueues.delete(filePath); });
-  return run;
-}
-
 /** A `{getItem, setItem, removeItem}` store over one JSON file — the node shape of the shells' plain
  *  storage (localStorage, AsyncStorage), for what a device on a machine stashes between two starts:
  *  the add-a-device offer that waits out the enrol ceremony. Same write discipline as the snapshot io. */

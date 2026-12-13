@@ -8,15 +8,13 @@
  * `@onderling/local-store` once we have a third consumer.
  */
 
-import { mapSnapshotGate } from '@onderling/local-store';
+import { mapSnapshotGate, saveSchedule, onePerFile } from '@onderling/local-store';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 export class FilePersist {
   #path;
-  #saveDelayMs;
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  #pendingTimer = null;
+  #schedule;
   /** Most recent saved-to-disk snapshot (for diffing / no-op skip). */
   #lastSerialised = null;
   #gate = null;
@@ -31,7 +29,7 @@ export class FilePersist {
     this.#kind = kind;   // what it holds as a person names it, for the not-readable notice
     if (typeof path !== 'string' || !path) throw new TypeError('FilePersist: path required');
     this.#path        = path;
-    this.#saveDelayMs = saveDelayMs;
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   /**
@@ -55,14 +53,17 @@ export class FilePersist {
    * @param {Map<string, any>} map
    */
   async save(map) {
-    const serialised = this.#gateOf().encode(map);
-    if (serialised == null) return;   // not readable at load: nothing is saved over it
-    if (serialised === this.#lastSerialised) return;
-    await mkdir(dirname(this.#path), { recursive: true });
-    const tmp = `${this.#path}.tmp`;
-    await writeFile(tmp, serialised, 'utf-8');
-    await rename(tmp, this.#path);
-    this.#lastSerialised = serialised;
+    // one at a time: two saves of one file would share the temp file
+    return onePerFile(this.#path, async () => {
+      const serialised = this.#gateOf().encode(map);
+      if (serialised == null) return;   // not readable at load: nothing is saved over it
+      if (serialised === this.#lastSerialised) return;
+      await mkdir(dirname(this.#path), { recursive: true });
+      const tmp = `${this.#path}.tmp`;
+      await writeFile(tmp, serialised, 'utf-8');
+      await rename(tmp, this.#path);
+      this.#lastSerialised = serialised;
+    });
   }
 
   /**
@@ -70,22 +71,11 @@ export class FilePersist {
    *
    * @param {Map<string, any>} map
    */
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.save(map).catch(() => { /* swallow — best-effort */ });
-    }, this.#saveDelayMs);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
   /** Force any pending debounced save to flush now. */
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    await this.save(map);
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
 
   /** Cancel any pending debounced save without saving. */
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-  }
+  cancel() { this.#schedule.cancel(); }
 }

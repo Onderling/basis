@@ -12,7 +12,7 @@
  * chat protocol's offer/mode machinery exists because chat is big and windowed; governance is neither).
  */
 import { GOV_EVENT } from './governanceLog.js';
-import { catchUpTargets } from './catchUpTargets.js';
+import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
 import { RECORD_STATEMENTS } from '@onderling/item-store';
 import { ownAsk } from './ownAsk.js';
@@ -177,16 +177,12 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
    * own join: earlier joins, roles, evictions) never reached it, and the creator's row on the joiner had no
    * person key. Best-effort per peer; any one complete peer suffices (idempotent ingest).
    */
-  // AT THE MEMBER'S PER-CIRCLE ADDRESS (2026-09-21): the same ladder the fan climbs, from the derived roster — never
+  // AT THE MEMBER'S PER-CIRCLE ADDRESSES (2026-09-21): the same ladder the fan climbs, from the derived roster — never
   // the global webid `listGroupRoster` names, which met the member at its canonical door and drew a canonical
   // greeting the requester's gate refused (`catchUpTargets`).
   async function requestCircle(circleId, { callSkill }) {
     const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal });
-    let requested = 0;
-    for (const t of targets) {
-      try { await requestFrom(t.addr, circleId); requested += 1; } catch { /* next peer */ }
-    }
-    return { requested };
+    return { requested: await askMembers(targetsByMember(targets), (addr) => requestFrom(addr, circleId)) };
   }
 
   return { onRequest, onBatch, requestFrom, requestAll, requestCircle, subtypes: { request: REQ, batch: BATCH } };

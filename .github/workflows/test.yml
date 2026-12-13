@@ -271,7 +271,7 @@ jobs:
     needs: same-bytes
     if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # the basis suite alone takes up to 29 minutes here (2026-12-11)
     strategy:
       fail-fast: false
       matrix:

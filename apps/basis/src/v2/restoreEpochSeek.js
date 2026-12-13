@@ -13,6 +13,10 @@
  * kept; the person's next retire re-keys above it as any re-key does. When no epoch up to the bound answers (the
  * members are all away, or the file was current after all), the device goes back to the epoch it started at.
  *
+ * TRIED FIRST are the epochs the person's own roster rows still show live, when the caller can tell them (`first`): the
+ * file's rosters carry the one the members held when it was made. They may lie BELOW the start: a device left at an
+ * epoch no member holds never finds them by only going up.
+ *
  * Only the order and the stopping live here; the move, the ask and the wait are the agent's (realAgent.js).
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
@@ -31,15 +35,17 @@ export const RESTORE_EPOCH_SEEK_AGAIN_MS = param({ key: 'circle.restoreEpochSeek
  *   member answered within the window
  * @param {number} [a.steps]
  * @param {{ info?: Function }} [a.logger]
- * @returns {{ seek: (startEpoch: number) => Promise<{ found: number|null, tried: number[] }>, running: () => boolean }}
+ * @returns {{ seek: (startEpoch: number, o?: { first?: number[] }) => Promise<{ found: number|null, tried: number[] }>, running: () => boolean }}
  */
 export function createRestoreEpochSeek({ moveTo, answeredAt, steps = RESTORE_EPOCH_SEEK_STEPS, logger = console }) {
   if (typeof moveTo !== 'function' || typeof answeredAt !== 'function') throw new Error('createRestoreEpochSeek: moveTo and answeredAt are required');
   let inFlight = null;
-  const run = async (startEpoch) => {
+  const run = async (startEpoch, first) => {
     const tried = [];
     const max = Math.max(0, Math.floor(Number(steps) || 0));
-    for (let e = startEpoch + 1; e <= startEpoch + max; e += 1) {
+    const up = Array.from({ length: max }, (_, i) => startEpoch + 1 + i);
+    const order = max ? [...new Set([...first, ...up])].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch) : [];
+    for (const e of order) {
       tried.push(e);
       await moveTo(e);
       if (await answeredAt(e)) {
@@ -55,9 +61,9 @@ export function createRestoreEpochSeek({ moveTo, answeredAt, steps = RESTORE_EPO
   };
   return {
     /** One seek at a time: a second call while one runs gets the running one. */
-    seek(startEpoch) {
+    seek(startEpoch, { first = [] } = {}) {
       if (!Number.isInteger(startEpoch) || startEpoch < 0) return Promise.resolve({ found: null, tried: [] });
-      if (!inFlight) inFlight = run(startEpoch).finally(() => { inFlight = null; });
+      if (!inFlight) inFlight = run(startEpoch, Array.isArray(first) ? first : []).finally(() => { inFlight = null; });
       return inFlight;
     },
     running: () => inFlight !== null,

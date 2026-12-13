@@ -21,7 +21,7 @@ import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'circle-revoke-test';
+let GROUP;
 
 const rowFor = async (node, webid) => {
   const res = await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: GROUP });
@@ -51,7 +51,7 @@ describe('the device-revocation ceremony — the V2 stolen-device walk', () => {
     ]);
     bRef.node = B;
     await connectNodesOverBus([A, B]);
-    await pairCircle(A, B, { groupId: GROUP, name: 'Revoke walk', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Revoke walk', handle: 'bea' });
     // B ingests fanned membership statements through the PRODUCTION peer handler (the shells'
     // exact receive wiring), wired EXPLICITLY and only from here: installing it for every
     // harness node from boot changes the rail's ingest timeline during pairing and destabilises

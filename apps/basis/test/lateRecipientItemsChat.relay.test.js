@@ -20,7 +20,7 @@ import { ITEMS_CATCHUP_SUBTYPES } from '../src/v2/itemsRail.js';
 import { CHAT_CATCHUP_SUBTYPES } from '../src/v2/chatRail.js';
 import { propagateCircleAddressesAfterJoin } from '../src/v2/circleAddressAnnounce.js';
 
-const GROUP = 'late-recipient-content';
+let GROUP;
 const roleOf = async (node, webid) => (await readRoster(node, GROUP)).find((m) => m.webid === webid)?.role ?? null;
 const CATCHUP_BATCHES = new Set([MEMBERSHIP_CATCHUP_SUBTYPES.batch, ITEMS_CATCHUP_SUBTYPES.batch, CHAT_CATCHUP_SUBTYPES.batch]);
 
@@ -32,7 +32,7 @@ describe('content fanned to a short roster', () => {
     B = await bootRealAgentNode('bea', { itemsLane: true });
     D = await bootRealAgentNode('dirk', { itemsLane: true });
     await connectNodesOverRelay([A, B, D], { relayUrl: relay.url });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Laat', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Laat', handle: 'bea' });
     await bindCircleAddresses([A, B], GROUP);
     expect((await A.agent.callSkill('pinboard', 'setMemberRole', { groupId: GROUP, memberWebid: B.pubKey, role: 'admin' }))?.error ?? null).toBeNull();
     expect(await until(async () => ((await roleOf(B, B.pubKey)) === 'admin' ? true : null), { timeout: 20_000, step: 200 }), 'Bea never became admin').toBe(true);

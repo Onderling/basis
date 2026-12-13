@@ -34,6 +34,9 @@ describe('a share into a pair circle asks that circle\'s switches', () => {
     pair = pairCircleIdFor(phone.pubKey, cor.pubKey);
     const mine = async () => ((await phone.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId));
     expect(await until(async () => ((await mine()).includes(pair) ? true : null), { timeout: 30000, step: 300 }), 'no pair circle with Cor').toBe(true);
+    // …and Cor is IN it: the pair circle with a contact is the one that names them (a lookup), not one merely held
+    const corOn = async () => ((await phone.agent.callSkill('pinboard', 'listGroupMembers', { groupId: pair }))?.members ?? []).some((m) => m?.webid === cor.pubKey);
+    expect(await until(async () => ((await corOn()) ? true : null), { timeout: 30000, step: 300 }), 'Cor never joined the pair circle').toBe(true);
   }, 120_000);
 
   afterAll(async () => { await teardown(phone, cor); await relay?.close?.(); });
@@ -50,6 +53,7 @@ describe('a share into a pair circle asks that circle\'s switches', () => {
     expect(made?.ok, JSON.stringify(made)).toBe(true);
     const r = await phone.agent.callSkill('calendar', 'shareEvent', { id: made.itemId, with: cor.pubKey });
     expect(r?.ok, `the share went into a circle that has the calendar's add off: ${JSON.stringify(r)}`).toBe(false);
+    expect(r?.code, 'refused for another reason than the switch: there was no pair circle to judge').not.toBe('no-pair-circle');
     expect(String(r?.error ?? ''), 'the refusal is not told in the door\'s words').not.toBe('');
     expect(await pairEvents(), 'a copy was written into the pair circle').toEqual([]);
     const own = ((await phone.agent.callSkill('calendar', 'listEvents', { days: 3650 }))?.items ?? []).find((e) => e.id === made.itemId);

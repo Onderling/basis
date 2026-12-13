@@ -16,7 +16,7 @@ import {
 } from '../support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 
-const CIRCLE = 'strangers-relay-sees';
+let CIRCLE;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 
 describe('a relay named by a stranger\'s card: what it learns from one message', () => {
@@ -27,7 +27,7 @@ describe('a relay named by a stranger\'s card: what it learns from one message',
     [anna, bea, cato] = await Promise.all([bootRealAgentNode('anna'), bootRealAgentNode('bea'), bootRealAgentNode('cato')]);
     await anna.agent.connectPeerTransport({ relayUrl: relay1.url, onPeerMessage: (env) => anna._routerRef.fn?.(env), awaitRelayReady: true });
     await connectNodesOverRelay([bea, cato], { relayUrl: relay2.url });
-    await createCircle(cato, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(cato, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     expect((await joinExistingCircle(cato, bea, { groupId: CIRCLE, handle: 'bea' })).joined.ok).toBe(true);
     await bindCircleAddresses([cato, bea], CIRCLE);
     await Promise.all([cato, bea].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: CIRCLE })));

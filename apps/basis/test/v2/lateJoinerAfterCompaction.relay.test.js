@@ -19,7 +19,7 @@ import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { EventLog } from '../../src/eventLog.js';
 import { COMPACT_SUPERSEDED_PROPS } from '../../src/v2/membershipRail.js';
 
-const CIRCLE = 'circle-late-joiner-after-compaction';
+let CIRCLE;
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 const settleMember = async (node, circleId) => { await bindCircleAddresses([node], circleId); await bindCircleAddressKeysFor({ agent: node.agent, circleId }); };
 const face = (tag) => ({ type: 'blob', ref: `blob://${tag}`, enc: { sealed: true, keyRef: 'k', format: 'b', bytes: 9, thumb: tag.repeat(1200) } });
@@ -36,7 +36,7 @@ describe('a late joiner after a compaction sees the same circle', () => {
     const opts = (name) => { logs[name] = new EventLog({ initial: [], muted: [] }); return { agentOpts: { allowAddressFallback: false, deviceLog: logs[name] } }; };
     [admin, bram, dave] = await Promise.all([bootRealAgentNode('admin', opts('admin')), bootRealAgentNode('bram', opts('bram')), bootRealAgentNode('dave', opts('dave'))]);
     await connectNodesOverRelay([admin, bram, dave], { relayUrl: relay.url });
-    await createCircle(admin, { groupId: CIRCLE, name: 'L' });
+    await createCircle(admin, { setId: (id) => { CIRCLE = id; }, name: 'L' });
     await settleMember(admin, CIRCLE);
     expect((await joinExistingCircle(admin, bram, { groupId: CIRCLE, handle: 'bram' })).joined.ok).toBe(true);
     await settleMember(bram, CIRCLE);

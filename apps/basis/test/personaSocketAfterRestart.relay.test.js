@@ -10,13 +10,13 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, createCircle, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, createCircle, newCircleId, until, teardown } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const W = 'werk-circle';
+let W;
 
 describe("a persona's own socket after a restart", () => {
   let relay; const nodes = [];
@@ -37,6 +37,7 @@ describe("a persona's own socket after a restart", () => {
     const first = await bootRealAgentNode('first', { agentOpts: { ...disk, deviceLog: log } });
     await first.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: () => {}, awaitRelayReady: true });
     const w = (await first.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
+    W = newCircleId(first);
     expect((await first.agent.callSkill('household', 'bindCirclePersona', { circleId: W, personaId: w, relayUrl: relay.url })).ok).toBe(true);
     await createCircle(first, { groupId: W, name: 'Werk' });
     const personaKey = first.agent.persona(w).chatId.pubKey;

@@ -29,7 +29,7 @@ const memStorage = () => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } };
 };
 
-const GROUP = 'circle-v1-walk';
+let GROUP;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 
 describe('V1 walk — enroll a second device, announce over a real relay, the roster set grows', () => {
@@ -53,7 +53,7 @@ describe('V1 walk — enroll a second device, announce over a real relay, the ro
     ]);
     bRef.node = B;
     await connectNodesOverRelay([A, B], { relayUrl });
-    await pairCircle(A, B, { groupId: GROUP, name: 'V1 walk', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'V1 walk', handle: 'bea' });
   }, 120_000);
 
   afterAll(async () => {

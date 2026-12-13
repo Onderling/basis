@@ -818,7 +818,7 @@ if (relayUrl) {
   const sendPeer = (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload));
   pairSeams.sendPeerRedeem = makeSendGroupRedeemRequest({
     sendPeer,
-    currentPersonKey: () => agent.personKey?.() ?? null,   // the first person key rides the join
+    joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // what this self brings, signed by it, on the join
     circleSelfFor:   (gid) => agent.circleSelf?.(gid) ?? null,   // WHO joins: the circle's persona (its redeem leaves as it)
     profileKind:     () => agent.profileKind?.() ?? 'person',   // a bot's node says so; the admin decides what it means
     isPeerConnected: () => agent.isPeerReachable?.() ?? (agent.peer?.status === 'connected'),

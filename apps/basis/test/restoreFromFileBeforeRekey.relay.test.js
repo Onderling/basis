@@ -21,8 +21,8 @@ import { bootRealAgentNode, connectNodesOverRelay, pairCircle, createCircle, bin
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
-const CIRCLE = 'thuis-file-before-rekey';
-const ALONE = 'alleen-file-before-rekey';   // the person alone: lifted by one tap, then moved with the persona
+let CIRCLE;
+let ALONE;   // the person alone: lifted by one tap, then moved with the persona
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -46,9 +46,9 @@ describe('a restore from a recovery file made before a re-key', () => {
     bea = await bootRealAgentNode('bea-rk', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
     beaRef.node = bea;
     await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
-    await pairCircle(phone, bea, { groupId: CIRCLE, name: 'Thuis', handle: 'bea' });
+    await pairCircle(phone, bea, { setId: (id) => { CIRCLE = id; }, name: 'Thuis', handle: 'bea' });
     await bindCircleAddresses([phone, bea], CIRCLE);
-    await createCircle(phone, { groupId: ALONE, name: 'Alleen' });
+    await createCircle(phone, { setId: (id) => { ALONE = id; }, name: 'Alleen' });
     await bindCircleAddresses([phone], ALONE);
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     // 1 · the file, at the first epoch

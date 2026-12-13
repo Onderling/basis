@@ -31,7 +31,7 @@
 import { frontier, causalOrder } from '@onderling/core';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { chunkItems, DEFAULT_CHUNK_SIZE } from './chunking.js';
-import { catchUpTargets } from './catchUpTargets.js';
+import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
 import { ownAsk } from './ownAsk.js';
 
@@ -317,14 +317,11 @@ export function makeFrontierReplay({
    */
   async function askNext(circleId, st) {
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
-    const round = [...(st.next === 0 ? st.own : []), ...st.others.slice(st.next, st.next + Number(askFew))];
+    const round = [...(st.next === 0 ? targetsByMember(st.own) : []), ...st.others.slice(st.next, st.next + Number(askFew))];
     st.next += Math.min(Number(askFew), Math.max(0, st.others.length - st.next));
     st.answered = false;
-    let requested = 0;
-    for (const t of round) {
-      st.asked.add(t.addr);
-      try { await requestFrom(t.addr, circleId); requested += 1; } catch { /* next peer */ }
-    }
+    for (const t of round.flat()) st.asked.add(t.addr);
+    const requested = await askMembers(round, (addr) => requestFrom(addr, circleId));
     if (st.next < st.others.length) {
       st.timer = setTimeout(() => { st.timer = null; if (!st.answered) askNext(circleId, st).catch(() => {}); }, Number(askWaitMs));
       st.timer?.unref?.();
@@ -351,20 +348,17 @@ export function makeFrontierReplay({
     if (gap && st.next < st.others.length) { try { await askNext(circleId, st); } catch { /* the next start asks again */ } }
   }
 
-  /** ONE circle's replay request, at each other member's PER-CIRCLE address (2026-09-21, see `catchUpTargets`). */
+  /** ONE circle's replay request, at each other member's PER-CIRCLE addresses (2026-09-21, see `catchUpTargets`). */
   async function requestCircle(circleId, { callSkill }) {
     const own = askFew && typeof ownAddressFor === 'function' ? (() => { try { return ownAddressFor(circleId) ?? null; } catch { return null; } })() : null;
     const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal, ...(own ? { ownDevicesExcept: own } : {}) });
     if (!(Number(askFew) > 0)) {
-      let requested = 0;
-      for (const t of targets) {
-        try { await requestFrom(t.addr, circleId); requested += 1; } catch { /* next peer */ }
-      }
-      return { requested };
+      return { requested: await askMembers(targetsByMember(targets), (addr) => requestFrom(addr, circleId)) };
     }
     const prior = asking.get(circleId);
     if (prior?.timer) clearTimeout(prior.timer);
-    const st = { own: targets.filter((t) => t.own), others: shuffle(targets.filter((t) => !t.own)), next: 0, asked: new Set(), answered: false, timer: null };
+    // a few MEMBERS, not a few addresses
+    const st = { own: targets.filter((t) => t.own), others: shuffle(targetsByMember(targets.filter((t) => !t.own))), next: 0, asked: new Set(), answered: false, timer: null };
     asking.set(circleId, st);
     return { requested: await askNext(circleId, st) };
   }

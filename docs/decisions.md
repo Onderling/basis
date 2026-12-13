@@ -2733,3 +2733,33 @@ statements: a forgery is refused at ingest, so it never shows as a fork of the o
 ask):* tried; in the box's forced order it asked one peer and the version did not come back. *Binding every retired
 address's version:* a thief's forgery would bind.
 
+## 2026-12-11 — What a member brings is set once, by the join that admitted them, and signed by them (Fable ruled, on Opus's finding)
+
+**Status:** decided; built with this entry.
+
+**Context:** two things on a member's row say who they are beyond the address: the commitment to their phrase (who may
+retire their devices) and their person key. Both could be set by things that prove too little. The commitment rode an
+address announcement, signed by the circle's key, which every full device of the person holds. The person key rode any
+join or creation, unsigned by the member, and the highest version won. So a device that was enrolled, and later lost,
+could give its person a key of its own without the phrase.
+
+**Decision:** what a member brings is one pair, the commitment and the first person key, signed by the member's own key
+over the circle and the member (`joinPair`). It counts from two places only: a join that the fold accepts and that
+somebody else signed, or a founder's own creation of the circle. The first that counts is the one; a later one changes
+neither. An admin's later fork does not take it away: the pair is the member's own signature. A join a person signs
+for themselves sets none. An announcement and the roster seed carry no commitment. Every
+later person key needs the phrase (a root reveal against the commitment), as before.
+
+**This is the static key naming at first contact, never later:** the member names the phrase that speaks for them once,
+when they come in, and the circle keeps that name. After it, only that phrase changes anything.
+
+**Why:** the member's signature says the pair is theirs, so an admin cannot hand a member a key; the other signer says
+it came with an admission, so the member's own lost device cannot hand itself one.
+
+**Alternatives:** *the member's signature alone:* a device of the person holds that key, so it signs a new pair.
+*The highest version wins:* a version is a number anybody can write. *The announcement keeps the commitment:* it is
+signed by a key a lost device keeps.
+
+**Amends:** 2026-10-25 (the commitment rides the person-key statement, first one wins): it rides the join. 2026-12-04
+(a new address needs the member's own signature) stands, and what it says about the admin's relay holds here too: the
+admin carries the pair, and the pair is checked against the member's key.

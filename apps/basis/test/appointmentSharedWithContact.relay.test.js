@@ -35,6 +35,10 @@ describe('an own appointment shared with a contact', () => {
     const formed = async (n) => (((await n.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId)).includes(pair) ? true : null);
     expect(await until(() => formed(anne), { timeout: 30_000, step: 300 }), 'the pair circle on Anne').toBe(true);
     expect(await until(() => formed(bob), { timeout: 30_000, step: 300 }), 'the pair circle on Bob').toBe(true);
+    // …and each is on the other's roster: the pair circle with a contact is the one that names them (a lookup)
+    const names = async (n, other) => (((await n.agent.callSkill('pinboard', 'listGroupMembers', { groupId: pair }))?.members ?? []).some((m) => m?.webid === other.pubKey) ? true : null);
+    expect(await until(() => names(anne, bob), { timeout: 30_000, step: 300 }), 'Bob on Anne\'s pair roster').toBe(true);
+    expect(await until(() => names(bob, anne), { timeout: 30_000, step: 300 }), 'Anne on Bob\'s pair roster').toBe(true);
   }, 150_000);
 
   afterAll(async () => { await teardown(anne, bob); await relay?.close?.(); });

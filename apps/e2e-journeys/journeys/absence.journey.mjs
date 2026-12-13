@@ -18,7 +18,7 @@ import { bootAppCircle, rosterOf, hasMember, untilTrue, sendCircleChat, goDark }
 
 export const name = 'J-absence (a device is dark for a long time, then comes back and must converge)';
 
-const CIRCLE = 'e2e-absence';
+let CIRCLE;
 const MISSED = ['eerste', 'tweede', 'derde', 'vierde', 'vijfde'];
 
 // The receive-side rail — the one the peer handler feeds. (`agent.chatRail` is the emit-side
@@ -30,7 +30,7 @@ export async function run({ relayUrl }) {
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     const call = (node, op, args) => node.agent.callSkill('pinboard', op, args);
 

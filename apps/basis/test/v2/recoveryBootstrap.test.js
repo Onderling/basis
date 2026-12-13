@@ -27,7 +27,7 @@ describe('a circle\'s snapshot', () => {
     expect(snap.rows).toEqual(rows);
     expect(snap.members).toEqual([
       { webid: ME, role: 'admin', displayName: 'Anna' },
-      { webid: 'bea', role: 'member', handle: 'bea', circleAddress: 'bea-huis', circleAddresses: ['bea-huis'], ceremonyCommitment: 'cc' },
+      { webid: 'bea', role: 'member', handle: 'bea', circleAddress: 'bea-huis', circleAddresses: ['bea-huis'] },
       { webid: 'cas', role: 'member' },
     ]);
     expect(snap.own).toBe(own);

@@ -35,8 +35,8 @@ describe('J-A6 — an invite stops working when it says it will (FIXED 2026-07-3
   it('refuses a code once its own expiry has passed', async () => {
     const admin = await bootRealAgentNode('inviteExpiryAdmin');
     try {
-      const groupId = 'ceiling-walk';
-      await createCircle(admin, { groupId, name: 'Ceiling walk' });
+      let groupId;
+      await createCircle(admin, { setId: (id) => { groupId = id; }, name: 'Ceiling walk' });
       const call = (app, op, args) => admin.agent.callSkill(app, op, args);
       const built = await buildCircleInviteUri({ callSkill: call, circleId: groupId, adminPeerAddr: admin.pubKey });
       const code = codeOf(built.uri);
@@ -70,8 +70,8 @@ describe('J-A6 — an invite stops working when it says it will (FIXED 2026-07-3
     // phone is a minute fast is not turned away at the door.
     const admin = await bootRealAgentNode('inviteSkewAdmin');
     try {
-      const groupId = 'skew-walk';
-      await createCircle(admin, { groupId, name: 'Skew walk' });
+      let groupId;
+      await createCircle(admin, { setId: (id) => { groupId = id; }, name: 'Skew walk' });
       const call = (app, op, args) => admin.agent.callSkill(app, op, args);
       const built = await buildCircleInviteUri({ callSkill: call, circleId: groupId, adminPeerAddr: admin.pubKey });
       const code = codeOf(built.uri);
@@ -97,8 +97,8 @@ describe('J-A8 — rotating the membership code kills the old one (FIXED 2026-07
   it('a holder of the rotated-away code is refused immediately', async () => {
     const admin = await bootRealAgentNode('rotationWalkAdmin');
     try {
-      const groupId = 'rotation-walk';
-      await createCircle(admin, { groupId, name: 'Rotation walk' });
+      let groupId;
+      await createCircle(admin, { setId: (id) => { groupId = id; }, name: 'Rotation walk' });
       const call = (app, op, args) => admin.agent.callSkill(app, op, args);
       const built = await buildCircleInviteUri({ callSkill: call, circleId: groupId, adminPeerAddr: admin.pubKey });
       const oldCode = codeOf(built.uri);

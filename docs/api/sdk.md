@@ -71,6 +71,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `circleAddressAnnouncement` | function | [`core.md`](core.md#circleaddressannouncement) |
 | `circleAddressSigner` | function | [`core.md`](core.md#circleaddresssigner) |
 | `circleIdentity` | function | [`core.md`](core.md#circleidentity) |
+| `circleIdOfFounding` | function | [`core.md`](core.md#circleidoffounding) |
 | `circleLinkMessage` | function | [`core.md`](core.md#circlelinkmessage) |
 | `CLAIM_VERSION` | constant | [`core.md`](core.md#claim_version) |
 | `CloudAdapter` | class | [`core.md`](core.md#cloudadapter) |
@@ -136,6 +137,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `foldPersonKeys` | function | [`core.md`](core.md#foldpersonkeys) |
 | `foldRoster` | function | [`core.md`](core.md#foldroster) |
 | `forgetHello` | function | [`core.md`](core.md#forgethello) |
+| `foundingGivesId` | function | [`core.md`](core.md#foundinggivesid) |
 | `frontier` | function | [`core.md`](core.md#frontier) |
 | `generateMnemonic` | function | [`core.md`](core.md#generatemnemonic) |
 | `generateTunnelKey` | function | [`core.md`](core.md#generatetunnelkey) |
@@ -200,6 +202,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `mkEnvelope` | function | [`core.md`](core.md#mkenvelope) |
 | `mnemonicToSeed` | function | [`core.md`](core.md#mnemonictoseed) |
 | `newAddressChallenge` | function | [`core.md`](core.md#newaddresschallenge) |
+| `newFoundingNonce` | function | [`core.md`](core.md#newfoundingnonce) |
 | `nknAddressOfSeed` | function | [`core.md`](core.md#nknaddressofseed) |
 | `nknCardMessage` | function | [`core.md`](core.md#nkncardmessage) |
 | `nknKeyMessage` | function | [`core.md`](core.md#nknkeymessage) |
@@ -293,7 +296,6 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `signAddressPossessionFromSeed` | function | [`core.md`](core.md#signaddresspossessionfromseed) |
 | `signatureEquationBatches` | function | [`core.md`](core.md#signatureequationbatches) |
 | `signatureEquationName` | function | [`core.md`](core.md#signatureequationname) |
-| `signCeremonyCommitmentFromSeed` | function | [`core.md`](core.md#signceremonycommitmentfromseed) |
 | `signCeremonyReveal` | function | [`core.md`](core.md#signceremonyreveal) |
 | `signCircleLink` | function | [`core.md`](core.md#signcirclelink) |
 | `signCircleLinkFromSeed` | function | [`core.md`](core.md#signcirclelinkfromseed) |
@@ -302,6 +304,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `signDeviceStatement` | function | [`core.md`](core.md#signdevicestatement) |
 | `signEviction` | function | [`core.md`](core.md#signeviction) |
 | `signingEquationName` | function | [`core.md`](core.md#signingequationname) |
+| `signJoinPair` | function | [`core.md`](core.md#signjoinpair) |
 | `signMemberProof` | function | [`core.md`](core.md#signmemberproof) |
 | `signNknCardProof` | function | [`core.md`](core.md#signnkncardproof) |
 | `signNknKeyProof` | function | [`core.md`](core.md#signnknkeyproof) |
@@ -351,7 +354,6 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `useSigningEquation` | function | [`core.md`](core.md#usesigningequation) |
 | `validateMnemonic` | function | [`core.md`](core.md#validatemnemonic) |
 | `verifyAddressPossession` | function | [`core.md`](core.md#verifyaddresspossession) |
-| `verifyCeremonyCommitmentDeclaration` | function | [`core.md`](core.md#verifyceremonycommitmentdeclaration) |
 | `verifyCeremonyReveal` | function | [`core.md`](core.md#verifyceremonyreveal) |
 | `verifyCircleAddressAnnouncement` | function | [`core.md`](core.md#verifycircleaddressannouncement) |
 | `verifyCircleAddressAnnouncements` | function | [`core.md`](core.md#verifycircleaddressannouncements) |
@@ -362,6 +364,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `verifyEd25519StrictBatch` | function | [`core.md`](core.md#verifyed25519strictbatch) |
 | `verifyEviction` | function | [`core.md`](core.md#verifyeviction) |
 | `verifyGroupProof` | function | [`core.md`](core.md#verifygroupproof) |
+| `verifyJoinPair` | function | [`core.md`](core.md#verifyjoinpair) |
 | `verifyMemberProof` | function | [`core.md`](core.md#verifymemberproof) |
 | `verifyOrigin` | function | [`core.md`](core.md#verifyorigin) |
 | `verifyPersonKeyChain` | function | [`core.md`](core.md#verifypersonkeychain) |

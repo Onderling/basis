@@ -7,7 +7,7 @@
 Every guard is one machine-checked **design claim**. This index IS the map of what the system is
 designed to be — a claim without a guard is exactly where the code silently drifts from the design.
 
-## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 92
+## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 93
 
 | Guard | Id | Pins (the design claim) |
 |---|---|---|
@@ -27,6 +27,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `chat-hints-localised` | — | every op the household assistant can be asked for has a Dutch hint |
 | `ci-runs-guards` | — | the mechanism that runs the checks is itself checked |
 | `circle-store-door` | G-C1 | one store per circle |
+| `code-names-english` | — | CODE NAMES ARE ENGLISH: no new file name or exported name with a Dutch product word in it |
 | `codenames` | — | no internal PLANNING CODENAMES in public code comments or docs |
 | `content-classification` | — | every durable STORE a shell builds is classified in `enrolForgets.js` |
 | `css-tokens` | — | every `var(--name)` in ANY web file (all of apps/basis/web: style.css, inline `cssText` in the JS) is one a… |

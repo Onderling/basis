@@ -59,6 +59,21 @@ describe('a content lane asks three members per circle', () => {
     expect(a).not.toContain(MINE);
   });
 
+  it('three MEMBERS, each at every address on their row: a member with two addresses is still one of the three', async () => {
+    vi.useFakeTimers();
+    const rows = [{ webid: ME, circleAddress: MINE }, ...Array.from({ length: 5 }, (_, i) => ({ webid: `w${i}`, circleAddress: `a${i}`, circleAddresses: [`a${i}`, `b${i}`] }))];
+    const { r, sent } = replay();
+    await r.requestCircle(CIRCLE, { callSkill: callSkillFor(rows) });
+    const first = asked(sent);
+    const members = new Set(first.map((x) => x.slice(1)));
+    expect(members.size, 'three members').toBe(3);
+    expect(first.length, 'each at both addresses').toBe(6);
+    // the second address answers: that is the member's answer, nobody more is asked
+    await r.onBatch(first.find((x) => x.startsWith('b')), { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(asked(sent).length).toBe(6);
+  });
+
   it('the pick differs between starts (picked at random by this device)', async () => {
     const picks = new Set();
     for (let i = 0; i < 12; i += 1) {

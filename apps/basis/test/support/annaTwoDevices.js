@@ -13,7 +13,7 @@ import { EventLog } from '../../src/eventLog.js';
 // The enrolling device's first words to its sibling speak as the PERSON (its per-circle address is on nobody's roster yet).
 export const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [], asPerson: true };
 
-export async function bootAnnaTwoDevices({ group, agentOpts = {} }) {
+export async function bootAnnaTwoDevices({ setGroup = null, agentOpts = {} }) {
   const relay = await startJourneyRelay();
   const relayUrl = relay.url;
   const vaults = () => ({ ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() });
@@ -22,7 +22,7 @@ export async function bootAnnaTwoDevices({ group, agentOpts = {} }) {
   const A = await bootRealAgentNode('phone', { agentOpts: { ...vaults(), ...log('A'), ...agentOpts } });
   const B = await bootRealAgentNode('bea', { agentOpts: { ...log('B'), ...agentOpts } });
   await connectNodesOverRelay([A, B], { relayUrl });
-  await pairCircle(A, B, { groupId: group, name: 'Anna en Bea', handle: 'bea' });
+  const { groupId: group } = await pairCircle(A, B, { setId: setGroup, name: 'Anna en Bea', handle: 'bea' });
   await bindCircleAddresses([A, B], group);
 
   const secondVaults = vaults();

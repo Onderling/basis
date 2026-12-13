@@ -16,7 +16,7 @@
  */
 import { VaultMemory, seedFromString, seedToString } from '@onderling/vault';
 import {
-  AgentIdentity, deriveCircleAddress, circleIdentity, deriveCircleSeed, deriveCircleRoot, signCeremonyCommitmentFromSeed, ceremonyCommitment,
+  AgentIdentity, deriveCircleAddress, circleIdentity, deriveCircleSeed, deriveCircleRoot, ceremonyCommitment,
   authorityPubKeyB64Of, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId, firstDeviceIdFor,
   b64encode, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, loadPersonKey, circleAddressSigner,
 } from '@onderling/core';
@@ -41,7 +41,7 @@ const CIRCLE_ADDRESS_MEMO_MAX = param({ key: 'persona.circleAddressMemoMax', sco
  *   circleRoot: {epoch: number, seed: Uint8Array}|null, enrolledDevice: object|null,
  *   circleIdentityFor: (circleId: string) => Promise<object>, circleAddressFor: (circleId: string) => string,
  *   circleSealingKeyPairFor: (circleId: string) => object, authorityPubKeyB64: string|null,
- *   ceremonyCommitmentFor: (circleId: string) => string|null, signCeremonyCommitment: Function,
+ *   ceremonyCommitmentFor: (circleId: string) => string|null,
  *   initialPersonKey: object|null, derivedLinkKeyPub: string|null,
  *   chatId: object|null, personKey: object|null, personIdentity: object|null,
  * }>}
@@ -257,8 +257,6 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     }
     return c;
   };
-  const signCeremonyCommitment = (circleId, address, commitment) =>
-    signCeremonyCommitmentFromSeed(deriveCircleSeed(circleSeed, circleId), { circleId, circleAddress: address, commitment });
 
   /** THE RE-KEY: the persona's circle root moves to a later epoch (a full device was revoked). Kept in the slot first, then
    *  every per-circle key derives from it — the memoised identities and addresses are dropped, so the next read is the new.
@@ -272,14 +270,21 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     // from may be one the members retired (speaking from it there would be refused)
     const before = previousRoot;
     previousRoot = !back && !seek && circleRoot ? { epoch: circleRoot.epoch, seed: circleRoot.seed } : null;
-    try { await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf({ epoch, seed })); }
-    catch (err) { previousRoot = before; throw err; }
+    // a TRIED root (a seek) stays in memory: an app closed in the middle of a seek starts again where it stood, not at an
+    // epoch no member holds. The one a member answers at is written by `keepCircleRoot`.
+    if (!seek) {
+      try { await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf({ epoch, seed })); }
+      catch (err) { previousRoot = before; throw err; }
+    }
     circleRoot = { epoch, seed };
     circleSeed = seed;
     circleIdentities.clear();
     circleAddresses.clear();
     return true;
   };
+
+  /** The root a seek found its members at is kept: written to the slot, as a re-key's is. */
+  const keepCircleRoot = async () => { if (circleRoot) await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf(circleRoot)); };
 
   // The persona's chat identity: the secure agent loads the DEFAULT's from its slot; any other persona's is loaded here.
   const chatId = isDefault ? null : await AgentIdentity.restore(vault);
@@ -289,14 +294,14 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     // read live: a re-key moves both
     get circleSeed() { return circleSeed; },
     get circleRoot() { return circleRoot; },
-    switchCircleRoot,
+    switchCircleRoot, keepCircleRoot,
     // the address, signing identity and address signer under the previous root, per circle (null without one): listened
     // at, and spoken from only to hand a member over (realAgent: `formerCircleAddressFor`)
     previousCircleAddressFor: (circleId) => (previousRoot ? deriveCircleAddress(previousRoot.seed, circleId) : null),
     previousCircleIdentityFor: (circleId) => (previousRoot ? circleIdentity(previousRoot.seed, circleId, new VaultMemory()) : null),
     previousCircleAddressSignerFor: (circleId) => (previousRoot ? circleAddressSigner(previousRoot.seed, circleId) : null),
     circleIdentityFor, circleAddressFor, circleSealingKeyPairFor, personKeyPubOf, roomIdentityFor,
-    authorityPubKeyB64, ceremonyCommitmentFor, signCeremonyCommitment,
+    authorityPubKeyB64, ceremonyCommitmentFor,
     initialPersonKey, derivedLinkKeyPub,
     // The persona's LIVE identities, set by the agent: its chat identity once the secure agent has loaded it from the
     // persona's slot, and its current person key (+ the identity it speaks as), which a rotation replaces.

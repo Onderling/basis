@@ -36,7 +36,6 @@ export function projectMemberRow(m) {
     ...(typeof m.pubKey === 'string' && m.pubKey ? { pubKey: m.pubKey } : {}),
     ...(typeof m.circleAddress === 'string' && m.circleAddress ? { circleAddress: m.circleAddress } : {}),
     ...(Array.isArray(m.circleAddresses) && m.circleAddresses.length ? { circleAddresses: m.circleAddresses } : {}),
-    ...(typeof m.ceremonyCommitment === 'string' && m.ceremonyCommitment ? { ceremonyCommitment: m.ceremonyCommitment } : {}),
   };
 }
 

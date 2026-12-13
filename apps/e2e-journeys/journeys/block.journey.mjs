@@ -33,7 +33,7 @@ import { mutedActorSet } from '../../basis/src/v2/circleStream.js';
 
 export const name = 'J-block (a block is about direct contact: the circle is untouched, and only the blocker changes)';
 
-const CIRCLE = 'e2e-block';
+let CIRCLE;
 
 const subjectsOn = (node) =>
   node.chatRail.storedStatements(CIRCLE).map((s) => s?.body?.subject);
@@ -51,7 +51,7 @@ export async function run({ relayUrl }) {
     await declaredOp('basis', 'muted');
     check('block / unblock / list are declared (twin-reachability gate)', true);
 
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     const block = (node, op, peer) => node.agent.callSkill('basis', op, { peer });
     const rosterRows = async () =>

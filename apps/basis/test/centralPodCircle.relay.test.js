@@ -18,7 +18,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { EventLog } from '../src/eventLog.js';
 import { CHAT_LANE } from '../src/v2/chatManifest.js';
 
-const CIRCLE = 'central-pod-circle';
+let CIRCLE;
 const linesIn = (node) => node.chatEventLog.query({})
   .filter((e) => e?.type === CHAT_LANE && e.payload?.circleId === CIRCLE)
   .map((e) => e.payload?.text ?? e.payload?.payload?.text ?? null).filter(Boolean);
@@ -33,7 +33,7 @@ describe('a central-pod-only circle: one shared pod, nothing fanned', () => {
       itemsLane: true, centralPod: pod, agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) },
     })));
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-    await createCircle(A, { groupId: CIRCLE, name: 'Centrale Pod' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Centrale Pod' });
     const joined = await joinExistingCircle(A, B, { groupId: CIRCLE, handle: 'bram' });
     expect(joined.joined?.ok, JSON.stringify(joined.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE);

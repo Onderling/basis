@@ -15,8 +15,8 @@ import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE_A = 'circle-member-props-a';
-const CIRCLE_B = 'circle-member-props-b';
+let CIRCLE_A;
+let CIRCLE_B;
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 const settleMember = async (node, circleId) => { await bindCircleAddresses([node], circleId); await bindCircleAddressKeysFor({ agent: node.agent, circleId }); };
 const rowOf = (roster, webid) => roster.find((m) => m?.webid === webid) ?? null;
@@ -31,13 +31,13 @@ describe('a member\'s own name reaches every roster they are on — member-props
     const opts = () => ({ agentOpts: { allowAddressFallback: false, deviceLog: new EventLog({ initial: [], muted: [] }) } });
     [admin, bram, cato] = await Promise.all([bootRealAgentNode('admin', opts()), bootRealAgentNode('bram', opts()), bootRealAgentNode('cato', opts())]);
     await connectNodesOverRelay([admin, bram, cato], { relayUrl: relay.url });
-    await createCircle(admin, { groupId: CIRCLE_A, name: 'A' });
+    await createCircle(admin, { setId: (id) => { CIRCLE_A = id; }, name: 'A' });
     await settleMember(admin, CIRCLE_A);
     expect((await joinExistingCircle(admin, bram, { groupId: CIRCLE_A, handle: 'bram' })).joined.ok).toBe(true);
     await settleMember(bram, CIRCLE_A);
     expect((await joinExistingCircle(admin, cato, { groupId: CIRCLE_A, handle: 'cato' })).joined.ok).toBe(true);
     await settleMember(cato, CIRCLE_A);
-    await createCircle(admin, { groupId: CIRCLE_B, name: 'B' });
+    await createCircle(admin, { setId: (id) => { CIRCLE_B = id; }, name: 'B' });
     await settleMember(admin, CIRCLE_B);
     expect((await joinExistingCircle(admin, bram, { groupId: CIRCLE_B, handle: 'bram' })).joined.ok).toBe(true);
     await settleMember(bram, CIRCLE_B);

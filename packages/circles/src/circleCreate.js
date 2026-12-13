@@ -1,4 +1,3 @@
-import { personKeyAnnouncement } from '@onderling/core';
 /**
  * Zero-key membership writers — pure DI lift out of pinboard's `buildSkills` (the §8c migration, slice-a). These
  * persist a circle's governance rules, and the join-time rules/privacy acceptance record; none touches key
@@ -15,15 +14,16 @@ import { personKeyAnnouncement } from '@onderling/core';
  * was alone in it and got its lane back from nobody (the alone answer says it again from the new address). `a` is
  * `{ groupId, circleAddress?, circleAddressProof?, peerDisplay?, profileKind? }`; `from` the creator's ref.
  */
-export function creationStatement(currentPersonKey, a = {}, from = null) {
-  return { kind: 'create', circleId: a.groupId, subject: from, payload: { ...createPayload(currentPersonKey, a), ...(a.profileKind === 'function' ? { kind: 'function' } : {}) }, actor: from };
+export function creationStatement(joinPairFor, a = {}, from = null) {
+  return { kind: 'create', circleId: a.groupId, subject: from, payload: { ...createPayload(joinPairFor, a), ...(a.profileKind === 'function' ? { kind: 'function' } : {}) }, actor: from };
 }
 
-/** The creator's FIRST person key rides the `create`, as a joiner's rides the join (Frits 2026-09-16, option A). */
-const createPayload = (currentPersonKey, a = {}) => {
-  const k = personKeyAnnouncement(typeof currentPersonKey === 'function' ? currentPersonKey() : null);
+/** What the creator brings (core joinPair.js: whose phrase may speak for them, their first person key) rides the `create`,
+ *  as a joiner's rides the join. */
+const createPayload = (joinPairFor, a = {}) => {
+  const pair = typeof joinPairFor === 'function' ? joinPairFor(a.groupId) : null;
   return {
-    ...(k ? { personKey: k } : {}),
+    ...(pair ? { joinPair: pair } : {}),
     // The founder's per-circle address and its proof: the founder never redeems, so no trail row carries it, and
     // without it the founder's own row reaches no roster. Receivers fold it through the same proof gate as a
     // joiner's address. This is the founder's instance of the member address statement.
@@ -41,7 +41,7 @@ const createPayload = (currentPersonKey, a = {}) => {
  *
  * @returns {Promise<{rulesId, groupId, _sync}|{error:string}>}
  */
-export async function createGroupWithRules({ store, simulateSync, emitSpine = null, currentPersonKey = null }, { a, from } = {}) {
+export async function createGroupWithRules({ store, simulateSync, emitSpine = null, joinPairFor = null }, { a, from } = {}) {
   if (typeof a?.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
   if (typeof a?.name    !== 'string' || !a.name)    return { error: 'name required' };
   if (typeof a?.rules   !== 'object' || a.rules === null) return { error: 'rules object required' };
@@ -68,7 +68,7 @@ export async function createGroupWithRules({ store, simulateSync, emitSpine = nu
   // corroborates the author, or where it has no trail for the circle at all — which is exactly the
   // brand-new case. Best-effort, like every other spine hook here: the circle still exists without it.
   if (typeof emitSpine === 'function') {
-    try { await emitSpine(creationStatement(currentPersonKey, a, from)); }
+    try { await emitSpine(creationStatement(joinPairFor, a, from)); }
     catch { /* the typed item is written; the statement can be re-derived by a later ceremony */ }
   }
   return { rulesId: item.id, groupId: a.groupId, _sync: simulateSync() };
@@ -95,8 +95,8 @@ export async function createGroupV2({
   // The circle's creation statement — see `createGroupWithRules` above for what it is and why a
   // receiver cannot be crowned by one.
   emitSpine = null,
-  // The creator's person key, announced on the create (`() => {version, pubKey} | null`).
-  currentPersonKey = null,
+  // What the creator brings, on the create (`(circleId) => joinPair | null`).
+  joinPairFor = null,
   // THE RULES-UPDATE RIDER (host-injected, the one a rules change uses): the making's v1 is signed on the governance lane
   // too, so a device that never held the founder's row (a follower, a seed, a restore) or lost it converges on it.
   rulesUpdateEmit = null,
@@ -177,7 +177,7 @@ export async function createGroupV2({
   // `createGroupWithRules`: a receiver folds it as foundership only where its own trail corroborates
   // the author, or where it has no trail for the circle at all.
   if (typeof emitSpine === 'function') {
-    try { await emitSpine(creationStatement(currentPersonKey, a, from)); }
+    try { await emitSpine(creationStatement(joinPairFor, a, from)); }
     catch { /* best-effort, like every spine hook here */ }
   }
   // THE RULES v1, SIGNED (L1313): after the create, so its author is the circle's admin on every receiver. Until now a

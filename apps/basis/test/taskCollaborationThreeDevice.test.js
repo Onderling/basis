@@ -27,7 +27,7 @@ import { bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircl
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { tEn } from './support/bundleTranslator.js';
 
-const CIRCLE = 'shared-work-three';
+let CIRCLE;
 
 /** Reinstall production's inbound routing so fanned envelopes drive each node's stores. */
 function wireInboundLikeShell(node) {
@@ -65,7 +65,7 @@ describe('the collaborative task corridor — three people, one circle', () => {
     ]);
     await connectNodesOverBus([A, B, C]);
     for (const n of [A, B, C]) wireInboundLikeShell(n);
-    await createCircle(A, { groupId: CIRCLE, name: 'Gedeeld werk' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Gedeeld werk' });
     for (const [joiner, handle] of [[B, 'bram'], [C, 'cato']]) {
       const r = await joinExistingCircle(A, joiner, { groupId: CIRCLE, handle });
       expect(r.joined?.ok, JSON.stringify(r.joined)).toBe(true);

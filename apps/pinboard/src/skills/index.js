@@ -772,51 +772,13 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   // peer-carried rules UPDATE's verified `updatedBy`.
   //
   // There is deliberately NO fallback to the MemberMap here. See the absence rule below.
-  // FOUNDERS — derived from the trail's ADMISSION STRUCTURE, not from who recorded a rules item.
-  //
-  //     founders = { every non-null `confirmedBy` } minus { every `redeemedBy` }
-  //
-  // Two facts make this sound, and both hold on any device holding any part of the trail: the
-  // creator admitted people, so they appear as `confirmedBy`; and a founder never redeems their own
-  // code, so they never appear as `redeemedBy` — whereas a member's `redeemedBy` row IS their
-  // membership.
-  //
-  // A member cannot forge their way in. To be derived a founder they must appear as somebody's
-  // admitter AND nowhere as a redeemer, but their own membership row keeps them in the right-hand
-  // set; the subtraction removes them. Writing a row that names themselves as `confirmedBy` fails
-  // the same way. The forgery is refused on every device INCLUDING their own.
-  //
-  // Rows on the `intro` / `announce` channels carry no `confirmedBy` and contribute nothing: only a
-  // real admission names an admitter. And a promoted admin who then admits people appears in both
-  // sets, so promotion grants admin without ever granting foundership.
-  //
-  // What this replaces: harvesting `addedBy` off `group-rules` items. On a MIRRORED store `addedBy`
-  // is the local recorder rather than the author, so every device read itself as the circle's
-  // founder — and a member's own rules write promoted them to admin two steps later.
+  // FOUNDERS — the author of the creation whose facts give the circle's id (core foundingId.js), folded in by
+  // `addGenesisFounders` below once the spine has been read. Nothing else founds: not who admitted people, not who
+  // recorded a rules item (on a MIRRORED store `addedBy` is the local recorder, so every device read itself as the
+  // founder). A device that does not hold the creation yet has no founder for the circle until the lane brings it.
   const founderWebids = new Set();
   const founderKinds = {};   // founder → 'function', from its own verified creation statement
   const founderFacts = {};   // founder → what their creation statement says: their proven address, their handle
-  {
-    const admitters = new Set();
-    const redeemers = new Set();
-    for (const it of forGroup) {
-      const src = it?.source ?? {};
-      // A REDEEMER is someone the trail ADMITTED — never someone who wrote a row about themselves. A device
-      // announces its own per-circle address as a trail row with `redeemedBy = me` and no admitter, and
-      // counting that as a redemption subtracted every creator from their own founder set the moment they
-      // announced (the 08-27 lockout's second door, found 2026-09-16: the creator's admin-signed joins were
-      // then dropped as "someone else's join without a founder's authority", so a joiner's person key never
-      // reached the creator's roster). Admissions, not rows — the same rule `addGenesisFounders` states.
-      if (typeof src.redeemedBy === 'string' && src.redeemedBy && src.channel !== 'announce') redeemers.add(src.redeemedBy);
-      if (typeof src.confirmedBy === 'string' && src.confirmedBy) admitters.add(src.confirmedBy);
-    }
-    // THE ID NAMES ITS FOUNDER (core foundingId.js): the admission structure above no longer makes anyone a founder.
-    // Admitters minus redeemers was a second door, and a circle's founder is only the author of the creation whose
-    // facts give the circle's id (`addGenesisFounders`, below, once the spine has been read: a creation arrives by
-    // the lane or the store-spine). A device that does not hold that creation yet has no founder for the circle until
-    // the lane brings it. `admitters`/`redeemers` are kept for what they still say about members.
-    void admitters; void redeemers;
-  }
   /**
    * Fold the circle's CREATION statement into the founder set: its author founded the circle only when the facts its
    * pair says (the founder's commitment, their first person key, the nonce) give the circle's id. A second creation, a

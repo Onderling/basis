@@ -176,6 +176,31 @@ describe('the same facts at another address', () => {
     expect(rows[0]).toEqual(rows[1]);   // the order of reading decides nothing
   });
 
+  it('after the disagreement the founder gets a live address back by their retire, and the lost one stays out', async () => {
+    const f = await foundCircle();
+    const C = f.circleId;
+    const addressOf = (name) => {
+      const seed = Bootstrap.fromMnemonic(Bootstrap.create().mnemonic).deriveAgentSeed(name);
+      const circleAddress = deriveCircleAddress(seed, C);
+      return { circleAddress, circleAddressProof: signCircleLinkFromSeed(seed, C, C, circleAddress, f.founder) };
+    };
+    const phone = addressOf('phone'); const lost = addressOf('lost-laptop'); const renewed = addressOf('after-retire');
+    const real = body(C, 'c0', null, 'create', f.founder, f.founder, { joinPair: f.joinPair, ...phone }, 'phone');
+    const again = body(C, 'c9', null, 'create', f.founder, f.founder, { joinPair: f.joinPair, ...lost }, 'lost-laptop');
+    // the disagreement: no address from either creation
+    expect(rowOf(await rosterOf(C, f.founder, [real, again]), f.founder).circleAddress ?? null).toBe(null);
+    // the retire (the phrase's ceremony) says the address it moves to, and retires the lost one, deny-wins; the lost
+    // device saying its own address again after that brings nothing back
+    const said = body(C, 'a1', 'c9', 'address', f.founder, f.founder, { address: renewed.circleAddress, proof: renewed.circleAddressProof, primary: true }, 'phone');
+    const retired = body(C, 'v2', 'a1', 'address-revoke', f.founder, lost.circleAddress, {}, 'phone');
+    const lostAgain = body(C, 'a3', 'v2', 'address', f.founder, f.founder, { address: lost.circleAddress, proof: lost.circleAddressProof, primary: true }, 'lost-laptop');
+    for (const lane of [[real, again, said, retired, lostAgain], [again, real, said, retired, lostAgain]]) {
+      const row = rowOf(await rosterOf(C, f.founder, lane), f.founder);
+      expect(row).toMatchObject({ role: 'admin', adminVia: 'founder', circleAddress: renewed.circleAddress });
+      expect((row.circleAddresses ?? []).map((p) => p.address)).not.toContain(lost.circleAddress);
+    }
+  });
+
   it('somebody else saying the founder\'s creation founds nothing for them', async () => {
     const f = await foundCircle();
     const C = f.circleId;

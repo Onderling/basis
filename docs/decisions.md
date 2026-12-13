@@ -2795,7 +2795,10 @@ but left the circle with a founder whose phrase spoke for nothing.
 
 **What it does not stop:** two people who each deleted the circle they shared (a pair circle) are first contacts
 again. The next invite makes a new circle, and a lost device that was not revoked can be the one to make it: nothing on
-either side remembers the other by then.
+either side remembers the other by then. And a founder's lost device that was not revoked can say the real creation
+again with an address of its own: it cannot take the founder's place that way, but the two creations then disagree, and
+the founder's row shows no address from either until the founder's retire (with the phrase) says the address it moves
+to and retires the lost one (`circleIdGate.test.js`). Until then members reach the founder by nothing on that row.
 
 **Amends:** 2026-12-11 (what a member brings is set once): a founder's pair comes from the creation that gives the id,
 not from the first creation that agrees with the others.

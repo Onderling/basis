@@ -38,7 +38,9 @@ describe('an enrolled device does not act for the recovery phrase', () => {
     'it gives the person a key of its own, with no sign of the phrase': () => ({ kind: 'person-key', subject: phone.pubKey, payload: { version: 90, pubKey: ownKey } }),
     'it gives the person a key of its own, with a phrase proof of its own making': () => ({ kind: 'person-key', subject: phone.pubKey, payload: { version: 91, pubKey: ownKey, reveal: reveal('person-key', phone.pubKey, { version: 91, pubKey: ownKey }) } }),
     'it gives the person a key of its own on a second join': () => ({ kind: 'join', subject: phone.pubKey, payload: { role: 'admin', joinPair: ownPair(92) } }),
+    'it makes the circle a second time, at a place and with a hash that come first': () => ({ kind: 'create', subject: phone.pubKey, payload: { joinPair: ownPair(1) }, before: firstHash('create', phone.pubKey) }),
     'as an admin\'s device it lets ANOTHER member in a second time, at a place and with a hash that come first': () => ({ kind: 'join', subject: bea.pubKey, payload: { joinPair: ownPair(94) }, before: firstHash('join', bea.pubKey) }),
+    'it gives the person a key of its own on a second making of the circle': () => ({ kind: 'create', subject: phone.pubKey, payload: { role: 'admin', joinPair: ownPair(93) } }),
   };
 
   /** The hash of the statement that really came first, as Bea holds it. */

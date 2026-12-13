@@ -3,7 +3,7 @@
  * their own member key, and is fixed by the first join that carries it.
  */
 import { describe, it, expect } from 'vitest';
-import { AgentIdentity, signJoinPair, verifyJoinPair, foldRoster, foldPersonKeys } from '../src/index.js';
+import { AgentIdentity, signJoinPair, verifyJoinPair, foldRoster, foldPersonKeys, newFoundingNonce, circleIdOfFounding } from '../src/index.js';
 
 const vault = () => {
   const m = new Map();
@@ -17,6 +17,12 @@ const key = (n, version = 1) => ({ version, pubKey: `KEY-${n}` });
 let n = 0;
 const st = (kind, author, subject, joinPair, over = {}) => ({ kind, author, subject, circleId: C, hash: `h${String((n += 1)).padStart(4, '0')}`, parentHash: null, deps: [], payload: joinPair ? { joinPair } : {}, ...over });
 const pairOf = (id, name, circleId = C) => signJoinPair(id, { circleId, commitment: COMMIT, personKey: key(name) });
+/** A founder's real creation (foundingId.js): the circle's id is made from its facts, and only its pair is the founder's. */
+const founding = (id, name) => {
+  const nonce = newFoundingNonce();
+  const circleId = circleIdOfFounding({ founder: id.pubKey, commitment: COMMIT, personKey: key(name), nonce });
+  return { circleId, pair: signJoinPair(id, { circleId, commitment: COMMIT, personKey: key(name), nonce }) };
+};
 
 describe('the pair a joiner signs', () => {
   it('holds for the member who signed it, in that circle, with those contents, and for nothing else', async () => {
@@ -40,7 +46,8 @@ const keysOf = (lane, founders) => foldPersonKeys(lane, foldRoster(lane, { found
 describe('the fold takes a member\'s pair from their first join', () => {
   it('an admin\'s join gives the joiner\'s pair; a creation gives the founder\'s', async () => {
     const [anna, bea] = await Promise.all([person(), person()]);
-    const lane = [st('create', anna.pubKey, anna.pubKey, pairOf(anna, 'anna')), st('join', anna.pubKey, bea.pubKey, pairOf(bea, 'bea'))];
+    const f = founding(anna, 'anna');
+    const lane = [st('create', anna.pubKey, anna.pubKey, f.pair, { circleId: f.circleId }), st('join', anna.pubKey, bea.pubKey, pairOf(bea, 'bea', f.circleId), { circleId: f.circleId })];
     expect(pairsOf(lane, [anna.pubKey]).get(anna.pubKey).personKey).toEqual(key('anna'));
     expect(pairsOf(lane, [anna.pubKey]).get(bea.pubKey).personKey).toEqual(key('bea'));
     expect(keysOf(lane, [anna.pubKey]).get(bea.pubKey)).toMatchObject(key('bea'));
@@ -104,9 +111,11 @@ describe('the fold takes a member\'s pair from their first join', () => {
   it('a second creation by the founder (a lost device signing with its own key) never puts its pair in place of the founder\'s', async () => {
     const anna = await person();
     const THIEF = 'cd'.repeat(32);
-    const made = st('create', anna.pubKey, anna.pubKey, pairOf(anna, 'anna'), { hash: 'mm3', authorKey: 'anna-phone' });
-    const stolen = (hash) => st('create', anna.pubKey, anna.pubKey, signJoinPair(anna, { circleId: C, commitment: THIEF, personKey: key('thief') }), { hash, authorKey: 'lost-laptop' });
-    // both parentless, both at depth 0, one author: no place in the lane says which came first, so neither hash may decide
+    const f = founding(anna, 'anna');
+    const made = st('create', anna.pubKey, anna.pubKey, f.pair, { hash: 'mm3', authorKey: 'anna-phone', circleId: f.circleId });
+    const stolen = (hash) => st('create', anna.pubKey, anna.pubKey, signJoinPair(anna, { circleId: f.circleId, commitment: THIEF, personKey: key('thief') }), { hash, authorKey: 'lost-laptop', circleId: f.circleId });
+    // both parentless, both at depth 0, one author: no place in the lane says which came first, and no hash decides —
+    // only the creation whose facts give the id does
     for (const second of [stolen('aa3'), stolen('zz3')]) {
       for (const lane of [[made, second], [second, made]]) {
         expect(pairsOf(lane, [anna.pubKey]).get(anna.pubKey)?.commitment, 'the second creation\'s commitment was taken').not.toBe(THIEF);

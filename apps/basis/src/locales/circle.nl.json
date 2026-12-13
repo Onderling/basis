@@ -9253,7 +9253,8 @@
     "submit": "Mijn andere apparaten intrekken",
     "done": "Klaar. Je andere apparaten zijn overal ingetrokken; dit apparaat gaat verder.",
     "failed": "Dat is niet gelukt.",
-    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nDeze kringen zien die apparaten nog als jou tot je geschiedenis terug is op dit apparaat: {{circles}}. Meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw."
+    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nDeze kringen zien die apparaten nog als jou tot je geschiedenis terug is op dit apparaat: {{circles}}. Meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw.",
+    "outcome_partial_key": "Je andere apparaten zijn ingetrokken, maar je eigen sleutel kon niet overal worden vernieuwd. Tot dat lukt, kan het verloren apparaat op sommige plekken nog voor jou doorgaan. Doe dit nog een keer; helpt dat niet, doe het dan op een ander apparaat van je."
   },
   "revoke": {
     "title": "Apparaat intrekken",
@@ -9263,7 +9264,8 @@
     "done": "Apparaat ingetrokken. Elke kring weigert nu zijn sleutels.",
     "failed": "Intrekken is mislukt.",
     "outcome_history_loading": "Je geschiedenis staat nog niet terug op dit apparaat. Tot dat zo is, ondertekent dit apparaat niets in je kringen, zodat niets wat het ondertekent botst met wat je vorige apparaat ondertekende. Meld je aan bij je pod of ga weer online, en probeer het dan opnieuw. Er is nog niets ingetrokken.",
-    "outcome_partial": "Ingetrokken in de kringen van de persona's op dit apparaat. Herhaal dit op een apparaat met je algemene persona — daar wordt het apparaat ook uit je algemene kringen gezet."
+    "outcome_partial": "Ingetrokken in de kringen van de persona's op dit apparaat. Herhaal dit op een apparaat met je algemene persona — daar wordt het apparaat ook uit je algemene kringen gezet.",
+    "outcome_partial_key": "Apparaat ingetrokken, maar je eigen sleutel kon niet overal worden vernieuwd. Tot dat lukt, kan het verloren apparaat op sommige plekken nog voor jou doorgaan. Doe dit nog een keer; helpt dat niet, doe het dan op een ander apparaat van je."
   },
   "companionClaim": {
     "title": "Een companion claimen",

@@ -2787,7 +2787,9 @@ than any other; typing every word back (not two of them) is also the only way to
 of need.
 
 **What it does not stop:** a check inside the op runs in the same process as the key. It stops the tap and the console
-line; it does not stop a person with tools on an unlocked browser. What would is storage: the root on a device that has
+line; it does not stop a person with tools on an unlocked browser. Nor does it slow a guess: a short lock code can be
+tried by a console loop, about a second a try (the lock's key derivation), so a four-digit code falls within hours.
+What would stop both is storage: the root on a device that has
 not confirmed kept under a key only the unlock releases (the phone's keystore with user authentication, the browser's
 lock slot). Not built here: larger than this step. After the cutover no device can show the words; the paper is the
 only copy until a second factor exists.

@@ -38,6 +38,22 @@ describe('the first device confirms the words, and stops keeping the root', () =
     expect(await again.callSkill('household', 'revealOwnerPhrase', {})).toMatchObject({ ok: false, error: 'phrase-not-stored' });
   });
 
+  it('from the confirm on, this running device shows the words no more, and the confirm always asks for a restart', async () => {
+    const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+    const a = await boot(vaults);
+    const { mnemonic } = await a.callSkill('household', 'revealOwnerPhrase', {});
+    // a device in no circle introduces no address: the restart is asked all the same, so the root leaves memory
+    expect(await a.callSkill('household', 'confirmOwnerPhrase', { mnemonic })).toMatchObject({ ok: true, reloadRequired: true });
+    // the same process, before any restart: refused, no words. The waist's restart state refuses first
+    // (restartRequired.js); the ops say phrase-not-stored themselves to any caller past it
+    for (const [op, args] of [['revealOwnerPhrase', {}], ['confirmOwnerPhrase', { mnemonic }]]) {
+      const r = await a.callSkill('household', op, args);
+      expect(r?.ok, op).toBe(false);
+      expect(['restart-required', 'phrase-not-stored'], op).toContain(r?.error);
+      expect(r?.mnemonic, op).toBeUndefined();
+    }
+  });
+
   it('not confirmed: the device keeps the root and still shows the words after a start', async () => {
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
     const a = await boot(vaults);

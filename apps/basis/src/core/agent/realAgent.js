@@ -2643,8 +2643,9 @@ export async function createRealHouseholdAgent(opts = {}) {
    */
   hostAgent.register('revealOwnerPhrase', async ({ parts }) => {
     // Re-revealable only on the device that keeps the root (created here, the words not confirmed yet). A cut-over device
-    // does not hold the phrase's seed — that is the point: a stolen unlocked device cannot exfiltrate it.
-    if (!ownerRoot) return [DataPart({ ok: false, error: 'phrase-not-stored' })];
+    // does not hold the phrase's seed — that is the point: a stolen unlocked device cannot exfiltrate it. From a cutover
+    // on (the words typed back, a ceremony) the root waits only for the restart that drops it: not shown meanwhile.
+    if (!ownerRoot || selfEnrol.doneThisSession) return [DataPart({ ok: false, error: 'phrase-not-stored' })];
     // …and the device's own lock first, where it has one (ownerPhrase.js `deviceLockLets`)
     const lock = await deviceLockLets(rootKeyStore, parts?.[0]?.data?.lockCode);
     if (!lock.ok) return [DataPart(lock)];
@@ -2654,7 +2655,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE WORDS ARE TYPED BACK, all of them: the person has them on paper, so this device stops keeping the root (the
   // self-enrol cutover, selfEnrolCutover.js). The next start is a delegation start; the words cannot be shown here again.
   hostAgent.register('confirmOwnerPhrase', async ({ parts }) => {
-    if (!ownerRoot) return [DataPart({ ok: false, error: 'phrase-not-stored' })];
+    if (!ownerRoot || selfEnrol.doneThisSession) return [DataPart({ ok: false, error: 'phrase-not-stored' })];
     let root;
     try { root = Bootstrap.fromMnemonic(String(parts?.[0]?.data?.mnemonic ?? '').trim()); }
     catch { return [DataPart({ ok: false, error: 'invalid-phrase' })]; }
@@ -2662,7 +2663,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     const circleIds = Object.keys(await readSelfCircleMemberships().catch(() => ({})));
     const { migrated, introduced } = await selfEnrol.run({ root, circleIds });
     if (!migrated) return [DataPart({ ok: false, error: 'not-moved' })];
-    return [DataPart({ ok: true, migrated: true, introduced, ...(introduced.length ? { reloadRequired: true } : {}) })];
+    // ALWAYS a restart: the root is still in this process's memory until a start without it (restartRequired.js)
+    return [DataPart({ ok: true, migrated: true, introduced, reloadRequired: true })];
   }, { visibility: 'private' });
 
   // THE NKN SWITCHES (decision 2026-12-03, "NKN per persona"): one view for every screen (nknSwitch.js `nknChoicesView`),

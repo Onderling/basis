@@ -16,7 +16,7 @@
  * share (`joinCircleFromInvite`, with the post-join reachability step); the admitting side promotes the joiner to
  * admin (a two-member circle with one admin would be a lopsided contact) — the `onAdmitted` seam the redeem handler
  * fires. Idempotent everywhere: an invite for a circle already joined does nothing, a request for a roster already
- * made re-sends the invite, an invite into a pair circle from someone who is not a contact is refused, and a side
+ * made re-sends the invite, an invite into a circle that is not a pair circle is refused, and a side
  * that holds a pair circle with a contact joins no second one with them (it invites them into the one it holds).
  *
  * The contact row carries `pairCircleId` once the roster exists (Contacten paints "verbonden"); the launcher hides
@@ -258,12 +258,12 @@ export function createPairRoster({
         } catch { /* the address stands */ }
       }
       if (webid === selfWebid) return { joined: false, reason: 'not-our-pair' };
-      // THE DOOR, by lookup: a pair circle (its id says so), offered by a CONTACT of mine. Which id it has is the
-      // founder's to mint; that it is THE one with this contact is settled by what I already hold (below).
+      // THE DOOR, by lookup: a pair circle (its id says so). Which id it has is the founder's to mint; that it is THE one
+      // with this person is settled by what I already hold (below). WHO may hand me one is the channel's door
+      // (`decideAtDoor` drops the invite of a sender it refuses), not the book: a first turn carries the card AND the
+      // invite, and the card is not in the book yet when the invite is read.
       const expected = typeof invite?.groupId === 'string' ? invite.groupId : null;
-      let isContact = false;
-      try { isContact = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).some((c) => c?.webid === webid); } catch { isContact = false; }
-      if (!expected || !isPairCircleId(expected) || !isContact) { logger?.warn?.(`[pair-roster] refused an invite from ${String(fromAddr).slice(0, 12)}…: not a pair circle from a contact`); return { joined: false, reason: 'not-our-pair' }; }
+      if (!expected || !isPairCircleId(expected)) { logger?.warn?.(`[pair-roster] refused an invite from ${String(fromAddr).slice(0, 12)}…: not a pair circle`); return { joined: false, reason: 'not-our-pair' }; }
       if ((await myCircles()).has(expected)) { await recordOnContact(webid, expected); return { joined: false, reason: 'already-in', circleId: expected }; }
       // WHO HOLDS A PAIR CIRCLE WITH A CONTACT JOINS NO OTHER WITH THEM: the one held stays theirs, and my next turn
       // invites them into it ("whoever holds it invites", `prepare`). Only my own delete of it ends that.

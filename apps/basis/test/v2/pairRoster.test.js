@@ -121,11 +121,12 @@ describe('the invite lands — the join', () => {
     expect(await p).toEqual({ joined: true, circleId: id });
     expect(calls.filter((c) => c.op === 'setMyHandle').map((c) => c.args.handle)).toEqual(['beatrix']);
   });
-  it('an invite from someone who is not a contact, or into a circle that is not a pair circle, is refused — a stranger cannot put you in a roster of theirs', async () => {
-    const { callSkill } = fakeSkills({ self: BEA });
+  it('an invite into a circle that is not a pair circle is refused — nobody puts you in a circle of theirs by the pair seam', async () => {
+    // WHO may hand an invite is the channel's door (it drops a refused sender's invite), not the book: a first turn
+    // carries the card and the invite together, and the card is not in the book yet when the invite is read
+    const { callSkill } = fakeSkills({ self: BEA, contacts: [] });
     const sendPeerRedeem = vi.fn();
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, logger: { warn() {} } });
-    expect(await pr.onInvite(CATO, inviteFor(pairCircleIdFor(BEA, CATO), 'CODE1', CATO))).toEqual({ joined: false, reason: 'not-our-pair' });
     expect(await pr.onInvite(ANNA, inviteFor('some-other-circle'))).toEqual({ joined: false, reason: 'not-our-pair' });
     expect(await pr.onInvite(ANNA, 'garbage')).toEqual({ joined: false, reason: 'not-our-pair' });
     expect(sendPeerRedeem).not.toHaveBeenCalled();
@@ -174,8 +175,8 @@ describe('our pair circle is a LOOKUP, not an id summed from the two of us', () 
     expect(await findPairCircle({ callSkill: rowsOf({}, [{ webid: BEA, pairCircleId: MINTED }]), contactWebid: BEA }), 'a row naming a circle not held here').toBe(null);
   });
 
-  it('a contact\'s invite into a pair circle it minted is joined; the row records it', async () => {
-    const { callSkill, calls } = fakeSkills({ self: BEA });
+  it('an invite into a pair circle the founder minted is joined, also before its card reached the book (one turn carries both); the row records it', async () => {
+    const { callSkill, calls } = fakeSkills({ self: BEA, contacts: [] });
     let resolveJoin;
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn(() => new Promise((r) => { resolveJoin = r; })) });
     const p = pr.onInvite(ANNA, inviteFor(MINTED));

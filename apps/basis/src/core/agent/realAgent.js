@@ -123,7 +123,7 @@ import { nextPersonKey } from '../../v2/personKeyRotation.js';
 import { circleSendRoute } from '../../v2/circleSendRoute.js';
 import { runWireShapeCheck } from '../../v2/wireRegister.js';   // the shape check under test, at the one wire call
 import { createPrimaryDeviceChoice, SPINE_POINT_VAULT_KEY, SPINE_POINT_SUBTYPES } from '../../v2/primaryDevice.js';
-import { pairRouteFor } from '../../v2/pairRoster.js';
+import { pairRouteFor, findPairCircle } from '../../v2/pairRoster.js';
 import { createPersonKeyChain } from '../../v2/personKeyChain.js';
 import { createProfileFactsSync, routeProfileFactsBySender } from '../../v2/profileFactsSync.js';
 import { createKnownPeersSync, routeKnownPeersBySender } from '../../v2/knownPeersSync.js';
@@ -342,7 +342,7 @@ import { mergeManifests }                  from '../../manifestMerge.js';
 import { sharedCopyIdFor, sharedFieldsOf, withSharedMark } from '../../v2/sharedAppointment.js';
 import { personaOfContact, DEFAULT_PERSONA } from '../../v2/contactPersona.js';
 import { reachCardMessage } from '../../v2/nearbyRoomBinding.js';   // what the room self's key signs when it shares its card
-import { pairCircleIdFor, isPairCircleId } from '../../v2/pairCircleId.js';
+import { isPairCircleId } from '../../v2/pairCircleId.js';
 import { rowAuthorFor } from '../../v2/rowAuthor.js';
 import { isDirectPayload } from '../../v2/directDoors.js';   // a block refuses direct contact, never a circle's   // an own appointment shared with a contact
 import { composeExtensions }               from '../../v2/extensionCatalogue.js';   // the extensions a node runs with, checked + their types registered                // the catalogue `/help` prints from
@@ -8349,12 +8349,13 @@ export async function createRealHouseholdAgent(opts = {}) {
   adoptInProcess(pinboardAgent.bundle.agent);
 
   // Contacts made before the persona field existed record NONE. Write `default` onto them once — only where the
-  // pair circle id PROVES it (`backfillContactPersonas`): a row whose pair circle is not the default identity's is
-  // reported and left alone. `personaAt: 0`, so any real choice made on any device outranks it; RAW, so a
+  // pair circle's own persona binding PROVES it (`backfillContactPersonas`): a row whose pair circle is bound to another
+  // persona is reported and left alone. `personaAt: 0`, so any real choice made on any device outranks it; RAW, so a
   // backfilled row does not fan (every device backfills its own, from the same proof). Best-effort, after boot.
+  const heldForBackfill = new Set(((await rawPinboard('listMyCircles', {}).catch(() => null))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))));
   backfillContactPersonas({
     rows: await rawContacts().catch(() => []),
-    selfWebid: chatId.pubKey,
+    personaOfCircle: (circleId) => (heldForBackfill.has(circleId) ? profileIdOf(circleId) : null),
     setPersona: (webid, persona) => rawPinboard('setContactPersona', { webid, persona, personaAt: 0 }),
   }).then((r) => { if (r.mismatched && typeof console !== 'undefined') console.warn(`[contact-persona] ${r.mismatched} contact row(s) not provably the default persona's — left unrecorded`); })
     .catch(() => {});
@@ -9895,22 +9896,22 @@ export async function createRealHouseholdAgent(opts = {}) {
     };
     /** A contact's pair circle as the share uses it: the self they are filed under (their persona, never the general
      *  self by default) and the pair circle of the two — present only when that circle is one of mine. ONE answer for
-     *  the share and the sheet's pick (the row's `pairCircleId` is a convenience written after the roster; nobody gates
-     *  on it). `{ selfWebid, pairCircleId }`, or `{ code }` for why not. */
-    const contactPairCircle = (row, mine) => {
+     *  the share and the sheet's pick: the pair circle is a LOOKUP among the circles held (`findPairCircle`), never an
+     *  id summed from the two. `{ selfWebid, pairCircleId }`, or `{ code }` for why not. */
+    const contactPairCircle = async (row, mine) => {
       const persona = personaOfContact(row) ?? DEFAULT_PERSONA;
       const selfWebid = personas.get(persona)?.chatId?.pubKey ?? (persona === DEFAULT_PERSONA ? chatId?.pubKey : null);
       if (!selfWebid) return { code: 'no-self' };
-      const pairCircleId = pairCircleIdFor(selfWebid, row.webid ?? row.pubKey);
-      return mine.includes(pairCircleId) ? { selfWebid, pairCircleId } : { code: 'no-pair-circle' };
+      const pairCircleId = await findPairCircle({ callSkill, contactWebid: row.webid ?? row.pubKey, self: selfWebid, mine, row });
+      return pairCircleId ? { selfWebid, pairCircleId } : { code: 'no-pair-circle' };
     };
     const myCircleIds = async () => ((await callSkill('pinboard', 'listMyCircles', {}).catch(() => null))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId));
     /** Whom an own appointment can be shared with: exactly the contacts `shareOwnEvent` accepts (the sheet's pick). */
     const shareTargets = async () => {
       const contacts = (await callSkill('pinboard', 'listContacts', {}).catch(() => null))?.contacts ?? [];
       const mine = await myCircleIds();
-      const items = contacts.filter((c) => c?.webid && !c.hidden && contactPairCircle(c, mine).pairCircleId)
-        .map((c) => ({ id: c.webid, label: c.displayName ?? c.handle ?? c.webid }));
+      const paired = await Promise.all(contacts.map(async (c) => (c?.webid && !c.hidden ? (await contactPairCircle(c, mine)).pairCircleId : null)));
+      const items = contacts.filter((c, i) => paired[i]).map((c) => ({ id: c.webid, label: c.displayName ?? c.handle ?? c.webid }));
       return { ok: true, items };
     };
     const shareOwnEvent = async (a) => {
@@ -9921,7 +9922,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const row = contacts.find((c) => c?.webid === a?.with || c?.pubKey === a?.with);
       if (!row) return { ok: false, code: 'no-contact', error: tr('circle.calendar.share_no_contact') };
       // the self this contact knows and the pair circle of the two — the one answer the sheet's pick uses too
-      const pc = contactPairCircle(row, await myCircleIds());
+      const pc = await contactPairCircle(row, await myCircleIds());
       if (pc.code === 'no-self') return { ok: false, code: 'no-self', error: tr('circle.calendar.share_no_contact') };
       if (pc.code) return { ok: false, code: 'no-pair-circle', error: tr('circle.calendar.share_no_pair', { name: row.displayName ?? row.handle ?? '' }) };
       const { pairCircleId } = pc;

@@ -46,11 +46,13 @@ export const PERSON_KEY_CATCHUP_SUBTYPES = Object.freeze({ request: 'device-pers
  *   monotonic write; true when it landed
  * @param {string} a.selfPubKey  the person (the profile's chat pubKey — the subject every reveal names)
  * @param {(circleId: string) => (string|null)} a.ownCommitmentFor  this person's ceremony commitment in a circle
+ * @param {(circleId: string) => (string|null)} [a.ownNonceFor]    the creation's nonce where this person founded it (the
+ *                                                                 commitment there is made from it), else null
  * @param {() => (string|null)} [a.ownAuthorityPubKey]  this self's authority public key (b64): what a self reveal verifies against
  * @param {(info: { from: string, version: number }) => void} [a.onLanded]
  * @param {(reason: string, from: string) => void} [a.onRefused]
  */
-export function createPersonKeySync({ siblings, sendToPeer, current, store, selfPubKey, ownCommitmentFor, ownAuthorityPubKey = () => null, onLanded = null, onRefused = null } = {}) {
+export function createPersonKeySync({ siblings, sendToPeer, current, store, selfPubKey, ownCommitmentFor, ownNonceFor = () => null, ownAuthorityPubKey = () => null, onLanded = null, onRefused = null } = {}) {
   if (typeof siblings !== 'function') throw new Error('personKeySync: a `siblings` lookup is required');
   if (typeof sendToPeer !== 'function') throw new Error('personKeySync: `sendToPeer` is required');
   if (typeof current !== 'function') throw new Error('personKeySync: `current` is required');
@@ -106,7 +108,9 @@ export function createPersonKeySync({ siblings, sendToPeer, current, store, self
       let commitment = null;
       try { commitment = ownCommitmentFor(circleId); } catch { commitment = null; }
       if (!commitment) continue;
-      if (verifyCeremonyReveal(reveal, { circleId, kind: PERSON_KEY_CARRY, subject: selfPubKey, authorRef: selfPubKey, commitment, facts })) return true;
+      let nonce = null;
+      try { nonce = ownNonceFor(circleId) ?? null; } catch { nonce = null; }
+      if (verifyCeremonyReveal(reveal, { circleId, kind: PERSON_KEY_CARRY, subject: selfPubKey, authorRef: selfPubKey, commitment, facts, nonce })) return true;
     }
     return false;
   };

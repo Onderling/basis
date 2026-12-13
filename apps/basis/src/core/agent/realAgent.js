@@ -147,7 +147,7 @@ import { makePolicyUpdateEmitter, denyWinsMerge, POLICY_UPDATE_KIND } from '../.
 import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.js';
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
-import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
+import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair, verifyJoinPair, foundingGivesId, circleIdOfFounding, newFoundingNonce } from '@onderling/core';
 import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
@@ -1067,7 +1067,35 @@ export async function createRealHouseholdAgent(opts = {}) {
     return a && a !== p.circleAddressFor(circleId) ? a : null;
   };
   const circleSealingKeyPairFor = (circleId) => personaOf(circleId).circleSealingKeyPairFor(circleId);
-  const ceremonyCommitmentFor = (circleId) => personaOf(circleId).ceremonyCommitmentFor(circleId);
+  // THE FOUNDER'S NONCE (core foundingId.js): a self that FOUNDED a circle committed to its phrase from the creation's nonce,
+  // because the id is made from that commitment. Every device of the founder reads it where it is said: the creation on
+  // the circle's lane, the one whose facts give the id (a second creation cannot), signed in the founder's pair. Until
+  // the creation lands here, the mint holds it (`pendingFoundings`). Null for a circle this self joined.
+  const pendingFoundings = new Map();   // circleId → { founder, nonce }
+  const foundingNoncesRead = new Map(); // circleId|founder → nonce, once read (the facts never change)
+  const foundingNonceOf = (circleId, founder) => {
+    if (typeof circleId !== 'string' || !circleId || typeof founder !== 'string' || !founder) return null;
+    const pending = pendingFoundings.get(circleId);
+    if (pending?.founder === founder) return pending.nonce;
+    const memo = `${circleId}|${founder}`;
+    if (foundingNoncesRead.has(memo)) return foundingNoncesRead.get(memo);
+    let bodies = [];
+    try { bodies = typeof membershipRead?.landed === 'function' ? (membershipRead.landed(circleId) ?? []) : []; } catch { bodies = []; }
+    for (const b of bodies) {
+      if (b?.kind !== 'create' || b.author !== founder) continue;
+      const pair = verifyJoinPair(b.payload?.joinPair, { circleId, memberWebid: founder });
+      if (typeof pair?.nonce !== 'string') continue;
+      if (!foundingGivesId(circleId, { founder, commitment: pair.commitment, personKey: pair.personKey, nonce: pair.nonce })) continue;
+      foundingNoncesRead.set(memo, pair.nonce);
+      return pair.nonce;
+    }
+    return null;
+  };
+  /** The member ref a persona runtime signs as (its chat key): the default's is `chatId`. */
+  const selfRefOfRuntime = (rt) => ((rt === persona ? chatId : rt?.chatId)?.pubKey ?? null);
+  /** This device's self in a circle: the creation's nonce where it founded it, else null. */
+  const ownCeremonyNonceFor = (circleId) => foundingNonceOf(circleId, selfRefOfRuntime(personaOf(circleId)));
+  const ceremonyCommitmentFor = (circleId) => personaOf(circleId).ceremonyCommitmentFor(circleId, ownCeremonyNonceFor(circleId));
   // Which persona an identity of ours belongs to, for the secure agent's routing: its chat key (the default's too, said
   // explicitly — once a second persona exists, an owner-less registration is refused there).
   const ownerFor = (circleId) => personaOf(circleId).chatId?.pubKey ?? null;
@@ -3935,7 +3963,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     selfPubKey: chatId.pubKey,
     // My own commitment per circle, from the root's PUBLIC key every device of mine holds — no roster read.
-    ownCommitmentFor: (circleId) => (authorityPubKeyB64 ? ceremonyCommitment(authorityPubKeyB64, circleId) : null),
+    ownCommitmentFor: (circleId) => persona.ceremonyCommitmentFor(circleId, foundingNonceOf(circleId, chatId.pubKey)),
+    ownNonceFor: (circleId) => foundingNonceOf(circleId, chatId.pubKey),
     ownAuthorityPubKey: () => authorityPubKeyB64 ?? null,
     onLanded: ({ version }) => console.info(`[person-key] version ${version} arrived from one of my devices`),
     onRefused: (reason, from) => console.warn(`[person-key] refused a hand-over from ${String(from).slice(0, 12)}… (${reason})`),
@@ -3967,7 +3996,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       current: () => rt.personKey ?? null,
       store: (k) => adoptPersonaKey(pid, rt, k),
       selfPubKey: rt.chatId.pubKey,
-      ownCommitmentFor: (circleId) => (rt.authorityPubKeyB64 ? ceremonyCommitment(rt.authorityPubKeyB64, circleId) : null),
+      ownCommitmentFor: (circleId) => rt.ceremonyCommitmentFor(circleId, foundingNonceOf(circleId, rt.chatId.pubKey)),
+      ownNonceFor: (circleId) => foundingNonceOf(circleId, rt.chatId.pubKey),
       ownAuthorityPubKey: () => rt.authorityPubKeyB64 ?? null,
       onLanded: ({ version }) => console.info(`[person-key] a persona's version ${version} arrived from one of its devices`),
       onRefused: (reason, from) => console.warn(`[person-key] refused a persona's hand-over from ${String(from).slice(0, 12)}… (${reason})`),
@@ -5438,7 +5468,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const commitment = ceremonyCommitmentFor(pr.circleId);
       if (commitment && verifyCeremonyReveal(pr.reveal, {
         circleId: pr.circleId, kind: CIRCLE_ROOT_SUBTYPE, subject: deriveCircleAddress(seed, pr.circleId), authorRef: me,
-        commitment, facts: String(payload.epoch),
+        commitment, facts: String(payload.epoch), nonce: ownCeremonyNonceFor(pr.circleId),
       })) { vouched = true; moved.push(pr.circleId); }
     }
     if (!vouched) { console.warn(`[circle-root] a next root from ${String(fromAddr).slice(0, 8)}… was not vouched for by any circle here — kept the current one`); return; }
@@ -6237,7 +6267,30 @@ export async function createRealHouseholdAgent(opts = {}) {
   const joinPairFor = (circleId) => {
     const p = personaOf(circleId);
     const id = p === persona ? chatId : p.chatId;
-    return id ? signJoinPair(id, { circleId, commitment: ceremonyCommitmentFor(circleId), personKey: circleSelf(circleId).personKey }) : null;
+    if (!id) return null;
+    // the founder's pair carries the creation's nonce (inside the signature): the id is made from it, and every device
+    // reads its founding commitment back from it
+    const nonce = foundingNonceOf(circleId, id.pubKey);
+    return signJoinPair(id, { circleId, commitment: ceremonyCommitmentFor(circleId), personKey: circleSelf(circleId).personKey, ...(nonce ? { nonce } : {}) });
+  };
+  /**
+   * MINT A CIRCLE'S ID from the facts of its creation (core foundingId.js), for the self that will found it: that
+   * persona's member key, its founding commitment (from a fresh nonce), its person key, the nonce. The nonce is held
+   * until the creation says it (the founder's pair carries it); a creation under this id from another self founds
+   * nothing of these facts. `prefix`: what the circle is for (`pair-`).
+   * @returns {{ok: true, circleId: string}|{ok: false, reason: string}}
+   */
+  const mintCircleId = ({ personaId = null, prefix = '' } = {}) => {
+    const p = personaId && personaId !== primaryId ? personas.get(personaId) : persona;
+    if (!p) return { ok: false, reason: 'no-such-persona' };
+    const founder = selfRefOfRuntime(p);
+    const authority = p.authorityPubKeyB64 ?? null;
+    const personKey = p.personKey ? { version: p.personKey.version, pubKey: p.personKeyPubOf(p.personKey) } : null;
+    if (!founder || !authority || !personKey) return { ok: false, reason: !authority ? 'no-authority' : 'no-person-key' };
+    const nonce = newFoundingNonce();
+    const circleId = circleIdOfFounding({ founder, commitment: ceremonyCommitment(authority, { nonce }), personKey, nonce }, { prefix });
+    pendingFoundings.set(circleId, { founder, nonce });
+    return { ok: true, circleId };
   };
   /**
    * WHO I AM TO A CONTACT: the persona its book row is filed under, when this device runs it —
@@ -7376,6 +7429,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       eventLog: opts.deviceLog,
       circleIdentityFor,
       ownCeremonyCommitmentFor: ceremonyCommitmentFor,
+      ownCeremonyNonceFor,   // …and the creation's nonce where this self founded the circle (core foundingId.js)
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
       callSkill: (...a) => callSkill(...a),   // lazy — the waist is composed later in this scope
     });
@@ -12150,6 +12204,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     // Who may retire this device's addresses: the persona's authority, at a ceremony (core ceremonyCommitment.js).
     ceremonyCommitmentFor,
+    // a circle's id from the facts of its creation, for the self that will found it (core foundingId.js)
+    mintCircleId,
     /** The persona runtime this device runs for a persona id (personaRuntime.js) — 'default' only today. */
     persona: (id = 'default') => personas.get(id) ?? null,
     /** The selves this device runs, for the header switcher: the default first, then each held persona — `{ id, name,

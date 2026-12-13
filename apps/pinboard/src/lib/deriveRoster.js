@@ -474,6 +474,8 @@ export function deriveRoster({
       ...rec,
       // THE CEREMONY COMMITMENT (core ceremonyCommitment.js): whose phrase may speak for this member, from their join
       ...(joinPairs[rec.webid] ? { ceremonyCommitment: joinPairs[rec.webid].commitment } : {}),
+      // …made from the creation's nonce when this member FOUNDED the circle (core foundingId.js): a reveal is checked with it
+      ...(typeof joinPairs[rec.webid]?.nonce === 'string' ? { ceremonyNonce: joinPairs[rec.webid].nonce } : {}),
       ...(typeof said.handle === 'string' && said.handle ? { handle: said.handle } : {}),
       ...(typeof said.displayName === 'string' && said.displayName ? { displayName: said.displayName } : {}),
       ...(typeof said.avatarRef === 'string' && said.avatarRef ? { avatarRef: said.avatarRef } : {}),

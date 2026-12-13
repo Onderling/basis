@@ -820,33 +820,39 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   /**
    * Fold the circle's CREATION statement into the founder set: its author founded the circle only when the facts its
    * pair says (the founder's commitment, their first person key, the nonce) give the circle's id. A second creation, a
-   * member's own `create`, a creation for an id someone chose: none gives the id, and none founds. The first creation
-   * that gives it is the one read (a second one saying the same facts adds nothing, not another address).
+   * member's own `create`, a creation for an id someone chose: none gives the id, and none founds. A creation that gives
+   * it can be said again, at any place in the lane, by a lost device of the founder: what the founder says there about
+   * themselves (their address, handle and kind) counts only while every such creation says the same. When two disagree
+   * none of it counts (deny-wins): no place in the lane, no hash and no order of reading says which one is real.
    */
   const founds = (b) => {
     const pair = verifyJoinPair(b?.payload?.joinPair, { circleId: groupId, memberWebid: b.author });
     return typeof pair?.nonce === 'string'
       && foundingGivesId(groupId, { founder: b.author, commitment: pair.commitment, personKey: pair.personKey, nonce: pair.nonce });
   };
+  const foundingSays = new Map();   // founder → what their founding creations say about them; null once two disagree
   const addGenesisFounders = (bodies) => {
     for (const b of bodies ?? []) {
       if (b?.kind !== 'create' || typeof b.author !== 'string' || !b.author) continue;
       if (b.author !== b.subject) continue;                       // self-subject only
-      if (founderWebids.has(b.author)) continue;                  // the first creation that gives the id is the one read
-      if (founds(b)) {
-        founderWebids.add(b.author);
-        // a function profile that FOUNDS says so in its own signed creation: the founder is the circle's root
-        // authority, so the claim grants nothing it could not take; the fold carries it as the founder's kind
-        if (b.payload && typeof b.payload === 'object' && b.payload.kind === 'function') founderKinds[b.author] = 'function';
-        // …and what the founder said about themselves there: their per-circle address (proven like a joiner's;
-        // deriveRoster checks the proof before it projects) and the handle they go by
-        const p = b.payload && typeof b.payload === 'object' ? b.payload : {};
-        founderFacts[b.author] = {
-          groupId,
-          ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof } : {}),
-          ...(typeof p.peerDisplay === 'string' && p.peerDisplay ? { handle: p.peerDisplay } : {}),
-        };
-      }
+      if (!founds(b)) continue;
+      founderWebids.add(b.author);
+      // what the founder said about themselves: their per-circle address (proven like a joiner's; deriveRoster checks
+      // the proof before it projects), the handle they go by, and a function profile's kind (the founder is the
+      // circle's root authority, so the claim grants nothing it could not take)
+      const p = b.payload && typeof b.payload === 'object' ? b.payload : {};
+      const says = {
+        ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof } : {}),
+        ...(typeof p.peerDisplay === 'string' && p.peerDisplay ? { handle: p.peerDisplay } : {}),
+        ...(p.kind === 'function' ? { kind: 'function' } : {}),
+      };
+      const seen = foundingSays.get(b.author);
+      if (seen === undefined) foundingSays.set(b.author, says);
+      else if (seen !== null && JSON.stringify(seen) !== JSON.stringify(says)) foundingSays.set(b.author, null);
+      const agreed = foundingSays.get(b.author);
+      const { kind = null, ...facts } = agreed ?? {};
+      founderFacts[b.author] = { groupId, ...facts };
+      if (kind === 'function') founderKinds[b.author] = 'function'; else delete founderKinds[b.author];
     }
   };
   // The circle's policy blob rides the same read: the LATEST rules item's `source.rules`

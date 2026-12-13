@@ -9968,7 +9968,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const persona = personaOfContact(row) ?? DEFAULT_PERSONA;
       const selfWebid = personas.get(persona)?.chatId?.pubKey ?? (persona === DEFAULT_PERSONA ? chatId?.pubKey : null);
       if (!selfWebid) return { code: 'no-self' };
-      const pairCircleId = await findPairCircle({ callSkill, contactWebid: row.webid ?? row.pubKey, mine, row });
+      const pairCircleId = await findPairCircle({ callSkill, contactWebid: row.webid ?? row.pubKey, self: selfWebid, mine, row });
       return pairCircleId ? { selfWebid, pairCircleId } : { code: 'no-pair-circle' };
     };
     const myCircleIds = async () => ((await callSkill('pinboard', 'listMyCircles', {}).catch(() => null))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId));

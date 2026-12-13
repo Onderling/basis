@@ -39,7 +39,9 @@ import {
 async function pairIdFor(contactWebid, { pairCircleIdOf = null, callSkill } = {}) {
   if (typeof contactWebid !== 'string' || !contactWebid) return null;
   if (typeof pairCircleIdOf === 'function') { try { return (await pairCircleIdOf(contactWebid)) ?? null; } catch { return null; } }
-  return findPairCircle({ callSkill, contactWebid });
+  let self = null;
+  try { self = (await callSkill('pinboard', 'whoAmI', {}))?.webid ?? null; } catch { self = null; }
+  return findPairCircle({ callSkill, contactWebid, self });
 }
 
 /**

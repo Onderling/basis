@@ -33,8 +33,7 @@ describe('a restore from phrase and file, then the retire with "I was the only o
   afterEach(async () => { await teardown(...nodes.filter(Boolean)); nodes = []; try { await relay?.close?.(); } catch { /* */ } relay = null; });
 
   it('Fair admits the restored phone, and a line goes both ways in the circle they share', async () => {
-    const shared = 'nkn-aan-restore';
-    const alone = 'solo-restore';
+    let shared = null; let alone = null;   // the ids the creates mint
     relay = await startJourneyRelay();
     const fairRef = {};
     const phone = await bootRealAgentNode('noor-lost', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
@@ -43,8 +42,8 @@ describe('a restore from phrase and file, then the retire with "I was the only o
     nodes.push(phone, fair);
     // 1
     await connectNodesOverRelay([phone, fair], { relayUrl: relay.url });
-    await pairCircle(fair, phone, { groupId: shared, name: 'NknAan', handle: 'noor' });
-    await createCircle(phone, { groupId: alone, name: 'Solo' });
+    ({ groupId: shared } = await pairCircle(fair, phone, { name: 'NknAan', handle: 'noor' }));
+    ({ groupId: alone } = await createCircle(phone, { name: 'Solo' }));
     await bindCircleAddresses([phone, fair], shared);
     await bindCircleAddresses([phone], alone);
     const noor = phone.pubKey;

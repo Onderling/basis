@@ -26,11 +26,22 @@ export function phraseIsThisPerson(root, { authorityPubKeyB64, primaryId }) {
  * nothing for a wrong one. A key door without a lock has nothing to ask (`noLock`): one that cannot hold a lock (no
  * `unlock`: the phone's keystore, a vault) answers `unlocked` whenever it holds a seed (vault `RootKeyStore.status`),
  * and the browser's says `open` until a lock is set.
- * @param {object|null} rootKeyStore   the agent's key door (`status`, `unlock` where it can hold a lock)
+ *
+ * A door whose platform asks the lock ITSELF (`confirmPresence`: the phone's screen lock, by the OS prompt) takes no
+ * code from the op: the prompt is the question, and a code passed in changes nothing. It answers `{ok}` when the
+ * person passed it, `{noLock}` when the phone has no screen lock, and anything else is refused (`lock-not-passed`).
+ * @param {object|null} rootKeyStore   the agent's key door (`status`, `unlock` where it can hold a lock, or
+ *   `confirmPresence` where the platform asks)
  * @param {string|undefined} lockCode
- * @returns {Promise<{ok: true, noLock: boolean}|{ok: false, error: 'lock-code-needed'|'lock-code-wrong'}>}
+ * @returns {Promise<{ok: true, noLock: boolean}|{ok: false, error: 'lock-code-needed'|'lock-code-wrong'|'lock-not-passed'}>}
  */
 export async function deviceLockLets(rootKeyStore, lockCode) {
+  if (typeof rootKeyStore?.confirmPresence === 'function') {
+    let r = null;
+    try { r = await rootKeyStore.confirmPresence(); } catch { r = null; }
+    if (r?.noLock === true) return { ok: true, noLock: true };
+    return r?.ok === true ? { ok: true, noLock: false } : { ok: false, error: 'lock-not-passed' };
+  }
   if (typeof rootKeyStore?.unlock !== 'function') return { ok: true, noLock: true };
   let status = null;
   try { status = typeof rootKeyStore.status === 'function' ? await rootKeyStore.status() : null; } catch { status = null; }

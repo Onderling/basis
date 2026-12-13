@@ -7569,6 +7569,9 @@
       "text": "This browser has no lock code, so anyone at it can open these words. You can set one in Settings → Recovery.",
       "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
     },
+    "mnemonic_lock_prompt": {"text": "Unlock your phone to see your words.", "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."},
+    "mnemonic_lock_not_passed": {"text": "Your words stay hidden: the phone was not unlocked.", "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."},
+    "mnemonic_no_screen_lock": {"text": "This phone has no screen lock, so anyone holding it can open these words. You can set one in the phone's settings.", "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."},
     "mnemonic_typeback": {
       "text": "I wrote them down: type them back",
       "doc": "The recovery phrase dialog, under the words: go on to typing every word back."

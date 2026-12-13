@@ -8352,8 +8352,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // pair circle's own persona binding PROVES it (`backfillContactPersonas`): a row whose pair circle is bound to another
   // persona is reported and left alone. `personaAt: 0`, so any real choice made on any device outranks it; RAW, so a
   // backfilled row does not fan (every device backfills its own, from the same proof). Best-effort, after boot.
-  const heldForBackfill = new Set(((await rawPinboard('listMyCircles', {}).catch(() => null))?.circles ?? [])
-    .map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))));
+  const heldForBackfill = new Set(((await rawPinboard('listMyCircles', {}).catch(() => null))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))));
   backfillContactPersonas({
     rows: await rawContacts().catch(() => []),
     personaOfCircle: (circleId) => (heldForBackfill.has(circleId) ? profileIdOf(circleId) : null),
@@ -9912,8 +9911,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const contacts = (await callSkill('pinboard', 'listContacts', {}).catch(() => null))?.contacts ?? [];
       const mine = await myCircleIds();
       const paired = await Promise.all(contacts.map(async (c) => (c?.webid && !c.hidden ? (await contactPairCircle(c, mine)).pairCircleId : null)));
-      const items = contacts.filter((c, i) => paired[i])
-        .map((c) => ({ id: c.webid, label: c.displayName ?? c.handle ?? c.webid }));
+      const items = contacts.filter((c, i) => paired[i]).map((c) => ({ id: c.webid, label: c.displayName ?? c.handle ?? c.webid }));
       return { ok: true, items };
     };
     const shareOwnEvent = async (a) => {

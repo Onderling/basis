@@ -19,7 +19,9 @@ export function ceremonyOutcomeText({ keyPrefix, outcome = null, out = null, t }
   if (outcome === 'ok') return t(`circle.${keyPrefix}.done`);
   if (outcome === 'wrong-phrase' || outcome === 'invalid-phrase') return t('circle.enroll.invalid_phrase');
   if (outcome) {
-    const key = `circle.${keyPrefix}.outcome_${String(outcome).replace(/-/g, '_')}`;
+    // partial for a person key alone (no circle was left out) is its own line: what is left is the key
+    const what = outcome === 'partial' && out?.undone?.length && out.undone.every((u) => String(u).startsWith('person-key:')) ? 'partial_key' : outcome;
+    const key = `circle.${keyPrefix}.outcome_${String(what).replace(/-/g, '_')}`;
     // a retire the restore's hold stopped names the circles it could not finish in (the finish screen's own reading)
     const said = t(key, outcome === HISTORY_LOADING ? { circles: heldRetireView(out, { t }).circles } : undefined);
     if (said && said !== key) return said;

@@ -20,8 +20,8 @@ Recorded gaps are allowlisted in `scripts/api-doc-gaps.json`; new undocumented e
 
 | Package | Reference | Public exports | Documented | Coverage | Recorded gaps |
 | --- | --- | ---: | ---: | ---: | --- |
-| `@onderling/sdk` | [sdk.md](sdk.md) | 483 | 483 | 100% | — |
-| `@onderling/core` | [core.md](core.md) | 358 | 358 | 100% | — |
+| `@onderling/sdk` | [sdk.md](sdk.md) | 486 | 486 | 100% | — |
+| `@onderling/core` | [core.md](core.md) | 361 | 361 | 100% | — |
 | `@onderling/transports` | [transports.md](transports.md) | 34 | 34 | 100% | — |
 | `@onderling/vault` | [vault.md](vault.md) | 28 | 28 | 100% | — |
 | `@onderling/pod-client` | [pod-client.md](pod-client.md) | 118 | 118 | 100% | — |

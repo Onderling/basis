@@ -148,8 +148,20 @@ export function createPairRoster({
     try { await callSkill('pinboard', 'addContact', { webid, pairCircleId: circleId }); } catch { /* the row is a convenience; the roster is the fact */ }
   };
 
-  /** The pair circle for `contactWebid`, created here when this side founds and it does not exist yet. */
-  async function ensureCircle(contactWebid, { name = null } = {}) {
+  /**
+   * The pair circle for `contactWebid`, created here when this side founds and it does not exist yet. ONE AT A TIME per
+   * contact: two turns at once would both find none and found two (the id is minted by each create, so they would differ);
+   * the second waits for the first and finds what it made.
+   */
+  const founding = new Map();   // contact → the ensure in progress
+  function ensureCircle(contactWebid, opts = {}) {
+    const prior = founding.get(contactWebid) ?? Promise.resolve();
+    const run = prior.then(() => ensureCircleNow(contactWebid, opts));
+    const tail = run.then(() => {}, () => {}).finally(() => { if (founding.get(contactWebid) === tail) founding.delete(contactWebid); });
+    founding.set(contactWebid, tail);
+    return run;
+  }
+  async function ensureCircleNow(contactWebid, { name = null } = {}) {
     const me = await meFor(contactWebid);
     const held = await ourPairCircle(contactWebid);
     if (held) return { circleId: held, created: false };

@@ -30,12 +30,20 @@ describe('mintAtCreate', () => {
     expect(d.bind).toHaveBeenLastCalledWith({ circleId: 'pair-minted-for-p-1', personaId: null });
   });
 
-  it('an id given is taken as it is: nothing minted, nothing bound', async () => {
+  it('an id given is taken as it is: nothing minted, nothing bound for the default', async () => {
     const d = seams();
     const r = await mintAtCreate({ groupId: 'cc-help', name: 'Hulp', personaId: 'default' }, d);
     expect(r.args).toEqual({ groupId: 'cc-help', name: 'Hulp' });
     expect(d.mint).not.toHaveBeenCalled();
     expect(d.bind).not.toHaveBeenCalled();
+  });
+
+  it('an id given with a persona: nothing minted, the persona still bound before the create', async () => {
+    const d = seams();
+    const r = await mintAtCreate({ groupId: 'given-1', name: 'Werk', personaId: 'p-1' }, d);
+    expect(d.mint).not.toHaveBeenCalled();
+    expect(d.bind).toHaveBeenCalledWith({ circleId: 'given-1', personaId: 'p-1', relayUrl: null });
+    expect(r.args).toEqual({ groupId: 'given-1', name: 'Werk' });
   });
 
   it('a mint or a bind that fails creates nothing, and says which', async () => {

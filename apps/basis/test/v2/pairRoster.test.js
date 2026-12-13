@@ -72,6 +72,14 @@ describe('prepare — what the next turn carries', () => {
     circles[id].members.push(BEA);
     expect(await pr.prepare(BEA), 'the roster has both: nothing to carry').toBe(null);
   });
+  it('two turns at once found ONE circle: the second waits for the first create (its id is minted, so two creates would be two circles)', async () => {
+    const { callSkill, calls } = fakeSkills({ self: ANNA });
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    const [a, b] = await Promise.all([pr.prepare(BEA), pr.prepare(BEA)]);
+    expect(a?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(b?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
+  });
   it('the OTHER side never creates: its turn carries a request until the roster exists here', async () => {
     const { callSkill, calls, circles } = fakeSkills({ self: BEA });
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn() });

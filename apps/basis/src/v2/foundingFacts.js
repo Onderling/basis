@@ -77,7 +77,7 @@ export function createFoundingFacts({ landed } = {}) {
  * founding statements, the address and the circle's "me" are the persona's from the first byte (on `relayUrl`, when
  * given, the persona dials it), and gives the circle
  * back to the default when the create fails (`undo`). No mint between two calls: only a circle that exists has an id.
- * An id the caller gives is taken as it is.
+ * An id the caller gives is taken as it is (the persona is still bound to it).
  * @param {object} args   createGroupV2's args
  * @param {{mint: Function, bind: Function}} d   the agent's `mintCircleId({personaId, prefix})` and `bindCirclePersona`
  * @returns {Promise<{args: object, undo: () => Promise<void>}|{error: string}>}
@@ -85,12 +85,15 @@ export function createFoundingFacts({ landed } = {}) {
 export async function mintAtCreate(args, { mint, bind }) {
   const { personaId = null, idPrefix = '', relayUrl = null, ...rest } = args ?? {};
   const pid = typeof personaId === 'string' && personaId && personaId !== 'default' ? personaId : null;
-  const none = async () => {};
-  if (typeof rest.groupId === 'string' && rest.groupId) return { args: rest, undo: none };
-  const m = mint({ personaId: pid, prefix: typeof idPrefix === 'string' ? idPrefix : '' });
-  if (!m?.ok) return { error: `circle-id-not-minted: ${m?.reason ?? 'unknown'}` };
-  if (!pid) return { args: { ...rest, groupId: m.circleId }, undo: none };
-  const b = await bind({ circleId: m.circleId, personaId: pid, relayUrl }).catch((err) => ({ ok: false, reason: err?.message ?? 'bind-failed' }));
+  let circleId = typeof rest.groupId === 'string' && rest.groupId ? rest.groupId : null;
+  if (!circleId) {
+    const m = mint({ personaId: pid, prefix: typeof idPrefix === 'string' ? idPrefix : '' });
+    if (!m?.ok) return { error: `circle-id-not-minted: ${m?.reason ?? 'unknown'}` };
+    circleId = m.circleId;
+  }
+  if (!pid) return { args: { ...rest, groupId: circleId }, undo: async () => {} };
+  // a persona founds AS itself whether the id was minted here or given: bound before anything is said
+  const b = await bind({ circleId, personaId: pid, relayUrl }).catch((err) => ({ ok: false, reason: err?.message ?? 'bind-failed' }));
   if (!b?.ok) return { error: `persona-not-bound: ${b?.reason ?? 'unknown'}` };
-  return { args: { ...rest, groupId: m.circleId }, undo: async () => { await bind({ circleId: m.circleId, personaId: null }).catch(() => {}); } };
+  return { args: { ...rest, groupId: circleId }, undo: async () => { await bind({ circleId, personaId: null }).catch(() => {}); } };
 }

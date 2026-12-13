@@ -211,6 +211,7 @@ import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js'
 import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
+import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
 import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
@@ -6381,13 +6382,11 @@ function showTypeBack(d, { fromKeyCard = false } = {}) {
     try { r = await rawCallSkill('household', 'confirmOwnerPhrase', { mnemonic: field.value }); } catch { r = null; }
     field.value = '';
     confirm.disabled = false;
-    if (!r?.ok) {
-      said.textContent = t(r?.error === 'invalid-phrase' || r?.error === 'not-this-phrase' ? 'circle.mydata.typeback_wrong' : 'circle.mydata.typeback_failed');
-      return;
-    }
+    const now = typeBackSaid(r);   // shared with the phone (ownerPhraseWords.js)
+    if (!now.done) { said.textContent = t(now.key); return; }
     await onboardingFlags.markKeySaved().catch(() => {});
     d.clear();
-    card.appendChild(d.el('p', null, t('circle.mydata.typeback_done')));
+    card.appendChild(d.el('p', null, t(now.key)));
     if (r.reloadRequired) {
       const go = d.button('circle.enroll.reload', true);
       go.addEventListener('click', () => { try { window.location.reload(); } catch { /* */ } });
@@ -6421,7 +6420,7 @@ function showCheckMnemonic() {
     let r = null;
     try { r = await rawCallSkill('household', 'restoreOwnerPhrase', { mnemonic: field.value, checkOnly: true }); } catch { r = null; }
     field.value = '';
-    said.textContent = t(r?.alreadyYou === true ? 'circle.mydata.check_right' : 'circle.mydata.check_wrong');
+    said.textContent = t(checkSaid(r));
   });
   const done = d.button('common.close');
   done.addEventListener('click', () => d.close());

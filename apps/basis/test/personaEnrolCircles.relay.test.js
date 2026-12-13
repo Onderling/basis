@@ -9,7 +9,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, newCircleId, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, consumeEnrollOffer, parseEnrollOffer, pendingEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
@@ -30,11 +30,10 @@ describe('enrolled with a persona: its circles come along', () => {
     // every circle of this person is under Werk: the default has none
     const w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     const W = phone.agent.persona(w);
-    Y = newCircleId(phone);
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = Y; st.name = 'Werk'; st.purpose = 't'; st.persona = w;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = 'Werk'; st.purpose = 't'; st.persona = w; st.relayUrl = relay.url;
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], Y);
 
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});

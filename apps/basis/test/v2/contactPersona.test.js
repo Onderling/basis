@@ -3,7 +3,7 @@
  *
  * Fable's correction of 2026-09-24: today ONE identity runs. Every `deriveAgentSeed(` in the running agent
  * says `'default'`, the join records its membership under `'default'` whatever persona was chosen, and a pair
- * circle is always `pairCircleIdFor(default.webid, other)`. A persona is a DISCLOSURE LENS over that one
+ * circle is the one its founder minted, found by lookup. A persona is a DISCLOSURE LENS over that one
  * identity — which name, face and properties a given circle or contact receives. A persona as a separate
  * person on the wire is designed and NOT built (ledger L123, after the runtime arc).
  *

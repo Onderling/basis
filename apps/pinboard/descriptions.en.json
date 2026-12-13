@@ -269,7 +269,7 @@
   },
   "createGroupV2": {
     "what": "Make a circle you run, with rules and invites.",
-    "params": {"groupId": "a fixed label", "name": "the name", "rules": "the rules", "storagePolicy": "where the data rests", "groupPodUri": "the circle's pod", "inviteExpiresInHours": "for how many hours an invite holds", "inviteMaxRedemptions": "how often an invite works", "keyRotationMode": "when the key changes", "rotationDays": "after how many days"}
+    "params": {"groupId": "a fixed label", "personaId": "the persona that founds it", "name": "the name", "rules": "the rules", "storagePolicy": "where the data rests", "groupPodUri": "the circle's pod", "inviteExpiresInHours": "for how many hours an invite holds", "inviteMaxRedemptions": "how often an invite works", "keyRotationMode": "when the key changes", "rotationDays": "after how many days"}
   },
   "redeemMembershipCode": {
     "what": "Join a circle with a code.",

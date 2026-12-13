@@ -1244,9 +1244,11 @@ export const pinboardManifest = {
     {
       id:   'createGroupV2', visibility: 'authenticated', verb: 'add',
       writes: { scope: 'circle', what: 'control' },
-      // Logic: @onderling/circles circleCreate.js
+      // Logic: @onderling/circles circleCreate.js. The circle's id is not asked: the agent mints it in this act from the
+      // facts of the creation, for the persona named (the default without one), and answers it as `groupId`.
       params: [
-        { name: 'groupId',               kind: 'string', required: true, ...ID_NONEMPTY },
+        { name: 'groupId',               kind: 'string', ...ID_NONEMPTY },
+        { name: 'personaId',             kind: 'string' },
         { name: 'name',                  kind: 'string' },
         { name: 'rules',                 kind: 'object' },
         { name: 'storagePolicy',         kind: 'string' },

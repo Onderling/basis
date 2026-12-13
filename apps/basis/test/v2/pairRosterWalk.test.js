@@ -6,9 +6,9 @@
  * addresses known. The launcher lists it on neither. A second exchange makes nothing new. A stranger's invite is refused.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { bootRealAgentNode, connectNodesOverBus, until, teardown, readRoster, bindCircleAddresses } from '../support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverBus, until, teardown, readRoster, bindCircleAddresses, pairCircleWith } from '../support/pairRealAgents.js';
 import { EventLog } from '../../src/eventLog.js';
-import { pairCircleIdFor, pairFounderOf } from '../../src/v2/pairRoster.js';
+import { pairFounderOf } from '../../src/v2/pairRoster.js';
 import { loadCircles } from '../../src/v2/circleModel.js';
 
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
@@ -31,13 +31,13 @@ describe('two contacts write once — and hold a pair roster', () => {
       const card = await o.agent.callSkill('pinboard', 'getContactShareQr', {});
       expect((await me.agent.callSkill('pinboard', 'addContactFromQr', { payload: card.payload })).error).toBeUndefined();
     }
-    pairId = pairCircleIdFor(A.pubKey, B.pubKey);
     [founder, other] = pairFounderOf(A.pubKey, B.pubKey) === A.pubKey ? [A, B] : [B, A];
   }, 60_000);
   afterAll(async () => { await teardown(A, B, C); });
 
   it('the OTHER side writes first: its turn carries a request, the founder answers with the invite, the other joins — both rosters carry both person keys and both per-circle addresses', async () => {
     await dm(other, founder, 'hoi', 'x1');
+    pairId = await pairCircleWith(founder, other.pubKey, { timeout: 25_000 });   // found as the app finds it: the founder's mint
     const settled = await until(async () => {
       const [rf, ro] = await Promise.all([readRoster(founder, pairId), readRoster(other, pairId)]);
       const ok = rowOf(rf, founder.pubKey)?.personKey && rowOf(rf, other.pubKey)?.personKey && rowOf(ro, founder.pubKey)?.personKey && rowOf(ro, other.pubKey)?.personKey;
@@ -78,7 +78,6 @@ describe('two contacts write once — and hold a pair roster', () => {
   }, 30_000);
 
   it('a stranger cannot put you in a pair of theirs: C writes A with A\'s and B\'s pair id — refused, no join', async () => {
-    const pairAC = pairCircleIdFor(A.pubKey, C.pubKey);
     const mineBefore = (await A.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [];
     // C sends A an invite naming the A–B pair (not the A–C one): the id check refuses it before any redeem
     const forged = await founder.agent.callSkill('pinboard', 'getGroupInvite', { groupId: pairId }).catch(() => null);
@@ -92,6 +91,8 @@ describe('two contacts write once — and hold a pair roster', () => {
     // …and a proper first exchange between A and C makes THEIR pair
     const [fAC, oAC] = pairFounderOf(A.pubKey, C.pubKey) === A.pubKey ? [A, C] : [C, A];
     await dm(oAC, fAC, 'dag', 'ac1');
+    const pairAC = await pairCircleWith(oAC, fAC.pubKey, { timeout: 25_000 });
+    expect(pairAC, 'not the A–B pair').not.toBe(pairId);
     expect(await until(async () => (rowOf(await readRoster(oAC, pairAC), fAC.pubKey)?.personKey ? true : null), { timeout: 25_000, step: 150 }), 'A and C never made their pair').toBe(true);
   }, 60_000);
 });
@@ -105,7 +106,6 @@ describe('the route (8b): once the pair roster exists, a DM travels over it — 
       const card = await o.agent.callSkill('pinboard', 'getContactShareQr', {});
       expect((await me.agent.callSkill('pinboard', 'addContactFromQr', { payload: card.payload })).error).toBeUndefined();
     }
-    pairId = pairCircleIdFor(A.pubKey, B.pubKey);
     [founder, other] = pairFounderOf(A.pubKey, B.pubKey) === A.pubKey ? [A, B] : [B, A];
     // every envelope as it arrives, with the address it came FROM (the route shows in the sender's address)
     const tap = (node) => { const seen = []; const prior = node._routerRef.fn; node._routerRef.fn = (env) => { seen.push({ from: env.from, p: env.payload }); return prior?.(env); }; return seen; };
@@ -115,6 +115,7 @@ describe('the route (8b): once the pair roster exists, a DM travels over it — 
     B.agent.sendPeerMessage = (to, payload, opts) => { sentByB.push({ to, subtype: payload?.subtype, opts }); return origSend(to, payload, opts); };
     // the first exchange makes the roster (the walk above proves how); wait for both sides to hold both keys + addresses
     await dm(other, founder, 'hoi', 'r0');
+    pairId = await pairCircleWith(founder, other.pubKey, { timeout: 25_000 });
     expect(await until(async () => {
       const [rf, ro] = await Promise.all([readRoster(founder, pairId), readRoster(other, pairId)]);
       return (rowOf(rf, other.pubKey)?.circleAddress && rowOf(ro, founder.pubKey)?.circleAddress && rowOf(rf, other.pubKey)?.personKey && rowOf(ro, founder.pubKey)?.personKey) ? true : null;

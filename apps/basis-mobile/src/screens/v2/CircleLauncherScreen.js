@@ -1478,7 +1478,7 @@ export default function CircleLauncherScreen({
         introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
         // the reach card: does this device know any relay (the relay question's own predicate, web parity)
         relayKnown: () => relayQuestion.knows(),
-        // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark, web parity)
+        // the retire card: a restored device whose other devices are not retired yet (the agent's own mark, web parity)
         retirePending: () => bundle?.agent?.restoreHoldStatus?.()?.retirePending === true,
         // the circles are known once the list was read: before, the strip says nothing (not "in no circle")
         circlesKnown: () => launcherSettledRef.current },

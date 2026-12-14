@@ -1894,15 +1894,15 @@
     },
     "onboarding_retire_title": {
       "text": "Je oude apparaat telt nog als jou",
-      "doc": "Today's set-up card title after a restore whose retire of the other devices stopped part way."
+      "doc": "Today's set-up card title after a restore, from its first start until a retire of the other devices goes through (also when none was tried yet)."
     },
     "onboarding_retire_hint": {
-      "text": "Het intrekken van je andere apparaten is nog niet klaar. In sommige kringen telt je oude apparaat nog als jou.",
-      "doc": "Today's set-up card after a restore: retiring the other devices stopped at circles whose history had not come back yet."
+      "text": "Je andere apparaten zijn nog niet ingetrokken. Tot dan telt je oude apparaat nog als jou, en versturen in je kringen kan mislukken.",
+      "doc": "Today's set-up card after a restore: the other devices are not retired yet (none tried, or one stopped part way); until then the old device counts as the person."
     },
     "onboarding_retire_finish": {
-      "text": "Intrekken afmaken",
-      "doc": "The retire card's button: opens Retire my other devices again (the circles, and I was the only one in these)."
+      "text": "Mijn andere apparaten intrekken",
+      "doc": "The retire card's button, in the Settings item's own words: opens Retire my other devices (the circles, and I was the only one in these)."
     },
     "plus_line_read": {
       "text": "Lees",

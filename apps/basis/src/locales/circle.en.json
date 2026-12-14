@@ -1891,15 +1891,15 @@
     },
     "onboarding_retire_title": {
       "text": "Your old device still counts as you",
-      "doc": "Today's set-up card title after a restore whose retire of the other devices stopped part way."
+      "doc": "Today's set-up card title after a restore, from its first start until a retire of the other devices goes through (also when none was tried yet)."
     },
     "onboarding_retire_hint": {
-      "text": "Retiring your other devices is not finished. In some circles your old device still counts as you.",
-      "doc": "Today's set-up card after a restore: retiring the other devices stopped at circles whose history had not come back yet."
+      "text": "Your other devices are not retired yet. Until then your old device still counts as you, and sending in your circles can fail.",
+      "doc": "Today's set-up card after a restore: the other devices are not retired yet (none tried, or one stopped part way); until then the old device counts as the person."
     },
     "onboarding_retire_finish": {
-      "text": "Finish retiring",
-      "doc": "The retire card's button: opens Retire my other devices again (the circles, and I was the only one in these)."
+      "text": "Retire my other devices",
+      "doc": "The retire card's button, in the Settings item's own words: opens Retire my other devices (the circles, and I was the only one in these)."
     },
     "plus_line_read": {
       "text": "Read",

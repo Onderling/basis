@@ -9,9 +9,9 @@
  *   2. "Nieuw bij Basis?" — three plain lines and "Lees meer" (the help circle's conversation); gone once seen on THIS
  *      device (a per-device mark), and never shown to a returning person (a handle and a circle: a restored device);
  *   (no connection point) — what waits and how to add one, while this device knows no relay;
- *   (a retire not finished) — after a restore, retiring the other devices stopped at circles whose history had not
- *      come back: the old device still counts as the person there. The card says so and opens the retire again (one
- *      screen for both doors), until a retire goes through; it survives a restart (the restore hold's own mark).
+ *   (a retire not done) — after a restore, from its first start, the other devices are not retired yet (none tried,
+ *      or one stopped at circles whose history had not come back): the old device still counts as the person. The card
+ *      says so and opens the retire (one screen for both doors), until a retire goes through; it survives a restart (the restore hold's own mark).
  * TODAY FOLDS THEM (Frits, 2026-11-17): the cards sit in ONE strip, closed, whose line counts what is left ("Nog 3
  * dingen om in te stellen"); a tap opens it. There is no "Begin" card any more: joining is not something to set up,
  * and both doors (make a circle, join with an invitation) are on Circles. A person in no circle (the help circle does
@@ -39,7 +39,7 @@ export function onboardingCards({ handle, inCircle, introSeen, keyPending = fals
   const returning = hasHandle && inCircle;
   return [
     ...(keyPending ? [{ id: 'key' }] : []),
-    // A RETIRE NOT FINISHED: the old device still counts as the person in some circles; first after the key, it is about
+    // A RETIRE NOT DONE: the old device still counts as the person in some circles; first after the key, it is about
     // a device that may be in someone else's hands
     ...(retirePending ? [{ id: 'retire' }] : []),
     // NO CONNECTION POINT: this device knows no relay (there is no baked-in one). Messages wait until it has one; the

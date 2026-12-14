@@ -8,6 +8,10 @@
  * has its lock, and a person who cannot use one still passes. A phone with no screen lock has nothing to ask
  * (`noLock`, said on the screen). The op decides what each answer means (basis `ownerPhrase.js` `deviceLockLets`);
  * this only asks.
+ *
+ * Without the module this returns null, and the op then finds no lock to ask and answers `noLock`. That never happens
+ * on a device: App.js imports the module at the top, and a build without its native half stops at that import, before
+ * any screen. Only a test that hands no module sees the null.
  */
 
 /**

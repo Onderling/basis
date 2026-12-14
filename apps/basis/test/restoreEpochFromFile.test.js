@@ -1,0 +1,51 @@
+/**
+ * THE EPOCH A RESTORE COMES BACK AT, from the recovery file's own address while the phrase is in hand
+ * (restoreEpochFromFile.js; the walk is restoredDeviceStaysAtV1.relay.test.js). The address is only a hint: an epoch
+ * counts when the phrase's root derives that very address, the search is bounded, and an address no epoch derives is
+ * named, never read as epoch 0.
+ */
+import { describe, it, expect } from 'vitest';
+import { Bootstrap, deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
+import { epochsFromOwnAddresses, CIRCLE_ROOT_EPOCH_BOUND } from '../src/core/agent/restoreEpochFromFile.js';
+import { initialState, submitRestore, restoreErrorKey } from '../src/core/wizards/restoreFromMnemonicState.js';
+
+const root = Bootstrap.create().bootstrap;
+const other = Bootstrap.create().bootstrap;
+const seedOf = (r) => (pid) => r.deriveAgentSeed(pid);
+const at = (r, pid, epoch, circleId) => deriveCircleAddress(deriveCircleRoot(r.deriveAgentSeed(pid), epoch), circleId);
+
+describe('epochsFromOwnAddresses', () => {
+  it('finds the epoch each self\'s own address was derived at, the highest per self', () => {
+    const snapshots = { c1: { own: { circleAddress: at(root, 'default', 2, 'c1') } }, c2: { own: { circleAddress: at(root, 'default', 1, 'c2') } },
+      c3: { own: { circleAddress: at(root, 'p-0123456789ab', 3, 'c3') } }, c4: { rows: [] } };
+    expect(epochsFromOwnAddresses({ profileSeedOf: seedOf(root), pids: ['default', 'p-0123456789ab'], snapshots }))
+      .toEqual({ epochs: { default: 2, 'p-0123456789ab': 3 }, unmatched: [] });
+  });
+
+  it('an address another phrase derives proves nothing: it is named, and no epoch is set from it', () => {
+    const snapshots = { c1: { own: { circleAddress: at(other, 'default', 2, 'c1') } } };
+    expect(epochsFromOwnAddresses({ profileSeedOf: seedOf(root), pids: ['default'], snapshots })).toEqual({ epochs: {}, unmatched: ['c1'] });
+  });
+
+  it('the search is bounded: an epoch past the bound is not found', () => {
+    const snapshots = { c1: { own: { circleAddress: at(root, 'default', CIRCLE_ROOT_EPOCH_BOUND + 1, 'c1') } } };
+    expect(epochsFromOwnAddresses({ profileSeedOf: seedOf(root), pids: ['default'], snapshots }).unmatched).toEqual(['c1']);
+  });
+});
+
+describe('the restore wizard carries the optional file', () => {
+  it('the phrase step sends the file when one was chosen, and nothing when none was', async () => {
+    const calls = [];
+    const callSkill = async (app, op, args) => { calls.push(args); return { ok: true, reloadRequired: true }; };
+    await submitRestore({ state: { ...initialState(), mnemonic: ' a b ', fileText: '{"kind":"x"}' }, callSkill });
+    await submitRestore({ state: { ...initialState(), mnemonic: 'a b' }, callSkill });
+    expect(calls).toEqual([{ mnemonic: 'a b', file: '{"kind":"x"}' }, { mnemonic: 'a b' }]);
+  });
+
+  it('each file refusal has its words; another code is shown as it came', () => {
+    expect(restoreErrorKey('not-your-file')).toBe('circle.wizard.recovery.err_not_yours');
+    expect(restoreErrorKey('unreadable-file')).toBe('circle.wizard.recovery.err_unreadable');
+    expect(restoreErrorKey('file-epoch-unproven')).toBe('circle.wizard.restore.err_file_epoch');
+    expect(restoreErrorKey('restore-failed')).toBeNull();
+  });
+});

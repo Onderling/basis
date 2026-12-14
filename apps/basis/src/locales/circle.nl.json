@@ -9957,6 +9957,26 @@
         "text": "Dit ben je al op dit apparaat. Er hoeft niets hersteld te worden, en er is niets veranderd.",
         "doc": "Restore wizard, step 1: the phrase typed is the one this device already is (checkPhrase); a restore would only forget the running self, so it stops here, before the confirm step."
       },
+      "file_label": {
+        "text": "Herstelbestand (optioneel)",
+        "doc": "Restore wizard, both shells, step 1: the optional recovery file beside the phrase."
+      },
+      "file_hint": {
+        "text": "Heb je een herstelbestand gemaakt, voeg het hier toe: dan kom je terug op het adres dat je kringen nu kennen. Zonder bestand laad je het daarna, en nemen je kringen je terug bij je eerste vervanging.",
+        "doc": "Restore wizard, both shells, step 1: under the optional file."
+      },
+      "file_pick": {
+        "text": "Kies een bestand",
+        "doc": "Restore wizard (phone), step 1: the button that opens the file picker."
+      },
+      "file_chosen": {
+        "text": "Bestand: {{name}}",
+        "doc": "Restore wizard, both shells, step 1: the chosen recovery file's name."
+      },
+      "err_file_epoch": {
+        "text": "De kringadressen in dit bestand komen niet uit deze herstelzin. Herstel zonder het bestand en laad het daarna bij Herstelbestand.",
+        "doc": "Restore wizard, both shells: no address in the file derives from this phrase. Never a silent restore at the first address."
+      },
       "button": {
         "text": "Nu herstellen",
         "doc": "Restore wizard, both shells: the button that restores."

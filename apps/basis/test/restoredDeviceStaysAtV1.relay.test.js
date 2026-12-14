@@ -8,8 +8,8 @@
  *   · what it announces at start (vouched at version 1) is ignored: Bea's row for Anna keeps the address the current
  *     version vouched, and her version stays 2;
  *   · nothing marks Anna's key forked at Bea;
- *   · it still reads: it lists the circle's rows, and it reads a line Bea writes after the restore (TODAY NOT: ledger
- *     L1504, the restore comes back on the address from before the re-key);
+ *   · it still reads: it lists the circle's rows, and it reads a line Bea writes after the restore (the phrase step
+ *     found the circle-root epoch from the file's own address, so it comes back on the address Bea holds);
  *   · the retire card shows (the value the Today card reads in both shells: `restoreHoldStatus().retirePending`;
  *     TODAY NOT: ledger L1481).
  */
@@ -19,21 +19,33 @@ import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { bootPersonWithLaptop } from './support/personWithLaptop.js';
 import { bootRealAgentNode, until, teardown, postSealed, readSealed } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
+import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
+
+const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 
 let C = null;
 const addressesOf = (row) => [...new Set([row?.circleAddress, ...(row?.circleAddresses ?? [])].map((x) => (typeof x === 'string' ? x : x?.address)).filter(Boolean))];
 const rowOf = async (node, webid) => ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C }))?.members ?? []).find((m) => m.webid === webid) ?? null;
 
-/** The new phone: the phrase, then the file, over the relay (restoreAloneInCircles.relay.test.js does the same). */
+/** The new phone: the phrase WITH the file (the phrase step finds the circle-root epoch from the file's own address),
+ *  then the file's import, over the relay (restoreAloneInCircles.relay.test.js does the same). */
 async function restoreFrom({ phrase, file, relay }) {
   const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
   const pre = await bootRealAgentNode('restored-pre', { agentOpts: vaults });
-  expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
+  expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase, file })).toMatchObject({ ok: true, reloadRequired: true });
   await teardown(pre);
   const node = await bootRealAgentNode('restored', { agentOpts: { allowAddressFallback: false, ...vaults, registryBackend: createMemoryBackend(), deviceLog: new EventLog({ initial: [], muted: [] }) } });
   await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
   const imported = await node.agent.callSkill('household', 'importRecoveryFile', { file });
   expect(imported.ok, imported.error).toBe(true);
+  // …and its enrol offer consumed, as every shell's `bootstrapFromStashedOffer` does: the announce and the lane pulls
+  const storage = memStorage();
+  expect((await stashEnrollOffer(storage, imported.bootstrap.offer)).ok).toBe(true);
+  await consumeEnrollOffer({
+    agent: node.agent, callSkill: (app, op, args) => node.agent.callSkill(app, op, args),
+    sendPeerMessage: (to, payload, o) => node.agent.sendPeerMessage(to, payload, o), storage,
+    contentPulls: (circleId, address) => node.chatCatchUp.requestFrom(address, circleId),
+  });
   return node;
 }
 
@@ -41,7 +53,7 @@ describe('a device restored from the phrase, after the person key moved on', () 
   let p; let restored;
   afterAll(async () => { await teardown(p?.phone, p?.bea, p?.laptop, restored); await p?.relay?.close?.(); });
 
-  it('stays at version 1: its announce is ignored and nothing forks (reading and the retire card: L1504, L1481)', async () => {
+  it('stays at version 1: its announce is ignored, nothing forks, and it reads (the retire card: L1481)', async () => {
     p = await bootPersonWithLaptop((id) => { C = id; });
     const { phone, bea, laptop, phrase, relay } = p;
     const anna = phone.pubKey;
@@ -83,13 +95,11 @@ describe('a device restored from the phrase, after the person key moved on', () 
     const rows = (await restored.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C }))?.members ?? [];
     expect(rows.map((m) => m.webid), 'the restored device lists no Bea').toContain(bea.pubKey);
     const env = await postSealed({ admin: bea, members: [restored], groupId: C, text: 'na het herstel' });
-    // TODAY IT CANNOT READ IT: the file names no circle-root epoch, so the restore comes back on the address from before
-    // the re-key, which Bea retired; her gate refuses it and its key lane stays empty until its retire seeks the epoch.
-    // That is ledger L1504; this line turns to the text with its fix.
-    await new Promise((res) => setTimeout(res, 3000));
-    let read = null;
-    try { read = readSealed(restored, env, C); } catch { read = null; }
-    expect(read).toBeNull();
+    // IT READS IT: the phrase step found the epoch the re-key moved to (the file's own address, proven by deriving it
+    // from the phrase), so the restore comes back on the address Bea holds and her line reaches its key lane.
+    expect(restored.agent.circleAddressFor(C), 'the restore came back on the address from before the re-key').toBe(standing);
+    const read = await until(async () => { try { return readSealed(restored, env, C); } catch { return null; } }, { timeout: 30_000, step: 250 });
+    expect(read).toContain('na het herstel');
 
   }, 300_000);
 });

@@ -211,6 +211,8 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
  * each circle. Epoch 0 until a re-key exists to move it.
  */
 async function handCircleRoot(slots, profileSeed, epoch = 0) {
+  // a slot already at this epoch is kept as it is (a root-custody device at its cutover: it also holds the previous root)
+  try { const had = JSON.parse((await slots.get(CIRCLE_ROOT_VAULT_KEY)) ?? 'null'); if (had?.epoch === epoch) return; } catch { /* written below */ }
   await slots.set(CIRCLE_ROOT_VAULT_KEY, JSON.stringify({ epoch, seed: seedToString(deriveCircleRoot(profileSeed, epoch)) }));
 }
 
@@ -265,7 +267,7 @@ async function handGeneralPersona({ root, chatVault, atRestKey, deviceId, delega
  */
 export function personaWireAt(profileSeed, internalId, gen = 0) { return wireDeviceId(profileSeed, gen ? `${internalId}/${gen}` : internalId); }
 
-export async function handPersonasInto({ root, chatVault, atRestKey, internalId, label = null, personas = [], isTombstoned = async () => false, epochs = {} } = {}) {
+export async function handPersonasInto({ root, chatVault, atRestKey, internalId, label = null, personas = [], isTombstoned = async () => false, epochs = {}, personKeys = {} } = {}) {
   const sealed = new VaultEncrypted({ backing: chatVault, key: atRestKey });
   const defaultSlots = personaVault(sealed, DEFAULT_PROFILE);
   let held = [];
@@ -275,7 +277,11 @@ export async function handPersonasInto({ root, chatVault, atRestKey, internalId,
     const pSeed = root.deriveAgentSeed(pid);
     const pVault = personaVault(sealed, pid);
     await loadProfile({ ownerRoot: root, profileId: pid, vault: pVault });
-    await storePersonKey(pVault, { version: 1, seed: derivePersonKeySeed(pSeed, 1), linkKeyPub: personKeyPubKeyB64(derivePersonLinkKeySeed(pSeed)) });
+    // the key the persona speaks with where the caller has it (a root-custody device at its cutover: possibly rotated),
+    // else version 1; never lower than the slot's (`storePersonKey`)
+    const live = personKeys?.[pid];
+    await storePersonKey(pVault, live?.seed instanceof Uint8Array ? live
+      : { version: 1, seed: derivePersonKeySeed(pSeed, 1), linkKeyPub: personKeyPubKeyB64(derivePersonLinkKeySeed(pSeed)) });
     // the first generation whose record on the persona's row is not tombstoned (generation 0 unless it was removed here)
     let gen = 0;
     while (gen < 64 && await isTombstoned(pid, personaWireAt(pSeed, internalId, gen))) gen += 1;

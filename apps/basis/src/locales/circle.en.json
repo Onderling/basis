@@ -7558,8 +7558,60 @@
       "doc": "S5 — reveal-mnemonic warning."
     },
     "mnemonic_none": {
-      "text": "This device does not keep your recovery phrase: it was restored from your words or added from another device, so a phone that is taken cannot give them away. The words you wrote down still work; keep them safe, this device cannot show them again.",
-      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored or added; it keeps no seed, by design)."
+      "text": "This device does not keep your recovery phrase: it was restored from your words, added from another device, or your words were typed back here, so a phone that is taken cannot give them away. The words you wrote down still work; keep them safe, this device cannot show them again.",
+      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored, added, or its words typed back; it keeps no seed, by design)."
+    },
+    "mnemonic_lock_ask": {
+      "text": "Type this browser's lock code to see your words.",
+      "doc": "The recovery phrase dialog, before the words: the browser has a lock code, and the reveal asks it (checked in the op)."
+    },
+    "mnemonic_no_lock": {
+      "text": "This browser has no lock code, so anyone at it can open these words. You can set one in Settings → Recovery.",
+      "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
+    },
+    "mnemonic_typeback": {
+      "text": "I wrote them down: type them back",
+      "doc": "The recovery phrase dialog, under the words: go on to typing every word back."
+    },
+    "typeback_body": {
+      "text": "Type all the words, in order, as you wrote them down. When they are right, this device stops keeping them: it cannot show them again, and your paper is the way back.",
+      "doc": "Typing the words back: what happens when they are right (the device stops keeping the root)."
+    },
+    "typeback_confirm": {
+      "text": "Confirm",
+      "doc": "Typing the words back: the button that checks them and moves the device off the root."
+    },
+    "typeback_wrong": {
+      "text": "Those are not quite your words. Check your paper and try again.",
+      "doc": "Typing the words back: one or more words are wrong, or the phrase is another person's. Nothing changed."
+    },
+    "typeback_failed": {
+      "text": "That did not work. Your words are still on this device; try again later.",
+      "doc": "Typing the words back: the words were right but the move did not happen. Nothing changed."
+    },
+    "typeback_done": {
+      "text": "Done. This device no longer keeps your words: your paper is the way back.",
+      "doc": "Typing the words back: right, and the device no longer keeps the root."
+    },
+    "check_mnemonic": {
+      "text": "Check my words",
+      "doc": "My data, recovery: type your words and the device says whether they are right."
+    },
+    "check_body": {
+      "text": "Type your words to check them. They are checked on this device only, and not kept.",
+      "doc": "Check my words: what the check does (on the device, nothing sent, nothing kept)."
+    },
+    "check_submit": {
+      "text": "Check",
+      "doc": "Check my words: the button."
+    },
+    "check_right": {
+      "text": "These are your words.",
+      "doc": "Check my words: the words are this person's."
+    },
+    "check_wrong": {
+      "text": "These are not your words, or one of them is off.",
+      "doc": "Check my words: the words are not this person's, or a word is wrong."
     },
     "notifications": {
       "text": "Notifications",
@@ -7942,10 +7994,6 @@
     "connection_offer_grant-failed": {
       "text": "Connecting did not work. Try again.",
       "doc": "Refusal: the grant op failed."
-    },
-    "mnemonic_written": {
-      "text": "Written down",
-      "doc": "The recovery-phrase dialog opened from Vandaag's key card: the words are saved; the card goes."
     },
     "mnemonic_later": {
       "text": "Later",

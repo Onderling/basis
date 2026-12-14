@@ -167,7 +167,7 @@ import { SURFACE_NUDGE_SUBTYPE } from '../../v2/surfaceNudge.js'; // the reading
 import { CONNECTION_GRANT_SUBTYPE } from '../../v2/connectionPairing.js';
 import { COMPANION_GRANT_OUTCOMES } from '../../v2/companionGrant.js';   // the words a grant to a node's agent ends on   // pairing: how the grant reaches the view that asked for it
 import { paramsManifest } from '../../v2/paramsManifest.js';   // #36 — the params op contract (gates the waist branch)
-import { VaultMemory, VaultLocalStorage, VaultEncrypted, migrateVaultToEncrypted, resealVault, dropUnopenable, seedFromString, seedToString, createKeyHolder } from '@onderling/vault';
+import { VaultMemory, VaultLocalStorage, VaultEncrypted, migrateVaultToEncrypted, resealVault, dropUnopenable, seedFromString, createKeyHolder } from '@onderling/vault';
 import { wireSkill } from '@onderling/sdk';
 import { createSecureMeshAgent, samePoint } from '@onderling/secure-agent';
 import { createBrowserMultiCircleTasksAgent } from '@onderling-app/tasks/browser';
@@ -293,7 +293,7 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
   } catch { /* an unreadable vault is restoreOrGenerate's case, not this one */ }
 }
 
-import { restoreOwnerRoot, handPersonasInto, personaWireAt, newDeviceId, DEVICE_DELEGATION_VAULT_KEY, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK } from './ownerRootRestore.js';
+import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK } from './ownerRootRestore.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -309,6 +309,8 @@ import { createSealHold, highestKeyVersion, highestVersionHeldBy } from '../../v
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
+import { createSelfEnrolCutover } from './selfEnrolCutover.js';
+import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
 import { createRestoreHold, HISTORY_LOADING, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
 import { createRestoreEpochSeek, createMemberAnswers, circlesWithMembersByPersona, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
@@ -2640,13 +2642,33 @@ export async function createRealHouseholdAgent(opts = {}) {
    * Deliberately NOT the pinboard `getMnemonicOnce` (that reveals the unrelated pinboard
    * sub-agent seed) and NOT the shared `restoreFromMnemonic` (legacy direct-seed).
    */
-  hostAgent.register('revealOwnerPhrase', async () => {
-    // Re-revealable under ROOT custody. A cut-over device does not hold the phrase's seed —
-    // that is the point: a stolen unlocked device cannot exfiltrate it.
-    if (!ownerRoot) return [DataPart({ ok: false, error: 'phrase-not-stored' })];
-    try { return [DataPart({ shown: false, mnemonic: ownerRoot.toMnemonic() })]; }
+  let wordsTypedBack = false;   // set by confirmOwnerPhrase: from then on neither phrase op answers in this process
+  hostAgent.register('revealOwnerPhrase', async ({ parts }) => {
+    // Re-revealable only on the device that keeps the root (created here, the words not confirmed yet). A cut-over device
+    // does not hold the phrase's seed — that is the point: a stolen unlocked device cannot exfiltrate it. From the words
+    // typed back on, the root waits only for the restart that drops it: not shown meanwhile.
+    if (!ownerRoot || wordsTypedBack) return [DataPart({ ok: false, error: 'phrase-not-stored' })];
+    // …and the device's own lock first, where it has one (ownerPhrase.js `deviceLockLets`)
+    const lock = await deviceLockLets(rootKeyStore, parts?.[0]?.data?.lockCode);
+    if (!lock.ok) return [DataPart(lock)];
+    try { return [DataPart({ shown: false, mnemonic: ownerRoot.toMnemonic(), noLock: lock.noLock })]; }
     catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'reveal-failed' })]; }
   }, { visibility: 'private' });   // 2.4b — the master recovery phrase: owner-only
+  // THE WORDS ARE TYPED BACK, all of them: the person has them on paper, so this device stops keeping the root (the
+  // self-enrol cutover, selfEnrolCutover.js). The next start is a delegation start; the words cannot be shown here again.
+  hostAgent.register('confirmOwnerPhrase', async ({ parts }) => {
+    if (!ownerRoot || wordsTypedBack) return [DataPart({ ok: false, error: 'phrase-not-stored' })];
+    let root;
+    try { root = Bootstrap.fromMnemonic(String(parts?.[0]?.data?.mnemonic ?? '').trim()); }
+    catch { return [DataPart({ ok: false, error: 'invalid-phrase' })]; }
+    if (!phraseIsThisPerson(root, { authorityPubKeyB64: persona.authorityPubKeyB64, primaryId })) return [DataPart({ ok: false, error: 'not-this-phrase' })];
+    const circleIds = Object.keys(await readSelfCircleMemberships().catch(() => ({})));
+    const { migrated, introduced } = await selfEnrol.run({ root, circleIds });
+    if (!migrated) return [DataPart({ ok: false, error: 'not-moved' })];
+    wordsTypedBack = true;
+    // ALWAYS a restart: the root is still in this process's memory until a start without it (restartRequired.js)
+    return [DataPart({ ok: true, migrated: true, introduced, reloadRequired: true })];
+  }, { visibility: 'private' });
 
   // THE NKN SWITCHES (decision 2026-12-03, "NKN per persona"): one view for every screen (nknSwitch.js `nknChoicesView`),
   // over the sealed choices the shell hands; a flip is stored and the persona's client follows it at once.
@@ -4881,7 +4903,12 @@ export async function createRealHouseholdAgent(opts = {}) {
    * `address-revoke` with the ROOT REVEAL (core ceremonyCommitment.js), fanned to every member, plus the
    * producer-side key rotation when this device holds the circle's producer. `tombstoneDevice` — the
    * registry record flipped (or minted already revoked) and the grants floor closed. */
-  let selfEnrolledThisSession = false;   // the revoke ceremony migrated this root-custody device; a reload is pending
+  // the cutover a root-custody device makes once the phrase is proved (selfEnrolCutover.js); a reload is pending after it
+  const selfEnrol = createSelfEnrolCutover({ ownerRoot: () => ownerRoot, enrolledDevice, deviceDerivationSeed, atRestHolder, sealedBackings, chatVaultBacking,
+    rootKeyStore, ownerRootVault, chatId, freezePeerBindings, thawPeerBindings: () => thawPeerBindings(), callSkill: (...x) => callSkill(...x),
+    circleAddressFor, retireAddresses: (a) => retireAddresses(a),
+    internalDeviceId: () => persona.internalDeviceId ?? null,
+    personasRun: () => [...personas.entries()].map(([id, rt]) => ({ id, personKey: rt.personKey ?? null, epoch: rt.circleRoot?.epoch ?? 0 })) });
   const verifyOwnerPhrase = (mnemonic) => {
     let root;
     try { root = Bootstrap.fromMnemonic(String(mnemonic ?? '').trim()); }
@@ -5923,93 +5950,9 @@ export async function createRealHouseholdAgent(opts = {}) {
           keysUndone.push(...[...personas.keys()].filter((pid) => pid.startsWith('p-')));
         }
       } catch (err) { console.warn(`[ceremony] the device's personas were not all retired: ${err?.message ?? err}`); }
-      // THE SELF-ENROLL MIGRATION (the per-ceremony custody cutover): a ROOT-custody device that
-      // just proved the phrase migrates itself — reseal EVERY sealed vault from the root-derived
-      // key to its own delegation-derived one, write the delegation blob (pre-signed record
-      // included), and flip the key door + marker. Every sealed vault reads the one key holder the
-      // reseal switches, so the running agent goes on under the new key; it asks for a restart only
-      // when the cutover introduced addresses (see the reply below). The next boot is a delegation boot.
-      let migrated = false;
-      const introduced = [];
-      // Once per session: the migration leaves this running agent waiting for its reload (the vaults
-      // are resealed, the addresses introduced and retired); a second ceremony before that reload
-      // must not migrate it again onto yet another device id.
-      if (ownerRoot && !selfEnrolledThisSession) {
-        try {
-          // a fresh device id is a CSPRNG internal id shown as its persona-keyed wire id (never Math.random: two
-          // devices with one id would derive one key set)
-          const selfDeviceId = enrolledDevice?.deviceId ?? wireDeviceId(root.deriveAgentSeed('default'), newDeviceId());
-          const selfSeed = enrolledDevice
-            ? deviceDerivationSeed
-            : deriveDeviceSeed(root.deriveAgentSeed('default'), selfDeviceId);
-          const newKey = deriveVaultAtRestKeyFrom(selfSeed);
-          // The last snapshot of who this device knows, written under the key the reseal below will
-          // carry over — and no write after it (see `freezePeerBindings`).
-          await freezePeerBindings();
-          await atRestHolder.rotate(async (oldKey) => {
-            for (const backing of sealedBackings) {
-              await resealVault({ backing, oldKey, newKey });
-            }
-            return newKey;
-          });
-          const selfRecord = signDeviceDelegation(root.deriveProfileAuthority('default'), {
-            profileId: 'default', deviceId: selfDeviceId, pubKey: deviceDelegationPubKey(selfSeed),
-          });
-          await personaVault(new VaultEncrypted({ backing: chatVaultBacking, key: newKey }), 'default').set(
-            DEVICE_DELEGATION_VAULT_KEY,
-            JSON.stringify({ seed: seedToString(selfSeed), deviceId: selfDeviceId, record: selfRecord }),
-          );
-          migrated = await cutoverToDelegation({
-            rootKeyStore, markerVault: ownerRootVault,
-            delegationSeed: selfSeed, deviceId: selfDeviceId, fingerprint: ownerRoot.fingerprint(),
-          });
-          // INTRODUCE THE ADDRESSES THIS DEVICE WILL HAVE — now, while it still speaks as the ones it
-          // has. A migrated device presents a fresh address per circle, and the next boot's re-announce
-          // arrives signed by a key no member's roster holds: authorized nowhere, refused everywhere,
-          // and the first device is a stranger in its own circles from the reload on (walked
-          // 2026-09-14). So the ceremony fans each new address, with its own proof, from the address
-          // every roster still authorizes — the same introduction a sibling makes for a device that
-          // enrols — and records it here so the next boot finds its row current. Then the address
-          // this device is leaving behind is retired, with the root it holds this once: nothing will
-          // hold that key after the cutover, and a row that keeps naming it is a fan held for nobody.
-          if (migrated && !enrolledDevice) {
-            const rowsBefore = {};
-            for (const cid of circleIds) {
-              try {
-                const ann = ownCircleAddressAnnouncement({
-                  circleId: cid, memberWebid: chatId.pubKey,
-                  circleAddressFor: (c) => deriveCircleAddress(selfSeed, c),
-                  signCircleAddress: (c, address, member) => signCircleLinkFromSeed(selfSeed, c, c, address, member ?? chatId.pubKey),
-                  memberProofFor: (c2, address) => signMemberProof(chatId, c2, address, chatId.pubKey),   // the default self, the member here
-                });
-                if (!ann) continue;
-                await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: cid, announcements: [ann] });
-                await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
-                  groupId: cid, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
-                });
-                rowsBefore[cid] = circleAddressFor(cid);
-                introduced.push({ circleId: cid, address: ann.circleAddress });
-              } catch (err) { console.warn(`[custody] could not introduce this device's new address for ${cid}:`, err?.message ?? err); }
-            }
-            const leaving = Object.entries(rowsBefore);
-            if (leaving.length) {
-              const retired = await retireAddresses({
-                root, circleIds: leaving.map(([cid]) => cid),
-                addressFor: (cid) => rowsBefore[cid] ?? null,
-                // The address this device presents is exactly the one being retired here.
-                includeOwn: true,
-              });
-              revokedIn.push(...retired.map((r) => ({ ...r, migrating: true })));
-            }
-          }
-          if (migrated) selfEnrolledThisSession = true;
-          // The snapshot was frozen before the reseal so no debounced save could land mid-rotation. When the process goes
-          // on (no address introduced, no restart asked) it thaws: every sealed vault now writes under the key the reseal
-          // switched to (the one key holder), so a peer met later in this start is kept. The freeze was first made when
-          // a write after the reseal still went under the old key (2026-09-14); the key holder ended that (2026-11-25).
-          if (migrated && introduced.length === 0) thawPeerBindings();
-        } catch (err) { console.warn('[custody] self-enroll migration deferred:', err?.message ?? err); }
-      }
+      // THE SELF-ENROL CUTOVER (selfEnrolCutover.js): a root-custody device that just proved the phrase stops keeping it
+      const { migrated, introduced, retired: leftBehind } = await selfEnrol.run({ root, circleIds });
+      revokedIn.push(...leftBehind);
       // Every node the person owns (a companion) hears of it too — the root's own tombstone, so the revoked device
       // stops managing it; the person revokes once. Best-effort per node: one that is away hears it next time.
       const nodesTold = await tellOwnedNodesRevoked(root, deviceId);
@@ -6981,10 +6924,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     catch { return [DataPart({ ok: false, error: 'invalid-phrase' })]; }
     // THE PHRASE THIS DEVICE ALREADY IS changes nothing: it derives the authority this device speaks as, so a restore
     // would only forget the running self (the phone walk: the person's circle and name were gone). Said, not done.
-    let alreadyYou = false;
-    try { alreadyYou = Boolean(persona.authorityPubKeyB64) && authorityPubKeyB64Of(root.deriveProfileAuthority(primaryId)) === persona.authorityPubKeyB64; }
-    catch { alreadyYou = false; }
-    if (alreadyYou) return [DataPart({ ok: true, alreadyYou: true })];
+    if (phraseIsThisPerson(root, { authorityPubKeyB64: persona.authorityPubKeyB64, primaryId })) return [DataPart({ ok: true, alreadyYou: true })];
     // a CHECK (the wizard, before its confirm step) restores nothing: it only says whether this phrase is already you
     if (parts?.[0]?.data?.checkOnly === true) return [DataPart({ ok: true, alreadyYou: false, checked: true })];
     try {

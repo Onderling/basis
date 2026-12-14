@@ -36,6 +36,7 @@ export function renderCircleMyData(container, {
   // the pod provider field: its default and the known providers (podAuth's list)
   podIssuerDefault = null, podIssuers = [],
   onViewMnemonic,
+  onCheckMnemonic,
   // the person's lock on this browser, the host's acts onto the key door: `{on, set(code), clear(code), lockNow()}`;
   // `set`/`clear` resolve `{ok}` or `{ok: false, code: 'wrong' | 'failed'}`. Absent ⇒ no lockable door here.
   appLock = null,
@@ -1113,7 +1114,7 @@ export function renderCircleMyData(container, {
       sec.appendChild(form);
     },
     // ── Herstel: the way back, in a group of its own ────────────────────────────────────────────────────────────────
-    'recovery-phrase': () => actionSection([['cc-mydata__mnemonic', 'circle.mydata.view_mnemonic', onViewMnemonic]]),
+    'recovery-phrase': () => actionSection([['cc-mydata__mnemonic', 'circle.mydata.view_mnemonic', onViewMnemonic], ['cc-mydata__mnemonic-check', 'circle.mydata.check_mnemonic', onCheckMnemonic]]),
     // The person's own lock on this browser: the switch (on asks the code twice, with the plain line of what it does
     // not stop; off asks it once) and, while on, "lock now". Every act is the host's (`appLock`) onto the key door:
     // no op, so the code never passes the waist. "One moment" is painted before the slow derivation starts.

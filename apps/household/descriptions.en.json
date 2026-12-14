@@ -153,7 +153,11 @@
   },
   "revealOwnerPhrase": {
     "what": "Show your recovery phrase.",
-    "params": {}
+    "params": {"lockCode": "this device's lock code, where one is set"}
+  },
+  "confirmOwnerPhrase": {
+    "what": "Type your recovery phrase back, so this device stops keeping it.",
+    "params": {"mnemonic": "every word of your recovery phrase"}
   },
   "restoreOwnerPhrase": {
     "what": "Restore who you are with your recovery phrase.",

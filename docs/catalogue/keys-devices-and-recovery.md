@@ -1,8 +1,8 @@
 # Keys, devices and recovery
 
 The person's own key: where it is kept on each device, what guards it, and the ways back when a device or a code is
-lost. Started 2026-11-26 with the browser lock only. Not written here yet, and belonging here: the recovery phrase
-(showing it, restoring from it), start over, the recovery file, and enrolling, replacing and retiring a device.
+lost. Started 2026-11-26 with the browser lock; the recovery phrase added 2026-12-13. Not written here yet, and
+belonging here: start over, the recovery file, and enrolling, replacing and retiring a device.
 
 ## What a person can do
 
@@ -16,6 +16,14 @@ lost. Started 2026-11-26 with the browser lock only. Not written here yet, and b
   person on a cleared browser. The code itself cannot be recovered from the device.
 - On the phone: a line in the same section says the key is guarded by the phone's own screen lock. The box shows nothing
   (it starts unattended).
+- See the recovery phrase, on the device where the account was made, until its words are typed back: from the key card
+  on Today and from My data. Where a lock code is set, the code is asked first; without one, the words are shown with a
+  line offering a lock.
+- Type every word back once they are on paper: from then on this device no longer keeps the root, its next start goes
+  on without it, and the words cannot be shown here again.
+- Check my words, at any time and on any device: type them, and the device says whether they are right. Nothing goes
+  over the network.
+- Restore from the phrase on a device, or bring this device back to the person the phrase names.
 
 ## Where it lives
 
@@ -31,11 +39,21 @@ lost. Started 2026-11-26 with the browser lock only. Not written here yet, and b
   phone by `apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js` (the fact line).
 - **Words**: `circle.lock.*` in the shared locale (`apps/basis/src/locales/`).
 
-The lock has no op, so this page names none yet: the ops of the recovery phrase and the devices stay where they are
-until the rest of this page is written.
+The lock has no op. The recovery phrase has four, in the household manifest (`apps/household/manifest.js`), all
+private, in its `device` group and never delegable (`NEVER_DELEGABLE`, `packages/app-manifest/src/renderA2A.js`):
+`revealOwnerPhrase` (the words; `lockCode` where the door has a lock), `confirmOwnerPhrase` (the words typed back: the
+self-enrol cutover, `apps/basis/src/core/agent/selfEnrolCutover.js`), `restoreOwnerPhrase` (a restore, or with
+`checkOnly` the check) and `restoreFromMnemonicWizard` (the wizard that runs the restore). Whether typed words are the
+person's, and whether the device's lock lets the words be shown, are decided once, in
+`apps/basis/src/core/agent/ownerPhrase.js`.
 
 ## Proof
 
+- `apps/basis/test/firstDeviceDropsTheRoot.test.js`: a device whose words were typed back starts again as the same
+  person and cannot show them; one that was not still can; one wrong word or another person's phrase changes nothing;
+  the check says yes to the right words and no to one wrong word after the root is gone; the words are never written to
+  the console; with a lock, no code and a wrong code are refused and the right one shows the words; without one, the
+  answer says so.
 - `apps/basis/test/keyDoorLock.test.js`: while locked, the stored data holds no usable key; a wrong secret does not
   unlock; the right one opens the same seed; a failure while switching the lock on still leaves a door that gives the
   seed; switching it off leaves the seed unchanged; start over still deletes the database with the door open.
@@ -55,7 +73,7 @@ until the rest of this page is written.
 
 ## Open rows
 
-- The rest of this page: the recovery phrase, start over, the recovery file, enrolling a device.
+- The rest of this page: start over, the recovery file, enrolling a device.
 
 ## Decisions that bind this area
 
@@ -152,6 +170,7 @@ until the rest of this page is written.
   Proof: `apps/basis/test/sealHold.test.js`.
 
 <!-- catalogue-ops
+household: revealOwnerPhrase confirmOwnerPhrase restoreOwnerPhrase restoreFromMnemonicWizard
 household: podSessionReady
 household: flushHistoryMirror
 household: confirmAloneInCircles

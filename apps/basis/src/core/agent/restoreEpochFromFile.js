@@ -49,3 +49,16 @@ export function epochsFromOwnAddresses({ profileSeedOf, pids, snapshots, bound =
   }
   return { epochs, unmatched };
 }
+
+/**
+ * What the restore does with a file's own addresses: the epochs to hand, or the refusal the wizard words. An epoch is
+ * per self: a self with one proven address has its epoch, whatever its other circles say (a circle of a persona this
+ * restore does not hand, an address past the bound). Refused only when the file names own addresses and NONE is
+ * proven; a file with none hands nothing.
+ * @param {{epochs: Object<string, number>, unmatched: string[]}} found  `epochsFromOwnAddresses`'s answer
+ * @returns {{ok: true, epochs: Object<string, number>}|{ok: false, error: 'file-epoch-unproven'}}
+ */
+export function restoreEpochsOf({ epochs, unmatched }) {
+  if (unmatched.length && Object.keys(epochs).length === 0) return { ok: false, error: 'file-epoch-unproven' };
+  return { ok: true, epochs };
+}

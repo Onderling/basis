@@ -118,8 +118,9 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   carries no root: a removed device keeps the recovery seal and could open a newer file. It carries the person's own
   address in each circle, and that is only a hint: an epoch counts when the phrase's root derives that very address, up
   to `CIRCLE_ROOT_EPOCH_BOUND` epochs. The restore then comes back on the address the members hold now and reads at
-  once. A file this phrase does not open, or one whose own address no epoch of this phrase derives, is refused in plain
-  words (restore without the file, then load it), never restored at the first epoch. Without the file the restore comes
+  once. An epoch is per self: one proven address is enough, whatever the self's other circles say. A file this phrase
+  does not open, or one whose own addresses none of this phrase's epochs derives, is refused in plain words (restore
+  without the file, then load it), never restored at the first epoch. Without the file the restore comes
   back at epoch 0, as below. Only the general self: a persona received later (`receivePersonas`) comes back at epoch 0
   and is found by the seek below. The box restores by enrolment, not from a phrase: the enrolling device hands it the
   epochs it holds. Lives in `apps/basis/src/core/agent/restoreEpochFromFile.js` and realAgent

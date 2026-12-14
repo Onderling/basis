@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Bootstrap, deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
-import { epochsFromOwnAddresses, CIRCLE_ROOT_EPOCH_BOUND } from '../src/core/agent/restoreEpochFromFile.js';
+import { epochsFromOwnAddresses, restoreEpochsOf, CIRCLE_ROOT_EPOCH_BOUND } from '../src/core/agent/restoreEpochFromFile.js';
 import { initialState, submitRestore, restoreErrorKey } from '../src/core/wizards/restoreFromMnemonicState.js';
 
 const root = Bootstrap.create().bootstrap;
@@ -30,6 +30,26 @@ describe('epochsFromOwnAddresses', () => {
   it('the search is bounded: an epoch past the bound is not found', () => {
     const snapshots = { c1: { own: { circleAddress: at(root, 'default', CIRCLE_ROOT_EPOCH_BOUND + 1, 'c1') } } };
     expect(epochsFromOwnAddresses({ profileSeedOf: seedOf(root), pids: ['default'], snapshots }).unmatched).toEqual(['c1']);
+  });
+});
+
+describe('restoreEpochsOf: what the restore does with the file', () => {
+  const ofFile = (snapshots) => restoreEpochsOf(epochsFromOwnAddresses({ profileSeedOf: seedOf(root), pids: ['default'], snapshots }));
+
+  it('one proven circle is enough: a circle that proves nothing (a persona received later, an address past the bound) does not refuse the file', () => {
+    expect(ofFile({
+      c1: { own: { circleAddress: at(root, 'default', 2, 'c1') } },
+      c2: { own: { circleAddress: at(root, 'p-0123456789ab', 1, 'c2') } },   // a persona this restore does not try
+      c3: { own: { circleAddress: at(root, 'default', CIRCLE_ROOT_EPOCH_BOUND + 1, 'c3') } },
+    })).toEqual({ ok: true, epochs: { default: 2 } });
+  });
+
+  it('a file whose own addresses prove nothing is refused, never read as epoch 0', () => {
+    expect(ofFile({ c1: { own: { circleAddress: at(other, 'default', 2, 'c1') } } })).toEqual({ ok: false, error: 'file-epoch-unproven' });
+  });
+
+  it('a file with no own address at all hands nothing: there is no circle to come back to', () => {
+    expect(ofFile({ c1: { rows: [] } })).toEqual({ ok: true, epochs: {} });
   });
 });
 

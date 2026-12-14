@@ -294,7 +294,7 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 }
 
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
-import { epochsFromOwnAddresses, CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
+import { epochsFromOwnAddresses, restoreEpochsOf, CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -6946,9 +6946,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       body = openRecoveryFile({ strategy: settingsSealStrategyForIdentity(sealIdentity), file: fileText });
     } catch (e) { return { ok: false, error: e?.code === 'not-your-file' ? 'not-your-file' : 'unreadable-file' }; }
     const pids = [DEFAULT_PROFILE, ...new Set((body?.agents ?? []).map((a) => a?.agentId).filter((id) => /^p-[0-9a-f]{12}$/.test(String(id ?? ''))))];
-    const { epochs, unmatched } = epochsFromOwnAddresses({ profileSeedOf: (pid) => root.deriveAgentSeed(pid), pids, snapshots: rostersOf(body) });
-    if (unmatched.length) return { ok: false, error: 'file-epoch-unproven' };
-    return { ok: true, epochs };
+    return restoreEpochsOf(epochsFromOwnAddresses({ profileSeedOf: (pid) => root.deriveAgentSeed(pid), pids, snapshots: rostersOf(body) }));
   };
   hostAgent.register('restoreOwnerPhrase', async ({ parts }) => {
     const mnemonic = String(parts?.[0]?.data?.mnemonic ?? '').trim();

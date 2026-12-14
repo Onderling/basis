@@ -2922,9 +2922,9 @@ device keeps no phrase.
 **Decision:** the restore's phrase step takes the recovery file too, optionally (web, phone). While the phrase is in
 hand it opens the file with the seal the phrase derives and, per self, takes the highest epoch whose root derives one
 of the file's own addresses, searching up to `CIRCLE_ROOT_EPOCH_BOUND` (the bound the ceremony's seek uses). Nothing
-is added to the file. A file this phrase does not open, or one whose own address no epoch of this phrase derives, is
-refused with words that say to restore without it; it is never read as epoch 0. Without the file the restore is as
-before.
+is added to the file. An epoch is per self: a self with one proven address has its epoch, whatever its other circles
+say. A file this phrase does not open, or one that names own addresses of which NONE is proven, is refused with words
+that say to restore without it; it is never read as epoch 0. Without the file the restore is as before.
 
 **Why not the root, or the epoch, in the file:** a removed device keeps the recovery seal and could open a newer file;
 a root there would undo the removal, and a number there would be the lost device's word. The address is only a hint,

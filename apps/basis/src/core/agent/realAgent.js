@@ -662,7 +662,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         restoreAt = raw ? (JSON.parse(raw)?.at ?? null) : null;
       } catch { restoreAt = null; }
       if (restoreAt && mark?.restoreAt !== restoreAt) {
-        mark = { restoreAt, lifted: null };
+        // DUE TO RETIRE from the first start: the other devices still count as the person until a retire goes through
+        // (it clears this), so Today's card asks for it from the restore on, not only after a retire was tried and held
+        mark = { restoreAt, lifted: null, retirePending: true };
         try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(mark)); } catch { /* held for this start at least */ }
       }
     }

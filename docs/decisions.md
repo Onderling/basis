@@ -2866,7 +2866,7 @@ is never asked again later.
 
 **What it does not do yet:** an address that was vouched before the rotation stays on the row, and so does one a lost
 device planted at a member who had no key for the person yet; that is the next step (a row shows only what the current
-version vouched for). A restored device holds version 1 until its first ceremony
+version vouched for: the entry below). A restored device holds version 1 until its first ceremony
 (the retire), which rotates above every version its rows show; until then it vouches for no new address, and the address
 it restored with is already on the row.
 
@@ -2874,3 +2874,36 @@ it restored with is already on the row.
 paths that need no phrase (a restore without the retire, the announce at every start, the way back after a fork) would
 need a reveal kept and passed on. *Keep the member key and retire everything at the re-key:* closes only what the
 re-key sees.
+
+## 2026-12-14 — A row shows the addresses the member's current person key vouched for (Frits decided; Fable's proposal)
+
+**Status:** decided; built with this entry. Follows the entry above (part 3 of the same proposal).
+
+**Context:** with the entry above, a new address needs the word of the member's current person key. What an older
+version vouched for stayed on the row after a rotation, though every device of the person held that version, a lost
+one too: an address a lost laptop gave the person while it was still enrolled stayed after its revoke.
+
+**Decision:** each address keeps the member's word for it (`memberProof`, the highest version given). Once the fold
+knows the member's person key, an address whose word is from an older version leaves the row, and a word at the
+current version counts only when it verifies under that key. A rotation says the word for the address the person
+answers on in the rotation statement itself (`payload.vouches`, signed by the new key; the reveal does not cover it
+and needs not), so a member who folds the version holds the word in the same fold. A rotation followed by a re-key
+moves the address and vouches the next one in the re-key's own introduction.
+
+An address that came by a path that carries no word is judged by that path, as before: the founder's address in the
+circle's creation statement, the admin's address on a join reply, a sibling's own address in a roster seed, the
+owner's own address in a recovery file.
+
+**Why:** the rotation is what a revoke does to the person's authority; a row that keeps what the old version said keeps
+the revoked device's word.
+
+**Limits, named:** (1) a device restored from the phrase holds person key version 1 until its first ceremony (the
+retire), which rotates above every version its rows show: until then it vouches for nothing new, and its announce at
+start is ignored where the rows show a later version. (2) A box that keeps its owner root derives every later version
+itself, so under this rule a stolen box still vouches addresses a rotation cannot drop: that is the root, the phrase's
+equal, not the person key, and the box's limit stands on the keys page until a phrase ceremony takes the root off it.
+
+**Alternatives:** *every address must carry a word at the current version, whatever path brought it:* the paths
+above carry none, so the founder's and the admin's addresses would leave every row at the first rotation. *The
+rotating device announces the standing address again after the rotation:* measured, the member folds the version first
+and drops the address in between, refusing what the person sends in that window.

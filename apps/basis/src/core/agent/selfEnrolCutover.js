@@ -121,6 +121,7 @@ export function createSelfEnrolCutover(d) {
               await d.callSkill('pinboard', 'broadcastCircleAddresses', { groupId: cid, announcements: [ann] });
               await d.callSkill('pinboard', 'recordCircleAddressAnnouncement', {
                 groupId: cid, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
+                ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}),
               });
               rowsBefore[cid] = d.circleAddressFor(cid);
               introduced.push({ circleId: cid, address: ann.circleAddress });

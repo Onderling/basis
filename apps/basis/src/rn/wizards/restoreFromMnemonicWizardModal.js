@@ -9,7 +9,7 @@
  *
  * Shares src/core/wizards/restoreFromMnemonicState.js with web.
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Modal, View, ScrollView, StyleSheet, Pressable, Text } from 'react-native';
 import {
   initialState, mnemonicWordCount, isMnemonicValid,
@@ -23,6 +23,11 @@ export default function RestoreFromMnemonicWizardModal({
   visible, theme = null, callSkill, onClose, onDispatched, t,
 }) {
   const [state, setState] = useState(() => initialState());
+  // The sheet stays mounted and is only hidden: however it is left (Cancel, Done, the back button, a tap outside), the
+  // typed phrase and everything typed with it go back to the fresh state, so opening it again shows nothing of them.
+  useEffect(() => {
+    if (!visible) setState(initialState());
+  }, [visible]);
   const setStep = useCallback((n) => setState((s) => ({ ...s, step: n })), []);
 
   const onRestore = useCallback(async () => {

@@ -173,18 +173,19 @@ export function deriveRoster({
   let saidByWebid = Object.create(null);
   // what each member brought when they joined: the fold's answer (core rosterFold.js `joinPairs`)
   let joinPairs = givenPairs ?? Object.create(null);
-  // webid → Map(address → the member's word for it, `memberProof`, at the HIGHEST person-key version it was given): what
-  // the fold reads, once it knows the member's current person key, to drop an address only an older key vouched for
-  // (docs/decisions.md 2026-12-14, a row shows what the current key vouched)
+  // webid → Map(address → EVERY word given for it, `memberProof` with the circle it was given in): what the fold reads,
+  // once it knows the member's current person key, to keep an address only a word of that key vouches for (docs/
+  // decisions.md 2026-12-14, a row shows what the current key vouched). All of them, not the highest: a word the fold
+  // cannot verify must neither protect an address nor displace one that verifies.
   const vouches = new Map();
   const addVouch = (webid, circleId, address, memberProof) => {
     if (typeof webid !== 'string' || !webid || typeof address !== 'string' || !address) return;
-    const version = memberProofVersion(memberProof);
-    if (version == null) return;
+    if (memberProofVersion(memberProof) == null) return;
     let m = vouches.get(webid);
     if (!m) vouches.set(webid, (m = new Map()));
-    const had = m.get(address);
-    if (had == null || had.version < version) m.set(address, { version, memberProof, circleId });
+    let list = m.get(address);
+    if (!list) m.set(address, (list = []));
+    if (!list.some((w) => w.memberProof === memberProof && w.circleId === circleId)) list.push({ memberProof, circleId });
   };
   const vouchesOn = (webid, circleId, primary, primaryProof, byAddress) => {
     if (typeof primaryProof === 'string') addVouch(webid, circleId, primary, primaryProof);
@@ -482,10 +483,14 @@ export function deriveRoster({
   // highest version is current, ties resolved identically on every replica — and lands on the row as
   // `personKey: { version, pubKey }`. Absent until the person's first announcement in this circle.
   const personKeys = foldPersonKeys(spineStatements, joinPairs);
-  // …and the word each rotation says for the address its member answers on (`payload.vouches`, signed by the key it
-  // announces): read with the rest, so a member who folds the version holds the word in the same fold
+  // …and the word the rotation says for the address its member answers on (`payload.vouches`, signed by the key it
+  // announces), so a member who folds the version holds the word in the same fold: ONLY from the statement that IS the
+  // member's current key (its version, key and hash), never from another one, whatever it claims
   for (const st of Array.isArray(spineStatements) ? spineStatements : []) {
     if (!isSelfPersonKeyStatement(st) || !Array.isArray(st.payload?.vouches)) continue;
+    const cur = personKeys.get(st.subject);
+    if (!cur || st.payload.version !== cur.version || st.payload.pubKey !== cur.pubKey) continue;
+    if (cur.hash != null && st.hash !== cur.hash) continue;
     for (const v of st.payload.vouches) addVouch(st.subject, st.circleId ?? null, v?.address, v?.memberProof);
   }
 
@@ -552,19 +557,20 @@ export function deriveRoster({
       for (const a of revoked.keys()) if (!retired.some((r) => r.address === a)) retired.push(retiredOf(a));
       if (retired.length) merged.retiredAddresses = retired;
     }
-    // WHAT AN OLDER PERSON KEY ALONE VOUCHED FOR IS GONE (part 3 of the authority proposal): every device of the person
-    // held the key before a rotation, a lost one too, so an address whose every word is from below the member's current
-    // version leaves the row, and a word AT that version counts only when it verifies under the key. An address that
-    // came by a path carrying no word at all (the founder's creation statement, the admin's address on a join reply)
-    // is judged by that path, as before. The rotation says the standing address again (realAgent `rotatePersonKey`).
+    // WHAT THE CURRENT PERSON KEY DID NOT VOUCH FOR IS GONE (part 3 of the authority proposal): every device of the
+    // person held the older keys, a lost one too, so an address that has words stays only when one of them is AT the
+    // member's current version and verifies under that key. A word that does not verify counts for nothing either
+    // way. An address that came by a path carrying no word at all (the founder's creation statement, the admin's
+    // address on a join reply) is judged by that path, as before. The rotation says the standing address again
+    // (realAgent `rotatePersonKey`).
     const pk = personKeys.get(rec.webid);
     const words = vouches.get(rec.webid);
     if (pk && words?.size) {
       const stale = (a) => {
-        const w = words.get(a);
-        if (w == null) return false;
-        if (w.version < pk.version) return true;
-        return w.version === pk.version && !verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk);
+        const list = words.get(a);
+        if (!list?.length) return false;
+        return !list.some((w) => memberProofVersion(w.memberProof) === pk.version
+          && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk));
       };
       const kept = addressSet.filter((a) => !stale(a));
       if (kept.length !== addressSet.length) {

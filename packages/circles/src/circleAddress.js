@@ -145,11 +145,13 @@ export async function recordCircleAddress(
     // cannot be re-proven downstream never enters the set (deny-by-default, the same rule `deriveRoster` applies).
     const choosePrimary = a.primary === true;
     // THE MEMBER'S WORD FOR THE ADDRESS (`memberProof`, by their person key at a version), kept per address beside the
-    // pairs: the roster drops an address only an older key vouched for. Checked by the caller before it records (the
-    // announce handler verifies it against the member's row); a word at a higher version replaces a lower one, never
-    // the other way, so a rotation's re-vouch keeps the address and an old one told again changes nothing.
+    // pairs: the roster keeps an address only on a word of the member's current key. A word at a higher version
+    // replaces a lower one, never the other way, so an old word told again changes nothing.
     const versionOf = typeof memberProofVersion === 'function' ? memberProofVersion : () => null;
-    const word = versionOf(a.memberProof) != null ? a.memberProof : null;
+    // ONLY THIS DEVICE'S OWN CALL writes one (the announce door, after it checked the word against the member's row; or
+    // the device about itself): a word another device sends with its own announcement is not kept. The fold verifies it
+    // again either way; this keeps a row from being filled with words nobody here checked.
+    const word = isLocalCall && versionOf(a.memberProof) != null ? a.memberProof : null;
     const withWord = (byAddress) => {
       if (!word) return null;
       const had = byAddress && typeof byAddress === 'object' && !Array.isArray(byAddress) ? byAddress : {};

@@ -234,6 +234,26 @@ describe('a revoked device that gives the person a NEW address', () => {
     await new Promise((r) => setTimeout(r, 2000));
     expect(await annaOnBea(C)).not.toContain(fresh);
   }, 240_000);
+
+  it('…and a word it says for that address that the fold cannot verify (in a person-key statement it signs) keeps nothing', async () => {
+    const { envelope, fresh, bea, circle: C } = await start();
+    await A2.adversary.sendFromOldAddress({ circleId: C, envelope, to: bea });
+    expect(await until(async () => ((await annaOnBea(C)).includes(fresh) ? true : null), { timeout: 20000, step: 300 }), 'Bea never took the laptop\'s address: the case proves nothing').toBe(true);
+    // while still enrolled, it says the address again in a person-key statement of its own, at a version no key of
+    // Anna's reaches: a word nothing can verify, and no reveal. TODAY BEA'S LANE ALREADY REFUSES THE STATEMENT (no
+    // binding a person-key statement needs), so this walk was green before the fold's own rule too: it guards the
+    // lane in front of the fold. The fold's rule (a word it cannot verify keeps nothing) is red-first in
+    // pinboard deriveRosterVouchedAddress.test.js.
+    const held = A2.agent.personKey();
+    const { sent } = await A2.adversary.signAs({ circleId: C, rail: A2.agent.membershipRail, subtype: MEMBERSHIP_BROADCAST, kind: 'person-key', subject: A.pubKey,
+      payload: { version: held.version, pubKey: held.pubKey, vouches: [{ address: fresh, memberProof: '99:x' }] }, as: A.pubKey, to: [bea] });
+    expect(sent, 'the statement left nobody').toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 2000));
+    await revoke(C);
+    expect(await beaFolded(C), 'Bea never folded the retirement').toBe(true);
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(await annaOnBea(C)).not.toContain(fresh);
+  }, 240_000);
 });
 
 /**

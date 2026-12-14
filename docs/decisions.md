@@ -2883,11 +2883,13 @@ re-key sees.
 version vouched for stayed on the row after a rotation, though every device of the person held that version, a lost
 one too: an address a lost laptop gave the person while it was still enrolled stayed after its revoke.
 
-**Decision:** each address keeps the member's word for it (`memberProof`, the highest version given). Once the fold
-knows the member's person key, an address whose word is from an older version leaves the row, and a word at the
-current version counts only when it verifies under that key. A rotation says the word for the address the person
-answers on in the rotation statement itself (`payload.vouches`, signed by the new key; the reveal does not cover it
-and needs not), so a member who folds the version holds the word in the same fold. A rotation followed by a re-key
+**Decision:** each address keeps the member's words for it (`memberProof`), written only by the device's own receive
+door after it checked them. Once the fold knows the member's person key, an address that has words stays only when
+one of them is at the current version and verifies under that key; a word the fold cannot verify neither keeps an
+address nor displaces one that verifies. A rotation says the word for the address the person answers on in the
+rotation statement itself (`payload.vouches`, signed by the new key; the reveal does not cover it and needs not), and
+the fold reads those words only from the statement that is the member's current key, so a member who folds the
+version holds the word in the same fold. A rotation followed by a re-key
 moves the address and vouches the next one in the re-key's own introduction.
 
 An address that came by a path that carries no word is judged by that path, as before: the founder's address in the

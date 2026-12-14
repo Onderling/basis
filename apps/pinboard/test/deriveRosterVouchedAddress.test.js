@@ -59,6 +59,23 @@ describe('a row shows what the current person key vouched for', () => {
     expect(addressesOf(forged)).not.toContain(addrOf(1));
   });
 
+  it('a word the fold cannot verify never protects: one claimed above the current version, on the row or in a statement that is not the current key', () => {
+    // the still-enrolled laptop planted address 2 at version 1, then said "99:x" for it
+    const onRow = rowOf({ redemptions: [bram({ 1: wordFor(1, 2), 2: '99:x' })], spineStatements: [rotation(2)] });
+    expect(addressesOf(onRow)).toEqual([addrOf(1), addrOf(3)]);
+    const notCurrent = { ...rotation(1, { vouches: [{ address: addrOf(2), memberProof: '99:x' }, { address: addrOf(2), memberProof: wordFor(2, 2, { seed: seedOf(99) }) }] }), hash: 'zz-not-current' };
+    const byStatement = rowOf({ redemptions: [bram({ 1: wordFor(1, 2), 2: wordFor(2, 1) })], spineStatements: [rotation(2), notCurrent] });
+    expect(addressesOf(byStatement)).toEqual([addrOf(1), addrOf(3)]);
+    // …even a GOOD word at the current version counts only from the statement that IS the current key
+    const goodWordWrongStatement = { ...rotation(1, { vouches: [{ address: addrOf(2), memberProof: wordFor(2, 2) }] }), hash: 'zz-not-current' };
+    expect(addressesOf(rowOf({ redemptions: [bram({ 1: wordFor(1, 2), 2: wordFor(2, 1) })], spineStatements: [rotation(2), goodWordWrongStatement] }))).toEqual([addrOf(1), addrOf(3)]);
+  });
+
+  it('a word the fold cannot verify never displaces a good one', () => {
+    const b = rowOf({ redemptions: [bram({ 2: wordFor(2, 2) }), { ...bram({ 2: '99:x' }), source: { ...bram({ 2: '99:x' }).source } }], spineStatements: [rotation(2)] });
+    expect(addressesOf(b)).toContain(addrOf(2));
+  });
+
   it('a row with no person key keeps every address it has', () => {
     const b = rowOf({ redemptions: [bram({ 1: wordFor(1, 1), 2: wordFor(2, 1) })] });
     expect(b.personKey).toBeUndefined();

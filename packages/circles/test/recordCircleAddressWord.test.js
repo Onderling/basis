@@ -22,7 +22,8 @@ describe('recordCircleAddress — the member\'s word per address', () => {
   const setup = () => {
     const rows = [{ id: 'r1', type: 'membership-redemption', source: { groupId: 'g', redeemedBy: 'pk-bram', circleAddress: 'addr-1', circleAddressProof: 'p1' } }];
     const deps = { store: store(rows), verifyCircleAddressAnnouncement: proven, simulateSync: () => ({}), memberProofVersion: versionOf };
-    const say = (address, memberProof) => recordCircleAddress(deps, { a: { groupId: 'g', circleAddress: address, circleAddressProof: `p-${address}`, ...(memberProof ? { memberProof } : {}) }, from: 'pk-bram', localActor: 'pk-me' });
+    // this device's receive door, after it checked the word: the local carrier names the member
+    const say = (address, memberProof) => recordCircleAddress(deps, { a: { groupId: 'g', memberWebid: 'pk-bram', circleAddress: address, circleAddressProof: `p-${address}`, ...(memberProof ? { memberProof } : {}) }, from: 'pk-me', localActor: 'pk-me' });
     return { rows, say };
   };
 
@@ -36,6 +37,13 @@ describe('recordCircleAddress — the member\'s word per address', () => {
     // an old word told again changes nothing
     expect((await say('addr-2', at(1))).unchanged).toBe(true);
     expect(rows[0].source.memberProofs).toEqual({ 'addr-2': at(2) });
+  });
+
+  it('a word sent by the member itself (another device, not this one\'s checked receive) is not kept', async () => {
+    const { rows } = setup();
+    const deps = { store: store(rows), verifyCircleAddressAnnouncement: proven, simulateSync: () => ({}), memberProofVersion: versionOf };
+    await recordCircleAddress(deps, { a: { groupId: 'g', circleAddress: 'addr-9', circleAddressProof: 'p9', memberProof: '99:x' }, from: 'pk-bram', localActor: 'pk-me' });
+    expect(rows[0].source.memberProofs).toBeUndefined();
   });
 
   it('a word that names no version, or none at all, is not kept', async () => {

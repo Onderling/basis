@@ -102,7 +102,7 @@ describe('the membership rider — statements on the device log, roster folds th
     for (const w of wire.filter((x) => x.from === FOUNDER)) await mel.receiver(null, { subtype: MEMBERSHIP_BROADCAST, circleId: w.circleId, event: w.statement });
     // mel's join carries its redemption proof → admitted on her own device's fold.
     await mel.emit({ kind: 'join', circleId: CIRCLE, subject: 'webid:mel', payload: { redemptionRef: 'red-1' } });
-    expect(webids(await rosterOf(mel, rows, memberMap))).toEqual([FOUNDER, 'webid:mel']);
+    expect(webids(await rosterOf(mel, rows, memberMap))).toEqual([FOUNDER, 'webid:mel'].sort());
 
     // A self-join whose row is NOT known here (e.g. the trail hasn't arrived) defers — never forges in.
     const ghost = await device('webid:ghost', [...rosterAll, { webid: 'webid:ghost', role: 'member' }], wire);
@@ -130,7 +130,7 @@ describe('the membership rider — statements on the device log, roster folds th
     for (const w of wire) await bob.receiver(null, { subtype: MEMBERSHIP_BROADCAST, circleId: w.circleId, event: w.statement });
 
     const bobView = await rosterOf(bob, rows, memberMap);
-    expect(webids(bobView)).toEqual([FOUNDER, 'webid:bob']);   // mel folded out on BOB's device
+    expect(webids(bobView)).toEqual([FOUNDER, 'webid:bob'].sort());   // mel folded out on BOB's device
     // The statement passed the FULL gate: signed, declared kind, admin's key↔ref binding via the roster row.
     expect(bob.eventLog.entries.every((e) => e.payload.sig)).toBe(true);
   });
@@ -180,7 +180,7 @@ describe('the membership rider — statements on the device log, roster folds th
     const catoView = await rosterOf(cato, rows, memberMap);
     const adminView = await rosterOf(admin, rows, memberMap);
     expect(webids(catoView)).toEqual(webids(adminView));             // identical roster, mel out on both
-    expect(webids(catoView)).toEqual([FOUNDER, 'webid:cato']);
+    expect(webids(catoView)).toEqual([FOUNDER, 'webid:cato'].sort());
   });
 
   it('THE CEREMONY BINDING: address-revoke binds ONLY by a root reveal against the row\'s commitment', async () => {

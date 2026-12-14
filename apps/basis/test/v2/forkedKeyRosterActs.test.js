@@ -52,7 +52,7 @@ describe('a forked key\'s removal of someone else', () => {
   it('signed after the fork: mel stays, the admin stays admin', async () => {
     const evict = body('e-after', 'evict', FOUNDER, K, 'webid:mel', { parentHash: 'f1', deps: ['j-mel'] });
     const roster = await rosterWith([melJoin, p0, f1, evict], forked);
-    expect(webids(roster)).toEqual([FOUNDER, 'webid:mel']);
+    expect(webids(roster)).toEqual([FOUNDER, 'webid:mel'].sort());
     expect(roster.find((m) => m.webid === FOUNDER)?.role).toBe('admin');
   });
 

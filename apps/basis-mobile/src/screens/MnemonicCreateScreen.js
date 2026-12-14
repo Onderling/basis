@@ -2,8 +2,9 @@
  * basis-mobile — the recovery-phrase screen.
  *
  * Opened ONLY by Vandaag's key card ("Toon") — never by itself: the phrase is the owner root, and a phrase on screen in
- * a café is a key handed to whoever looks. Three CTAs: "Written down" / "Photo taken" end the key card; "Later" puts
- * it away for a while (the marks live in the shared onboardingFlags; the parent sets them).
+ * a café is a key handed to whoever looks. Two CTAs: "type them back" goes on to typing every word back (the parent
+ * opens OwnerPhraseTypeBack; right words end the key card and the phone stops keeping them, the web's same step);
+ * "Later" puts it away for a while (the marks live in the shared onboardingFlags; the parent sets them).
  *
  * Pure presentation: the parent reads the phrase (`household.revealOwnerPhrase`) on the card's tap and owns the marks.
  */
@@ -16,8 +17,7 @@ import { partitionMnemonicGrid } from '../core/mnemonicCreate.js';
 
 export default function MnemonicCreateScreen({
   mnemonic = '',
-  onWritten,
-  onPhoto,
+  onTypeBack,
   onLater,
 } = {}) {
   const words = partitionMnemonicGrid(mnemonic);
@@ -42,20 +42,11 @@ export default function MnemonicCreateScreen({
 
       <Pressable
         style={[styles.cta, styles.ctaPrimary]}
-        onPress={onWritten}
+        onPress={onTypeBack}
         accessibilityRole="button"
         testID="mnemonic-create-written"
       >
-        <Text style={styles.ctaPrimaryText}>{t('mnemonic.create.written')}</Text>
-      </Pressable>
-
-      <Pressable
-        style={[styles.cta, styles.ctaSecondary]}
-        onPress={onPhoto}
-        accessibilityRole="button"
-        testID="mnemonic-create-photo"
-      >
-        <Text style={styles.ctaSecondaryText}>{t('mnemonic.create.photo')}</Text>
+        <Text style={styles.ctaPrimaryText}>{t('circle.mydata.mnemonic_typeback')}</Text>
       </Pressable>
 
       <Pressable
@@ -132,8 +123,6 @@ const styles = StyleSheet.create({
   },
   ctaPrimary:     { backgroundColor: theme.color.accent },
   ctaPrimaryText: { color: theme.color.paper, fontFamily: theme.font.serif, fontSize: 17 },
-  ctaSecondary:   { borderWidth: 1, borderColor: theme.color.line, marginTop: theme.space.sm },
-  ctaSecondaryText: { color: theme.color.ink, fontFamily: theme.font.serif, fontSize: 16 },
   ctaTertiary:    { marginTop: theme.space.sm },
   ctaTertiaryText: { color: theme.color.inkSoft, fontFamily: theme.font.serif, fontSize: 14 },
 });

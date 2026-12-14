@@ -68,6 +68,8 @@ import Constants from 'expo-constants';
 import { deviceListWords } from '../../../../basis/src/v2/mijWords.js';   // never the d-… id on screen
 import PodProviderPicker from './PodProviderPicker.js';   // the one provider list + the free address (the restore screen shares it)
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import OwnerPhraseTypeBack from './OwnerPhraseTypeBack.js';
+import { createOnboardingFlags, asyncStorageOnboardingIo } from '../../../../basis/src/v2/onboardingFlags.js';
 
 const CHAT_AI_KEY = { on: 'chat_ai_on', 'circle-off': 'chat_ai_circle_off', 'no-llm': 'chat_ai_no_llm', 'no-provider': 'chat_ai_no_provider' };
 
@@ -193,6 +195,9 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   const manifestsForConnections = CONNECTION_MANIFESTS;
   const [revokeTarget, setRevokeTarget] = useState(null);   // deviceId under the revoke ceremony
   const [mnemonic, setMnemonic] = useState(null);      // { words } | null when closed
+  const [phraseStep, setPhraseStep] = useState(null);   // 'confirm' (type the words back) | 'check' | null
+  // the same mark Vandaag's key card reads: words typed back here end that card too
+  const onboardingFlags = React.useMemo(() => createOnboardingFlags(asyncStorageOnboardingIo(AsyncStorage)), []);
   const [push, setPush] = useState({ supported: false, granted: false });   // S6.6 native push
   const [surfacePref, setSurfacePref] = useState(surfacePrefStore.get());    // S6.C surface preference
   const setPref = useCallback((v) => { surfacePrefStore.set(v).then(() => setSurfacePref(v)).catch(() => {}); }, []);
@@ -1218,6 +1223,9 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
         <Pressable style={styles.action} onPress={revealMnemonic} testID="mydata-mnemonic">
           <Text style={styles.actionLabel}>{t('circle.mydata.view_mnemonic')}</Text>
         </Pressable>
+        <Pressable style={styles.action} onPress={() => setPhraseStep('check')} testID="mydata-mnemonic-check">
+          <Text style={styles.actionLabel}>{t('circle.mydata.check_mnemonic')}</Text>
+        </Pressable>
       </ActSection>
     ),
     'restore': () => (
@@ -1326,12 +1334,20 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                     <Text style={styles.mWords} selectable>{mnemonic.words}</Text>
                   </>)
                 : (<Text style={styles.mWarn}>{t('circle.mydata.mnemonic_none')}</Text>)}
+              {mnemonic?.words ? (
+                <Pressable style={styles.action} onPress={() => { setMnemonic(null); setPhraseStep('confirm'); }} testID="mydata-mnemonic-typeback">
+                  <Text style={styles.actionLabel}>{t('circle.mydata.mnemonic_typeback')}</Text>
+                </Pressable>
+              ) : null}
               <Pressable style={styles.action} onPress={() => setMnemonic(null)}>
                 <Text style={styles.actionLabel}>{t('common.close')}</Text>
               </Pressable>
             </Pressable>
           </Pressable>
         </Modal>
+        <OwnerPhraseTypeBack visible={phraseStep !== null} mode={phraseStep ?? 'check'} callSkill={callSkill}
+          onConfirmed={() => { onboardingFlags.markKeySaved().catch(() => {}); }}
+          onClose={() => setPhraseStep(null)} />
     </>
   );
 

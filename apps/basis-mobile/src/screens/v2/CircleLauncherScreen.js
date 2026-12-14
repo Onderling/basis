@@ -323,6 +323,7 @@ import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
 import { isPairCircleId } from '../../../../basis/src/v2/pairCircleId.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../../../basis/src/v2/onboardingStrip.js';
 import MnemonicCreateScreen from '../MnemonicCreateScreen.js';
+import OwnerPhraseTypeBack from './OwnerPhraseTypeBack.js';
 import ContactsScreen from './ContactsScreen.js';
 import { contactOpenTarget, tileCircles, helpDoorTarget } from '../../../../basis/src/v2/helpContact.js';
 import ContactThreadScreen from './ContactThreadScreen.js';
@@ -867,6 +868,8 @@ export default function CircleLauncherScreen({
   const [joinScanOpen, setJoinScanOpen] = useState(false);
   // the recovery words, opened ONLY by the key card's explicit "Toon" (null = closed; the phrase is read on that tap)
   const [keyPhrase, setKeyPhrase] = useState(null);
+  // the words are on paper: typing every one back ends the key card, and the phone stops keeping them
+  const [keyTypeBack, setKeyTypeBack] = useState(false);
   // What a scan opened that is a FLOW with its own painter here (enrol · claim): its declared id + the needs it starts with.
   const [scanTask, setScanTask] = useState(null);
   const [scanForm, setScanForm] = useState(null);   // a scanned code's op, asking what the code did not say (`opFormOrRun`)
@@ -2246,11 +2249,13 @@ export default function CircleLauncherScreen({
       <Modal visible={keyPhrase !== null} animationType="slide" onRequestClose={() => setKeyPhrase(null)}>
         <MnemonicCreateScreen
           mnemonic={keyPhrase ?? ''}
-          onWritten={() => { onboardingFlags.markKeySaved().then(() => { setKeyPhrase(null); refreshScreensBook(); }); }}
-          onPhoto={() => { onboardingFlags.markKeySaved().then(() => { setKeyPhrase(null); refreshScreensBook(); }); }}
+          onTypeBack={() => { setKeyPhrase(null); setKeyTypeBack(true); }}
           onLater={() => { onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => { setKeyPhrase(null); refreshScreensBook(); }); }}
         />
       </Modal>
+      <OwnerPhraseTypeBack visible={keyTypeBack} mode="confirm" callSkill={bundle?.callSkill}
+        onConfirmed={() => { onboardingFlags.markKeySaved().then(() => refreshScreensBook()); }}
+        onClose={() => setKeyTypeBack(false)} />
       {scanForm ? (
         <OpPageModal visible appOrigin={scanForm.target.app} op={{ id: scanForm.form.opId }} spec={scanForm.form} choices={scanForm.choices}
           // a refusal stays in the form, in the shared words; done closes it and says so

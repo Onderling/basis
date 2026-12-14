@@ -322,14 +322,6 @@
         "text": "Recovery phrase not yet available.",
         "doc": "Shown when the host hasn't been able to read the vault."
       },
-      "written": {
-        "text": "Written down",
-        "doc": "Primary CTA — persists the ack."
-      },
-      "photo": {
-        "text": "Photo taken",
-        "doc": "Secondary CTA — persists the ack."
-      },
       "later": {
         "text": "Later",
         "doc": "Tertiary CTA — leaves the ack off so a future banner can re-nudge."

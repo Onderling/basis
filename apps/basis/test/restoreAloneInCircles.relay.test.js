@@ -170,7 +170,7 @@ describe('(e) a retire the hold stopped is remembered as unfinished, across a re
   let relay; let phone; let fresh;
   afterAll(async () => { await teardown(phone, fresh); await relay?.close?.(); });
 
-  it('retirePending: set by the held retire, kept by a restart, cleared by the retire that finishes', async () => {
+  it('retirePending: due from the restore, kept by a held retire and a restart, cleared by the retire that finishes', async () => {
     relay = await startJourneyRelay();
     phone = await bootPhone('phone-e');
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
@@ -195,15 +195,12 @@ describe('(e) a retire the hold stopped is remembered as unfinished, across a re
     fresh = await boot('fresh-e');
     const imported = await fresh.agent.callSkill('household', 'importRecoveryFile', { file: exported.file });
     expect(imported.ok, imported.error).toBe(true);
-    expect(fresh.agent.restoreHoldStatus().retirePending, 'nothing unfinished before a retire was tried').toBe(false);
+    // due from the restore's first start, before any retire was tried: Today asks for it (the card comes with the restore)
+    expect(fresh.agent.restoreHoldStatus().retirePending, 'a restored device gives no sign it still has to retire').toBe(true);
 
-    // Today's head listens to the hold: the card comes and goes without a new landing, whichever door ran the retire
-    let heard = 0;
-    const off = fresh.agent.onRestoreHoldChanged(() => { heard += 1; });
+    // a held retire leaves it due (nothing changes for Today); the retire that finishes is heard, below
     expect((await retire(fresh, phrase)).outcome).toBe(HISTORY_LOADING);
     expect(fresh.agent.restoreHoldStatus().retirePending, 'the held retire is unfinished').toBe(true);
-    expect(heard, 'the held retire is heard').toBeGreaterThan(0);
-    off();
 
     await teardown(fresh);
     fresh = await boot('fresh-e-again');

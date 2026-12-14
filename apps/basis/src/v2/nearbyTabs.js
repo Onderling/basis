@@ -50,3 +50,15 @@ export function nearbyTabs(model) {
   const chatOff = nearbyChatOff(m);
   return { tabs, defaultTab: chatOff ? 'questions' : 'conversation', chatOff, askOff: nearbyAskOff(m) };
 }
+
+/**
+ * The tab that holds a part in this room, or null when no tab shows it: where a shell moves when a press opens that
+ * part (the answer form opens in the composer, `nearby-ask-field`, which the Questions tab holds; "Answer" on a question
+ * in the Conversation stream opened it out of sight). Null keeps the screen where it is.
+ * @param {object|null} model  the Nearby model
+ * @param {string} sectionId   a declared part's id
+ * @returns {string|null}      a tab id
+ */
+export function nearbyTabHolding(model, sectionId) {
+  return nearbyTabs(model).tabs.find((tab) => tab.sections.includes(sectionId))?.id ?? null;
+}

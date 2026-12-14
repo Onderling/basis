@@ -4,7 +4,7 @@
  * room's asks, who is here, circles offered here). A part with nothing in it is not in the list.
  */
 import { describe, it, expect } from 'vitest';
-import { nearbyTabs, NEARBY_TABS } from '../../src/v2/nearbyTabs.js';
+import { nearbyTabs, NEARBY_TABS, nearbyTabHolding } from '../../src/v2/nearbyTabs.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import circleNl from '../../src/locales/circle.nl.json' with { type: 'json' };
 import circleEn from '../../src/locales/circle.en.json' with { type: 'json' };
@@ -107,5 +107,19 @@ describe('nearbyTabs', () => {
       expect(sectionsOf(tab.screen).length, tab.screen).toBeGreaterThan(0);
       for (const s of sectionsOf(tab.screen)) expect(shown.has(s.id), s.id).toBe(true);
     }
+  });
+});
+
+describe('the tab a form opens on', () => {
+  // phone walk 2026-12-11: "Answer" on a question in the Conversation stream opened its form on the Questions tab,
+  // out of sight. The phone moves to the tab that holds the form; the web answers in a prompt and has no tab to move.
+  it('the answer form is on the tab that holds the composer, whichever tab the question was answered from', () => {
+    expect(nearbyTabHolding(full, 'nearby-ask-field')).toBe('questions');
+    expect(nearbyTabHolding(full, 'nearby-chat')).toBe('conversation');
+  });
+  it('a part no tab shows in this room gives no tab: the screen stays where it is', () => {
+    const hiddenRoom = { ...full, visibility: { publishing: false, levelChosen: true }, quiet: true };
+    expect(nearbyTabHolding(hiddenRoom, 'nearby-ask-field')).toBeNull();
+    expect(nearbyTabHolding(full, 'no-such-part')).toBeNull();
   });
 });

@@ -6734,7 +6734,7 @@ function NearbyScreen({
               {e.line ? t(e.line.key, e.line.vars) : null}
             </Text>
             {(e.answers ?? []).map((a) => {
-              const who = a.label ?? String(a.from ?? '').slice(0, 8);
+              const who = a.who;   // named by the model (nearbyScreen.js), as the room names its sender (web parity)
               return (
                 <View key={`ans-${a.from}`} style={styles.nearbyAsk} testID={`nearby-answer-${e.ask?.id}-${a.from}`}>
                   <Text style={styles.rowName}>{t('circle.nearbyScreen.answer_row', { name: who, text: a.text ?? '' })}</Text>

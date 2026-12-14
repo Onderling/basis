@@ -16,8 +16,10 @@ const SEED_KEY = storageName('vaultOwnerRootSeed');
 /**
  * @param {object} secureStore  the expo-secure-store module (passed in from the app
  *        bootstrap, like asyncStorage is — keeps this file importable off-device).
+ * @param {{ confirmPresence?: Function|null }} [o]  the phone's screen lock, asked by the OS (deviceLockPresence.js):
+ *        given, the door has `confirmPresence`, which the reveal asks before the words (basis ownerPhrase.js)
  */
-export function makeSecureStoreRootKeyStore(secureStore) {
+export function makeSecureStoreRootKeyStore(secureStore, { confirmPresence = null } = {}) {
   if (!secureStore || typeof secureStore.getItemAsync !== 'function') {
     throw new Error('makeSecureStoreRootKeyStore: an expo-secure-store module is required');
   }
@@ -25,7 +27,7 @@ export function makeSecureStoreRootKeyStore(secureStore) {
     ? { keychainAccessible: secureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
     : {};
 
-  return new (class extends RootKeyStore {
+  const door = new (class extends RootKeyStore {
     async getSeed() {
       const s = await secureStore.getItemAsync(SEED_KEY, opts);
       if (s == null || s === '') return null;
@@ -41,4 +43,6 @@ export function makeSecureStoreRootKeyStore(secureStore) {
       await secureStore.deleteItemAsync(SEED_KEY, opts);
     }
   })();
+  if (typeof confirmPresence === 'function') door.confirmPresence = confirmPresence;
+  return door;
 }

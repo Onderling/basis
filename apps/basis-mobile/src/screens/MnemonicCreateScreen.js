@@ -17,6 +17,7 @@ import { partitionMnemonicGrid } from '../core/mnemonicCreate.js';
 
 export default function MnemonicCreateScreen({
   mnemonic = '',
+  noLockLine = null,   // said beside the words when the phone has no screen lock (the op's noLock)
   onTypeBack,
   onLater,
 } = {}) {
@@ -39,6 +40,7 @@ export default function MnemonicCreateScreen({
           <Text style={styles.muted}>{t('mnemonic.create.unavailable')}</Text>
         ) : null}
       </View>
+      {noLockLine && words.length ? <Text style={styles.muted} testID="mnemonic-create-nolock">{noLockLine}</Text> : null}
 
       <Pressable
         style={[styles.cta, styles.ctaPrimary]}

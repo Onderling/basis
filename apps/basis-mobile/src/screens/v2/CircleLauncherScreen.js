@@ -324,6 +324,7 @@ import { isPairCircleId } from '../../../../basis/src/v2/pairCircleId.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../../../basis/src/v2/onboardingStrip.js';
 import MnemonicCreateScreen from '../MnemonicCreateScreen.js';
 import OwnerPhraseTypeBack from './OwnerPhraseTypeBack.js';
+import { revealSaid } from '../../../../basis/src/v2/ownerPhraseWords.js';
 import ContactsScreen from './ContactsScreen.js';
 import { contactOpenTarget, tileCircles, helpDoorTarget } from '../../../../basis/src/v2/helpContact.js';
 import ContactThreadScreen from './ContactThreadScreen.js';
@@ -870,6 +871,7 @@ export default function CircleLauncherScreen({
   const [keyPhrase, setKeyPhrase] = useState(null);
   // the words are on paper: typing every one back ends the key card, and the phone stops keeping them
   const [keyTypeBack, setKeyTypeBack] = useState(false);
+  const [keyNoLock, setKeyNoLock] = useState(null);   // the line for a phone without a screen lock, beside the words
   // What a scan opened that is a FLOW with its own painter here (enrol · claim): its declared id + the needs it starts with.
   const [scanTask, setScanTask] = useState(null);
   const [scanForm, setScanForm] = useState(null);   // a scanned code's op, asking what the code did not say (`opFormOrRun`)
@@ -2249,6 +2251,7 @@ export default function CircleLauncherScreen({
       <Modal visible={keyPhrase !== null} animationType="slide" onRequestClose={() => setKeyPhrase(null)}>
         <MnemonicCreateScreen
           mnemonic={keyPhrase ?? ''}
+          noLockLine={keyNoLock ? t(keyNoLock) : null}
           onTypeBack={() => { setKeyPhrase(null); setKeyTypeBack(true); }}
           onLater={() => { onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => { setKeyPhrase(null); refreshScreensBook(); }); }}
         />
@@ -2626,9 +2629,12 @@ export default function CircleLauncherScreen({
                 else if (a?.kind === 'intro-more') onboardingFlags.markIntroSeen().then(() => setIntroOpen(true));
                 // the key card: its explicit "Toon" reads the owner phrase and opens it; "Later" puts the card away
                 else if (a?.kind === 'key-show') {
+                  // the op asks the phone's own lock first (the OS prompt); a refusal is said, the words stay hidden
                   Promise.resolve(bundle?.callSkill?.('household', 'revealOwnerPhrase', {})).catch(() => null).then((res) => {
-                    const w = res && !res.error ? (res.mnemonic ?? res.phrase ?? res.words ?? '') : '';
-                    setKeyPhrase(Array.isArray(w) ? w.join(' ') : String(w || ''));
+                    const said = revealSaid(res);
+                    if (said.refusedKey) { Alert.alert(t(said.refusedKey)); return; }
+                    setKeyNoLock(said.noLockKey);
+                    setKeyPhrase(said.words);
                   });
                 }
                 else if (a?.kind === 'key-later') onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => repaintAfterOwnAct());

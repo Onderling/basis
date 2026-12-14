@@ -7571,6 +7571,9 @@
       "text": "Deze browser heeft geen vergrendelcode, dus iedereen achter deze computer kan deze woorden openen. Je kunt er een instellen bij Instellingen → Herstel.",
       "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
     },
+    "mnemonic_lock_prompt": {"text": "Ontgrendel je telefoon om je woorden te zien.", "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."},
+    "mnemonic_lock_not_passed": {"text": "Je woorden blijven verborgen: de telefoon is niet ontgrendeld.", "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."},
+    "mnemonic_no_screen_lock": {"text": "Deze telefoon heeft geen schermvergrendeling, dus wie hem vasthoudt kan deze woorden openen. Je kunt er een instellen in de instellingen van de telefoon.", "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."},
     "mnemonic_typeback": {
       "text": "Ik heb ze opgeschreven: typ ze terug",
       "doc": "The recovery phrase dialog, under the words: go on to typing every word back."

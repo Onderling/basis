@@ -327,6 +327,23 @@ run the install and check the totals of the neighbouring suites immediately. And
 `file:` workspace deps as **symlinks** — verify with `ls -la apps/<app>/node_modules/@onderling/core`; a real
 directory there means the tree is broken.
 
+## A new native module for the phone: the lockfile by pnpm, the module by hand (2026-12-13, expo-local-authentication)
+
+The safe route above, end to end, as it was done for `expo-local-authentication ~15.0.2`:
+
+1. **`package.json` by hand**, at the version Expo 52 names (`apps/basis-mobile/node_modules/expo/bundledNativeModules.json`),
+   and a row in `packages/react-native/docs/VERSION-MATRIX.md`.
+2. **`pnpm install --lockfile-only`** in `apps/basis-mobile`: it writes no `node_modules`. It also touched two unrelated
+   lockfiles (a deprecation note only); restore those. CI's "Lockfiles match" step checks `pnpm-lock.yaml`.
+3. **`package-lock.json` is not kept**: `npm` cannot read the `workspace:` deps (`EUNSUPPORTEDPROTOCOL`), and the file
+   has not followed `package.json` since 2026-10 (it lacks `@react-native-community/netinfo` too). Leave it.
+4. **The module itself, into the worktree that BUILDS the phone**, without an install: `npm pack
+   expo-local-authentication@15.0.2` in a scratch folder, then `tar -xzf <tgz> -C apps/basis-mobile/node_modules/expo-local-authentication
+   --strip-components=1`. Its one dependency (`invariant`) was already there; check `dependencies` in its `package.json`
+   before assuming so. Expo autolinking finds it at the next gradle build; its own Android manifest is merged.
+5. **Tests never need it**: the shell passes the module in (`App.js` → the bundle's `localAuth`, like `secureStore`),
+   and the tests hand a fake of its API.
+
 ## Mobile screens have NO test coverage — `vitest` excludes `src/screens/**`
 
 `apps/basis-mobile` (and the other RN shells) exclude `src/screens/**` from vitest: there is no JSX loader

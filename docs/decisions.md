@@ -2805,7 +2805,7 @@ not from the first creation that agrees with the others.
 
 ## 2026-12-13 — The first device stops keeping the root once the words are typed back, and the reveal asks for the device's own lock (Frits decided; Fable ruled the shape)
 
-**Status:** decided; built for the web with this entry, the phone follows.
+**Status:** decided; built for the web with this entry, then the phone's screens and the phone's lock.
 
 **Context:** the device where an account was created was the one device that kept the root, for as long as it lived. It
 could show the words again with one tap on an unlocked screen, and nothing asked the person to prove they had written
@@ -2818,8 +2818,9 @@ is dropped, and it is handed what a phrase ceremony hands (every persona it ran,
 still adds a device and exports a recovery file. Its next start is a delegation start; the words cannot be shown on it again. "Check my words" stays, on any
 device: the typed words are compared with the authority the device speaks as, without the network, and the root they
 make is dropped at once (`restoreOwnerPhrase` with `checkOnly`). Until the words are typed back, the reveal asks for the
-device's own lock code where one is set, checked in the op (`revealOwnerPhrase` `lockCode`), so a call that goes past
-the screen asks too; a device without a lock is told so and offered one.
+device's own lock where one is set, checked in the op, so a call that goes past the screen asks too: a browser's lock
+code (`revealOwnerPhrase` `lockCode`), the phone's screen lock through the phone's own prompt (the device credential
+counts, not biometrics only; the op takes no code there). A device without a lock is told so and offered one.
 
 **Why:** the device's lock is not the secret being shown. It is the difference between a device picked up unlocked and
 a person who knows its code. And a root kept for good on the first device makes that one device worth more to a thief

@@ -38,6 +38,27 @@ describe('the first device confirms the words, and stops keeping the root', () =
     expect(await again.callSkill('household', 'revealOwnerPhrase', {})).toMatchObject({ ok: false, error: 'phrase-not-stored' });
   });
 
+  it('confirmed: the device keeps everything a phrase ceremony hands — the recovery seal, the person key, its personas', async () => {
+    const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+    const a = await boot(vaults);
+    const werk = (await a.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
+    expect(werk).toMatch(/^p-/);
+    const keyOf = (n, pid) => { const k = n.persona(pid).personKey; return k ? { version: k.version, linkKeyPub: k.linkKeyPub, seed: Buffer.from(k.seed).toString('hex') } : null; };
+    const before = { general: keyOf(a, 'default'), werk: keyOf(a, werk) };
+    const { mnemonic } = await a.callSkill('household', 'revealOwnerPhrase', {});
+    expect(await a.callSkill('household', 'confirmOwnerPhrase', { mnemonic })).toMatchObject({ ok: true });
+    const again = await boot(vaults);
+    // the key a join announces is the one it spoke with before (identity/personKey.js `personKeyAnnouncement` reads it)
+    expect(keyOf(again, 'default')).toEqual(before.general);
+    expect(keyOf(again, werk)).toEqual(before.werk);
+    // the seal opens the recovery file and the registry mirror: without it the device can add no device
+    expect((await again.callSkill('household', 'exportRecoveryFile', {}))?.error).not.toBe('no-recovery-seal');
+    expect((await again.callSkill('household', 'buildEnrollOffer', {}))?.error).not.toBe('no-recovery-seal');
+    expect(again.persona('default').personKey, 'the general persona announces a person key at joins').toBeTruthy();
+    expect(again.persona(werk), 'a persona made before the confirm still runs here').toBeTruthy();
+    expect(again.persona(werk).personKey).toBeTruthy();
+  });
+
   it('from the confirm on, this running device shows the words no more, and the confirm always asks for a restart', async () => {
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
     const a = await boot(vaults);

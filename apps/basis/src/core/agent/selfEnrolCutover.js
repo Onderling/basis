@@ -12,11 +12,12 @@
 import {
   deriveCircleAddress, signCircleLinkFromSeed, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId,
   deriveVaultAtRestKeyFrom, ownCircleAddressAnnouncement, signMemberProof,
+  storePersonKey, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64,
 } from '@onderling/core';
 import { VaultEncrypted, resealVault, seedToString } from '@onderling/vault';
 import { cutoverToDelegation } from './ownerRootCustody.js';
 // the cutover moves the GENERAL persona's delegation (its profile), whichever self the device speaks as first
-import { newDeviceId, DEVICE_DELEGATION_VAULT_KEY, DEFAULT_PROFILE } from './ownerRootRestore.js';
+import { newDeviceId, DEVICE_DELEGATION_VAULT_KEY, DEFAULT_PROFILE, handPersonasInto } from './ownerRootRestore.js';
 import { personaVault } from './personaVault.js';
 
 /**
@@ -57,7 +58,8 @@ export function createSelfEnrolCutover(d) {
       try {
         // a fresh device id is a CSPRNG internal id shown as its persona-keyed wire id (never Math.random: two
         // devices with one id would derive one key set)
-        const selfDeviceId = d.enrolledDevice?.deviceId ?? wireDeviceId(root.deriveAgentSeed(DEFAULT_PROFILE), newDeviceId());
+        const internalId = d.internalDeviceId?.() ?? newDeviceId();
+        const selfDeviceId = d.enrolledDevice?.deviceId ?? wireDeviceId(root.deriveAgentSeed(DEFAULT_PROFILE), internalId);
         const selfSeed = d.enrolledDevice
           ? d.deviceDerivationSeed
           : deriveDeviceSeed(root.deriveAgentSeed(DEFAULT_PROFILE), selfDeviceId);
@@ -76,8 +78,22 @@ export function createSelfEnrolCutover(d) {
         });
         await personaVault(new VaultEncrypted({ backing: d.chatVaultBacking, key: newKey }), DEFAULT_PROFILE).set(
           DEVICE_DELEGATION_VAULT_KEY,
-          JSON.stringify({ seed: seedToString(selfSeed), deviceId: selfDeviceId, record: selfRecord }),
+          JSON.stringify({ seed: seedToString(selfSeed), deviceId: selfDeviceId, internalId, record: selfRecord }),
         );
+        // …and what a phrase ceremony hands, which a device with the root derived and never wrote down: the general
+        // persona's person key, then every other persona it ran (each its own delegation), the held list and the recovery
+        // seal, by the ceremony's own hand (`handPersonasInto`). Without the seal it adds no device and exports no file.
+        const run = d.personasRun?.() ?? [];
+        const general = run.find((p) => p.id === DEFAULT_PROFILE);
+        const profileSeed = root.deriveAgentSeed(DEFAULT_PROFILE);
+        await storePersonKey(personaVault(new VaultEncrypted({ backing: d.chatVaultBacking, key: newKey }), DEFAULT_PROFILE),
+          general?.personKey?.seed instanceof Uint8Array ? general.personKey
+            : { version: 1, seed: derivePersonKeySeed(profileSeed, 1), linkKeyPub: personKeyPubKeyB64(derivePersonLinkKeySeed(profileSeed)) });
+        const others = run.filter((p) => p.id !== DEFAULT_PROFILE);
+        await handPersonasInto({
+          root, chatVault: d.chatVaultBacking, atRestKey: newKey, internalId, personas: others.map((p) => p.id),
+          epochs: Object.fromEntries(others.map((p) => [p.id, p.epoch])), personKeys: Object.fromEntries(others.map((p) => [p.id, p.personKey])),
+        });
         migrated = await cutoverToDelegation({
           rootKeyStore: d.rootKeyStore, markerVault: d.ownerRootVault,
           delegationSeed: selfSeed, deviceId: selfDeviceId, fingerprint: ownerRoot.fingerprint(),

@@ -86,6 +86,7 @@ import { makeCalendarOutboundHook }
 import { interceptButtonTap }       from '../core/buttonSpecials.js';
 import { buildMobileLocalBuiltins } from '../core/hostOps.js';
 import { wizardModalFor }           from '../core/wizardRegistry.js';
+import { pickRecoveryFile }         from '../core/pickRecoveryFile.js';
 import { EventLog }                 from '../../../basis/src/eventLog.js';
 import LogsPanel                    from '../../../basis/src/rn/screens/LogsPanel.js';
 import RecordDetailModal            from '../../../basis/src/rn/screens/RecordDetailModal.js';
@@ -1417,6 +1418,8 @@ export default function ChatScreen({
             // the launcher's join gets (agentBundle `joinWizardSeams`). This host is where a TAPPED INVITE LINK lands; it
             // once passed no address seam, so a join from a link wrote no membership record. Other wizards ignore them.
             {...(bootState.kind === 'ready' ? (bootState.bundle.joinWizardSeams ?? {}) : {})}
+            // the recovery file's picker: the restore wizard offers its optional file with it; other wizards ignore it
+            onPickFile={pickRecoveryFile}
             // Post-join reachability (G13). Only consumed by JoinGroupWizardModal; other wizards ignore it.
             //
             // This host is where a TAPPED INVITE LINK lands, and it passed neither of the two things a join

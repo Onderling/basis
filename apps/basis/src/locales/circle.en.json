@@ -9960,6 +9960,26 @@
         "text": "This is already you on this device. Nothing needs restoring, and nothing was changed.",
         "doc": "Restore wizard, step 1: the phrase typed is the one this device already is (checkPhrase); a restore would only forget the running self, so it stops here, before the confirm step."
       },
+      "file_label": {
+        "text": "Recovery file (optional)",
+        "doc": "Restore wizard, both shells, step 1: the optional recovery file beside the phrase. With it the restore comes back on the circle addresses the person's members hold now."
+      },
+      "file_hint": {
+        "text": "If you made a recovery file, add it here: then you come back on the address your circles know now. Without it you load the file afterwards, and your circles take you back at your first retire.",
+        "doc": "Restore wizard, both shells, step 1: under the optional file."
+      },
+      "file_pick": {
+        "text": "Choose a file",
+        "doc": "Restore wizard (phone), step 1: the button that opens the file picker."
+      },
+      "file_chosen": {
+        "text": "File: {{name}}",
+        "doc": "Restore wizard, both shells, step 1: the chosen recovery file's name."
+      },
+      "err_file_epoch": {
+        "text": "This file's circle addresses do not come from this phrase. Restore without the file, then load it under Recovery file.",
+        "doc": "Restore wizard, both shells: the file opened with this phrase, but no address it names derives from it (a file from a device made before circle roots, or a damaged one). Never a silent restore at the first address."
+      },
       "button": {
         "text": "Restore now",
         "doc": "Restore wizard, both shells: the button that restores."

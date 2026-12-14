@@ -293,7 +293,8 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
   } catch { /* an unreadable vault is restoreOrGenerate's case, not this one */ }
 }
 
-import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK } from './ownerRootRestore.js';
+import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
+import { epochsFromOwnAddresses, restoreEpochsOf, CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -5513,7 +5514,6 @@ export async function createRealHouseholdAgent(opts = {}) {
       return tips.length === 1 ? tips[0].hash : null;   // a forked chain has no single place it stopped
     } catch { return null; }
   };
-  const CIRCLE_ROOT_EPOCH_BOUND = 16;
   /** The highest circle-root epoch this self's rows show in these circles (live or retired), or -1. */
   const highestEpochOnRows = async (profileSeed, circles) => {
     let hi = -1;
@@ -6936,6 +6936,18 @@ export async function createRealHouseholdAgent(opts = {}) {
       return [DataPart({ ok: true, held, takesEffectNextStart: true, ...(bootstrap ? { bootstrap } : {}) })];
     } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'hand-over-failed' })]; }
   }, { visibility: 'private' });
+  /** The recovery file opened with the seal THIS PHRASE derives, and each self's circle-root epoch read off its own
+   *  addresses (restoreEpochFromFile.js). `ok: false` says why in a code the wizard words: a file this phrase does not
+   *  open, or one whose own address no epoch of this phrase derives (never a silent epoch 0). */
+  const epochsFromRecoveryFile = async (root, fileText) => {
+    let body;
+    try {
+      const sealIdentity = await AgentIdentity.fromSeed(root.deriveAgentSeed(RECOVERY_SEAL_LABEL), new VaultMemory());
+      body = openRecoveryFile({ strategy: settingsSealStrategyForIdentity(sealIdentity), file: fileText });
+    } catch (e) { return { ok: false, error: e?.code === 'not-your-file' ? 'not-your-file' : 'unreadable-file' }; }
+    const pids = [DEFAULT_PROFILE, ...new Set((body?.agents ?? []).map((a) => a?.agentId).filter((id) => /^p-[0-9a-f]{12}$/.test(String(id ?? ''))))];
+    return restoreEpochsOf(epochsFromOwnAddresses({ profileSeedOf: (pid) => root.deriveAgentSeed(pid), pids, snapshots: rostersOf(body) }));
+  };
   hostAgent.register('restoreOwnerPhrase', async ({ parts }) => {
     const mnemonic = String(parts?.[0]?.data?.mnemonic ?? '').trim();
     let root;
@@ -6946,11 +6958,20 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (phraseIsThisPerson(root, { authorityPubKeyB64: persona.authorityPubKeyB64, primaryId })) return [DataPart({ ok: true, alreadyYou: true })];
     // a CHECK (the wizard, before its confirm step) restores nothing: it only says whether this phrase is already you
     if (parts?.[0]?.data?.checkOnly === true) return [DataPart({ ok: true, alreadyYou: false, checked: true })];
+    // THE FILE, when the person gives it here (optional): the circle-root epoch the restore comes back at, found while
+    // the phrase is in hand (restoreEpochFromFile.js). Without it the restore hands epoch 0, as before.
+    let epochs = {};
+    const fileText = parts?.[0]?.data?.file;
+    if (typeof fileText === 'string' && fileText.trim()) {
+      const found = await epochsFromRecoveryFile(root, fileText);
+      if (!found.ok) return [DataPart({ ok: false, error: found.error })];
+      epochs = found.epochs;
+    }
     try {
       // ONE implementation, shared with the first-run door (`ownerRootRestore.js`) — which used to have
       // its own, and restored nothing. The live chatAgent keeps its current identity until an app RELOAD
       // re-boots realAgent, which then finds this seed + owner root.
-      const r = await restoreOwnerRoot({ mnemonic: root.toMnemonic(), rootKeyStore, chatVault: chatVaultBacking, markerVault: ownerRootVault });
+      const r = await restoreOwnerRoot({ mnemonic: root.toMnemonic(), rootKeyStore, chatVault: chatVaultBacking, markerVault: ownerRootVault, epochs });
       if (!r.ok) return [DataPart({ ok: false, error: r.detail ?? r.code })];
       await retireCurrentSelfRow();
       return [DataPart({ ok: true, reloadRequired: true })];

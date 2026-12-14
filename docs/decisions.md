@@ -2909,3 +2909,28 @@ equal, not the person key, and the box's limit stands on the keys page until a p
 above carry none, so the founder's and the admin's addresses would leave every row at the first rotation. *The
 rotating device announces the standing address again after the rotation:* measured, the member folds the version first
 and drops the address in between, refusing what the person sends in that window.
+
+## 2026-12-14 — A restore finds its circle-root epoch from the file's own address, proven by the phrase (Fable agreed; Opus's proposal)
+
+**Status:** decided; built with this entry.
+
+**Context:** a re-key moves a self's circle root to the next epoch, and the members retire the address of the epoch
+before. A restore handed epoch 0: a device restored from a file written after a re-key came back on a retired address,
+and read nothing until its retire's seek found the epoch. The later roots derive only from the phrase, and a restored
+device keeps no phrase.
+
+**Decision:** the restore's phrase step takes the recovery file too, optionally (web, phone). While the phrase is in
+hand it opens the file with the seal the phrase derives and, per self, takes the highest epoch whose root derives one
+of the file's own addresses, searching up to `CIRCLE_ROOT_EPOCH_BOUND` (the bound the ceremony's seek uses). Nothing
+is added to the file. An epoch is per self: a self with one proven address has its epoch, whatever its other circles
+say. A file this phrase does not open, or one that names own addresses of which NONE is proven, is refused with words
+that say to restore without it; it is never read as epoch 0. Without the file the restore is as before.
+
+**Why not the root, or the epoch, in the file:** a removed device keeps the recovery seal and could open a newer file;
+a root there would undo the removal, and a number there would be the lost device's word. The address is only a hint,
+proven at root level: nothing a lost device holds decides the epoch.
+
+**Limits, named:** (1) only the general self comes back at the file's epoch; a persona received later
+(`receivePersonas`) comes back at epoch 0 and is found by the ceremony's seek. (2) The box restores by enrolment, whose
+offer hands the enrolling device's epochs; it has no phrase restore. (3) A file from a device that had no circle root
+(its addresses derived from the device seed) is refused here; it loads after a restore without it.

@@ -52,8 +52,7 @@ import { START_SCREEN_CHOICES } from '../../../../basis/src/v2/startScreen.js';
 import { plusDialFor, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES, PLUS_MIDDLE_NONE } from '../../../../basis/src/v2/plusDial.js';
 import { renderMobile } from '@onderling/app-manifest';
 import { forgetCircleSealStrategies } from '../../core/circlePods.js';
-import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import { pickRecoveryFile } from '../../core/pickRecoveryFile.js';
 import EnrollDeviceModal from './EnrollDeviceModal.js';
 import ReceivePersonasModal from './ReceivePersonasModal.js';
 import { useRelayQuestion } from './RelayQuestionModal.js';
@@ -1291,7 +1290,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   // mounted on whichever screen paints that section
   const overlays = (
     <>
-        <RestoreFromMnemonicWizardModal visible={wizard === 'restore'} callSkill={callSkill} t={t} theme={theme} onClose={() => setWizard(null)} onDispatched={() => {}} />
+        <RestoreFromMnemonicWizardModal visible={wizard === 'restore'} callSkill={callSkill} t={t} theme={theme} onClose={() => setWizard(null)} onDispatched={() => {}} onPickFile={pickRecoveryFile} />
         {(wizard === 'recovery-export' || wizard === 'recovery-import') && (
           <RecoveryFileWizardModal
             visible mode={wizard === 'recovery-export' ? 'export' : 'import'} callSkill={callSkill} t={t} theme={theme}
@@ -1302,12 +1301,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
               const w = fileSaveWords(await saveFileToChosenPlace({ text, name, mime: 'application/json' }));
               return w ? t(w.key, w.params) : null;
             }}
-            onPickFile={async () => {
-              const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
-              const asset = r?.assets?.[0];
-              if (r?.canceled || !asset?.uri) return null;
-              return { text: await FileSystem.readAsStringAsync(asset.uri), name: asset.name ?? null };
-            }}
+            onPickFile={pickRecoveryFile}
           />
         )}
         <EnrollDeviceModal visible={wizard === 'enroll'} callSkill={callSkill} onClose={() => setWizard(null)} beforeOffer={askRelayIfNone} />

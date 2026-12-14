@@ -110,10 +110,27 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   `recoveryBootstrap.js` (`aloneCirclesOf`), `restoreFinishView.js` and realAgent. Proof:
   `apps/basis/test/restoreAloneInCircles.relay.test.js`.
 
+## The epoch a restore comes back at
+
+- A re-key moves the person's per-circle addresses to the next epoch, and the members keep the old ones as retired. The
+  later roots derive only from the phrase, and a restored device keeps no phrase, so the epoch is settled in the phrase
+  step. The restore wizard (web and phone) takes the recovery file there too, optionally. The file names no epoch and
+  carries no root: a removed device keeps the recovery seal and could open a newer file. It carries the person's own
+  address in each circle, and that is only a hint: an epoch counts when the phrase's root derives that very address, up
+  to `CIRCLE_ROOT_EPOCH_BOUND` epochs. The restore then comes back on the address the members hold now and reads at
+  once. An epoch is per self: one proven address is enough, whatever the self's other circles say. A file this phrase
+  does not open, or one whose own addresses none of this phrase's epochs derives, is refused in plain words (restore
+  without the file, then load it), never restored at the first epoch. Without the file the restore comes
+  back at epoch 0, as below. Only the general self: a persona received later (`receivePersonas`) comes back at epoch 0
+  and is found by the seek below. The box restores by enrolment, not from a phrase: the enrolling device hands it the
+  epochs it holds. Lives in `apps/basis/src/core/agent/restoreEpochFromFile.js` and realAgent
+  (`restoreOwnerPhrase`). Proof: `apps/basis/test/restoreEpochFromFile.test.js`,
+  `apps/basis/test/restoredDeviceStaysAtV1.relay.test.js`.
+
 ## A recovery file older than a re-key
 
-- A re-key moves the person's per-circle addresses to the next epoch, and the members keep the old ones as retired. A
-  device restored from a file written before that comes back at the old epoch: the members refuse what it sends and it
+- A device restored from a file written before a re-key, or without the file in the phrase step, comes back at an
+  older epoch: the members refuse what it sends and it
   does not hear what they send, so its history never answers. In the retire and revoke ceremonies (the phrase is in
   hand), a circle with other members that did not answer is asked again from each later epoch in turn, up to
   `circle.restoreEpochSeekSteps`. The device stops at the first epoch a member answers at, and the ceremony then

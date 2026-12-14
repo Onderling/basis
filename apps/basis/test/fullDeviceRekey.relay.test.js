@@ -6,7 +6,8 @@
  * retired — and the revoked device, which only holds the old root, opens nothing sealed after it.
  */
 import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
-import { circleLinkMessage } from '@onderling/core';
+import nacl from 'tweetnacl';
+import { memberProofMessage, useSigningEquation } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
@@ -577,13 +578,22 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
   }, 400_000);
 });
 
-/** Calls `fn` when the node builds an announcement of an address in the circle: the member's own key signs it then. */
+/**
+ * Calls `fn` when the node builds an announcement of an address in the circle: the person key vouches for it then
+ * (`memberProof`). Seen at the signing port, which a test may swap for one that signs the same (it is checked against
+ * fixed vectors before it is taken); the port is the process's, so only a proof for this circle and this member counts.
+ */
 function onAnnouncementBuilt(node, circleId, fn) {
-  const key = node.agent.sa.agent.identity;
-  const sign = key.sign.bind(key);
-  const [start] = circleLinkMessage(circleId, '<address>', node.pubKey).split('<address>');
-  key.sign = (msg) => { if (typeof msg === 'string' && msg.startsWith(start)) fn(); return sign(msg); };
-  return () => { delete key.sign; };
+  const said = (m) => new TextDecoder().decode(m);
+  const [start, end] = said(memberProofMessage(circleId, '<address>', node.pubKey, 1)).split('<address>');
+  const member = end.slice(0, end.lastIndexOf(','));
+  const took = useSigningEquation({
+    name: 'tweetnacl, watched',
+    keyPairFromSeed: (seed) => nacl.sign.keyPair.fromSeed(seed),
+    sign: (msg, secretKey) => { const m = said(msg); if (m.startsWith(start) && m.includes(member)) fn(); return nacl.sign.detached(msg, secretKey); },
+  });
+  if (!took.ok) throw new Error(`the watched signing port was not taken: ${took.reason}`);
+  return () => { useSigningEquation(null); };
 }
 
 describe('a re-key retires and hands over in every circle its root moved', () => {

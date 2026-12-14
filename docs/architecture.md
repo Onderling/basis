@@ -1660,8 +1660,8 @@ Everything below exists to keep that rule true around a strict door, with no ser
 1. **Above every epoch ever used.** The next epoch is one higher than any the person's rows show, live or retired, so a
    lost device never already holds the root the person moves to.
 2. **Introduce the next address while the old one still binds**, twice: live, as a self-verifying address
-   announcement (the address's key signs the link to the member, the member's own key signs the same link; a carrier
-   is never what is trusted, decided 2026-12-04), and on the membership lane as the member's own `membership.address`
+   announcement (the address's key signs the link to the member, the member's current person key vouches for it at its
+   version, decided 2026-12-04 and 2026-12-14; a carrier is never what is trusted), and on the membership lane as the member's own `membership.address`
    statement (decided 2026-12-07), so a catch-up brings the successor together with the retirement.
 3. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
    the device seals nothing in those circles until a key version newer than the one the old address held is in its

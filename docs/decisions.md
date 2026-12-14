@@ -2504,7 +2504,7 @@ Cost, accepted: every persona with NKN on is one more client on the device; a pe
 
 ## 2026-12-04 — A new address for a member needs the member's own signature (Fable ruled, on Opus's read)
 
-**Status:** decided; built with this entry.
+**Status:** decided; built with this entry. AMENDED 2026-12-14: the signature is the member's current person key, not the member key.
 
 **Context:** the proof that an address belongs to a member in a circle is signed by the ADDRESS's key over circle,
 address and member (2026-11-14). The member's own key signed nothing. So anyone who could reach a device could mint a
@@ -2839,3 +2839,38 @@ only copy until a second factor exists.
 *Keep the root and only ask the lock:* the first device stays the one worth stealing.
 
 **Amends:** the reveal's stance in `apps/household/manifest.js` (that it takes nothing), which had no entry here.
+
+## 2026-12-14 — A member's word for a new address is signed by their current person key, not the member key (Frits decided; Fable's proposal)
+
+**Status:** decided; built with this entry. Amends 2026-12-04 (a new address for a member needs the member's own
+signature): what signs changes, the rule stays.
+
+**Context:** since 2026-12-04 a new address goes on a member's row only with `memberProof`, the member's own signature
+over it, made with the member key. Every device of the person holds that key, a lost one and a revoked one too, and it
+never changes. So a revoked device could still vouch for an address of its own, at any member who had not folded the
+revoke yet, and the address stayed on the row after the fold. The person key is the key a revoke rotates (2026-09-16):
+after the rotation, the key a lost device holds is an old version.
+
+**Decision:** `memberProof` is signed by the person key the device holds now, over the circle, the address, the member
+and the key's version, and it names that version (`<version>:<signature>`). A receiver checks it against the person key
+the member's row shows, at that version, and nothing else: an older version is refused for good; a newer one is a
+rotation this device has not folded yet, so the announcement is answered as not taken and the copy that comes again
+after the fold is taken. A row with no person key takes no new address. At the join the proof is checked against the
+first person key the joiner's own pair brings (2026-12-11). A device that holds no person key vouches for nothing.
+
+An announcement vouched at a newer version than the receiver folded carries the root-revealed statement that made it
+current; the receiver's own lane checks that statement and folds it, then the proof is checked again.
+
+**Why:** the key that vouches has to be one a revoke takes away. The member key names the person at first contact; it
+is never asked again later.
+
+**What it does not do yet:** an address that was vouched before the rotation stays on the row, and so does one a lost
+device planted at a member who had no key for the person yet; that is the next step (a row shows only what the current
+version vouched for). A restored device holds version 1 until its first ceremony
+(the retire), which rotates above every version its rows show; until then it vouches for no new address, and the address
+it restored with is already on the row.
+
+**Alternatives:** *a root reveal per address* (the phrase vouches every address): the same holes close, but the honest
+paths that need no phrase (a restore without the retire, the announce at every start, the way back after a fork) would
+need a reveal kept and passed on. *Keep the member key and retire everything at the re-key:* closes only what the
+re-key sees.

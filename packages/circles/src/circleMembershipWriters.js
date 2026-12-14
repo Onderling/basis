@@ -205,9 +205,11 @@ export async function redeemMembershipCode({
       // device later RELAY the fact to a member who was not here — the receiver re-verifies it,
       // so carrying it grants the carrier nothing (`circleAddressAnnouncement.js`).
       ...(verifiedCircleAddress ? { circleAddressProof: a.circleAddressProof } : {}),
-      // …and the member's own key over that address (`memberProof`), checked here as every receiver checks it: what
-      // lets anyone's re-tell of this address count for a member who missed the join
-      ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: from, circleAddress: verifiedCircleAddress, memberProof: a.memberProof })
+      // …and the member's word for that address (`memberProof`), signed by the first person key their join pair brings,
+      // checked here as every receiver checks it: what lets anyone's re-tell of this address count for a member who
+      // missed the join
+      ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: from, circleAddress: verifiedCircleAddress, memberProof: a.memberProof },
+        verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: from })?.personKey ?? null)
         ? { memberProof: a.memberProof } : {}),
       // Property layer — the coarse background values the joiner CHOSE to disclose in THIS circle when
       // joining AS a persona (getPersonaRelease). Self-asserted like circleAddress; opt-in (absent = shared
@@ -439,9 +441,11 @@ export async function verifyMembershipCodeForPeer({
         // …and its PROOF (2026-08-02), so the ADMIN can relay this member's address on to the
         // other members — who verify it themselves rather than taking the admin's word.
         ...(verifiedCircleAddress ? { circleAddressProof: a.circleAddressProof } : {}),
-        // …and the joiner's own key over that address (`memberProof`), checked here as every receiver checks it: what
-        // lets anyone's re-tell of this address count for a member who missed the join
-        ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: a.requesterWebid, circleAddress: verifiedCircleAddress, memberProof: a.memberProof })
+        // …and the joiner's word for that address (`memberProof`), signed by the first person key their join pair brings,
+        // checked here as every receiver checks it: what lets anyone's re-tell of this address count for a member who
+        // missed the join
+        ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: a.requesterWebid, circleAddress: verifiedCircleAddress, memberProof: a.memberProof },
+          verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid })?.personKey ?? null)
           ? { memberProof: a.memberProof } : {}),
         // Property layer — the joiner's disclosed persona properties (forwarded by the peer bridge).
         ...(a.personaProperties && Object.keys(a.personaProperties).length ? { personaProperties: a.personaProperties } : {}),

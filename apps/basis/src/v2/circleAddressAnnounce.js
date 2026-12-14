@@ -47,7 +47,7 @@ import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND,
   circleAddressAnnouncement,
   ownCircleAddressAnnouncement,
-  verifyCircleAddressAnnouncements, verifyMemberProof, memberProofVersion,
+  verifyCircleAddressAnnouncements, verifyMemberProof, memberProofVersion, PERSON_KEY_KIND,
 } from '@onderling/core';
 
 import { bindCircleAddressKeysFor } from './householdRosterPairing.js';
@@ -502,7 +502,12 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         const ahead = () => Number.isInteger(row?.personKey?.version) && (memberProofVersion(one.memberProof) ?? 0) > row.personKey.version;
         // vouched at a version not folded here: the statement that made it current rides along; this device's own lane
         // checks it (the root reveal against the row's commitment) and folds it, and the proof is checked once more
-        if (!verifyMemberProof(one, row?.personKey ?? null) && ahead() && one.personKeyStatement && typeof agent?.membershipRail?.ingest === 'function') {
+        // …and only THAT statement: the announced member's person key at the proof's version. Anything else riding here
+        // (another kind, another member, another version) is left unread: this door is no way into the lane.
+        const st = one.personKeyStatement?.body;
+        const carriesItsKey = st?.kind === PERSON_KEY_KIND && st.subject === one.memberWebid
+          && st.payload?.version === memberProofVersion(one.memberProof);
+        if (!verifyMemberProof(one, row?.personKey ?? null) && ahead() && carriesItsKey && typeof agent?.membershipRail?.ingest === 'function') {
           try { await agent.membershipRail.ingest(circleId, one.personKeyStatement); } catch { /* the lane refused it: not yet, as before */ }
           rows = null;
           row = await rowOf(one.memberWebid);

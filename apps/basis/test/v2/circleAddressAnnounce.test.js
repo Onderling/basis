@@ -284,6 +284,25 @@ describe('receiving an announcement', () => {
     expect(fresh.log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
   });
 
+  it('a carried statement reaches the lane ONLY when it is the announced member\'s person key at the proof\'s version', async () => {
+    const next = { version: 3, seed: new Uint8Array(32).fill(10) };
+    const carried = [
+      ['another kind', { body: { kind: 'member-props', subject: BRAM, payload: { version: 3 } }, sig: 'signed' }],
+      ['another member', { body: { kind: 'person-key', subject: CATO, payload: { version: 3 } }, sig: 'signed' }],
+      ['another version', { body: { kind: 'person-key', subject: BRAM, payload: { version: 4 } }, sig: 'signed' }],
+      ['no body', { sig: 'signed' }],
+    ];
+    for (const [what, statement] of carried) {
+      const { agent, log } = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }] });
+      const ingested = [];
+      agent.membershipRail = { ingest: async (cid, st) => { ingested.push(st); return { ok: true }; } };
+      const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next), personKeyStatement: statement }]));
+      expect(ingested, `${what}: handed to the lane`).toEqual([]);
+      expect(res, what).toEqual({ recorded: 0, unproven: 0, refused: true });
+      expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement'), what).toBe(false);
+    }
+  });
+
   it('a member whose row shows no person key yet: a new address is recorded on no proof, the member key\'s word included', async () => {
     const byMemberKey = `1:${Buffer.from(BRAM_ID.sign(memberProofMessage(CIRCLE, addressOf(3), BRAM, 1))).toString('base64url')}`;
     for (const memberProof of [undefined, byMemberKey, bramSigns(addressOf(3))]) {

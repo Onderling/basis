@@ -4906,7 +4906,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the cutover a root-custody device makes once the phrase is proved (selfEnrolCutover.js); a reload is pending after it
   const selfEnrol = createSelfEnrolCutover({ ownerRoot: () => ownerRoot, enrolledDevice, deviceDerivationSeed, atRestHolder, sealedBackings, chatVaultBacking,
     rootKeyStore, ownerRootVault, chatId, freezePeerBindings, thawPeerBindings: () => thawPeerBindings(), callSkill: (...x) => callSkill(...x),
-    circleAddressFor, retireAddresses: (a) => retireAddresses(a) });
+    circleAddressFor, retireAddresses: (a) => retireAddresses(a),
+    internalDeviceId: () => persona.internalDeviceId ?? null,
+    personasRun: () => [...personas.entries()].map(([id, rt]) => ({ id, personKey: rt.personKey ?? null, epoch: rt.circleRoot?.epoch ?? 0 })) });
   const verifyOwnerPhrase = (mnemonic) => {
     let root;
     try { root = Bootstrap.fromMnemonic(String(mnemonic ?? '').trim()); }

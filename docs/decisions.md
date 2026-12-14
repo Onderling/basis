@@ -2814,7 +2814,8 @@ authority, and asking for a secret to reveal a secret would be theatre". No entr
 
 **Decision:** once the person types EVERY word of the phrase back (household `confirmOwnerPhrase`), the device makes the
 same cutover a phrase ceremony makes: its storage is resealed under its own key, its delegation is written, and the root
-is dropped. Its next start is a delegation start; the words cannot be shown on it again. "Check my words" stays, on any
+is dropped, and it is handed what a phrase ceremony hands (every persona it ran, their person keys, the recovery seal), so it
+still adds a device and exports a recovery file. Its next start is a delegation start; the words cannot be shown on it again. "Check my words" stays, on any
 device: the typed words are compared with the authority the device speaks as, without the network, and the root they
 make is dropped at once (`restoreOwnerPhrase` with `checkOnly`). Until the words are typed back, the reveal asks for the
 device's own lock code where one is set, checked in the op (`revealOwnerPhrase` `lockCode`), so a call that goes past

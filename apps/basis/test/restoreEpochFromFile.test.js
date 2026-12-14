@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Bootstrap, deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
-import { epochsFromOwnAddresses, restoreEpochsOf, CIRCLE_ROOT_EPOCH_BOUND } from '../src/core/agent/restoreEpochFromFile.js';
+import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs, CIRCLE_ROOT_EPOCH_BOUND } from '../src/core/agent/restoreEpochFromFile.js';
 import { initialState, submitRestore, restoreErrorKey } from '../src/core/wizards/restoreFromMnemonicState.js';
 
 const root = Bootstrap.create().bootstrap;
@@ -67,5 +67,18 @@ describe('the restore wizard carries the optional file', () => {
     expect(restoreErrorKey('unreadable-file')).toBe('circle.wizard.recovery.err_unreadable');
     expect(restoreErrorKey('file-epoch-unproven')).toBe('circle.wizard.restore.err_file_epoch');
     expect(restoreErrorKey('restore-failed')).toBeNull();
+  });
+});
+
+describe('receivedSelfEpochs: a self received after the restore', () => {
+  it('each self\'s own row proves its epoch; a self with none proven is left out (the first epoch, then the seek)', async () => {
+    const P = 'p-0123456789ab'; const Q = 'p-ba9876543210';
+    const rows = { [P]: { c1: { circleAddress: at(root, P, 2, 'c1') } }, [Q]: { c2: { circleAddress: at(other, Q, 1, 'c2') } } };
+    const epochs = await receivedSelfEpochs({
+      pids: [P, Q], profileSeedOf: seedOf(root),
+      circlesOf: async (pid) => Object.keys(rows[pid] ?? {}),
+      ownRowOf: async (pid, cid) => rows[pid]?.[cid] ?? null,
+    });
+    expect(epochs).toEqual({ [P]: 2 });
   });
 });

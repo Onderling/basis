@@ -62,3 +62,30 @@ export function restoreEpochsOf({ epochs, unmatched }) {
   if (unmatched.length && Object.keys(epochs).length === 0) return { ok: false, error: 'file-epoch-unproven' };
   return { ok: true, epochs };
 }
+
+/**
+ * THE EPOCH OF EACH SELF RECEIVED AFTER A RESTORE (`receivePersonas`), found the same way while the phrase is in hand
+ * again: the self's own row in each of its circles (the rosters the recovery file landed on this device) names its
+ * address, and an epoch counts only when the phrase derives that very address. A self with none proven is left out: it
+ * comes back at the first epoch, and the retire's seek finds it (nothing is refused here: a receive has no "restore
+ * without it" to offer).
+ * @param {object} a
+ * @param {string[]} a.pids                                   the selves received
+ * @param {(pid: string) => Uint8Array} a.profileSeedOf       a self's profile seed, from the phrase's root
+ * @param {(pid: string) => Promise<string[]>} a.circlesOf    the circles a self is in (the registry's memberships)
+ * @param {(pid: string, circleId: string) => Promise<{circleAddress?: string}|null>} a.ownRowOf  the self's own row there
+ * @returns {Promise<Object<string, number>>}  per self, the epoch proven
+ */
+export async function receivedSelfEpochs({ pids = [], profileSeedOf, circlesOf, ownRowOf } = {}) {
+  const epochs = {};
+  for (const pid of pids) {
+    const snapshots = {};
+    for (const circleId of await circlesOf(pid)) {
+      const address = (await ownRowOf(pid, circleId))?.circleAddress;
+      if (typeof address === 'string' && address) snapshots[circleId] = { own: { circleAddress: address } };
+    }
+    const found = epochsFromOwnAddresses({ profileSeedOf, pids: [pid], snapshots }).epochs[pid];
+    if (Number.isInteger(found)) epochs[pid] = found;
+  }
+  return epochs;
+}

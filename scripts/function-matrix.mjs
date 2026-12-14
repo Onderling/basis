@@ -82,7 +82,8 @@ export const FUNCTIONS = Object.freeze([
     // the post reaches the member's phone, the branch read from the founder phone's own log (what the phone's screens
     // show is the phone session's)
     mobile: { file: 'apps/basis-mobile/test/circleTypesPhone.mobile.css.test.js', test: "made in the wizard, a member's message reaches the other member, and the send took its branch" },
-    box: null,
+    // not in alpha one (parked by Frits, 2026-11-15): the box makes no circle of its own there; it joins and carries
+    box: NA('parked for alpha one (Frits, 2026-11-15): the box makes no circle itself, it joins and carries the ones a person made'),
   } },
   { id: 'assistant', name: 'Personal assistant / chat', cells: {
     web: { file: 'apps/basis/test-browser/circle-view-bot.spec.js', test: '"@assistant add X" engages the bot' },

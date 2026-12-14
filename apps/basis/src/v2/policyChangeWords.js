@@ -1,8 +1,9 @@
 /**
- * A circle policy change in WORDS: a feature on or off, an axis set to an option (the settings screen's own labels, as
- * locale keys), the rest counted. Pure: the settings screen's proposal line and "Nieuw voor jou"'s setting row read it.
+ * A circle policy change in WORDS: a feature on or off, an axis set to an option, who decides an action now, what the
+ * conversation contains now (the settings and governance screens' own labels, as locale keys), the rest counted.
+ * Pure: the settings screen's proposal line, a decision card and "Nieuw voor jou"'s setting row read it.
  */
-import { SETTINGS_ENUM_AXES } from './circlePolicy.js';
+import { SETTINGS_ENUM_AXES, GOVERNANCE_CLASS_KEYS } from './circlePolicy.js';
 
 /**
  * What a policy proposal changes, in words: a feature on or off, an axis set to an option (the settings screen's own
@@ -16,6 +17,16 @@ export function policyChangeLines(patch = {}) {
   for (const [k, v] of Object.entries(patch ?? {})) {
     if (k === 'features' && v && typeof v === 'object') {
       for (const [f, on] of Object.entries(v)) lines.push({ key: on ? 'circle.settings.change_on' : 'circle.settings.change_off', params: { whatKey: `circle.settings.feat.${f}` } });
+    } else if (k === 'governance' && v && typeof v === 'object') {
+      // who decides an action now (a proposal's patch holds only the actions that change, `policyPatch`)
+      for (const [action, cls] of Object.entries(v)) {
+        if (GOVERNANCE_CLASS_KEYS[cls]) lines.push({ key: 'circle.settings.change_who', params: { whatKey: `circle.governance.action.${action}`, toKey: `circle.governance.class.${GOVERNANCE_CLASS_KEYS[cls]}` } });
+        else other += 1;
+      }
+    } else if (k === 'conversationKinds' && Array.isArray(v)) {
+      // what the conversation contains now: the whole list (it is one field, not a map)
+      const toKeys = v.filter((kind) => typeof kind === 'string' && kind).map((kind) => `circle.conversationKinds.${kind}`);
+      lines.push({ key: 'circle.settings.change_set', params: { whatKey: 'circle.settings.conversationKinds', toKeys: toKeys.length ? toKeys : ['circle.settings.kinds_none'] } });
     } else if (SETTINGS_ENUM_AXES.includes(k) && typeof v === 'string') {
       lines.push({ key: 'circle.settings.change_set', params: { whatKey: `circle.settings.${k}`, toKey: `circle.settings.opt.${v}` } });
     } else other += 1;
@@ -30,6 +41,7 @@ export function policyChangeText(lines = [], t = (k) => k) {
     ...l.params,
     ...(l.params?.whatKey ? { what: t(l.params.whatKey) } : {}),
     ...(l.params?.toKey ? { to: t(l.params.toKey) } : {}),
+    ...(Array.isArray(l.params?.toKeys) ? { to: l.params.toKeys.map((k) => t(k)).join(', ') } : {}),
   })).join(', ');
 }
 
@@ -50,6 +62,11 @@ export function policyPatchBetween(prev = {}, next = {}) {
       const fs = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
       const changed = Object.fromEntries([...fs].filter((f) => Boolean(a?.[f]) !== Boolean(b?.[f])).map((f) => [f, Boolean(b?.[f])]));
       if (Object.keys(changed).length) patch.features = changed;
+    } else if (k === 'governance' && (a || b)) {
+      // per action, as a proposal's patch: only the actions whose class changed
+      const acts = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+      const changed = Object.fromEntries([...acts].filter((x) => a?.[x] !== b?.[x]).map((x) => [x, b?.[x]]));
+      if (Object.keys(changed).length) patch.governance = changed;
     } else if (JSON.stringify(a) !== JSON.stringify(b)) patch[k] = b;
   }
   return patch;

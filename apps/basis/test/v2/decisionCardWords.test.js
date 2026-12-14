@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { subjectLabelerFor, tallyLineOf } from '../../src/v2/governanceView.js';
+import { policyChangeLines, policyChangeText, policyPatchBetween } from '../../src/v2/policyChangeWords.js';
 
 const words = {
   'circle.settings.feat.lists': 'Lists',
@@ -15,6 +16,17 @@ const words = {
   'circle.settings.change_other': 'and {{n}} more',
   'circle.governance.other_settings': '{{n}} other settings',
   'circle.governance.other_settings_one': '1 other setting',
+  'circle.settings.change_set': '{{what}}: {{to}}',
+  'circle.settings.change_who': 'Who decides “{{what}}”: {{to}}',
+  'circle.settings.conversationKinds': 'What the conversation contains',
+  'circle.settings.kinds_none': 'nothing',
+  'circle.conversationKinds.chat-message': 'Chat',
+  'circle.conversationKinds.ask': 'Questions',
+  'circle.governance.action.changePolicy': 'Change setting',
+  'circle.governance.action.removeMember': 'Remove member',
+  'circle.governance.class.any_admin': 'an admin decides',
+  'circle.governance.class.admin_quorum': 'admin majority',
+  'circle.governance.class.member_vote': 'member vote',
 };
 const t = (k, p = {}) => String(words[k] ?? k).replace(/\{\{(\w+)\}\}/g, (_, n) => String(p[n] ?? ''));
 
@@ -25,6 +37,36 @@ describe('a decision card says what is decided', () => {
     expect(label({ somethingNew: 1, another: 2, third: 3 }, 'changePolicy'), 'nothing it can name').toBe('3 other settings');
     expect(label({ somethingNew: 1 }, 'changePolicy'), 'one it cannot name: the singular').toBe('1 other setting');
     expect(label({ features: { lists: true } }, 'changePolicy')).not.toMatch(/object/);
+  });
+
+  // phone walk 2026-12-11: a who-decides change and a conversation-kind switch both read "1 other setting"
+  it('a who-decides change names the action and who decides it now, in the governance screen\'s words', () => {
+    const label = subjectLabelerFor([], t);
+    expect(label({ governance: { changePolicy: 'member-vote' } }, 'changePolicy')).toBe('Who decides “Change setting”: member vote');
+    expect(label({ governance: { removeMember: 'admin-quorum', changePolicy: 'any-admin' } }, 'changePolicy'))
+      .toBe('Who decides “Remove member”: admin majority, Who decides “Change setting”: an admin decides');
+    expect(label({ governance: { changePolicy: 'no-such-class' } }, 'changePolicy'), 'a class it cannot name is counted').toBe('1 other setting');
+  });
+  it('a conversation-kind switch names what the conversation contains now', () => {
+    const label = subjectLabelerFor([], t);
+    expect(label({ conversationKinds: ['chat-message', 'ask'] }, 'changePolicy')).toBe('What the conversation contains: Chat, Questions');
+    expect(label({ conversationKinds: [] }, 'changePolicy')).toBe('What the conversation contains: nothing');
+  });
+  it('"Nieuw voor jou" reads the same words: the patch between two versions keeps only the action that changed', () => {
+    const lines = policyChangeLines(policyPatchBetween(
+      { governance: { removeMember: 'any-admin', changePolicy: 'any-admin' } },
+      { governance: { removeMember: 'any-admin', changePolicy: 'member-vote' } },
+    ));
+    expect(policyChangeText(lines, t)).toBe('Who decides “Change setting”: member vote');
+  });
+});
+
+describe('the words the describer reads exist in both languages', () => {
+  it('the who-decides line and the empty conversation', () => {
+    for (const lang of ['en', 'nl']) {
+      const s = JSON.parse(readFileSync(new URL(`../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8')).settings;
+      for (const k of ['change_who', 'kinds_none']) expect(s[k]?.text, `${lang}: settings.${k}`).toEqual(expect.any(String));
+    }
   });
 });
 

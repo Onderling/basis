@@ -2947,6 +2947,14 @@
       "text": "{{what}}: {{to}}",
       "doc": "A proposal sets a setting; {{what}} the setting, {{to}} its new option."
     },
+    "change_who": {
+      "text": "Who decides “{{what}}”: {{to}}",
+      "doc": "A proposal changes who decides an action; {{what}} the action (the governance screen's word), {{to}} the decision class."
+    },
+    "kinds_none": {
+      "text": "nothing",
+      "doc": "A proposal turns every kind of the conversation off: what the conversation contains then."
+    },
     "change_other": {
       "text": "and {{n}} more",
       "doc": "The rest of a proposal's changes, counted."

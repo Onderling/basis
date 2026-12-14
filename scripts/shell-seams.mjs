@@ -494,6 +494,10 @@ export const SEAMS = Object.freeze([
   // so a person on the default never sees the app jump to it seconds later. The phone only: the web paints nothing
   // until its agent is there and opens straight on the start (circleApp's startTabFor); the box has no screen.
   { id: 'first-frame-tab', pattern: /firstFrameTab\(/, shells: ['mobile'], why: 'the app opens on the circles list and jumps to Vandaag seconds later, under the person\'s finger' },
+  // THE ANSWER FORM'S TAB: "Answer" on a question in Nearby's Conversation stream opens the composer, which the
+  // Questions tab holds; the shell moves to the tab `nearbyTabHolding` names. The phone only: the web answers in a
+  // prompt over the screen, and the box has no screen.
+  { id: 'nearby-answer-tab', pattern: /nearbyTabHolding\(/, shells: ['mobile'], why: '"Answer" on a question in the Conversation stream opens its form on the other tab, out of sight' },
   // THE "+" DOCKED IN THE TAB BAR: what a press on it or on one of its round buttons does is the shared `plusPress`
   // (src/v2/plusDial.js); the host keeps only whether it is open and runs the target handed back. A host that decides
   // for itself drifts from the other (a second tap that closes on one shell and opens the chat on the other). The box

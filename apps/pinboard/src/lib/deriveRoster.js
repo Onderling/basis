@@ -1,4 +1,4 @@
-import { foldRoster, verifyCircleLink, foldPersonKeys, createTimeSlice } from '@onderling/core';
+import { foldRoster, verifyCircleLink, foldPersonKeys, isSelfPersonKeyStatement, createTimeSlice, memberProofVersion, verifyMemberProof } from '@onderling/core';
 
 // A roster is derived again on every read; each member's link signature is checked ONCE per process. The memo keeps only
 // the pure check, keyed by the exact signed bytes — whether the address is still the member's, still proven for THIS
@@ -173,6 +173,26 @@ export function deriveRoster({
   let saidByWebid = Object.create(null);
   // what each member brought when they joined: the fold's answer (core rosterFold.js `joinPairs`)
   let joinPairs = givenPairs ?? Object.create(null);
+  // webid → Map(address → EVERY word given for it, `memberProof` with the circle it was given in): what the fold reads,
+  // once it knows the member's current person key, to keep an address only a word of that key vouches for (docs/
+  // decisions.md 2026-12-14, a row shows what the current key vouched). All of them, not the highest: a word the fold
+  // cannot verify must neither protect an address nor displace one that verifies.
+  const vouches = new Map();
+  const addVouch = (webid, circleId, address, memberProof) => {
+    if (typeof webid !== 'string' || !webid || typeof address !== 'string' || !address) return;
+    if (memberProofVersion(memberProof) == null) return;
+    let m = vouches.get(webid);
+    if (!m) vouches.set(webid, (m = new Map()));
+    let list = m.get(address);
+    if (!list) m.set(address, (list = []));
+    if (!list.some((w) => w.memberProof === memberProof && w.circleId === circleId)) list.push({ memberProof, circleId });
+  };
+  const vouchesOn = (webid, circleId, primary, primaryProof, byAddress) => {
+    if (typeof primaryProof === 'string') addVouch(webid, circleId, primary, primaryProof);
+    if (byAddress && typeof byAddress === 'object' && !Array.isArray(byAddress)) {
+      for (const [address, memberProof] of Object.entries(byAddress)) addVouch(webid, circleId, address, memberProof);
+    }
+  };
   const addProvenAddress = (webid, groupId, address, proof) => {
     if (typeof webid !== 'string' || !webid) return false;
     if (typeof address !== 'string' || !address) return false;
@@ -241,6 +261,7 @@ export function deriveRoster({
       for (const p of Array.isArray(src.circleAddresses) ? src.circleAddresses : []) {
         addProvenAddress(redeemedBy, src.groupId, p?.address, p?.proof);
       }
+      vouchesOn(redeemedBy, src.groupId, circleAddress, src.memberProof, src.memberProofs);
     }
     // The admin's address as recorded on the joiner side (peer-bridge only).
     if (confirmedBy && channel === 'peer') {
@@ -267,6 +288,7 @@ export function deriveRoster({
       for (const p of Array.isArray(src.confirmedByCircleAddresses) ? src.confirmedByCircleAddresses : []) {
         addProvenAddress(confirmedBy, src.groupId, p?.address, p?.proof);
       }
+      vouchesOn(confirmedBy, src.groupId, null, null, src.confirmedByMemberProofs);
     }
   }
 
@@ -461,6 +483,16 @@ export function deriveRoster({
   // highest version is current, ties resolved identically on every replica — and lands on the row as
   // `personKey: { version, pubKey }`. Absent until the person's first announcement in this circle.
   const personKeys = foldPersonKeys(spineStatements, joinPairs);
+  // …and the word the rotation says for the address its member answers on (`payload.vouches`, signed by the key it
+  // announces), so a member who folds the version holds the word in the same fold: ONLY from the statement that IS the
+  // member's current key (its version, key and hash), never from another one, whatever it claims
+  for (const st of Array.isArray(spineStatements) ? spineStatements : []) {
+    if (!isSelfPersonKeyStatement(st) || !Array.isArray(st.payload?.vouches)) continue;
+    const cur = personKeys.get(st.subject);
+    if (!cur || st.payload.version !== cur.version || st.payload.pubKey !== cur.pubKey) continue;
+    if (cur.hash != null && st.hash !== cur.hash) continue;
+    for (const v of st.payload.vouches) addVouch(st.subject, st.circleId ?? null, v?.address, v?.memberProof);
+  }
 
   // Every row is what the circle's own record says: the trail, the spine, and what the member SAID about themselves.
   // No display cache is joined in: a name in this device's contact book is a label in the book, never a roster fact.
@@ -525,9 +557,35 @@ export function deriveRoster({
       for (const a of revoked.keys()) if (!retired.some((r) => r.address === a)) retired.push(retiredOf(a));
       if (retired.length) merged.retiredAddresses = retired;
     }
+    // WHAT THE CURRENT PERSON KEY DID NOT VOUCH FOR IS GONE (part 3 of the authority proposal): every device of the
+    // person held the older keys, a lost one too, so an address that has words stays only when one of them is AT the
+    // member's current version and verifies under that key. A word that does not verify counts for nothing either
+    // way. An address that came by a path carrying no word at all (the founder's creation statement, the admin's
+    // address on a join reply) is judged by that path, as before. The rotation says the standing address again
+    // (realAgent `rotatePersonKey`).
+    const pk = personKeys.get(rec.webid);
+    const words = vouches.get(rec.webid);
+    if (pk && words?.size) {
+      const stale = (a) => {
+        const list = words.get(a);
+        if (!list?.length) return false;
+        return !list.some((w) => memberProofVersion(w.memberProof) === pk.version
+          && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk));
+      };
+      const kept = addressSet.filter((a) => !stale(a));
+      if (kept.length !== addressSet.length) {
+        addressSet = kept;
+        if (primary && stale(primary)) {
+          if (addressSet.length) {
+            merged.circleAddress = addressSet[0];
+            const p = provenProofs.get(rec.webid)?.get(addressSet[0]);
+            if (p) merged.circleAddressProof = p; else delete merged.circleAddressProof;
+          } else { delete merged.circleAddress; delete merged.circleAddressProof; delete merged.memberProof; }
+        }
+      }
+    }
     if (addressSet.length) merged.circleAddresses = addressSet;
     else delete merged.circleAddresses;
-    const pk = personKeys.get(rec.webid);
     if (pk) merged.personKey = { version: pk.version, pubKey: pk.pubKey };
     out.push(merged);
   }

@@ -56,7 +56,7 @@ import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND, verifyCircleAddressAnnouncement, verifyCircleAddressAnnouncements,
   createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM, foldRoster,
   verifyCeremonyReveal, isCeremonyKind as isCeremonyStatementKind, ceremonyRevealFacts, PERSON_KEY_KIND, verifyPersonKeyChain, memberStatusFrom,
-  verifyJoinPair, foundingGivesId,
+  verifyJoinPair, foundingGivesId, memberProofVersion,
 } from '@onderling/core';
 import { wireSkill } from '@onderling/sdk';
 import { pinboardManifest } from '../../manifest.js';
@@ -2875,7 +2875,7 @@ export function buildSkills({
       // (`recordCircleAddress`). Pinboard injects the store, the proof verifier,
       // and its `_sync` producer, and passes the parsed args + carrier context.
       return recordCircleAddress(
-        { store, verifyCircleAddressAnnouncement, simulateSync },
+        { store, verifyCircleAddressAnnouncement, simulateSync, memberProofVersion },
         { a: dataArgs(parts), from, localActor: localActorIn(dataArgs(parts).groupId) },
       );
     }, {

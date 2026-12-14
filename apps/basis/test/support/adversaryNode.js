@@ -11,7 +11,8 @@
  * something if it goes red when its gate is removed: each was seen red that way once, and the journey says which gate.
  */
 import { expect } from 'vitest';
-import { signSpine } from '@onderling/core';
+import crypto from 'node:crypto';
+import { signSpine, ownCircleAddressAnnouncementFromSeed } from '@onderling/core';
 import { bootRealAgentNode, bindCircleAddresses, sendCircleChat, until } from './pairRealAgents.js';
 import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../../src/v2/circleAddressAnnounce.js';
 
@@ -72,6 +73,32 @@ export function asAdversary(node) {
         try { await agent.sendPeerMessage(addr, envelope, { circleId }); sent += 1; } catch { /* counted as not sent */ }
       }
       return { announcement, sent };
+    },
+
+    /**
+     * MINTS A NEW ADDRESS FOR THE PERSON whose device it is (or was): a key nobody else has, whose own proof names the
+     * person, signed by the member key as well (every device of the person holds that key, a revoked one too), and said
+     * to be the primary. Every signature an announcement asks for is there and good.
+     * With `commitment`: it declares that as the person's ceremony commitment too (a field the receiver must ignore).
+     * @returns {object} the announce envelope, for `sendAnnounce`
+     */
+    freshAddressEnvelope({ circleId, member = node.pubKey, commitment = null }) {
+      const seed = new Uint8Array(crypto.randomBytes(32));
+      const bare = ownCircleAddressAnnouncementFromSeed({ derivationSeed: seed, circleId, memberWebid: member });
+      // an announcement no longer carries a commitment an honest app reads: the thief puts the field on all the same
+      if (commitment) bare.ceremonyCommitment = commitment;
+      const memberProof = agent.memberProofFor?.(circleId, bare.circleAddress) ?? null;
+      if (!memberProof) throw new Error('adversary: no member key left to sign with');
+      return { type: 'p2p-chat', subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, msgId: `ca-fresh-${bare.circleAddress.slice(0, 8)}`, ts: Date.now(), announcements: [{ ...bare, memberProof, primary: true }] };
+    },
+
+    /** Send an announce envelope from its OLD circle address, undoing what its own app did at the removal (as `keepTalkingAfterRevoke`). */
+    async sendFromOldAddress({ circleId, envelope, to }) {
+      const keys = remembered.get(circleId);
+      if (!keys?.length) throw new Error('adversary: rememberCircle first, while still a member');
+      await bindCircleAddresses([node], circleId);
+      for (const [addr, key] of keys) agent.sa.agent.security.registerPeer(addr, key);
+      return agent.sendPeerMessage(to, envelope, { circleId });
     },
 
     /**

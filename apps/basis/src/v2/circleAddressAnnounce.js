@@ -236,6 +236,8 @@ export async function announceOwnCircleAddress({ agent, circleId, primary = fals
         circleAddress:      announcement.circleAddress,
         circleAddressProof: announcement.circleAddressProof,
         ...(announcement.primary ? { primary: true } : {}),
+        // my own word for it, kept beside the pair: my row shows what my current person key vouched (part 3)
+        ...(typeof announcement.memberProof === 'string' ? { memberProof: announcement.memberProof } : {}),
       });
     } catch (err) {
       logger?.warn?.('[circle-address] recording my own address failed', err?.message ?? err);
@@ -512,7 +514,10 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           rows = null;
           row = await rowOf(one.memberWebid);
         }
-        if (verifyMemberProof(one, row?.personKey ?? null) || addressesOf(row).includes(one.circleAddress)) admitted.push(one);
+        // the member's word is kept with the address only when it verified HERE: a re-tell of a known address carries
+        // whatever proof the teller holds, and an unchecked one must not replace the word the row keeps (part 3)
+        if (verifyMemberProof(one, row?.personKey ?? null)) admitted.push({ ...one, wordChecked: true });
+        else if (addressesOf(row).includes(one.circleAddress)) admitted.push(one);
         else if (ahead()) notYet += 1;
         else newWithoutMember += 1;
         continue;
@@ -544,6 +549,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           circleAddressProof: one.circleAddressProof,
           // the member's choice of primary rides the announcement (sync-policy §12)
           ...(one.primary ? { primary: true } : {}),
+          ...(one.wordChecked ? { memberProof: one.memberProof } : {}),
           // The member's release rides along, completing the roster projection (a released name
           // reaches this device). Absent on a release-less announcement — carried only when present.
           ...(one.personaProperties ? { personaProperties: one.personaProperties } : {}),

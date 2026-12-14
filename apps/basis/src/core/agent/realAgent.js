@@ -5409,7 +5409,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (said?.error) throw new Error(`the next address was not announced: ${said.error}`);
     await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
       groupId: circleId, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
-      primary: true,
+      primary: true, ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}),
     });
     const epoch = personas.get(pidOf(circleId))?.circleRoot?.epoch;
     await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: [circleId] }); } catch { /* a shell's re-registration is best-effort */ } }));
@@ -5637,7 +5637,15 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const circleId of typeof membershipEmit === 'function' ? circleIds : []) {
       try {
         const reveal = signCeremonyReveal(root.deriveProfileAuthority(pid), { circleId, kind: PERSON_KEY_KIND, subject: self, authorRef: self, facts: personKeyFacts({ version, pubKey }) });
-        await membershipEmit({ kind: PERSON_KEY_KIND, circleId, subject: self, payload: { version, pubKey, reveal }, actor: self });
+        // THE STANDING ADDRESS, VOUCHED AGAIN under the new version, IN the statement (part 3 of the authority proposal):
+        // a row shows only what the member's current person key vouched for, so the word for the address the person
+        // answers on rides the rotation itself, and a member who folds the version holds the word in the same step (sent
+        // after it, the address left the row in between and the member refused what it sent). The word is signed by the
+        // new key: the reveal does not cover it, and needs not.
+        const standing = circleAddressFor(circleId);
+        const word = standing ? memberProofFor(circleId, standing) : null;
+        const vouches = word ? [{ address: standing, memberProof: word }] : [];
+        await membershipEmit({ kind: PERSON_KEY_KIND, circleId, subject: self, payload: { version, pubKey, reveal, ...(vouches.length ? { vouches } : {}) }, actor: self });
       } catch (err) { unsaid.push(circleId); console.warn(`[ceremony] person key v${version} not announced in ${circleId}: ${err?.message ?? err}`); }
     }
     if (unsaid.length) throw new Error(`person key v${version} not announced in ${unsaid.length} circle(s)`);
@@ -5679,6 +5687,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
           groupId: c, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
           ...(ann.primary ? { primary: true } : {}),
+          ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}),
         });
         // …and ON THE LANE, said by the address being left while it still binds (membership.address): the live
         // announce above is the fast path; a member that missed it (away, or its door not ready for the sender yet)

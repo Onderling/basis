@@ -22,6 +22,9 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
   that says so and where to set one.
 - Type every word back once they are on paper: from then on this device no longer keeps the root, its next start goes
   on without it, and the words cannot be shown here again.
+- On the box: it never shows words and nobody types them back there, so a box keeps the root on disk until a phrase
+  ceremony runs (`--enrol` with the phrase, or a device added from the box's offer, which types the phrase). Whoever
+  holds the box holds that account.
 - Check my words, at any time and on any device: type them, and the device says whether they are right. Nothing goes
   over the network.
 - Restore from the phrase on a device, or bring this device back to the person the phrase names.

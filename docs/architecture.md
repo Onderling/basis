@@ -1648,6 +1648,63 @@ in it, the same test an evict answers to; a self-signed join stands on its redem
 SIGNING KEY, never per person: a member's devices each sign with their own key and are separate chains, so two
 devices writing at once is not equivocation (2026-09-25).
 
+**When a device's address changes.** A member has one address per persona per circle, derived from the persona's
+circle root at an epoch (decided 2026-10-31). Three acts move it: a **re-key** (a device of the person is revoked, or
+the person retires their other devices), a **restore** from the recovery phrase, and a restore followed by a retire.
+One rule holds for all three: *a member who was away ends with the person's live address, and a device that was cut
+off ends with no address it can speak from.* The door stays as strict as it is throughout: an envelope to a circle
+address is admitted only from a key on that circle's roster (`circleSenderAuthorization.js`), whatever it carries.
+Everything below exists to keep that rule true around a strict door, with no server to ask.
+
+*The re-key, in order* (`rekeyPersona` in realAgent; it needs the phrase, so it runs inside a ceremony):
+1. **Above every epoch ever used.** The next epoch is one higher than any the person's rows show, live or retired, so a
+   lost device never already holds the root the person moves to.
+2. **Introduce the next address while the old one still binds**, twice: live, as a self-verifying address
+   announcement (the address's key signs the link to the member, the member's own key signs the same link; a carrier
+   is never what is trusted, decided 2026-12-04), and on the membership lane as the member's own `membership.address`
+   statement (decided 2026-12-07), so a catch-up brings the successor together with the retirement.
+3. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
+   the device seals nothing in those circles until a key version newer than the one the old address held is in its
+   key store. No time-out and no way back to the old key; a write in the hold is answered as a write with no key yet.
+4. **An introduction that failed is tried once more**, from the address just left, before anything is retired.
+5. **Rotate the circle key past the old address**, signed by the new one, where the introduction worked. A circle
+   where it did not stays held; the rotation is tried again when a seal is refused by the hold and at the next start,
+   and that try introduces the address again first.
+6. **Retire the old address in every circle the root moved**, by a statement the root reveals (the reveal is the
+   authority, whichever key signs), naming where that address's own chain stopped. Deny-wins: a retired address never
+   comes back through a statement.
+7. **Hand the next root to the person's surviving devices**, with a proof for every circle it moved.
+
+*A member who missed it* reaches the person by one of three paths. From the lane: the successor is a statement, so
+any member's catch-up carries it. From the address the member still knows: the device goes on listening at the one
+address it moved off and speaks to that member from it, introducing the current address again, until the member
+writes to the current one (`speakAsHeard.js`); one previous root is kept sealed beside the current one so this
+survives a restart (decided 2026-12-07). And after a refusal: a device that refused an unknown key remembers only that
+the circle refused something, and pulls the circle's lanes once when its roster next gains a key
+(`catchUpAfterRefusal.js`); it keeps no refused envelopes.
+
+*A restored device* derives the person's address keys again and would fork its own chain if it signed before its
+history arrived. So it starts under the **restore hold** (`restoreHold.js`, decided 2026-12-03): nothing is signed as
+an address the registry lists in a circle until the pod's history read or a member's catch-up answered that lane in
+full. A circle it founds while held is not held; a circle the recovery file lists with only this person is released
+by the person (they confirm nobody else was in these). A restored device comes back at the epoch its recovery file names, or at
+its persona's first epoch when it has no file; either may be one the members have retired. So before the retire
+ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at
+(`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
+whatever the members' doors say. When no member answers, it asks from other epochs in turn: first the ones its own
+rows show live, then upward. An epoch it only tried stays in memory; the one a member answers at is written down, and
+the ceremony then re-keys above it. A hold that was answered earlier does not count for this: the answer must be a
+fresh one, at the epoch tried. When no epoch answers (the members are all away), the device goes back to the epoch it
+started at and does not seek again for five minutes.
+
+*Where the runtime does not match this yet:* a re-key run on a device that does not sign for the circle at that
+moment says the next address by announcement only; a restored device keeps no previous root, so in a circle of two
+nobody else can carry its new address to a member who missed the announcement, and that member's door refuses the
+announcement itself when it comes from the new address; a circle held by the restore hold shows a failed send, not
+what it waits for; and none of this is yet pinned as one table of cases (which act, whether the member was away,
+a circle of two or three). The capability page has each mechanism's files and proofs:
+[`catalogue/keys-devices-and-recovery.md`](catalogue/keys-devices-and-recovery.md).
+
 **Mute hides, eviction refuses.** Muting a person is a view-time filter at the one projection every chat
 surface reads: their messages still land on the log (an append-only record never silently discards), and
 unmuting restores the history intact. Eviction and blocking, by contrast, refuse at the door. Chat

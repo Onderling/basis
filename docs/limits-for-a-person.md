@@ -1,0 +1,75 @@
+# The limits of your account
+
+<!-- limits-line-after: 2026-12-14 -->
+
+This page says what your account cannot do for you in this test version, and what is yours to look after. Read it
+before you put anything in the app that matters to you. It is kept true: every later decision in
+[`decisions.md`](decisions.md) says whether it changes a heading on this page.
+
+Your account is not kept by a company. It is made from 24 words, the recovery words, shown once when you make the
+account. There is no "forgot my password", and nobody can reset it for you.
+
+## A found paper is your account
+
+Whoever reads your recovery words, on the paper or on a photo of it, has your account. They can restore it on a device
+of their own, and you get no sign of it. The words cannot be changed afterwards.
+
+What you do: keep the paper where you would keep a passport. Do not photograph it and do not store it in a notes app
+or in the cloud.
+
+## A lost paper leaves you stuck
+
+Without the words your devices keep working as they are. But you can no longer add a device, remove a device, or get
+your account back on a new one. The only way out is a new account.
+
+Once you have typed the words back, no device shows them again. That is on purpose: a phone that is taken then does
+not give the words away.
+
+What you do: write the words down when the app asks, and type them back when it asks, so you know the paper is right.
+
+## Words you never wrote down
+
+Until you have typed the words back, the device where you made the account holds the only copy. Lose that device and
+the account is gone. Anyone who can unlock that device can open the screen that shows the words. On a phone, the
+phone's own screen lock is asked first; a browser on a computer without a lock has nothing to ask.
+
+What you do: write the words down on the first day. The app reminds you, and it does not force you.
+
+## Remove a lost device
+
+A device that is lost, stolen or given away stays one of your devices until you remove it. You do that from another
+device of yours, with your recovery words. After that the lost device is out of every circle: the circles get new keys
+and it cannot read or write there any more.
+
+What you do: remove a lost device as soon as you notice. Until then it reads what you read.
+
+## What a removed device still has
+
+Removing a device does not empty it, and two things still work for whoever holds it:
+
+- **Direct messages.** A removed device can still present itself as you for direct messages, the one-to-one messages
+  outside a circle. It then receives them, and can read them, until one of your own devices connects again and takes
+  them back. Circle messages are not affected.
+- **Your recovery file.** A removed device can still open a recovery file of yours that it gets hold of, also one made
+  later. That file lists your circles and who is in them. It does not hold what was said.
+
+What was already on the device when you lost it stays readable on it.
+
+## Keys copied off a device
+
+If someone copies the keys from one of your devices, with malware or with the device in their hands, they read what
+that device reads, and to others they look like one more device of yours. This ends when you remove that device.
+
+## A box keeps the full key
+
+An always-on box (a small computer at home that runs your account) has no screen to show words and nobody types them
+back there. So a box where an account was made keeps the full key on its disk, until the words have been used with it
+once. Whoever takes that box has the account, as if they had the paper.
+
+What you do: treat such a box as you treat the paper.
+
+## A test account may have to be made anew
+
+This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way
+on is a new account, and you join your circles again. A change in the app before the first full release may also ask
+every tester to make a new account once. We will say so beforehand.

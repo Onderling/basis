@@ -28,6 +28,8 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
 - Check my words, at any time and on any device: type them, and the device says whether they are right. Nothing goes
   over the network.
 - Restore from the phrase on a device, or bring this device back to the person the phrase names.
+- Read what the account cannot do for them, in plain words: [`limits-for-a-person.md`](../limits-for-a-person.md) (a
+  found paper, a lost paper, a removed device, a box). Every later decision says whether it changes that page.
 
 ## Where it lives
 

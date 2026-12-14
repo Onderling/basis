@@ -451,6 +451,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       // The ADMIN half of per-circle addressing (web ≡ mobile ≡ harness): the reply carries OUR proven
       // per-circle address, so the joiner records it instead of knowing us only by our global key.
       circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
+      sendAsFor: (gid) => agent.circleSelf?.(gid)?.sendAs ?? null,   // the reply speaks as the key the invite names
       signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
       // B2 (web ≡ mobile ≡ harness): after admitting a member, hand the circle their proven
       // per-circle address and hand them the circle's — the step neither joiner can do for itself.

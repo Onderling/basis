@@ -4649,6 +4649,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         circleAddressFor,
         signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
         memberProofFor: (c, address) => memberProofFor(c, address),
+        personKeyStatementFor: (c, version) => personKeyStatementFor(c, version),
       }),
     }),
     onBatch: makeRosterSeedReceiver({
@@ -5671,6 +5672,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           circleAddressFor: (cid) => deriveCircleAddress(seed, cid),
           signCircleAddress: (cid, address, member) => signCircleLinkFromSeed(seed, cid, cid, address, member ?? circleSelfRef(cid)),
           memberProofFor: (c2, address) => memberProofFor(c2, address),
+          personKeyStatementFor: (c2, version) => personKeyStatementFor(c2, version),
         });
         if (!ann) continue;
         await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: c, announcements: [ann] });
@@ -6147,13 +6149,20 @@ export async function createRealHouseholdAgent(opts = {}) {
   /** WHO this device is in a circle: the circle's persona's webid, the address it sends AS (null for the default), its person key. */
   /** The ref this device signs as in a circle: its persona there, else the default — what every lane names as author. */
   const circleSelfRef = (circleId) => circleSelf(circleId).webid ?? chatId.pubKey;
-  // the circle's self signs an address of its own as the MEMBER (its chat key, the row's member key; every device of the
-  // person holds it): only the circle link message for this circle's self, never a string a caller chooses
+  // the circle's self vouches for an address of its own with its CURRENT person key (core circleAddressAnnouncement.js,
+  // `memberProof`): the key a revoke rotates, never the static member key every device of the person keeps. Only the
+  // member proof message for this circle's self, never a string a caller chooses. No person key here: no vouch.
   const memberProofFor = (circleId, address) => {
-    const p = personaOf(circleId);
-    const id = p === persona ? chatId : p.chatId;
-    if (!id || typeof id.sign !== 'function' || typeof address !== 'string' || !address) return null;
-    return signMemberProof(id, circleId, address, circleSelfRef(circleId));
+    if (typeof address !== 'string' || !address) return null;
+    return signMemberProof(personaOf(circleId)?.personKey ?? null, circleId, address, circleSelfRef(circleId));
+  };
+  // …and the statement on this circle's lane that made that version current (the ceremony's root-revealed `person-key`),
+  // carried beside the proof: a member who has not folded it yet takes it from there instead of waiting for the lane
+  const personKeyStatementFor = (circleId, version) => {
+    if (!Number.isInteger(version) || version < 2) return null;   // version 1 comes with the join, not with a statement
+    const self = circleSelfRef(circleId);
+    return (membershipRail?.storedStatements?.(circleId) ?? []).find((x) => x?.body?.kind === PERSON_KEY_KIND
+      && x.body.subject === self && x.body.payload?.version === version) ?? null;
   };
   /** WHAT THE CIRCLE'S SELF BRINGS when it joins or makes the circle: whose phrase may speak for it, and its person key,
    *  signed by its member key (core joinPair.js). Null where this device cannot say both. */
@@ -6424,6 +6433,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           circleId, memberWebid: circleSelfRef(circleId), circleAddressFor,
           signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
           memberProofFor: (c, address) => memberProofFor(c, address),
+          personKeyStatementFor: (c, version) => personKeyStatementFor(c, version),
         }),
       });
       rosters[circleId] = snap;
@@ -7922,6 +7932,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       circleId, memberWebid: circleSelfRef(circleId), primary: true, circleAddressFor,
       signCircleAddress: (cid2, address, member) => signCircleLinkFromSeed(circleSeedFor(cid2), cid2, cid2, address, member ?? circleSelfRef(cid2)),
       memberProofFor: (c, address) => memberProofFor(c, address),
+      personKeyStatementFor: (c, version) => personKeyStatementFor(c, version),
     });
   }
   /** The current address of a circle, introduced again to one member (sent through `sendCircleScoped`, so from the older
@@ -12116,6 +12127,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     circleAddressSignerFor: (circleId) => circleAddressSigner(circleSeedFor(circleId), circleId),
     // the circle's self signs an address of its own as the member (`memberProof`): the link message only
     memberProofFor: (circleId, address) => memberProofFor(circleId, address),
+    personKeyStatementFor: (circleId, version) => personKeyStatementFor(circleId, version),
     joinPairFor: (circleId) => joinPairFor(circleId),
     // Decision 4 — the per-circle SIGNING identity behind that address, and the one call a shell
     // makes to switch it on. `installCircleIdentities(ids)` must run for every circle this device is

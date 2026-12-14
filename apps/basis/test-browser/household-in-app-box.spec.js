@@ -103,7 +103,7 @@ test('a joined app holds the household\'s existing lines, without a reload', asy
 
     // ── the existing line is in the app's own store for the household's circle — no reload ──
     const circleId = JSON.parse(Buffer.from(invite.replace('onderling-invite://', ''), 'base64url').toString('utf8')).groupId;
-    expect(circleId).toMatch(/^household:[0-9a-f]{16}$/);
+    expect(circleId).toMatch(/^house-[0-9a-f]+$/);   // minted at the bot's first boot (householdBotStore.js)
     await expect.poll(async () => page.evaluate(async (cid) => {
       const r = await window.onderlingCall('lists', 'listEntries', { circleId: cid, list: 'Boodschappen' });
       return (r?.items ?? []).map((i) => i.label ?? i.text);

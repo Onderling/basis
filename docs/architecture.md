@@ -1675,6 +1675,16 @@ Everything below exists to keep that rule true around a strict door, with no ser
    comes back through a statement.
 7. **Hand the next root to the person's surviving devices**, with a proof for every circle it moved.
 
+*What a row keeps after a revoke.* A revoke rotates the person key, and a row shows only the addresses the member's
+CURRENT person key vouched for (decided 2026-12-14): each address keeps the member's words for it, written only by the
+device's own receive door after it checked them, and once the fold knows the member's person key an address with words
+stays only when one of them is at the current version and verifies. So an address a lost device gave the person while
+it was still enrolled leaves every row when the revoke is folded. The rotation statement itself carries the word for
+the address the person answers on, so a member who folds the new version holds the word in the same fold. An address
+that came by a path that carries no word (the founder's in the creation statement, the admin's on a join reply, the
+owner's own in a recovery file) is judged by that path. Two limits stand: a device restored from the phrase vouches
+for nothing new until its retire, and a box that keeps its owner root derives every later version itself.
+
 *A member who missed it* reaches the person by one of three paths. From the lane: the successor is a statement, so
 any member's catch-up carries it. From the address the member still knows: the device goes on listening at the one
 address it moved off and speaks to that member from it, introducing the current address again, until the member
@@ -1687,8 +1697,13 @@ the circle refused something, and pulls the circle's lanes once when its roster 
 history arrived. So it starts under the **restore hold** (`restoreHold.js`, decided 2026-12-03): nothing is signed as
 an address the registry lists in a circle until the pod's history read or a member's catch-up answered that lane in
 full. A circle it founds while held is not held; a circle the recovery file lists with only this person is released
-by the person (they confirm nobody else was in these). A restored device comes back at the epoch its recovery file names, or at
-its persona's first epoch when it has no file; either may be one the members have retired. So before the retire
+by the person (they confirm nobody else was in these). The recovery file names no epoch and
+carries no root (a removed device keeps the recovery seal and could open a newer file). When the person gives the file
+in the phrase step, the restore finds the epoch while the phrase is in hand: per self, the highest epoch whose root
+derives one of the file's own addresses, within the bound the seek below uses (`restoreEpochFromFile.js`, decided
+2026-12-14); a file whose own addresses prove nothing under this phrase is refused in words, never read as the first
+epoch. Without the file the device comes back at its persona's first epoch, as does a persona received later. Either
+epoch may be one the members have retired. So before the retire
 ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at
 (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
 whatever the members' doors say. When no member answers, it asks from other epochs in turn: first the ones its own

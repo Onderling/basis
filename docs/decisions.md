@@ -2974,3 +2974,30 @@ one whose words were typed back, shows none.
 
 **Where:** `materializeOnboarding` (`standing` beside `cards`) and `keyCardPending` in `apps/basis/src/v2/`; the agent
 answers `recoveryWordsHere` without showing the words or asking for the device's lock. Web and phone paint the same lists.
+
+## 2026-12-15 — What a person writes while their own address in a circle is retired is kept until it has moved (amends 2026-12-03, "A restored device holds its own statements until its history answered"; Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** a phone restored from a file older than the last re-key comes back at an address the members have retired.
+A member's answer lifted the hold there, the line was signed with the retired address, was shown as sent, and reached
+nobody, also after the retire (seen over a relay in circles of two and three).
+
+**Decision:** (1) what counts is not who answered, but what this device's own membership lane shows. While the address it
+stands at in a circle is retired there, or is only being tried by the epoch seek, a line the person writes is kept, not
+signed. (2) It is signed from the new address and sent after the act that moves the address: the retire, the revoke of a
+device, or the next root taken from another device. (3) The bubble says which: on a restored device "Waiting until you
+retire your other devices", on any other "Waiting for your new address in this circle, from your other device".
+(4) A device that reads its own person's retirement of an address speaks to no member from it any more, as the device
+that retired it already did: the first lines after the move went out from the old address and were refused.
+
+**Where:** `ownAddressRetired` (`membershipRail.js`) and `addressStanding.js`, asked by `chatRail.js` where a line is
+signed. Not in `mayChain` or `heldOf`: the retire asks the hold first, and would wait for itself.
+
+**The other lanes, measured from the retired address:** a task reaches every member after the retire (the items lane
+serves it again from the new address), so it has no check. A proposal is refused in words while its lane has no answer,
+and passes after the retire.
+
+**Limits, named:** a person who never retires their other devices sends nothing in such a circle; the retire card on Today
+asks for it. A device that was itself removed cannot tell that from waiting for its new address: it keeps its line and
+says "once it is here", which never comes. Before this the line was shown as sent.

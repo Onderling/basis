@@ -55,12 +55,14 @@ export const CHAT_CATCHUP_SUBTYPES = Object.freeze({
  * @param {string} a.myRef      this member's ref (webid == chat pubKey in the basis binding)
  * @param {Function} a.callSkill  the waist (roster lookups for the key↔ref binding)
  * @param {Function} [a.verifyBinding]  override the roster binding verifier (tests)
+ * @param {(circleId:string)=>Promise<string|null>} [a.cannotSpeakIn]  why no line may be signed from the address this device
+ *   stands at in the circle (a held reason, deliveryState.js), or null
  */
 /** The actors a chat line may carry without a signature: the shells' own optimistic line (`'me'`, web
  *  `LOCAL_ACTOR` and the phone's appendCircleMessage) and the local bot's bubbles and notices (`'bot'`). */
 const UNSIGNED_LOCAL_ACTORS = new Set(['me', 'bot']);
 
-export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null }) {
+export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null, cannotSpeakIn = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.append !== 'function') {
     throw new Error('chatRail: an eventLog with query + append is required');
@@ -70,10 +72,18 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
   /**
    * Whether the restore's hold keeps a line written here for now: until this circle's chat history answered (to chain from
    * the real head), AND its membership did. A restored member list is as old as the recovery file, so a line sent on the
-   * chat's answer alone would go to someone removed since.
+   * chat's answer alone would go to someone removed since. And while the address this device speaks from is retired there
+   * (`cannotSpeakIn`): no member takes what it signs. Asked HERE and not in the hold: the retire that moves the address asks
+   * the hold first, and would wait for itself. Returns why the line is kept (a held reason), or null.
    */
-  const heldForHistory = async (circleId) => typeof mayChain === 'function'
-    && !((await mayChain(circleId, CHAT_LANE)) && (await mayChain(circleId, MEMBERSHIP_LANE)));
+  const keptFor = async (circleId) => {
+    if (typeof mayChain === 'function' && !((await mayChain(circleId, CHAT_LANE)) && (await mayChain(circleId, MEMBERSHIP_LANE)))) return HELD_FOR_HISTORY;
+    return typeof cannotSpeakIn === 'function' ? ((await cannotSpeakIn(circleId)) ?? null) : null;
+  };
+  /** The circle's signer, or null. Asked AFTER `keptFor`: the address can move while that is read. */
+  const signerIn = async (circleId) => {
+    try { const id = await circleIdentityFor(circleId); return id?.pubKey && typeof id.sign === 'function' ? id : null; } catch { return null; }
+  };
   /** The stored signed chat statements for one circle (raw — verification is the read side's job). */
   const storedStatements = (circleId) => eventLog
     .query({})
@@ -105,16 +115,16 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    */
   async function appendMessage(circleId, { msgId, ts, text, actor, scope, card, embeds, buttons } = {}) {
     if (typeof msgId !== 'string' || !msgId) return null;
-    let identity = null;
-    try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
-    if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
+    const kept = await keptFor(circleId);
+    const identity = await signerIn(circleId);
+    if (!identity) return null;
     const at = typeof ts === 'number' ? ts : Date.now();
     // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, marked as held on its own log
     // entry (a restart keeps it); `signHeld` signs it from the real head when the hold lifts. Never dropped, never
     // chained from nothing.
-    if (await heldForHistory(circleId)) {
+    if (kept) {
       const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
-      const entry = eventLog.append({ ...held, payload: { ...held.payload, heldFor: HELD_FOR_HISTORY } });
+      const entry = eventLog.append({ ...held, payload: { ...held.payload, heldFor: kept } });
       return { entry, statement: null };
     }
     // The WIRE payload — the explicit whitelist of what leaves this device, inside the signature.
@@ -156,10 +166,9 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     const before = findEntry(msgId);
     if (!before || before.payload?.circleId !== circleId) return null;
     if (before.payload?.statement?.sig) return { statement: before.payload.statement };   // already signed (a retry re-fans it)
-    let identity = null;
-    try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
-    if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
-    const isHeld = await heldForHistory(circleId);
+    const kept = await keptFor(circleId);
+    const identity = await signerIn(circleId);
+    if (!identity) return null;
     // THE LAST AWAIT IS ABOVE: from here to the append nothing else runs. So the line is read again now; signed meanwhile by
     // another run (every lane's answer starts one, a tap on "send again" too), that statement stands. Two would fork the chain.
     const entry = findEntry(msgId);
@@ -167,9 +176,9 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     if (entry.payload?.statement?.sig) return { statement: entry.payload.statement };
     const { heldFor, ...p } = entry.payload ?? {};   // signed, the line is not held any more
     // held (restoreHold): the line stays unsigned and owed, and is signed and fanned when the hold lifts
-    if (isHeld) {
-      if (heldFor !== HELD_FOR_HISTORY) eventLog.append({ ...entry, payload: { ...p, heldFor: HELD_FOR_HISTORY } });
-      return { held: HELD_FOR_HISTORY };
+    if (kept) {
+      if (heldFor !== kept) eventLog.append({ ...entry, payload: { ...p, heldFor: kept } });
+      return { held: kept };
     }
     const wire = {
       msgId, ts: entry.ts,

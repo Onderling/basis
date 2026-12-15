@@ -138,17 +138,19 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
    *  this self's OWN commitment (derived from the persona's authority this device holds) — no roster involved. A
    *  device that has just re-keyed and reloaded holds no trail row yet, and its own history must still bind. The
    *  commitment is asked for only once a stored revoke names this author: almost no statement's author has one. */
-  const ownRetiredCut = (circleId, author, ref) => {
+  const ownRetiredCut = (circleId, author, ref) => ownRetirement(circleId, author, ref, (b) => typeof b.payload?.upTo === 'string')?.payload.upTo ?? null;
+  /** The statement that retired this self's own address `author`, its reveal verified as above, or null. */
+  const ownRetirement = (circleId, author, ref, wanted = () => true) => {
     if (typeof ownCeremonyCommitmentFor !== 'function' || typeof storedFor !== 'function') return null;
     let commitment;
     for (const b of revokeBodies(circleId)) {
-      if (b?.kind !== 'address-revoke' || b.subject !== author || typeof b.payload?.upTo !== 'string' || b.payload?.authorRef !== ref) continue;
+      if (b?.kind !== 'address-revoke' || b.subject !== author || b.payload?.authorRef !== ref || !wanted(b)) continue;
       if (commitment === undefined) {
         try { commitment = ownCeremonyCommitmentFor(circleId) ?? null; } catch { commitment = null; }
       }
       if (!commitment) return null;
       const facts = ceremonyRevealFacts({ kind: b.kind, payload: b.payload });
-      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts, nonce: ownNonce(circleId) })) return b.payload.upTo;
+      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts, nonce: ownNonce(circleId) })) return b;
     }
     return null;
   };
@@ -162,7 +164,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
   // those statements together.
   const spinelessRoster = (circleId, { retirements = true } = {}) =>
     callSkill('pinboard', 'listGroupMembers', { groupId: circleId, spineless: true, ...(retirements ? {} : { withRetirements: false }) });
-  return async ({ author, ref, circleId, kind, payload, subject, own = false, atSeq = null, hash = null }) => {
+  const verify = async ({ author, ref, circleId, kind, payload, subject, own = false, atSeq = null, hash = null }) => {
     try {
       // THE CEREMONY RULE, first and without a self-binding shortcut: even my own device's revoke must
       // carry the root's reveal, or my local fold would accept what every other member refuses.
@@ -219,6 +221,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
       return binds(await spinelessRoster(circleId));
     } catch { return false; }
   };
+  return Object.assign(verify, { ownRetirement });
 }
 
 export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null, ownCeremonyNonceFor = null, mayChain = null }) {
@@ -249,6 +252,10 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     if (version !== null) revokes.set(circleId, { version, bodies });
     return bodies;
   };
+  const ownFacts = {
+    circleIdentityFor, ownCeremonyCommitmentFor, ownCeremonyNonceFor, chainFor, revokesFor,
+    storedFor: (circleId) => { try { return railRef.current?.storedStatements?.(circleId) ?? []; } catch { return []; } },
+  };
   const rail = makeCircleEntryRail({
     // a statement here also names its author's own heads on the governance and items lanes: their rules and settings
     // changes and their moderation came before it, readably on every device (a forked key's earlier acts stand by that
@@ -261,11 +268,17 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     declaredKinds: MEMBERSHIP_RAIL_KINDS,
     // the only statements the roster fold calls dead (`superseded`: member properties a later one replaced)
     compactableKinds: ['member-props'],
-    verifyBinding: verifyBinding ?? membershipBindingVerifier(callSkill, {
-      circleIdentityFor, ownCeremonyCommitmentFor, ownCeremonyNonceFor, chainFor, revokesFor,
-      storedFor: (circleId) => { try { return railRef.current?.storedStatements?.(circleId) ?? []; } catch { return []; } },
-    }),
+    verifyBinding: verifyBinding ?? membershipBindingVerifier(callSkill, ownFacts),
   });
+  const { ownRetirement } = membershipBindingVerifier(callSkill, ownFacts);
+  /** Whether the address this device speaks from in a circle is retired, as its OWN copy of this lane says: what it signs
+   *  now reaches no member who folded that. So until a ceremony or a hand-over moves it, a person's line is kept. */
+  rail.ownAddressRetired = async (circleId) => {
+    try {
+      const mine = (await circleIdentityFor(circleId))?.pubKey;
+      return !!mine && ownRetirement(circleId, mine, refIn(circleId)) !== null;
+    } catch { return false; }
+  };
   railRef.current = rail;
   return rail;
 }

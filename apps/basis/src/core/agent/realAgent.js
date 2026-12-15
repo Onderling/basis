@@ -314,6 +314,7 @@ import { createSelfEnrolCutover } from './selfEnrolCutover.js';
 import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
 import { createRestoreHold, HISTORY_LOADING, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
+import { createAddressStanding } from '../../v2/addressStanding.js';
 import { createRestoreEpochSeek, createMemberAnswers, circlesWithMembersByPersona, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
@@ -517,7 +518,6 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The chat lane (same handover point).
   let chatRail = null;
   let chatEmit = null;
-  let sendHeldLines = null;   // signs and fans the lines the restore's hold kept
   // The wired household ops (dissolved cores on the host). Everything else on the 'household'
   // app-origin (calendar_* passthrough, getChoreSnapshot, resolveContact, help, registerName)
   // routes to `hostAgent`; `household_briefSummary` is derived from the wired store (see callSkill).
@@ -738,6 +738,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   });
   // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
   const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
+  // whether a person's line may be signed from the address this device stands at, and sending what was kept (addressStanding.js)
+  const standing = createAddressStanding({ seeking: (c) => epochSeeking.has(pidOf(c)), retired: async (c) => membershipRail?.ownAddressRetired?.(c), retireDue: () => restoreRetirePending });
   const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
   // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
   const restoreCatchUpRef = { current: null };
@@ -5118,7 +5120,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const circleId of lifted) await resayCreationIfLost(circleId);
     return [DataPart({ ok: lifted.length > 0, lifted, refused })];
   }, { visibility: 'private' });
-  hostAgent.register('replaceDevice', async ({ parts }) => {
+  hostAgent.register('replaceDevice', standing.thenSendKept(async ({ parts }) => {
     // THE REPLACE CEREMONY (one ceremony for both restore intents): this — the NEW — device, restored
     // with the phrase and holding the registry again, retires every other device the registry lists,
     // plus the first device (its id derives from the root, so it needs no record), in every circle it belongs to. Before
@@ -5288,7 +5290,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         ...(Object.keys(personaRekeys).length ? { personaRekeys } : {}),
       })];
     } catch (e) { console.warn(`[replace-device] refused: error: ${e?.message ?? e}`); return [DataPart({ ok: false, outcome: 'error', error: e?.message ?? 'replace-failed' })]; }
-  }, { visibility: 'private' });   // retires every other device of this person: owner-only, phrase-proven
+  }), { visibility: 'private' });   // retires every other device of this person: owner-only, phrase-proven
 
   // THE FULL-DEVICE RE-KEY. Every full device of a persona holds its circle root and presents its address, so a revoked
   // full device could still sign and open as the person: retiring the device's own derived addresses does not touch it.
@@ -5503,6 +5505,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // the rotations that waited for this root run now (the point presents the new address, so the old one is past)
     for (const act of rotatesAwaitingRoot.splice(0)) { try { await keyActOnPoint(act); } catch { /* the forwarder re-sends */ } }
     console.info(`[circle-root] took the next circle root (epoch ${payload.epoch}) for ${moved.length} circle(s)`);
+    standing.sendKept();   // what was written while this device stood at the address left
   };
   /** The hand-over of a next circle root, taken: while it is in flight the key lane's ingest waits (`circleRootTake`),
    *  from the moment the message is here until this device has switched, or gave the take up. */
@@ -5771,7 +5774,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     return { ok: true, epoch, announced: introduced.length, rotated, retired: retired.length, handOver };
   };
 
-  hostAgent.register('revokeDevice', async ({ parts }) => {
+  hostAgent.register('revokeDevice', standing.thenSendKept(async ({ parts }) => {
     // The DEVICE-REVOCATION CEREMONY ("evict my device" — the eviction machinery pointed inward):
     // runs on a SURVIVING device with the phrase as the extra proof (the loss-takeover rule). Three
     // acts: (1) verify the phrase IS this owner's (a valid phrase for someone else refuses);
@@ -5999,7 +6002,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         ...(migrated ? { migrated: true, introduced, ...(introduced.length ? { reloadRequired: true } : {}) } : {}),
       })];
     } catch (e) { return [DataPart({ ok: false, outcome: 'error', error: e?.message ?? 'revoke-failed' })]; }
-  }, { visibility: 'private' });   // retires a device's keys everywhere: owner-only, phrase-proven
+  }), { visibility: 'private' });   // retires a device's keys everywhere: owner-only, phrase-proven
 
   /* ─── The nodes a person OWNS (a companion): claimed with the code the node printed ─────────────────
    * A node is managed by a statement signed with a DEVICE's delegation key, its root-signed delegation alongside
@@ -7392,6 +7395,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           // round starts here; it runs only on the device that owns the circle's root and bans only what its own grant
           // notes tie to that member (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
           if (cid && k === 'address-revoke') {
+            if (a[1].body.payload?.authorRef === circleSelfRef(cid)) speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
             Promise.resolve(opts.pinboardControlAgent?.audienceRound?.(cid)).catch(() => { /* the next round tries again */ });
           }
         }
@@ -7812,6 +7816,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // append-then-fan pair; msgId stays the join key inside the signed payload.
     chatRail = makeChatRail({
       mayChain,   // the restore's hold (restoreHold.js)
+      cannotSpeakIn: standing.cannotSpeakIn,
       eventLog: opts.deviceLog,
       circleIdentityFor,
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
@@ -7825,10 +7830,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     );
     chatEmit = makeChatEmitter({ rail: chatRail, fan: fanChatStatement });
     // WHAT THE RESTORE'S HOLD KEPT goes out as answers free it: the lines written meanwhile, signed from the real heads
-    sendHeldLines = async () => {
-      for (const { circleId, statement } of await chatRail.signHeld()) fanChatStatement(circleId, statement);
-    };
-    restoreHold.onAnswer(sendHeldLines);
+    standing.sendWith(async () => { for (const { circleId, statement } of await chatRail.signHeld()) fanChatStatement(circleId, statement); });
+    restoreHold.onAnswer(standing.sendKept);
   }
   // THE KEY LANE (the recorded spine route for key rotations, implemented 2026-08-22): the
   // control agent's key-event sink hands every establish/rotation to `keyEmit`, which signs it
@@ -12225,6 +12228,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreHoldStatus: () => ({ ...restoreHold.status(), retirePending: restoreRetirePending }),
     /** Whether this device still holds the recovery words (a restored one does not): asked without showing them. */
     recoveryWordsHere: () => !!ownerRoot && !wordsTypedBack,
+    /** Why no line may be signed from the address this device stands at in a circle, or null (the chat rail's question). */
+    cannotSpeakIn: standing.cannotSpeakIn,
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */
@@ -12594,7 +12599,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   { const early = [...seedWaitingRef.pending]; seedWaitingRef.pending.clear(); for (const cid of early) reFanOwedChat(cid); }
   runRosterLine();
   // a line kept by a hold that lifted just before the app closed: no answer comes for it any more, so this start sends it
-  Promise.resolve().then(() => sendHeldLines?.()).catch(() => {});
+  standing.sendKept();
   // a circle still held for sealing from before this start (a re-key whose rotation never came): its rotation is tried again
   if (sealHold.circles().length) Promise.resolve().then(() => retryHeldRotations()).catch(() => {});
   selfAgent = api;

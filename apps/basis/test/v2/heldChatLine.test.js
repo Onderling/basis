@@ -11,6 +11,7 @@ import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail } from '../../src/v2/chatRail.js';
 import { MEMBERSHIP_LANE } from '../../src/v2/membershipManifest.js';
 import { createAppDeliveryMap, DELIVERY_REASON_LABELS } from '../../src/v2/deliveryState.js';
+import { createHistoryMirror } from '../../src/v2/historyMirror.js';
 import { rehydrateDeliveryState } from '../../src/v2/deliverySettings.js';
 import en from '../../src/locales/circle.en.json';
 import nl from '../../src/locales/circle.nl.json';
@@ -79,6 +80,58 @@ describe('a line written while the history is still coming back', () => {
     s.log.append({ id: 'bot', type: 'chat-message', ts: Date.now(), actor: 'me', payload: { circleId: C, text: 'alleen voor mij' } });
     s.hold.on = false;
     expect(await app.rail.signHeld()).toEqual([]);
+    app.stop();
+  });
+
+  /** The chain as the log holds it: each line signed once, and no statement with two children. */
+  const chainOf = (s, handedOut) => {
+    const inLog = s.log.query({}).filter((e) => e.payload?.statement).map((e) => e.payload.statement.body);
+    const hashes = new Map();
+    for (const b of [...inLog, ...handedOut.map((x) => x.statement.body)]) hashes.set(b.subject, (hashes.get(b.subject) ?? new Set()).add(b.hash));
+    const parents = inLog.map((b) => b.parentHash ?? null);
+    return { twice: [...hashes].filter(([, h]) => h.size > 1).map(([m]) => m), forked: parents.length - new Set(parents).size };
+  };
+  const later = async (ticks) => { for (let i = 0; i < ticks; i += 1) await null; };
+
+  it('two lanes answer at once: each line is signed once, in one chain, and handed out once', async () => {
+    for (let stagger = 0; stagger <= 15; stagger += 1) {
+      const s = await setup(); const app = s.start();
+      for (const m of ['m1', 'm2', 'm3']) await s.write(app, m, m);
+      s.hold.on = false;
+      const [a, b] = await Promise.all([app.rail.signHeld(), later(stagger).then(() => app.rail.signHeld())]);
+      expect(chainOf(s, [...a, ...b]), `the second run ${stagger} ticks later`).toEqual({ twice: [], forked: 0 });
+      expect([...a, ...b].map((x) => x.statement.body.subject).sort(), `handed out, ${stagger} ticks later`).toEqual(['m1', 'm2', 'm3']);
+      app.stop();
+    }
+  });
+
+  it('a tap on "send again" while the kept lines are being signed: still one statement for the line', async () => {
+    for (let stagger = 0; stagger <= 15; stagger += 1) {
+      const s = await setup(); const app = s.start();
+      for (const m of ['m1', 'm2', 'm3']) await s.write(app, m, m);
+      s.hold.on = false;
+      const [out, again] = await Promise.all([app.rail.signHeld(), later(stagger).then(() => app.rail.signEntry(C, 'm2'))]);
+      expect(chainOf(s, [...out, { statement: again }]), `the tap ${stagger} ticks later`).toEqual({ twice: [], forked: 0 });
+      app.stop();
+    }
+  });
+
+  it('stays on the device that wrote it until it is signed: not in the person\'s mirror, and refused if one brings it', async () => {
+    const s = await setup(); const app = s.start();
+    await s.write(app, 'm1', 'hoi');
+    const pod = new Map();
+    const source = { read: async (k) => pod.get(k) ?? null, write: async (k, v) => { pod.set(k, v); }, list: async (p) => [...pod.keys()].filter((k) => k.startsWith(p)) };
+    const inPod = () => [...pod].filter(([k]) => /batch-/.test(k)).flatMap(([, v]) => JSON.parse(v).entries).filter((e) => e.id === 'm1');
+    const mirror = createHistoryMirror({ eventLog: s.log, source, flushMs: 1 });
+    await mirror.start();
+    expect(inPod(), 'held: not mirrored').toEqual([]);
+    const held = s.log.query({}).find((e) => e.id === 'm1');
+    expect(held.payload.heldFor).toBe('circle-history');
+    expect(app.rail.checkEntry(held), 'a held line from elsewhere does not land: this device would sign it too').toBe(false);
+    s.hold.on = false;
+    await app.rail.signHeld();
+    await mirror.stop();
+    expect(inPod().map((e) => [!!e.payload.statement?.sig, e.payload.heldFor]), 'signed: mirrored').toEqual([[true, undefined]]);
     app.stop();
   });
 

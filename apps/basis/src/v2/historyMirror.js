@@ -34,6 +34,7 @@
 
 import { isMirroredKind } from '@onderling/item-store';
 import { createSealedPodDataSource } from '@onderling/pod-client';
+import { isHeldLine } from './deliveryState.js';
 
 /** Mirror switch — ON by default; it runs only with a pod session, and a person can turn it off. */
 export const HISTORY_MIRROR_PARAM_KEY = 'history.mirror';
@@ -139,7 +140,7 @@ export function createHistoryMirror({
 
   function onAppend(entry) {
     if (!entry || !Number.isFinite(entry.seq) || entry.seq <= cursor.lastSeq) return;
-    if (!keeps(entry)) return;
+    if (!keeps(entry) || isHeldLine(entry)) return;   // a line kept back goes once it is signed (a new seq)
     if (filter && !filter(entry)) return;
     buffer.push(entry);
     if (buffer.length >= batchMax) flush();
@@ -164,7 +165,7 @@ export function createHistoryMirror({
       // The log's read surface is query() (most-recent-first); mirror ascending.
       const backlog = (typeof eventLog.query === 'function' ? eventLog.query() : [])
         .filter((e) => Number.isFinite(e?.seq) && e.seq > cursor.lastSeq && !(skip?.has?.(e.id))
-          && keeps(e) && (!filter || filter(e)))
+          && keeps(e) && !isHeldLine(e) && (!filter || filter(e)))
         .sort((a, b) => a.seq - b.seq);
       buffer = backlog.concat(buffer);
       unsubscribe = eventLog.subscribe(onAppend);

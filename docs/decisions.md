@@ -2949,9 +2949,13 @@ sent, and its bubble said it was.
 **Decision:** (1) a line a person writes in a held circle is signed when the circle's chat AND its membership answered.
 (2) The wait is a mark on the line's own log entry (`payload.heldFor`), read by `signHeld`, so a restart keeps it. (3) The
 bubble says what it waits for, not "Send failed"; the words move on when the log shows the line signed.
+(4) A line is signed once, whoever asks: the entry is read again after the last await, and a statement put there meanwhile
+stands. (5) Only the device that wrote a kept line signs it. The line stays out of the person's mirror and export until it
+is signed, and one that arrives is refused. (6) Every start signs the kept lines whose hold is gone.
 
 **Where:** `heldForHistory` and `signHeld` in `apps/basis/src/v2/chatRail.js`. Not in the hold itself (`mayChain`,
 `heldOf`): the retire asks the hold first and would wait for itself.
 
 **Limits, named:** only the chat lane asks for the member list. The other lanes a person writes in (items, governance)
-still go on their own answer; not measured yet.
+still go on their own answer; not measured yet. A phone lost while it keeps a line loses that line: it was never sent, and no
+copy holds it.

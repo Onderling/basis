@@ -52,6 +52,9 @@ export const DELIVERY_LABELS = Object.freeze({
 /** Why a circle line waits while a restored device's history is not back (restoreHold.js): its reason here, and the mark
  *  on its log entry (`payload.heldFor`), so a restart still knows the line and still sends it. */
 export const HELD_FOR_HISTORY = 'circle-history';
+/** A chat line kept back and not signed yet. Only the device that wrote it signs it, so it stays there until then: the
+ *  person's mirror and export leave it out, and one that arrives is refused. */
+export const isHeldLine = (e) => e?.type === 'chat-message' && e.payload?.heldFor === HELD_FOR_HISTORY && !e.payload.statement;
 
 /**
  * A failure's reason → its own words, when the fan knew why (`fanOutReason`, kept beside the state by the delivery map).

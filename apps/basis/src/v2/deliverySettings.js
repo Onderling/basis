@@ -23,7 +23,7 @@ import { storageName } from './storageRegister.js';   // every storage name from
 import { jsonKv } from './localStoreSeal.js';
 import { CHAT_KIND } from './conversationKinds.js';
 import {
-  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, HELD_FOR_HISTORY, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
+  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, HELD_FOR_HISTORY, isHeldLine, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
 } from './deliveryState.js';
 
 /** Both settings, with their defaults. Only an explicit boolean changes one. */
@@ -434,7 +434,7 @@ export function rehydrateDeliveryState({ eventLog, deliveryMap, localActor, ttlM
   let seeded = 0; let stored = 0;
   for (const e of entries) {
     // a line the restore's hold still keeps did not leave: it waits, however old it is
-    if (heldLine(e) && e.actor === localActor && deliveryMap.get(e.id) == null) { deliveryMap.set(e.id, DELIVERY.PENDING, { reason: HELD_FOR_HISTORY }); continue; }
+    if (isHeldLine(e) && typeof e.id === 'string' && e.actor === localActor && deliveryMap.get(e.id) == null) { deliveryMap.set(e.id, DELIVERY.PENDING, { reason: HELD_FOR_HISTORY }); continue; }
     if (e?.type === CHAT_KIND && e?.actor === localActor && typeof e.id === 'string'
       && (now - (e.ts ?? 0)) <= ttlMs && deliveryMap.get(e.id) == null) {
       deliveryMap.set(e.id, DELIVERY.MAYBE);
@@ -471,7 +471,6 @@ export function rehydrateDeliveryState({ eventLog, deliveryMap, localActor, ttlM
   return { seeded, stored, waiting, stop };
 }
 
-const heldLine = (e) => e?.type === CHAT_KIND && typeof e.id === 'string' && e.payload?.heldFor === HELD_FOR_HISTORY && !e.payload.statement;
 const waitingEntryMsgId = (e) => (e?.type === 'delivery-state' && e?.payload?.state === DELIVERY_WAITING_ENTRY && typeof e.payload.msgId === 'string' ? e.payload.msgId : null);
 /** `{ sent, of }` while someone waits, cleared when nobody does. `sent` is the fan's count of sends — never receipts. */
 function applyWaiting(deliveryMap, payload) {

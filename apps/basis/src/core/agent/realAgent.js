@@ -296,6 +296,7 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
 import { createMembersEpoch } from './membersEpoch.js';
+import { createHeldRotations } from './heldRotations.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -307,7 +308,7 @@ import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one read
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
-import { createSealHold, highestKeyVersion, highestVersionHeldBy } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
+import { createSealHold, highestVersionHeldBy } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
@@ -5359,16 +5360,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return sealHold.heldMove(entries, move);
   };
-  /** A circle held for sealing, with nothing newer stored yet, asks its key lane from own devices, then members. */
-  const askHeldKeyLane = async (circleId) => {
-    const above = sealHold.heldAbove(circleId);
-    if (above === null || !keyRail || typeof spineCatchUpRef.current !== 'function') return false;
-    if (highestKeyVersion(await keyEventsFromRail(keyRail, circleId)) > above) return false;
-    let own = [];
-    try { own = (await deviceSiblingRowsOf(pidOf(circleId))).map((d) => d.address).filter(Boolean); } catch { own = []; }
-    await spineCatchUpRef.current(circleId, { own, only: 'key' });
-    return true;
-  };
   /** The rotate act past addresses this device left in a circle, by where this device stands: the point's own act when
    *  it is not the point (the forwarder keeps and re-sends it), queued behind the catch-up when its circle is closed,
    *  otherwise run here. Null when there was nothing to do. */
@@ -5376,23 +5367,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!signsHere(c)) return (await forwardKeyAct({ op: 'rotate', circleId: c, exclude })) ? { circleId: c, forwarded: true } : null;
     if (!spineOpen(c)) { await queueOwnSpineAct('key', { op: 'rotate', circleId: c, exclude }); return { circleId: c, waiting: true }; }
     return rotatePastOwnOld(c, exclude);
-  };
-  // A HELD CIRCLE WHOSE ROTATION DID NOT COME (sealHold.js): the hold refuses every seal until a newer key version is
-  // stored, and the rotation that brings it can be missing: the circle's introduction threw at the re-key (it is not in
-  // the rotate loop, yet its address moved with the root), or the rotation itself failed. So the same rotate act is
-  // tried again, when a seal was refused by the hold and at this agent's start. One try per circle at a time; a rotate
-  // act that already waits in the outbox is not doubled.
-  const heldRotationTries = new Map();   // circleId → the try in flight
-  // A HELD CIRCLE'S KEY LANE IS ASKED AGAIN: a key statement the new address signed can reach a surviving device before
-  // it switched root (its roster does not carry the new address yet) and is refused, and a refused statement is not
-  // kept. So the circle's lanes are asked once more, from this person's own devices first (the one that re-keyed holds
-  // them) and then the members, by the ask a point's catch-up makes: after a root switch, and before a device that
-  // does not sign here asks the point for another rotation.
-  const heldPulled = new Set();   // circles whose lanes were pulled for a hold since this agent started
-  const pullHeldCircle = async (circleId) => {
-    const asked = await askHeldKeyLane(circleId).catch(() => false);
-    if (asked) heldPulled.add(circleId);
-    return asked;
   };
   /**
    * THE INTRODUCTION TRIED AGAIN, before the rotation is: a circle whose introduction threw at the re-key moved with the
@@ -5429,39 +5403,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: [circleId] }); } catch { /* a shell's re-registration is best-effort */ } }));
     return true;
   };
-  const retryHeldRotation = (circleId) => {
-    if (typeof circleId !== 'string' || !circleId) return Promise.resolve({ tried: false, reason: 'no-circle' });
-    if (heldRotationTries.has(circleId)) return heldRotationTries.get(circleId);
-    const run = (async () => {
-      const above = sealHold.heldAbove(circleId);
-      if (above === null || !keyRail) return { tried: false, reason: 'not-held' };
-      if (highestKeyVersion(await keyEventsFromRail(keyRail, circleId)) > above) return { tried: false, reason: 'rotated' };
-      const here = circleAddressFor(circleId);
-      const exclude = sealHold.leftIn(circleId).filter((a) => a !== here);
-      if (!exclude.length) return { tried: false, reason: 'no-left-address' };
-      // a device that does not sign here first asks for what it may have missed; the point is asked to rotate only
-      // when a pull was already made and the circle is still held
-      if (!signsHere(circleId) && !heldPulled.has(circleId) && await pullHeldCircle(circleId)) return { tried: false, reason: 'pulled' };
-      await loadSpineOutbox();
-      if ([...spineOutbox.values()].some((e) => e.lane === 'key' && e.act?.op === 'rotate' && e.act?.circleId === circleId && !e.ackedHash)) {
-        Promise.resolve(resendSpineOutboxRef.current?.()).catch(() => {});   // it waits already: nudged, not doubled
-        return { tried: false, reason: 'waits-in-the-outbox' };
-      }
-      await introduceLeftAgain(circleId, exclude);
-      return { tried: true, done: await rotatePastLeft(circleId, exclude) };
-    })().catch((err) => {
-      console.warn(`[keys] ${String(circleId).slice(0, 12)}: the rotation past the left address was tried again and failed: ${err?.message ?? err}`);
-      return { tried: true, error: err?.message ?? String(err) };
-    }).finally(() => { heldRotationTries.delete(circleId); });
-    heldRotationTries.set(circleId, run);
-    return run;
-  };
-  /** Every circle with a hold record: its rotation is tried again where none is stored yet (this agent's start). */
-  const retryHeldRotations = async () => {
-    const out = [];
-    for (const c of sealHold.circles()) out.push({ circleId: c, ...(await retryHeldRotation(c)) });
-    return out;
-  };
+  // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
+  const { pullHeldCircle, retryHeldRotation, retryHeldRotations } = createHeldRotations({
+    sealHold, keyRail: () => keyRail, spineCatchUpRef, deviceSiblingRowsOf: (pid) => deviceSiblingRowsOf(pid), pidOf, circleAddressFor, signsHere,
+    loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft,
+  });
   const takeCircleRoot = async (fromAddr, payload, switched) => {
     if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
     const pid = typeof payload.profileId === 'string' ? payload.profileId : null;

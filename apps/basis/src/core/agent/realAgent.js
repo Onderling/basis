@@ -34,7 +34,7 @@ import {
   circleIdentity, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId,
   signDeviceRevocation, verifyDeviceRevocation, signDeviceStatement, STATEMENT_DOMAINS,
   deriveVaultAtRestKeyFrom, ownCircleAddressAnnouncement, CIRCLE_ADDRESS_ANNOUNCE_KIND,
-  deriveCircleSeed, deriveCircleRoot, ceremonyCommitment, verifyCeremonyReveal, ceremonyRevealFacts, b64decode, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, b64encode, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, personKeyFacts, signWithPersonKey, firstDeviceIdFor, sealToPersonKey, openFromPersonKey } from '@onderling/core';
+  deriveCircleSeed, deriveCircleRoot, ceremonyCommitment, ceremonyRevealFacts, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, b64encode, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, personKeyFacts, signWithPersonKey, firstDeviceIdFor, sealToPersonKey, openFromPersonKey } from '@onderling/core';
 import { readKeyChain, foldKeyEvents, rotateKeyEvent } from '@onderling/pod-client';   // the replace ceremony re-reads and re-keys the group-key chain
 import { keyEventsFromRail, KEY_STATEMENT_BROADCAST } from '../../v2/keyRail.js';
 import { replyLine } from '../../v2/replyLine.js';
@@ -297,6 +297,7 @@ import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY,
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
 import { createMembersEpoch } from './membersEpoch.js';
 import { createHeldRotations } from './heldRotations.js';
+import { createCircleRootHandOver, CIRCLE_ROOT_SUBTYPE } from './circleRootHandOver.js';
 import { createCircleRootMove } from './circleRootMove.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
@@ -309,7 +310,7 @@ import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one read
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
-import { createSealHold, highestVersionHeldBy } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
+import { createSealHold } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
@@ -5305,62 +5306,22 @@ export async function createRealHouseholdAgent(opts = {}) {
   // a persona's NKN seed follows its circle root: a moved root reopens its client at the new address (the card follows)
   // never awaited: a re-key does not wait for an NKN start (the follower reopens on its own)
   rootMove.onMoved(() => { nknFollow?.refresh().catch(() => {}); });
-  // THE HAND-OVER of the next circle root to the person's SURVIVING full devices: sent only to the device addresses live
-  // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
-  // among them), over the own-devices lane, held for a device that is away. Each carries, per circle, the root's own
-  // reveal for the new address there — a survivor takes the root only when one verifies against its own self's commitment.
-  const CIRCLE_ROOT_SUBTYPE = 'own-circle-root';
-  const handOverCircleRoot = async ({ root, profileId, epoch, seed, circleIds }) => {
-    const proofs = [];
-    for (const c of circleIds) {
-      try {
-        proofs.push({ circleId: c, reveal: signCeremonyReveal(root.deriveProfileAuthority(profileId), {
-          circleId: c, kind: CIRCLE_ROOT_SUBTYPE, subject: deriveCircleAddress(seed, c), authorRef: circleSelfRef(c), facts: String(epoch),
-        }) });
-      } catch { /* that circle cannot vouch; another may */ }
-    }
-    if (!proofs.length) return { handed: 0 };
-    deviceRowsMemo.clear();
-    let live = [];
-    try { live = (await deviceSiblingRowsOf(profileId)).map((d) => d.address).filter(Boolean); } catch { live = []; }
-    let handed = 0;
-    for (const to of live) {
-      try {
-        await sendToSibling(to, { subtype: CIRCLE_ROOT_SUBTYPE, profileId, epoch, seed: b64encode(seed), proofs }, { guarantee: 'hold-forward' }, profileId);
-        handed += 1;
-      } catch { /* held or lost: that device keeps the old root and is refused at it until a phrase ceremony */ }
-    }
-    return { handed, to: live.length };
-  };
-  /** A SURVIVOR takes the next circle root: from a live device of this self, an epoch above its own, and only when the
-   *  root's reveal for the new address verifies against this self's ceremony commitment (derived here from the persona's
-   *  authority — only the phrase can sign a reveal that verifies). */
-  /** A persona's circle root moves: each of its circles is held for sealing at the key version this device's key lane
-   *  shows now, the one the address it leaves holds, and the hold is taken back when the move did not happen
-   *  (sealHold.js). A circle with no key chain here has nothing to hold. */
-  const moveCircleRootHeld = async (pid, known, move) => {
-    // EVERY circle of the persona moves with its root (the switch drops every per-circle address), not only the ones
-    // the caller names: a circle whose introduction threw, or one a hand-over carried no proof for, moves all the same
-    let all = [];
-    try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); }
-    catch (err) { console.warn(`[keys] the circles of ${pid} could not be listed for the seal hold: ${err?.message ?? err}`); }
-    const entries = [];
-    for (const c of new Set([...all, ...(Array.isArray(known) ? known : [])])) {
-      if (!keyRail) break;   // no key lane on this device: it holds no chain to seal under
-      // the hold's number is the version the address being LEFT holds, not the highest stored: a surviving device can
-      // store the rotation (wrapped to the new address only) before it switches, and held at that it would never seal
-      try {
-        const leaving = circleAddressFor(c);
-        const events = await keyEventsFromRail(keyRail, c);
-        const version = highestVersionHeldBy(events, leaving ? sealingPublicKeyFromNetworkKey(leaving) : null);
-        // a chain is stored and no version of it names the address being left: no hold can be set, and that is said
-        if (!version && events.length) console.warn(`[keys] ${String(c).slice(0, 12)}: no stored key version names the address this device leaves; the circle is NOT held for sealing`);
-        entries.push({ circleId: c, version, left: leaving ?? null });
-      }
-      catch (err) { console.warn(`[keys] ${String(c).slice(0, 12)}: the seal hold at the address move was not set: ${err?.message ?? err}`); }
-    }
-    return sealHold.heldMove(entries, move);
-  };
+  // THE MOVE of a persona's circle root, and its hand-over to the person's other full devices (circleRootHandOver.js)
+  const { moveCircleRootHeld, handOverCircleRoot, circleRootHandler } = createCircleRootHandOver({
+    personas, pidOf, circleAddressFor, circleSelfRef: (c) => circleSelfRef(c), ceremonyCommitmentFor, ownCeremonyNonceFor, callSkill: (...a) => callSkill(...a),
+    keyRail: () => keyRail, sealHold, deviceSiblingRowsOf, forgetDeviceRows: () => deviceRowsMemo.clear(), sendToSibling, rootMove, circleRootTake,
+    runWaiting: async (pid) => {
+      // WHAT THE NEW ADDRESS SIGNED MAY HAVE BEEN REFUSED HERE BEFORE THE SWITCH: a re-key run on a device that was not
+      // caught up says the next address by the live announce only, so this device's roster did not carry it, and a refused
+      // key statement is not kept. A circle still held asks its key lane again, from this person's own devices first
+      // (the one that re-keyed holds it), by the one-lane form of the ask a point's catch-up makes. Every held circle
+      // of the persona, the set the hold covers, not only the ones the hand-over carried a proof for.
+      for (const c of sealHold.circles().filter((x) => pidOf(x) === pid)) { pullHeldCircle(c).catch(() => {}); }
+      // the rotations that waited for this root run now (the point presents the new address, so the old one is past)
+      for (const act of rotatesAwaitingRoot.splice(0)) { try { await keyActOnPoint(act); } catch { /* the forwarder re-sends */ } }
+      standing.sendKept();   // what was written while this device stood at the address left
+    },
+  });
   /** The rotate act past addresses this device left in a circle, by where this device stands: the point's own act when
    *  it is not the point (the forwarder keeps and re-sends it), queued behind the catch-up when its circle is closed,
    *  otherwise run here. Null when there was nothing to do. */
@@ -5406,56 +5367,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     sealHold, keyRail: () => keyRail, spineCatchUpRef, deviceSiblingRowsOf: (pid) => deviceSiblingRowsOf(pid), pidOf, circleAddressFor, signsHere,
     loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft,
   });
-  const takeCircleRoot = async (fromAddr, payload, switched) => {
-    if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
-    const pid = typeof payload.profileId === 'string' ? payload.profileId : null;
-    const rt = pid ? personas.get(pid) : null;
-    if (!rt?.circleRoot || typeof rt.switchCircleRoot !== 'function') return;
-    if (!Number.isInteger(payload.epoch) || payload.epoch <= rt.circleRoot.epoch) return;
-    if (!(await deviceSiblingRowsOf(pid)).some((d) => d.address === fromAddr)) return;
-    let seed = null;
-    try { seed = b64decode(payload.seed); } catch { seed = null; }
-    if (!(seed instanceof Uint8Array) || seed.length !== 32) return;
-    let vouched = false;
-    const moved = [];
-    for (const pr of Array.isArray(payload.proofs) ? payload.proofs : []) {
-      if (typeof pr?.circleId !== 'string' || (circlePersonas.get(pr.circleId) ?? primaryId) !== pid) continue;
-      const me = circleSelfRef(pr.circleId);
-      // the commitment this device derives for its own self (the persona's authority, which it holds) — not a roster row,
-      // which may not carry one for this device's own self
-      const commitment = ceremonyCommitmentFor(pr.circleId);
-      if (commitment && verifyCeremonyReveal(pr.reveal, {
-        circleId: pr.circleId, kind: CIRCLE_ROOT_SUBTYPE, subject: deriveCircleAddress(seed, pr.circleId), authorRef: me,
-        commitment, facts: String(payload.epoch), nonce: ownCeremonyNonceFor(pr.circleId),
-      })) { vouched = true; moved.push(pr.circleId); }
-    }
-    if (!vouched) { console.warn(`[circle-root] a next root from ${String(fromAddr).slice(0, 8)}… was not vouched for by any circle here — kept the current one`); return; }
-    // held before the move: this device seals nothing in the persona's circles until the rotation reaches it
-    if (!(await moveCircleRootHeld(pid, moved, () => rt.switchCircleRoot({ epoch: payload.epoch, seed })))) return;
-    await rootMove.installIn(moved, { tag: 'circle-root', when: 'after the hand-over' });   // never throws: `switched` must run
-    switched();   // this device presents the new address: what waited for the take (the key lane's ingest) goes on
-    await rootMove.tell({ epoch: payload.epoch, circleIds: moved });
-    // WHAT THE NEW ADDRESS SIGNED MAY HAVE BEEN REFUSED HERE BEFORE THE SWITCH: a re-key run on a device that was not
-    // caught up says the next address by the live announce only, so this device's roster did not carry it, and a refused
-    // key statement is not kept. A circle still held asks its key lane again, from this person's own devices first
-    // (the one that re-keyed holds it), by the one-lane form of the ask a point's catch-up makes. Every held circle
-    // of the persona, the set the hold covers, not only the ones the hand-over carried a proof for.
-    for (const c of sealHold.circles().filter((x) => pidOf(x) === pid)) { pullHeldCircle(c).catch(() => {}); }
-    // the rotations that waited for this root run now (the point presents the new address, so the old one is past)
-    for (const act of rotatesAwaitingRoot.splice(0)) { try { await keyActOnPoint(act); } catch { /* the forwarder re-sends */ } }
-    console.info(`[circle-root] took the next circle root (epoch ${payload.epoch}) for ${moved.length} circle(s)`);
-    standing.sendKept();   // what was written while this device stood at the address left
-  };
-  /** The hand-over of a next circle root, taken: while it is in flight the key lane's ingest waits (`circleRootTake`),
-   *  from the moment the message is here until this device has switched, or gave the take up. */
-  const circleRootHandler = async (fromAddr, payload) => {
-    if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
-    let open = () => {};
-    const gate = new Promise((res) => { open = res; });
-    const earlier = circleRootTake.current;
-    circleRootTake.current = Promise.all([earlier, gate]).then(() => {});
-    try { await takeCircleRoot(fromAddr, payload, open); } finally { open(); }
-  };
   /** The last statement an address signed on this device's membership lane (its author chain's tip), or null. */
   const authorChainTip = (circleId, address) => {
     try {

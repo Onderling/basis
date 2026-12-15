@@ -30,7 +30,8 @@ import { cardForCircleWire } from '@onderling/kring-host/circleBroadcast';
 import { chatManifest, CHAT_LANE } from './chatManifest.js';
 import { rosterBindingVerifier } from './membershipRail.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
-import { DELIVERY_WAITING_ENTRY } from './deliveryState.js';
+import { DELIVERY_WAITING_ENTRY, HELD_FOR_HISTORY } from './deliveryState.js';
+import { MEMBERSHIP_LANE } from './membershipManifest.js';
 
 /** The statement kinds the chat lane carries — DERIVED from the manifest's declared appends. */
 export const CHAT_RAIL_KINDS = entryKindRegistryFromManifests(chatManifest).kindsFor(CHAT_LANE);
@@ -65,9 +66,13 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
   }
   if (typeof circleIdentityFor !== 'function') return null;
   const bindingOkForeign = verifyBinding ?? rosterBindingVerifier(callSkill);
-  /** Lines written while the restore's hold was on (msgId → circleId): signed by `signHeld` when it lifts. */
-  const heldLines = new Map();
-
+  /**
+   * Whether the restore's hold keeps a line written here for now: until this circle's chat history answered (to chain from
+   * the real head), AND its membership did. A restored member list is as old as the recovery file, so a line sent on the
+   * chat's answer alone would go to someone removed since.
+   */
+  const heldForHistory = async (circleId) => typeof mayChain === 'function'
+    && !((await mayChain(circleId, CHAT_LANE)) && (await mayChain(circleId, MEMBERSHIP_LANE)));
   /** The stored signed chat statements for one circle (raw — verification is the read side's job). */
   const storedStatements = (circleId) => eventLog
     .query({})
@@ -103,12 +108,12 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     const at = typeof ts === 'number' ? ts : Date.now();
-    // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, and is remembered; `signHeld`
-    // signs it from the real head when the hold lifts. Never dropped, never chained from nothing.
-    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) {
+    // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, marked as held on its own log
+    // entry (a restart keeps it); `signHeld` signs it from the real head when the hold lifts. Never dropped, never
+    // chained from nothing.
+    if (await heldForHistory(circleId)) {
       const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
-      const entry = eventLog.append(held);
-      heldLines.set(msgId, circleId);
+      const entry = eventLog.append({ ...held, payload: { ...held.payload, heldFor: HELD_FOR_HISTORY } });
       return { entry, statement: null };
     }
     // The WIRE payload — the explicit whitelist of what leaves this device, inside the signature.
@@ -137,7 +142,8 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    * render event first (unchanged code); the FAN then calls this to sign it: the wire payload is built
    * from the entry, the statement is attached in place (`append` replaces on id), and the statement is
    * returned for the signed fan. What never fans (bot bubbles, self-scoped lines) is never signed.
-   * Returns null when the entry is missing, already signed, or no circle signer resolves.
+   * Returns null when the entry is missing or no circle signer resolves, and `{ held: <reason> }` when the restore's
+   * hold keeps the line for now: waiting, not failed (`signHeld` sends it).
    */
   async function signEntry(circleId, msgId) {
     const entry = findEntry(msgId);
@@ -146,9 +152,12 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     let identity = null;
     try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
+    const { heldFor, ...p } = entry.payload ?? {};   // signed, the line is not held any more
     // held (restoreHold): the line stays unsigned and owed, and is signed and fanned when the hold lifts
-    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) { heldLines.set(msgId, circleId); return null; }
-    const p = entry.payload ?? {};
+    if (await heldForHistory(circleId)) {
+      if (heldFor !== HELD_FOR_HISTORY) eventLog.append({ ...entry, payload: { ...p, heldFor: HELD_FOR_HISTORY } });
+      return { held: HELD_FOR_HISTORY };
+    }
     const wire = {
       msgId, ts: entry.ts,
       ...(typeof p.text === 'string' ? { text: p.text } : {}),
@@ -273,14 +282,15 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
 
   /**
    * SIGN WHAT THE HOLD KEPT — when the restore's hold lifts: every line written meanwhile is signed now, from the real
-   * head, in the order it was written. Returns `[{circleId, statement}]` for the fan; a line still held stays kept.
+   * head, in the order it was written. Read from the log, so a line written before a restart goes too. Returns
+   * `[{circleId, statement}]` for the fan; a line still held stays kept.
    */
   async function signHeld() {
     const out = [];
-    for (const [msgId, circleId] of [...heldLines]) {
-      heldLines.delete(msgId);
-      const statement = await signEntry(circleId, msgId);
-      if (statement) out.push({ circleId, statement });
+    const held = eventLog.query({}).filter((e) => e?.type === CHAT_LANE && e.payload?.heldFor === HELD_FOR_HISTORY).reverse();   // the log is newest-first
+    for (const { id, payload: { circleId } } of held) {
+      const statement = await signEntry(circleId, id);
+      if (statement?.sig) out.push({ circleId, statement });
     }
     return out;
   }

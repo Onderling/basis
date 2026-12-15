@@ -49,6 +49,10 @@ export const DELIVERY_LABELS = Object.freeze({
   [DELIVERY.STORED]:        'circle.chat.delivery.stored',
 });
 
+/** Why a circle line waits while a restored device's history is not back (restoreHold.js): its reason here, and the mark
+ *  on its log entry (`payload.heldFor`), so a restart still knows the line and still sends it. */
+export const HELD_FOR_HISTORY = 'circle-history';
+
 /**
  * A failure's reason → its own words, when the fan knew why (`fanOutReason`, kept beside the state by the delivery map).
  * Wins over the state's label; an unknown reason falls back to it. The STATE keeps its shape (glyph, retry).
@@ -58,6 +62,8 @@ export const DELIVERY_REASON_LABELS = Object.freeze({
   'persona-no-connection': 'circle.chat.delivery.persona_no_connection',
   // …or the message is HELD for that reason (a hold-forward send): waiting, not failed — it goes out by itself
   'persona-waiting': 'circle.chat.delivery.persona_waiting',
+  // a circle line kept while a restored device waits for that circle's history (restoreHold.js): it goes by itself after
+  [HELD_FOR_HISTORY]: 'circle.chat.delivery.history_waiting',
   // a turn to a contact held on this device until it has a connection (no connection point yet): waiting, not failed
   'held': 'circle.chat.delivery.held_waiting',
   // the one person this turn was for could not be reached right now — retrying helps once they are

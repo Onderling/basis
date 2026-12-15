@@ -14,6 +14,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
+import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { CIRCLE_ADDRESS_ANNOUNCE_KIND } from '@onderling/core';
 import {
@@ -32,6 +33,9 @@ const memStorage = () => {
 let GROUP;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 
+/** Each phone with its device log, as every shell hands one: without it there is no membership lane to answer. */
+const withLog = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
+
 describe('V1 walk — enroll a second device, announce over a real relay, the roster set grows', () => {
   let relay; let relayUrl; let A; let B; let A2;
 
@@ -48,8 +52,8 @@ describe('V1 walk — enroll a second device, announce over a real relay, the ro
     const bRef = {};
     const productionBinding = rosterBindingVerifier((app, op, args) => bRef.node.agent.callSkill(app, op, args));
     [A, B] = await Promise.all([
-      bootRealAgentNode('A'),
-      bootRealAgentNode('B', { verifyChatBinding: productionBinding }),
+      bootRealAgentNode('A', { agentOpts: withLog() }),
+      bootRealAgentNode('B', { agentOpts: withLog(), verifyChatBinding: productionBinding }),
     ]);
     bRef.node = B;
     await connectNodesOverRelay([A, B], { relayUrl });
@@ -78,7 +82,7 @@ describe('V1 walk — enroll a second device, announce over a real relay, the ro
     await teardown(pre);
 
     // ── The "reload": the enrolled boot, on the same vaults. ──
-    A2 = await bootRealAgentNode('A2', { agentOpts: vaults });
+    A2 = await bootRealAgentNode('A2', { agentOpts: { ...vaults, ...withLog() } });
     expect(A2.pubKey).toBe(A.pubKey);                       // ONE member…
     const addrA  = A.agent.circleAddressFor(GROUP);
     const addrA2 = A2.agent.circleAddressFor(GROUP);
@@ -126,7 +130,11 @@ describe('V1 walk — enroll a second device, announce over a real relay, the ro
     // Sign through A′'s own chat rail (its per-circle key), then carry the statement to B directly
     // — the roster-driven fan has nobody to fan to on a fresh device (the same registry/QR-offer
     // hand-off as above); the wire envelope is byte-shaped like broadcastCircleChatStatement's.
-    const appended = await A2.chatRail.appendMessage(GROUP, { msgId: 'v1-walk-chat', ts: Date.now(), text, actor: A2.pubKey });
+    // (a line waits until the circle's chat and member list have answered this new device: asked when it was added)
+    const appended = await until(async () => {
+      const r = await A2.chatRail.appendMessage(GROUP, { msgId: 'v1-walk-chat', ts: Date.now(), text, actor: A2.pubKey });
+      return r?.statement ? r : null;
+    }, { timeout: 20_000, step: 200 });
     expect(appended?.statement, 'A′ signed with its per-circle identity').toBeTruthy();
     await A2.agent.sendPeerMessage(B.agent.circleAddressFor(GROUP), {
       type: 'p2p-chat', subtype: 'circle-chat-statement',

@@ -1702,8 +1702,8 @@ carries no root (a removed device keeps the recovery seal and could open a newer
 in the phrase step, the restore finds the epoch while the phrase is in hand: per self, the highest epoch whose root
 derives one of the file's own addresses, within the bound the seek below uses (`restoreEpochFromFile.js`, decided
 2026-12-14); a file whose own addresses prove nothing under this phrase is refused in words, never read as the first
-epoch. Without the file the device comes back at its persona's first epoch, as does a persona received later. Either
-epoch may be one the members have retired. So before the retire
+epoch. Without the file the device comes back at its persona's first epoch. A persona received later comes back at the epoch
+its own rows prove by the same rule; with none proven, at its first. Any of these may be one the members have retired. So before the retire
 ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at
 (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
 whatever the members' doors say. When no member answers, it asks from other epochs in turn: first the ones its own

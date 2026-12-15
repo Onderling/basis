@@ -5,7 +5,7 @@
  */
 import { deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
-import { createRestoreEpochSeek, circlesWithMembersByPersona, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
+import { createRestoreEpochSeek, circlesWithMembersByPersona } from '../../v2/restoreEpochSeek.js';
 import { CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
 
 /**
@@ -52,16 +52,16 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
    *  roots derive from the phrase, which a restored device does not keep. Per persona, the held circles that have another
    *  member are asked from each later epoch in turn; the device speaks and listens there while it asks. */
   const epochSeeking = new Map();   // pid → the running seek, one at a time
-  const epochSeekExhaustedAt = new Map();   // pid → when a seek last found no epoch (RESTORE_EPOCH_SEEK_AGAIN_MS)
   // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
-  const seekMembersEpoch = async (heldCircles, root, { everyCircle = false } = {}) => {
+  // `sought`: the personas this ceremony has sought for in vain already; one ceremony seeks once, the next one again
+  const seekMembersEpoch = async (heldCircles, root, { everyCircle = false, sought = null } = {}) => {
     if ((!everyCircle && held() !== true) || typeof root?.deriveAgentSeed !== 'function') return false;
     const byPersona = await circlesWithMembersByPersona({ circleIds: heldCircles, pidOf, selfRefOf, callSkill, everyCircle });
     let kept = false;
     for (const [pid, circles] of byPersona) {
       const rt = personas.get(pid);
       if (!rt?.circleRoot || typeof rt.switchCircleRoot !== 'function') continue;
-      if (!epochSeeking.has(pid) && Date.now() - (epochSeekExhaustedAt.get(pid) ?? -Infinity) < RESTORE_EPOCH_SEEK_AGAIN_MS) continue;
+      if (sought?.has(pid)) continue;
       const profileSeed = root.deriveAgentSeed(pid);
       const mine = new Set(circles);
       // one member answering in ANY circle keeps the whole persona here: the epoch is persona-wide, one root for every circle
@@ -89,8 +89,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
             .finally(() => epochSeeking.delete(pid)));
         }
       }
-      const { found, tried } = await epochSeeking.get(pid);
-      if (found !== null) { kept = true; epochSeekExhaustedAt.delete(pid); } else if (tried.length) epochSeekExhaustedAt.set(pid, Date.now());
+      if ((await epochSeeking.get(pid)).found !== null) kept = true; else sought?.add(pid);
     }
     return kept;
   };

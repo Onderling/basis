@@ -1712,7 +1712,7 @@ whatever the members' doors say. When no member answers, it asks from other epoc
 rows show live, then upward. An epoch it only tried stays in memory; the one a member answers at is written down, and
 the ceremony then re-keys above it. A hold that was answered earlier does not count for this: the answer must be a
 fresh one, at the epoch tried. When no epoch answers (the members are all away), the device goes back to the epoch it
-started at and does not seek again for five minutes.
+started at. The next press seeks again, however soon.
 
 *What the person writes meanwhile* is kept, unsigned, says what it waits for, and goes by itself (`signHeld` in
 `chatRail.js`). It waits while the chat or the member list of the circle has not answered, and while the address this

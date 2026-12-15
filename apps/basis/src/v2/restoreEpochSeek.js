@@ -13,6 +13,10 @@
  * kept; the person's next retire re-keys above it as any re-key does. When no epoch up to the bound answers (the
  * members are all away, or the file was current after all), the device goes back to the epoch it started at.
  *
+ * EVERY CEREMONY SEEKS, however short ago the last one found nobody: only a person with the phrase in hand starts one, and
+ * a hold lifted since then (by the pod) says nothing of the address. A ceremony that left the seek out re-keyed from an
+ * address the members had retired, and the person was cut off.
+ *
  * TRIED FIRST are the epochs the person's own roster rows still show live, when the caller can tell them (`first`): the
  * file's rosters carry the one the members held when it was made. They may lie BELOW the start: a device left at an
  * epoch no member holds never finds them by only going up.
@@ -24,10 +28,6 @@ import { circleIdsFrom } from './enrolForgets.js';
 
 /** How many epochs above the recovery file's a restored device tries before it goes back: each costs one answer window. */
 export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6 });
-
-/** After a seek no epoch answered (the members are away), the next ceremony does not seek again for this long: each
- *  seek costs one answer window per epoch, and the hold's own answers (the pod, a member back) lift it meanwhile. */
-export const RESTORE_EPOCH_SEEK_AGAIN_MS = param({ key: 'circle.restoreEpochSeekAgainMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5 * 60_000 });
 
 /**
  * @param {object} a

@@ -751,18 +751,17 @@ export async function createRealHouseholdAgent(opts = {}) {
   /**
    * A HELD CEREMONY WAITS FOR ITS ANSWERS: the circles of `circleIds` still held in the lanes it signs in (membership for
    * the revokes, the key lane for the rotations) are asked now, and the ceremony waits the catch-up's window for them.
-   * Returns the circles still held after that: none → it may sign; any → it signs nothing and says why.
-   * With the owner `root` (a ceremony: the phrase is in hand), circles nobody answered are asked again from the later
-   * epochs of the circle root (restoreEpochSeek.js): a recovery file older than a re-key names a retired epoch.
+   * Returns the circles still held after that: none → it may sign; any → it signs nothing and says why. With the owner
+   * `root` (a ceremony), circles nobody answered are asked again from the root's other epochs (restoreEpochSeek.js).
    */
-  const awaitRestoreAnswers = async (circleIds, lanes, { root = null } = {}) => {
+  const awaitRestoreAnswers = async (circleIds, lanes, { root = null, sought = null } = {}) => {
     const held = await restoreHold.heldOf(circleIds, lanes);
     if (!held.length) return held;
     hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
     for (const c of held) askHeldCircle(c, lanes);
     const left = await restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
-    // nobody answered: the recovery file may name an epoch the members have retired (restoreEpochSeek.js)
-    if (!left.length || !root || !(await seekMembersEpoch(left, root))) return left;
+    if (!left.length || !root) return left;
+    if (!(await seekMembersEpoch(left, root, { sought }))) return restoreHold.heldOf(circleIds, lanes);   // in vain: the pod may have answered meanwhile
     for (const c of left) askHeldCircle(c, lanes);
     return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
   };
@@ -5171,9 +5170,10 @@ export async function createRealHouseholdAgent(opts = {}) {
       // statement, cannot fork, and a merge never undoes them, so the person's own devices and helpers refuse the old
       // devices from now (the own-devices grants, an enrol offer). The circles still count them until the revokes land.
       const signedLanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
+      const sought = new Set();   // one press seeks the members' epoch once
       if ((await restoreHold.heldOf(circles, signedLanes)).length) {
         const tombstoned = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
-        const still = await awaitRestoreAnswers(circles, signedLanes, { root });
+        const still = await awaitRestoreAnswers(circles, signedLanes, { root, sought });
         if (still.length) {
           console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
           // the held circles by name, for the finish screen's own line (the one name read: listMyCircles' names)
@@ -5193,7 +5193,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE EPOCH THE MEMBERS HOLD, in every circle with a member, held or not: a restored device comes back at its
       // persona's first epoch (it holds no root to move with until a ceremony like this one), and a hold can be answered
       // while it still speaks from an epoch the members retired. Everything below speaks from where this leaves it.
-      try { await seekMembersEpoch(circles, root, { everyCircle: true }); }
+      try { await seekMembersEpoch(circles, root, { everyCircle: true, sought }); }
       catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
       let historyKeys = 0;
       // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two

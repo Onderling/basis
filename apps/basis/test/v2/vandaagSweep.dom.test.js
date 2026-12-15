@@ -59,6 +59,23 @@ describe('the customise sheet', () => {
 
 describe('Vandaag', () => {
   const onboarding = { blockId: 'o', type: 'onboarding', status: 'ok', content: { cards: [{ id: 'intro' }] } };
+  it('the retire card is visible at once, above the closed line, which does not count it; its button opens the retire', () => {
+    const block = { ...onboarding, content: { standing: [{ id: 'retire' }], cards: [{ id: 'key' }, { id: 'intro' }] } };
+    const acts = [];
+    const tr = (k, o) => (o?.count ? `${k}:${o.count}` : k);
+    const el = renderCircleScreen(document.createElement('div'), { blocks: [block], t: tr, onAction: (a) => acts.push(a.kind) });
+    const strip = el.querySelector('.circle-screen__onb-strip');
+    const retire = el.querySelector('[data-card="retire"]');
+    expect(retire.closest('[hidden]'), 'the retire card is folded away').toBeNull();
+    expect(retire.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING, 'the retire card is not above the line').toBeTruthy();
+    expect(el.querySelector('[data-card="key"]').closest('[hidden]'), 'the key card left the fold').not.toBeNull();
+    expect(strip.textContent).toBe('circle.vandaag.onboarding_strip_many:2');
+    retire.querySelector('button').click();
+    expect(acts).toEqual(['open-retire']);
+    // alone: no line that counts nothing
+    const only = renderCircleScreen(document.createElement('div'), { blocks: [{ ...onboarding, content: { standing: [{ id: 'retire' }], cards: [] } }], t: tr, onAction: () => {} });
+    expect([!!only.querySelector('[data-card="retire"]'), only.querySelector('.circle-screen__onb-strip')]).toEqual([true, null]);
+  });
   it('the onboarding card: "Lees meer" the one button, "Begrepen" a text link, no "meer" under the strip', () => {
     const el = renderCircleScreen(document.createElement('div'), { blocks: [onboarding], t, onAction: () => {}, onMore: () => {} });
     const btns = [...el.querySelectorAll('.circle-screen__onb-card button')];

@@ -2936,3 +2936,18 @@ proves each received self's epoch from its own row in its circles, by the same r
 proven, epoch 0 and the seek, as before. (2) The box restores by enrolment, whose
 offer hands the enrolling device's epochs; it has no phrase restore. (3) A file from a device that had no circle root
 (its addresses derived from the device seed) is refused here; it loads after a restore without it.
+
+## 2026-12-15 — The retire card stands outside Today's folded line, and the key card shows only where the words are (Frits decided the first; Fable ruled the second)
+
+**Status:** decided; built with this entry.
+
+**Context:** Today folds its set-up cards into one closed line that counts them. After a restore whose retire was held,
+the card that finishes the retire sat in that fold, among cards that can wait, while the old device still counts as the
+person. The restored device also showed the key card, whose button opens words that device does not hold.
+
+**Decision:** (1) the retire card is visible at once, above the line, and the line does not count it. Only that card; the
+others stay folded. (2) The key card shows only on a device that still holds the recovery words. A restored device, and
+one whose words were typed back, shows none.
+
+**Where:** `materializeOnboarding` (`standing` beside `cards`) and `keyCardPending` in `apps/basis/src/v2/`; the agent
+answers `recoveryWordsHere` without showing the words or asking for the device's lock. Web and phone paint the same lists.

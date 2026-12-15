@@ -4888,7 +4888,7 @@ async function materializeVandaag() {
       pendingDeviceOffer: () => pendingEnrollOffer(window.localStorage),
       sharedWithMeCount: async () => (await sharedWithMeStore.list()).length,
       // the onboarding strip: every circle (not only the shown ones), and this device's mark for the intro card
-      introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
+      introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags, { wordsHere: () => circleHouseholdAgent?.recoveryWordsHere?.() }),
       // the reach card: does this device know any relay (the relay question's own predicate)
       relayKnown: () => relayQuestion.knows(),
       // the retire card: a restored device whose other devices are not retired yet (the agent's own mark)

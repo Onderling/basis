@@ -200,7 +200,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
       circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: aCall,
     });
     let served = null;
-    const cuA = makeGovernanceCatchUp({
+    const cuA = makeGovernanceCatchUp({ mayServe: () => true,
       rail: emptyRail,
       sendToPeer: (addr, payload) => { served = payload; },
       extraStatementsFor: (cid) => preservedRulesStatementsFor({ callSkill: aCall, circleId: cid }),
@@ -215,7 +215,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     const railC = makeGovernanceRail({
       eventLog: C.chatEventLog, circleIdentityFor: C.agent.circleIdentityFor, myRef: '', callSkill: cCall,
     });
-    const cuC = makeGovernanceCatchUp({
+    const cuC = makeGovernanceCatchUp({ mayServe: () => true,
       rail: railC,
       sendToPeer: () => {},
       onChange: (cid) => applyRulesUpdates({ rail: railC, callSkill: cCall, circleId: cid }).catch(() => {}),
@@ -246,7 +246,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     expect((await bCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE2 }))?.statement ?? null, 'B starts on the invite\'s unsigned copy').toBeNull();
     // A serves the governance catch-up (its durable head), B takes the batch through the production gate + the apply
     let served = null;
-    const cuA = makeGovernanceCatchUp({
+    const cuA = makeGovernanceCatchUp({ mayServe: () => true,
       rail: makeGovernanceRail({ eventLog: new EventLog({ initial: [] }), circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: aCall }),
       sendToPeer: (addr, payload) => { served = payload; },
       extraStatementsFor: (cid) => preservedRulesStatementsFor({ callSkill: aCall, circleId: cid }),
@@ -254,7 +254,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     await cuA.onRequest('addr:B', { subtype: cuA.subtypes.request, circleId: CIRCLE2 });
     expect(served?.statements?.map((st) => st.body.kind)).toEqual(['rules-update']);
     const railB = makeGovernanceRail({ eventLog: B.chatEventLog, circleIdentityFor: B.agent.circleIdentityFor, myRef: '', callSkill: bCall });
-    const cuB = makeGovernanceCatchUp({ rail: railB, sendToPeer: () => {}, onChange: (cid) => applyRulesUpdates({ rail: railB, callSkill: bCall, circleId: cid }).catch(() => {}) });
+    const cuB = makeGovernanceCatchUp({ mayServe: () => true, rail: railB, sendToPeer: () => {}, onChange: (cid) => applyRulesUpdates({ rail: railB, callSkill: bCall, circleId: cid }).catch(() => {}) });
     await cuB.onBatch('addr:A', served);
     const signed = await until(async () => ((await bCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE2 }))?.statement ?? null), { timeout: 15000, step: 100 });
     expect(signed?.body?.hash, 'B\'s head is now the founder\'s signed v1 (one source: the signed one wins)').toBe(onA.statement.body.hash);
@@ -290,14 +290,14 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     expect((await namesOnD())[CIRCLE3] ?? null, 'D starts with no rules row: no name').toBeNull();
     // A serves its governance catch-up from its HEAD (the durable-head serve); D takes it through the production gate
     let served = null;
-    const cuA = makeGovernanceCatchUp({
+    const cuA = makeGovernanceCatchUp({ mayServe: () => true,
       rail: makeGovernanceRail({ eventLog: new EventLog({ initial: [] }), circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: aCall }),
       sendToPeer: (addr, payload) => { served = payload; },
       extraStatementsFor: (cid) => preservedRulesStatementsFor({ callSkill: aCall, circleId: cid }),
     });
     await cuA.onRequest('addr:D', { subtype: cuA.subtypes.request, circleId: CIRCLE3 });
     const railD = makeGovernanceRail({ eventLog: D.chatEventLog, circleIdentityFor: D.agent.circleIdentityFor, myRef: '', callSkill: dCall });
-    const cuD = makeGovernanceCatchUp({ rail: railD, sendToPeer: () => {}, onChange: (cid) => applyRulesUpdates({ rail: railD, callSkill: dCall, circleId: cid }).catch(() => {}) });
+    const cuD = makeGovernanceCatchUp({ mayServe: () => true, rail: railD, sendToPeer: () => {}, onChange: (cid) => applyRulesUpdates({ rail: railD, callSkill: dCall, circleId: cid }).catch(() => {}) });
     await cuD.onBatch('addr:A', served ?? { subtype: cuD.subtypes.batch, circleId: CIRCLE3, statements: [] });
     const named = await until(async () => ((await namesOnD())[CIRCLE3] === 'Laat' ? true : null), { timeout: 15000, step: 100 });
     expect(named, `D never got the name back: ${JSON.stringify(await namesOnD())}; served ${JSON.stringify(served?.statements?.map((st) => st?.body?.kind) ?? null)}`).toBe(true);

@@ -18,6 +18,7 @@
  *   the banner    — the member card line for the person's own row reads accepted 1 / current 2 /
  *                   STALE — exactly what their other device shows.
  */
+import { serveMembersOnly } from '../../src/v2/circleLanes.js';
 import { describe, it, expect, afterAll } from 'vitest';
 import { InternalTransport } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
@@ -59,7 +60,7 @@ function wireMembershipReceiver(node) {
 }
 
 function wireMembershipCatchUp(node) {
-  const cu = makeGovernanceCatchUp({
+  const cu = makeGovernanceCatchUp({ ...serveMembersOnly(node.agent),
     rail: node.agent.membershipRail,
     sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the circle scope rides through, as in the lane table
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
@@ -81,7 +82,7 @@ function wireGovernanceCatchUp(node) {
     myRef: '',
     callSkill: (app, op, args) => node.agent.callSkill(app, op, args),
   });
-  const cu = makeGovernanceCatchUp({
+  const cu = makeGovernanceCatchUp({ ...serveMembersOnly(node.agent),
     rail,
     sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the circle scope rides through, as in the lane table
     onChange: (cid) => applyRulesUpdates({
@@ -104,13 +105,13 @@ function wireGovernanceCatchUp(node) {
  * the offer's sibling, exactly as the shells hand it in.
  */
 function wireContentCatchUp(node) {
-  const taskCU = node.agent.itemsRail ? makeFrontierReplay({
+  const taskCU = node.agent.itemsRail ? makeFrontierReplay({ ...serveMembersOnly(node.agent),
     rail: node.agent.itemsRail,
     sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the circle scope rides through, as in the lane table
     subtypes: ITEMS_CATCHUP_SUBTYPES,
     statementsFor: (cid) => node.agent.itemsRail.catchUpStatements(cid),
   }) : null;
-  const chatCU = makeFrontierReplay({
+  const chatCU = makeFrontierReplay({ ...serveMembersOnly(node.agent),
     rail: node.chatRail,
     sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the circle scope rides through, as in the lane table
     subtypes: CHAT_CATCHUP_SUBTYPES,

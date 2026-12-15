@@ -35,7 +35,7 @@ const rail = () => ({
 describe('the reconnect catch-up walks a circle list of plain STRINGS', () => {
   it('the governance-shaped catch-up asks every member of every circle', async () => {
     const asked = [];
-    const cu = makeGovernanceCatchUp({
+    const cu = makeGovernanceCatchUp({ mayServe: () => true,
       rail: rail(),
       sendToPeer: (addr, payload) => { asked.push([addr, payload?.circleId]); },
     });
@@ -50,7 +50,7 @@ describe('the reconnect catch-up walks a circle list of plain STRINGS', () => {
 
   it('the frontier replay (chat + tasks) asks every member of every circle', async () => {
     const asked = [];
-    const replay = makeFrontierReplay({
+    const replay = makeFrontierReplay({ mayServe: () => true,
       rail: rail(),
       subtypes: { request: 'req', batch: 'batch', offer: 'offer' },
       sendToPeer: (addr, payload) => { asked.push([addr, payload?.circleId]); },
@@ -65,7 +65,7 @@ describe('the reconnect catch-up walks a circle list of plain STRINGS', () => {
 
   it('still walks the OBJECT shape, so a caller that answers with rows keeps working', async () => {
     const asked = [];
-    const cu = makeGovernanceCatchUp({ rail: rail(), sendToPeer: (addr) => { asked.push(addr); } });
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail: rail(), sendToPeer: (addr) => { asked.push(addr); } });
     const objectShaped = (app, op) => (op === 'listMyCircles'
       ? Promise.resolve({ circles: [{ groupId: CIRCLE }] })
       : callSkill(app, op));

@@ -5025,8 +5025,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         payload: { by: me, reveal, ...payloadFacts }, actor: me,
       }).catch(() => null);
       if (stmt) revokedIn.push({ circleId, address });
-      // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js)
-      if (stmt) speakAsHeard.retired(circleId, address);
+      // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
+      if (stmt) { speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId); }
       try {
         // the ban is a key-lane statement on the shared circle key: only the point writes it (handed the ADDRESS — public,
         // on the person's own row — never a key)
@@ -12452,7 +12452,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         // …and our WEBID, because a founder's own row can carry a pubKey that is neither of those:
         // `deriveRoster` gives a founder no keys, so the row comes from the display cache and brings
         // this device's pinboard identity with it. Without this the row reads as a stranger's.
-        selfWebid: chatId.pubKey,
+        selfWebid: chatId.pubKey, selfRef: circleSelfRef(circleId),
         // …and under the addresses this device moved off by a re-key and still holds: a member that has not taken the
         // move yet asks us there (speakAsHeard.js), and an address with no roster drops what it hears
         alsoAt: speakAsHeard.movedOff(circleId).filter((a) => Boolean(sa.agent.security?.selfIdentityFor?.(a))),
@@ -12476,9 +12476,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     circleStoreFor: (circleId) => householdService.stores.getStore(circleId),
     /** The circle a shell has on screen: its roster is read next (the start queue calls it first). */
     readCircleRosterFirst: (circleId) => readCircleRosterFirst(circleId),
-    /** A membership change landed in `circleId`: record again who may speak there (the sender check's half of a roster
-     *  read, now; never the peer bindings). On EVERY device, not only the one that made the change. */
+    /** A membership change landed: record again who may speak there, never the peer bindings (why: circleLanes `membershipLanded`). */
     rereadCircleSenders: (circleId) => rereadCircleRoster(circleId),
+    mayServeCircle: async (from, circleId) => circleSenders.maySpeakIn(circleId, from) || (await siblingsFor({ circleId })).includes(from),   // circleLanes `serveMembersOnly`
     /** Diagnostics for `/security-status`: how strong this device's membership check actually is. */
     circleSenderAuthorization: () => ({
       installed:               !!sa.senderAuthorizerInstalled,

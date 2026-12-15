@@ -17,7 +17,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { bootPersonWithLaptop } from './support/personWithLaptop.js';
-import { bootRealAgentNode, until, teardown, postSealed, readSealed } from './support/pairRealAgents.js';
+import { bootRealAgentNode, bindCircleAddresses, until, teardown, postSealed, readSealed } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 
@@ -44,6 +44,7 @@ async function restoreFrom({ phrase, file, relay }) {
   await consumeEnrollOffer({
     agent: node.agent, callSkill: (app, op, args) => node.agent.callSkill(app, op, args),
     sendPeerMessage: (to, payload, o) => node.agent.sendPeerMessage(to, payload, o), storage,
+    registerCirclePresence: (ids) => bindCircleAddresses([node], ...(ids ?? [C])),   // as every shell: it speaks from its circle address, and members serve only that
     contentPulls: (circleId, address) => node.chatCatchUp.requestFrom(address, circleId),
   });
   return node;

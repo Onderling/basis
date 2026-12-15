@@ -35,7 +35,7 @@ const board = async (node) => ((await node.agent.callSkill('pinboard', 'listOpen
 describe('a circle post crosses with slower sends (an early envelope from a not-yet-bound member address is parked)', () => {
   let ann, bob, carol;
   beforeAll(async () => {
-    [ann, bob, carol] = await Promise.all(['ann', 'bob', 'carol'].map((l) => bootRealAgentNode(l, { itemsLane: true, redeemTimeoutMs: 30_000 })));
+    [ann, bob, carol] = await Promise.all(['ann', 'bob', 'carol'].map((l) => bootRealAgentNode(l, { itemsLane: true })));
     for (const n of [ann, bob, carol]) delayWireSends(n);
     await connectNodesOverBus([ann, bob, carol]);
     await createCircle(ann, { setId: (id) => { G = id; }, name: 'Buurt', purpose: 'samen' });

@@ -355,7 +355,7 @@ the private roadmap. The principle above is the design of record.)*
 ### The personal history mirror — the record, kept and portable
 
 The log is the record, which raises the obvious question: what happens to it when the device is gone. The
-answer is a **sealed follower**. Turned on (it is off by default), the mirror copies the device log outward,
+answer is a **sealed follower**. On by default once a pod is attached (a person can turn it off), the mirror copies the device log outward,
 batch by batch, into storage the person controls — the pod first, though any read/write/delete/list backend
 fits. It adds no second authority: it follows, and restore hydrates those batches back through the *same*
 verify-on-ingest gates a peer's statements pass, so a tampered mirror can corrupt nothing — it can only fail
@@ -363,7 +363,9 @@ to verify. The seal proves a batch is the owner's, not that each statement in it
 is an ARRIVAL: every entry is handed to the rail that owns its lane (`restoreCheckFor`), which checks the statement's
 signature, circle and declared kind (a chat line also that the text shown is the text signed); an entry it refuses
 never lands and is counted. Whose key a statement is (the author↔member binding) is not judged at restore, since the
-roster is being restored at the same moment; every read decides it, as for a peer's statement.
+roster is being restored at the same moment; every read decides it, as for a peer's statement. A line is logged first and
+signed right after, so the mirror can hold two copies of it: the signed one lands. Between two signed copies the rule of an
+arrival decides (`statementSupersedes.js`: the author's own chain, then the hash).
 
 Three properties make it worth knowing:
 

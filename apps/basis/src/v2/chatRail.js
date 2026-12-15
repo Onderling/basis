@@ -32,6 +32,7 @@ import { rosterBindingVerifier } from './membershipRail.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
 import { DELIVERY_WAITING_ENTRY, HELD_FOR_HISTORY, isHeldLine } from './deliveryState.js';
 import { MEMBERSHIP_LANE } from './membershipManifest.js';
+import { statementSupersedes } from './statementSupersedes.js';
 
 /** The statement kinds the chat lane carries — DERIVED from the manifest's declared appends. */
 export const CHAT_RAIL_KINDS = entryKindRegistryFromManifests(chatManifest).kindsFor(CHAT_LANE);
@@ -228,30 +229,9 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
       // (a valid signature must not let anyone overwrite someone else's message).
       if (prevAuthor !== null && prevAuthor !== b.author) return { ok: false, reason: 'msgId claimed by another author' };
       if (prevBody?.hash === b.hash) return { ok: true, entry: existing, existed: true };
-      // Same author, different statement on the same msgId (their resend/edit). The winner is decided by
-      // the author's OWN CHAIN, never by arrival order — the live fan and a catch-up batch deliver in
-      // different orders, and both devices must keep the same version:
-      //   • the existing statement is an ANCESTOR of the new one → the new supersedes (a real edit);
-      //   • the new one is an ancestor of the existing → a stale re-delivery, dropped as `existed`;
-      //   • incomparable (a fork off the same head) → the deterministic hash tiebreak, same everywhere.
-      if (prevBody?.hash) {
-        const chain = new Map(storedStatements(circleId).map((s) => [s.body.hash, s.body]));
-        chain.set(b.hash, b);
-        const ancestorOf = (fromHash, target) => {
-          let cursor = fromHash; const seen = new Set();
-          while (cursor && !seen.has(cursor)) {
-            if (cursor === target) return true;
-            seen.add(cursor);
-            cursor = chain.get(cursor)?.parentHash ?? null;
-          }
-          return false;
-        };
-        const newSupersedes = ancestorOf(b.parentHash ?? null, prevBody.hash);
-        const staleRedelivery = !newSupersedes && ancestorOf(prevBody.parentHash ?? null, b.hash);
-        if (staleRedelivery) return { ok: true, entry: existing, existed: true };
-        if (!newSupersedes && String(b.hash).localeCompare(String(prevBody.hash)) < 0) {
-          return { ok: true, entry: existing, existed: true };   // the fork's deterministic loser
-        }
+      // Same author, different statement on the same msgId (their resend/edit): the author's own chain decides.
+      if (prevBody?.hash && !statementSupersedes(b, prevBody, () => storedStatements(circleId).map((s) => s.body))) {
+        return { ok: true, entry: existing, existed: true };
       }
     }
     // Derive the render entry FROM THE VERIFIED BODY — never from any unsigned wrapper around it.

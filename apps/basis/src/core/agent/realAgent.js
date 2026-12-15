@@ -564,7 +564,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A phrase ceremony ran on this device and has not been finished (the restore-finish flow). Read once
   // at boot; the flow's first step clears it, so the shell asks exactly once.
   let restorePendingAtBoot = false;
-  try { restorePendingAtBoot = !!(await ownerRootVault.get(RESTORE_PENDING_KEY)); } catch { restorePendingAtBoot = false; }
+  let addedBesideAtBoot = false;   // …and that ceremony ADDED this device beside one the person holds (Add a device)
+  try {
+    const note = await ownerRootVault.get(RESTORE_PENDING_KEY);
+    restorePendingAtBoot = !!note;
+    addedBesideAtBoot = !!note && JSON.parse(note)?.added === true;
+  } catch { /* no note, or one that does not say: a restore */ }
   let ownerRoot = null;
   let custodySeed = null;            // delegation mode: the key door's (delegation) seed
   if (custody.mode === 'delegation') {
@@ -663,8 +668,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       } catch { restoreAt = null; }
       if (restoreAt && mark?.restoreAt !== restoreAt) {
         // DUE TO RETIRE from the first start: the other devices still count as the person until a retire goes through
-        // (it clears this), so Today's card asks for it from the restore on, not only after a retire was tried and held
-        mark = { restoreAt, lifted: null, retirePending: true };
+        // (it clears this), so Today's card asks for it from the restore on, not only after a retire was tried and held.
+        // Not on an ADDED device: its card would retire the device the person still holds
+        mark = { restoreAt, lifted: null, retirePending: !addedBesideAtBoot };
         try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(mark)); } catch { /* held for this start at least */ }
       }
     }
@@ -4856,10 +4862,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       catch { /* a registry that cannot be read leaves the named stores to the list's own constants */ }
       // each persona's CURRENT circle-root epoch, from the offer's sealed part (after a re-key it is not 0)
       let epochs = {};
-      try { const pendingOffer = opts.enrollOfferStorage ? await pendingEnrollOffer(opts.enrollOfferStorage) : null; epochs = pendingOffer ? openOfferEpochs(pendingOffer, mnemonic) : {}; } catch { epochs = {}; }
+      let addedBeside = false;   // an offer in hand: a device the person holds showed it
+      try { const pendingOffer = opts.enrollOfferStorage ? await pendingEnrollOffer(opts.enrollOfferStorage) : null; addedBeside = !!pendingOffer; epochs = pendingOffer ? openOfferEpochs(pendingOffer, mnemonic) : {}; } catch { epochs = {}; }
       const r = await restoreOwnerRoot({
         mnemonic, rootKeyStore, chatVault: chatVaultBacking, markerVault: ownerRootVault,
-        enrollDevice: { ...(label ? { label } : {}) }, throwawayCircleIds, personas: pickedPersonas, withDefault, epochs,
+        enrollDevice: { ...(label ? { label } : {}) }, throwawayCircleIds, personas: pickedPersonas, withDefault, epochs, addedBeside,
       });
       if (!r.ok) {
         if (r.code === 'no-persona') return [DataPart({ ok: false, outcome: 'no-persona', error: 'no-persona' })];

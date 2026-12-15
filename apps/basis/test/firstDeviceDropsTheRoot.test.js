@@ -83,6 +83,21 @@ describe('the first device confirms the words, and stops keeping the root', () =
     expect((await again.callSkill('household', 'revealOwnerPhrase', {})).mnemonic).toBe(mnemonic);
   });
 
+  it('the agent says whether the words are here, without showing them: until they are typed back, never after, never on a restored device', async () => {
+    const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+    const a = await boot(vaults);
+    const { mnemonic } = await a.callSkill('household', 'revealOwnerPhrase', {});
+    expect(a.recoveryWordsHere()).toBe(true);
+    await a.callSkill('household', 'confirmOwnerPhrase', { mnemonic });
+    expect(a.recoveryWordsHere(), 'typed back, before the restart').toBe(false);
+    expect((await boot(vaults)).recoveryWordsHere(), 'typed back, after the restart').toBe(false);
+    const other = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+    expect(await (await boot(other)).callSkill('household', 'restoreOwnerPhrase', { mnemonic })).toMatchObject({ ok: true });
+    const restored = await boot(other);
+    expect(restored.recoveryWordsHere(), 'restored').toBe(false);
+    expect(await restored.callSkill('household', 'revealOwnerPhrase', {})).toMatchObject({ error: 'phrase-not-stored' });
+  });
+
   it('one wrong word, or another person\'s phrase: refused, and the root stays', async () => {
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
     const a = await boot(vaults);

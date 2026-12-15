@@ -28,6 +28,14 @@ describe('Vandaag on the phone', () => {
     expect((sheet.match(/\{t\(c\.titleKey\)\}/g) ?? []).length).toBe(3);
     expect(sheet).toMatch(/chipOn: \{[^}]*backgroundColor/);
   });
+  it('the cards outside the fold stand above the closed line, always painted; both shells ask the agent if the words are here', () => {
+    const standing = view.indexOf('{standing.map(onbCard)}');
+    expect(standing).toBeGreaterThan(0);
+    expect(standing).toBeLessThan(view.indexOf('testID="onb-strip"'));
+    expect(view).toMatch(/\{\(open \? cards : \[\]\)\.map\(onbCard\)\}/);
+    const web = readFileSync(resolve(__dirname, '../../basis/web/v2/circleApp.js'), 'utf8');
+    for (const src of [launcher, web]) expect(src).toMatch(/keyCardPending\(onboardingFlags, \{ wordsHere: \(\) => \S+\?\.recoveryWordsHere\?\.\(\) \}\)/);
+  });
   it('the onboarding card: Begrepen a text link; no "meer" under the strip; an empty block no grey box', () => {
     expect(view).toMatch(/onboarding_intro_dismiss" a=\{\{ kind: 'intro-seen' \}\} variant="ghost"/);
     expect(view).toMatch(/typeof onMore === 'function' && blockOpensWhole\(block\)/);

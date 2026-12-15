@@ -2959,3 +2959,18 @@ is signed, and one that arrives is refused. (6) Every start signs the kept lines
 **Limits, named:** only the chat lane asks for the member list. The other lanes a person writes in (items, governance)
 still go on their own answer; not measured yet. A phone lost while it keeps a line loses that line: it was never sent, and no
 copy holds it.
+
+## 2026-12-15 — The retire card stands outside Today's folded line, and the key card shows only where the words are (Frits decided the first; Fable ruled the second)
+
+**Status:** decided; built with this entry.
+
+**Context:** Today folds its set-up cards into one closed line that counts them. After a restore whose retire was held,
+the card that finishes the retire sat in that fold, among cards that can wait, while the old device still counts as the
+person. The restored device also showed the key card, whose button opens words that device does not hold.
+
+**Decision:** (1) the retire card is visible at once, above the line, and the line does not count it. Only that card; the
+others stay folded. (2) The key card shows only on a device that still holds the recovery words. A restored device, and
+one whose words were typed back, shows none.
+
+**Where:** `materializeOnboarding` (`standing` beside `cards`) and `keyCardPending` in `apps/basis/src/v2/`; the agent
+answers `recoveryWordsHere` without showing the words or asking for the device's lock. Web and phone paint the same lists.

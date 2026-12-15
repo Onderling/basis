@@ -2998,5 +2998,6 @@ signed. Not in `mayChain` or `heldOf`: the retire asks the hold first, and would
 serves it again from the new address), so it has no check. A proposal is refused in words while its lane has no answer,
 and passes after the retire.
 
-**Limit, named:** a person who never retires their other devices sends nothing in such a circle; the retire card on Today
-asks for it.
+**Limits, named:** a person who never retires their other devices sends nothing in such a circle; the retire card on Today
+asks for it. A device that was itself removed cannot tell that from waiting for its new address: it keeps its line and
+says "once it is here", which never comes. Before this the line was shown as sent.

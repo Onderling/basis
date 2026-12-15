@@ -760,7 +760,7 @@
         "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
       },
       "address_waiting": {
-        "text": "Waiting for your new address in this circle, from your other device. It goes by itself after that.",
+        "text": "Waiting for your new address in this circle, from your other device. Once it is here, this goes by itself.",
         "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."
       },
       "held_waiting": {

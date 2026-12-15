@@ -82,3 +82,44 @@ describe('a row shows what the current person key vouched for', () => {
     expect(addressesOf(b)).toEqual([addrOf(1), addrOf(2), addrOf(3)]);
   });
 });
+
+/**
+ * A word that checked out is remembered for the life of the process (the signature memo, docs/decisions.md 2026-11-12).
+ * Only the signature is: whether the address still stands is decided on every read. So each case reads the row once
+ * with the word good (now it is remembered), then changes one thing and reads again in the same process.
+ */
+describe('a remembered word never keeps an address that stopped', () => {
+  const held = { 1: wordFor(1, 1), 2: wordFor(2, 1) };
+  const readOnceGood = () => {
+    const b = rowOf({ redemptions: [bram(held)], spineStatements: [rotation(1)] });
+    expect(addressesOf(b), 'both words are good at version 1').toEqual([addrOf(1), addrOf(2), addrOf(3)]);
+  };
+
+  it('the older version dropped: after the rotation the same remembered words keep nothing', () => {
+    readOnceGood();
+    const b = rowOf({ redemptions: [bram(held)], spineStatements: [rotation(1), rotation(2)] });
+    expect(addressesOf(b)).toEqual([addrOf(3)]);
+  });
+
+  it('a new word: another one in its place at the same version, not signed by the key, is checked and refused', () => {
+    readOnceGood();
+    const b = rowOf({ redemptions: [bram({ ...held, 2: wordFor(2, 1, { seed: seedOf(99) }) })], spineStatements: [rotation(1)] });
+    expect(addressesOf(b)).toEqual([addrOf(1), addrOf(3)]);
+  });
+
+  it('a revoke: the retired address leaves, though its word is remembered and still at the current version', () => {
+    readOnceGood();
+    const b = rowOf({ redemptions: [bram(held)], spineStatements: [rotation(1), { kind: 'address-revoke', author: 'B', subject: addrOf(2) }] });
+    expect(addressesOf(b)).toEqual([addrOf(1), addrOf(3)]);
+    expect(b.retiredAddresses.map((r) => r.address)).toEqual([addrOf(2)]);
+  });
+
+  it('a re-key: the new address stands on its new word, the old one is gone with its remembered word', () => {
+    readOnceGood();
+    const b = rowOf({
+      redemptions: [bram({ ...held, 3: wordFor(3, 2) })],
+      spineStatements: [rotation(1), rotation(2), { kind: 'address-revoke', author: 'B', subject: addrOf(1) }],
+    });
+    expect(addressesOf(b)).toEqual([addrOf(3)]);
+  });
+});

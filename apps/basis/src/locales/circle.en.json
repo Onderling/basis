@@ -751,6 +751,10 @@
         "text": "Not sent: this persona has no connection to the circle (tap to retry)",
         "doc": "The circle belongs to one of your personas and that persona has no connection of its own to the circle's relay right now, so the message did not leave (it is never sent under another identity). Retryable once the connection is back."
       },
+      "history_waiting": {
+        "text": "Waiting for an answer from another member of this circle. It goes by itself after that.",
+        "doc": "A line written in a circle whose history a restored device is still getting back: kept here, signed and sent by itself once a member answered. Not a failure, no retry."
+      },
       "held_waiting": {
         "text": "Waiting for a connection. It goes by itself once there is one.",
         "doc": "A message to a contact is held on this device because it has no connection to send on (no connection point yet). Not a failure: it leaves by itself once there is one, and the bubble moves on. Pairs with the pending state."

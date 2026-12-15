@@ -1714,12 +1714,18 @@ the ceremony then re-keys above it. A hold that was answered earlier does not co
 fresh one, at the epoch tried. When no epoch answers (the members are all away), the device goes back to the epoch it
 started at and does not seek again for five minutes.
 
+*What the person writes meanwhile* is kept, unsigned, says what it waits for, and goes by itself (`signHeld` in
+`chatRail.js`). It waits while the chat or the member list of the circle has not answered, and while the address this
+device stands at is retired there on its own membership lane, or is only being tried (`addressStanding.js`, decided
+2026-12-15). The second question is asked where the line is signed and never by a ceremony: the retire is what moves the
+address. The person's other device is in the same place between a re-key elsewhere and its own new root. An item needs no
+such check: it is served from the new address afterwards.
+
 *Where the runtime does not match this yet:* a re-key run on a device that does not sign for the circle at that
 moment says the next address by announcement only; a restored device keeps no previous root, so in a circle of two
 nobody else can carry its new address to a member who missed the announcement, and that member's door refuses the
-announcement itself when it comes from the new address; a circle held by the restore hold shows a failed send, not
-what it waits for; and none of this is yet pinned as one table of cases (which act, whether the member was away,
-a circle of two or three). The capability page has each mechanism's files and proofs:
+announcement itself when it comes from the new address. The cases (which act, whether the member was away, a circle of
+two or three) are one table of tests, `addressChangeTable.relay.test.js`. The capability page has each mechanism's files and proofs:
 [`catalogue/keys-devices-and-recovery.md`](catalogue/keys-devices-and-recovery.md).
 
 **Mute hides, eviction refuses.** Muting a person is a view-time filter at the one projection every chat

@@ -4,7 +4,6 @@
  * this is its one composition over the device's personas: the moves of the root, and which circles are asked.
  */
 import { deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
-import { installCircleSigningIdentities } from '../../v2/circleSigningIdentity.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
 import { createRestoreEpochSeek, circlesWithMembersByPersona, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
@@ -17,12 +16,9 @@ import { CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
  * @param {(circleId: string) => string} a.selfRefOf  this device's self in the circle
  * @param {Function} a.callSkill                    the agent's waist
  * @param {{answeredHere: Function}} a.memberAnswers  does a member answer where this device stands (restoreEpochSeek.js)
- * @param {Function} a.circleAddressFor
- * @param {Function} a.circleIdentityFor
- * @param {Function} a.registerCircleSelf
- * @param {Set<Function>} a.circleRootMovedListeners  who hears the root move (a shell's re-registration)
+ * @param {{installIn: Function, tell: Function}} a.rootMove  what follows a move of the root (circleRootMove.js)
  */
-export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill, memberAnswers, circleAddressFor, circleIdentityFor, registerCircleSelf, circleRootMovedListeners }) {
+export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill, memberAnswers, rootMove }) {
   /** The highest circle-root epoch this self's rows show in these circles (live or retired), or -1. */
   const highestEpochOnRows = async (profileSeed, circles) => {
     let hi = -1;
@@ -79,14 +75,8 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
           moveTo: async (epoch) => {
             // a seek keeps no previous root: this device spoke from neither (the restore's hold), so nothing to hand over
             await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch, seek: true });
-            try {
-              installCircleSigningIdentities({
-                circleIds: moved, circleAddressFor, circleIdentityFor,
-                registerSelfIdentity: registerCircleSelf,
-                onFailed: (cid) => console.warn(`[restore-epoch] no per-circle signing identity for ${cid} at epoch ${epoch}`),
-              });
-            } catch (err) { console.warn(`[restore-epoch] the per-circle identities were not installed: ${err?.message ?? err}`); }
-            await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: moved }); } catch { /* a shell's re-registration is best-effort */ } }));
+            await rootMove.installIn(moved, { tag: 'restore-epoch', when: `at epoch ${epoch}` });
+            await rootMove.tell({ epoch, circleIds: moved });
           },
           // a fresh answer, not the hold's: a circle the hold counts answered must answer again at the epoch tried
           answeredAt: async () => (await memberAnswers.answeredHere([...mine])).size > 0,

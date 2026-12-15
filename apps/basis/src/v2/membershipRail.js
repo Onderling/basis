@@ -252,10 +252,10 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     if (version !== null) revokes.set(circleId, { version, bodies });
     return bodies;
   };
-  const ownBinding = membershipBindingVerifier(callSkill, {
+  const ownFacts = {
     circleIdentityFor, ownCeremonyCommitmentFor, ownCeremonyNonceFor, chainFor, revokesFor,
     storedFor: (circleId) => { try { return railRef.current?.storedStatements?.(circleId) ?? []; } catch { return []; } },
-  });
+  };
   const rail = makeCircleEntryRail({
     // a statement here also names its author's own heads on the governance and items lanes: their rules and settings
     // changes and their moderation came before it, readably on every device (a forked key's earlier acts stand by that
@@ -268,14 +268,15 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     declaredKinds: MEMBERSHIP_RAIL_KINDS,
     // the only statements the roster fold calls dead (`superseded`: member properties a later one replaced)
     compactableKinds: ['member-props'],
-    verifyBinding: verifyBinding ?? ownBinding,
+    verifyBinding: verifyBinding ?? membershipBindingVerifier(callSkill, ownFacts),
   });
+  const { ownRetirement } = membershipBindingVerifier(callSkill, ownFacts);
   /** Whether the address this device speaks from in a circle is retired, as its OWN copy of this lane says: what it signs
    *  now reaches no member who folded that. So until a ceremony or a hand-over moves it, a person's line is kept. */
   rail.ownAddressRetired = async (circleId) => {
     try {
       const mine = (await circleIdentityFor(circleId))?.pubKey;
-      return !!mine && ownBinding.ownRetirement(circleId, mine, refIn(circleId)) !== null;
+      return !!mine && ownRetirement(circleId, mine, refIn(circleId)) !== null;
     } catch { return false; }
   };
   railRef.current = rail;

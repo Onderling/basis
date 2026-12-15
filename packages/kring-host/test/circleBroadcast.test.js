@@ -153,6 +153,15 @@ describe('broadcastCircleFanOut', () => {
     expect(map.get('m1')).toBe('failed');       // the bubble says so
   });
 
+  it('a line the host HOLDS is waiting, with the host\'s reason — nothing is sent and nothing failed', async () => {
+    const reasons = [];
+    const map = { set: (id, state, o) => reasons.push([state, o?.reason ?? null]), get: () => null };
+    const calls = [];
+    await broadcastCircleFanOut({ ...base, rawCallSkill: async (...c) => { calls.push(c); return {}; }, deliveryStateMap: map, signStatement: async () => ({ held: 'circle-history' }) });
+    expect(calls).toHaveLength(0);
+    expect(reasons).toEqual([['pending', null], ['pending', 'circle-history']]);
+  });
+
   // (The media wire-whitelist moved into the rail's signEntry — pinned by the media DOM journey.)
 
   it('pending → undeliverable when every error is permanent (recipient-pubkey-unknown)', async () => {

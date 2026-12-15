@@ -16,6 +16,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
@@ -44,6 +47,17 @@ const chatIn = (node, circleId) => node.chatRail.storedStatements(circleId)
 describe('a restore from an old copy does not write to a person removed since', () => {
   let relay; let anna; let bea; let cas; let annaAgain; let file; let receivedBefore;
   const newPhoneVaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+  // what the new phone keeps on its disk, so it can be closed and opened again
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-roster-'));
+  const newPhoneDisk = {
+    ...newPhoneVaults, hostVault: new VaultMemory(), registryBackend: createMemoryBackend(), ...log(),
+    pinboardPersistDb: { path: path.join(dir, 'pinboard-state.json') }, householdPersistDb: { path: path.join(dir, 'household-state.json') },
+  };
+  const openNewPhone = async (label) => {
+    const node = await bootRealAgentNode(label, { agentOpts: newPhoneDisk });
+    await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
+    return node;
+  };
 
   beforeAll(async () => {
     relay = await startJourneyRelay();
@@ -96,8 +110,7 @@ describe('a restore from an old copy does not write to a person removed since', 
     const pre = await bootRealAgentNode('anna2-pre', { agentOpts: newPhoneVaults });
     expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true });
     await teardown(pre);
-    annaAgain = await bootRealAgentNode('anna2', { agentOpts: { ...newPhoneVaults, registryBackend: createMemoryBackend(), ...log() } });
-    await annaAgain.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => annaAgain._routerRef.fn?.(env), awaitRelayReady: true });
+    annaAgain = await openNewPhone('anna2');
   }, 240_000);
 
   afterAll(async () => {
@@ -131,6 +144,14 @@ describe('a restore from an old copy does not write to a person removed since', 
     await new Promise((r) => setTimeout(r, 4_000));
     expect(signedByAnna(), 'the restored phone signed a line before its history answered').toBe(false);
     expect(chatIn(cas, HUIS), 'Cas, removed after the copy, holds what Anna wrote while held').not.toContain(AFTER);
+
+    // …and the app is closed and opened again: the line is still there, still held, and still goes out below
+    await teardown(annaAgain);
+    annaAgain = await openNewPhone('anna2-again');
+    await bindCircleAddresses([annaAgain], HUIS);
+    await bindCircleAddressKeysFor({ agent: annaAgain.agent, circleId: HUIS });
+    expect(annaAgain.agent.restoreHoldStatus?.()?.held, 'the restart lifted the hold').toBe(true);
+    expect(signedByAnna(), 'the restart signed the held line').toBe(false);
 
     // 2 · Bea is back: her answer carries Cas's removal, and only then is the held line signed and sent
     await bea.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => bea._routerRef.fn?.(env), awaitRelayReady: true });

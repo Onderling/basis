@@ -2937,6 +2937,29 @@ proven, epoch 0 and the seek, as before. (2) The box restores by enrolment, whos
 offer hands the enrolling device's epochs; it has no phrase restore. (3) A file from a device that had no circle root
 (its addresses derived from the device seed) is refused here; it loads after a restore without it.
 
+## 2026-12-15 — A line written under the restore's hold waits for the member list too, and is kept in the log (amends 2026-12-03, "A restored device holds its own statements until its history answered"; Fable ruled the first part)
+
+**Status:** decided; built with this entry.
+
+**Context:** the hold lifts per lane. A person's line was signed and sent as soon as the chat lane answered, also when
+the membership lane had not. A restored member list is as old as the recovery file, so that line went to someone removed
+since (seen over a relay, 2026-12-15). Held lines were also remembered in memory only: after a restart the line was never
+sent, and its bubble said it was.
+
+**Decision:** (1) a line a person writes in a held circle is signed when the circle's chat AND its membership answered.
+(2) The wait is a mark on the line's own log entry (`payload.heldFor`), read by `signHeld`, so a restart keeps it. (3) The
+bubble says what it waits for, not "Send failed"; the words move on when the log shows the line signed.
+(4) A line is signed once, whoever asks: the entry is read again after the last await, and a statement put there meanwhile
+stands. (5) Only the device that wrote a kept line signs it. The line stays out of the person's mirror and export until it
+is signed, and one that arrives is refused. (6) Every start signs the kept lines whose hold is gone.
+
+**Where:** `heldForHistory` and `signHeld` in `apps/basis/src/v2/chatRail.js`. Not in the hold itself (`mayChain`,
+`heldOf`): the retire asks the hold first and would wait for itself.
+
+**Limits, named:** only the chat lane asks for the member list. The other lanes a person writes in (items, governance)
+still go on their own answer; not measured yet. A phone lost while it keeps a line loses that line: it was never sent, and no
+copy holds it.
+
 ## 2026-12-15 — The retire card stands outside Today's folded line, and the key card shows only where the words are (Frits decided the first; Fable ruled the second)
 
 **Status:** decided; built with this entry.

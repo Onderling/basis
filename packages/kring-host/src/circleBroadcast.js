@@ -179,17 +179,20 @@ export function broadcastCircleFanOut({ rawCallSkill, circleId, msgId, text, ts,
     // the chat rail's sign-the-appended-entry hook, and receivers verify at their rail before anything
     // renders. What fans is signed; a bot bubble or self-scoped line never fans, so it never needs a
     // signature. No signature (no rail / no circle key resolvable) is a DELIVERY FAILURE, marked
-    // honestly on the bubble — the unsigned envelope is gone.
+    // honestly on the bubble — the unsigned envelope is gone. `{ held: <reason> }` instead of a statement: the host keeps
+    // the line and sends it itself later, so nothing goes now and the bubble waits, with that reason.
     .then(async () => {
       const statement = typeof signStatement === 'function'
         ? await Promise.resolve(signStatement(circleId, msgId)).catch(() => null)
         : null;
+      if (typeof statement?.held === 'string') return { held: statement.held };
       if (!statement) throw new Error('no circle signing available — message not fanned');
       return rawCallSkill('pinboard', 'broadcastCircleChatStatement', {
         groupId: circleId, event: statement, msgId, ts,
       });
     })
     .then((r) => {
+      if (typeof r?.held === 'string') { mark('pending', r.held); return; }
       const state = classifyFanOut(r);
       if (state !== 'maybe-received') console.info('[circle-chat] fan-out', state, '—', r?.error ?? r?.errors);
       mark(state, fanOutReason(r));

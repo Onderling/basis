@@ -40,6 +40,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
+import { EventLog } from '../src/eventLog.js';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
@@ -67,6 +68,9 @@ const arrives = (node, circleId, text, why) => until(
   { timeout: 25_000, step: 200 },
 ).then((got) => expect(got, why).toBe(true));
 
+/** Each phone with its device log, as every shell hands one: without it there is no membership lane to answer. */
+const withLog = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
+
 describe('a restored phone is still a member — the circles talk to it again', () => {
   let relay; let anna; let bea; let annaAgain; let phrase; let file; let bootstrap; let oldAddr;
   // Fresh vaults for the NEW phone: nothing carries over but the phrase and the file, which is the
@@ -83,9 +87,9 @@ describe('a restored phone is still a member — the circles talk to it again', 
     // the old one would be refused by the double and never by the product.
     const beaRef = {}; const anna2Ref = {};
     anna = await bootRealAgentNode('anna', {
-      agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend() },
+      agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), ...withLog() },
     });
-    bea = await bootRealAgentNode('bea', { verifyChatBinding: rosterBindingVerifier((app, op, args) => beaRef.node.agent.callSkill(app, op, args)) });
+    bea = await bootRealAgentNode('bea', { agentOpts: withLog(), verifyChatBinding: rosterBindingVerifier((app, op, args) => beaRef.node.agent.callSkill(app, op, args)) });
     beaRef.node = bea;
     await connectNodesOverRelay([anna, bea], { relayUrl: relay.url });
 
@@ -130,7 +134,7 @@ describe('a restored phone is still a member — the circles talk to it again', 
     await teardown(pre);
 
     annaAgain = await bootRealAgentNode('anna2', {
-      agentOpts: { ...newPhoneVaults, registryBackend: createMemoryBackend() },
+      agentOpts: { ...newPhoneVaults, registryBackend: createMemoryBackend(), ...withLog() },
       verifyChatBinding: rosterBindingVerifier((app, op, args) => anna2Ref.node.agent.callSkill(app, op, args)),
     });
     anna2Ref.node = annaAgain;

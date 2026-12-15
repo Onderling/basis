@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { ceremonyOutcomeText, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { restoreFinishOutcome, heldRetireView } from '../../src/v2/restoreFinishView.js';
-import { onboardingCards } from '../../src/v2/onboardingStrip.js';
+import { onboardingCards, materializeOnboarding } from '../../src/v2/onboardingStrip.js';
 import { HISTORY_LOADING } from '../../src/v2/restoreHold.js';
 
 const t = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key);
@@ -50,6 +50,15 @@ describe('Today says a retire is unfinished', () => {
   it('a retire card while one is pending, right after the key card', () => {
     const cards = onboardingCards({ handle: 'noor', inCircle: true, introSeen: true, keyPending: true, retirePending: true });
     expect(cards.map((c) => c.id)).toEqual(['key', 'retire']);
+  });
+
+  it('it stands outside the fold, and the fold counts only the rest', async () => {
+    const at = (o) => materializeOnboarding({ id: 'o' }, { callSkill: async () => ({ entry: { handle: 'noor' } }), circles: [{ id: 'c1' }], introSeen: async () => true, ...o });
+    const both = await at({ keyPending: async () => true, retirePending: () => true });
+    expect([both.content.standing, both.content.cards]).toEqual([[{ id: 'retire' }], [{ id: 'key' }]]);
+    const alone = await at({ retirePending: () => true });
+    expect([alone.status, alone.content.standing, alone.content.cards]).toEqual(['ok', [{ id: 'retire' }], []]);
+    expect((await at({ keyPending: async () => true })).content.standing).toEqual([]);
   });
 
   it('no retire card otherwise', () => {

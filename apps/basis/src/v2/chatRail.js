@@ -30,7 +30,9 @@ import { cardForCircleWire } from '@onderling/kring-host/circleBroadcast';
 import { chatManifest, CHAT_LANE } from './chatManifest.js';
 import { rosterBindingVerifier } from './membershipRail.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
-import { DELIVERY_WAITING_ENTRY } from './deliveryState.js';
+import { DELIVERY_WAITING_ENTRY, HELD_FOR_HISTORY, isHeldLine } from './deliveryState.js';
+import { MEMBERSHIP_LANE } from './membershipManifest.js';
+import { statementSupersedes } from './statementSupersedes.js';
 
 /** The statement kinds the chat lane carries — DERIVED from the manifest's declared appends. */
 export const CHAT_RAIL_KINDS = entryKindRegistryFromManifests(chatManifest).kindsFor(CHAT_LANE);
@@ -65,9 +67,13 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
   }
   if (typeof circleIdentityFor !== 'function') return null;
   const bindingOkForeign = verifyBinding ?? rosterBindingVerifier(callSkill);
-  /** Lines written while the restore's hold was on (msgId → circleId): signed by `signHeld` when it lifts. */
-  const heldLines = new Map();
-
+  /**
+   * Whether the restore's hold keeps a line written here for now: until this circle's chat history answered (to chain from
+   * the real head), AND its membership did. A restored member list is as old as the recovery file, so a line sent on the
+   * chat's answer alone would go to someone removed since.
+   */
+  const heldForHistory = async (circleId) => typeof mayChain === 'function'
+    && !((await mayChain(circleId, CHAT_LANE)) && (await mayChain(circleId, MEMBERSHIP_LANE)));
   /** The stored signed chat statements for one circle (raw — verification is the read side's job). */
   const storedStatements = (circleId) => eventLog
     .query({})
@@ -103,12 +109,12 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     const at = typeof ts === 'number' ? ts : Date.now();
-    // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, and is remembered; `signHeld`
-    // signs it from the real head when the hold lifts. Never dropped, never chained from nothing.
-    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) {
+    // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, marked as held on its own log
+    // entry (a restart keeps it); `signHeld` signs it from the real head when the hold lifts. Never dropped, never
+    // chained from nothing.
+    if (await heldForHistory(circleId)) {
       const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
-      const entry = eventLog.append(held);
-      heldLines.set(msgId, circleId);
+      const entry = eventLog.append({ ...held, payload: { ...held.payload, heldFor: HELD_FOR_HISTORY } });
       return { entry, statement: null };
     }
     // The WIRE payload — the explicit whitelist of what leaves this device, inside the signature.
@@ -137,18 +143,34 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    * render event first (unchanged code); the FAN then calls this to sign it: the wire payload is built
    * from the entry, the statement is attached in place (`append` replaces on id), and the statement is
    * returned for the signed fan. What never fans (bot bubbles, self-scoped lines) is never signed.
-   * Returns null when the entry is missing, already signed, or no circle signer resolves.
+   * Returns null when the entry is missing or no circle signer resolves, and `{ held: <reason> }` when the restore's
+   * hold keeps the line for now: waiting, not failed (`signHeld` sends it).
    */
   async function signEntry(circleId, msgId) {
-    const entry = findEntry(msgId);
-    if (!entry || entry.payload?.circleId !== circleId) return null;
-    if (entry.payload?.statement?.sig) return entry.payload.statement;   // already signed (a retry re-fans it)
+    const { statement = null, held = null } = (await signNow(circleId, msgId)) ?? {};
+    return held ? { held } : statement;
+  }
+
+  /** `signEntry`'s work, saying too whether THIS call signed it (`signedHere`): two runs may want the same line. */
+  async function signNow(circleId, msgId) {
+    const before = findEntry(msgId);
+    if (!before || before.payload?.circleId !== circleId) return null;
+    if (before.payload?.statement?.sig) return { statement: before.payload.statement };   // already signed (a retry re-fans it)
     let identity = null;
     try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
+    const isHeld = await heldForHistory(circleId);
+    // THE LAST AWAIT IS ABOVE: from here to the append nothing else runs. So the line is read again now; signed meanwhile by
+    // another run (every lane's answer starts one, a tap on "send again" too), that statement stands. Two would fork the chain.
+    const entry = findEntry(msgId);
+    if (!entry) return null;
+    if (entry.payload?.statement?.sig) return { statement: entry.payload.statement };
+    const { heldFor, ...p } = entry.payload ?? {};   // signed, the line is not held any more
     // held (restoreHold): the line stays unsigned and owed, and is signed and fanned when the hold lifts
-    if (typeof mayChain === 'function' && !(await mayChain(circleId, CHAT_LANE))) { heldLines.set(msgId, circleId); return null; }
-    const p = entry.payload ?? {};
+    if (isHeld) {
+      if (heldFor !== HELD_FOR_HISTORY) eventLog.append({ ...entry, payload: { ...p, heldFor: HELD_FOR_HISTORY } });
+      return { held: HELD_FOR_HISTORY };
+    }
     const wire = {
       msgId, ts: entry.ts,
       ...(typeof p.text === 'string' ? { text: p.text } : {}),
@@ -163,7 +185,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     const deps = frontier(bodies).filter((h) => h !== parent);
     const statement = signSpine(identity, { kind: 'message', circleId, subject: msgId, payload: wire, parent, deps });
     eventLog.append({ ...entry, payload: { ...p, statement } });
-    return statement;
+    return { statement, signedHere: true };
   }
 
   /**
@@ -207,30 +229,9 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
       // (a valid signature must not let anyone overwrite someone else's message).
       if (prevAuthor !== null && prevAuthor !== b.author) return { ok: false, reason: 'msgId claimed by another author' };
       if (prevBody?.hash === b.hash) return { ok: true, entry: existing, existed: true };
-      // Same author, different statement on the same msgId (their resend/edit). The winner is decided by
-      // the author's OWN CHAIN, never by arrival order — the live fan and a catch-up batch deliver in
-      // different orders, and both devices must keep the same version:
-      //   • the existing statement is an ANCESTOR of the new one → the new supersedes (a real edit);
-      //   • the new one is an ancestor of the existing → a stale re-delivery, dropped as `existed`;
-      //   • incomparable (a fork off the same head) → the deterministic hash tiebreak, same everywhere.
-      if (prevBody?.hash) {
-        const chain = new Map(storedStatements(circleId).map((s) => [s.body.hash, s.body]));
-        chain.set(b.hash, b);
-        const ancestorOf = (fromHash, target) => {
-          let cursor = fromHash; const seen = new Set();
-          while (cursor && !seen.has(cursor)) {
-            if (cursor === target) return true;
-            seen.add(cursor);
-            cursor = chain.get(cursor)?.parentHash ?? null;
-          }
-          return false;
-        };
-        const newSupersedes = ancestorOf(b.parentHash ?? null, prevBody.hash);
-        const staleRedelivery = !newSupersedes && ancestorOf(prevBody.parentHash ?? null, b.hash);
-        if (staleRedelivery) return { ok: true, entry: existing, existed: true };
-        if (!newSupersedes && String(b.hash).localeCompare(String(prevBody.hash)) < 0) {
-          return { ok: true, entry: existing, existed: true };   // the fork's deterministic loser
-        }
+      // Same author, different statement on the same msgId (their resend/edit): the author's own chain decides.
+      if (prevBody?.hash && !statementSupersedes(b, prevBody, () => storedStatements(circleId).map((s) => s.body))) {
+        return { ok: true, entry: existing, existed: true };
       }
     }
     // Derive the render entry FROM THE VERIFIED BODY — never from any unsigned wrapper around it.
@@ -262,6 +263,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    *  local bot's; one naming anyone else would show as THEIR message, so it is refused like a bad signature. */
   const checkEntry = (entry) => {
     if (!entry || entry.type !== CHAT_LANE) return false;
+    if (isHeldLine(entry)) return false;   // kept back on the device that wrote it, which signs it: here it would be signed a second time
     const p = entry.payload ?? {};
     if (p.statement === undefined || p.statement === null) {
       return UNSIGNED_LOCAL_ACTORS.has(entry.actor) || (typeof p.circleId === 'string' && entry.actor === refIn(p.circleId));
@@ -273,14 +275,15 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
 
   /**
    * SIGN WHAT THE HOLD KEPT — when the restore's hold lifts: every line written meanwhile is signed now, from the real
-   * head, in the order it was written. Returns `[{circleId, statement}]` for the fan; a line still held stays kept.
+   * head, in the order it was written. Read from the log, so a line written before a restart goes too. Returns
+   * `[{circleId, statement}]` for the fan, only what this run signed; a line still held stays kept.
    */
   async function signHeld() {
     const out = [];
-    for (const [msgId, circleId] of [...heldLines]) {
-      heldLines.delete(msgId);
-      const statement = await signEntry(circleId, msgId);
-      if (statement) out.push({ circleId, statement });
+    const held = eventLog.query({}).filter(isHeldLine).reverse();   // the log is newest-first
+    for (const { id, payload: { circleId } } of held) {
+      const r = await signNow(circleId, id);
+      if (r?.signedHere) out.push({ circleId, statement: r.statement });
     }
     return out;
   }

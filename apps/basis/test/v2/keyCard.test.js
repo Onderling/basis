@@ -3,8 +3,8 @@
  * THE RECOVERY PHRASE NEVER SHOWS BY ITSELF. It is the owner root: on screen in a café is a key handed to whoever
  * looks. The phone used to open the full phrase on every start until "Written down" was tapped ("Later" stored
  * nothing). Now a card on Vandaag says the key is not saved yet, and only its explicit "Toon" opens the words;
- * "Later" snoozes the card; "Opgeschreven" ends it. It shows for EVERYONE whose phrase is not saved on this device —
- * a person with a handle and circles loses the most if the device dies, and the card holds no words.
+ * "Later" snoozes the card; "Opgeschreven" ends it. It shows for everyone whose device still holds words that are not
+ * saved, a person with a handle and circles included. A restored device holds none, so it has nothing to show or save.
  */
 import { describe, it, expect } from 'vitest';
 import { onboardingCards, materializeOnboarding } from '../../src/v2/onboardingStrip.js';
@@ -23,14 +23,22 @@ describe('the key card', () => {
     const io = memIo();
     const flags = createOnboardingFlags(io);
     const now = 1_000_000;
-    expect(await keyCardPending(flags, now)).toBe(true);
+    const wordsHere = () => true;
+    expect(await keyCardPending(flags, { now, wordsHere })).toBe(true);
     await flags.snoozeKey(now + 5000);
     expect(io.m.get(KEY_SNOOZED_UNTIL_KEY)).toBe(String(now + 5000));
-    expect(await keyCardPending(flags, now + 4999)).toBe(false);
-    expect(await keyCardPending(flags, now + 5000)).toBe(true);
+    expect(await keyCardPending(flags, { now: now + 4999, wordsHere })).toBe(false);
+    expect(await keyCardPending(flags, { now: now + 5000, wordsHere })).toBe(true);
     await flags.markKeySaved();
     expect(io.m.get(KEY_SAVED_KEY)).toBe('1');
-    expect(await keyCardPending(flags, now + 99_999_999)).toBe(false);
+    expect(await keyCardPending(flags, { now: now + 99_999_999, wordsHere })).toBe(false);
+  });
+
+  it('never on a device that cannot show the words: a restored one, or a host that cannot say', async () => {
+    const flags = createOnboardingFlags(memIo());
+    expect(await keyCardPending(flags, { wordsHere: () => false })).toBe(false);
+    expect(await keyCardPending(flags, { wordsHere: () => undefined })).toBe(false);   // the agent is not up yet
+    expect(await keyCardPending(flags)).toBe(false);
   });
 
   it('materializes from the host\'s keyPending, and the card carries no words', async () => {

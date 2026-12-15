@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-14** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-15** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -355,7 +355,7 @@ the private roadmap. The principle above is the design of record.)*
 ### The personal history mirror — the record, kept and portable
 
 The log is the record, which raises the obvious question: what happens to it when the device is gone. The
-answer is a **sealed follower**. Turned on (it is off by default), the mirror copies the device log outward,
+answer is a **sealed follower**. On by default once a pod is attached (a person can turn it off), the mirror copies the device log outward,
 batch by batch, into storage the person controls — the pod first, though any read/write/delete/list backend
 fits. It adds no second authority: it follows, and restore hydrates those batches back through the *same*
 verify-on-ingest gates a peer's statements pass, so a tampered mirror can corrupt nothing — it can only fail
@@ -363,7 +363,9 @@ to verify. The seal proves a batch is the owner's, not that each statement in it
 is an ARRIVAL: every entry is handed to the rail that owns its lane (`restoreCheckFor`), which checks the statement's
 signature, circle and declared kind (a chat line also that the text shown is the text signed); an entry it refuses
 never lands and is counted. Whose key a statement is (the author↔member binding) is not judged at restore, since the
-roster is being restored at the same moment; every read decides it, as for a peer's statement.
+roster is being restored at the same moment; every read decides it, as for a peer's statement. A line is logged first and
+signed right after, so the mirror can hold two copies of it: the signed one lands. Between two signed copies the rule of an
+arrival decides (`statementSupersedes.js`: the author's own chain, then the hash).
 
 Three properties make it worth knowing:
 
@@ -1702,8 +1704,8 @@ carries no root (a removed device keeps the recovery seal and could open a newer
 in the phrase step, the restore finds the epoch while the phrase is in hand: per self, the highest epoch whose root
 derives one of the file's own addresses, within the bound the seek below uses (`restoreEpochFromFile.js`, decided
 2026-12-14); a file whose own addresses prove nothing under this phrase is refused in words, never read as the first
-epoch. Without the file the device comes back at its persona's first epoch, as does a persona received later. Either
-epoch may be one the members have retired. So before the retire
+epoch. Without the file the device comes back at its persona's first epoch. A persona received later comes back at the epoch
+its own rows prove by the same rule; with none proven, at its first. Any of these may be one the members have retired. So before the retire
 ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at
 (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
 whatever the members' doors say. When no member answers, it asks from other epochs in turn: first the ones its own

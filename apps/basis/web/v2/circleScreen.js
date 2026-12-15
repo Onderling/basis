@@ -580,10 +580,11 @@ function openableOwn(li, item, noun, onAction) {
 }
 
 // THE ONBOARDING STRIP, folded (onboardingStrip.js): one closed line that counts the set-up cards left; a tap opens
-// the cards, each with its own act through the host. Open or closed is this page's paint state, kept across repaints.
+// the cards, each with its own act through the host. A card outside the fold stands above it. Open or closed is this page's paint state, kept across repaints.
 let onbOpen = false;
 function renderOnboarding(section, block, tr, onAction) {
   const cards = block.content?.cards ?? [];
+  paintOnboardingCards(section, block.content?.standing ?? [], tr, onAction);   // outside the fold: visible at once, not counted
   let holder = section;
   if (cards.length) {
     const strip = document.createElement('button');

@@ -517,6 +517,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The chat lane (same handover point).
   let chatRail = null;
   let chatEmit = null;
+  let sendHeldLines = null;   // signs and fans the lines the restore's hold kept
   // The wired household ops (dissolved cores on the host). Everything else on the 'household'
   // app-origin (calendar_* passthrough, getChoreSnapshot, resolveContact, help, registerName)
   // routes to `hostAgent`; `household_briefSummary` is derived from the wired store (see callSkill).
@@ -7824,9 +7825,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     );
     chatEmit = makeChatEmitter({ rail: chatRail, fan: fanChatStatement });
     // WHAT THE RESTORE'S HOLD KEPT goes out as answers free it: the lines written meanwhile, signed from the real heads
-    restoreHold.onAnswer(async () => {
+    sendHeldLines = async () => {
       for (const { circleId, statement } of await chatRail.signHeld()) fanChatStatement(circleId, statement);
-    });
+    };
+    restoreHold.onAnswer(sendHeldLines);
   }
   // THE KEY LANE (the recorded spine route for key rotations, implemented 2026-08-22): the
   // control agent's key-event sink hands every establish/rotation to `keyEmit`, which signs it
@@ -12221,6 +12223,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreAskId,
     restoreHeld: () => restoreHold.status().held,
     restoreHoldStatus: () => ({ ...restoreHold.status(), retirePending: restoreRetirePending }),
+    /** Whether this device still holds the recovery words (a restored one does not): asked without showing them. */
+    recoveryWordsHere: () => !!ownerRoot && !wordsTypedBack,
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */
@@ -12589,6 +12593,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the circles opened before the chat rail and the API existed: what a restart still owes them goes out now
   { const early = [...seedWaitingRef.pending]; seedWaitingRef.pending.clear(); for (const cid of early) reFanOwedChat(cid); }
   runRosterLine();
+  // a line kept by a hold that lifted just before the app closed: no answer comes for it any more, so this start sends it
+  Promise.resolve().then(() => sendHeldLines?.()).catch(() => {});
   // a circle still held for sealing from before this start (a re-key whose rotation never came): its rotation is tried again
   if (sealHold.circles().length) Promise.resolve().then(() => retryHeldRotations()).catch(() => {});
   selfAgent = api;

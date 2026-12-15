@@ -673,7 +673,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     registerPresence: (cid) => pairSeams.bindSelf?.(cid),
     keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
-    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current,
+    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current, keyCatchUp: keyCatchUpRef.current,
     // the governance rail itself (proposals, votes, rules, reports), for a walk that signs on it
     govRail: govRailRef.current };
   nodeRef.current = node;

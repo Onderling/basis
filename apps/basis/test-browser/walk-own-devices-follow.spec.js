@@ -76,6 +76,10 @@ test('one person, two devices: the put-away mark, the contact lens and a delete 
     await expect(A2.page.locator(`.circle-launcher__list [data-circle-id="${thuis}"]`).first(), 'A2\'s launcher shows Thuis').toBeVisible({ timeout: 30_000 });
     const restoreScreen = await A2.page.evaluate(() => /Je herstel afronden|Je kringen zijn hier niet|Finishing your restore|Your circles are not here/i.test(document.body.innerText));
     expect(restoreScreen, 'no restore screen on a device added from an offer').toBe(false);
+    // …nor does Today ask it to retire the person's other devices: that card's button would retire A1
+    await A2.page.locator('[data-tab="screens"]').first().click();
+    await expect(A2.page.locator('.circle-screen__onb-card').first(), 'Today painted its set-up cards').toBeAttached({ timeout: 30_000 });
+    await expect(A2.page.locator('.circle-screen__onb-card[data-card="retire"]'), 'an added device asks to retire the others').toHaveCount(0);
     log('SETUP A2 enrolled', 'PASS', `Thuis ${String(thuis).slice(0, 10)}…, on its launcher, no restore screen`);
 
     // ── 1. OPBERGEN: put away on A1 → folded on A2 ───────────────────────────────────────────────────

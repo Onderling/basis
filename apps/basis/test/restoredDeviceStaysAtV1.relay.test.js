@@ -10,8 +10,8 @@
  *   · nothing marks Anna's key forked at Bea;
  *   · it still reads: it lists the circle's rows, and it reads a line Bea writes after the restore (the phrase step
  *     found the circle-root epoch from the file's own address, so it comes back on the address Bea holds);
- *   · the retire card shows (the value the Today card reads in both shells: `restoreHoldStatus().retirePending`;
- *     TODAY NOT: ledger L1481).
+ *   · the retire card shows (the value the Today card reads in both shells: `restoreHoldStatus().retirePending`): a
+ *     restored device is due to retire from its first start, until a retire goes through.
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -53,7 +53,7 @@ describe('a device restored from the phrase, after the person key moved on', () 
   let p; let restored;
   afterAll(async () => { await teardown(p?.phone, p?.bea, p?.laptop, restored); await p?.relay?.close?.(); });
 
-  it('stays at version 1: its announce is ignored, nothing forks, and it reads (the retire card: L1481)', async () => {
+  it('stays at version 1: its announce is ignored, nothing forks, it reads, and the retire card shows', async () => {
     p = await bootPersonWithLaptop((id) => { C = id; });
     const { phone, bea, laptop, phrase, relay } = p;
     const anna = phone.pubKey;
@@ -85,11 +85,11 @@ describe('a device restored from the phrase, after the person key moved on', () 
     for (const a of [...beaBefore, restoredAddr].filter(Boolean)) expect([...forkedKeys.keys()], `Anna's ${a.slice(0, 8)}… is named forked`).not.toContain(a);
     expect([...(await bea.agent.membershipRail.readVerified(C)).disputed], 'Anna is disputed at Bea').not.toContain(anna);
 
-    // THE RETIRE CARD: what the Today card reads in both shells (web circleApp.js, mobile CircleLauncherScreen.js). TODAY
-    // IT IS FALSE before any ceremony: the card shows only after a retire was tried and held. That is ledger L1481 (a
-    // restored phone gives no sign that it still has to retire the others); this line turns to `true` with its fix.
+    // THE RETIRE CARD: what the Today card reads in both shells (web circleApp.js, mobile CircleLauncherScreen.js). A
+    // restored device is due to retire from its first start: the restore's mark says so until a retire goes through (it
+    // once showed only after a retire was tried and held, and a restored phone gave no sign it still had to retire).
     expect(restored.agent.restoreHoldStatus?.()?.held, 'the restored device is not held: this walk proves nothing').toBe(true);
-    expect(restored.agent.restoreHoldStatus?.()?.retirePending).toBe(false);
+    expect(restored.agent.restoreHoldStatus?.()?.retirePending, 'a restored device gives no sign it still has to retire').toBe(true);
 
     // STILL READS: the circle's rows, and a line Bea writes after the restore
     const rows = (await restored.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C }))?.members ?? [];

@@ -30,7 +30,7 @@ jobs:
   basis-clock-ahead:
     name: basis, the clock ${{ inputs.days || '30' }} days ahead
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

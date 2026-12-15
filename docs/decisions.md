@@ -2931,6 +2931,8 @@ a root there would undo the removal, and a number there would be the lost device
 proven at root level: nothing a lost device holds decides the epoch.
 
 **Limits, named:** (1) only the general self comes back at the file's epoch; a persona received later
-(`receivePersonas`) comes back at epoch 0 and is found by the ceremony's seek. (2) The box restores by enrolment, whose
+(`receivePersonas`) comes back at epoch 0 and is found by the ceremony's seek. LIFTED the same day: `receivePersonas`
+proves each received self's epoch from its own row in its circles, by the same rule (`epochsFromOwnAddresses`); none
+proven, epoch 0 and the seek, as before. (2) The box restores by enrolment, whose
 offer hands the enrolling device's epochs; it has no phrase restore. (3) A file from a device that had no circle root
 (its addresses derived from the device seed) is refused here; it loads after a restore without it.

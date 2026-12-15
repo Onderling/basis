@@ -121,11 +121,12 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   once. An epoch is per self: one proven address is enough, whatever the self's other circles say. A file this phrase
   does not open, or one whose own addresses none of this phrase's epochs derives, is refused in plain words (restore
   without the file, then load it), never restored at the first epoch. Without the file the restore comes
-  back at epoch 0, as below. Only the general self: a persona received later (`receivePersonas`) comes back at epoch 0
-  and is found by the seek below. The box restores by enrolment, not from a phrase: the enrolling device hands it the
+  back at epoch 0, as below. A persona received later (`receivePersonas`) is found the same way, the phrase in hand
+  again: its own row in each of its circles (the rosters the file landed) names its address, and an epoch counts when
+  the phrase derives it; none proven, epoch 0 and the seek below. The box restores by enrolment, not from a phrase: the enrolling device hands it the
   epochs it holds. Lives in `apps/basis/src/core/agent/restoreEpochFromFile.js` and realAgent
-  (`restoreOwnerPhrase`). Proof: `apps/basis/test/restoreEpochFromFile.test.js`,
-  `apps/basis/test/restoredDeviceStaysAtV1.relay.test.js`.
+  (`restoreOwnerPhrase`, `receivePersonas`). Proof: `apps/basis/test/restoreEpochFromFile.test.js`,
+  `apps/basis/test/restoredDeviceStaysAtV1.relay.test.js`, `apps/basis/test/personaReceivedAtItsEpoch.relay.test.js`.
 
 ## A recovery file older than a re-key
 

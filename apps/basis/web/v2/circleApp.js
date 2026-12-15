@@ -4891,7 +4891,7 @@ async function materializeVandaag() {
       introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
       // the reach card: does this device know any relay (the relay question's own predicate)
       relayKnown: () => relayQuestion.knows(),
-      // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark)
+      // the retire card: a restored device whose other devices are not retired yet (the agent's own mark)
       retirePending: () => circleHouseholdAgent?.restoreHoldStatus?.()?.retirePending === true,   // the agent, relay or none
     },
   });

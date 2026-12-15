@@ -294,7 +294,7 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 }
 
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
-import { epochsFromOwnAddresses, restoreEpochsOf, CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
+import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs, CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -662,7 +662,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         restoreAt = raw ? (JSON.parse(raw)?.at ?? null) : null;
       } catch { restoreAt = null; }
       if (restoreAt && mark?.restoreAt !== restoreAt) {
-        mark = { restoreAt, lifted: null };
+        // DUE TO RETIRE from the first start: the other devices still count as the person until a retire goes through
+        // (it clears this), so Today's card asks for it from the restore on, not only after a retire was tried and held
+        mark = { restoreAt, lifted: null, retirePending: true };
         try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(mark)); } catch { /* held for this start at least */ }
       }
     }
@@ -6894,9 +6896,16 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!proof.ok) return [DataPart({ ok: false, outcome: proof.outcome, error: proof.outcome })];
     const picked = (Array.isArray(parts?.[0]?.data?.personas) ? parts[0].data.personas : []).filter((id) => typeof id === 'string' && /^p-[0-9a-f]{12}$/.test(id));
     try {
+      // THE EPOCH EACH RECEIVED SELF COMES BACK AT, proven from its own row while the phrase is in hand (restoreEpochFromFile.js)
+      const webidOf = async (pid) => (await AgentIdentity.fromSeed(proof.root.deriveAgentSeed(pid), new VaultMemory())).pubKey;
+      const epochs = await receivedSelfEpochs({
+        pids: picked, profileSeedOf: (pid) => proof.root.deriveAgentSeed(pid),
+        circlesOf: async (pid) => Object.keys(circleMembershipsOf((await agentsRegistryRef?.lookup?.(pid)) ?? {})),
+        ownRowOf: async (pid, cid) => { const webid = await webidOf(pid); return ((await rawPinboard('listGroupMembers', { groupId: cid }))?.members ?? []).find((m) => m?.webid === webid) ?? null; },
+      }).catch((err) => { console.warn(`[receive-personas] no epoch found for the received selves: ${err?.message ?? err}`); return {}; });
       const held = await handPersonasInto({
         root: proof.root, chatVault: chatVaultBacking, atRestKey: atRestHolder.current(), internalId: persona.internalDeviceId,
-        label: persona.enrolledDevice?.label ?? null, personas: picked,
+        label: persona.enrolledDevice?.label ?? null, personas: picked, epochs,
         // a persona removed here before is handed under its next generation: the old id's record is a tombstone
         isTombstoned: async (pid, wire) => { try { return deviceDelegationOf(await agentsRegistryRef?.lookup?.(pid), wire)?.revoked === true; } catch { return false; } },
       });

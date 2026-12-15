@@ -40,7 +40,7 @@ import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, 
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
 import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../../basis/src/v2/nearbyWizard.js';
-import { nearbyTabs } from '../../../../basis/src/v2/nearbyTabs.js';
+import { nearbyTabs, nearbyTabHolding } from '../../../../basis/src/v2/nearbyTabs.js';
 import { nearbyStream, nearbyTabNews } from '../../../../basis/src/v2/nearbyStream.js';
 import { nearbyMenu, nearbyHereChoose } from '../../../../basis/src/v2/nearbyMenu.js';
 import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
@@ -1478,7 +1478,7 @@ export default function CircleLauncherScreen({
         introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
         // the reach card: does this device know any relay (the relay question's own predicate, web parity)
         relayKnown: () => relayQuestion.knows(),
-        // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark, web parity)
+        // the retire card: a restored device whose other devices are not retired yet (the agent's own mark, web parity)
         retirePending: () => bundle?.agent?.restoreHoldStatus?.()?.retirePending === true,
         // the circles are known once the list was read: before, the strip says nothing (not "in no circle")
         circlesKnown: () => launcherSettledRef.current },
@@ -6530,6 +6530,13 @@ function NearbyScreen({
   const { tabs, defaultTab, chatOff, askOff } = nearbyTabs(model);
   const [pickedTab, setPickedTab] = useState(null);
   const selectedTab = tabs.some((x) => x.id === pickedTab) ? pickedTab : defaultTab;
+  // an answer starts in the composer: move to the tab that holds it (`nearbyTabHolding`, shared), so "Answer" on a
+  // question in the Conversation stream does not open its form out of sight. The web answers in a prompt: no tab.
+  useEffect(() => {
+    if (!answering) return;
+    const holding = nearbyTabHolding(model, 'nearby-ask-field');
+    if (holding) setPickedTab(holding);
+  }, [answering]);   // eslint-disable-line react-hooks/exhaustive-deps
   // What is new on each tab (`nearbyTabNews`, shared with web). The seen-marks are this screen's own state: the open
   // tab is seen up to its latest arrival, so only the other tab counts up.
   const [seenTabs, setSeenTabs] = useState({});

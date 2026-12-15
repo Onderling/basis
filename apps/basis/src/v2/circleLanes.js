@@ -59,7 +59,8 @@ export function carryLandedStatement({ carry, subtype, circleId, statement, from
  * @param {object} agent
  */
 export function restoreHoldHooks(agent) {
-  const answered = (rail) => (circleId, fromPeerAddr) => { try { agent?.restoreCatchUpAnswered?.(circleId, rail?.entryKind, fromPeerAddr); } catch { /* the hold stays as it was */ } };
+  // `to`: the own address the answer arrived at (the peer router names it)
+  const answered = (rail) => (circleId, fromPeerAddr, to = null) => { try { agent?.restoreCatchUpAnswered?.(circleId, rail?.entryKind, fromPeerAddr, to); } catch { /* the hold stays as it was */ } };
   const held = {
     answerEmpty: () => { try { return agent?.restoreHeld?.() === true; } catch { return false; } },
     askerId: () => { try { return agent?.restoreAskId ?? null; } catch { return null; } },
@@ -182,9 +183,9 @@ export function buildCircleLanes({
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
     onChange: onMembership,
     ...held,
-    onBatchFrom: (circleId, fromPeerAddr) => {
+    onBatchFrom: (circleId, fromPeerAddr, to) => {
       try { agent.spineBatchArrived?.(circleId); } catch { /* the gate stays as it was */ }
-      answered(agent.membershipRail)(circleId, fromPeerAddr);
+      answered(agent.membershipRail)(circleId, fromPeerAddr, to);
     },
   }) : null;
 
@@ -314,7 +315,7 @@ export function buildCircleLanes({
   };
 
   // A batch (or an offer) for a kring this device does not hold is refused on landing, like a fanned statement.
-  const unlessKringOff = (fn) => (typeof fn === 'function' ? (fromAddr, payload) => (payload?.circleId && !selection.kringOn(payload.circleId) ? undefined : fn(fromAddr, payload)) : fn);
+  const unlessKringOff = (fn) => (typeof fn === 'function' ? (fromAddr, payload, ctx) => (payload?.circleId && !selection.kringOn(payload.circleId) ? undefined : fn(fromAddr, payload, ctx)) : fn);
   const catchUpEntries = (cu) => (cu ? {
     [cu.subtypes.request]: cu.onRequest,
     [cu.subtypes.batch]:   unlessKringOff(cu.onBatch),

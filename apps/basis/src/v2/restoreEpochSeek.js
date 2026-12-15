@@ -88,15 +88,20 @@ export function createRestoreEpochSeek({ moveTo, answeredAt, steps = RESTORE_EPO
  * members' doors say. An answer without `from` counts for nothing. The first answer ends it. Asked twice, at the start
  * and halfway: an ask that overtakes the announcement it follows is refused once.
  *
+ * AND ONLY AT THE ADDRESS PRESENTED NOW (`to`): a member that was away answers later what it was asked from an epoch tried
+ * before. Counted here, that kept the device at a retired address, and the retire then re-keyed to the epoch the lost
+ * phone holds. An answer that does not say where it arrived is taken as before.
+ *
  * Every catch-up answer as it lands is handed to `tell` (held or not: who listens is a ceremony asking).
  * @param {object} a
  * @param {(circleId: string) => Promise<object[]>} a.membersOf   the circle's roster rows
  * @param {(circleId: string) => string|null} a.selfRefOf         this device's self in the circle
+ * @param {(circleId: string) => string|null} a.addressOf         the address this device presents in the circle now
  * @param {(circleId: string) => void} a.ask                      ask the circle's history (never waits)
  * @param {number} a.waitMs                                       the answer window
- * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null}) => void, answeredHere: (circleIds: string[]) => Promise<Set<string>>}}
+ * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null}) => void, answeredHere: (circleIds: string[]) => Promise<Set<string>>}}
  */
-export function createMemberAnswers({ membersOf, selfRefOf, ask, waitMs }) {
+export function createMemberAnswers({ membersOf, selfRefOf, addressOf, ask, waitMs }) {
   const listeners = new Set();
   const tell = (answer) => { for (const fn of listeners) { try { fn(answer); } catch { /* a listener never breaks a receive */ } } };
   const answeredHere = async (circleIds) => {
@@ -116,6 +121,7 @@ export function createMemberAnswers({ membersOf, selfRefOf, ask, waitMs }) {
       const timers = [];
       const listen = (a) => {
         if (!want.has(a?.circleId) || typeof a?.from !== 'string' || !membersAt.get(a.circleId)?.has(a.from)) return;
+        if (typeof a.to === 'string' && a.to !== addressOf(a.circleId)) return;
         got.add(a.circleId);
         finish();
       };

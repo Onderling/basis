@@ -768,7 +768,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // set beside the re-key, where the persona's move lives: true when a later epoch answered and was kept
   let seekMembersEpoch = async () => false;
   // does a member answer this device where it stands now (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
-  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [], selfRefOf: (c) => circleSelfRef(c),
+  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [], selfRefOf: (c) => circleSelfRef(c), addressOf: (c) => circleAddressFor(c),
     ask: (c) => askHeldCircle(c, [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE]), waitMs: RESTORE_ANSWER_WAIT_MS });
   /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
    *  member walk never asks them), then the members. Never waits. */
@@ -11986,7 +11986,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered, and `retirePending`:
      *  a retire the hold stopped that no retire has finished since (Today's set-up strip says so). */
     // every answer is told, whether or not the hold still waits for it: a ceremony asks whether a member answers HERE
-    restoreCatchUpAnswered: (circleId, lane, from = null) => { memberAnswers.tell({ circleId, lane, from }); return restoreHold.answerCircle(circleId, lane); },
+    restoreCatchUpAnswered: (circleId, lane, from = null, to = null) => { memberAnswers.tell({ circleId, lane, from, to }); return restoreHold.answerCircle(circleId, lane); },
     // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,

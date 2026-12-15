@@ -148,6 +148,7 @@ describe('a restored device whose seek was cut off', () => {
     const r = await press();
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     const now = node.agent.circleAddressFor(circle);
+    expect([at.started, at.held], 'the retire moved to an address the lost phone holds').not.toContain(now);
     const live = async () => ((await bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: circle }))?.members ?? []).flatMap((m) => [m.circleAddress, ...(m.circleAddresses ?? [])]);
     expect(await until(async () => ((await live()).includes(now) ? true : null), { timeout: 30_000, step: 250 }), 'the phone retired from an address Bea had retired: she never admitted its next one').toBe(true);
   }, 300_000);
@@ -175,7 +176,9 @@ describe('a restored device whose seek was cut off', () => {
     const r = await press();
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     at.beaBack();
-    expect(await beaAdmits(at.node.agent.circleAddressFor(at.circle)), 'the phone retired from an address Bea had retired').toBe(true);
+    const now = at.node.agent.circleAddressFor(at.circle);
+    expect([at.started, at.held], 'the retire moved to an address the lost phone holds').not.toContain(now);
+    expect(await beaAdmits(now), 'the phone retired from an address Bea had retired').toBe(true);
   }, 300_000);
 
   it('the same where the phone\'s own row still shows the address it came back at live', async () => {
@@ -186,7 +189,9 @@ describe('a restored device whose seek was cut off', () => {
     const r = await press();
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     at.beaBack();
-    expect(await beaAdmits(at.node.agent.circleAddressFor(at.circle)), 'the phone retired from an address Bea had retired').toBe(true);
+    const now = at.node.agent.circleAddressFor(at.circle);
+    expect([at.started, at.held], 'the retire moved to an address the lost phone holds').not.toContain(now);
+    expect(await beaAdmits(now), 'the phone retired from an address Bea had retired').toBe(true);
   }, 300_000);
 
   it('retired there too, by this phone\'s own lane: the retire signs nothing, and says which circle', async () => {
@@ -195,7 +200,8 @@ describe('a restored device whose seek was cut off', () => {
     await podAnswers({ rows: false });
     const { circle, node } = at;
     node.agent.membershipRail.ownAddressRetired = async (c) => c === circle;   // no road to it is known: the lane's word stands in
-    const said = () => node.agent.membershipRail.storedStatements(circle).map((x) => x.body.hash).sort();
+    // the join kept back while held is signed when the hold lifts, whatever the retire does
+    const said = () => node.agent.membershipRail.storedStatements(circle).filter((x) => x.body.kind !== 'join').map((x) => x.body.hash).sort();
     const before = said();
     const r = await press();
     expect(r).toMatchObject({ ok: false, outcome: 'history-loading', held: 1, heldCircles: [{ id: circle, name: 'Thuis' }] });

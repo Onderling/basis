@@ -73,6 +73,7 @@ import {
   makeHandleGroupRedeemRequest,
   makeSendGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
+  REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
 // B2 — the exact per-circle address announcing wiring both shells use.
 import {
@@ -152,7 +153,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = 8000, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -645,10 +646,9 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     circleSelfFor: (gid) => agent.circleSelf?.(gid) ?? null,   // as the three shells: a persona's redeem leaves as it
     profileKind:   () => agent.profileKind?.() ?? 'person',     // as the three shells: a bot's node says so
     podWebId:      () => podWebId,   // as web and mobile hand their pod session's WebID (the box: none)
-    // The redeem is a full round-trip (request → admin → response). Over a mesh
-    // transport (real NKN) each leg pays a several-second cold-start, so the
-    // in-process default (8s) is too tight; the NKN gate boots with a larger
-    // budget. Bus/relay gates keep the fast default.
+    // The joiner waits as long as the app does (REDEEM_WAIT_MS). A default of its own (8 s until 2026-12-15) made a
+    // join into a larger circle end as admin-unreachable on a loaded machine, a failure the app would not have had.
+    // A test about the failure itself passes a short wait; the NKN gate passes a longer one.
     timeoutMs: redeemTimeoutMs,
     logger: QUIET,
   });

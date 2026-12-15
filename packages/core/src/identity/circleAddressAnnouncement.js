@@ -41,8 +41,7 @@
 // writes or reads (never from a field that travels with the proof), so a carrier who re-attributes a proven address
 // to another member breaks the proof.
 import { circleLinkMessage, signCircleLink, signCircleLinkFromSeed, verifyCircleLink } from './circleLink.js';
-import { decode as b64decode } from '../crypto/b64.js';
-import { verifyEd25519Strict } from '../crypto/ed25519Strict.js';
+import { processSignatureMemo } from '../security/signatureMemo.js';
 import { signWithPersonKey } from './personKey.js';
 import { deriveCircleAddress } from './circleAddress.js';
 
@@ -234,8 +233,9 @@ const MEMBER_PROOF_DOMAIN = 'onderling-member-proof-v2';
 
 /** The bytes a member proof signs: the circle, the address, the member, and the person key version that vouches. */
 export function memberProofMessage(circleId, circleAddress, memberWebid, version) {
-  return new TextEncoder().encode(JSON.stringify([MEMBER_PROOF_DOMAIN, circleId, circleAddress, memberWebid, version]));
+  return new TextEncoder().encode(memberProofText(circleId, circleAddress, memberWebid, version));
 }
+const memberProofText = (circleId, circleAddress, memberWebid, version) => JSON.stringify([MEMBER_PROOF_DOMAIN, circleId, circleAddress, memberWebid, version]);
 
 /**
  * The member's own word that an address is theirs (`memberProof`), as the wire carries it: `<version>:<signature>`.
@@ -259,6 +259,8 @@ export function memberProofVersion(memberProof) {
  * Whether the MEMBER gave this address: `memberProof` is signed by `personKey`, the person key the verifier holds for
  * them (the row's current one, or the first one their join brought), at that key's version. A proof at any other
  * version is false: an older one is a key a lost device may hold, a newer one this verifier has not folded yet.
+ * A roster read asks this for every member, every time: the signature check is the process's memo's (a pass is
+ * remembered for exactly these bytes and this key, a refusal never); the version is decided here on every ask.
  *
  * @param {{circleId: string, memberWebid: string, circleAddress: string, memberProof?: string}} a
  * @param {{version: number, pubKey: string}|null} personKey
@@ -271,7 +273,7 @@ export function verifyMemberProof(a, personKey) {
   if (memberProofVersion(memberProof) !== personKey.version) return false;
   const sig = memberProof.slice(memberProof.indexOf(':') + 1);
   try {
-    return verifyEd25519Strict(memberProofMessage(circleId, circleAddress, memberWebid, personKey.version), b64decode(sig), b64decode(personKey.pubKey)) === true;
+    return processSignatureMemo().verifierFor('member-proof')(memberProofText(circleId, circleAddress, memberWebid, personKey.version), sig, personKey.pubKey) === true;
   } catch { return false; }
 }
 

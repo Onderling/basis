@@ -523,7 +523,7 @@ export function renderCircleNearby(container, {
       block.appendChild(mineRow);
       // the answers stay here, under my ask: no thread opens; sharing my card is the way to a contact
       for (const a of Array.isArray(e.answers) ? e.answers : []) {
-        const who = a.label ?? String(a.from ?? '').slice(0, 8);
+        const who = a.who;   // named by the model (nearbyScreen.js), as the room names its sender
         const ans = document.createElement('div');
         ans.className = 'circle-nearby__answer';
         ans.dataset.from = a.from ?? '';

@@ -35,6 +35,7 @@
 import { isMirroredKind } from '@onderling/item-store';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 import { isHeldLine } from './deliveryState.js';
+import { statementSupersedes } from './statementSupersedes.js';
 
 /** Mirror switch — ON by default; it runs only with a pod session, and a person can turn it off. */
 export const HISTORY_MIRROR_PARAM_KEY = 'history.mirror';
@@ -278,23 +279,38 @@ export async function hydrateHistory({
     return { answer: 'failed', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0 };
   }
   const byId = new Map();
+  const otherCopies = [];   // an id the mirror holds more than once: which copy stands is decided once every batch is read
   const refusedIds = new Set();
   for (const key of keys) {
     try {
       const batch = JSON.parse(await source.read(key));
       for (const e of (batch?.entries ?? []).filter((x) => keeps(x))) {
-        if (!e || typeof e.id !== 'string' || !e.id || byId.has(e.id)) continue;
+        if (!e || typeof e.id !== 'string' || !e.id) continue;
         // THE RESTORE IS AN ARRIVAL: a statement lands only if it verifies here, the check a peer's statement passes.
         // The seal proves the batch is the owner's; it does not prove each statement in it is what its author signed.
         let ok = true;
         if (typeof admit === 'function') { try { ok = admit(e) === true; } catch { ok = false; } }
-        if (ok) byId.set(e.id, e); else refusedIds.add(e.id);
+        if (!ok) refusedIds.add(e.id);
+        else if (byId.has(e.id)) otherCopies.push(e);
+        else byId.set(e.id, e);
       }
     } catch (err) {
       // An unopenable batch is a FAILED gate (tampered, or sealed under a foreign key) — skip it
       // loudly; the rest of the mirror still restores.
       logger.warn?.(`[history-restore] batch unreadable — skipped: ${key}`, err?.message ?? err);
     }
+  }
+
+  // A line is written into the log first and signed right after, so the mirror holds it twice. THE SIGNED COPY STANDS,
+  // wherever it is: without it a restored device does not know its own last statement, and the next one forks the chain.
+  const bodyOf = (e) => (e?.payload?.statement?.sig ? e.payload.statement.body ?? null : null);
+  let bodies = null;
+  const allBodies = () => (bodies ??= [...byId.values(), ...otherCopies].map(bodyOf).filter((b) => b?.hash));
+  for (const e of otherCopies) {
+    const other = bodyOf(e); const kept = bodyOf(byId.get(e.id));
+    if (!other) continue;
+    // two signed by different authors: the id is the first one's, as at an arrival
+    if (!kept || (other.author === kept.author && statementSupersedes(other, kept, allBodies))) byId.set(e.id, e);
   }
 
   if (refusedIds.size) logger.warn?.(`[history-restore] refused ${refusedIds.size} entr${refusedIds.size === 1 ? 'y' : 'ies'} that did not verify`);

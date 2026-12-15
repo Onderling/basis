@@ -315,7 +315,11 @@ export function makeMembershipEmitter({ rail, myRef, fan = null }) {
       // and the retirement never reached them. Found by the full-device re-key walk.
       // …and a re-key's ADDRESS statement (2026-12-07), for the same reason: it is said by the address being left, right
       // before the device switches keys
-      if (kind === 'evict' || kind === 'leave' || kind === 'address-revoke' || kind === 'address') {
+      //
+      // …and a rotation's PERSON-KEY (2026-12-15): the address statements after it are taken only by a member who holds
+      // the new key. Each broadcast looks up the members' addresses first, so without this wait the later ones overtook
+      // it; a member who then went away never got the key, and refused every new address of that person after it.
+      if (kind === 'evict' || kind === 'leave' || kind === 'address-revoke' || kind === 'address' || kind === PERSON_KEY_KIND) {
         try { await fan(circleId, res.statement); } catch { /* reported by the caller as told:false */ }
       } else {
         try { fan(circleId, res.statement); } catch { /* fan is best-effort — never block the writer */ }

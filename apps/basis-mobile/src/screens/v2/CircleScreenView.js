@@ -403,6 +403,7 @@ const OwnRow = React.forwardRef(function OwnRow({ item, noun, onAction, style, c
 // Web twin: circleScreen.js `renderOnboarding`.
 function OnboardingCards({ block, onAction, styles }) {
   const cards = block.content?.cards ?? [];
+  const standing = block.content?.standing ?? [];   // outside the fold: visible at once, not counted
   const [open, setOpen] = useState(false);   // paint state: the strip starts closed
   // starts with the name already on the profile (the one the avatar's letters come from), as web's field does
   const [handle, setHandle] = useState(() => cards.find((c) => c.id === 'handle')?.name ?? '');
@@ -411,8 +412,52 @@ function OnboardingCards({ block, onAction, styles }) {
   const OnbBtn = ({ labelKey, a, quiet = false, variant = null, testID }) => (
     <Btn variant={variant ?? (quiet ? 'quiet' : 'primary')} label={t(labelKey)} onPress={() => act(a)} testID={testID} style={{ alignSelf: 'flex-start' }} />
   );
+  const onbCard = (c) => (
+    <View key={c.id} style={styles.onbCard} testID={`onb-card-${c.id}`}>
+      <Text style={styles.onbTitle}>{t(`circle.vandaag.onboarding_${c.id}_title`)}</Text>
+      {c.id === 'handle' ? (
+        <View>
+          <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_handle_hint')}</Text>
+          <ThemedTextInput style={styles.onbInput} value={handle} onChangeText={setHandle} placeholder={t('circle.vandaag.onboarding_handle_ph')}
+            accessibilityLabel={t('circle.vandaag.onboarding_handle_title')} testID="onb-handle" />
+          <OnbBtn labelKey="circle.vandaag.onboarding_handle_save" a={{ kind: 'set-handle', value: handle }} testID="onb-handle-save" />
+        </View>
+      ) : c.id === 'key' ? (
+        // never the words themselves: the card says the key is not saved, and its "Toon" opens them
+        <View>
+          <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_key_hint')}</Text>
+          <View style={styles.onbRow}>
+            <OnbBtn labelKey="circle.vandaag.onboarding_key_show" a={{ kind: 'key-show' }} testID="onb-key-show" />
+            <OnbBtn labelKey="circle.vandaag.onboarding_key_later" a={{ kind: 'key-later' }} quiet testID="onb-key-later" />
+          </View>
+        </View>
+      ) : c.id === 'retire' ? (
+        // a retire the restore's hold stopped: the old device still counts in some circles (web parity)
+        <View>
+          <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_retire_hint')}</Text>
+          <OnbBtn labelKey="circle.vandaag.onboarding_retire_finish" a={{ kind: 'open-retire' }} testID="onb-retire-finish" />
+        </View>
+      ) : c.id === 'reach' ? (
+        // no connection point: what waits, what works already, and the way to add one (web parity)
+        <View>
+          <Text style={styles.onbLine}>{t(c.nobody ? 'circle.vandaag.onboarding_reach_nobody' : 'circle.vandaag.onboarding_reach_hint')}</Text>
+          <OnbBtn labelKey="circle.vandaag.onboarding_reach_add" a={{ kind: 'open-points' }} testID="onb-reach-add" />
+        </View>
+      ) : (
+        <View>
+          {['onboarding_intro_1', 'onboarding_intro_2', 'onboarding_intro_3'].map((k) => <Text key={k} style={styles.onbLine}>{t(`circle.vandaag.${k}`)}</Text>)}
+          <View style={styles.onbRow}>
+            <OnbBtn labelKey="circle.vandaag.onboarding_intro_more" a={{ kind: 'intro-more' }} testID="onb-intro-more" />
+            {/* "Lees meer" is the card's one button; "Begrepen" a text link beside it */}
+            <OnbBtn labelKey="circle.vandaag.onboarding_intro_dismiss" a={{ kind: 'intro-seen' }} variant="ghost" testID="onb-intro-seen" />
+          </View>
+        </View>
+      )}
+    </View>
+  );
   return (
     <View>
+      {standing.map(onbCard)}
       {cards.length ? (
         <Pressable style={styles.onbCard} accessibilityRole="button" accessibilityState={{ expanded: open }}
           onPress={() => setOpen((o) => !o)} testID="onb-strip">
@@ -420,49 +465,7 @@ function OnboardingCards({ block, onAction, styles }) {
         </Pressable>
       ) : null}
       {block.content?.noCircle ? <Text style={styles.onbLine} testID="onb-no-circle">{t('circle.vandaag.onboarding_no_circle')}</Text> : null}
-      {(open ? cards : []).map((c) => (
-        <View key={c.id} style={styles.onbCard} testID={`onb-card-${c.id}`}>
-          <Text style={styles.onbTitle}>{t(`circle.vandaag.onboarding_${c.id}_title`)}</Text>
-          {c.id === 'handle' ? (
-            <View>
-              <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_handle_hint')}</Text>
-              <ThemedTextInput style={styles.onbInput} value={handle} onChangeText={setHandle} placeholder={t('circle.vandaag.onboarding_handle_ph')}
-                accessibilityLabel={t('circle.vandaag.onboarding_handle_title')} testID="onb-handle" />
-              <OnbBtn labelKey="circle.vandaag.onboarding_handle_save" a={{ kind: 'set-handle', value: handle }} testID="onb-handle-save" />
-            </View>
-          ) : c.id === 'key' ? (
-            // never the words themselves: the card says the key is not saved, and its "Toon" opens them
-            <View>
-              <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_key_hint')}</Text>
-              <View style={styles.onbRow}>
-                <OnbBtn labelKey="circle.vandaag.onboarding_key_show" a={{ kind: 'key-show' }} testID="onb-key-show" />
-                <OnbBtn labelKey="circle.vandaag.onboarding_key_later" a={{ kind: 'key-later' }} quiet testID="onb-key-later" />
-              </View>
-            </View>
-          ) : c.id === 'retire' ? (
-            // a retire the restore's hold stopped: the old device still counts in some circles (web parity)
-            <View>
-              <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_retire_hint')}</Text>
-              <OnbBtn labelKey="circle.vandaag.onboarding_retire_finish" a={{ kind: 'open-retire' }} testID="onb-retire-finish" />
-            </View>
-          ) : c.id === 'reach' ? (
-            // no connection point: what waits, what works already, and the way to add one (web parity)
-            <View>
-              <Text style={styles.onbLine}>{t(c.nobody ? 'circle.vandaag.onboarding_reach_nobody' : 'circle.vandaag.onboarding_reach_hint')}</Text>
-              <OnbBtn labelKey="circle.vandaag.onboarding_reach_add" a={{ kind: 'open-points' }} testID="onb-reach-add" />
-            </View>
-          ) : (
-            <View>
-              {['onboarding_intro_1', 'onboarding_intro_2', 'onboarding_intro_3'].map((k) => <Text key={k} style={styles.onbLine}>{t(`circle.vandaag.${k}`)}</Text>)}
-              <View style={styles.onbRow}>
-                <OnbBtn labelKey="circle.vandaag.onboarding_intro_more" a={{ kind: 'intro-more' }} testID="onb-intro-more" />
-                {/* "Lees meer" is the card's one button; "Begrepen" a text link beside it */}
-                <OnbBtn labelKey="circle.vandaag.onboarding_intro_dismiss" a={{ kind: 'intro-seen' }} variant="ghost" testID="onb-intro-seen" />
-              </View>
-            </View>
-          )}
-        </View>
-      ))}
+      {(open ? cards : []).map(onbCard)}
     </View>
   );
 }

@@ -12216,6 +12216,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreAskId,
     restoreHeld: () => restoreHold.status().held,
     restoreHoldStatus: () => ({ ...restoreHold.status(), retirePending: restoreRetirePending }),
+    /** Whether this device still holds the recovery words (a restored one does not): asked without showing them. */
+    recoveryWordsHere: () => !!ownerRoot && !wordsTypedBack,
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */

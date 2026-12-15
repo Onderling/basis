@@ -1475,7 +1475,7 @@ export default function CircleLauncherScreen({
         todayTop: todayTopBlocks(),
         openProposals: mijSources.openProposals, pendingDeviceOffer: mijSources.pendingDeviceOffer, sharedWithMeCount: mijSources.sharedWithMeCount,
         // the onboarding strip: every circle (not only the shown ones), and this device's mark for the intro card
-        introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
+        introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags, { wordsHere: () => bundle?.agent?.recoveryWordsHere?.() }),
         // the reach card: does this device know any relay (the relay question's own predicate, web parity)
         relayKnown: () => relayQuestion.knows(),
         // the retire card: a restored device whose other devices are not retired yet (the agent's own mark, web parity)
@@ -6741,7 +6741,7 @@ function NearbyScreen({
               {e.line ? t(e.line.key, e.line.vars) : null}
             </Text>
             {(e.answers ?? []).map((a) => {
-              const who = a.label ?? String(a.from ?? '').slice(0, 8);
+              const who = a.who;   // named by the model (nearbyScreen.js), as the room names its sender (web parity)
               return (
                 <View key={`ans-${a.from}`} style={styles.nearbyAsk} testID={`nearby-answer-${e.ask?.id}-${a.from}`}>
                   <Text style={styles.rowName}>{t('circle.nearbyScreen.answer_row', { name: who, text: a.text ?? '' })}</Text>

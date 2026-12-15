@@ -17,7 +17,7 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
 - On the phone: a line in the same section says the key is guarded by the phone's own screen lock. The box shows nothing
   (it starts unattended).
 - See the recovery phrase, on the device where the account was made, until its words are typed back: from the key card
-  on Today and from My data. In a browser with a lock code, the code is asked first; on the phone, its own screen lock
+  on Today (only a device that holds the words shows it) and from My data. In a browser with a lock code, the code is asked first; on the phone, its own screen lock
   (the PIN, pattern, password or fingerprint, by the phone's prompt). Without a lock, the words are shown with a line
   that says so and where to set one.
 - Type every word back once they are on paper: from then on this device no longer keeps the root, its next start goes

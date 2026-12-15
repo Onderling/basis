@@ -1792,6 +1792,8 @@ verifyMemberProof(a, personKey)
 Whether the MEMBER gave this address: `memberProof` is signed by `personKey`, the person key the verifier holds for
 them (the row's current one, or the first one their join brought), at that key's version. A proof at any other
 version is false: an older one is a key a lost device may hold, a newer one this verifier has not folded yet.
+A roster read asks this for every member, every time: the signature check is the process's memo's (a pass is
+remembered for exactly these bytes and this key, a refusal never); the version is decided here on every ask.
 
 **Parameters**
 

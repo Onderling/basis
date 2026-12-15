@@ -16,9 +16,10 @@ import { CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
  * @param {(circleId: string) => string} a.selfRefOf  this device's self in the circle
  * @param {Function} a.callSkill                    the agent's waist
  * @param {{answeredHere: Function}} a.memberAnswers  does a member answer where this device stands (restoreEpochSeek.js)
+ * @param {(circleId: string) => Promise<boolean>} a.ownAddressRetired  the address presented there is retired, by this device's own lane
  * @param {{installIn: Function, tell: Function}} a.rootMove  what follows a move of the root (circleRootMove.js)
  */
-export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill, memberAnswers, rootMove }) {
+export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill, memberAnswers, ownAddressRetired, rootMove }) {
   /** The highest circle-root epoch this self's rows show in these circles (live or retired), or -1. */
   const highestEpochOnRows = async (profileSeed, circles) => {
     let hi = -1;
@@ -52,6 +53,18 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
    *  roots derive from the phrase, which a restored device does not keep. Per persona, the held circles that have another
    *  member are asked from each later epoch in turn; the device speaks and listens there while it asks. */
   const epochSeeking = new Map();   // pid → the running seek, one at a time
+  // every circle this self is in (the root is persona-wide), the ones named here too
+  const circlesOfPersona = async (pid, named) => {
+    let all = [];
+    try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); } catch { all = []; }
+    return [...new Set([...all, ...named])];
+  };
+  // stand at another epoch, in memory only: no previous root is kept (this device spoke from neither), nothing is handed over
+  const standAt = async (rt, profileSeed, epoch, circleIds) => {
+    await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch, seek: true });
+    await rootMove.installIn(circleIds, { tag: 'restore-epoch', when: `at epoch ${epoch}` });
+    await rootMove.tell({ epoch, circleIds });
+  };
   // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
   // `sought`: the personas this ceremony has sought for in vain already; one ceremony seeks once, the next one again
   const seekMembersEpoch = async (heldCircles, root, { everyCircle = false, sought = null } = {}) => {
@@ -67,17 +80,10 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
       // one member answering in ANY circle keeps the whole persona here: the epoch is persona-wide, one root for every circle
       if (everyCircle && !epochSeeking.has(pid) && (await memberAnswers.answeredHere(circles)).size) continue;   // a member answers here: stay
       // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
-      let all = [];
-      try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); } catch { all = []; }
-      const moved = [...new Set([...all, ...circles])];
+      const moved = await circlesOfPersona(pid, circles);
       if (!epochSeeking.has(pid)) {
         const seek = createRestoreEpochSeek({
-          moveTo: async (epoch) => {
-            // a seek keeps no previous root: this device spoke from neither (the restore's hold), so nothing to hand over
-            await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch, seek: true });
-            await rootMove.installIn(moved, { tag: 'restore-epoch', when: `at epoch ${epoch}` });
-            await rootMove.tell({ epoch, circleIds: moved });
-          },
+          moveTo: (epoch) => standAt(rt, profileSeed, epoch, moved),
           // a fresh answer, not the hold's: a circle the hold counts answered must answer again at the epoch tried
           answeredAt: async () => (await memberAnswers.answeredHere([...mine])).size > 0,
         });
@@ -93,9 +99,38 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
     }
     return kept;
   };
+  /**
+   * NO MEMBER ANSWERED (`sought`), and the ceremony goes on (the pod lifted the hold): it speaks from the highest epoch this
+   * self's own rows prove, live or retired, never from a lower one than where it stands. Not from the live ones alone: a
+   * restored device announces the address it came back at, and its own row then shows that one live. A row is only a hint:
+   * the phrase derives the address, so no row makes an epoch. Read here and not in the seek: the pod's rows can land after it.
+   * @param {string[]} circleIds
+   * @param {object} root
+   * @param {Set<string>} sought
+   * @returns {Promise<string[]>} the circles with another member where even that address is retired: nothing may be re-keyed
+   */
+  const standWhereRowsProve = async (circleIds, root, sought) => {
+    const unproven = [];
+    if (!sought.size) return unproven;
+    const byPersona = await circlesWithMembersByPersona({ circleIds, pidOf, selfRefOf, callSkill, everyCircle: true });
+    for (const [pid, circles] of byPersona) {
+      const rt = personas.get(pid);
+      if (!sought.has(pid) || !rt?.circleRoot) continue;
+      const profileSeed = root.deriveAgentSeed(pid);
+      const all = await circlesOfPersona(pid, circles);
+      const proven = await highestEpochOnRows(profileSeed, all);
+      if (proven > rt.circleRoot.epoch) {
+        console.info(`[restore-epoch] no member answered: this device's own rows prove epoch ${proven} (it stood at ${rt.circleRoot.epoch})`);
+        await standAt(rt, profileSeed, proven, all);
+      }
+      for (const c of circles) if (await ownAddressRetired(c)) unproven.push(c);
+    }
+    return unproven;
+  };
   return {
     highestEpochOnRows,
     seekMembersEpoch,
+    standWhereRowsProve,
     /** Whether a seek runs for this persona: its address is only being tried. */
     isSeeking: (pid) => epochSeeking.has(pid),
   };

@@ -11,6 +11,9 @@
  *   3b a phone that was left at a tried epoch: its next retire finds Bea at the LOWER epoch, and a line goes both ways
  *   3c nobody answered the first press; the pod then lifts the hold and Bea is back: the second press searches again, and
  *      does not retire from the address Bea retired
+ *   3d nobody answers, and the pod's history names the later epoch: the retire goes from there, with Bea still away, and
+ *      she admits the phone when she is back; also where the phone's own row shows the address it came back at live
+ *   3e even that address is retired by this phone's own lane: the retire signs nothing and says so
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -32,7 +35,7 @@ const productionBinding = (ref) => rosterBindingVerifier((app, op, args) => ref.
 /** The phone and Bea, one re-key behind them; the phone is lost and a new one restored from its current file.
  *  `answerWaitMs`: shortened only where nobody answers. Where Bea does, the app's own window holds: on a
  *  busy machine her answer takes longer than a shortened one. */
-async function restoredPhone({ answerWaitMs = undefined } = {}) {
+async function restoredPhone({ answerWaitMs = undefined, fileBeforeRekey = false } = {}) {
   const relay = await startJourneyRelay();
   const beaRef = {}; const newRef = {};
   const phone = await bootRealAgentNode('phone-sc', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
@@ -43,13 +46,14 @@ async function restoredPhone({ answerWaitMs = undefined } = {}) {
   await bindCircleAddresses([phone, bea], circle);
   const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
   const before = phone.agent.circleAddressFor(circle);
+  const older = fileBeforeRekey ? await phone.agent.callSkill('household', 'exportRecoveryFile', {}) : null;
   expect((await phone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: [circle] }))?.ok).toBe(true);
   const held = phone.agent.circleAddressFor(circle);   // the address Bea holds for the person
   expect(held, 'the re-key did not move the phone').not.toBe(before);
   const liveAtBea = async () => ((await bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: circle }))?.members ?? [])
     .filter((m) => m.webid === phone.pubKey).flatMap((m) => [m.circleAddress, ...(m.circleAddresses ?? [])]).filter(Boolean);
   expect(await until(async () => { const live = await liveAtBea(); return live.includes(held) && !live.includes(before) ? true : null; }, { timeout: 30_000, step: 250 }), 'Bea never moved the person to the new address').toBe(true);
-  const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+  const exported = older ?? await phone.agent.callSkill('household', 'exportRecoveryFile', {});
   expect(exported.ok, JSON.stringify(exported)).toBe(true);
   await teardown(phone);
 
@@ -60,9 +64,10 @@ async function restoredPhone({ answerWaitMs = undefined } = {}) {
   const pre = await bootRealAgentNode('new-sc-pre', { agentOpts: { ownerRootVault: opts.agentOpts.ownerRootVault, chatVault: opts.agentOpts.chatVault } });
   expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
   await teardown(pre);
-  // Bea is away: she is on the relay but hears nothing
+  // Bea is away: what is sent to her waits, and reaches her when she is back
   const hears = bea._routerRef.fn;
-  bea._routerRef.fn = null;
+  const waiting = [];
+  bea._routerRef.fn = (env) => { waiting.push(env); };
   const start = async (label) => {
     const node = await bootRealAgentNode(label, opts);
     newRef.node = node;
@@ -82,7 +87,7 @@ async function restoredPhone({ answerWaitMs = undefined } = {}) {
   });
   const started = node.agent.circleAddressFor(circle);
   expect(node.agent.restoreHeld(), 'the restored phone is not held').toBe(true);
-  return { circle, relay, bea, node, start, phrase, started, beaBack: () => { bea._routerRef.fn = hears; } };
+  return { circle, relay, bea, node, start, phrase, started, held, beaBack: () => { bea._routerRef.fn = hears; for (const env of waiting.splice(0)) hears(env); } };
 }
 
 describe('a restored device whose seek was cut off', () => {
@@ -145,5 +150,56 @@ describe('a restored device whose seek was cut off', () => {
     const now = node.agent.circleAddressFor(circle);
     const live = async () => ((await bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: circle }))?.members ?? []).flatMap((m) => [m.circleAddress, ...(m.circleAddresses ?? [])]);
     expect(await until(async () => ((await live()).includes(now) ? true : null), { timeout: 30_000, step: 250 }), 'the phone retired from an address Bea had retired: she never admitted its next one').toBe(true);
+  }, 300_000);
+
+  /** The pod's history read: Bea's copy of the membership lane lands here, oldest first, and the lanes are answered. */
+  const podAnswers = async ({ rows = true } = {}) => {
+    const { circle, node, bea } = at;
+    if (rows) for (const st of [...bea.agent.membershipRail.storedStatements(circle)].reverse()) await node.agent.membershipRail.ingest(circle, st);
+    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(circle, lane);
+  };
+  const press = () => at.node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [at.circle] });
+  const ownRow = async () => {
+    const m = ((await at.node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: at.circle }))?.members ?? []).find((x) => x.webid !== at.bea.pubKey);
+    const of = (list) => (list ?? []).map((a) => a?.address ?? a);
+    return { live: [m?.circleAddress, ...of(m?.circleAddresses)], gone: of(m?.retiredAddresses) };
+  };
+  const beaAdmits = async (address) => until(async () => (((await at.bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: at.circle }))?.members ?? [])
+    .flatMap((m) => [m.circleAddress, ...(m.circleAddresses ?? [])]).includes(address) ? true : null), { timeout: 30_000, step: 250 });
+
+  it('nobody answers, then the pod names the later epoch: the retire goes from there, and Bea admits the phone when she is back', async () => {
+    at = await restoredPhone({ answerWaitMs: 1000, fileBeforeRekey: true });
+    expect([...(await ownRow()).live, ...(await ownRow()).gone], 'the older file knew the later epoch').not.toContain(at.held);
+    expect(await press()).toMatchObject({ ok: false, outcome: 'history-loading' });
+    await podAnswers();
+    const r = await press();
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    at.beaBack();
+    expect(await beaAdmits(at.node.agent.circleAddressFor(at.circle)), 'the phone retired from an address Bea had retired').toBe(true);
+  }, 300_000);
+
+  it('the same where the phone\'s own row still shows the address it came back at live', async () => {
+    at = await restoredPhone({ answerWaitMs: 1000 });
+    expect((await ownRow()).live, 'the setup has no stale address live').toEqual(expect.arrayContaining([at.started, at.held]));
+    expect(await press()).toMatchObject({ ok: false, outcome: 'history-loading' });
+    await podAnswers({ rows: false });
+    const r = await press();
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    at.beaBack();
+    expect(await beaAdmits(at.node.agent.circleAddressFor(at.circle)), 'the phone retired from an address Bea had retired').toBe(true);
+  }, 300_000);
+
+  it('retired there too, by this phone\'s own lane: the retire signs nothing, and says which circle', async () => {
+    at = await restoredPhone({ answerWaitMs: 1000 });
+    expect(await press()).toMatchObject({ ok: false, outcome: 'history-loading' });
+    await podAnswers({ rows: false });
+    const { circle, node } = at;
+    node.agent.membershipRail.ownAddressRetired = async (c) => c === circle;   // no road to it is known: the lane's word stands in
+    const said = () => node.agent.membershipRail.storedStatements(circle).map((x) => x.body.hash).sort();
+    const before = said();
+    const r = await press();
+    expect(r).toMatchObject({ ok: false, outcome: 'history-loading', held: 1, heldCircles: [{ id: circle, name: 'Thuis' }] });
+    expect(r.tombstoned.length, JSON.stringify(r)).toBeGreaterThan(0);
+    expect(said(), 'the refused retire signed something').toEqual(before);
   }, 300_000);
 });

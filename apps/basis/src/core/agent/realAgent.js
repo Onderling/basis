@@ -317,7 +317,7 @@ import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation
 import { createSelfEnrolCutover } from './selfEnrolCutover.js';
 import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { createRestoreHold, HISTORY_LOADING, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
+import { createRestoreHold, HISTORY_LOADING, heldRetireAnswer, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
 import { createAddressStanding } from '../../v2/addressStanding.js';
 import { createMemberAnswers } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
@@ -5171,30 +5171,27 @@ export async function createRealHouseholdAgent(opts = {}) {
       // devices from now (the own-devices grants, an enrol offer). The circles still count them until the revokes land.
       const signedLanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
       const sought = new Set();   // one press seeks the members' epoch once
+      const retireNothing = async (still, tombstoned) => {
+        console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
+        let names = {};
+        try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
+        await markRetirePending(true);   // Today says so until a retire goes through
+        return [DataPart(heldRetireAnswer({ circles: still, names, offered: [...await restoreAloneOffer()], noConnectionPoint: !hasConnectionPointFor(primaryId), tombstoned }))];
+      };
+      const tombstoneOthers = () => tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
       if ((await restoreHold.heldOf(circles, signedLanes)).length) {
-        const tombstoned = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
+        const tombstoned = await tombstoneOthers();
         const still = await awaitRestoreAnswers(circles, signedLanes, { root, sought });
-        if (still.length) {
-          console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
-          // the held circles by name, for the finish screen's own line (the one name read: listMyCircles' names)
-          let names = {};
-          try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
-          const heldCircles = still.map((id) => ({ id, name: typeof names[id] === 'string' && names[id] ? names[id] : null }));
-          // of those, the ones the recovery file lists with only this person: the screen proposes them (one tap lifts them)
-          const offered = new Set(await restoreAloneOffer());
-          const aloneCircles = heldCircles.filter((c) => offered.has(c.id));
-          // no connection point on this device (none set yet after the restore): the others cannot reach it, so the screen
-          // says why
-          const noConnectionPoint = !hasConnectionPointFor(primaryId);
-          await markRetirePending(true);   // Today says so until a retire goes through
-          return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, heldCircles, aloneCircles, noConnectionPoint, tombstoned: Object.keys(tombstoned) })];
-        }
+        if (still.length) return retireNothing(still, tombstoned);
       }
       // THE EPOCH THE MEMBERS HOLD, in every circle with a member, held or not: a restored device comes back at its
       // persona's first epoch (it holds no root to move with until a ceremony like this one), and a hold can be answered
       // while it still speaks from an epoch the members retired. Everything below speaks from where this leaves it.
       try { await seekMembersEpoch(circles, root, { everyCircle: true, sought }); }
       catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
+      // …and where nobody answered, the one this device's own rows prove; retired there too, it signs nothing (membersEpoch.js)
+      const unproven = await membersEpoch.standWhereRowsProve(circles, root, sought);
+      if (unproven.length) return retireNothing(unproven, await tombstoneOthers());
       let historyKeys = 0;
       // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two
       //    key families derive from the phrase: a device's per-circle address key, and the profile's chat
@@ -5380,7 +5377,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the epoch the members hold: read off this self's rows, and sought by a ceremony on a restored device (membersEpoch.js)
   const membersEpoch = createMembersEpoch({
     held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers,
-    rootMove,
+    ownAddressRetired: async (c) => (await membershipRail?.ownAddressRetired?.(c)) === true, rootMove,
   });
   seekMembersEpoch = membersEpoch.seekMembersEpoch;
   /** The device that signs for a self moves here when it is the lost one: what it is handed to sign it can withhold. */

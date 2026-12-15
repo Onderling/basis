@@ -103,6 +103,20 @@ export async function resayCreation(circleId, d) {
   } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }
 }
 
+/**
+ * What a retire answers that may not sign yet: the circles by name (the finish screen's own line), of those the ones the
+ * recovery file lists with only this person (the screen proposes them, one tap lifts them), whether this device has no
+ * connection point (the others cannot reach it, so the screen says why), and the devices tombstoned all the same.
+ * @param {{circles: string[], names?: object, offered?: string[], noConnectionPoint: boolean, tombstoned: object}} a
+ */
+export function heldRetireAnswer({ circles, names = {}, offered = [], noConnectionPoint, tombstoned }) {
+  const heldCircles = circles.map((id) => ({ id, name: typeof names?.[id] === 'string' && names[id] ? names[id] : null }));
+  return {
+    ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: circles.length, heldCircles,
+    aloneCircles: heldCircles.filter((c) => offered.includes(c.id)), noConnectionPoint, tombstoned: Object.keys(tombstoned),
+  };
+}
+
 /** The code an act answers with while the hold is on; the ceremonies word it (`circle.<ceremony>.outcome_history_loading`). */
 export const HISTORY_LOADING = 'history-loading';
 

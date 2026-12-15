@@ -41,7 +41,7 @@ async function enrolFull({ A, label, relay, circle, phrase }) {
   const pre = await bootRealAgentNode(`${label}-pre`, { agentOpts: { ...vaults, enrollOfferStorage: storage } });
   expect((await pre.agent.callSkill('household', 'enrollDevice', { mnemonic: phrase, label })).ok).toBe(true);
   await teardown(pre);
-  const node = await bootRealAgentNode(label, { agentOpts: { ...vaults, deviceLog: new EventLog({ initial: [], muted: [] }) } });
+  const node = await bootRealAgentNode(label, { agentOpts: { ...vaults, enrollOfferStorage: storage, deviceLog: new EventLog({ initial: [], muted: [] }) } });
   await connectNodesOverRelay([node], { relayUrl: relay.url });
   await bindCircleAddresses([node], circle);
   const consumed = await consumeEnrollOffer({
@@ -503,7 +503,7 @@ describe('a surviving device that is offered the rotation before it has switched
     expect(await until(() => (wrote ? true : null), { timeout: 60000, step: 100 }), 'the box never read the retirement before the root: this case proves nothing').toBe(true);
     expect([wrote.statement, wrote.entry?.payload?.heldFor], 'a line was signed from a retired address').toEqual([null, 'address-moving']);
     const line = (n) => (n.chatRail.storedStatements(C9) ?? []).find((x) => x.body.subject === 'in-between') ?? null;
-    expect(await until(() => (line(B) ? true : null), { timeout: 30000, step: 200 }), `Bea never got the line; the box presents ${A2.agent.circleAddressFor(C9) === newAddr ? 'the new' : 'the old'} address`).toBe(true);
+    expect(await until(() => (line(B) ? true : null), { timeout: 30000, step: 200 }), `Bea never got the line; the box presents ${A2.agent.circleAddressFor(C9) === newAddr ? 'the new' : 'the old'} address, its line is ${line(A2) ? `signed by ${line(A2).body.author === newAddr ? 'the new' : 'the old'} address` : 'not signed'}, kept for ${JSON.stringify(A2.chatEventLog.query({}).find((e) => e.id === 'in-between')?.payload?.heldFor)}, cannot speak: ${await A2.agent.cannotSpeakIn(C9)}, Bea answers ${JSON.stringify(line(A2) ? await B.chatRail.ingest(C9, line(A2)) : null)?.slice(0, 160)}`).toBe(true);
     expect(line(B).body.author).toBe(newAddr);
   }, 400_000);
 

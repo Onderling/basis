@@ -12,6 +12,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
+import { broadcastCircleFanOut } from '@onderling/kring-host';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +27,9 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 import { pullCircleLanes } from '../src/v2/circleLanes.js';
 import { EventLog } from '../src/eventLog.js';
+import { createAppDeliveryMap } from '../src/v2/deliveryState.js';
+import { rehydrateDeliveryState } from '../src/v2/deliverySettings.js';
+import { bindCircleGovernance, makeGovernanceBroadcast } from '../src/v2/governanceAppWiring.js';
 
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -130,7 +134,7 @@ describe('an address change reaches every member', () => {
       agent: fresh.agent, callSkill: skill(fresh), sendPeerMessage: (to, p, o) => fresh.agent.sendPeerMessage(to, p, o), storage,
       contentPulls: (circleId, address) => fresh.chatCatchUp.requestFrom(address, circleId),
     });
-    return { ...s, back, fresh, start };
+    return { ...s, back, fresh, start, freshLog: disk.deviceLog };
   };
   const retire = (node, s) => node.agent.callSkill('household', 'replaceDevice', { mnemonic: s.phrase, circleIds: [s.circle] });
   /** Anna taps retire until it goes through; the last answer is in the message. */
@@ -249,9 +253,47 @@ describe('an address change reaches every member', () => {
         await bothWays(s, s.fresh);
       }, T);
 
-      // red today: until the retire runs, this phone speaks from an address the members have retired, and a line written
-      // there is shown as sent and reaches nobody, also after the retire
-      it.todo('is restored from a file older than the last re-key, and writes before it retires its other devices');
+      // Until the retire runs, this phone speaks from an address the members have retired: what the person writes there
+      // would be shown as sent and reach nobody, also after the retire. So it is kept, says so, and goes out after it.
+      it('is restored from a file older than the last re-key, and writes before it retires its other devices', async () => {
+        const s = await restored(size, { olderFile: true });
+        s.back(); await pull(s.bea, s.circle); await pull(s.fresh, s.circle);
+        const members = [s.bea, s.cas].filter(Boolean);
+        const at = s.fresh.agent.circleAddressFor(s.circle);
+        expect(await until(() => (s.fresh.agent.membershipRail.storedStatements(s.circle).some((x) => x.body.kind === 'address-revoke' && x.body.subject === at) ? true : null), { timeout: 30_000, step: 250 }), 'the phone never read that its address was retired').toBe(true);
+        // the person writes, as both shells send a line
+        const map = createAppDeliveryMap();
+        const { stop: unfollow } = rehydrateDeliveryState({ eventLog: s.freshLog, deliveryMap: map, localActor: 'me' });
+        const ts = Date.now(); const text = 'voor het opruimen';
+        s.freshLog.append({ id: 'before-retire', type: 'chat-message', ts, actor: 'me', payload: { circleId: s.circle, text } });
+        await broadcastCircleFanOut({ rawCallSkill: skill(s.fresh), circleId: s.circle, msgId: 'before-retire', text, ts, deliveryStateMap: map, signStatement: (c, m) => s.fresh.chatRail.signEntry(c, m) });
+        expect([map.get('before-retire'), map.reasonOf('before-retire')], 'the line says what it waits for').toEqual(['pending', 'retire-first']);
+        expect((await s.fresh.agent.callSkill('tasks', 'addTask', { circleId: s.circle, text: 'taak voor het opruimen' }))?.ok).toBe(true);
+        // the other lanes a person acts in: a task is kept here and follows; a proposal is refused in words, not lost
+        const gov = bindCircleGovernance({
+          eventLog: s.freshLog, callSkill: skill(s.fresh), getPolicy: async () => ({ governance: { changeRule: 'member-vote' } }), myRef: () => s.fresh.pubKey,
+          genId: () => `gov-${Math.random().toString(36).slice(2, 10)}`, broadcast: makeGovernanceBroadcast(skill(s.fresh)),
+          circleIdentityFor: s.fresh.agent.circleIdentityFor, agent: s.fresh.agent,
+        });
+        const propose = () => gov.propose({ circleId: s.circle, action: 'changeRule', subject: { name: 'Huisregels' }, actor: { ref: s.fresh.pubKey } });
+        expect(await propose()).toMatchObject({ ok: false, outcome: 'history-loading' });
+        await retireGoesThrough(s.fresh, s);
+        const has = async (n) => (n.chatRail.storedStatements(s.circle) ?? []).some((x) => x.body.subject === 'before-retire');
+        const hasTask = async (n) => JSON.stringify(await n.agent.callSkill('tasks', 'listOpen', { circleId: s.circle }).catch(() => null)).includes('taak voor het opruimen');
+        for (const m of members) {
+          expect(await until(async () => ((await has(m)) ? true : null), { timeout: 30_000, step: 250 }), 'the line did not reach a member after the retire').toBe(true);
+          expect(await until(async () => ((await hasTask(m)) ? true : null), { timeout: 30_000, step: 250 }), 'the task did not reach a member after the retire').toBe(true);
+        }
+        expect(map.get('before-retire')).toBe('maybe-received');
+        unfollow();
+        await bothWays(s, s.fresh);
+        let made = null;
+        await until(async () => { await pull(s.fresh, s.circle); made = await propose(); return made?.proposalId ? true : null; }, { timeout: 60_000, step: 500 });
+        expect(made?.proposalId, `the proposal after the retire: ${JSON.stringify(made)}`).toBeTruthy();
+        for (const m of members) {
+          expect(await until(async () => (JSON.stringify((await m.govRail.readVerifiedBodies(s.circle)).bodies ?? []).includes(made.proposalId) ? true : null), { timeout: 30_000, step: 250 }), 'the proposal did not reach a member').toBe(true);
+        }
+      }, T);
 
       it('is restored, then retires its other devices; the member was away', async () => {
         const s = await restored(size);

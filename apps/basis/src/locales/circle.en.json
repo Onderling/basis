@@ -755,6 +755,14 @@
         "text": "Waiting for an answer from another member of this circle. It goes by itself after that.",
         "doc": "A line written in a circle whose history a restored device is still getting back: kept here, signed and sent by itself once a member answered. Not a failure, no retry."
       },
+      "retire_waiting": {
+        "text": "Waiting until you retire your other devices. It goes by itself after that.",
+        "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
+      },
+      "address_waiting": {
+        "text": "Waiting for your new address in this circle, from your other device. It goes by itself after that.",
+        "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."
+      },
       "held_waiting": {
         "text": "Waiting for a connection. It goes by itself once there is one.",
         "doc": "A message to a contact is held on this device because it has no connection to send on (no connection point yet). Not a failure: it leaves by itself once there is one, and the bubble moves on. Pairs with the pending state."

@@ -485,6 +485,28 @@ describe('a surviving device that is offered the rotation before it has switched
     expect(await boxReadsAfter(C7, 'na de late wortel'), `the surviving box cannot read: before the root its key lane answered ${JSON.stringify(early)}; its versions ${JSON.stringify(A2.keyEventStore.list(C7).map((e) => e.version))}, held above ${A2.agent.sealHeldAbove(C7)}`).toBe(true);
   }, 400_000);
 
+  it('the person writes on the box after the old address was retired and before the next root is here: the line is kept, and goes from the new address', async () => {
+    let oldAddr; let phrase; let C9;
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C9 = id; }));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C9, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    let wrote = null;
+    const retiredHere = () => (A2.agent.membershipRail.storedStatements(C9) ?? []).some((x) => x.body.kind === 'address-revoke' && x.body.subject === oldAddr);
+    // the next root is kept at the box's door until the box read that its address is retired, and the person wrote there
+    A2.beforeCircleRoot = async () => {
+      if (wrote || !(await until(() => (retiredHere() ? true : null), { timeout: 60000, step: 50 }))) return;
+      wrote = await A2.chatRail.appendMessage(C9, { msgId: 'in-between', text: 'tussendoor', actor: 'me' });
+    };
+    const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C9] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const newAddr = A.agent.circleAddressFor(C9);
+    expect(await until(() => (wrote ? true : null), { timeout: 60000, step: 100 }), 'the box never read the retirement before the root: this case proves nothing').toBe(true);
+    expect([wrote.statement, wrote.entry?.payload?.heldFor], 'a line was signed from a retired address').toEqual([null, 'address-moving']);
+    const line = (n) => (n.chatRail.storedStatements(C9) ?? []).find((x) => x.body.subject === 'in-between') ?? null;
+    expect(await until(() => (line(B) ? true : null), { timeout: 30000, step: 200 }), `Bea never got the line; the box presents ${A2.agent.circleAddressFor(C9) === newAddr ? 'the new' : 'the old'} address`).toBe(true);
+    expect(line(B).body.author).toBe(newAddr);
+  }, 400_000);
+
   it('the box takes 5 ms to switch after the next root arrived: a key statement that arrives in between is judged after the switch', async () => {
     let phrase;
     ({ relay, A, B, A2, phrase } = await setup((id) => { C8 = id; }));

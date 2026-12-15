@@ -251,7 +251,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   const rosterBinding = rosterBindingVerifier(callSkill);
   const chatRail = makeChatRail({
     // the restore's hold, as the agent's own lane asks it: a restored node signs no line until its history answered
-    mayChain: agent.restoreMayChain ?? null,
+    mayChain: agent.restoreMayChain ?? null, cannotSpeakIn: agent.cannotSpeakIn ?? null,
     eventLog: chatEventLog,
     circleIdentityFor: agent.circleIdentityFor,
     myRef: agent.identity.chat.pubKey,

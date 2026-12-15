@@ -20,10 +20,10 @@ const C = 'c1';
 const setup = async () => {
   const identity = await AgentIdentity.generate(new VaultMemory());
   const log = new EventLog({ initial: [], muted: [] });
-  const hold = { on: true, lanes: null };   // `lanes`: only these are still held
+  const hold = { on: true, lanes: null, address: null };   // `lanes`: only these are still held
   /** A start of the app on the same log: a new rail, a new delivery map that follows the log. */
   const start = () => {
-    const rail = makeChatRail({ eventLog: log, circleIdentityFor: async () => identity, myRef: 'ann', callSkill: async () => null, mayChain: async (_c, lane) => !(hold.on && (!hold.lanes || hold.lanes.includes(lane))) });
+    const rail = makeChatRail({ eventLog: log, circleIdentityFor: async () => identity, myRef: 'ann', callSkill: async () => null, cannotSpeakIn: async () => hold.address, mayChain: async (_c, lane) => !(hold.on && (!hold.lanes || hold.lanes.includes(lane))) });
     const map = createAppDeliveryMap();
     const { stop } = rehydrateDeliveryState({ eventLog: log, deliveryMap: map, localActor: 'me' });
     return { rail, map, stop };
@@ -135,9 +135,26 @@ describe('a line written while the history is still coming back', () => {
     app.stop();
   });
 
-  it('the reason has its own words in both languages', () => {
-    const key = DELIVERY_REASON_LABELS['circle-history'];
-    expect(key).toBe('circle.chat.delivery.history_waiting');
-    for (const l of [en, nl]) expect(l.chat.delivery.history_waiting.text).toBeTruthy();
+  it('the address is retired after the history came back: the words change, and the line goes once the address moved', async () => {
+    const s = await setup(); const app = s.start();
+    await s.write(app, 'm1', 'hoi');
+    s.hold.on = false; s.hold.address = 'retire-first';
+    expect(await app.rail.signHeld(), 'no member takes a line from a retired address').toEqual([]);
+    expect([app.map.get('m1'), app.map.reasonOf('m1')]).toEqual(['pending', 'retire-first']);
+    expect((await app.rail.appendMessage(C, { msgId: 'm2', text: 'ook', actor: 'me' })).entry.payload.heldFor).toBe('retire-first');
+    app.stop();
+    const again = s.start();
+    expect([again.map.get('m1'), again.map.reasonOf('m1')], 'after a restart').toEqual(['pending', 'retire-first']);
+    s.hold.address = null;
+    expect((await again.rail.signHeld()).map((x) => x.statement.body.subject)).toEqual(['m1', 'm2']);
+    expect(again.map.get('m1')).toBe('maybe-received');
+    again.stop();
+  });
+
+  it('each reason has its own words in both languages', () => {
+    for (const [reason, word] of [['circle-history', 'history_waiting'], ['retire-first', 'retire_waiting'], ['address-moving', 'address_waiting']]) {
+      expect(DELIVERY_REASON_LABELS[reason]).toBe(`circle.chat.delivery.${word}`);
+      for (const l of [en, nl]) expect(l.chat.delivery[word].text).toBeTruthy();
+    }
   });
 });

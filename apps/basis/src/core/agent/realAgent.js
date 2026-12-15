@@ -314,6 +314,7 @@ import { createSelfEnrolCutover } from './selfEnrolCutover.js';
 import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
 import { createRestoreHold, HISTORY_LOADING, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
+import { HELD_FOR_RETIRE, HELD_FOR_ADDRESS } from '../../v2/deliveryState.js';
 import { createRestoreEpochSeek, createMemberAnswers, circlesWithMembersByPersona, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
@@ -517,7 +518,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The chat lane (same handover point).
   let chatRail = null;
   let chatEmit = null;
-  let sendHeldLines = null;   // signs and fans the lines the restore's hold kept
+  let sendHeldLines = null;   // signs and fans the lines kept here (the restore's hold, a retired address)
+  // a ceremony that can move this device's address: whatever came of it, the lines kept meanwhile are tried after it
+  const thenHeldLines = (act) => async (...a) => { try { return await act(...a); } finally { Promise.resolve().then(() => sendHeldLines?.()).catch(() => {}); } };
   // The wired household ops (dissolved cores on the host). Everything else on the 'household'
   // app-origin (calendar_* passthrough, getChoreSnapshot, resolveContact, help, registerName)
   // routes to `hostAgent`; `household_briefSummary` is derived from the wired store (see callSkill).
@@ -731,6 +734,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreHoldChanged();
   });
   // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
+  // …and whether a person's line may be signed from the address this device stands at: not while that is retired on its own
+  // membership lane, nor while it is only being tried (the epoch seek). Never asked by a ceremony: the retire moves it
+  const cannotSpeakIn = async (circleId) => (epochSeeking.has(pidOf(circleId)) || await membershipRail?.ownAddressRetired?.(circleId)
+    ? (restoreRetirePending ? HELD_FOR_RETIRE : HELD_FOR_ADDRESS) : null);
   const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
   const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
   // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
@@ -5111,7 +5118,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const circleId of lifted) await resayCreationIfLost(circleId);
     return [DataPart({ ok: lifted.length > 0, lifted, refused })];
   }, { visibility: 'private' });
-  hostAgent.register('replaceDevice', async ({ parts }) => {
+  hostAgent.register('replaceDevice', thenHeldLines(async ({ parts }) => {
     // THE REPLACE CEREMONY (one ceremony for both restore intents): this — the NEW — device, restored
     // with the phrase and holding the registry again, retires every other device the registry lists,
     // plus the first device (its id derives from the root, so it needs no record), in every circle it belongs to. Before
@@ -5281,7 +5288,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         ...(Object.keys(personaRekeys).length ? { personaRekeys } : {}),
       })];
     } catch (e) { console.warn(`[replace-device] refused: error: ${e?.message ?? e}`); return [DataPart({ ok: false, outcome: 'error', error: e?.message ?? 'replace-failed' })]; }
-  }, { visibility: 'private' });   // retires every other device of this person: owner-only, phrase-proven
+  }), { visibility: 'private' });   // retires every other device of this person: owner-only, phrase-proven
 
   // THE FULL-DEVICE RE-KEY. Every full device of a persona holds its circle root and presents its address, so a revoked
   // full device could still sign and open as the person: retiring the device's own derived addresses does not touch it.
@@ -5496,6 +5503,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // the rotations that waited for this root run now (the point presents the new address, so the old one is past)
     for (const act of rotatesAwaitingRoot.splice(0)) { try { await keyActOnPoint(act); } catch { /* the forwarder re-sends */ } }
     console.info(`[circle-root] took the next circle root (epoch ${payload.epoch}) for ${moved.length} circle(s)`);
+    Promise.resolve().then(() => sendHeldLines?.()).catch(() => {});   // what was written while this device stood at the address left
   };
   /** The hand-over of a next circle root, taken: while it is in flight the key lane's ingest waits (`circleRootTake`),
    *  from the moment the message is here until this device has switched, or gave the take up. */
@@ -7805,6 +7813,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     // append-then-fan pair; msgId stays the join key inside the signed payload.
     chatRail = makeChatRail({
       mayChain,   // the restore's hold (restoreHold.js)
+      // …and the address this device stands at: retired on its own membership lane, or only being tried (the epoch seek)
+      cannotSpeakIn,
       eventLog: opts.deviceLog,
       circleIdentityFor,
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
@@ -12218,6 +12228,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     restoreHoldStatus: () => ({ ...restoreHold.status(), retirePending: restoreRetirePending }),
     /** Whether this device still holds the recovery words (a restored one does not): asked without showing them. */
     recoveryWordsHere: () => !!ownerRoot && !wordsTypedBack,
+    /** Why no line may be signed from the address this device stands at in a circle, or null (the chat rail's question). */
+    cannotSpeakIn,
     /** The hold's check, for a rail a shell builds itself (its governance rail): pass it as the rail's `mayChain`. */
     restoreMayChain: mayChain,
     /** A held act asks its circles' history for the lanes it signs in and waits the window; the circles still held. */

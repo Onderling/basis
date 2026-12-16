@@ -255,6 +255,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
+import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
 import { policyMoved } from '../../src/v2/policyChangeWords.js';   // an open circle drawn again when its policy moved
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
@@ -2345,6 +2346,7 @@ function noteCircleBotTurn(r, query) {
   const reply = r && r.via === 'llm-reply' && typeof r.reply === 'string' ? r.reply.trim() : '';
   circleAwaitingBotReply = reply && /\?/.test(reply) ? { question: reply, query: String(query || '') } : null;
 }
+let _stopOpenDecisions = null;    // the open circle's read of its open decisions stops following the log when another opens
 let _circleRender = null;         // { circleId, botBubble(text, opts?) — opts.buttons/scope/embeds ride payload, fanOut(msgId,text,ts) } — set by showCircle
 let _clarifyScope = null;        // scope of the last clarify ask(), so a candidate button taps pick() on it
 let _lastCircleListing = null;    // { appOrigin, items } from the most-recent list reply, for bulk "/done all"
@@ -8619,6 +8621,13 @@ function showCircle(id, circle, policy) {
     });
   }
 
+  // Which decisions are still open here; read again when a decision or the membership moves, repainted when it differs.
+  let openDecisionsGov = null;
+  const openDecisions = createOpenDecisions({
+    governance: () => (openDecisionsGov ??= shellGovernance()), circleId: id,
+    onChange: () => { if (getActiveCircle() === id) rerender(); },
+  });
+
   const rerender = () => {
     // the per-circle surface is a CHAT projection: it excludes the log's silent system lane
     // (the silent system lane). The cross-circle Stream tab is the firehose.
@@ -8648,6 +8657,7 @@ function showCircle(id, circle, policy) {
         // bubbles show no label for that window, never a wire-claimed name.
         members:  circleRoster,
         viewerId: myWebid || null,
+        openDecisions: openDecisions.ids(),   // "A decision opened" only while it is open
         policy:   policy?.revealPolicy ?? 'pairwise',
       }),
       deliveryByMessageId,
@@ -9164,6 +9174,9 @@ function showCircle(id, circle, policy) {
   // Sender labels (batch 4) — the chat tab needs the roster the moment it paints, not first when
   // the MEMBERS tab is opened. Same lazy loader; it rerenders on completion. Fail-soft.
   loadRoster().catch(() => {});
+  _stopOpenDecisions?.();
+  _stopOpenDecisions = openDecisions.follow(eventLog);
+  openDecisions.refresh().catch(() => {});
   // Task #13 — first time the help circle opens, run the guided onboarding conversation as the
   // Onderling-bot's chat (idempotent via the persisted onboardingDone flag + a per-session guard).
   maybeStartOnboarding(id).catch((err) => console.warn('[circleApp] onboarding start failed', err?.message ?? err));

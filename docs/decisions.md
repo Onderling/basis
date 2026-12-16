@@ -3001,3 +3001,22 @@ and passes after the retire.
 **Limits, named:** a person who never retires their other devices sends nothing in such a circle; the retire card on Today
 asks for it. A device that was itself removed cannot tell that from waiting for its new address: it keeps its line and
 says "once it is here", which never comes. Before this the line was shown as sent.
+
+## 2026-12-16 — A conversation says "you were removed" only while the person is out, and "A decision opened" only while it is open (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** a signed statement carries no time, so a device's log dates it when it lands. A restored phone caught up on
+a removal and a decision of nine days before, and told both under "today" to someone who was back in the circle.
+
+**Decision:** (1) the removal line shows only while the circle's member list has others in it and not this person; a list
+not read yet says nothing. (2) The decision line shows only while the governance fold calls that decision open. (3) No
+signed time is added to the statements. (4) The notices read the rows a screen holds, which name a person `id`: one
+reader (`memberRef.js`) takes every shape. Before this they looked for `webid` only, so a new member was not named, and an
+admin was never told that a member's key forked.
+
+**Where:** `membershipNotices.js`, `governanceNotices.js`, `openDecisions.js` (one per open circle, in both shells).
+
+**Limits, named:** once the person is back in, or the decision is closed, the line is gone from the conversation; the
+statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
+the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.

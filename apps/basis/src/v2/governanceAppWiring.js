@@ -11,7 +11,7 @@ import { causalOrder } from '@onderling/core';
 import { selfRefIn } from './selfRef.js';
 import { makeCircleGovernance } from './governanceHost.js';
 import { removeCircleMember } from './circleMembershipHygiene.js';
-import { GOVERNANCE_KIND, foldGovernance } from './governanceLog.js';
+import { GOVERNANCE_KIND, foldGovernance, openProposals } from './governanceLog.js';
 import { HISTORY_LOADING } from './restoreHold.js';
 import { refusedCarriedChanges } from './governanceReceiverGate.js';
 import { denyWinsMerge } from './policyUpdateLane.js';
@@ -351,6 +351,20 @@ export async function proposePolicyChange(gov, { circleId, patch, asMember = fal
   return { ok: true, patch, ...(r?.proposalId ? { proposalId: r.proposalId } : {}) };
 }
 
+/** Every decision still open in a circle, as this device folds it now: the one read behind the two below. */
+async function openNow(gov, circleId, now) {
+  const ctx = await gov.getContext(circleId);
+  const fold = foldGovernance(ctx.events, {
+    policy: ctx.policy, members: ctx.members, now, disputed: ctx.disputed, kept: ctx.kept,
+  });
+  return { ctx, open: openProposals(fold) };
+}
+
+/** The ids of the decisions still open in a circle, of any kind: what the conversation's line asks (openDecisions.js). */
+export async function openDecisionIds(gov, circleId, { now = Date.now() } = {}) {
+  return (await openNow(gov, circleId, now)).open.map((p) => p.proposalId);
+}
+
 /**
  * The OPEN changePolicy proposals for a circle — the settings screens' pending list + the launcher badge.
  * Folded from the governance context (rail-verified when the bind has a circle signer), so a settings
@@ -358,14 +372,8 @@ export async function proposePolicyChange(gov, { circleId, patch, asMember = fal
  * device-local side-store. Each row: { proposalId, subject (the policy patch), by, votes, decision }.
  */
 export async function openPolicyProposals(gov, circleId, { now = Date.now() } = {}) {
-  const ctx = await gov.getContext(circleId);
-  const fold = foldGovernance(ctx.events, {
-    policy: ctx.policy, members: ctx.members, now, disputed: ctx.disputed, kept: ctx.kept,
-  });
-  return {
-    proposals: (fold.proposals ?? []).filter((p) => !p.closed && p.action === 'changePolicy'),
-    members: ctx.members,
-  };
+  const { ctx, open } = await openNow(gov, circleId, now);
+  return { proposals: open.filter((p) => p.action === 'changePolicy'), members: ctx.members };
 }
 
 /**

@@ -9,18 +9,27 @@ import { governanceNoticeRows, GOVERNANCE_OPEN_ACTION } from '../../src/v2/gover
 const t = (k, p) => (p ? `${k}:${JSON.stringify(p)}` : k);
 const propose = (id, by, action = 'removeMember') => ({
   id, ts: 1, type: 'governance', circleId: 'c1',
-  payload: { body: { kind: 'propose', author: by, payload: { action, authorRef: by } } },
+  payload: { body: { kind: 'propose', subject: `p-${id}`, author: by, payload: { action, authorRef: by } } },
 });
 
 describe('the "a decision opened" line', () => {
   it('carries one button that opens the Decisions screen', () => {
-    const [row] = governanceNoticeRows({ events: [propose('e1', 'anna')], circleId: 'c1', viewerId: 'bram', t });
+    const [row] = governanceNoticeRows({ events: [propose('e1', 'anna')], circleId: 'c1', viewerId: 'bram', t, openDecisions: ['p-e1'] });
     expect(row.event.payload.notice).toBe('decisionOpened');
     expect(row.event.payload.buttons).toEqual([{ id: GOVERNANCE_OPEN_ACTION, action: GOVERNANCE_OPEN_ACTION, labelKey: 'circle.governance.open_from_notice' }]);
     expect(GOVERNANCE_OPEN_ACTION).toBe('open:governance');
   });
 
   it('the proposer gets no line, and so no button', () => {
-    expect(governanceNoticeRows({ events: [propose('e1', 'anna')], circleId: 'c1', viewerId: 'anna', t })).toEqual([]);
+    expect(governanceNoticeRows({ events: [propose('e1', 'anna')], circleId: 'c1', viewerId: 'anna', t, openDecisions: ['p-e1'] })).toEqual([]);
+  });
+
+  // a statement carries no time: one caught up today would ask today for a vote that is over
+  it('is said only while the decision is open, and not before that is known', () => {
+    const said = (openDecisions) => governanceNoticeRows({ events: [propose('e1', 'anna'), propose('e2', 'anna')], circleId: 'c1', viewerId: 'bram', t, openDecisions }).map((r) => r.id);
+    expect(said(['p-e1', 'p-e2'])).toEqual(['notice:e1', 'notice:e2']);
+    expect(said(['p-e2'])).toEqual(['notice:e2']);
+    expect(said([])).toEqual([]);
+    expect(said(null)).toEqual([]);
   });
 });

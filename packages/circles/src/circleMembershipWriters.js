@@ -288,7 +288,7 @@ export async function redeemMembershipCode({
 export async function verifyMembershipCodeForPeer({
   store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink,
-  withHandleClaim, deriveSealingKey = null, botNamesIn = null,
+  withHandleClaim, deriveSealingKey = null, botNamesIn = null, admitterMayNot = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId)
     return { error: 'groupId required' };
@@ -310,6 +310,10 @@ export async function verifyMembershipCodeForPeer({
   // oracle for "this code exists but is someone else's"). Fail closed: never the shared rule.
   // checked against the redeemer's canonical key, which the admin's handler resolved from the verified sender
   if (boundElsewhere(valid, a.requesterKey || a.requesterWebid)) return { error: 'invalid-or-expired-code' };
+  // ONLY AN ADMIN ADMITS: the invite of someone who left, was removed, or is an admin no more is over, though their device
+  // still holds its code. A join signed by one who is out is taken by no other member, so the joiner would read "joined"
+  // in a circle that never sees them.
+  if (typeof admitterMayNot === 'function' && await admitterMayNot(a.groupId)) return { error: 'invalid-or-expired-code' };
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;

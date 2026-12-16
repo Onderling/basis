@@ -152,7 +152,7 @@ describe('a line written while the history is still coming back', () => {
   });
 
   it('each reason has its own words in both languages', () => {
-    for (const [reason, word] of [['circle-history', 'history_waiting'], ['retire-first', 'retire_waiting'], ['address-moving', 'address_waiting']]) {
+    for (const [reason, word] of [['circle-history', 'history_waiting'], ['retire-first', 'retire_waiting'], ['history-or-retire', 'history_or_retire_waiting'], ['address-moving', 'address_waiting']]) {
       expect(DELIVERY_REASON_LABELS[reason]).toBe(`circle.chat.delivery.${word}`);
       for (const l of [en, nl]) expect(l.chat.delivery[word].text).toBeTruthy();
     }

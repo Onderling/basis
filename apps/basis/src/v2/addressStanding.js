@@ -8,7 +8,7 @@
  * written meanwhile is served from the new address afterwards, and a proposal is refused in words until its lane answers.
  */
 import { oneRunPerAsk } from './singleFlight.js';
-import { HELD_FOR_RETIRE, HELD_FOR_ADDRESS } from './deliveryState.js';
+import { HELD_FOR_HISTORY, HELD_FOR_RETIRE, HELD_FOR_HISTORY_OR_RETIRE, HELD_FOR_ADDRESS } from './deliveryState.js';
 
 /**
  * @param {object} a
@@ -21,9 +21,20 @@ export function createAddressStanding({ seeking, retired, retireDue }) {
   /** Try the kept lines again, after the caller is done. */
   const sendKept = () => { Promise.resolve().then(() => send?.()).catch(() => { /* kept; the next start tries again */ }); };
   return {
-    /** Why no line may be signed from here in this circle (a held reason), or null. */
-    cannotSpeakIn: async (circleId) => ((seeking(circleId) || (await retired(circleId)) === true)
-      ? (retireDue() ? HELD_FOR_RETIRE : HELD_FOR_ADDRESS) : null),
+    /**
+     * Why no line may be signed from here in this circle (a held reason), or null. `historyAway`: the restore's hold keeps
+     * the line already, and what is asked is which words are true: no member answers a retired address, and none says so.
+     */
+    cannotSpeakIn: async (circleId, { historyAway = false } = {}) => {
+      const trying = seeking(circleId);
+      const gone = (await retired(circleId)) === true;
+      if (historyAway) {
+        if (!retireDue()) return HELD_FOR_HISTORY;
+        return gone ? HELD_FOR_RETIRE : HELD_FOR_HISTORY_OR_RETIRE;
+      }
+      if (!trying && !gone) return null;
+      return retireDue() ? HELD_FOR_RETIRE : HELD_FOR_ADDRESS;
+    },
     /** Who signs and sends the kept lines. */
     sendWith: (fn) => { send = fn; },
     sendKept,

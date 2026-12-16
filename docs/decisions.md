@@ -2855,7 +2855,8 @@ after the rotation, the key a lost device holds is an old version.
 and the key's version, and it names that version (`<version>:<signature>`). A receiver checks it against the person key
 the member's row shows, at that version, and nothing else: an older version is refused for good; a newer one is a
 rotation this device has not folded yet, so the announcement is answered as not taken and the copy that comes again
-after the fold is taken. A row with no person key takes no new address. At the join the proof is checked against the
+after the fold is taken. A row with no person key takes no new address; a word
+that names a key version is then answered as not yet, so the copy comes again once the join is folded (2026-12-16). At the join the proof is checked against the
 first person key the joiner's own pair brings (2026-12-11). A device that holds no person key vouches for nothing.
 
 An announcement vouched at a newer version than the receiver folded carries the root-revealed statement that made it
@@ -2992,13 +2993,17 @@ answers `recoveryWordsHere` without showing the words or asking for the device's
 
 **Context:** a phone restored from a file older than the last re-key comes back at an address the members have retired.
 A member's answer lifted the hold there, the line was signed with the retired address, was shown as sent, and reached
-nobody, also after the retire (seen over a relay in circles of two and three).
+nobody, also after the retire (seen over a relay in circles of two and three). No member answers a retired address any
+more (the entry below), so there the hold itself now keeps the line.
 
 **Decision:** (1) what counts is not who answered, but what this device's own membership lane shows. While the address it
 stands at in a circle is retired there, or is only being tried by the epoch seek, a line the person writes is kept, not
 signed. (2) It is signed from the new address and sent after the act that moves the address: the retire, the revoke of a
 device, or the next root taken from another device. (3) The bubble says which: on a restored device "Waiting until you
 retire your other devices", on any other "Waiting for your new address in this circle, from your other device".
+*Amended 2026-12-16:* since a circle's history is served to members only, nobody tells a restored device that its address
+is retired, unless its own history, read back from a pod, says so. While its retire is due and no member
+answered, the bubble names both ways out: a member's answer, or retiring the other devices.
 (4) A device that reads its own person's retirement of an address speaks to no member from it any more, as the device
 that retired it already did: the first lines after the move went out from the old address and were refused.
 
@@ -3060,6 +3065,11 @@ before, without the check.
 pair, and no other member takes it. An admin who had left and opened the invite their own device made read "Joined",
 while the others never saw them. The device now refuses its own person an invite it holds itself, for a circle they are
 not in (`own-invite`, `redeemMembershipCode`), and says to ask another admin. Someone still in is answered as before.
+
+**Only an admin admits (same day, Fable ruled; Opus measured it):** the device of an admin who left, was removed, or was
+made a plain member again still held the code of their invite, and a newcomer who opened it read "Joined". After a leave
+no other member ever saw them. That device now answers as for any invite that is no longer valid. A device that has
+not read the change yet still admits.
 
 ## 2026-12-16 — A conversation says "you were removed" only while the person is out, and "A decision opened" only while it is open (Fable ruled)
 

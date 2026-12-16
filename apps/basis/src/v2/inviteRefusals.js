@@ -16,6 +16,7 @@ const KEYS = Object.freeze({
   'handle-taken':                    'circle.errors.invalid_handle.handle-taken',
   'rules-acceptance-required':       'circle.errors.rules_acceptance_required',
   'join-pair-missing':               'circle.invite.join_pair_missing',
+  'own-invite':                      'circle.invite.own_invite',
   'join-refused':                    'circle.invite.join_refused',
 });
 

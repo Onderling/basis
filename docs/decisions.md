@@ -3043,8 +3043,12 @@ no users yet, and the next release starts fresh. Joining again on a new invite b
 
 **Limits, named:** the check is the admitting device's. An admin on an older app can still sign a join without the pair,
 and the other members count that person in. Someone who is a member already and opens the invite again is answered as
-before, without the check. A join its own subject signs (a code redeemed on the device that holds it) carries no pair
-and sets none.
+before, without the check.
+
+**Nobody admits themselves either (same day, Fable agreed; Opus measured it):** a join its own subject signs carries no
+pair, and no other member takes it. An admin who had left and opened the invite their own device made read "Joined",
+while the others never saw them. The device now refuses its own person an invite it holds itself, for a circle they are
+not in (`own-invite`, `redeemMembershipCode`), and says to ask another admin. Someone still in is answered as before.
 
 ## 2026-12-16 — A conversation says "you were removed" only while the person is out, and "A decision opened" only while it is open (Fable ruled)
 

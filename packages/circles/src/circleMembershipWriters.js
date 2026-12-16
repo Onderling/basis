@@ -115,6 +115,7 @@ async function rulesAcceptanceRefusal(store, groupId, rulesAccepted) {
 export async function redeemMembershipCode({
   store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink, deriveSealingKey = null,
+  onOwnInvite = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
   if (typeof a.code    !== 'string' || !a.code)    return { error: 'code required' };
@@ -126,6 +127,9 @@ export async function redeemMembershipCode({
   if (!valid) return { error: 'invalid-or-expired-code' };
   // a code bound to one key: only that key (the authenticated redeemer) — see the peer path below
   if (boundElsewhere(valid, from)) return { error: 'invalid-or-expired-code' };
+  // NOBODY ADMITS THEMSELVES: someone who is out of the circle and opens the invite their own device made would sign their
+  // own join, which carries no join pair and which no other member takes, while their app says they are in.
+  if (typeof onOwnInvite === 'function' && await onOwnInvite(a.groupId, from)) return { error: 'own-invite' };
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;

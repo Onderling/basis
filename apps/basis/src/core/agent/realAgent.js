@@ -295,6 +295,7 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
 import { createMembersEpoch } from './membersEpoch.js';
+import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
 import { createCircleRootHandOver, CIRCLE_ROOT_SUBTYPE } from './circleRootHandOver.js';
 import { createCircleRootMove } from './circleRootMove.js';
@@ -767,6 +768,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   };
   // set beside the re-key, where the persona's move lives: true when a later epoch answered and was kept
   let seekMembersEpoch = async () => false;
+  let otherEpochs = null;   // …and the addresses listened at while it searches (otherEpochs.js)
   // does a member answer this device where it stands now (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
   const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [], selfRefOf: (c) => circleSelfRef(c), addressOf: (c) => circleAddressFor(c),
     ask: (c) => askHeldCircle(c, [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE]), waitMs: RESTORE_ANSWER_WAIT_MS });
@@ -5374,9 +5376,10 @@ export async function createRealHouseholdAgent(opts = {}) {
       return tips.length === 1 ? tips[0].hash : null;   // a forked chain has no single place it stopped
     } catch { return null; }
   };
+  otherEpochs = createOtherEpochs({ secure: sa, register: registerCircleSelf, rootMove, relaysFor: (c) => relaysFor(c), send: (to, payload, o) => peerSend(to, payload, o), askerId: restoreAskId });
   // the epoch the members hold: read off this self's rows, and sought by a ceremony on a restored device (membersEpoch.js)
   const membersEpoch = createMembersEpoch({
-    held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers,
+    held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers, otherEpochs,
     ownAddressRetired: async (c) => (await membershipRail?.ownAddressRetired?.(c)) === true, rootMove,
   });
   seekMembersEpoch = membersEpoch.seekMembersEpoch;
@@ -7778,8 +7781,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       circleId, circleAddressFor, circleIdentityFor,
       registerSelfIdentity: registerCircleSelf,
     });
-    // …from the address THIS member admits: after a re-key, the newest of mine it has written to, while I hold its key
-    const sendAs = speakAsHeard.speakAs(circleId, to, current, (addr) => Boolean(sa.agent.security?.selfIdentityFor?.(addr)));
+    // …from the one address a send may speak as, when it names one (otherEpochs.js); else the one THIS member admits: after a re-key, the newest of mine it has written to, while I hold its key
+    const sendAs = rest.requireSendAs === true ? rest.sendAs : speakAsHeard.speakAs(circleId, to, current, (addr) => Boolean(sa.agent.security?.selfIdentityFor?.(addr)));
     // …and while it is spoken to from an older one, the current address is introduced to it again from there (its first
     // introduction may have reached it before its door admitted the address that carried it, and was dropped)
     if (sendAs && current && sendAs !== current && speakAsHeard.reintroduceDue(circleId, to, current)) {
@@ -12101,7 +12104,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     formerCircleAddressesFor: (circleId) => {
       const address = formerCircleAddressFor(circleId);
       const sign = address ? (personaOf(circleId).previousCircleAddressSignerFor?.(circleId) ?? null) : null;
-      return address && sign ? [{ address, sign }] : [];
+      return [...(address && sign ? [{ address, sign }] : []), ...(otherEpochs?.addressesFor(circleId) ?? [])];
     },
     // G12 — bind a member's PER-CIRCLE address to their identity key, so this device can seal to it.
     // Without this, routing to a per-circle address (G13 step C) throws `No pubKey registered` above the
@@ -12185,8 +12188,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         // this device's pinboard identity with it. Without this the row reads as a stranger's.
         selfWebid: chatId.pubKey, selfRef: circleSelfRef(circleId),
         // …and under the addresses this device moved off by a re-key and still holds: a member that has not taken the
-        // move yet asks us there (speakAsHeard.js), and an address with no roster drops what it hears
-        alsoAt: speakAsHeard.movedOff(circleId).filter((a) => Boolean(sa.agent.security?.selfIdentityFor?.(a))),
+        // move yet asks us there (speakAsHeard.js), and an address with no roster drops what it hears; and where a search asks from (otherEpochs.js)
+        alsoAt: [...speakAsHeard.movedOff(circleId), ...(otherEpochs?.addressesFor(circleId) ?? []).map((x) => x.address)].filter((a) => Boolean(sa.agent.security?.selfIdentityFor?.(a))),
       });
       // THE ROSTER GAINED A KEY (a member's address learned, by an announce or a seed): what this circle parked is judged
       // now, its one re-judge spent on the fuller roster (parkedRejudge.js)…

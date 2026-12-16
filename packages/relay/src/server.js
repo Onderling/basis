@@ -225,7 +225,7 @@ export const RELAY_MSG_RATE = Object.freeze({ perSec: DEFAULT_MSG_RATE_PER_SEC, 
 // this does not read as protection it is not.
 // Set far above legitimate use: a device registers one address per circle it is in.
 // Parameter register (#36) — per-connection address registration ceiling (scope:device, kind:internal).
-const DEFAULT_MAX_ADDRESSES_PER_CONNECTION = param({ key: 'relay.maxAddressesPerConnection', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 64 });
+export const DEFAULT_MAX_ADDRESSES_PER_CONNECTION = param({ key: 'relay.maxAddressesPerConnection', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 64 });
 
 /**
  * Minimal O(1) token bucket. `take()` returns true and consumes one token

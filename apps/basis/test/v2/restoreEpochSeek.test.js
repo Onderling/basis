@@ -1,54 +1,101 @@
 import { describe, it, expect } from 'vitest';
-import { createRestoreEpochSeek } from '../../src/v2/restoreEpochSeek.js';
+import { createRestoreEpochSeek, createMemberAnswers } from '../../src/v2/restoreEpochSeek.js';
 
 const quiet = { info: () => {} };
 const harness = (answersAt, steps = 6) => {
-  const moves = [];
+  const moves = []; const asked = [];
   const seek = createRestoreEpochSeek({
     moveTo: async (e) => { moves.push(e); },
-    answeredAt: async (e) => answersAt.includes(e),
+    answeredAmong: async (epochs) => { asked.push(epochs); return epochs.find((e) => answersAt.includes(e)) ?? null; },
     steps, logger: quiet,
   });
-  return { seek, moves };
+  return { seek, moves, asked };
 };
 
 describe('a restored device finds the epoch its members hold', () => {
-  it('stops at the first epoch a member answers at, and stays there', async () => {
-    const { seek, moves } = harness([2, 3]);
-    expect(await seek.seek(0)).toEqual({ found: 2, tried: [1, 2] });
-    expect(moves).toEqual([1, 2]);
+  it('asks from every epoch at once, and moves once, to the one a member answered at', async () => {
+    const { seek, moves, asked } = harness([5]);
+    expect(await seek.seek(0)).toEqual({ found: 5, tried: [1, 2, 3, 4, 5, 6] });
+    expect(asked).toEqual([[1, 2, 3, 4, 5, 6]]);
+    expect(moves).toEqual([5]);
   });
 
-  it('goes back to the start epoch when no epoch up to the bound answers', async () => {
+  it('never moves when nobody answers', async () => {
     const { seek, moves } = harness([9], 3);
     expect(await seek.seek(1)).toEqual({ found: null, tried: [2, 3, 4] });
-    expect(moves).toEqual([2, 3, 4, 1]);
+    expect(moves).toEqual([]);
   });
 
-  it('the epoch the own row names comes first, also below the start, and is not tried twice', async () => {
+  it('the epoch the own row names comes first, also below the start, and is not asked from twice', async () => {
     const below = harness([1]);
-    expect(await below.seek.seek(4, { first: [1] })).toEqual({ found: 1, tried: [1] });
+    expect(await below.seek.seek(4, { first: [1] })).toEqual({ found: 1, tried: [1, 5, 6, 7, 8, 9, 10] });
     const above = harness([9], 3);
     expect(await above.seek.seek(1, { first: [3, 1] })).toEqual({ found: null, tried: [3, 2, 4] });
-    expect(above.moves).toEqual([3, 2, 4, 1]);
   });
 
-  it('a bound of 0 tries nothing and moves nowhere', async () => {
-    const { seek, moves } = harness([1], 0);
+  it('a device that starts low asks above what its rows prove: the highest live one first, then upward, then the rest', async () => {
+    const { seek, moves } = harness([12]);
+    expect(await seek.seek(0, { first: [10, 11], above: 11 })).toEqual({ found: 12, tried: [11, 12, 13, 14, 15, 16, 17, 10] });
+    expect(moves).toEqual([12]);
+  });
+
+  it('a bound of 0 asks nothing and moves nowhere', async () => {
+    const { seek, moves, asked } = harness([1], 0);
     expect(await seek.seek(0)).toEqual({ found: null, tried: [] });
-    expect(moves).toEqual([]);
+    expect([...moves, ...asked]).toEqual([]);
   });
 
   it('runs one seek at a time', async () => {
     let release;
     const gate = new Promise((r) => { release = r; });
     const moves = [];
-    const seek = createRestoreEpochSeek({ moveTo: async (e) => { moves.push(e); }, answeredAt: async () => { await gate; return true; }, logger: quiet });
+    const seek = createRestoreEpochSeek({ moveTo: async (e) => { moves.push(e); }, answeredAmong: async () => { await gate; return 1; }, logger: quiet });
     const a = seek.seek(0); const b = seek.seek(0);
     expect(seek.running()).toBe(true);
     release();
     expect(await a).toEqual(await b);
     expect(moves).toEqual([1]);
     expect(seek.running()).toBe(false);
+  });
+});
+
+describe('at which of several addresses does a member answer', () => {
+  const places = { 'mine-2': 2, 'mine-3': 3 };
+  const set = (waitMs = 40) => {
+    const asks = [];
+    const answers = createMemberAnswers({
+      membersOf: async () => [{ webid: 'me', circleAddress: 'my-row' }, { webid: 'bea', circleAddress: 'bea-1', circleAddresses: ['bea-1', 'bea-2'] }],
+      selfRefOf: () => 'me', addressOf: () => 'mine-now', ask: () => {}, waitMs,
+    });
+    const run = () => answers.answeredAt(['c'], { placeOf: (_c, a) => places[a] ?? null, ask: (at) => asks.push([...at.get('c')]) });
+    return { answers, asks, run };
+  };
+  const tick = () => new Promise((r) => { setTimeout(r, 5); });
+
+  it('the place the first member\'s answer arrived at', async () => {
+    const { answers, run } = set();
+    const r = run(); await tick();
+    answers.tell({ circleId: 'c', from: 'bea-2', to: 'mine-3' });
+    answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-2' });
+    expect(await r).toBe(3);
+  });
+
+  it('asks only the other members, twice in the window, and ends with null', async () => {
+    const { asks, run } = set();
+    expect(await run()).toBeNull();
+    expect(asks).toEqual([['bea-1', 'bea-2'], ['bea-1', 'bea-2']]);
+  });
+
+  it.each([
+    ['the person\'s own other device', { circleId: 'c', from: 'my-row', to: 'mine-2' }],
+    ['someone on no row', { circleId: 'c', from: 'cas', to: 'mine-2' }],
+    ['an answer that does not say where it arrived', { circleId: 'c', from: 'bea-1' }],
+    ['an answer at the address presented now', { circleId: 'c', from: 'bea-1', to: 'mine-now' }],
+    ['an answer in another circle', { circleId: 'd', from: 'bea-1', to: 'mine-2' }],
+  ])('does not count: %s', async (_what, answer) => {
+    const { answers, run } = set();
+    const r = run(); await tick();
+    answers.tell(answer);
+    expect(await r).toBeNull();
   });
 });

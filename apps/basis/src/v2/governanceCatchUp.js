@@ -32,9 +32,8 @@ const RETRY_REFUSED_MS = 2000;
  * @param {(peerAddr: string, payload: object, opts?: object) => Promise<*>|*} deps.sendToPeer  opts carries `holdKey`
  * @param {(circleId: string) => void} [deps.onChange]   re-render an open panel after a batch lands
  * @param {(fromPeerAddr: string, circleId: string) => Promise<boolean>|boolean} [deps.mayServe]
- *   whether to answer this peer's request. Default: serve (the V1 catch-up posture — every circle member is a
- *   known peer, and every statement is a SIGNED fact the receiver re-verifies; the residual exposure is the
- *   proposal/vote metadata itself, the same the live fan already carries). Wire a roster check to narrow.
+ *   whether to answer this peer's request: the composer says who may ask (circleLanes `serveMembersOnly`). Without it
+ *   nobody is answered.
  */
 export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
@@ -59,7 +58,8 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     // my OWN ask, come back to me (a restored device holds the person's old address again): never answered here
     if (isOwnAsk(payload)) return;
     try {
-      if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
+      // who may ask is the composer's to say (circleLanes `serveMembersOnly`); a lane nobody said it for serves nobody
+      if (typeof mayServe !== 'function' || !(await mayServe(fromPeerAddr, circleId))) return;
       // the record statements first (`RECORD_STATEMENTS`: the settings history), so a busy lane never pushes one of them
       // past the batch: a joiner needs the whole chain to place a content statement's line, a head alone cannot
       const all = rail.storedStatements(circleId);

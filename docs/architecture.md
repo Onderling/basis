@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-15** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-16** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -1657,6 +1657,11 @@ One rule holds for all three: *a member who was away ends with the person's live
 off ends with no address it can speak from.* The door stays as strict as it is throughout: an envelope to a circle
 address is admitted only from a key on that circle's roster (`circleSenderAuthorization.js`), whatever it carries.
 Everything below exists to keep that rule true around a strict door, with no server to ask.
+
+**Who a catch-up is served to** (decided 2026-12-15): at the person's and the device's own address that check asks no
+roster, so every circle lane asks before it answers: an address the same record lists now, or another device of this
+person (`serveMembersOnly`, `circleLanes.js`). Nobody else gets an answer, not even an empty one, and a roster not read
+yet serves nobody.
 
 *The re-key, in order* (`rekeyPersona` in realAgent; it needs the phrase, so it runs inside a ceremony):
 1. **Above every epoch ever used.** The next epoch is one higher than any the person's rows show, live or retired, so a

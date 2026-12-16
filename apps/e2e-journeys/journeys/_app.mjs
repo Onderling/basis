@@ -23,6 +23,7 @@
 //
 // Everything here runs against WHATEVER relay the runner was given, so an app-composition journey
 // works locally and against a deployment (`node run.mjs wss://relay.example.com`) unchanged.
+import { serveMembersOnly } from '../../basis/src/v2/circleLanes.js';
 import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle,
   bindCircleAddresses, teardown, sendCircleChat,
@@ -126,6 +127,7 @@ export function wireLanes(node) {
   const govHandler = makeCircleGovernancePeerHandler({ eventLog: laneLog(node), rail: govRail, onChange: govChanged });
   const govCatchUp = makeGovernanceCatchUp({
     rail: govRail,
+    ...serveMembersOnly(node.agent),
     sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the OPTIONS too (`circleId`: sign as this circle) — as the shells' lane table forwards them
     onChange: govChanged,
   });
@@ -136,6 +138,7 @@ export function wireLanes(node) {
   const memCatchUp = node.agent.membershipRail
     ? makeGovernanceCatchUp({
       rail: node.agent.membershipRail,
+      ...serveMembersOnly(node.agent),
       sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the OPTIONS too (`circleId`: sign as this circle) — as the shells' lane table forwards them
       subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
     })
@@ -145,6 +148,7 @@ export function wireLanes(node) {
   const chatReplay = (node.chatRail ?? node.agent.chatRail)
     ? makeFrontierReplay({
       rail: node.chatRail ?? node.agent.chatRail,
+      ...serveMembersOnly(node.agent),
       sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the OPTIONS too (`circleId`: sign as this circle) — as the shells' lane table forwards them
       subtypes: CHAT_CATCHUP_SUBTYPES,
       // Auto-allow anything at journey scale — the consent rung has its own coverage; what is under
@@ -156,6 +160,7 @@ export function wireLanes(node) {
   const taskReplay = node.agent.itemsRail
     ? makeFrontierReplay({
       rail: node.agent.itemsRail,
+      ...serveMembersOnly(node.agent),
       sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the OPTIONS too (`circleId`: sign as this circle) — as the shells' lane table forwards them
       subtypes: ITEMS_CATCHUP_SUBTYPES,
       statementsFor: (cid) => node.agent.itemsRail.catchUpStatements(cid),

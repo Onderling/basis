@@ -169,8 +169,8 @@ describe('the membership rider — statements on the device log, roster folds th
     expect(cato.eventLog.entries).toHaveLength(0);
 
     const batches = [];
-    const serve = makeGovernanceCatchUp({ rail: admin.rail, sendToPeer: (a, p) => batches.push(p), subtypes: MEMBERSHIP_CATCHUP_SUBTYPES });
-    const pull  = makeGovernanceCatchUp({ rail: cato.rail, sendToPeer: () => {}, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES });
+    const serve = makeGovernanceCatchUp({ mayServe: () => true, rail: admin.rail, sendToPeer: (a, p) => batches.push(p), subtypes: MEMBERSHIP_CATCHUP_SUBTYPES });
+    const pull  = makeGovernanceCatchUp({ mayServe: () => true, rail: cato.rail, sendToPeer: () => {}, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES });
     await serve.onRequest('peer:cato', { subtype: MEMBERSHIP_CATCHUP_SUBTYPES.request, circleId: CIRCLE });
     expect(batches).toHaveLength(1);
     const reversed = { ...batches[0], statements: [...batches[0].statements].reverse() };

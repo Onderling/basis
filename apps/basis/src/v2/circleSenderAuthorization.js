@@ -157,10 +157,13 @@ export function createCircleSenderAuthorization({
    * Record (or refresh) which keys may speak in one circle.
    *
    * Idempotent and REPLACING: a refreshed roster is the whole truth about that circle, so a removed
-   * member stops being able to speak as soon as the refresh runs. A read that produced no usable
-   * key records nothing at all — an empty roster is far more likely to be a failed skill call than
-   * a circle with no members, and recording it would lock the circle out on the strength of a
-   * failure.
+   * member stops being able to speak as soon as the refresh runs. A failed read records nothing: an
+   * empty roster is far more likely to be a failed skill call than a circle with no members, and
+   * recording it would lock the circle out on the strength of a failure.
+   *
+   * WHAT WAS READ tells a failed read, never how many keys came out: rows that hold OUR OWN row are a
+   * good read, also when nobody else is left (the only other member was removed, and must not keep
+   * speaking). Such a read replaces a record; a circle never recorded stays unread, as before.
    *
    * @param {object} a
    * @param {string} a.circleId
@@ -169,9 +172,11 @@ export function createCircleSenderAuthorization({
    * @param {string[]} [a.selfKeys]        keys of OURS that speak in this circle
    * @param {string|null} [a.selfWebid]     OUR webid on this roster — how our own row is recognised when
    *   its `pubKey` is a display-cache artefact rather than a key of ours (see the branch below).
+   * @param {string|null} [a.selfRef]       the ref of the self we are in THIS circle (another persona's, say), for
+   *   telling that our own row was read.
    * @returns {number} how many distinct keys are now allowed
    */
-  function recordCircleRoster({ circleId, ownAddress, members, selfKeys = [], selfWebid = null, alsoAt = [] } = {}) {
+  function recordCircleRoster({ circleId, ownAddress, members, selfKeys = [], selfWebid = null, selfRef = null, alsoAt = [] } = {}) {
     if (typeof ownAddress !== 'string' || !ownAddress) return 0;
     const mine = new Set((Array.isArray(selfKeys) ? selfKeys : []).filter((k) => typeof k === 'string' && k));
     const myWebid = (typeof selfWebid === 'string' && selfWebid) ? selfWebid : null;
@@ -180,9 +185,12 @@ export function createCircleSenderAuthorization({
     const refusedCanonical = new Set();
     /** …and the other half of the same walk: members still allowed by their canonical key alone. */
     let canonicalOnly = 0;
+    let readOwnRow = false;
 
     for (const m of Array.isArray(members) ? members : []) {
       const signing   = circleSigningKeyOf(m);
+      if ((typeof m?.webid === 'string' && m.webid && (m.webid === myWebid || m.webid === selfRef))
+        || signing === ownAddress || (Array.isArray(m?.circleAddresses) && m.circleAddresses.includes(ownAddress))) readOwnRow = true;
       const canonical = (typeof m?.pubKey === 'string' && m.pubKey) ? m.pubKey : null;
       if (typeof signing === 'string' && signing) keys.add(signing);
       // The member's full PROVEN address SET (`circleAddresses`, primary first — deriveRoster admits
@@ -214,6 +222,7 @@ export function createCircleSenderAuthorization({
       canonicalOnly += 1;
     }
 
+    const readSomebody = readOwnRow || keys.size > 0;
     for (const k of mine) keys.add(k);
     // Our own address is our own signing key under one derivation (L2); adding it costs nothing if
     // that is ever answered otherwise, because then `selfKeys` carries the real one.
@@ -222,8 +231,11 @@ export function createCircleSenderAuthorization({
     // the roster, or (in principle) two members sharing one key — and a snapshot that both allows
     // and refuses the same key is an outage waiting for the order of two `if`s to change.
     for (const k of keys) refusedCanonical.delete(k);
-    // Fewer than two keys means we found nobody but ourselves — the same "the read failed" shape.
-    if (keys.size < 2) return 0;
+    // A record is replaced by any read that found somebody, ourselves included: nobody else left means their keys go.
+    // Recorded under whatever address we had here: after a re-key in a circle of one the old one, which a retired device
+    // of ours holds too, would go on as a member. A circle not recorded yet needs a key besides our own address.
+    const recorded = byOwnAddress.has(ownAddress) || addressOfCircle.has(circleId);
+    if (recorded ? !readSomebody : keys.size < 2) return 0;
     const entry = { circleId: circleId ?? null, keys, refusedCanonical, canonicalOnly };
     byOwnAddress.set(ownAddress, entry);
     if (circleId) { addressOfCircle.set(circleId, ownAddress); circleOfAddress.set(ownAddress, circleId); }
@@ -336,6 +348,19 @@ export function createCircleSenderAuthorization({
     recordCircleRoster,
     noteCircleAddress,
     forgetCircleSenders,
+    /**
+     * May this key speak in the circle, by the same record the door reads: one of our own live keys, or a key on the
+     * circle's recorded roster (a retired address and a removed member are not). A roster not read yet: no.
+     * For what is asked at an address that is no circle's, where the door has no roster to ask (the catch-ups' serve).
+     */
+    maySpeakIn(circleId, key) {
+      if (typeof key !== 'string' || !key) return false;
+      let own = [];
+      try { own = ownKeysLive?.() ?? []; } catch { own = []; }
+      if (own.includes(key)) return true;
+      const entry = byOwnAddress.get(addressOfCircle.get(circleId));
+      return entry?.keys.has(key) === true;
+    },
     get circleAddressCount()      { return byOwnAddress.size; },
     /** envelopes refused because they were sealed to one of our circle addresses whose roster is not read yet. */
     get unknownRosterRefusals()   { return unknownRosterRefusals; },

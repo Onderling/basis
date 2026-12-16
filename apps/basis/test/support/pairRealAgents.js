@@ -82,7 +82,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
+import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
@@ -387,7 +387,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // the enrol/restore consume does (`contentPulls`).
   // the restore's hold hears each lane's answer, as the shells' lane table wires it (circleLanes.restoreHoldHooks)
   const hold = restoreHoldHooks(agent);
-  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, onAnswered: hold.answered(chatRail) });
+  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, ...serveMembersOnly(agent), onAnswered: hold.answered(chatRail) });
   // the pod chat read-back the lane table builds (`circleLanes.catchUps.podChat`), on a central-pod node only
   const podChatCatchUp = podCustody ? makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }) : null;
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
@@ -395,7 +395,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
   const onMembershipLanded = membershipLanded(agent);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, onBatchFrom: (cid, from, to) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to); } })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to); } })
     : null;
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
@@ -484,7 +484,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
         sendToPeer: sendPeer,
         subtypes: KEY_CATCHUP_SUBTYPES,
         onChange: refresh,
-        ...hold.held,
+        ...hold.held, ...serveMembersOnly(agent),
         onBatchFrom: hold.answered(agent.keyRail),
       });
       keyCatchUpRef.current = keyCU;
@@ -538,7 +538,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       // never received a policy signed before it joined (found 2026-11-13 by the phone's '+' walk: lists stayed off).
       // Reports are served only to their readers, as the shells narrow them.
       const govCatchUp = makeGovernanceCatchUp({
-        rail: govRail, sendToPeer: sendPeer, onChange, ...hold.held, onBatchFrom: hold.answered(govRail),
+        rail: govRail, sendToPeer: sendPeer, onChange, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: hold.answered(govRail),
         narrowServe: (statements, who) => narrowReportStatements(statements, who, { callSkill: (...a) => agent.callSkill(...a) }),
       });
       govCatchUpRef.current = govCatchUp;
@@ -561,8 +561,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       const cu = makeFrontierReplay({
         rail: agent.itemsRail, sendToPeer: sendPeer, subtypes: ITEMS_CATCHUP_SUBTYPES,
         statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
-        mayServe: (_fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
-        ...hold.held,
+        ...hold.held, ...serveMembersOnly(agent),
         onAnswered: hold.answered(agent.itemsRail),
       });
       itemsCatchUpRef.current = cu;

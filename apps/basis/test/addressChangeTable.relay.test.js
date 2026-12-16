@@ -259,15 +259,14 @@ describe('an address change reaches every member', () => {
         const s = await restored(size, { olderFile: true });
         s.back(); await pull(s.bea, s.circle); await pull(s.fresh, s.circle);
         const members = [s.bea, s.cas].filter(Boolean);
-        const at = s.fresh.agent.circleAddressFor(s.circle);
-        expect(await until(() => (s.fresh.agent.membershipRail.storedStatements(s.circle).some((x) => x.body.kind === 'address-revoke' && x.body.subject === at) ? true : null), { timeout: 30_000, step: 250 }), 'the phone never read that its address was retired').toBe(true);
+        // nobody tells it: members answer a live address only, so what it holds back on is the history that does not come
         // the person writes, as both shells send a line
         const map = createAppDeliveryMap();
         const { stop: unfollow } = rehydrateDeliveryState({ eventLog: s.freshLog, deliveryMap: map, localActor: 'me' });
         const ts = Date.now(); const text = 'voor het opruimen';
         s.freshLog.append({ id: 'before-retire', type: 'chat-message', ts, actor: 'me', payload: { circleId: s.circle, text } });
         await broadcastCircleFanOut({ rawCallSkill: skill(s.fresh), circleId: s.circle, msgId: 'before-retire', text, ts, deliveryStateMap: map, signStatement: (c, m) => s.fresh.chatRail.signEntry(c, m) });
-        expect([map.get('before-retire'), map.reasonOf('before-retire')], 'the line says what it waits for').toEqual(['pending', 'retire-first']);
+        expect([map.get('before-retire'), map.reasonOf('before-retire')], 'the line says what it waits for').toEqual(['pending', 'circle-history']);
         expect((await s.fresh.agent.callSkill('tasks', 'addTask', { circleId: s.circle, text: 'taak voor het opruimen' }))?.ok).toBe(true);
         // the other lanes a person acts in: a task is kept here and follows; a proposal is refused in words, not lost
         const gov = bindCircleGovernance({

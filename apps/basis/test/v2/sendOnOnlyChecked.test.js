@@ -49,7 +49,7 @@ describe('a catch-up hands on only what this device can vouch for', () => {
   it('the pull-all catch-up leaves out a stored statement whose signature no longer checks', async () => {
     const { rail, goodHash, damagedHash } = await setup();
     const sent = [];
-    const cu = makeGovernanceCatchUp({ rail, sendToPeer: async (addr, payload) => { sent.push({ addr, payload }); } });
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: async (addr, payload) => { sent.push({ addr, payload }); } });
     await cu.onRequest('peer:x', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE });
     expect(hashesIn(sent)).toContain(goodHash);
     expect(hashesIn(sent)).not.toContain(damagedHash);
@@ -58,7 +58,7 @@ describe('a catch-up hands on only what this device can vouch for', () => {
   it('the frontier replay leaves it out too', async () => {
     const { rail, goodHash, damagedHash } = await setup();
     const sent = [];
-    const fr = makeFrontierReplay({ rail, sendToPeer: async (addr, payload) => { sent.push({ addr, payload }); }, subtypes: { request: 'req', batch: 'bat', offer: 'off' } });
+    const fr = makeFrontierReplay({ mayServe: () => true, rail, sendToPeer: async (addr, payload) => { sent.push({ addr, payload }); }, subtypes: { request: 'req', batch: 'bat', offer: 'off' } });
     await fr.onRequest('peer:x', { subtype: 'req', circleId: CIRCLE, frontier: [] });
     expect(hashesIn(sent)).toContain(goodHash);
     expect(hashesIn(sent)).not.toContain(damagedHash);

@@ -1398,23 +1398,25 @@ export function buildSkills({
   // a member; else the membership lane's last exit for them, in the fold's own order (`lastExit`: their leave, or an
   // admin's evict). Left → may join again on an invite they hold; removed → needs a new one. Null when nothing can
   // say.
-  const verdictWithRoster = () => (args) => inviteRedemptionVerdict({
-    ...args,
-    memberStatus: async (gid, webid) => {
-      let folded = null;
-      const rows = await projectCircleRoster({
-        store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor,
-        membershipRead: scope.membershipRead, selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
-      });
-      if (!Array.isArray(rows)) return null;
-      if (rows.some((m) => (m?.webid ?? m?.id) === webid)) return 'member';
-      const onLane = folded?.lastExit?.[webid];
-      const last = onLane ?? null;
-      if (last === 'evict') return 'removed';
-      if (last === 'leave') return 'left';
-      return null;
-    },
-  });
+  // where someone stands in a circle by the roster this device folds: member · removed · left · outside (never in it,
+  // as far as this device knows) · null (no roster could be read)
+  const memberStatus = async (gid, webid) => {
+    let folded = null;
+    const rows = await projectCircleRoster({
+      store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor,
+      membershipRead: scope.membershipRead, selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
+    });
+    if (!Array.isArray(rows)) return null;
+    if (rows.some((m) => (m?.webid ?? m?.id) === webid)) return 'member';
+    const last = folded?.lastExit?.[webid];
+    if (last === 'evict') return 'removed';
+    if (last === 'leave') return 'left';
+    return 'outside';
+  };
+  const verdictWithRoster = () => (args) => inviteRedemptionVerdict({ ...args, memberStatus });
+  /** This device's own person, asking their own device, for a circle they are not in now: an invite of their own making. */
+  const onOwnInvite = async (gid, from) => from === localActorIn(gid)
+    && ['removed', 'left', 'outside'].includes(await memberStatus(gid, from));
   const storeFor = () => scope;
   const op = (id) => {
     const found = pinboardManifest.operations.find((o) => o.id === id);
@@ -2576,7 +2578,7 @@ export function buildSkills({
         store, members, metrics, simulateSync, emitSpine,
         grantKey: (opts) => grantPodAccess(controlAgent, opts),
         deriveSealingKey: deriveSealingKeyFromAddress,
-        codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,
+        codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink, onOwnInvite,
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Present a membership code obtained out-of-band; records redemption.',

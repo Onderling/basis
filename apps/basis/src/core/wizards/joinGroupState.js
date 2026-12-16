@@ -1330,7 +1330,10 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
       };
     }
     if (redeem?.ok === false || redeem?.error) {
-      throw new Error(redeem.error ?? "Couldn't redeem code.");
+      // a refusal of the closed set keeps its code, so it is said in words like the inviter's own
+      const err = new Error(redeem.error ?? "Couldn't redeem code.");
+      if (INVITE_REFUSALS.includes(redeem.error)) err.reason = redeem.error;
+      throw err;
     }
     return {
       ok:      true,

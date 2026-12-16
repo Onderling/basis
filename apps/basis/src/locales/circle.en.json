@@ -402,6 +402,10 @@
       "text": "Your app did not send everything this circle needs to let you in. Update the app and try this invite again.",
       "doc": "The inviter's device refused the join: the request did not carry, signed by the joiner, what lets the members recognise their next key (`join-pair-missing`). An older app leaves it out."
     },
+    "own_invite": {
+      "text": "You are not in this circle now, and this invite was made on your own device, so it cannot let you in. Ask another admin for an invite.",
+      "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
+    },
     "join_refused": {
       "text": "The circle did not let you in with this invite. Ask whoever invited you for a new one.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."

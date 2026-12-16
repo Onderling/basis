@@ -53,7 +53,7 @@ describe('joiner ↔ joiner addressing in a three-member circle (real relay, fal
 
     // The setting this test exists to honour. `false` = "rather undeliverable than routed over my
     // one global key" — the product's private default.
-    const opts = { agentOpts: { allowAddressFallback: false } };
+    const opts = { itemsLane: true, agentOpts: { allowAddressFallback: false } };
     [admin, bram, cato] = await Promise.all([
       bootRealAgentNode('admin', opts), bootRealAgentNode('bram', opts), bootRealAgentNode('cato', opts),
     ]);

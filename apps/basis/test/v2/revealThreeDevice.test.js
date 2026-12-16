@@ -47,6 +47,9 @@ describe('names and reveals across three devices', () => {
     expect((await joinExistingCircle(A, B, { groupId: GROUP, handle: 'bram' })).joined.ok).toBe(true);
     expect((await joinExistingCircle(A, C, { groupId: GROUP, handle: 'cato' })).joined.ok).toBe(true);
     await until(async () => (await rosterOn(A)).length >= 3, { timeout: 15_000 });
+    // no device log here, so no lane tells Cato who else joined: he is handed the admissions (an address alone admits nobody)
+    const rows = ((await A.agent.callSkill('pinboard', 'listOpenRequests', { type: 'membership-redemption' }))?.items ?? []).filter((r) => r?.source?.groupId === GROUP);
+    expect((await C.agent.callSkill('pinboard', 'recordRosterSeed', { groupId: GROUP, rows }))?.ok).toBe(true);
   });
 
   it("a member's display name stays on their OWN device — no other roster ever holds it", async () => {

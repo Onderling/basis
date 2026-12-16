@@ -1,7 +1,8 @@
 /**
  * NOBODY COMES BACK IN ON THEIR OWN DEVICE'S INVITE. An admin who left a circle and opens the invite their own device
  * made would admit themselves: the join is signed by its own subject, so it carries no join pair, and no other member
- * ever takes it. Their app said "Joined" all the same. Over a real relay, with the app's own factory and join path.
+ * ever takes it. Their app said "Joined" all the same. And whoever is out, or is an
+ * admin no more, admits nobody else on that invite. Over a real relay, with the app's own factory and join path.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -10,7 +11,7 @@ import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, readRoster, until, teardown } from './support/pairRealAgents.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../src/v2/circleInvite.js';
-import { leaveCircleLocally } from '../src/v2/circleMembershipHygiene.js';
+import { leaveCircleLocally, removeCircleMember } from '../src/v2/circleMembershipHygiene.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
 let nodes = []; let relay = null;
@@ -75,5 +76,42 @@ describe('an admin who left opens the invite their own device made', () => {
     const w = await twoAdmins();
     expect(await open(w.bob, w.own)).toMatchObject({ ok: true });
     expect(await has(w.ann, w.groupId, w.bob.pubKey)).toBe(true);
+  }, 120_000);
+});
+
+describe('somebody else opens the invite of someone who is not an admin of the circle any more', () => {
+  const stranger = async () => {
+    const cas = await boot('cas');
+    await connectNodesOverRelay([cas], { relayUrl: relay.url });
+    return cas;
+  };
+  const refusedEverywhere = async (w, cas) => {
+    expect(await open(cas, w.own)).toMatchObject({ reason: 'invalid-or-expired-code', errorKey: 'circle.invite.expired_code' });
+    for (const n of [w.ann, w.bob, cas]) expect(await has(n, w.groupId, cas.pubKey), `no row of them on ${n.label ?? 'a device'}`).toBe(false);
+  };
+
+  it('the admin left: refused as an invite that is no longer valid; the circle\'s own admin still lets them in', async () => {
+    const w = await twoAdmins();
+    const cas = await stranger();
+    await leave(w);
+    await refusedEverywhere(w, cas);
+    expect(await open(cas, await inviteFrom(w.ann, w.groupId))).toMatchObject({ ok: true });
+    await until(async () => ((await has(w.ann, w.groupId, cas.pubKey)) ? true : null), { timeout: 15_000, step: 200 });
+  }, 120_000);
+
+  it('the admin was removed, and their device knows it: refused the same', async () => {
+    const w = await twoAdmins();
+    const cas = await stranger();
+    expect((await removeCircleMember({ agent: w.ann.agent, circleId: w.groupId, memberWebid: w.bob.pubKey })).ok).toBe(true);
+    expect(await until(async () => (!(await has(w.bob, w.groupId, w.bob.pubKey)) ? true : null), { timeout: 20_000, step: 200 }), 'the removal reached them').toBe(true);
+    await refusedEverywhere(w, cas);
+  }, 120_000);
+
+  it('the admin is a plain member again: refused the same', async () => {
+    const w = await twoAdmins();
+    const cas = await stranger();
+    expect((await w.ann.agent.callSkill('pinboard', 'setMemberRole', { groupId: w.groupId, memberWebid: w.bob.pubKey, role: 'member' }))?.error ?? null).toBe(null);
+    await until(async () => ((await readRoster(w.bob, w.groupId)).find((m) => m.webid === w.bob.pubKey)?.role === 'member' ? true : null), { timeout: 15_000, step: 200 });
+    await refusedEverywhere(w, cas);
   }, 120_000);
 });

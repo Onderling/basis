@@ -137,7 +137,7 @@ describe('(b) and (c): only a circle the file lists with this person alone, and 
 
     // (c) on the file's list, but its catch-up answered in full meanwhile: no longer held, so the word is not taken
     expect((held.aloneCircles ?? []).map((x) => x.id), 'the circle the file lists alone is proposed').toContain(S2);
-    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) fresh.agent.restoreCatchUpAnswered(S2, lane);
+    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) fresh.agent.restoreCatchUpAnswered(S2, lane, null, null, fresh.agent.restoreAskId);
     const c = await confirm(fresh, S2);
     expect(c, JSON.stringify(c)).toMatchObject({ ok: false, lifted: [], refused: [{ circleId: S2, reason: 'not-held' }] });
     expect((await retire(fresh, phrase)).outcome, 'the circle with Cas still holds the retire').toBe(HISTORY_LOADING);

@@ -40,6 +40,17 @@ describe('asking from the other epochs\' addresses, without moving', () => {
     expect(other.addressesFor('c')).toEqual([]);
   });
 
+  it('says one thing to one member, only as the address of that epoch, and throws when it did not leave', async () => {
+    const { other, sent } = make();
+    const places = await other.listenAt({ profileSeed, at: round(['c'], [1, 2]) });
+    await places.say({ circleId: 'c', epoch: 1, to: 'cas', payload: { subtype: 'x' } });
+    expect(sent).toEqual([{ to: 'cas', payload: { subtype: 'x' }, o: { circleId: 'c', sendAs: at(1, 'c'), requireSendAs: true, guarantee: 'now' } }]);
+    await expect(places.say({ circleId: 'c', epoch: 3, to: 'cas', payload: {} })).rejects.toThrow('not listened at');
+    const refused = make({ send: async () => ({ delivered: false, reason: 'no-eligible-route' }) });
+    const there = await refused.other.listenAt({ profileSeed, at: round(['c'], [1]) });
+    await expect(there.say({ circleId: 'c', epoch: 1, to: 'cas', payload: {} })).rejects.toThrow('no-eligible-route');
+  });
+
   it('an address this device had already stays when the search closes', async () => {
     const former = at(1, 'c');
     const { other, held } = make({ ours: [former] });

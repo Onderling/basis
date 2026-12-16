@@ -119,7 +119,8 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  * @param {number} a.waitMs                                       the answer window
  * @param {number} [a.moreMs]                                     how long it stays open after the first answer, at least
  * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null, asker?: string|null}) => void,
- *   answeredAt: (circleIds: string[], a: {epochOf: (circleId: string, address: string) => number|null, ask: (membersAt: Map<string, Set<string>>, asker: string) => void}) => Promise<{epoch: number, everyone: boolean}|null>}}
+ *   answeredAt: (circleIds: string[], a: {epochOf: (circleId: string, address: string) => number|null, ask: (membersAt: Map<string, Set<string>>, asker: string) => void}) => Promise<{epoch: number, everyone: boolean, at: Array<{circleId: string, epoch: number, from: string}>}|null>}}
+ *   `at`: every member address that answered, and at which epoch, the lower ones too
  */
 export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS }) {
   const listeners = new Set();
@@ -148,14 +149,16 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
     return new Promise((resolve) => {
       let done = false; let highest = null; let soon = true;   // soon: the first answer is less than `moreMs` ago
       let over = false;   // the window ended
+      const at = new Map();   // every answer, once per member address and epoch
       const timers = [];
-      const finish = () => { if (done) return; done = true; listeners.delete(listen); for (const t of timers) clearTimeout(t); resolve(highest === null ? null : { epoch: highest, everyone: !silent.size }); };
+      const finish = () => { if (done) return; done = true; listeners.delete(listen); for (const t of timers) clearTimeout(t); resolve(highest === null ? null : { epoch: highest, everyone: !silent.size, at: [...at.values()] }); };
       function listen(a) {
         if (a?.asker !== asker || typeof a.from !== 'string' || !whoseAt.get(a.circleId)?.has(a.from)) return;
         const epoch = typeof a.to === 'string' ? (epochOf(a.circleId, a.to) ?? null) : null;
         if (epoch === null) return;
         if (highest === null) timers.push(setTimeout(() => { soon = false; if (over || !silent.size) finish(); }, moreMs));
         highest = Math.max(highest ?? epoch, epoch);
+        at.set(`${a.circleId} ${epoch} ${a.from}`, { circleId: a.circleId, epoch, from: a.from });
         silent.delete(whoseAt.get(a.circleId).get(a.from));
         if (!soon && !silent.size) finish();
       }

@@ -89,7 +89,14 @@ describe('at which of several addresses does a member answer', () => {
     const { tell, run } = set();
     const r = run(); await tick();
     for (const to of order) { tell({ circleId: 'c', from: 'bea-1', to }); await tick(); }
-    expect(await r).toEqual({ epoch: 3, everyone: true });
+    expect(await r).toMatchObject({ epoch: 3, everyone: true });
+  });
+
+  it('says of every answer at which epoch it arrived, once each, the lower ones too', async () => {
+    const { tell, run } = set();
+    const r = run(); await tick();
+    for (const to of ['mine-2', 'mine-3', 'mine-2']) { tell({ circleId: 'c', from: 'bea-1', to }); await tick(); }
+    expect((await r).at).toEqual([{ circleId: 'c', epoch: 2, from: 'bea-1' }, { circleId: 'c', epoch: 3, from: 'bea-1' }]);
   });
 
   it('a first answer at the end of the window still leaves the others a moment', async () => {
@@ -97,7 +104,7 @@ describe('at which of several addresses does a member answer', () => {
     const r = run();
     setTimeout(() => tell({ circleId: 'c', from: 'bea-1', to: 'mine-2' }), 15);
     setTimeout(() => tell({ circleId: 'c', from: 'bea-2', to: 'mine-3' }), 45);
-    expect(await r).toEqual({ epoch: 3, everyone: true });
+    expect(await r).toMatchObject({ epoch: 3, everyone: true });
   });
 
   it('while a member has not answered, it goes on to the end of the window', async () => {
@@ -109,10 +116,10 @@ describe('at which of several addresses does a member answer', () => {
     const slow = run(); await tick();
     tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
     setTimeout(() => tell({ circleId: 'c', from: 'bea-1', to: 'mine-3' }), 60);   // long after `moreMs`
-    expect(await slow).toEqual({ epoch: 3, everyone: true });
+    expect(await slow).toMatchObject({ epoch: 3, everyone: true });
     const alone = run(); await tick();
     tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
-    expect(await alone).toEqual({ epoch: 2, everyone: false });
+    expect(await alone).toMatchObject({ epoch: 2, everyone: false });
   });
 
   it('halfway it asks only who has not answered', async () => {
@@ -123,7 +130,7 @@ describe('at which of several addresses does a member answer', () => {
       asks.push([...at].map(([c, who]) => [c, ...who]));
       if (asks.length === 1) for (const [circleId, from] of [['c', 'bea-1'], ['d', 'bea-1'], ['d', 'cas-1']]) answers.tell({ circleId, from, to: 'mine-2', asker });
     } });
-    expect(await r).toEqual({ epoch: 2, everyone: false });
+    expect(await r).toMatchObject({ epoch: 2, everyone: false });
     expect(asks).toEqual([[['c', 'bea-1', 'cas-1'], ['d', 'bea-1', 'cas-1']], [['c', 'cas-1']]]);
   });
 
@@ -157,6 +164,6 @@ describe('at which of several addresses does a member answer', () => {
     const late = run(); await tick();
     answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-2', asker: old });
     setTimeout(() => tell({ circleId: 'c', from: 'bea-1', to: 'mine-3' }), 25);   // well after the old one, and past `moreMs`
-    expect(await late).toEqual({ epoch: 3, everyone: true });
+    expect(await late).toMatchObject({ epoch: 3, everyone: true });
   });
 });

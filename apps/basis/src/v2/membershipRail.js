@@ -279,6 +279,19 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
       return !!mine && ownRetirement(circleId, mine, refIn(circleId)) !== null;
     } catch { return false; }
   };
+  /**
+   * Whether ANOTHER device signed on this lane as the address this one speaks from now, without knowing of this one. What
+   * an address signs is one chain, and each device that takes an address over goes on from its last statement; two first
+   * statements are two devices that each thought the address was new. After a retire that moved here, that other one is
+   * the lost phone: nobody who knew of its move was there to say so, and it still counts as the person.
+   */
+  rail.ownAddressUsedElsewhere = async (circleId) => {
+    try {
+      const mine = (await circleIdentityFor(circleId))?.pubKey;
+      const firsts = new Set((rail.storedStatements?.(circleId) ?? []).map((x) => x?.body).filter((b) => b?.author === mine && b.hash && !b.parentHash).map((b) => b.hash));
+      return !!mine && firsts.size > 1;
+    } catch { return false; }
+  };
   railRef.current = rail;
   return rail;
 }

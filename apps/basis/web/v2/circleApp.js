@@ -8621,11 +8621,14 @@ function showCircle(id, circle, policy) {
     });
   }
 
+  // Whether this circle's view is what shows: the circle stays the active one while a screen of it (Decisions, settings)
+  // stands in its place, and a background repaint would draw the conversation over that screen.
+  const viewShows = () => getActiveCircle() === id && !!rootEl?.querySelector?.('.circle-view__more');
   // Which decisions are still open here; read again when a decision or the membership moves, repainted when it differs.
   let openDecisionsGov = null;
   const openDecisions = createOpenDecisions({
     governance: () => (openDecisionsGov ??= shellGovernance()), circleId: id,
-    onChange: () => { if (getActiveCircle() === id) rerender(); },
+    onChange: () => { if (viewShows()) rerender(); },
   });
 
   const rerender = () => {
@@ -9149,7 +9152,7 @@ function showCircle(id, circle, policy) {
   let holding = false;
   const redrawIfMoved = async () => {
     if (getActiveCircle() !== id) { stopFollowingPolicy(); return; }
-    if (!rootEl?.querySelector?.('.circle-view__more')) return;
+    if (!viewShows()) return;
     const panel = document.getElementById('page-panel');
     if (panel && !panel.hidden) {
       if (holding) return;

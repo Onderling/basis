@@ -55,9 +55,12 @@ export const HELD_FOR_HISTORY = 'circle-history';
 /** …and while the address this device speaks from is retired in the circle: on a restored device, until the person retires
  *  their other devices; … */
 export const HELD_FOR_RETIRE = 'retire-first';
+/** … on a restored device that still has to retire the others and that no member answered: they may be away, or may have
+ *  retired the address it came back at, which nobody tells it (circleLanes.js). Either way out lets the line go. */
+export const HELD_FOR_HISTORY_OR_RETIRE = 'history-or-retire';
 /** … on any other, until the new address another device of the person moved to is handed to it. */
 export const HELD_FOR_ADDRESS = 'address-moving';
-const HELD_REASONS = new Set([HELD_FOR_HISTORY, HELD_FOR_RETIRE, HELD_FOR_ADDRESS]);
+const HELD_REASONS = new Set([HELD_FOR_HISTORY, HELD_FOR_RETIRE, HELD_FOR_HISTORY_OR_RETIRE, HELD_FOR_ADDRESS]);
 /** Whether a delivery reason is one of those: the line is kept here and goes by itself. */
 export const isHeldReason = (reason) => HELD_REASONS.has(reason);
 /** A chat line kept back and not signed yet. Only the device that wrote it signs it, so it stays there until then: the
@@ -76,6 +79,7 @@ export const DELIVERY_REASON_LABELS = Object.freeze({
   // a circle line kept while a restored device waits for that circle's history (restoreHold.js): it goes by itself after
   [HELD_FOR_HISTORY]: 'circle.chat.delivery.history_waiting',
   [HELD_FOR_RETIRE]: 'circle.chat.delivery.retire_waiting',
+  [HELD_FOR_HISTORY_OR_RETIRE]: 'circle.chat.delivery.history_or_retire_waiting',
   [HELD_FOR_ADDRESS]: 'circle.chat.delivery.address_waiting',
   // a turn to a contact held on this device until it has a connection (no connection point yet): waiting, not failed
   'held': 'circle.chat.delivery.held_waiting',

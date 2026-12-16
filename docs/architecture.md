@@ -1725,7 +1725,8 @@ with another member, the retire signs nothing and names the circle.
 *What the person writes meanwhile* is kept, unsigned, says what it waits for, and goes by itself (`signHeld` in
 `chatRail.js`). It waits while the chat or the member list of the circle has not answered, and while the address this
 device stands at is retired there on its own membership lane, or is only being tried (`addressStanding.js`, decided
-2026-12-15). The second question is asked where the line is signed and never by a ceremony: the retire is what moves the
+2026-12-15). No member answers a retired address, and none says why, so a restored device whose retire is still due names
+both waits on the line: a member's answer, or retiring the other devices. The second question is asked where the line is signed and never by a ceremony: the retire is what moves the
 address. The person's other device is in the same place between a re-key elsewhere and its own new root. An item needs no
 such check: it is served from the new address afterwards.
 

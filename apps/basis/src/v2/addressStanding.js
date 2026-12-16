@@ -12,7 +12,7 @@ import { HELD_FOR_HISTORY, HELD_FOR_RETIRE, HELD_FOR_HISTORY_OR_RETIRE, HELD_FOR
 
 /**
  * @param {object} a
- * @param {(circleId: string) => boolean} a.seeking          an epoch seek runs: the address is only being tried
+ * @param {(circleId: string) => boolean} a.seeking          an epoch seek runs: the address may be about to move
  * @param {(circleId: string) => Promise<boolean>} a.retired  it is retired, as this device's own membership lane says
  * @param {() => boolean} a.retireDue                        a restored device that still has to retire the others
  */

@@ -8,63 +8,62 @@
  * it never answers, because the ask itself comes from the retired address (phone walk 2026-12-06).
  *
  * The phrase derives every epoch's root. So while the restore's hold is on (nothing is signed as the person, only asked),
- * a circle with other members whose history did not answer is asked again from the NEXT epoch: the device moves there
- * (it speaks AND listens there), asks, and waits one answer window. The first epoch a member answers at is the one
- * kept; the person's next retire re-keys above it as any re-key does. When no epoch up to the bound answers (the
- * members are all away, or the file was current after all), the device goes back to the epoch it started at.
+ * a circle with other members whose history did not answer is asked from the other epochs' addresses, SIDE BY SIDE, in one
+ * answer window for as many as a relay lets one connection hold (otherEpochs.js). The device does not move while it asks. The first epoch whose address a member's answer
+ * arrives at is the one it moves to; the person's next retire re-keys above it as any re-key does. When none answers (the
+ * members are all away, or the file was current after all), it stays at the epoch it started at.
  *
  * EVERY CEREMONY SEEKS, however short ago the last one found nobody: only a person with the phrase in hand starts one, and
  * a hold lifted since then (by the pod) says nothing of the address. A ceremony that left the seek out re-keyed from an
  * address the members had retired, and the person was cut off.
  *
- * TRIED FIRST are the epochs the person's own roster rows still show live, when the caller can tell them (`first`): the
- * file's rosters carry the one the members held when it was made. They may lie BELOW the start: a device left at an
- * epoch no member holds never finds them by only going up.
+ * WHICH EPOCHS: first the highest the person's own roster rows still show live (`first`): the file's rosters carry the one
+ * the members held when it was made. Then the ones ABOVE every epoch those rows prove (`above`) or above the start,
+ * whichever is higher: a device restored with the phrase alone starts at the first epoch, and one that counted up from
+ * there never reached the members (phone walk 2026-12-16). Last the rows' other live ones. Those on the rows may lie BELOW
+ * the start: a device left at an epoch no member holds never finds them by only going up.
  *
- * Only the order and the stopping live here; the move, the ask and the wait are the agent's (realAgent.js).
+ * Only which epochs are asked, and the one move, live here; the asking is the agent's (membersEpoch.js).
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { circleIdsFrom } from './enrolForgets.js';
 
-/** How many epochs above the recovery file's a restored device tries before it goes back: each costs one answer window. */
+/** How many epochs above the recovery file's a restored device asks from: side by side, as many as a relay takes at once. */
 export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6 });
 
 /**
  * @param {object} a
  * @param {(epoch: number) => Promise<void>} a.moveTo     move the persona to this epoch (speak and listen there)
- * @param {(epoch: number) => Promise<boolean>} a.answeredAt   ask the held circles from the current epoch; true when a
- *   member answered within the window
+ * @param {(epochs: number[]) => Promise<number|null>} a.answeredAmong   ask from all of these, where the device stands now;
+ *   the first one a member answered at within the window, or null
  * @param {number} [a.steps]
  * @param {{ info?: Function }} [a.logger]
- * @returns {{ seek: (startEpoch: number, o?: { first?: number[] }) => Promise<{ found: number|null, tried: number[] }>, running: () => boolean }}
+ * @returns {{ seek: (startEpoch: number, o?: { first?: number[], above?: number }) => Promise<{ found: number|null, tried: number[] }>, running: () => boolean }}
  */
-export function createRestoreEpochSeek({ moveTo, answeredAt, steps = RESTORE_EPOCH_SEEK_STEPS, logger = console }) {
-  if (typeof moveTo !== 'function' || typeof answeredAt !== 'function') throw new Error('createRestoreEpochSeek: moveTo and answeredAt are required');
+export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_EPOCH_SEEK_STEPS, logger = console }) {
+  if (typeof moveTo !== 'function' || typeof answeredAmong !== 'function') throw new Error('createRestoreEpochSeek: moveTo and answeredAmong are required');
   let inFlight = null;
-  const run = async (startEpoch, first) => {
-    const tried = [];
+  const run = async (startEpoch, first, above) => {
     const max = Math.max(0, Math.floor(Number(steps) || 0));
-    const up = Array.from({ length: max }, (_, i) => startEpoch + 1 + i);
-    const order = max ? [...new Set([...first, ...up])].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch) : [];
-    for (const e of order) {
-      tried.push(e);
-      await moveTo(e);
-      if (await answeredAt(e)) {
-        logger.info?.(`[restore-epoch] a member answered at epoch ${e} (this device started at ${startEpoch}): kept`);
-        return { found: e, tried };
-      }
+    const from = Math.max(startEpoch, above);
+    const up = Array.from({ length: max }, (_, i) => from + 1 + i);
+    const [top = null, ...rest] = [...first].sort((a, b) => b - a);
+    const tried = max ? [...new Set([top, ...up, ...rest])].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch) : [];
+    if (!tried.length) return { found: null, tried };
+    const found = await answeredAmong(tried);
+    if (found === null) {
+      logger.info?.(`[restore-epoch] no member answered at epochs ${tried.join(', ')}: still at ${startEpoch}`);
+      return { found, tried };
     }
-    if (tried.length) {
-      await moveTo(startEpoch);
-      logger.info?.(`[restore-epoch] no member answered at epochs ${tried.join(', ')}: back at ${startEpoch}`);
-    }
-    return { found: null, tried };
+    await moveTo(found);
+    logger.info?.(`[restore-epoch] a member answered at epoch ${found} (this device started at ${startEpoch}): kept`);
+    return { found, tried };
   };
   return {
     /** One seek at a time: a second call while one runs gets the running one. */
-    seek(startEpoch, { first = [] } = {}) {
+    seek(startEpoch, { first = [], above = -1 } = {}) {
       if (!Number.isInteger(startEpoch) || startEpoch < 0) return Promise.resolve({ found: null, tried: [] });
-      if (!inFlight) inFlight = run(startEpoch, Array.isArray(first) ? first : []).finally(() => { inFlight = null; });
+      if (!inFlight) inFlight = run(startEpoch, Array.isArray(first) ? first : [], Number.isInteger(above) ? above : -1).finally(() => { inFlight = null; });
       return inFlight;
     },
     running: () => inFlight !== null,
@@ -92,6 +91,9 @@ export function createRestoreEpochSeek({ moveTo, answeredAt, steps = RESTORE_EPO
  * before. Counted here, that kept the device at a retired address, and the retire then re-keyed to the epoch the lost
  * phone holds. An answer that does not say where it arrived is taken as before.
  *
+ * `answeredAt` is the same question for several addresses at once (the seek): `placeOf` says which place an address is, an
+ * answer that does not say where it arrived counts for none, and the first place answered at is returned, or null.
+ *
  * Every catch-up answer as it lands is handed to `tell` (held or not: who listens is a ceremony asking).
  * @param {object} a
  * @param {(circleId: string) => Promise<object[]>} a.membersOf   the circle's roster rows
@@ -99,40 +101,50 @@ export function createRestoreEpochSeek({ moveTo, answeredAt, steps = RESTORE_EPO
  * @param {(circleId: string) => string|null} a.addressOf         the address this device presents in the circle now
  * @param {(circleId: string) => void} a.ask                      ask the circle's history (never waits)
  * @param {number} a.waitMs                                       the answer window
- * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null}) => void, answeredHere: (circleIds: string[]) => Promise<Set<string>>}}
+ * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null}) => void, answeredHere: (circleIds: string[]) => Promise<Set<string>>,
+ *   answeredAt: (circleIds: string[], a: {placeOf: (circleId: string, address: string) => any, ask: (membersAt: Map<string, Set<string>>) => void}) => Promise<any>}}
  */
 export function createMemberAnswers({ membersOf, selfRefOf, addressOf, ask, waitMs }) {
   const listeners = new Set();
   const tell = (answer) => { for (const fn of listeners) { try { fn(answer); } catch { /* a listener never breaks a receive */ } } };
-  const answeredHere = async (circleIds) => {
-    const want = new Set(circleIds);
-    const got = new Set();
-    if (!want.size) return got;
-    const membersAt = new Map();   // circle → the addresses its OTHER members' rows hold
-    for (const c of want) {
+  /** circle → the addresses its OTHER members' rows hold. */
+  const membersAddresses = async (circleIds) => {
+    const at = new Map();
+    for (const c of circleIds) {
       let rows = [];
       try { rows = (await membersOf(c)) ?? []; } catch { rows = []; }
       const me = selfRefOf(c);
-      membersAt.set(c, new Set(rows.filter((m) => (m?.webid ?? m?.addr ?? m?.ref) !== me)
+      at.set(c, new Set(rows.filter((m) => (m?.webid ?? m?.addr ?? m?.ref) !== me)
         .flatMap((m) => [m?.circleAddress, ...(m?.circleAddresses ?? []).map((x) => (typeof x === 'string' ? x : x?.address))]).filter(Boolean)));
     }
+    return at;
+  };
+  /** One window: `askAll` at the start and halfway, until `takes` makes something of a member's answer (not null), or null. */
+  const oneWindow = async (circleIds, takes, askAll) => {
+    const want = [...new Set(circleIds)];
+    if (!want.length) return null;
+    const membersAt = await membersAddresses(want);
     return new Promise((resolve) => {
       let done = false;
       const timers = [];
-      const listen = (a) => {
-        if (!want.has(a?.circleId) || typeof a?.from !== 'string' || !membersAt.get(a.circleId)?.has(a.from)) return;
-        if (typeof a.to === 'string' && a.to !== addressOf(a.circleId)) return;
-        got.add(a.circleId);
-        finish();
-      };
-      function finish() { if (done) return; done = true; listeners.delete(listen); for (const t of timers) clearTimeout(t); resolve(got); }
+      const finish = (what) => { if (done) return; done = true; listeners.delete(listen); for (const t of timers) clearTimeout(t); resolve(what); };
+      function listen(a) {
+        if (typeof a?.from !== 'string' || !membersAt.get(a.circleId)?.has(a.from)) return;
+        const what = takes(a);
+        if (what !== null) finish(what);
+      }
       listeners.add(listen);
-      const askAll = () => { if (!done) for (const c of want) if (!got.has(c)) ask(c); };
-      timers.push(setTimeout(askAll, Math.floor(waitMs / 2)), setTimeout(finish, waitMs));
-      askAll();
+      const again = () => { if (!done) askAll(want, membersAt); };
+      timers.push(setTimeout(again, Math.floor(waitMs / 2)), setTimeout(() => finish(null), waitMs));
+      again();
     });
   };
-  return { tell, answeredHere };
+  const answeredHere = async (circleIds) => {
+    const c = await oneWindow(circleIds, (a) => (typeof a.to === 'string' && a.to !== addressOf(a.circleId) ? null : a.circleId), (want) => { for (const x of want) ask(x); });
+    return new Set(c === null ? [] : [c]);
+  };
+  const answeredAt = (circleIds, { placeOf, ask: askFrom }) => oneWindow(circleIds, (a) => (typeof a.to === 'string' ? (placeOf(a.circleId, a.to) ?? null) : null), (_want, membersAt) => askFrom(membersAt));
+  return { tell, answeredHere, answeredAt };
 }
 
 /**

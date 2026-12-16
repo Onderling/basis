@@ -7,7 +7,8 @@
  *
  *   1  the phone and Bea share a circle; the phone re-keys once, then exports its recovery file (the file is current)
  *   2  a new phone is restored from it; Bea hears nothing (away), so the retire seeks later epochs
- *   3a the app is closed while it seeks: at its next start it stands where it stood before the seek
+ *   3a the app is closed while it seeks: it never moved, and at its next start it stands where it stood
+ *   3a' nobody is there: one answer window, no move, and no address it asked from is left open
  *   3b a phone that was left at a tried epoch: its next retire finds Bea at the LOWER epoch, and a line goes both ways
  *   3c nobody answered the first press; the pod then lifts the hold and Bea is back: the second press searches again, and
  *      does not retire from the address Bea retired
@@ -26,6 +27,7 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 import { MEMBERSHIP_LANE } from '../src/v2/membershipManifest.js';
 import { KEY_LANE } from '../src/v2/keyManifest.js';
+import { KEY_CATCHUP_SUBTYPES } from '../src/v2/keyRail.js';
 
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
@@ -97,18 +99,72 @@ describe('a restored device whose seek was cut off', () => {
   it('the app is closed while the seek tries a later epoch: the next start stands where the seek began', async () => {
     at = await restoredPhone({ answerWaitMs: 3000 });
     const { circle } = at;
-    // CUT OFF: the second epoch tried is told of, and the listener never answers (the app is closed there)
+    // CUT OFF: the search listens at the other epochs' addresses, and the app is closed there
     let cut; const reached = new Promise((res) => { cut = res; });
-    let told = 0;
-    at.node.agent.onCircleRootMoved(() => { told += 1; if (told < 2) return null; cut(true); return new Promise(() => {}); });
+    at.node.agent.onCircleRootMoved(() => { cut(true); return new Promise(() => {}); });
     at.node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] }).catch(() => {});
     expect(await Promise.race([reached, new Promise((res) => { setTimeout(() => res(false), 60_000); })]), 'the retire never sought a later epoch').toBe(true);
-    expect(at.node.agent.circleAddressFor(circle), 'the seek had not moved the phone').not.toBe(at.started);
+    expect(at.node.agent.formerCircleAddressesFor(circle).length, 'the search listens nowhere else').toBeGreaterThan(1);
+    expect(at.node.agent.circleAddressFor(circle), 'the phone moved while it only asked').toBe(at.started);
     await teardown(at.node);
     at.node = null;
     again = await at.start('new-sc-again');
     expect(again.agent.circleAddressFor(circle), 'the phone came back at an epoch it was only trying').toBe(at.started);
   }, 240_000);
+
+  it('nobody is there: every epoch is asked in one window, the phone never moves, and no address stays open', async () => {
+    at = await restoredPhone({ answerWaitMs: 4000, fileBeforeRekey: true });
+    const { circle, node } = at;
+    const selves = () => [...node.agent.sa.selfIdentityAddresses].sort();
+    const before = selves();
+    const stood = new Set(); let open = 0;
+    node.agent.onCircleRootMoved(() => { stood.add(node.agent.circleAddressFor(circle)); open = Math.max(open, node.agent.formerCircleAddressesFor(circle).length); });
+    const t0 = Date.now();
+    expect(await node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] })).toMatchObject({ ok: false, outcome: 'history-loading' });
+    const took = Date.now() - t0;
+    console.info(`[seek-time] nobody there, a window of 4000 ms: the press took ${took} ms`);
+    expect(took, 'a wait per epoch again (seven windows)').toBeLessThan(6 * 4000);
+    expect(open, 'not every epoch was listened at').toBeGreaterThanOrEqual(6);
+    expect([...stood], 'the phone moved').toEqual([at.started]);
+    expect(node.agent.formerCircleAddressesFor(circle)).toEqual([]);
+    expect(selves(), 'an address it asked from stayed open').toEqual(before);
+  }, 240_000);
+
+  it('a member who is there is found in the first search', async () => {
+    at = await restoredPhone({ fileBeforeRekey: true });
+    const { circle, node } = at;
+    at.beaBack();
+    const stood = [];
+    node.agent.onCircleRootMoved(() => { const a = node.agent.circleAddressFor(circle); if (stood.at(-1) !== a) stood.push(a); });
+    const r = await node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] });
+    expect(stood.slice(0, 2), `the first search did not find Bea: ${JSON.stringify(r)}`).toEqual([at.started, at.held]);
+  }, 240_000);
+
+  it('one question lost after the move is asked again in the same press', async () => {
+    at = await restoredPhone({ fileBeforeRekey: true });
+    const { circle, node, bea } = at;
+    at.beaBack();
+    // the search asks the membership lane alone: a key-lane question from the address Bea holds is sent after the move
+    const hears = bea._routerRef.fn; const lost = [];
+    bea._routerRef.fn = (env) => { if (!lost.length && env?.from === at.held && env?.payload?.subtype === KEY_CATCHUP_SUBTYPES.request) { lost.push(env.from); return undefined; } return hears(env); };
+    const r = await node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] });
+    expect(lost, 'no question was lost after the move').toHaveLength(1);
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+  }, 240_000);
+
+  it('a member who answers after the window is found by the next search, not counted for this one', async () => {
+    at = await restoredPhone({ answerWaitMs: 8000, fileBeforeRekey: true });
+    const { circle, node } = at;
+    const press = () => node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] });
+    expect(await press()).toMatchObject({ ok: false, outcome: 'history-loading' });
+    at.beaBack();   // what was asked while she was away reaches her now, and she answers it at addresses closed again
+    await new Promise((res) => { setTimeout(res, 3000); });
+    expect(node.agent.circleAddressFor(circle), 'a late answer moved the phone').toBe(at.started);
+    const stood = [];
+    node.agent.onCircleRootMoved(() => { stood.push(node.agent.circleAddressFor(circle)); });
+    const r = await press();
+    expect(stood, `the second search did not find Bea: ${JSON.stringify(r)}`).toContain(at.held);
+  }, 300_000);
 
   it('a phone left at an epoch it only tried: the next retire finds the member at the lower epoch, and a line goes both ways', async () => {
     at = await restoredPhone();

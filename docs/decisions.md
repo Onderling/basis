@@ -3090,3 +3090,45 @@ admin was never told that a member's key forked.
 **Limits, named:** once the person is back in, or the decision is closed, the line is gone from the conversation; the
 statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
 the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.
+
+## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** every retire and every device removal moves a person one epoch on. Past 16 their own recovery file was
+refused as not from this phrase, and their rows proved nothing.
+
+**Decision:** `CIRCLE_ROOT_EPOCH_BOUND` is 64. A self's circles move together, so the epochs found already are tried
+first (`createEpochReader`): one circle is searched, the next ones mostly take one derivation.
+
+**Limits, named:** past 64 it is as it was past 16. A file that is not from this phrase costs the whole search for each
+of its circles before it is refused.
+
+## 2026-12-16 — A restored device asks from every address it may have had at once, and moves only when a member answers (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** before a retire, a restored device looks for the epoch its members hold. It moved to each in turn and waited
+one answer window there, so with everybody away a press took minutes. It counted up from where it stood: restored with the
+phrase alone it stood at the first epoch, its own rows showed the eleventh, the members held the twelfth, and it never
+asked from there. And every address it had tried kept its place at the relay, which lets one connection hold 64, so in
+nine circles the relay refused the rest.
+
+**Decision:** the device stays where it stands. For one answer window it also listens at the addresses the other
+epochs give each circle, as it does at a former one, and asks every member from each of them at once, on the
+membership lane only. It moves once, to the address a member's answer arrived at. The epochs: the highest its own rows
+show live, six above every epoch those rows prove (or above where it stands, if that is higher), then the rows' other
+live ones. What does not fit in a relay's 64 goes in a next round. Every extra address is closed again whatever comes
+of it, and the connection is renewed after each round: a relay has no frame that gives an address back. The new connection holds every address before the old one closes, so nothing sent meanwhile is lost. An answer
+counts only from another member, and only when it says at which address it arrived. A question may leave only as the
+address it is asked from (`requireSendAs`), never held for later.
+
+**Rejected:** walking past every address and waiting once at the end. From an address a member refuses, the greeting is
+waited for in vain and later questions queue behind it, so a member who was online was missed.
+
+**Where:** `otherEpochs.js`, `membersEpoch.js`, `restoreEpochSeek.js`, and `renewSocket` in `RelayTransport.js`.
+
+**Limits, named:** for the time of one search the relay sees one device register all these addresses together, where it
+saw them one after the other on the same connection before. A member who answers after the window is found by the next press.
+An epoch is read
+off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove nothing, and a file is refused.

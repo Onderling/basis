@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Bootstrap, deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
-import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs, CIRCLE_ROOT_EPOCH_BOUND } from '../src/core/agent/restoreEpochFromFile.js';
+import { createEpochReader, epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs, CIRCLE_ROOT_EPOCH_BOUND } from '../src/core/agent/restoreEpochFromFile.js';
 import { initialState, submitRestore, restoreErrorKey } from '../src/core/wizards/restoreFromMnemonicState.js';
 
 const root = Bootstrap.create().bootstrap;
@@ -25,6 +25,22 @@ describe('epochsFromOwnAddresses', () => {
   it('an address another phrase derives proves nothing: it is named, and no epoch is set from it', () => {
     const snapshots = { c1: { own: { circleAddress: at(other, 'default', 2, 'c1') } } };
     expect(epochsFromOwnAddresses({ profileSeedOf: seedOf(root), pids: ['default'], snapshots })).toEqual({ epochs: {}, unmatched: ['c1'] });
+  });
+
+  it('a person who retired their devices forty times still has their file read', () => {
+    const snapshots = { c1: { own: { circleAddress: at(root, 'default', 40, 'c1') } } };
+    expect(epochsFromOwnAddresses({ profileSeedOf: seedOf(root), pids: ['default'], snapshots })).toEqual({ epochs: { default: 40 }, unmatched: [] });
+  });
+
+  it('ten circles of one self cost one search and nine derivations', () => {
+    let derivations = 0;
+    const counting = (r, c) => { derivations += 1; return deriveCircleAddress(r, c); };
+    const reader = createEpochReader(root.deriveAgentSeed('default'), 64, counting);
+    for (let i = 0; i < 10; i += 1) expect(reader.epochOf(`c${i}`, at(root, 'default', 12, `c${i}`))).toBe(12);
+    expect(derivations).toBe((64 - 12 + 1) + 9);
+    expect(reader.known('c0', at(root, 'default', 11, 'c0')), 'an epoch not found yet is not known').toBeNull();
+    expect(reader.epochOf('c0', at(root, 'default', 11, 'c0'))).toBe(11);
+    expect(reader.epochOf('c0', at(other, 'default', 11, 'c0'))).toBeNull();
   });
 
   it('the search is bounded: an epoch past the bound is not found', () => {

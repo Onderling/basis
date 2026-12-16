@@ -2382,6 +2382,8 @@ export async function createSecureAgent(opts = {}) {
           })
           : Promise.resolve({ ok: false, reason: 'not-connected' })),
         removeAddress: (a) => { try { tx?.removeAddress(a); } catch { /* best-effort */ } },
+        /** A new connection with only the addresses still ours: what was removed gives its place at the relay back. */
+        renew:         async () => { try { return (await tx?.renewSocket?.()) === true; } catch { return false; } },
       },
     };
   }

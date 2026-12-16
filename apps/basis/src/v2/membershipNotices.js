@@ -55,10 +55,6 @@ export function membershipNoticeFor(body, { viewerId, members = null } = {}) {
   if (kind === 'evict') {
     // A self-authored evict is a departure, not a removal (the same rule as `evictionOfMe`).
     if (subject !== viewerId || author === viewerId) return null;
-    // ONLY WHILE THE MEMBER LIST SAYS THEY ARE OUT: a statement carries no time, so the log dates it when it lands, and
-    // a device that catches up on an old removal would tell it as today's to someone who is back in. A list that has
-    // not been read yet says nothing about anybody, and so does this.
-    if (!removalNotice({ members, myRef: viewerId })) return null;
     const reason = body.payload?.reason;
     return SHOW_REMOVAL_REASON && typeof reason === 'string' && reason
       ? { notice: 'removedWithReason', args: { reason } }
@@ -107,6 +103,10 @@ export function membershipNoticeRows({ events = [], circleId, viewerId, members 
     const body = e.payload?.body;
     const hit = membershipNoticeFor(body, { viewerId, members });
     if (!hit) continue;
+    // ONLY WHILE THE MEMBER LIST SAYS THEY ARE OUT: a statement carries no time, so the log dates it when it lands, and
+    // a device that catches up on an old removal would tell it as today's to someone who is back in. A list that has
+    // not been read yet says nothing about anybody, and so does this.
+    if (body.kind === 'evict' && !removalNotice({ members, myRef: viewerId })) continue;
     if (typeof wants === 'function' && !wants(hit.notice)) continue;
     const args = hit.args ?? {};
     const text = t(MEMBERSHIP_NOTICE_KEYS[hit.notice], 'name' in args && args.name == null ? { ...args, name: t(SOMEONE_LABEL_KEY) } : args);

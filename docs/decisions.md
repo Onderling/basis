@@ -3010,7 +3010,8 @@ says "once it is here", which never comes. Before this the line was shown as sen
 a removal and a decision of nine days before, and told both under "today" to someone who was back in the circle.
 
 **Decision:** (1) the removal line shows only while the circle's member list has others in it and not this person; a list
-not read yet says nothing. (2) The decision line shows only while the governance fold calls that decision open. (3) No
+not read yet says nothing. "New for you" on Today does the same: no removal row for a circle the person is in. (2) The
+decision line shows only while the governance fold calls that decision open. (3) No
 signed time is added to the statements. (4) The notices read the rows a screen holds, which name a person `id`: one
 reader (`memberRef.js`) takes every shape. Before this they looked for `webid` only, so a new member was not named, and an
 admin was never told that a member's key forked.

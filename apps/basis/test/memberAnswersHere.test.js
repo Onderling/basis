@@ -39,4 +39,19 @@ describe('the shared lane table says at which own address a catch-up answer arri
     for (const payload of sent) await asker({ from: 'member', to: 'asks', payload });
     expect(told).toEqual(LANES.flatMap((lane) => [[lane, 's-1'], [lane, null]]));
   });
+
+  it('…also when there is something to serve, in every piece of the answer', async () => {
+    // more than one piece: a lane that pages sends its statements in chunks
+    const held = Array.from({ length: 60 }, (_, i) => ({ body: { kind: 'x', hash: `h-${i}`, subject: `s-${i}`, parentHash: null, hlc: i }, sig: 'sig' }));
+    const rail = (entryKind) => ({ entryKind, ingest: async () => ({ ok: true }), storedStatements: () => held, catchUpStatements: () => held, checkSigned: () => true });
+    const sent = [];
+    const agent = { membershipRail: rail('membership'), keyRail: rail('key'), itemsRail: rail('items'), chatRail: rail('chat'), callSkill: async () => ({}), mayServeCircle: async () => true, sendPeerMessage: async (_to, payload) => { sent.push(payload); } };
+    const member = makePeerRouter({ handlers: buildCircleLanes({ agent, govRail: rail('governance') }).handlers, logger: {} });
+    for (const lane of ['membership', 'key', 'governance', 'items', 'chat']) {
+      sent.length = 0;
+      await member({ from: 'asks', to: 'member', payload: { subtype: `circle-${lane}-catchup-request`, circleId: 'c1', answerEmpty: true, frontier: [], allowance: 100, asker: 's-1' } });
+      expect(sent.flatMap((p) => p.statements).length, `${lane}: nothing was served, so this proves nothing`).toBeGreaterThan(0);
+      expect(sent.map((p) => p.asker), lane).toEqual(sent.map(() => 's-1'));
+    }
+  });
 });

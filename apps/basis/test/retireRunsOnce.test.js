@@ -3,9 +3,10 @@
  * a phone's back button closes the panel without stopping it): it gets the first one's answer. `thenSendKept` is what both
  * ceremonies that retire a device are registered through (realAgent `replaceDevice`, `revokeDevice`).
  */
-import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { describe, it, expect, vi } from 'vitest';
+import { VaultMemory } from '@onderling/vault';
 import { createAddressStanding } from '../src/v2/addressStanding.js';
+import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
 
 const ask = (data) => ({ parts: [{ data }] });
 
@@ -36,8 +37,18 @@ describe('the retire runs once at a time', () => {
     expect(await later).toBe('again');
   });
 
-  it('both ceremonies are registered through it', () => {
-    const agent = readFileSync(new URL('../src/core/agent/realAgent.js', import.meta.url), 'utf8');
-    for (const op of ['replaceDevice', 'revokeDevice']) expect(agent).toContain(`hostAgent.register('${op}', standing.thenSendKept(`);
-  });
+  it('the retire itself goes through it: pressed twice at once, it ran once', async () => {
+    const node = await bootRealAgentNode('anna', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } });
+    const said = vi.spyOn(console, 'info');
+    try {
+      const press = () => node.agent.callSkill('household', 'replaceDevice', { mnemonic: 'not her words' });
+      const [first, second] = await Promise.all([press(), press()]);
+      expect(first?.ok).toBe(false);
+      expect(second).toEqual(first);
+      const ran = () => said.mock.calls.filter(([l]) => String(l).startsWith('[replace-device] refused')).length;
+      expect(ran()).toBe(1);
+      await press();
+      expect(ran(), 'a press after the answer runs').toBe(2);
+    } finally { said.mockRestore(); await teardown(node); }
+  }, 60_000);
 });

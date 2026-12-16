@@ -13,7 +13,9 @@ catalogue baseline until it is.
   and their first person key, signed by themselves): the admitting device writes nothing. Proven by
   `joinNeedsItsPair.relay.test.js`.
 - Be refused, in words, when they are out of a circle and open the invite their own device made: nobody admits
-  themselves. Proven by `noJoinOnOnesOwnInvite.relay.test.js`.
+  themselves, and the invite of someone who left, was removed or is an admin no more is no longer valid for
+  anyone else. Proven by
+  `noJoinOnOnesOwnInvite.relay.test.js`.
 - Be removed, or leave: the key rotates past them, and no later grant puts them back, whichever device makes it.
 - Post and change items in a circle (tasks, lists, appointments) where its switches allow it; a switch the circle
   turned off holds on every member's device, also against a changed app (the receiving device judges each statement:

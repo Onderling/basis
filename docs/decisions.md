@@ -3002,6 +3002,29 @@ and passes after the retire.
 asks for it. A device that was itself removed cannot tell that from waiting for its new address: it keeps its line and
 says "once it is here", which never comes. Before this the line was shown as sent.
 
+## 2026-12-15 — A circle's history is served to its members and the person's own devices only (Fable ruled; Opus found it)
+
+**Status:** decided; built with this entry.
+
+**Context:** the sender check asks a circle's roster only for what arrives at a circle address. At the person's and the
+device's own address anyone may write, because that is where a contact begins. A catch-up request was answered there
+without asking who sent it.
+
+**Decision:** (1) every circle lane (membership, governance, keys, items, chat) asks one function before it answers: the
+asker is an address the circle's record lists now, or another device of this person. Nobody else gets an answer, not even
+an empty one. (2) The record is the sender check's own; there is no second list. A roster not read yet, or a lane composed
+without the function, serves nobody. (3) The record is replaced by every read that found somebody, ourselves included:
+when the only other member is removed, or an own address is retired in a circle of one, the old key goes. A read that
+found nobody is a failed read and changes nothing. (4) A restored device asks the members from the circle's own address,
+never as the person: its retired devices hold that person key too.
+
+**Where:** `serveMembersOnly` (`circleLanes.js`), `maySpeakIn` and `recordCircleRoster` (`circleSenderAuthorization.js`),
+`consumeCircleEntry` (`enrollOffer.js`).
+
+**Limits, named:** what a member received before their removal stays with them. A member's device that has not read a
+removal yet still answers the removed one. A device restored from a file older than the last re-key gets no history, and
+is not told that its address is retired, until its own retire moved it to an address the members hold.
+
 ## 2026-12-16 — Nobody becomes a member without what they bring at the join (Fable ruled)
 
 **Status:** decided; built with this entry.

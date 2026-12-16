@@ -58,7 +58,7 @@ describe('reports on the governance rail', () => {
     await ada.rail.ingest(CIRCLE, filed.statement);
     await ada.rail.ingest(CIRCLE, (await resolveAs(ada)).statement);
     const sent = [];
-    const cu = makeGovernanceCatchUp({
+    const cu = makeGovernanceCatchUp({ mayServe: () => true,
       rail: ada.rail,
       sendToPeer: async (to, payload) => { sent.push({ to, payload }); },
       narrowServe: (statements, who) => narrowReportStatements(statements, who, { callSkill }),

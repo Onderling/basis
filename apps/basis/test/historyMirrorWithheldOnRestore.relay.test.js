@@ -157,7 +157,8 @@ describe('a restored device served a history mirror with the newest batches with
     // old address stopped (`upTo`), and Bea's roster carries that cut. Waited on by asking again, never by a sleep: a
     // landing clears the roster window at the waist, but the binding verifier's own short memo of that read is not
     // cleared by it yet, so the first reads after the landing can still answer from before it.
-    const retire = ofKind(bea, 'address-revoke').find((s) => s.body.subject === props.author && typeof s.body.payload?.upTo === 'string');
+    // two revokes leave the phone, and each comes on its own: this one can land a moment after the one awaited above
+    const retire = await until(() => ofKind(bea, 'address-revoke').find((s) => s.body.subject === props.author && typeof s.body.payload?.upTo === 'string') ?? null, { timeout: 30_000, step: 100 });
     expect(retire, 'Bea holds no retirement of the old address that names where it stopped').toBeTruthy();
     const cut = retire.body.payload.upTo;
     const whole = await until(async () => {

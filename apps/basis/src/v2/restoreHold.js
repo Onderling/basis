@@ -80,7 +80,7 @@ export function saysCreationAgain(circleId, { aloneAdmin = [], laneStatements = 
  *
  * @param {string} circleId
  * @param {object} d   the agent's seams: `emit`/`read` (the membership lane), `kept(key)` (a parsed host-vault value),
- *   `keys` ({aloneAdmin, foundings}), `from` (the circle's self), `addressAndProof()`, `handle()`, `identity` (the self's
+ *   `keys` ({aloneAdmin, foundings}), `from` (the circle's self), `addressAndProof()`, `wordAt(address, version)`, `handle()`, `identity` (the self's
  *   member key), `foundings` (foundingFacts.js), `commitmentFor`, `joinPairFor`, `statementOf` (circles `creationStatement`)
  */
 export async function resayCreation(circleId, d) {
@@ -89,15 +89,20 @@ export async function resayCreation(circleId, d) {
     const { bodies } = await d.read(circleId);
     if (!saysCreationAgain(circleId, { aloneAdmin: (await d.kept(d.keys.aloneAdmin)) ?? [], laneStatements: bodies ?? [] })) return;
     const a = { groupId: circleId };
+    let wordFor = () => null;
     try {
       const { address, proof } = d.addressAndProof();
       a.circleAddress = address;
       if (proof) a.circleAddressProof = proof;
+      wordFor = (version) => d.wordAt?.(address, version) ?? null;
     } catch { /* unproven: the row keeps the address the trail has */ }
     try { const h = await d.handle(); if (typeof h === 'string' && h.trim()) a.peerDisplay = h.trim(); } catch { /* nameless */ }
     let kept = null;
     try { kept = ((await d.kept(d.keys.foundings)) ?? {})[circleId] ?? null; } catch { kept = null; }
     const pair = d.foundings.keptPair({ circleId, from: d.from, kept, identity: d.identity, commitmentFor: d.commitmentFor });
+    // the word by the key the pair names (the id is made from it), not by the one held now
+    const word = wordFor(pair ? kept.personKey.version : null);
+    if (word) a.memberProof = word;
     await d.emit(d.statementOf(pair ? () => pair : d.joinPairFor, a, d.from));
     console.info(`[restore] the creation of ${circleId} said again: alone, the file names this person admin, the lane held none`);
   } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }

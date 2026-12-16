@@ -279,7 +279,7 @@ export async function redeemMembershipCode({
  *   grant sites (the idempotent-repeat branch and the main path). `from` is the admin (substrate runner).
  *
  * @returns {Promise<object>} `{redemptionId, codeId, groupId, validUntil, _sync}` (or `{…,
- *   alreadyRedeemed:true}`), or `{error}` (incl. `handle-taken`).
+ *   alreadyRedeemed:true}`), or `{error}` (incl. `handle-taken`, `join-pair-missing`).
  */
 export async function verifyMembershipCodeForPeer({
   store, members, metrics, simulateSync, grantKey, emitSpine,
@@ -371,8 +371,11 @@ export async function verifyMembershipCodeForPeer({
 
   // THE JOIN THIS ADMISSION SIGNS, built once: signed below, and kept on the redemption row, so a join the restore's hold
   // kept back (a restored device whose history has not answered) is signed from the row when it does (`signHeldJoins`)
-  // what the joiner brings, passed on only when they signed it themselves (every device that folds this join checks again)
-  const pairHolds = verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid }) !== null;
+  // NOBODY JOINS WITHOUT WHAT THEY BRING (core joinPair.js), signed by themselves: without it no member can ever check
+  // their next person key, so from a later retire on the others keep an address this person left, and a lost device of
+  // theirs is never shut out. Refused before any row, key grant or statement exists; every device that folds the join
+  // checks the pair again.
+  if (verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid }) === null) return { error: 'join-pair-missing' };
   const joinPayload = {
     // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
     // as a shown hint only; nothing decides on it
@@ -389,7 +392,7 @@ export async function verifyMembershipCodeForPeer({
     // rules-gated circle.
     ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
     // WHAT THE JOINER BRINGS (core joinPair.js): whose phrase may speak for them, and their first person key
-    ...(pairHolds ? { joinPair: a.joinPair } : {}),
+    joinPair: a.joinPair,
     // THE ADDRESS THIS ADMISSION ADMITS, as verified above (its proof checked): for a person whose key forked, the fold
     // hears again what this address signs from here, and only this address (rosterFold.js, the way back after a fork)
     ...(verifiedCircleAddress ? { circleAddress: verifiedCircleAddress } : {}),

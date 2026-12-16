@@ -16,10 +16,13 @@ import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
-const ANNA  = 'https://id.example/anna';     // her webid — the same on every device she owns
-const OTHER = 'https://id.example/someone-else';
+const anna = await joiner();
+const ANNA = anna.webid;     // her webid — the same on every device she owns
+const other = await joiner();
+const OTHER = other.webid;
 let G = null;   // minted for the admin's founding
 let F = null;
 beforeAll(async () => { F = await founder(); ADMIN = F.webid; G = await F.mint(); });
@@ -43,7 +46,7 @@ async function buildAdmin() {
 
 const redeemAs = (bundle, code, who, handle) =>
   callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-    { rulesAccepted: '1', groupId: G, code, requesterWebid: who, peerDisplay: handle }, ADMIN);
+    { rulesAccepted: '1', groupId: G, code, ...[anna, other].find((p) => p.webid === who).brings(G), peerDisplay: handle }, ADMIN);
 
 describe('a restored member coming back to a circle they are already in', () => {
   it('is NOT refused as a stranger holding their own handle', async () => {

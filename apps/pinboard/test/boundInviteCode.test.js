@@ -8,11 +8,15 @@ import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
-const BOB = 'https://id.example/bob';
-const EVE = 'https://id.example/eve';
-const CAROL = 'https://id.example/carol';
+const bob = await joiner();
+const BOB = bob.webid;
+const eve = await joiner();
+const EVE = eve.webid;
+const carol = await joiner();
+const CAROL = carol.webid;
 let GROUP = null;   // minted for the admin's founding
 let F = null;
 beforeAll(async () => { F = await founder(); ADMIN = F.webid; GROUP = await F.mint(); });
@@ -32,7 +36,7 @@ async function bundle() {
   await b.offeringMatch.start();
   return b;
 }
-const peerRedeem = (b, code, who) => callSkill(b.agent, 'verifyMembershipCodeForPeer', { groupId: GROUP, code, requesterWebid: who, rulesAccepted: '1' });
+const peerRedeem = (b, code, who) => callSkill(b.agent, 'verifyMembershipCodeForPeer', { groupId: GROUP, code, ...[bob, eve, carol].find((p) => p.webid === who).brings(GROUP), rulesAccepted: '1' });
 
 describe('a code bound to one key, single use', () => {
   it('only its person redeems it, once; nobody else\'s code is closed; it is never the current code', async () => {

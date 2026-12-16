@@ -5348,6 +5348,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     } catch { return null; }
   };
   otherEpochs = createOtherEpochs({ secure: sa, register: registerCircleSelf, rootMove, relaysFor: (c) => relaysFor(c), send: (to, payload, o) => peerSend(to, payload, o) });
+  sa.agent.on('peer', ({ address, to }) => memberAnswers.greeted({ from: address, to }));   // a member's greeting: an answer may be on its way
   // the epoch the members hold: read off this self's rows, and sought by a ceremony on a restored device (membersEpoch.js)
   const membersEpoch = createMembersEpoch({
     held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers, otherEpochs, askHistory: async (c) => { for (const lane of [GOVERNANCE_KIND, ITEMS_LANE, CHAT_LANE]) if ((await restoreHold.heldOf([c], [lane])).length) askHeldCircle(c, [lane]); },

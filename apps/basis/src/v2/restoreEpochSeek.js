@@ -25,6 +25,11 @@
  * there never reached the members (phone walk 2026-12-16). Last the rows' other live ones. Those on the rows may lie BELOW
  * the start: a device left at an epoch no member holds never finds them by only going up.
  *
+ * THE LIKELIEST FIRST, IN A ROUND OF THEIR OWN: the highest live one on the rows, the two above what they prove, and where
+ * the device stands. The others are asked only when nobody answered there. A member's phone works through every greeting and
+ * every question it gets, also from the addresses it refuses: asked from some sixty at once it came to the right one nine
+ * seconds after the window (phone walk 2026-12-16).
+ *
  * Only which epochs are asked, and the one move, live here; the asking is the agent's (membersEpoch.js).
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
@@ -34,6 +39,10 @@ import { searchAskId } from './ownAsk.js';
 
 /** How many epochs above the recovery file's a restored device asks from: side by side, as many as a relay takes at once. */
 export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6 });
+/** …of which this many above what the rows prove go in the first, small round: one retire missed, or two. */
+const LIKELY_STEPS = param({ key: 'circle.restoreEpochSeekLikelySteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2 });
+/** How long a search waits at most for a member who greeted one of its addresses and has not answered yet, in answer windows. */
+const GREETED_WINDOWS = param({ key: 'circle.restoreSeekGreetedWindows', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
 /** How long a search stays open after the first answer at least, also when that one came at the very end of the window. */
 export const RESTORE_SEEK_MORE_ANSWERS_MS = param({ key: 'circle.restoreSeekMoreAnswersMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5_000 });
 
@@ -54,10 +63,17 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
     const from = Math.max(startEpoch, above);
     const up = Array.from({ length: max }, (_, i) => from + 1 + i);
     const [top = null, ...rest] = [...first].sort((a, b) => b - a);
-    const others = max ? [...new Set([top, ...up, ...rest])].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch) : [];
-    const tried = here ? [startEpoch, ...others] : others;
-    if (!tried.length) return { found: null, tried };
-    const found = await answeredAmong(tried);
+    const asked = (list) => [...new Set(list)].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch);
+    const likely = max ? [...asked([top, ...up.slice(0, LIKELY_STEPS)]), ...(here ? [startEpoch] : [])] : (here ? [startEpoch] : []);
+    const others = max ? asked([...up, ...rest]).filter((e) => !likely.includes(e)) : [];
+    const tried = [];
+    let found = null;
+    for (const round of [likely, others]) {
+      if (found !== null || !round.length) continue;
+      tried.push(...round);
+      found = await answeredAmong(round);
+    }
+    if (!tried.length) return { found, tried };
     if (found === null) {
       logger.info?.(`[restore-epoch] no member answered at epochs ${tried.join(', ')}: still at ${startEpoch}`);
       return { found, tried };
@@ -102,6 +118,10 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  * and halfway, then only who has not answered: an ask that overtakes the announcement it follows is refused once. Every
  * question takes its turn at the relay (20 a second), and what a retire says next waits behind them.
  *
+ * A GREETING IS A SIGN, NOT AN ANSWER: a member's door greets back only an address it admits. So while a member who greeted an
+ * address asked from has not answered, the window stays open for them, up to `greetedMs` from the start. What counts is still
+ * the answer alone.
+ *
  * AND ONLY AT AN ADDRESS ASKED FROM NOW (`to`): a member that was away answers later what it was asked before. Counted
  * here, that kept the device at a retired address, and the retire then re-keyed to the epoch the lost phone holds. An
  * answer that does not say where it arrived says nothing of any epoch, and counts for none.
@@ -118,12 +138,16 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  * @param {string} a.askerId                                      this start's ask id
  * @param {number} a.waitMs                                       the answer window
  * @param {number} [a.moreMs]                                     how long it stays open after the first answer, at least
+ * @param {number} [a.greetedMs]                                  how long, at most, for a member who greeted and has not answered
  * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null, asker?: string|null}) => void,
+ *   greeted: (greeting: {from?: string|null, to?: string|null}) => void,
  *   answeredAt: (circleIds: string[], a: {epochOf: (circleId: string, address: string) => number|null, ask: (membersAt: Map<string, Set<string>>, asker: string) => void}) => Promise<{epoch: number, everyone: boolean, at: Array<{circleId: string, epoch: number, from: string}>}|null>}}
  *   `at`: every member address that answered, and at which epoch, the lower ones too
  */
-export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS }) {
+export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS, greetedMs = GREETED_WINDOWS * waitMs }) {
   const listeners = new Set();
+  const greetings = new Set();   // who hears a greeting: the searches that run
+  const greeted = (greeting) => { for (const fn of greetings) { try { fn(greeting); } catch { /* as above */ } } };
   const tell = (answer) => { for (const fn of listeners) { try { fn(answer); } catch { /* a listener never breaks a receive */ } } };
   /** circle → the addresses its OTHER members' rows hold, each with whose it is. */
   const membersAddresses = async (circleIds) => {
@@ -151,24 +175,31 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
       let over = false;   // the window ended
       const at = new Map();   // every answer, once per member address and epoch
       const timers = [];
-      const finish = () => { if (done) return; done = true; listeners.delete(listen); for (const t of timers) clearTimeout(t); resolve(highest === null ? null : { epoch: highest, everyone: !silent.size, at: [...at.values()] }); };
+      const coming = new Set();   // who greeted an address asked from
+      let late = false;           // and the longest wait for them is over
+      /** Ended by the answers: everybody's, or the window's end with nobody on their way. Never within `moreMs` of the first. */
+      const ended = () => (highest === null || !soon) && ((highest !== null && !silent.size) || (over && (late || ![...silent].some((who) => coming.has(who)))));
+      const finish = () => { if (done || !ended()) return; done = true; listeners.delete(listen); greetings.delete(greet); for (const t of timers) clearTimeout(t); resolve(highest === null ? null : { epoch: highest, everyone: !silent.size, at: [...at.values()] }); };
       function listen(a) {
         if (a?.asker !== asker || typeof a.from !== 'string' || !whoseAt.get(a.circleId)?.has(a.from)) return;
         const epoch = typeof a.to === 'string' ? (epochOf(a.circleId, a.to) ?? null) : null;
         if (epoch === null) return;
-        if (highest === null) timers.push(setTimeout(() => { soon = false; if (over || !silent.size) finish(); }, moreMs));
+        if (highest === null) timers.push(setTimeout(() => { soon = false; finish(); }, moreMs));
         highest = Math.max(highest ?? epoch, epoch);
         at.set(`${a.circleId} ${epoch} ${a.from}`, { circleId: a.circleId, epoch, from: a.from });
         silent.delete(whoseAt.get(a.circleId).get(a.from));
-        if (!soon && !silent.size) finish();
+        finish();
       }
-      listeners.add(listen);
+      function greet({ from = null, to = null } = {}) {
+        for (const [c, whose] of whoseAt) if (whose.has(from) && typeof to === 'string' && (epochOf(c, to) ?? null) !== null) coming.add(whose.get(from));
+      }
+      listeners.add(listen); greetings.add(greet);
       const again = () => { if (!done) ask(toAsk(), asker); };
-      timers.push(setTimeout(again, Math.floor(waitMs / 2)), setTimeout(() => { over = true; if (highest === null || !soon) finish(); }, waitMs));
+      timers.push(setTimeout(again, Math.floor(waitMs / 2)), setTimeout(() => { over = true; finish(); }, waitMs), setTimeout(() => { late = true; finish(); }, Math.max(waitMs, greetedMs)));
       again();
     });
   };
-  return { tell, answeredAt };
+  return { tell, greeted, answeredAt };
 }
 
 /**

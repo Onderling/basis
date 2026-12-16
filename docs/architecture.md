@@ -1714,7 +1714,8 @@ its own rows prove by the same rule; with none proven, at its first. Any of thes
 ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at and from the
 other epochs' addresses side by side (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
 whatever the members' doors say. The other epochs are the highest its own rows show live, the ones above every epoch those rows prove, then the rows' other live ones
-(`otherEpochs.js`). It stays where it is meanwhile and listens at those addresses too, as many in one answer window as a
+(`otherEpochs.js`). The likeliest of them are asked from first, the rest only when nobody answered: a member's phone has to work
+through every question, also the ones it refuses. A member who greeted an address asked from is waited for longer. It stays where it is meanwhile and listens at those addresses too, as many in one answer window as a
 relay lets one connection hold. They are closed again whatever comes of it, and the connection is renewed, because a
 relay keeps an address's place until the connection ends. It moves once, to the HIGHEST epoch a
 member's answer arrived at, writes that down, and the ceremony then re-keys above it. Not to the first: a member who

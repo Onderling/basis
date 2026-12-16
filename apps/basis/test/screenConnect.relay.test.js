@@ -32,8 +32,9 @@ const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url
 const cardFrom = (stdout) => { const m = /onderling-contact:\/\/([A-Za-z0-9_-]+)/.exec(stdout); return m ? decodeCardBody(m[1]) : null; };
 /** Ann answers the bot's "a screen wants to connect — code X" with yes, in her own door (the inbox is private). */
 const answerYes = async (ann, peerAddr, code, said) => {
-  // the question arrives (its buttons carry the codes; the inbox shows the words), then she picks the one her screen shows
-  const asked = await until(async () => ((await said()).some((t) => /koppelen|connect/i.test(t)) ? true : null), { timeout: 30_000, step: 500 });
+  // the question arrives (its buttons carry the codes; the inbox shows the words), then she picks the one her screen shows.
+  // Its own words, not "koppelen": the line with the link says that too, and a yes sent on it overtook the screen's offer
+  const asked = await until(async () => ((await said()).some((t) => /Welke code staat op dat scherm|Which code does that screen show/.test(t)) ? true : null), { timeout: 30_000, step: 500 });
   if (!asked) return false;
   await ann.contactThreadChannel.sendTurn({ peerAddr, threadId: peerAddr, text: `/koppelen ${code}` }).sent;
   return true;
@@ -98,9 +99,10 @@ describe('a person connects a screen to the bot over the relay', () => {
 
     // the screen: its own key, the link's nonce, its offer to the bot's address over the relay
     const viewPubKey = screen.pubKey;
+    const asking = (await botSaid(ann)).length;
     await sendBypassingTheGate(screen, link.botAddress, { subtype: 'screen-offer', offer: encodePairingOffer({ viewPubKey, relayUrl: relay.url, nonce: link.nonce, label: 'laptop' }) }, { reason: SCREEN_WHY });
     // nothing is granted until Ann says yes, privately, to the code the screen shows
-    expect(await answerYes(ann, card.peerAddr, await screenCode(viewPubKey, link.nonce), () => botSaid(ann)), `no question with the code:\n${out.slice(-1500)}`).toBe(true);
+    expect(await answerYes(ann, card.peerAddr, await screenCode(viewPubKey, link.nonce), async () => (await botSaid(ann)).slice(asking)), `no question with the code:\n${out.slice(-1500)}`).toBe(true);
     const grant = await until(async () => screen.received.find((m) => m.payload?.subtype === CONNECTION_GRANT_SUBTYPE)?.payload ?? null, { timeout: 30_000, step: 500 });
     expect(grant, `no grant reached the screen — the screen heard: ${heard(screen)}; the bot last said to Ann: ${JSON.stringify((await botSaid(ann)).slice(-4))}; the box's walk log:\n${walkWhy()}\n— its output:\n${out.slice(-1500)}`).toBeTruthy();
     // the offer that went pending (a question, not yet a grant) is logged as such — it once threw on the missing ops
@@ -150,7 +152,7 @@ describe('a person connects a screen to the bot over the relay', () => {
     await connectNodesOverRelay([view, thief], { relayUrl: relay.url });
     try {
       await sendBypassingTheGate(view, link.botAddress, { subtype: 'screen-offer', offer: encodePairingOffer({ viewPubKey: view.pubKey, relayUrl: relay.url, nonce: link.nonce }) }, { reason: SCREEN_WHY });
-      expect(await answerYes(ann, card.peerAddr, await screenCode(view.pubKey, link.nonce), () => botSaid(ann))).toBe(true);
+      expect(await answerYes(ann, card.peerAddr, await screenCode(view.pubKey, link.nonce), async () => (await botSaid(ann)).slice(seen))).toBe(true);
       const grant = await until(async () => view.received.find((m) => m.payload?.subtype === CONNECTION_GRANT_SUBTYPE)?.payload ?? null, { timeout: 30_000, step: 500 });
       expect(grant, `no grant reached the screen — the view heard: ${heard(view)}; the box's walk log:\n${walkWhy()}\n— its output:\n${out.slice(-1500)}`).toBeTruthy();
       const accepted = acceptConnectionGrant(grant, { nonce: link.nonce, viewPubKey: view.pubKey });

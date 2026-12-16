@@ -1429,7 +1429,7 @@ export function buildSkills({
   // say.
   // where someone stands in a circle by the roster this device folds: member · removed · left · outside (never in it,
   // as far as this device knows) · null (no roster could be read)
-  // …and, of a member, whether they were made a plain member again
+  // …and, of a member, whether they were an admin no longer by something read here
   const standingOf = async (gid, webid) => {
     let folded = null;
     let statements = [];
@@ -1439,8 +1439,10 @@ export function buildSkills({
     });
     if (!Array.isArray(rows)) return { status: null };
     const row = rows.find((m) => (m?.webid ?? m?.id) === webid);
-    // `demoted`: no admin now, and a statement read here took it from them (a device that has read no such thing cannot say)
-    if (row) return { status: 'member', demoted: !isCircleAdmin(row.role) && statements.some((b) => b?.kind === 'role' && b.subject === webid && b.payload?.role !== 'admin') };
+    // `demoted`: no admin now, and a statement read here took it from them: a lower role, or their removal or leave before
+    // they were let in again (a device that has read no such thing cannot say)
+    const tookAdmin = (b) => b?.subject === webid && (b.kind === 'evict' || b.kind === 'leave' || (b.kind === 'role' && b.payload?.role !== 'admin'));
+    if (row) return { status: 'member', demoted: !isCircleAdmin(row.role) && statements.some(tookAdmin) };
     const last = folded?.lastExit?.[webid];
     if (last === 'evict') return { status: 'removed' };
     if (last === 'leave') return { status: 'left' };

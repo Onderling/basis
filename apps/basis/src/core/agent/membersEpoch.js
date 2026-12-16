@@ -143,7 +143,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
     highestEpochOnRows,
     seekMembersEpoch,
     standWhereRowsProve,
-    /** Whether a seek runs for this persona: its address is only being tried. */
+    /** Whether a seek runs for this persona: its address may be about to move. */
     isSeeking: (pid) => epochSeeking.has(pid),
   };
 }

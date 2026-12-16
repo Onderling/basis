@@ -295,6 +295,7 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
 import { createMembersEpoch } from './membersEpoch.js';
+import { createRestoreAnswers } from './restoreAnswers.js';
 import { tombstonesOn, writeTombstones } from './deviceTombstones.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
@@ -321,14 +322,8 @@ import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation
 import { createSelfEnrolCutover } from './selfEnrolCutover.js';
 import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { createRestoreHold, HISTORY_LOADING, heldRetireAnswer, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
+import { HISTORY_LOADING, heldRetireAnswer, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
 import { createAddressStanding } from '../../v2/addressStanding.js';
-import { createMemberAnswers } from '../../v2/restoreEpochSeek.js';
-import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
-import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
-import { KEY_LANE } from '../../v2/keyManifest.js';
-import { ITEMS_LANE } from '../../v2/itemsManifest.js';
-import { CHAT_LANE } from '../../v2/chatManifest.js';   // a restored device signs nothing it would chain from nothing
 import { nearbyLevelWrites, NEARBY_CONTEXT } from '../../v2/nearbyLevel.js';
 import { parseDateInput as parseCalendarDate } from '@onderling-app/calendar';
 // Imported by RELATIVE path (not the `@onderling-app/household` package name)
@@ -508,7 +503,6 @@ export async function createRealHouseholdAgent(opts = {}) {
   let historyMirror = null;
   // this device has hydrated the person's history from the mirror once (the host vault, sealed): the restore's own mark
   const HISTORY_HYDRATED_KEY = 'history-hydrated';
-  const RESTORE_HOLD_KEY = 'restore-hold';   // {restoreAt, lifted}: the restore's hold, per restore (restoreHold.js)
   // the circles the last recovery file listed with only this person in them (aloneCirclesOf): what the retire's finish
   // screen proposes when nobody can answer for them, and the only circles the person's word may lift
   const RESTORE_ALONE_KEY = 'restore-alone-offer';
@@ -663,132 +657,24 @@ export async function createRealHouseholdAgent(opts = {}) {
   // folio, calendar).  No cross-peer; vault picks the standard browser
   // localStorage path.  Built manually because it's a pure backend.
   const hostVault = await sealedVault(opts.hostVault ?? pickVault(storageName('vaultHostId')));
-  // THE RESTORE'S HOLD (restoreHold.js): the first start after a phrase restore marks it, keyed by the restore's own
-  // time (the key check it sealed); a device restored before the mark existed, or whose hold lifted, is not held. While
-  // held, nothing is signed as an address the registry dates before the restore, until the history read answered.
-  const restoreHoldMark = await (async () => {
-    let mark = null;
-    try { const raw = await hostVault.get(RESTORE_HOLD_KEY); mark = raw ? JSON.parse(raw) : null; } catch { mark = null; }
-    if (restorePendingAtBoot) {
-      let restoreAt = null;
-      try {
-        const raw = await new VaultEncrypted({ backing: chatVaultBacking, key: atRestHolder.current() }).get(RESTORE_KEY_CHECK);
-        restoreAt = raw ? (JSON.parse(raw)?.at ?? null) : null;
-      } catch { restoreAt = null; }
-      if (restoreAt && mark?.restoreAt !== restoreAt) {
-        // DUE TO RETIRE from the first start: the other devices still count as the person until a retire goes through
-        // (it clears this), so Today's card asks for it from the restore on, not only after a retire was tried and held.
-        // Not on an ADDED device: its card would retire the device the person still holds
-        mark = { restoreAt, lifted: null, retirePending: !addedBesideAtBoot };
-        try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(mark)); } catch { /* held for this start at least */ }
-      }
-    }
-    return mark;
-  })();
-  const restoreHoldFounded = new Set(Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : []);
-  const restoreHoldAlone = new Set(Array.isArray(restoreHoldMark?.alone) ? restoreHoldMark.alone : []);
-  // what the mark holds besides its start copy, kept live so a write after a lift never writes the lift away
-  let restoreHoldLifted = restoreHoldMark?.lifted ?? null;
-  // A RETIRE THE HOLD STOPPED (replaceDevice answered history-loading): Today says the retire is unfinished, also after a
-  // restart, until a retire goes through. Kept in the hold's own mark (one record, no store of its own).
-  let restoreRetirePending = restoreHoldMark?.retirePending === true;
-  const restoreHoldMarkNow = () => ({ ...(restoreHoldMark ?? {}), founded: [...restoreHoldFounded], alone: [...restoreHoldAlone], lifted: restoreHoldLifted, retirePending: restoreRetirePending });
-  // who hears the hold change (a retire left unfinished or finished, the hold lifted): Today's head, whichever door acted
-  const restoreHoldListeners = new Set();
-  const restoreHoldChanged = () => { for (const fn of restoreHoldListeners) { try { fn(); } catch { /* one listener never stops another */ } } };
-  const markRetirePending = async (pending) => {
-    if (!restoreHoldMark || restoreRetirePending === (pending === true)) return;   // a device not restored has no retire to finish
-    restoreRetirePending = pending === true;
-    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* said for this start at least */ }
-    restoreHoldChanged();
-  };
-  const restoreHold = createRestoreHold({
-    held: !!restoreHoldMark && !restoreHoldMark.lifted,
-    // A circle on the registry may have history; one that is not has none to fork. The membership's date cannot tell a
-    // circle joined since the restore from an old one: every facet written restamps it (setCircleMembership), and a
-    // restore writes facets. So every registry circle is held, the safe side. A circle FOUNDED here meanwhile is the one
-    // exception the hold knows itself: its creation passed this same check (not on the registry yet), so its address has
-    // no earlier history; the hold remembers it, here in its own mark, so a restart does not hold the founder again.
-    hadHistory: async (circleId) => {
-      try { return !!(await readSelfCircleMemberships())?.[circleId]; } catch { return true; }
-    },
-    // A POD COPY CAN BE SHORT OR OLD: after the read, a circle with someone else who can answer (the person's own other
-    // device, or another row on its roster) waits the answer window for their catch-up before this device signs there.
-    // Not readable yet (early in the start, the roster unread) → waits: the safe side. Every own device with an address
-    // counts, the lost phone too (its row stays until the retire): the hold cannot tell it from a live tablet, so a
-    // restore nearly always waits ONE window, and what it held is tried again by itself when the window ends.
-    settleMs: RESTORE_ANSWER_WAIT_MS,
-    // the window starts at the later of the read and the first transport that answered: a read before any connect
-    // does not spend it with nobody able to answer (connectPeerTransport calls `connected()`)
-    connected: false,
-    hasOthers: async (circleId) => {
-      if ((await deviceSiblingRowsOf(circlePersonas.get(circleId) ?? primaryId)).some((d) => d?.address)) return true;
-      const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members;
-      if (!Array.isArray(rows)) throw new Error('the roster is not readable');
-      const me = circleSelf(circleId)?.webid ?? null;
-      return rows.some((r) => { const id = r?.webid ?? r?.addr ?? null; return id && id !== me; });
-    },
-    founded: Array.isArray(restoreHoldMark?.founded) ? restoreHoldMark.founded : [],
-    onFounded: (circleId) => {
-      restoreHoldFounded.add(circleId);
-      Promise.resolve(hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow()))).catch(() => { /* held as founded for this start at least */ });
-    },
-    alone: [...restoreHoldAlone],
-    onAlone: (circleId) => {
-      restoreHoldAlone.add(circleId);
-      Promise.resolve(hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow()))).catch(() => { /* lifted for this start at least */ });
-    },
-  });
-  restoreHold.onLift(async (by) => {
-    restoreHoldLifted = { by, at: new Date().toISOString() };
-    try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* lifted for this start */ }
-    restoreHoldChanged();
-  });
-  // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
-  const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
-  // whether a person's line may be signed from the address this device stands at, and sending what was kept (addressStanding.js)
-  const standing = createAddressStanding({ seeking: (c) => membersEpoch.isSeeking(pidOf(c)), retired: async (c) => membershipRail?.ownAddressRetired?.(c), retireDue: () => restoreRetirePending });
-  const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
-  // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
-  const restoreCatchUpRef = { current: null };
+  // Has the history answered (restoreAnswers.js): what a restored device may sign, and the wait for it.
+  const membersOf = async (circleId) => (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members;
   let hydrateAgainNow = () => {};   // set where the history read lives (historyMirrorSync's hydrate)
-  /**
-   * A HELD CEREMONY WAITS FOR ITS ANSWERS: the circles of `circleIds` still held in the lanes it signs in (membership for
-   * the revokes, the key lane for the rotations) are asked now, and the ceremony waits the catch-up's window for them.
-   * Returns the circles still held after that: none → it may sign; any → it signs nothing and says why. With the owner
-   * `root` (a ceremony), circles nobody answered are asked again from the root's other epochs (restoreEpochSeek.js).
-   */
-  const awaitRestoreAnswers = async (circleIds, lanes, { root = null, sought = null } = {}) => {
-    const held = await restoreHold.heldOf(circleIds, lanes);
-    if (!held.length) return held;
-    hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
-    for (const c of held) askHeldCircle(c, lanes);
-    const left = await restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
-    if (!left.length || !root) return left;
-    if (!(await seekMembersEpoch(left, root, { sought }))) return restoreHold.heldOf(circleIds, lanes);   // in vain: the pod may have answered meanwhile
-    for (const c of left) askHeldCircle(c, lanes);
-    return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
-  };
-  // set beside the re-key, where the persona's move lives: true when a later epoch answered and was kept
-  let seekMembersEpoch = async () => false;
-  let otherEpochs = null;   // …and the addresses listened at while it searches (otherEpochs.js)
-  // does a member answer this device where it stands now (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
-  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [], selfRefOf: (c) => circleSelfRef(c), addressOf: (c) => circleAddressFor(c),
-    ask: (c) => askHeldCircle(c, [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE]), waitMs: RESTORE_ANSWER_WAIT_MS });
-  /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
-   *  member walk never asks them), then the members. Never waits. */
-  async function askHeldCircle(c, lanes) {
-    let own = [];
-    try { own = (await deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
-    Promise.resolve(restoreCatchUpRef.current?.(c, lanes, { own })).catch(() => {});
-  }
-  // …and again when someone in a held circle is heard (heldCircleHeard.js): a member who was offline at the start
-  const heldCircleAsk = createHeldCircleAsk({
-    held: () => restoreHold.status().held === true,
-    heldOf: (ids, lanes) => restoreHold.heldOf(ids, lanes),
-    lanes: () => [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE],
-    ask: (c, lanes) => askHeldCircle(c, lanes),
+  const { restoreHold, mayChain, awaitAnswers: awaitRestoreAnswers, memberAnswers, heldCircleAsk, ...restoreAnswers } = await createRestoreAnswers({
+    vault: hostVault, addedBeside: addedBesideAtBoot, waitMs: RESTORE_ANSWER_WAIT_MS,
+    restoredAt: async () => {   // the restore's own time: the key check it sealed
+      if (!restorePendingAtBoot) return null;
+      try { const raw = await new VaultEncrypted({ backing: chatVaultBacking, key: atRestHolder.current() }).get(RESTORE_KEY_CHECK); return raw ? (JSON.parse(raw)?.at ?? null) : null; }
+      catch { return null; }
+    },
+    memberships: () => readSelfCircleMemberships(), siblingRowsOf: (c) => deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId), membersOf,
+    ownRefOf: (c) => circleSelf(c)?.webid ?? null, selfRefOf: (c) => circleSelfRef(c), addressOf: (c) => circleAddressFor(c),
+    hydrateAgain: () => hydrateAgainNow(), seek: (...a) => membersEpoch.seekMembersEpoch(...a),
   });
+  // whether a person's line may be signed from the address this device stands at, and sending what was kept (addressStanding.js)
+  const standing = createAddressStanding({ seeking: (c) => membersEpoch.isSeeking(pidOf(c)), retired: async (c) => membershipRail?.ownAddressRetired?.(c), retireDue: restoreAnswers.retirePending });
+  const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
+  let otherEpochs = null;   // the addresses listened at while the members' epoch is searched (otherEpochs.js)
   // The household and folio agents are gone — their ops are the host's, and the host key is the one issuer. An install
   // from before still holds the private keys they kept at rest; nothing owns those now, so they are forgotten here, at
   // every boot (an emptied prefix lists nothing, so after the first boot this does nothing).
@@ -5170,7 +5056,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
         let names = {};
         try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
-        await markRetirePending(true);   // Today says so until a retire goes through
+        await restoreAnswers.markRetirePending(true);   // Today says so until a retire goes through
         return [DataPart(heldRetireAnswer({ circles: still, names, offered: [...await restoreAloneOffer()], noConnectionPoint: !hasConnectionPointFor(primaryId), tombstoned }))];
       };
       const tombstoneOthers = () => tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
@@ -5182,7 +5068,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE EPOCH THE MEMBERS HOLD, in every circle with a member, held or not: a restored device comes back at its
       // persona's first epoch (it holds no root to move with until a ceremony like this one), and a hold can be answered
       // while it still speaks from an epoch the members retired. Everything below speaks from where this leaves it.
-      try { await seekMembersEpoch(circles, root, { everyCircle: true, sought }); }
+      try { await membersEpoch.seekMembersEpoch(circles, root, { everyCircle: true, sought }); }
       catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
       // …and where nobody answered, the one this device's own rows prove; retired there too, it signs nothing (membersEpoch.js)
       const unproven = await membersEpoch.standWhereRowsProve(circles, root, sought);
@@ -5269,7 +5155,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       }
       const rekey = rekeys[primaryId] ?? null;
       const personaRekeys = Object.fromEntries(Object.entries(rekeys).filter(([pid]) => pid !== primaryId));
-      await markRetirePending(false);
+      await restoreAnswers.markRetirePending(false);
       const { default: personKeyVersion = null, ...personaKeyVersions } = keyVersions;
       return [DataPart({
         ok: true, ...(keysUndone.length ? { outcome: 'partial', undone: keysUndone.map((pid) => `person-key:${pid}`) } : { outcome: 'ok' }),
@@ -5339,7 +5225,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers, otherEpochs,
     ownAddressRetired: async (c) => (await membershipRail?.ownAddressRetired?.(c)) === true, rootMove,
   });
-  seekMembersEpoch = membersEpoch.seekMembersEpoch;
   /** The device that signs for a self moves here when it is the lost one: what it is handed to sign it can withhold. */
   const takePointFrom = async (pid, lostDeviceId) => {
     if (!lostDeviceId || pointOf(pid)?.current?.()?.deviceId !== lostDeviceId) return;
@@ -11792,7 +11677,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,
     restoreHeld: () => restoreHold.status().held,
-    restoreHoldStatus: () => ({ ...restoreHold.status(), retirePending: restoreRetirePending }),
+    restoreHoldStatus: () => ({ ...restoreHold.status(), retirePending: restoreAnswers.retirePending() }),
     /** Whether this device still holds the recovery words (a restored one does not): asked without showing them. */
     recoveryWordsHere: () => !!ownerRoot && !wordsTypedBack,
     /** Why no line may be signed from the address this device stands at in a circle, or null (the chat rail's question). */
@@ -11805,7 +11690,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // as a test harness does, so it holds and then signs what it held exactly as the agent's own lane does
     restoreMayChain: mayChain,
     onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
-    setRestoreCatchUp: (fn) => { restoreCatchUpRef.current = typeof fn === 'function' ? fn : null; },
+    setRestoreCatchUp: restoreAnswers.setCatchUp,
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     /** The one-circle pull of every lane, handed by the shared lane table: run once after a circle that refused a
      *  member's envelope gains a key on its roster (catchUpAfterRefusal.js). */
@@ -12094,8 +11979,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     onRestoreHoldChanged: (fn) => {
       if (typeof fn !== 'function') return () => {};
-      restoreHoldListeners.add(fn);
-      return () => { restoreHoldListeners.delete(fn); };
+      return restoreAnswers.onChanged(fn);
     },
     onRegistryChanged: (fn) => {
       if (typeof fn !== 'function' || typeof agentsRegistryRef?.onChanged !== 'function') return () => {};

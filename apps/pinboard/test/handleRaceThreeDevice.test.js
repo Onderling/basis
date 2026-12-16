@@ -12,11 +12,15 @@ import { describe, it, expect } from 'vitest';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 const ANNE = 'https://id.example/anne';
-const BOB = 'https://id.example/bob';
-const CAROL = 'https://id.example/carol';
-const DAVE = 'https://id.example/dave';
+const bob = await joiner();
+const BOB = bob.webid;
+const carol = await joiner();
+const CAROL = carol.webid;
+const dave = await joiner();
+const DAVE = dave.webid;
 const GROUP = 'oosterpoort';
 const RULES = { purpose: 'circle', admins: [ANNE], houseRules: ['wees aardig'] };
 
@@ -55,9 +59,9 @@ describe('2.1 — joiners redeem the same invite at once and all pick "Jan"', ()
     const { bundle, code } = await adminWithCode();
     const [bram, cato] = await Promise.all([
       callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-        { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: BOB, peerDisplay: 'Jan' }, ANNE),
+        { rulesAccepted: '1', groupId: GROUP, code, ...bob.brings(GROUP), peerDisplay: 'Jan' }, ANNE),
       callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-        { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: CAROL, peerDisplay: 'Jan' }, ANNE),
+        { rulesAccepted: '1', groupId: GROUP, code, ...carol.brings(GROUP), peerDisplay: 'Jan' }, ANNE),
     ]);
     expect([bram, cato].filter((r) => r.error)).toHaveLength(0);
     const reds = await bundle.itemStore.listOpen({ type: 'membership-redemption' });
@@ -70,7 +74,7 @@ describe('2.1 — joiners redeem the same invite at once and all pick "Jan"', ()
     const { bundle, code } = await adminWithCode();
     const results = await Promise.all([BOB, CAROL, DAVE].map((who) =>
       callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-        { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: who, peerDisplay: 'Jan' }, ANNE)));
+        { rulesAccepted: '1', groupId: GROUP, code, ...[bob, carol, dave].find((p) => p.webid === who).brings(GROUP), peerDisplay: 'Jan' }, ANNE)));
     expect(results.filter((r) => r.error)).toHaveLength(0);
     expect((await claimedHandles(bundle)).filter((h) => h === 'jan')).toHaveLength(3);
   });
@@ -81,7 +85,7 @@ describe('2.1 — joiners redeem the same invite at once and all pick "Jan"', ()
     const { bundle, code } = await adminWithCode();
     const results = await Promise.all([[BOB, 'jan'], [CAROL, 'piet'], [DAVE, 'klaas']].map(([who, h]) =>
       callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-        { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: who, peerDisplay: h }, ANNE)));
+        { rulesAccepted: '1', groupId: GROUP, code, ...[bob, carol, dave].find((p) => p.webid === who).brings(GROUP), peerDisplay: h }, ANNE)));
 
     expect(results.filter((r) => r.error)).toHaveLength(0);
     expect((await claimedHandles(bundle)).sort()).toEqual(['jan', 'klaas', 'piet']);
@@ -91,7 +95,7 @@ describe('2.1 — joiners redeem the same invite at once and all pick "Jan"', ()
     const { bundle, code } = await adminWithCode();
     const results = await Promise.all([[BOB, 'jan'], [CAROL, 'Jan'], [DAVE, 'JAN']].map(([who, h]) =>
       callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-        { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: who, peerDisplay: h }, ANNE)));
+        { rulesAccepted: '1', groupId: GROUP, code, ...[bob, carol, dave].find((p) => p.webid === who).brings(GROUP), peerDisplay: h }, ANNE)));
     expect(results.filter((r) => r.error)).toHaveLength(0);
     const reds = await bundle.itemStore.listOpen({ type: 'membership-redemption' });
     expect(reds.map((i) => i?.source?.peerDisplay).filter(Boolean).sort()).toEqual(['JAN', 'Jan', 'jan']);
@@ -102,7 +106,7 @@ describe('2.1 — joiners redeem the same invite at once and all pick "Jan"', ()
     const { bundle, code } = await adminWithCode();
     const results = await Promise.all([1, 2, 3].map(() =>
       callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-        { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: BOB, peerDisplay: 'jan' }, ANNE)));
+        { rulesAccepted: '1', groupId: GROUP, code, ...bob.brings(GROUP), peerDisplay: 'jan' }, ANNE)));
 
     expect(results.filter((r) => r.error)).toHaveLength(0);          // every retry accepted
     expect((await claimedHandles(bundle)).filter((h) => h === 'jan').length).toBeGreaterThan(0);

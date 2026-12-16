@@ -19,13 +19,16 @@ import { Reveals }                 from '@onderling/identity-resolver';
 import { RelayTransport }          from '@onderling/transports';
 import { createNeighbourhoodAgent, attachSubstrateMirror } from '@onderling-app/pinboard';
 import { wait, checker }           from './_util.mjs';
+import { joiner } from '../../../packages/circles/test/support/joiner.js';   // a real joiner: the door refuses one who brings nothing
 
 export const name = 'J-roles (admin vs member, enforced at the act; eviction and the bystander)';
 
 const GROUP = 'e2e-roles';
 const ANNE = 'https://id.example/anne';
-const BRAM = 'https://id.example/bram';
-const CATO = 'https://id.example/cato';
+const bramJoins = await joiner();
+const BRAM = bramJoins.webid;
+const catoJoins = await joiner();
+const CATO = catoJoins.webid;
 
 /** Did the op REFUSE? Refusals here are returned, not thrown — `{error}` or a falsy ok. */
 const refused = (r) => !!(r?.error || r?.ok === false || r?.allowed === false);
@@ -84,7 +87,7 @@ export async function run({ relayUrl }) {
 
     for (const [who, bundle] of [[BRAM, bram], [CATO, cato]]) {
       const verdict = await call(anne, 'verifyMembershipCodeForPeer',
-        { groupId: GROUP, code: created.code, requesterWebid: who }, ANNE);
+        { groupId: GROUP, code: created.code, ...(who === BRAM ? bramJoins : catoJoins).brings(GROUP) }, ANNE);
       await call(bundle, 'recordRemoteRedemption',
         { groupId: GROUP, code: created.code, codeId: verdict?.codeId, confirmedBy: ANNE }, who);
     }

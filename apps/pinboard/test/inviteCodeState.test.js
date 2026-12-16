@@ -11,6 +11,7 @@ import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderl
 import { VaultMemory } from '@onderling/vault';
 
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const MEMBER = 'https://id.example/member';
@@ -50,7 +51,7 @@ describe('the state of one invite code', () => {
   it('used, once its redemptions are spent', async () => {
     const bundle = await buildAdmin();
     const rot = await callSkill(bundle.agent, 'rotateMyGroupCode', { groupId: G, maxRedemptions: 1 });
-    const r = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer', { rulesAccepted: '1', groupId: G, code: rot.code, requesterWebid: 'https://id.example/new' });
+    const r = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer', { rulesAccepted: '1', groupId: G, code: rot.code, ...(await joiner()).brings(G) });
     expect(r?.error ?? null).toBeNull();
     expect(await stateOf(bundle, rot.code)).toMatchObject({ state: 'used' });
   });

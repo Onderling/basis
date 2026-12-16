@@ -9,9 +9,11 @@ import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderl
 import { VaultMemory } from '@onderling/vault';
 import { createControlAgent, generateKeypair, unwrapGroupKey } from '@onderling/pod-client';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 const ADMIN = 'https://id.example/admin';
-const BOB   = 'https://id.example/bob';
+const bob = await joiner();
+const BOB = bob.webid;
 const GROUP = 'oosterpoort';
 const RULES = { purpose: 'circle', admins: [ADMIN], houseRules: ['wees aardig'] };
 const SEAL_PUB = 'bob-sealing-public-key-b64url';
@@ -85,7 +87,7 @@ describe('sealed-pod membership — peer (admin-side) join', () => {
     const bundle = await buildBundle({ controlAgent: ca });
     const r = await callSkill(bundle.agent, 'createGroupV2', { groupId: GROUP, name: 'X', rules: RULES });
     await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code: r.code, requesterWebid: BOB, sealingPublicKey: SEAL_PUB }, ADMIN);
+      { rulesAccepted: '1', groupId: GROUP, code: r.code, ...bob.brings(GROUP), sealingPublicKey: SEAL_PUB }, ADMIN);
     expect(ca.addMember).toHaveBeenCalledWith({ webId: BOB, publicKey: SEAL_PUB, role: 'member', groupId: GROUP, admittedBy: expect.any(String) });   // the grant names the join it follows
   });
 });

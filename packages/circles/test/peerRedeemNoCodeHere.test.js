@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { verifyMembershipCodeForPeer } from '../src/circleMembershipWriters.js';
+import { joiner } from './support/joiner.js';
+
+const bea = await joiner();
 
 // A person's devices share one address, so a peer redeem reaches all of them. Only the device that minted the invite
 // holds its code. A device holding NO code for the circle is not where the invite lives: it says so as 'no-code-here'
@@ -23,7 +26,7 @@ const deps = (codes) => ({
   withHandleClaim: async (_s, _g, _h, fn) => fn(),
 });
 const redeem = (codes, code = 'ABC') => verifyMembershipCodeForPeer(deps(codes), {
-  a: { groupId: GROUP, code, requesterWebid: 'webid:bea' }, from: 'webid:anne',
+  a: { groupId: GROUP, code, ...bea.brings(GROUP) }, from: 'webid:anne',
 });
 const codeFor = (groupId) => ({ id: `code-${groupId}`, source: { groupId, code: 'ABC', expiresAt: Date.now() + 60_000, issuedBy: 'webid:anne' } });
 

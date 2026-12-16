@@ -2937,6 +2937,17 @@ proven, epoch 0 and the seek, as before. (2) The box restores by enrolment, whos
 offer hands the enrolling device's epochs; it has no phrase restore. (3) A file from a device that had no circle root
 (its addresses derived from the device seed) is refused here; it loads after a restore without it.
 
+**Amended 2026-12-15: what a retire does when no member answered (Fable ruled; Opus found it).** A restored phone could
+cut itself off: its retire re-keyed from an address the members had already retired, so no member took it, and the lost
+phone's address stood. (a) Every press of the retire seeks; before, a seek in vain was not repeated for five minutes.
+(b) When nobody answers and the pod lifted the hold, the device re-keys from the highest epoch its own rows prove, live or
+retired, not from the one it came back at. (c) Where that address is retired too, in a circle with another member, the
+retire signs nothing and says the history is still loading, naming the circle. (d) An answer counts only when it arrived
+at the address presented now: a member who was away answers late, at an epoch tried before. (e) The wait before a second
+attempt to a peer never seen alive is counted per address of ours it is sent from, or the ask from the right epoch is
+held back by the one from the wrong epoch. Limit, named: a pod copy older than the re-key proves nothing later, so with
+every member away such a phone can still cut itself off.
+
 ## 2026-12-15 — A line written under the restore's hold waits for the member list too, and is kept in the log (amends 2026-12-03, "A restored device holds its own statements until its history answered"; Fable ruled the first part)
 
 **Status:** decided; built with this entry.

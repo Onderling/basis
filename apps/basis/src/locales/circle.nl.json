@@ -398,6 +398,10 @@
       "text": "Deze uitnodiging is niet meer geldig. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join: the code is unknown, expired or rotated away (`invalid-or-expired-code`)."
     },
+    "join_pair_missing": {
+      "text": "Je app stuurde niet alles mee wat deze kring nodig heeft om je binnen te laten. Werk de app bij en probeer deze uitnodiging opnieuw.",
+      "doc": "The inviter's device refused the join: the request did not carry, signed by the joiner, what lets the members recognise their next key (`join-pair-missing`). An older app leaves it out."
+    },
     "join_refused": {
       "text": "De kring liet je niet binnen met deze uitnodiging. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."

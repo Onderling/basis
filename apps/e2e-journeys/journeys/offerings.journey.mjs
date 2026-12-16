@@ -16,13 +16,16 @@ import { Reveals }                 from '@onderling/identity-resolver';
 import { RelayTransport }          from '@onderling/transports';
 import { createNeighbourhoodAgent, attachSubstrateMirror } from '@onderling-app/pinboard';
 import { wait, checker }           from './_util.mjs';
+import { joiner } from '../../../packages/circles/test/support/joiner.js';   // a real joiner: the door refuses one who brings nothing
 
 export const name = 'J-offerings (ask · answer · offer · lend, across three people)';
 
 const GROUP = 'e2e-offerings';
 const ANNE = 'https://id.example/anne';
-const BRAM = 'https://id.example/bram';
-const CATO = 'https://id.example/cato';
+const bramJoins = await joiner();
+const BRAM = bramJoins.webid;
+const catoJoins = await joiner();
+const CATO = catoJoins.webid;
 
 const refused = (r) => !!(r?.error || r?.ok === false);
 const textOf = (i) => i?.text ?? i?.source?.text ?? '';
@@ -88,7 +91,7 @@ export async function run({ relayUrl }) {
     check('the circle exists', typeof created?.code === 'string');
     for (const [who, bundle] of [[BRAM, bram], [CATO, cato]]) {
       const verdict = await call(anne, 'verifyMembershipCodeForPeer',
-        { groupId: GROUP, code: created.code, requesterWebid: who }, ANNE);
+        { groupId: GROUP, code: created.code, ...(who === BRAM ? bramJoins : catoJoins).brings(GROUP) }, ANNE);
       await call(bundle, 'recordRemoteRedemption',
         { groupId: GROUP, code: created.code, codeId: verdict?.codeId, confirmedBy: ANNE }, who);
     }

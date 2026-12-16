@@ -3001,3 +3001,24 @@ and passes after the retire.
 **Limits, named:** a person who never retires their other devices sends nothing in such a circle; the retire card on Today
 asks for it. A device that was itself removed cannot tell that from waiting for its new address: it keeps its line and
 says "once it is here", which never comes. Before this the line was shown as sent.
+
+## 2026-12-16 — Nobody becomes a member without what they bring at the join (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** a joiner's request carries a pair signed by their member key: whose recovery words may speak for them, and
+their first person key (`joinPair.js`). It was optional: an app that left it out was let in. Such a member's later keys
+can be checked by nobody. Seen on two phones, in circles joined before the pair existed: after a retire the other member
+kept sending to an address the person had left, and the old address stayed admitted, so a lost device was not shut out.
+
+**Decision:** (1) the admitting device refuses a new join whose pair is missing, is signed by somebody else, or is
+signed for another circle, before any row, key grant or statement exists. (2) The joiner reads why, in words
+(`join-pair-missing`, one of the closed set of refusals). (3) Circles joined before the pair are not repaired: there are
+no users yet, and the next release starts fresh. Joining again on a new invite brings the pair.
+
+**Where:** `verifyMembershipCodeForPeer` (`circleMembershipWriters.js`), `inviteRefusals.js`.
+
+**Limits, named:** the check is the admitting device's. An admin on an older app can still sign a join without the pair,
+and the other members count that person in. Someone who is a member already and opens the invite again is answered as
+before, without the check. A join its own subject signs (a code redeemed on the device that holds it) carries no pair
+and sets none.

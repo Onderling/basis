@@ -8,10 +8,12 @@ import { describe, it, expect } from 'vitest';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 const ADMIN = 'https://id.example/admin';
 const BOB   = 'https://id.example/bob';
-const CAT   = 'https://id.example/cat';
+const cat = await joiner();
+const CAT = cat.webid;
 const GROUP = 'oosterpoort';
 const RULES = { purpose: 'circle', admins: [ADMIN], houseRules: ['wees aardig'] };
 
@@ -31,7 +33,7 @@ describe('the roster trail carries no membership code', () => {
     const b = await bundleOf(ADMIN);
     const r = await callSkill(b.agent, 'createGroupV2', { groupId: GROUP, name: 'X', rules: RULES });
     await callSkill(b.agent, 'redeemMembershipCode', { rulesAccepted: '1', groupId: GROUP, code: r.code }, BOB);
-    await callSkill(b.agent, 'verifyMembershipCodeForPeer', { rulesAccepted: '1', groupId: GROUP, code: r.code, requesterWebid: CAT });
+    await callSkill(b.agent, 'verifyMembershipCodeForPeer', { rulesAccepted: '1', groupId: GROUP, code: r.code, ...cat.brings(GROUP) });
     const rows = (await trailOf(b)).filter((it) => it.source?.redeemedBy === BOB || it.source?.redeemedBy === CAT);
     expect(rows).toHaveLength(2);
     for (const it of rows) {

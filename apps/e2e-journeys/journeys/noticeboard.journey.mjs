@@ -13,12 +13,14 @@ import { createNeighbourhoodAgent, attachSubstrateMirror } from '@onderling-app/
 import { pinboardManifest }       from '../../pinboard/manifest.js';
 import { renderGate }          from '@onderling/app-manifest';
 import { wait, checker }           from './_util.mjs';
+import { joiner } from '../../../packages/circles/test/support/joiner.js';   // a real joiner: the door refuses one who brings nothing
 
 export const name = 'J-circle (join → noticeboard → private chat)';
 
 export async function run({ relayUrl }) {
   const { results, check } = checker();
-  const GROUP = 'e2e-circle', HOST = 'https://id.example/anne', STRANGER = 'https://id.example/bob';
+  const strangerJoins = await joiner();
+  const GROUP = 'e2e-circle', HOST = 'https://id.example/anne', STRANGER = strangerJoins.webid;
 
   const hostId     = await AgentIdentity.generate(new VaultMemory());
   const strangerId = await AgentIdentity.generate(new VaultMemory());
@@ -53,7 +55,7 @@ export async function run({ relayUrl }) {
 
     // The invite code travels out-of-band (QR); the admin verifies it against
     // the code it holds, then the joiner mirrors the confirmed redemption.
-    const v = await call(host, 'verifyMembershipCodeForPeer', { groupId: GROUP, code: created.code, requesterWebid: STRANGER }, HOST);
+    const v = await call(host, 'verifyMembershipCodeForPeer', { groupId: GROUP, code: created.code, ...strangerJoins.brings(GROUP) }, HOST);
     let m;
     if (v?.redemptionId) {
       m = await call(stranger, 'recordRemoteRedemption',

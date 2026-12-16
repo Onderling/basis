@@ -28,7 +28,9 @@
  * Only which epochs are asked, and the one move, live here; the asking is the agent's (membersEpoch.js).
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { b64encode } from '@onderling/core';
 import { circleIdsFrom } from './enrolForgets.js';
+import { searchAskId } from './ownAsk.js';
 
 /** How many epochs above the recovery file's a restored device asks from: side by side, as many as a relay takes at once. */
 export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6 });
@@ -97,22 +99,29 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  * devices are asked first, and one of them (not tombstoned yet, or the lost one) answers from any epoch, whatever the
  * members' doors say. An answer without `from` counts for nothing. The window ends when every member asked has
  * answered, and never within `moreMs` of the first answer: one who is further on may be slower. Asked twice, at the start
- * and halfway: an ask that overtakes the announcement it follows is refused once.
+ * and halfway, then only who has not answered: an ask that overtakes the announcement it follows is refused once. Every
+ * question takes its turn at the relay (20 a second), and what a retire says next waits behind them.
  *
  * AND ONLY AT AN ADDRESS ASKED FROM NOW (`to`): a member that was away answers later what it was asked before. Counted
  * here, that kept the device at a retired address, and the retire then re-keyed to the epoch the lost phone holds. An
  * answer that does not say where it arrived says nothing of any epoch, and counts for none.
  *
+ * AND ONLY AN ANSWER TO THIS SEARCH (`asker`, ownAsk.js): a member keeps what it could not deliver, also what the person's former
+ * phone asked. It comes as soon as this device listens at that address, and says what was admitted then, not now. Each
+ * search has an id of its own, its questions carry it and the answer repeats it. A member whose app does not repeat it
+ * counts as one that did not answer.
+ *
  * Every catch-up answer as it lands is handed to `tell` (held or not: who listens is a ceremony asking).
  * @param {object} a
  * @param {(circleId: string) => Promise<object[]>} a.membersOf   the circle's roster rows
  * @param {(circleId: string) => string|null} a.selfRefOf         this device's self in the circle
+ * @param {string} a.askerId                                      this start's ask id
  * @param {number} a.waitMs                                       the answer window
  * @param {number} [a.moreMs]                                     how long it stays open after the first answer, at least
- * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null}) => void,
- *   answeredAt: (circleIds: string[], a: {epochOf: (circleId: string, address: string) => number|null, ask: (membersAt: Map<string, Set<string>>) => void}) => Promise<{epoch: number, everyone: boolean}|null>}}
+ * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null, asker?: string|null}) => void,
+ *   answeredAt: (circleIds: string[], a: {epochOf: (circleId: string, address: string) => number|null, ask: (membersAt: Map<string, Set<string>>, asker: string) => void}) => Promise<{epoch: number, everyone: boolean}|null>}}
  */
-export function createMemberAnswers({ membersOf, selfRefOf, waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS }) {
+export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS }) {
   const listeners = new Set();
   const tell = (answer) => { for (const fn of listeners) { try { fn(answer); } catch { /* a listener never breaks a receive */ } } };
   /** circle → the addresses its OTHER members' rows hold, each with whose it is. */
@@ -131,16 +140,18 @@ export function createMemberAnswers({ membersOf, selfRefOf, waitMs, moreMs = RES
   const answeredAt = async (circleIds, { epochOf, ask }) => {
     const want = [...new Set(circleIds)];
     if (!want.length) return null;
+    const asker = searchAskId(askerId, b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9))));
     const whoseAt = await membersAddresses(want);
-    const membersAt = new Map([...whoseAt].map(([c, whose]) => [c, new Set(whose.keys())]));
     const silent = new Set([...whoseAt.values()].flatMap((whose) => [...whose.values()]));   // who has not answered yet
+    /** circle → the addresses of its members who have not answered. */
+    const toAsk = () => new Map([...whoseAt].map(([c, whose]) => [c, new Set([...whose].filter(([, who]) => silent.has(who)).map(([address]) => address))]).filter(([, at]) => at.size));
     return new Promise((resolve) => {
       let done = false; let highest = null; let soon = true;   // soon: the first answer is less than `moreMs` ago
       let over = false;   // the window ended
       const timers = [];
       const finish = () => { if (done) return; done = true; listeners.delete(listen); for (const t of timers) clearTimeout(t); resolve(highest === null ? null : { epoch: highest, everyone: !silent.size }); };
       function listen(a) {
-        if (typeof a?.from !== 'string' || !membersAt.get(a.circleId)?.has(a.from)) return;
+        if (a?.asker !== asker || typeof a.from !== 'string' || !whoseAt.get(a.circleId)?.has(a.from)) return;
         const epoch = typeof a.to === 'string' ? (epochOf(a.circleId, a.to) ?? null) : null;
         if (epoch === null) return;
         if (highest === null) timers.push(setTimeout(() => { soon = false; if (over || !silent.size) finish(); }, moreMs));
@@ -149,7 +160,7 @@ export function createMemberAnswers({ membersOf, selfRefOf, waitMs, moreMs = RES
         if (!soon && !silent.size) finish();
       }
       listeners.add(listen);
-      const again = () => { if (!done) ask(membersAt); };
+      const again = () => { if (!done) ask(toAsk(), asker); };
       timers.push(setTimeout(again, Math.floor(waitMs / 2)), setTimeout(() => { over = true; if (highest === null || !soon) finish(); }, waitMs));
       again();
     });

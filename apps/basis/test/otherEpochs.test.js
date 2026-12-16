@@ -16,7 +16,7 @@ const make = ({ ours = [], onSocket = 0, takenOff = 0, tell = async () => {}, se
     secure: { relays: { list: () => [{ url: 'ws://relay.test', port }] }, agent: { security: { selfIdentityFor: (a) => (held.has(a) ? {} : null) } }, forgetSelfIdentity: (a) => held.delete(a) },
     register: (a) => { held.add(a); return true; },
     rootMove: { tell: async (x) => { told.push(other.addressesFor('c').map((y) => y.address)); await tell(x); } },
-    send: async (to, payload, o) => { sent.push({ to, payload, o }); return send(); }, askerId: 'ask-1',
+    send: async (to, payload, o) => { sent.push({ to, payload, o }); return send(); },
   });
   return { other, held, told, sent, renewed };
 };
@@ -30,9 +30,10 @@ describe('asking from the other epochs\' addresses, without moving', () => {
     expect(places.epochOf('c', at(2, 'c'))).toBe(2);
     expect(places.epochOf('c', 'elsewhere')).toBeNull();
     expect(places.epochOf('d', at(2, 'c'))).toBeNull();
-    places.ask(new Map([['c', new Set(['bea'])]]));
+    places.ask(new Map([['c', new Set(['bea'])]]), 's-1');
     const lanes = [MEMBERSHIP_CATCHUP_SUBTYPES.request, KEY_CATCHUP_SUBTYPES.request];   // both lanes a retire signs in
     expect(sent.map((s) => [s.to, s.payload.subtype, s.o.sendAs, s.o.requireSendAs, s.o.guarantee])).toEqual([1, 2].flatMap((e) => lanes.map((lane) => ['bea', lane, at(e, 'c'), true, 'now'])));
+    expect(sent.map((s) => s.payload.asker), 'each question names its search').toEqual(['s-1', 's-1', 's-1', 's-1']);
     await places.close();
     expect([...held]).toEqual([]);
     expect(renewed, 'the connection is renewed once the addresses are gone, so their places come free').toEqual([[]]);

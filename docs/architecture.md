@@ -1719,7 +1719,9 @@ relay lets one connection hold. They are closed again whatever comes of it, and 
 relay keeps an address's place until the connection ends. It moves once, to the HIGHEST epoch a
 member's answer arrived at, writes that down, and the ceremony then re-keys above it. Not to the first: a member who
 missed the last re-key still admits the epoch before it, and a re-key from there goes to the epoch the lost phone holds.
-So a search goes on until every member answered or its window ends. A hold that was answered earlier
+So a search goes on until every member answered or its window ends; one press searches once, in every circle. Only an
+answer to this phone's own question counts, for the search and for lifting the hold: each question carries an id and
+the answer repeats it (`ownAsk.js`), because a member keeps what it could not deliver to the former phone. A hold that was answered earlier
 does not count for this: the answer must be a fresh one, and say at which address it arrived. When none answers (the
 members are all away), the device has not moved. The next press seeks again, however soon. A hold the pod
 lifted meanwhile lets the ceremony go on without a member's answer: it then speaks from the highest epoch the person's

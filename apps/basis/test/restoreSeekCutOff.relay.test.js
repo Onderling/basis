@@ -199,7 +199,7 @@ describe('a restored device whose seek was cut off', () => {
     expect(await press(), 'somebody answered while Bea was away').toMatchObject({ ok: false, outcome: 'history-loading' });
     expect(node.agent.circleAddressFor(circle), 'the search did not go back to where it began').toBe(at.started);
     // the pod's history read answers the lanes the ceremony waits on: no member said anything
-    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(circle, lane);
+    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(circle, lane, null, null, node.agent.restoreAskId);
     at.beaBack();
     const r = await press();
     expect(r?.ok, JSON.stringify(r)).toBe(true);
@@ -213,7 +213,7 @@ describe('a restored device whose seek was cut off', () => {
   const podAnswers = async ({ rows = true } = {}) => {
     const { circle, node, bea } = at;
     if (rows) for (const st of [...bea.agent.membershipRail.storedStatements(circle)].reverse()) await node.agent.membershipRail.ingest(circle, st);
-    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(circle, lane);
+    for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(circle, lane, null, null, node.agent.restoreAskId);
   };
   const press = () => at.node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [at.circle] });
   const ownRow = async () => {

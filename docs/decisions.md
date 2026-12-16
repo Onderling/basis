@@ -3103,14 +3103,23 @@ lost phone's keys opened the new addresses. Seen in a test with two members in o
 **Decision:** the epoch the phone stands at is asked beside the others, so an answer there no longer ends the search. A
 search goes on until every member asked has answered, or its window ends, and the highest epoch answered wins. Both lanes
 a ceremony signs in are asked from every address: a member who is behind cannot answer where the phone goes, and their
-circle would stay held for good.
+circle would stay held for good. One press searches once, in every circle with another member.
 
-**Limits, named:** with one member away every retire waits the whole window (15 s; more than one where the addresses do
+**An answer names its question** (Fable ruled). A member keeps an answer it could not deliver, also one the former phone
+asked for, and it arrives as soon as the restored phone listens at that address. It says what was so when it was
+written. So a held phone's questions carry an id of this start, a search's questions an id of that search, and every
+catch-up answer repeats it, in all five lanes. Only such an answer counts in a search, and only such an answer lifts the
+restore's hold. What an older answer carries is still read: each statement proves itself.
+
+*Alternative:* drop what is held for an address once that address is retired: the member may not have read the
+retirement yet, and that is the case this is about.
+
+**Limits, named:** a member whose app does not repeat the id counts as one that did not answer. With one member away every retire waits the whole window (15 s; more than one where the addresses do
 not fit in one round). When ONLY the member who is behind is there, the retire still goes to the epoch the lost phone
 holds. A member who is behind in a circle with nobody else does not learn the new address: nothing there tells them of
 the move they missed.
 
-**Where:** `restoreEpochSeek.js` (`createMemberAnswers`), `membersEpoch.js`, `otherEpochs.js`.
+**Where:** `restoreEpochSeek.js` (`createMemberAnswers`), `membersEpoch.js`, `otherEpochs.js`, `ownAsk.js`.
 
 ## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
 

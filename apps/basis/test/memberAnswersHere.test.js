@@ -1,6 +1,6 @@
 /**
  * WHERE A MEMBER'S ANSWER ARRIVED reaches the agent on the shells' own road, the shared lane table behind the peer router
- * (the search for the members' epoch counts an answer by it, restoreEpochSeek.js).
+ * (the search for the members' epoch counts an answer by it, restoreEpochSeek.js), and WHICH QUESTION it answers (ownAsk.js).
  */
 import { describe, it, expect } from 'vitest';
 import { buildCircleLanes } from '../src/v2/circleLanes.js';
@@ -21,5 +21,22 @@ describe('the shared lane table says at which own address a catch-up answer arri
     for (const subtype of batches) await route({ from: 'bea-there', to: 'mine-before', payload: { subtype, circleId: 'c1', statements: [], done: true } });
     expect(told.map((x) => x.lane).sort()).toEqual(['chat', 'governance', 'items', 'key', 'membership']);
     expect(told.filter((x) => x.to !== 'mine-before' || x.from !== 'bea-there')).toEqual([]);
+  });
+
+  it('a question that names its asker is answered with that name, in every lane a held device waits on', async () => {
+    const rail = (entryKind) => ({ entryKind, ingest: async () => ({ ok: true }), storedStatements: () => [], catchUpStatements: () => [] });
+    const sent = []; const told = [];
+    const LANES = ['membership', 'key', 'governance', 'items', 'chat'];
+    const agentOf = (over) => ({ membershipRail: rail('membership'), keyRail: rail('key'), itemsRail: rail('items'), chatRail: rail('chat'), callSkill: async () => ({}), mayServeCircle: async () => true, sendPeerMessage: async () => {}, ...over });
+    const route = (agent) => makePeerRouter({ handlers: buildCircleLanes({ agent, govRail: rail('governance') }).handlers, logger: {} });
+    const member = route(agentOf({ sendPeerMessage: async (to, payload) => { sent.push(payload); } }));
+    const asker = route(agentOf({ restoreCatchUpAnswered: (circleId, lane, from, to, asker) => { told.push([lane, asker]); } }));
+    for (const lane of LANES) {
+      await member({ from: 'asks', to: 'member', payload: { subtype: `circle-${lane}-catchup-request`, circleId: 'c1', answerEmpty: true, frontier: [], asker: 's-1' } });
+      await member({ from: 'asks', to: 'member', payload: { subtype: `circle-${lane}-catchup-request`, circleId: 'c1', answerEmpty: true, frontier: [] } });
+    }
+    expect(sent.map((p) => [p.subtype, p.asker])).toEqual(LANES.flatMap((lane) => [[`circle-${lane}-catchup-batch`, 's-1'], [`circle-${lane}-catchup-batch`, undefined]]));
+    for (const payload of sent) await asker({ from: 'member', to: 'asks', payload });
+    expect(told).toEqual(LANES.flatMap((lane) => [[lane, 's-1'], [lane, null]]));
   });
 });

@@ -75,39 +75,56 @@ describe('at which of several addresses does a member answer', () => {
     const asks = [];
     const answers = createMemberAnswers({
       membersOf: async () => [{ webid: 'me', circleAddress: 'my-row' }, { webid: 'bea', circleAddress: 'bea-1', circleAddresses: ['bea-1', 'bea-2'] }],
-      selfRefOf: () => 'me', waitMs, moreMs,
+      selfRefOf: () => 'me', askerId: 'ask-1', waitMs, moreMs,
     });
-    const run = () => answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: (at) => asks.push([...at.get('c')]) });
-    return { answers, asks, run };
+    const ids = [];
+    const run = () => answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: (at, asker) => { asks.push([...(at.get('c') ?? [])]); ids.push(asker); } });
+    /** An answer to the question asked last, as a member gives it: with the question's own id. */
+    const tell = (answer) => answers.tell({ asker: ids.at(-1), ...answer });
+    return { answers, asks, ids, run, tell };
   };
   const tick = () => new Promise((r) => { setTimeout(r, 5); });
 
   it.each([['the higher one first', ['mine-3', 'mine-2']], ['the lower one first', ['mine-2', 'mine-3']]])('the highest epoch an answer arrived at: %s', async (_what, order) => {
-    const { answers, run } = set();
+    const { tell, run } = set();
     const r = run(); await tick();
-    for (const to of order) { answers.tell({ circleId: 'c', from: 'bea-1', to }); await tick(); }
+    for (const to of order) { tell({ circleId: 'c', from: 'bea-1', to }); await tick(); }
     expect(await r).toEqual({ epoch: 3, everyone: true });
   });
 
   it('a first answer at the end of the window still leaves the others a moment', async () => {
-    const { answers, run } = set(30, 60);
+    const { tell, run } = set(30, 60);
     const r = run();
-    setTimeout(() => answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-2' }), 15);
-    setTimeout(() => answers.tell({ circleId: 'c', from: 'bea-2', to: 'mine-3' }), 45);
+    setTimeout(() => tell({ circleId: 'c', from: 'bea-1', to: 'mine-2' }), 15);
+    setTimeout(() => tell({ circleId: 'c', from: 'bea-2', to: 'mine-3' }), 45);
     expect(await r).toEqual({ epoch: 3, everyone: true });
   });
 
   it('while a member has not answered, it goes on to the end of the window', async () => {
     const rows = [{ webid: 'bea', circleAddress: 'bea-1' }, { webid: 'cas', circleAddress: 'cas-1' }];
-    const answers = createMemberAnswers({ membersOf: async () => rows, selfRefOf: () => 'me', waitMs: 120, moreMs: 10 });
-    const run = () => answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: () => {} });
+    const answers = createMemberAnswers({ membersOf: async () => rows, selfRefOf: () => 'me', askerId: 'ask-1', waitMs: 120, moreMs: 10 });
+    let asker = null;
+    const run = () => answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: (_at, id) => { asker = id; } });
+    const tell = (answer) => answers.tell({ asker, ...answer });
     const slow = run(); await tick();
-    answers.tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
-    setTimeout(() => answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-3' }), 60);   // long after `moreMs`
+    tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
+    setTimeout(() => tell({ circleId: 'c', from: 'bea-1', to: 'mine-3' }), 60);   // long after `moreMs`
     expect(await slow).toEqual({ epoch: 3, everyone: true });
     const alone = run(); await tick();
-    answers.tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
+    tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
     expect(await alone).toEqual({ epoch: 2, everyone: false });
+  });
+
+  it('halfway it asks only who has not answered', async () => {
+    const rows = [{ webid: 'bea', circleAddress: 'bea-1' }, { webid: 'cas', circleAddress: 'cas-1' }];
+    const answers = createMemberAnswers({ membersOf: async () => rows, selfRefOf: () => 'me', askerId: 'ask-1', waitMs: 40, moreMs: 5 });
+    const asks = [];
+    const r = answers.answeredAt(['c', 'd'], { epochOf: (_c, a) => places[a] ?? null, ask: (at, asker) => {
+      asks.push([...at].map(([c, who]) => [c, ...who]));
+      if (asks.length === 1) for (const [circleId, from] of [['c', 'bea-1'], ['d', 'bea-1'], ['d', 'cas-1']]) answers.tell({ circleId, from, to: 'mine-2', asker });
+    } });
+    expect(await r).toEqual({ epoch: 2, everyone: false });
+    expect(asks).toEqual([[['c', 'bea-1', 'cas-1'], ['d', 'bea-1', 'cas-1']], [['c', 'cas-1']]]);
   });
 
   it('asks only the other members, twice in the window, and ends with null', async () => {
@@ -123,9 +140,23 @@ describe('at which of several addresses does a member answer', () => {
     ['an answer at an address not asked from', { circleId: 'c', from: 'bea-1', to: 'mine-now' }],
     ['an answer in another circle', { circleId: 'd', from: 'bea-1', to: 'mine-2' }],
   ])('does not count: %s', async (_what, answer) => {
-    const { answers, run } = set();
+    const { tell, run } = set();
     const r = run(); await tick();
-    answers.tell(answer);
+    tell(answer);
     expect(await r).toBeNull();
+  });
+
+  it('an answer to another question does not count, nor does it say that its member has answered', async () => {
+    const { answers, ids, tell, run } = set(40, 10);
+    const before = run(); await tick();
+    const old = ids.at(-1);
+    expect(await before).toBeNull();
+    const none = run(); await tick();
+    for (const asker of [old, 'ask-1', undefined, null]) answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-2', asker });
+    expect(await none).toBeNull();
+    const late = run(); await tick();
+    answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-2', asker: old });
+    setTimeout(() => tell({ circleId: 'c', from: 'bea-1', to: 'mine-3' }), 25);   // well after the old one, and past `moreMs`
+    expect(await late).toEqual({ epoch: 3, everyone: true });
   });
 });

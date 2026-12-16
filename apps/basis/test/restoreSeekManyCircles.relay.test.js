@@ -9,18 +9,21 @@
  *   1  the phone stands at epoch 6 and shares eight circles with Bea
  *   2  it exports its recovery file, and retires its other devices once: Bea now holds epoch 7
  *   3  a new phone is restored with the phrase alone, then loads that file
- *   4  with Bea away its retire asks everywhere and stays put; the relay refuses no address
- *   5  with Bea there its retire finds her at epoch 7, the relay refuses no address, and Bea admits the phone in every circle
+ *   4  with Bea away its retire asks everywhere and stays put; the relay refuses no address. What Bea had answered the
+ *      old phone, and still kept for it, arrives now that the new one listens there: that is no answer to what this
+ *      phone asked, so it lifts no hold and moves it nowhere
+ *   5  with Bea there its retire finds her at epoch 7 in one search, the relay refuses no address, and Bea admits the phone in every circle
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
-import { Bootstrap, deriveCircleRoot } from '@onderling/core';
+import { Bootstrap, deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { KEY_CATCHUP_SUBTYPES } from '../src/v2/keyRail.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
-import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
+import { rosterBindingVerifier, MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/membershipRail.js';
 
 const CIRCLES = 8;
 const FILE_EPOCH = 6;
@@ -89,10 +92,18 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     // nobody there: every round is asked, none is refused, and the phone stays where it is
     const hears = bea._routerRef.fn; const waiting = [];
     bea._routerRef.fn = (env) => { waiting.push(env); };
+    // answers to questions of the old phone's, in both lanes a retire signs in, kept for the addresses it asked from
+    const kept = new Map(circles.map((c) => [deriveCircleAddress(rootAt(FILE_EPOCH + 1).seed, c), c]));
+    const batches = [MEMBERSHIP_CATCHUP_SUBTYPES.batch, KEY_CATCHUP_SUBTYPES.batch];
+    for (const [address, circleId] of kept) for (const subtype of batches) bea.agent.sendPeerMessage(address, { subtype, circleId, statements: [] }, { circleId }).catch(() => {});
+    const keptCame = new Set();
+    const listens = node._routerRef.fn;
+    node._routerRef.fn = (env) => { if (kept.has(env?.to) && batches.includes(env?.payload?.subtype)) keptCame.add(`${env.payload.subtype} ${kept.get(env.to)}`); return listens(env); };
     const press = async () => { const t0 = Date.now(); const out = await node.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: circles }); console.info(`[seek-time] eight circles: the press took ${Date.now() - t0} ms`); return out; };
     expect(await press()).toMatchObject({ ok: false, outcome: 'history-loading' });
     expect(refused, 'the relay refused an address').toEqual([]);
-    expect(node.agent.persona('default').circleRoot.epoch).toBe(0);
+    expect(keptCame.size, 'the old answers never all arrived: this press proves nothing about them').toBe(CIRCLES * batches.length);
+    expect(node.agent.persona('default').circleRoot.epoch, 'moved on an answer to a question it never asked').toBe(0);
 
     // …connected, at the addresses it presents and no other
     const on = node.agent.relays.list().map((r) => r.port.registrations);
@@ -106,6 +117,7 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     const about = said.filter((l) => l.includes('[restore-epoch]'));
     expect(refused, 'the relay refused an address').toEqual([]);
     expect(about.some((l) => l.includes(`a member answered at epoch ${FILE_EPOCH + 1} `)), `the search never found Bea: ${about.join(' | ')}`).toBe(true);
+    expect(about.filter((l) => l.includes('where this device stands: it stays')), 'everybody had answered, and it searched again').toEqual([]);
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
     for (const c of circles) expect(await until(async () => ((await admits(c, node.agent.circleAddressFor(c))) ? true : null), { timeout: 60_000, step: 250 }), `Bea never admitted the phone in ${c}`).toBe(true);

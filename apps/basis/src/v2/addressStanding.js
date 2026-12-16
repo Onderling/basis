@@ -7,6 +7,7 @@
  * would wait for itself. Asked where a person's line is signed (chatRail.js). The other lanes need no check here: an item
  * written meanwhile is served from the new address afterwards, and a proposal is refused in words until its lane answers.
  */
+import { oneRunPerAsk } from './singleFlight.js';
 import { HELD_FOR_RETIRE, HELD_FOR_ADDRESS } from './deliveryState.js';
 
 /**
@@ -26,7 +27,7 @@ export function createAddressStanding({ seeking, retired, retireDue }) {
     /** Who signs and sends the kept lines. */
     sendWith: (fn) => { send = fn; },
     sendKept,
-    /** A ceremony that can move the address: whatever came of it, the kept lines are tried after it. */
-    thenSendKept: (act) => async (...args) => { try { return await act(...args); } finally { sendKept(); } },
+    /** A ceremony that can move the address: one run at a time, and whatever came of it, the kept lines are tried after it. */
+    thenSendKept: (act) => oneRunPerAsk(async (ctx) => { try { return await act(ctx); } finally { sendKept(); } }),
   };
 }

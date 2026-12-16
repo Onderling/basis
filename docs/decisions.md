@@ -2855,7 +2855,8 @@ after the rotation, the key a lost device holds is an old version.
 and the key's version, and it names that version (`<version>:<signature>`). A receiver checks it against the person key
 the member's row shows, at that version, and nothing else: an older version is refused for good; a newer one is a
 rotation this device has not folded yet, so the announcement is answered as not taken and the copy that comes again
-after the fold is taken. A row with no person key takes no new address. At the join the proof is checked against the
+after the fold is taken. A row with no person key takes no new address; a word
+that names a key version is then answered as not yet, so the copy comes again once the join is folded (2026-12-16). At the join the proof is checked against the
 first person key the joiner's own pair brings (2026-12-11). A device that holds no person key vouches for nothing.
 
 An announcement vouched at a newer version than the receiver folded carries the root-revealed statement that made it

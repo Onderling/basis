@@ -309,6 +309,8 @@ describe('receiving an announcement', () => {
       const { agent, log } = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM }] });
       const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof }]));
       expect(res.recorded).toBe(0);
+      // a word that names a key version waits for that key; no word at all is a refusal
+      expect(res.refused === true).toBe(memberProof !== undefined);
       expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
     }
   });

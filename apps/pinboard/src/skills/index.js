@@ -1400,20 +1400,29 @@ export function buildSkills({
   // say.
   // where someone stands in a circle by the roster this device folds: member · removed · left · outside (never in it,
   // as far as this device knows) · null (no roster could be read)
-  const memberStatus = async (gid, webid) => {
+  // …and, of a member, their role
+  const standingOf = async (gid, webid) => {
     let folded = null;
     const rows = await projectCircleRoster({
       store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor,
       membershipRead: scope.membershipRead, selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
     });
-    if (!Array.isArray(rows)) return null;
-    if (rows.some((m) => (m?.webid ?? m?.id) === webid)) return 'member';
+    if (!Array.isArray(rows)) return { status: null };
+    const row = rows.find((m) => (m?.webid ?? m?.id) === webid);
+    if (row) return { status: 'member', role: row.role ?? null };
     const last = folded?.lastExit?.[webid];
-    if (last === 'evict') return 'removed';
-    if (last === 'leave') return 'left';
-    return 'outside';
+    if (last === 'evict') return { status: 'removed' };
+    if (last === 'leave') return { status: 'left' };
+    return { status: 'outside' };
   };
+  const memberStatus = async (gid, webid) => (await standingOf(gid, webid)).status;
   const verdictWithRoster = () => (args) => inviteRedemptionVerdict({ ...args, memberStatus });
+  /** This device's own person left the circle, was removed, or is no admin of it any more, by the roster folded here.
+   *  `outside` is not enough: a device that has read only part of a circle (just restored) may still hold a good invite. */
+  const admitterMayNot = async (gid) => {
+    const { status, role } = await standingOf(gid, localActorIn(gid));
+    return status === 'removed' || status === 'left' || (role !== undefined && !isCircleAdmin(role));   // a role only where they are in
+  };
   /** This device's own person, asking their own device, for a circle they are not in now: an invite of their own making. */
   const onOwnInvite = async (gid, from) => from === localActorIn(gid)
     && ['removed', 'left', 'outside'].includes(await memberStatus(gid, from));
@@ -2612,7 +2621,7 @@ export function buildSkills({
         grantKey: (opts) => grantPodAccess(controlAgent, opts),
         deriveSealingKey: deriveSealingKeyFromAddress,
         codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,
-        withHandleClaim,
+        withHandleClaim, admitterMayNot,
         // the circle's current bots, from the folded roster (provenKind: the admitting admin's word, never a member's
         // own claim): a joiner may not take a bot's name
         botNamesIn: async (gid) => {

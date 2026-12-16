@@ -3061,6 +3061,11 @@ pair, and no other member takes it. An admin who had left and opened the invite 
 while the others never saw them. The device now refuses its own person an invite it holds itself, for a circle they are
 not in (`own-invite`, `redeemMembershipCode`), and says to ask another admin. Someone still in is answered as before.
 
+**Only an admin admits (same day, Fable ruled; Opus measured it):** the device of an admin who left, was removed, or was
+made a plain member again still held the code of their invite, and a newcomer who opened it read "Joined". After a leave
+no other member ever saw them. That device now answers as for any invite that is no longer valid. A device that has
+not read the change yet still admits.
+
 ## 2026-12-16 — A conversation says "you were removed" only while the person is out, and "A decision opened" only while it is open (Fable ruled)
 
 **Status:** decided; built with this entry.

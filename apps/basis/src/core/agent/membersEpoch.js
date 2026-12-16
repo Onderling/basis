@@ -17,10 +17,11 @@ import { createEpochReader } from './restoreEpochFromFile.js';
  * @param {Function} a.callSkill                    the agent's waist
  * @param {{answeredAt: Function}} a.memberAnswers  the highest epoch a member answers at (restoreEpochSeek.js)
  * @param {{listenAt: Function, room: Function}} a.otherEpochs       listen and ask at the other epochs' addresses (otherEpochs.js)
+ * @param {(circleId: string) => void} a.askHistory  ask a circle's history in every lane, from where this device stands (never waits)
  * @param {(circleId: string) => Promise<boolean>} a.ownAddressRetired  the address presented there is retired, by this device's own lane
  * @param {{installIn: Function, tell: Function}} a.rootMove  what follows a move of the root (circleRootMove.js)
  */
-export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill, memberAnswers, otherEpochs, ownAddressRetired, rootMove }) {
+export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill, memberAnswers, otherEpochs, askHistory, ownAddressRetired, rootMove }) {
   /** The highest circle-root epoch this self's rows show in these circles (live or retired), or -1. */
   const highestEpochOnRows = async (profileSeed, circles, reader = createEpochReader(profileSeed)) => {
     let hi = -1;
@@ -87,7 +88,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
               const round = left.splice(0, otherEpochs.room([...mine]));
               const places = await otherEpochs.listenAt({ profileSeed, at: round });
               let found = null;
-              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: places.ask }); } finally { await places.close(); }
+              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: (at) => { places.ask(at); askHere(); } }); } finally { await places.close(); }
               if (found) highest = Math.max(highest ?? found.epoch, found.epoch);
               if (found?.everyone && new Set(round.map((p) => p.circleId)).size === mine.size) break;   // nobody is left who may be further on
               if (highest !== null) left = left.filter((p) => p.epoch > highest);
@@ -95,6 +96,9 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
             return highest;
           },
         });
+        // A retire asks for the whole history beside the search, where the device stands and again once it moved: a lane
+        // nobody answered stays held after it (a person's own chat lines too)
+        const askHere = () => { if (everyCircle) for (const c of circles) askHistory(c); };
         const reader = createEpochReader(profileSeed);
         const first = await liveEpochsOnRows(circles, reader);
         const above = await highestEpochOnRows(profileSeed, circles, reader);
@@ -102,7 +106,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
         if (!epochSeeking.has(pid)) {
           const stood = rt.circleRoot.epoch;
           epochSeeking.set(pid, seek.seek(stood, { first, above, here: everyCircle })
-            .then(async (r) => { if (r.found !== null && r.found !== stood) await rt.keepCircleRoot(); return r; })
+            .then(async (r) => { if (r.found !== null && r.found !== stood) { await rt.keepCircleRoot(); askHere(); } return r; })
             .finally(() => epochSeeking.delete(pid)));
         }
       }

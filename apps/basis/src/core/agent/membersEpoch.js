@@ -3,10 +3,10 @@
  * a restored device. The search itself (which epoch is tried next, what counts as an answer) is `v2/restoreEpochSeek.js`;
  * this is its one composition over the device's personas: the moves of the root, and which circles are asked.
  */
-import { deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
+import { deriveCircleRoot } from '@onderling/core';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
 import { createRestoreEpochSeek, circlesWithMembersByPersona } from '../../v2/restoreEpochSeek.js';
-import { CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
+import { createEpochReader } from './restoreEpochFromFile.js';
 
 /**
  * @param {object} a
@@ -22,30 +22,26 @@ import { CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
  */
 export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill, memberAnswers, otherEpochs, ownAddressRetired, rootMove }) {
   /** The highest circle-root epoch this self's rows show in these circles (live or retired), or -1. */
-  const highestEpochOnRows = async (profileSeed, circles) => {
+  const highestEpochOnRows = async (profileSeed, circles, reader = createEpochReader(profileSeed)) => {
     let hi = -1;
     for (const c of circles) {
       let row = null;
       try { row = ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => (m.webid ?? m.addr ?? m.ref) === selfRefOf(c)) ?? null; } catch { row = null; }
       const seen = new Set([row?.circleAddress, ...(row?.circleAddresses ?? []), ...(row?.retiredAddresses ?? []).map((r) => r?.address)].filter(Boolean));
-      if (!seen.size) continue;
-      for (let e = CIRCLE_ROOT_EPOCH_BOUND; e > hi; e -= 1) {
-        if (seen.has(deriveCircleAddress(deriveCircleRoot(profileSeed, e), c))) { hi = e; break; }
-      }
+      for (const address of seen) hi = Math.max(hi, reader.epochOf(c, address) ?? -1);
     }
     return hi;
   };
   /** The epochs this self's own rows show live in these circles, a row's primary first (the file's rosters carry that
    *  one; a device that came back announces its own address on the row, so the members' can stand behind it). */
-  const liveEpochsOnRows = async (profileSeed, circles) => {
+  const liveEpochsOnRows = async (circles, reader) => {
     const out = new Set();
     for (const c of circles) {
       let row = null;
       try { row = ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => (m.webid ?? m.addr ?? m.ref) === selfRefOf(c)) ?? null; } catch { row = null; }
       for (const address of new Set([row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean))) {
-        for (let e = 0; e <= CIRCLE_ROOT_EPOCH_BOUND; e += 1) {
-          if (deriveCircleAddress(deriveCircleRoot(profileSeed, e), c) === address) { out.add(e); break; }
-        }
+        const e = reader.epochOf(c, address);
+        if (e !== null) out.add(e);
       }
     }
     return [...out];
@@ -98,8 +94,9 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
             return null;
           },
         });
-        const first = await liveEpochsOnRows(profileSeed, circles);
-        const above = await highestEpochOnRows(profileSeed, circles);
+        const reader = createEpochReader(profileSeed);
+        const first = await liveEpochsOnRows(circles, reader);
+        const above = await highestEpochOnRows(profileSeed, circles, reader);
         // asked again after those reads: another ceremony may have started this persona's seek meanwhile
         if (!epochSeeking.has(pid)) {
           epochSeeking.set(pid, seek.seek(rt.circleRoot.epoch, { first, above })

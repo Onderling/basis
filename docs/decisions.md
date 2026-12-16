@@ -3081,6 +3081,19 @@ admin was never told that a member's key forked.
 statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
 the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.
 
+## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** every retire and every device removal moves a person one epoch on. Past 16 their own recovery file was
+refused as not from this phrase, and their rows proved nothing.
+
+**Decision:** `CIRCLE_ROOT_EPOCH_BOUND` is 64. A self's circles move together, so the epochs found already are tried
+first (`createEpochReader`): one circle is searched, the next ones mostly take one derivation.
+
+**Limits, named:** past 64 it is as it was past 16. A file that is not from this phrase costs the whole search for each
+of its circles before it is refused.
+
 ## 2026-12-16 — A restored device asks from every address it may have had at once, and moves only when a member answers (Fable ruled)
 
 **Status:** decided; built with this entry.
@@ -3108,4 +3121,4 @@ waited for in vain and later questions queue behind it, so a member who was onli
 **Limits, named:** for the time of one search the relay sees one device register all these addresses together, where it
 saw them one after the other on the same connection before. A member who answers after the window is found by the next press.
 An epoch is read
-off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND` (16): past it they prove nothing, and a file is refused.
+off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove nothing, and a file is refused.

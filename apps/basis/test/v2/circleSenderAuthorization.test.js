@@ -352,6 +352,33 @@ describe('a roster read that came back empty records nothing', () => {
     })).toBe(0);
   });
 
+  it('a read that holds our own row and nobody else is a good one: the last other member is gone', () => {
+    const read = (members) => ({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members, selfKeys: ['our-circle-key'], selfWebid: 'me', selfRef: 'me-here' });
+    for (const own of [{ webid: 'me', pubKey: 'pinboard-key' }, { webid: 'me-here' }, { webid: 'other-id', circleAddress: OURS_IN_CIRCLE }]) {
+      const auth = createCircleSenderAuthorization();
+      auth.recordCircleRoster(read([own, member('anna')]));
+      const anna = auth.snapshotFor(OURS_IN_CIRCLE).keys.find((k) => k.startsWith('anna'));
+      expect(auth.maySpeakIn('circle', anna)).toBe(true);
+      // nobody, or rows without ours: a failed read, the record stays
+      for (const failed of [[], [{ webid: 'ghost' }]]) {
+        expect(auth.recordCircleRoster(read(failed))).toBe(0);
+        expect(auth.maySpeakIn('circle', anna)).toBe(true);
+      }
+      auth.recordCircleRoster(read([own]));
+      expect(auth.maySpeakIn('circle', anna), JSON.stringify(own)).toBe(false);
+      expect(auth.authorizeSender({ senderKey: anna, ownAddress: OURS_IN_CIRCLE }).allow).toBe(false);
+    }
+  });
+
+  it('alone in the circle after a re-key: the address we moved off is no member any more', () => {
+    const auth = createCircleSenderAuthorization();
+    const at = (ownAddress) => auth.recordCircleRoster({ circleId: 'circle', ownAddress, members: [{ webid: 'me', circleAddress: ownAddress, circleAddresses: ownAddress === 'old' ? ['old', 'my-box'] : [ownAddress] }], selfKeys: [ownAddress], selfWebid: 'me' });
+    at('old');
+    expect(auth.maySpeakIn('circle', 'old')).toBe(true);
+    at('new');
+    expect([auth.maySpeakIn('circle', 'old'), auth.maySpeakIn('circle', 'my-box'), auth.maySpeakIn('circle', 'new')]).toEqual([false, false, true]);
+  });
+
   it('an absent own address records nothing at all', () => {
     const auth = createCircleSenderAuthorization();
     expect(auth.recordCircleRoster({ circleId: 'circle', ownAddress: null, members: [member('anna')] })).toBe(0);

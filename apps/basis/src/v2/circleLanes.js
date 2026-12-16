@@ -107,6 +107,24 @@ export function restoreHoldHooks(agent) {
  *   for the connect-time kicks, each null when its rail is absent.
  */
 /**
+ * WHO A CATCH-UP IS SERVED TO, on every circle lane: a live address on that circle's roster, or another device of this
+ * person. The door (the sender check) asks the roster only for what arrives at a circle address; a request can also arrive
+ * at the person's or the device's own address, where a stranger may write, so the serve asks for itself. Nobody else gets
+ * an answer, not even an empty one. The person's own scope is never served here: it has its own catch-up, between their
+ * devices only. An agent that cannot say who is a member serves nobody.
+ */
+export function serveMembersOnly(agent) {
+  return {
+    mayServe: async (fromPeerAddr, circleId) => {
+      if (circleId === OWN_DEVICES_SCOPE || typeof agent?.mayServeCircle !== 'function') return false;
+      const may = (await agent.mayServeCircle(fromPeerAddr, circleId)) === true;
+      if (!may) console.info(`[catch-up] not served: the asker is no live address in ${circleId}`);
+      return may;
+    },
+  };
+}
+
+/**
  * WHAT EVERY DEVICE DOES WHEN A MEMBERSHIP CHANGE LANDS in a circle (live, by catch-up, or carried by a sibling): the
  * cached roster reads go, and who may speak in the circle is recorded again from the new fold, so a removed member's
  * key is refused at this device's sender check from then on and a joiner's admitted. Before, only the device that
@@ -160,12 +178,14 @@ export function buildCircleLanes({
   // keys) keep asking everyone: a removal held by one honest member must still arrive.
   const askFew = { askFew: CATCHUP_ASK_FEW, ownAddressFor: (cid) => { try { return agent.circleAddressFor?.(cid) ?? null; } catch { return null; } } };
   const { answered, held, askWith } = restoreHoldHooks(agent);
+  const serve = serveMembersOnly(agent);
   const gov = govRail ? makeGovernanceCatchUp({
     rail: govRail,
     sendToPeer: send,
     ...aim,
     onChange: govChange,
     ...held,
+    ...serve,
     onBatchFrom: answered(govRail),
     // A report statement is served only to its readers — the circle's admins and the person who filed it
     // (`reportLane.js`, the same rule the report fan applies). The reported member never learns one exists.
@@ -182,6 +202,7 @@ export function buildCircleLanes({
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
     onChange: onMembership,
     ...held,
+    ...serve,
     onBatchFrom: (circleId, fromPeerAddr) => {
       try { agent.spineBatchArrived?.(circleId); } catch { /* the gate stays as it was */ }
       answered(agent.membershipRail)(circleId, fromPeerAddr);
@@ -197,6 +218,7 @@ export function buildCircleLanes({
     subtypes: KEY_CATCHUP_SUBTYPES,
     onChange: keyChange,
     ...held,
+    ...serve,
     onBatchFrom: answered(agent.keyRail),
   }) : null;
 
@@ -210,9 +232,8 @@ export function buildCircleLanes({
     ...askFew,
     statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
     ...held,
+    ...serve,
     onAnswered: answered(agent.itemsRail),
-    // the person's own scope is never served on a circle's catch-up: it has its own, between their devices only
-    mayServe: (fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
   }) : null;
 
   // Chat replays the same way, with one rung above it: past the auto-allow ceiling the person is asked
@@ -225,6 +246,7 @@ export function buildCircleLanes({
     ...askFew,
     onChange: chatChange,
     ...held,
+    ...serve,
     onAnswered: answered(agent.chatRail),
     ...(typeof chatRefused === 'function' ? { onRefused: chatRefused } : {}),
     ...(typeof chatCatchUpOffer === 'function' ? { onOffer: chatCatchUpOffer } : {}),

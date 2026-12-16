@@ -33,7 +33,7 @@ const roster = (n = 12) => [
 const callSkillFor = (rows) => async (app, op) => (op === 'listGroupMembers' ? { members: rows } : null);
 
 function replay({ rail = fakeRail(), askWaitMs = 1000, sent = [] } = {}) {
-  const r = makeFrontierReplay({
+  const r = makeFrontierReplay({ mayServe: () => true,
     rail,
     sendToPeer: (addr, payload) => { sent.push({ addr, payload }); },
     subtypes: SUBTYPES,
@@ -141,7 +141,7 @@ describe('a content lane asks three members per circle', () => {
 describe('serving: nothing missing is an answer too', () => {
   it('a member with nothing the asker lacks answers with an empty batch, not silence', async () => {
     const sent = [];
-    const r = makeFrontierReplay({ rail: fakeRail([{ hash: 'h0' }]), sendToPeer: (addr, payload) => { sent.push({ addr, payload }); }, subtypes: SUBTYPES });
+    const r = makeFrontierReplay({ mayServe: () => true, rail: fakeRail([{ hash: 'h0' }]), sendToPeer: (addr, payload) => { sent.push({ addr, payload }); }, subtypes: SUBTYPES });
     await r.onRequest('asker', { subtype: SUBTYPES.request, circleId: CIRCLE, frontier: ['h0'], limit: 50 });
     expect(sent.map((s) => s.payload)).toEqual([{ subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false }]);
   });

@@ -299,6 +299,7 @@ import { createHeldRotations } from './heldRotations.js';
 import { createCircleRootHandOver, CIRCLE_ROOT_SUBTYPE } from './circleRootHandOver.js';
 import { createCircleRootMove } from './circleRootMove.js';
 import { createPersonKeyCeremony } from './personKeyCeremony.js';
+import { createAddressIntroductions } from './addressIntroductions.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -5330,38 +5331,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!spineOpen(c)) { await queueOwnSpineAct('key', { op: 'rotate', circleId: c, exclude }); return { circleId: c, waiting: true }; }
     return rotatePastOwnOld(c, exclude);
   };
-  /**
-   * THE INTRODUCTION TRIED AGAIN, before the rotation is: a circle whose introduction threw at the re-key moved with the
-   * root all the same, so its members do not know the address the rotation would be signed from. Asked of this device's
-   * own row: the address it presents is not on it, and one it left is not retired there (a left address that was retired
-   * was introduced past, by whichever device re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is signed by the new
-   * address, which no member admits yet. It throws when nothing went out, so the caller does not rotate either.
-   * NOT DONE HERE: the left address is not retired (that takes the phrase, which a later try does not have).
-   */
-  const introduceLeftAgain = async (circleId, leftHere) => {
-    const here = circleAddressFor(circleId);
-    const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
-    const live = (m) => [m?.circleAddress, ...(m?.circleAddresses ?? [])].filter(Boolean);
-    const mine = rows.find((m) => m?.webid === circleSelfRef(circleId));
-    const retired = new Set((mine?.retiredAddresses ?? []).map((x) => x?.address));
-    const from = leftHere.filter((a) => !retired.has(a)).at(-1);
-    if (!mine || !from || live(mine).includes(here)) return false;
-    const ann = currentAddressAnnouncement(circleId);
-    if (!ann) throw new Error('the address presented here could not be proven');
-    await rootMove.installIn([circleId], { tag: 'ceremony', when: 'at the second introduction' });
-    // every member admits the left address and no other, whether or not it wrote to this device since the start
-    speakAsHeard.moved(circleId, from);
-    for (const m of rows) { if (m !== mine) for (const a of live(m)) speakAsHeard.heard(circleId, a, from); }
-    const said = await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: circleId, announcements: [ann] });
-    if (said?.error) throw new Error(`the next address was not announced: ${said.error}`);
-    await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
-      groupId: circleId, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
-      primary: true, ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}),
-    });
-    const epoch = personas.get(pidOf(circleId))?.circleRoot?.epoch;
-    await rootMove.tell({ epoch, circleIds: [circleId] });
-    return true;
-  };
+  // a re-keyed persona's next address, said in a circle: before the move, and once more after it (addressIntroductions.js)
+  const { introduceNext, introduceLeftAgain } = createAddressIntroductions({
+    personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), rootMove, speakAsHeard,
+    currentAddressAnnouncement: (c) => currentAddressAnnouncement(c), memberProofFor: (c, address) => memberProofFor(c, address),
+    personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit,
+  });
   // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
   const { pullHeldCircle, retryHeldRotation, retryHeldRotations } = createHeldRotations({
     sealHold, keyRail: () => keyRail, spineCatchUpRef, deviceSiblingRowsOf: (pid) => deviceSiblingRowsOf(pid), pidOf, circleAddressFor, signsHere,
@@ -5426,35 +5401,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     const introduced = [];
     for (const c of circles) {
       try {
-        const ann = ownCircleAddressAnnouncement({
-          circleId: c, memberWebid: circleSelfRef(c),
-          // the persona's ONE address moves: the new one is where members deliver from now on
-          primary: true,
-          circleAddressFor: (cid) => deriveCircleAddress(seed, cid),
-          signCircleAddress: (cid, address, member) => signCircleLinkFromSeed(seed, cid, cid, address, member ?? circleSelfRef(cid)),
-          memberProofFor: (c2, address) => memberProofFor(c2, address),
-          personKeyStatementFor: (c2, version) => personKeyStatementFor(c2, version),
-        });
-        if (!ann) continue;
-        await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: c, announcements: [ann] });
-        await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
-          groupId: c, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
-          ...(ann.primary ? { primary: true } : {}),
-          ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}),
-        });
-        // …and ON THE LANE, said by the address being left while it still binds (membership.address): the live
-        // announce above is the fast path; a member that missed it (away, or its door not ready for the sender yet)
-        // learns the next address from the membership catch-up, before or after this address's retirement folds.
-        // ONLY WHERE THIS DEVICE SIGNS NOW (the point, caught up): the retirement below names where the old address
-        // stopped (`upTo`, bound by the reveal) from this device's own lane. A statement handed to the point, or queued,
-        // lands after that cut, so the point would hold its own statement past its own retirement. A re-key run on a
-        // device that is not the point, or not caught up, says the next address by the announce only (still open).
-        const said = signsHere(c) && spineOpen(c) ? await membershipEmit({
-          kind: 'address', circleId: c, subject: ann.memberWebid,
-          payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true }, actor: ann.memberWebid,
-        }).catch((err) => { console.warn(`[ceremony] the next address was not said on the lane in ${c}: ${err?.message ?? err}`); return null; }) : null;
-        if (!said) console.warn(`[ceremony] the next address in ${c} rides the live announce only`);
-        introduced.push(c);
+        if (await introduceNext(c, seed)) introduced.push(c);
       } catch (err) { console.warn(`[ceremony] the next address was not introduced in ${c}: ${err?.message ?? err}`); }
     }
     // 2. SWITCH — this device moves to the next root before it signs anything more: what it signs from here on (the

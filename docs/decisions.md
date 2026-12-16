@@ -2505,6 +2505,7 @@ Cost, accepted: every persona with NKN on is one more client on the device; a pe
 ## 2026-12-04 — A new address for a member needs the member's own signature (Fable ruled, on Opus's read)
 
 **Status:** decided; built with this entry. AMENDED 2026-12-14: the signature is the member's current person key, not the member key.
+AMENDED 2026-12-16: an announcement never makes a member (at the end of this entry).
 
 **Context:** the proof that an address belongs to a member in a circle is signed by the ADDRESS's key over circle,
 address and member (2026-11-14). The member's own key signed nothing. So anyone who could reach a device could mint a
@@ -2539,6 +2540,23 @@ red).
 device both hold the member key). The wire changes
 with this (the next release breaks the wire anyway); circles keep their rows, a device on an older build cannot
 announce a new address to a newer one.
+
+**Amended 2026-12-16: only a folded join makes a member (Fable ruled).** This replaces "A row that does not exist yet
+keeps its own rule". An announcement brings an address and never a membership, with or without a device log:
+- An address for someone who is not a member here is kept on the trail (from a member or an own device only, as before).
+  It gives them no row, no voice and no key, and the announcement is answered as not taken yet.
+- When their join folds, the kept address counts only if it is shown to be theirs: the join that let them in names it
+  (the admin checked it and signed it), until their person key changes; or the member's current person key vouched for
+  it. Any other falls away. The check that ties a signature to a member, which reads the trail without the fold, asks
+  the same of an announced address.
+- A join a person signs themselves stands on an admission row only, never on the row an announcement made.
+- One exception, on one device only: the person whose device it is. A device just added knows itself only from its own
+  announcement until its circle's record arrives, and with no roster it would hold back the answer that brings it.
+  That row says no role, so an admin's restored device may still let people in on an invite it holds: it refuses only
+  when it has read that the person left, was removed, or was made a plain member again.
+
+*Alternative:* refuse an early announcement outright: a newcomer whose address arrives before their join would then be
+unreachable until the next announcement.
 
 ## 2026-12-04 — After a fork, an admission gives the voice back for the new address it names (Frits decided)
 
@@ -2803,6 +2821,14 @@ to and retires the lost one (`circleIdGate.test.js`). Until then members reach t
 **Amends:** 2026-12-11 (what a member brings is set once): a founder's pair comes from the creation that gives the id,
 not from the first creation that agrees with the others.
 
+**Amended 2026-12-16 (Fable ruled): the creation proves itself.** A founder never joins, so a device let in by another
+admin had nobody's statement for the founder's address. The creation now also carries
+the word of the founder's first person key over the address it is written from (`memberProof`). It binds when its pair
+gives the id and that word verifies under the pair's person key (`creationProof.js`). The word ages like every other
+(2026-12-14): a lost device keeps that key, so once a later person key is read, an address binds by that version's word
+or up to its retirement's cut. "Refuse a second creation where one has landed" was left out: the order of arrival would
+decide. A creation written before this carries no word; those circles are not repaired.
+
 ## 2026-12-13 — The first device stops keeping the root once the words are typed back, and the reveal asks for the device's own lock (Frits decided; Fable ruled the shape)
 
 **Status:** decided; built for the web with this entry, then the phone's screens and the phone's lock.
@@ -2893,8 +2919,8 @@ the fold reads those words only from the statement that is the member's current 
 version holds the word in the same fold. A rotation followed by a re-key
 moves the address and vouches the next one in the re-key's own introduction.
 
-An address that came by a path that carries no word is judged by that path, as before: the founder's address in the
-circle's creation statement, the admin's address on a join reply, a sibling's own address in a roster seed, the
+An address that came by a path that carries no word is judged by that path, as before (the founder's address in the
+circle's creation statement carries one since 2026-12-16, see 2026-12-13): the admin's address on a join reply, a sibling's own address in a roster seed, the
 owner's own address in a recovery file.
 
 **Why:** the rotation is what a revoke does to the person's authority; a row that keeps what the old version said keeps

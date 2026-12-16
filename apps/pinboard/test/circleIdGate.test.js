@@ -209,3 +209,17 @@ describe('the same facts at another address', () => {
     expect(rowOf(roster, eve)).toBeNull();
   });
 });
+
+describe('a person lets themselves in only on an admission, never on an announced address', () => {
+  const lane = (f, ref) => [
+    body(f.circleId, 'c0', null, 'create', f.founder, f.founder, { joinPair: f.joinPair }, 'noor-phone'),
+    body(f.circleId, 'j1', 'c0', 'join', MEL, MEL, { redemptionRef: ref }),
+  ];
+  it('a join that names the row an announcement made, its id handed over: no member', async () => {
+    const f = await foundCircle();
+    const announced = { id: 'red-mel', source: { groupId: f.circleId, redeemedBy: MEL, channel: 'announce', circleAddress: 'addr-mel' } };
+    expect(rowOf(await rosterOf(f.circleId, f.founder, lane(f, 'red-mel'), [announced]), MEL)).toBeNull();
+    // the same join on an admission stands: the case is about the row, nothing else
+    expect(rowOf(await rosterOf(f.circleId, f.founder, lane(f, 'red-mel'), [redemption(f.circleId, 'red-mel', MEL, f.founder)]), MEL)).not.toBeNull();
+  });
+});

@@ -294,7 +294,9 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 }
 
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
-import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs, CIRCLE_ROOT_EPOCH_BOUND } from './restoreEpochFromFile.js';
+import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
+import { createMembersEpoch } from './membersEpoch.js';
+import { createHeldRotations } from './heldRotations.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -306,7 +308,7 @@ import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one read
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
-import { createSealHold, highestKeyVersion, highestVersionHeldBy } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
+import { createSealHold, highestVersionHeldBy } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
@@ -315,7 +317,7 @@ import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
 import { createRestoreHold, HISTORY_LOADING, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
 import { createAddressStanding } from '../../v2/addressStanding.js';
-import { createRestoreEpochSeek, createMemberAnswers, circlesWithMembersByPersona, RESTORE_EPOCH_SEEK_AGAIN_MS } from '../../v2/restoreEpochSeek.js';
+import { createMemberAnswers } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
 import { GOVERNANCE_KIND } from '../../v2/governanceLog.js';
 import { KEY_LANE } from '../../v2/keyManifest.js';
@@ -739,7 +741,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // a circle's creation on the membership lane is a founding (restoreHold.js); every other statement is only checked
   const mayChain = (circleId, lane, { kind } = {}) => restoreHold.mayChain(circleId, lane, { founding: lane === MEMBERSHIP_LANE && kind === 'create' });
   // whether a person's line may be signed from the address this device stands at, and sending what was kept (addressStanding.js)
-  const standing = createAddressStanding({ seeking: (c) => epochSeeking.has(pidOf(c)), retired: async (c) => membershipRail?.ownAddressRetired?.(c), retireDue: () => restoreRetirePending });
+  const standing = createAddressStanding({ seeking: (c) => membersEpoch.isSeeking(pidOf(c)), retired: async (c) => membershipRail?.ownAddressRetired?.(c), retireDue: () => restoreRetirePending });
   const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
   // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
   const restoreCatchUpRef = { current: null };
@@ -5358,16 +5360,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return sealHold.heldMove(entries, move);
   };
-  /** A circle held for sealing, with nothing newer stored yet, asks its key lane from own devices, then members. */
-  const askHeldKeyLane = async (circleId) => {
-    const above = sealHold.heldAbove(circleId);
-    if (above === null || !keyRail || typeof spineCatchUpRef.current !== 'function') return false;
-    if (highestKeyVersion(await keyEventsFromRail(keyRail, circleId)) > above) return false;
-    let own = [];
-    try { own = (await deviceSiblingRowsOf(pidOf(circleId))).map((d) => d.address).filter(Boolean); } catch { own = []; }
-    await spineCatchUpRef.current(circleId, { own, only: 'key' });
-    return true;
-  };
   /** The rotate act past addresses this device left in a circle, by where this device stands: the point's own act when
    *  it is not the point (the forwarder keeps and re-sends it), queued behind the catch-up when its circle is closed,
    *  otherwise run here. Null when there was nothing to do. */
@@ -5375,23 +5367,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!signsHere(c)) return (await forwardKeyAct({ op: 'rotate', circleId: c, exclude })) ? { circleId: c, forwarded: true } : null;
     if (!spineOpen(c)) { await queueOwnSpineAct('key', { op: 'rotate', circleId: c, exclude }); return { circleId: c, waiting: true }; }
     return rotatePastOwnOld(c, exclude);
-  };
-  // A HELD CIRCLE WHOSE ROTATION DID NOT COME (sealHold.js): the hold refuses every seal until a newer key version is
-  // stored, and the rotation that brings it can be missing: the circle's introduction threw at the re-key (it is not in
-  // the rotate loop, yet its address moved with the root), or the rotation itself failed. So the same rotate act is
-  // tried again, when a seal was refused by the hold and at this agent's start. One try per circle at a time; a rotate
-  // act that already waits in the outbox is not doubled.
-  const heldRotationTries = new Map();   // circleId → the try in flight
-  // A HELD CIRCLE'S KEY LANE IS ASKED AGAIN: a key statement the new address signed can reach a surviving device before
-  // it switched root (its roster does not carry the new address yet) and is refused, and a refused statement is not
-  // kept. So the circle's lanes are asked once more, from this person's own devices first (the one that re-keyed holds
-  // them) and then the members, by the ask a point's catch-up makes: after a root switch, and before a device that
-  // does not sign here asks the point for another rotation.
-  const heldPulled = new Set();   // circles whose lanes were pulled for a hold since this agent started
-  const pullHeldCircle = async (circleId) => {
-    const asked = await askHeldKeyLane(circleId).catch(() => false);
-    if (asked) heldPulled.add(circleId);
-    return asked;
   };
   /**
    * THE INTRODUCTION TRIED AGAIN, before the rotation is: a circle whose introduction threw at the re-key moved with the
@@ -5428,39 +5403,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: [circleId] }); } catch { /* a shell's re-registration is best-effort */ } }));
     return true;
   };
-  const retryHeldRotation = (circleId) => {
-    if (typeof circleId !== 'string' || !circleId) return Promise.resolve({ tried: false, reason: 'no-circle' });
-    if (heldRotationTries.has(circleId)) return heldRotationTries.get(circleId);
-    const run = (async () => {
-      const above = sealHold.heldAbove(circleId);
-      if (above === null || !keyRail) return { tried: false, reason: 'not-held' };
-      if (highestKeyVersion(await keyEventsFromRail(keyRail, circleId)) > above) return { tried: false, reason: 'rotated' };
-      const here = circleAddressFor(circleId);
-      const exclude = sealHold.leftIn(circleId).filter((a) => a !== here);
-      if (!exclude.length) return { tried: false, reason: 'no-left-address' };
-      // a device that does not sign here first asks for what it may have missed; the point is asked to rotate only
-      // when a pull was already made and the circle is still held
-      if (!signsHere(circleId) && !heldPulled.has(circleId) && await pullHeldCircle(circleId)) return { tried: false, reason: 'pulled' };
-      await loadSpineOutbox();
-      if ([...spineOutbox.values()].some((e) => e.lane === 'key' && e.act?.op === 'rotate' && e.act?.circleId === circleId && !e.ackedHash)) {
-        Promise.resolve(resendSpineOutboxRef.current?.()).catch(() => {});   // it waits already: nudged, not doubled
-        return { tried: false, reason: 'waits-in-the-outbox' };
-      }
-      await introduceLeftAgain(circleId, exclude);
-      return { tried: true, done: await rotatePastLeft(circleId, exclude) };
-    })().catch((err) => {
-      console.warn(`[keys] ${String(circleId).slice(0, 12)}: the rotation past the left address was tried again and failed: ${err?.message ?? err}`);
-      return { tried: true, error: err?.message ?? String(err) };
-    }).finally(() => { heldRotationTries.delete(circleId); });
-    heldRotationTries.set(circleId, run);
-    return run;
-  };
-  /** Every circle with a hold record: its rotation is tried again where none is stored yet (this agent's start). */
-  const retryHeldRotations = async () => {
-    const out = [];
-    for (const c of sealHold.circles()) out.push({ circleId: c, ...(await retryHeldRotation(c)) });
-    return out;
-  };
+  // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
+  const { pullHeldCircle, retryHeldRotation, retryHeldRotations } = createHeldRotations({
+    sealHold, keyRail: () => keyRail, spineCatchUpRef, deviceSiblingRowsOf: (pid) => deviceSiblingRowsOf(pid), pidOf, circleAddressFor, signsHere,
+    loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft,
+  });
   const takeCircleRoot = async (fromAddr, payload, switched) => {
     if (payload?.subtype !== CIRCLE_ROOT_SUBTYPE) return;
     const pid = typeof payload.profileId === 'string' ? payload.profileId : null;
@@ -5527,87 +5474,12 @@ export async function createRealHouseholdAgent(opts = {}) {
       return tips.length === 1 ? tips[0].hash : null;   // a forked chain has no single place it stopped
     } catch { return null; }
   };
-  /** The highest circle-root epoch this self's rows show in these circles (live or retired), or -1. */
-  const highestEpochOnRows = async (profileSeed, circles) => {
-    let hi = -1;
-    for (const c of circles) {
-      let row = null;
-      try { row = ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => (m.webid ?? m.addr ?? m.ref) === circleSelfRef(c)) ?? null; } catch { row = null; }
-      const seen = new Set([row?.circleAddress, ...(row?.circleAddresses ?? []), ...(row?.retiredAddresses ?? []).map((r) => r?.address)].filter(Boolean));
-      if (!seen.size) continue;
-      for (let e = CIRCLE_ROOT_EPOCH_BOUND; e > hi; e -= 1) {
-        if (seen.has(deriveCircleAddress(deriveCircleRoot(profileSeed, e), c))) { hi = e; break; }
-      }
-    }
-    return hi;
-  };
-  /** The epochs this self's own rows show live in these circles, a row's primary first (the file's rosters carry that
-   *  one; a device that came back announces its own address on the row, so the members' can stand behind it). */
-  const liveEpochsOnRows = async (profileSeed, circles) => {
-    const out = new Set();
-    for (const c of circles) {
-      let row = null;
-      try { row = ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => (m.webid ?? m.addr ?? m.ref) === circleSelfRef(c)) ?? null; } catch { row = null; }
-      for (const address of new Set([row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean))) {
-        for (let e = 0; e <= CIRCLE_ROOT_EPOCH_BOUND; e += 1) {
-          if (deriveCircleAddress(deriveCircleRoot(profileSeed, e), c) === address) { out.add(e); break; }
-        }
-      }
-    }
-    return [...out];
-  };
-  /** A RESTORED DEVICE FINDS THE EPOCH ITS MEMBERS HOLD (restoreEpochSeek.js). Only in a ceremony: the later epochs'
-   *  roots derive from the phrase, which a restored device does not keep. Per persona, the held circles that have another
-   *  member are asked from each later epoch in turn; the device speaks and listens there while it asks. */
-  const epochSeeking = new Map();   // pid → the running seek, one at a time
-  const epochSeekExhaustedAt = new Map();   // pid → when a seek last found no epoch (RESTORE_EPOCH_SEEK_AGAIN_MS)
-  // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
-  seekMembersEpoch = async (heldCircles, root, { everyCircle = false } = {}) => {
-    if ((!everyCircle && restoreHold.status().held !== true) || typeof root?.deriveAgentSeed !== 'function') return false;
-    const byPersona = await circlesWithMembersByPersona({ circleIds: heldCircles, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill, everyCircle });
-    let kept = false;
-    for (const [pid, circles] of byPersona) {
-      const rt = personas.get(pid);
-      if (!rt?.circleRoot || typeof rt.switchCircleRoot !== 'function') continue;
-      if (!epochSeeking.has(pid) && Date.now() - (epochSeekExhaustedAt.get(pid) ?? -Infinity) < RESTORE_EPOCH_SEEK_AGAIN_MS) continue;
-      const profileSeed = root.deriveAgentSeed(pid);
-      const mine = new Set(circles);
-      // one member answering in ANY circle keeps the whole persona here: the epoch is persona-wide, one root for every circle
-      if (everyCircle && !epochSeeking.has(pid) && (await memberAnswers.answeredHere(circles)).size) continue;   // a member answers here: stay
-      // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
-      let all = [];
-      try { all = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid); } catch { all = []; }
-      const moved = [...new Set([...all, ...circles])];
-      if (!epochSeeking.has(pid)) {
-        const seek = createRestoreEpochSeek({
-          moveTo: async (epoch) => {
-            // a seek keeps no previous root: this device spoke from neither (the restore's hold), so nothing to hand over
-            await rt.switchCircleRoot({ epoch, seed: deriveCircleRoot(profileSeed, epoch), back: epoch < rt.circleRoot.epoch, seek: true });
-            try {
-              installCircleSigningIdentities({
-                circleIds: moved, circleAddressFor, circleIdentityFor,
-                registerSelfIdentity: registerCircleSelf,
-                onFailed: (cid) => console.warn(`[restore-epoch] no per-circle signing identity for ${cid} at epoch ${epoch}`),
-              });
-            } catch (err) { console.warn(`[restore-epoch] the per-circle identities were not installed: ${err?.message ?? err}`); }
-            await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: moved }); } catch { /* a shell's re-registration is best-effort */ } }));
-          },
-          // a fresh answer, not the hold's: a circle the hold counts answered must answer again at the epoch tried
-          answeredAt: async () => (await memberAnswers.answeredHere([...mine])).size > 0,
-        });
-        const first = await liveEpochsOnRows(profileSeed, circles);
-        // asked again after that read: another ceremony may have started this persona's seek meanwhile
-        if (!epochSeeking.has(pid)) {
-          epochSeeking.set(pid, seek.seek(rt.circleRoot.epoch, { first })
-            .then(async (r) => { if (r.found !== null) await rt.keepCircleRoot(); return r; })
-            .finally(() => epochSeeking.delete(pid)));
-        }
-      }
-      const { found, tried } = await epochSeeking.get(pid);
-      if (found !== null) { kept = true; epochSeekExhaustedAt.delete(pid); } else if (tried.length) epochSeekExhaustedAt.set(pid, Date.now());
-    }
-    return kept;
-  };
+  // the epoch the members hold: read off this self's rows, and sought by a ceremony on a restored device (membersEpoch.js)
+  const membersEpoch = createMembersEpoch({
+    held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers,
+    circleAddressFor, circleIdentityFor, registerCircleSelf, circleRootMovedListeners,
+  });
+  seekMembersEpoch = membersEpoch.seekMembersEpoch;
   /** The device that signs for a self moves here when it is the lost one: what it is handed to sign it can withhold. */
   const takePointFrom = async (pid, lostDeviceId) => {
     if (!lostDeviceId || pointOf(pid)?.current?.()?.deviceId !== lostDeviceId) return;
@@ -5679,7 +5551,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // ABOVE EVERY EPOCH EVER USED, not only above this device's own: a restored or long-away device may hold an older one,
     // and moving to an epoch a lost device already holds would re-key to a root it has. The phrase is in hand, so each
     // circle's row (live and retired addresses) is matched against the epochs up to the bound.
-    const epoch = Math.max(rt.circleRoot.epoch, await highestEpochOnRows(profileSeed, circles)) + 1;
+    const epoch = Math.max(rt.circleRoot.epoch, await membersEpoch.highestEpochOnRows(profileSeed, circles)) + 1;
     const seed = deriveCircleRoot(profileSeed, epoch);
     const before = Object.fromEntries(circles.map((c) => [c, circleAddressFor(c)]));
     // 1. INTRODUCE the next address while the old one still binds — the same announcement a new device's needs

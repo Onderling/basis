@@ -760,12 +760,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     const held = await restoreHold.heldOf(circleIds, lanes);
     if (!held.length) return held;
     hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
-    for (const c of held) askHeldCircle(c, lanes);
-    const left = await restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
+    const left = await restoreHold.askUntilAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS, askHeldCircle);
     if (!left.length || !root) return left;
     if (!(await seekMembersEpoch(left, root, { sought }))) return restoreHold.heldOf(circleIds, lanes);   // in vain: the pod may have answered meanwhile
-    for (const c of left) askHeldCircle(c, lanes);
-    return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
+    return restoreHold.askUntilAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS, askHeldCircle);
   };
   // set beside the re-key, where the persona's move lives: true when a later epoch answered and was kept
   let seekMembersEpoch = async () => false;

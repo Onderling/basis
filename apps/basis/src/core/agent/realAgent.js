@@ -697,9 +697,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   const restoreHoldListeners = new Set();
   const restoreHoldChanged = () => { for (const fn of restoreHoldListeners) { try { fn(); } catch { /* one listener never stops another */ } } };
   const markRetirePending = async (pending) => {
-    if (restoreHoldMark && !pending) restoreHoldMark.retiredHere = true;   // what `retireAgainIfUsed` waits for; an added device never retired anything
-    if (!restoreHoldMark || restoreRetirePending === (pending === true)) return;   // a device not restored has no retire to finish
-    restoreRetirePending = pending === true;
+    const first = restoreHoldMark && !pending && !restoreHoldMark.retiredHere;   // the first retire from here: kept, also where none was due (an added device)
+    if (!restoreHoldMark || (!first && restoreRetirePending === (pending === true))) return;   // a device not restored has no retire to finish
+    restoreRetirePending = pending === true; if (first) restoreHoldMark.retiredHere = true;   // what `retireAgainIfUsed` waits for
     try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* said for this start at least */ }
     restoreHoldChanged();
   };

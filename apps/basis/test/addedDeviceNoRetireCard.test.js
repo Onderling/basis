@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
+import { EventLog } from '../src/eventLog.js';
 import { bootRealAgentNode, createCircle, teardown } from './support/pairRealAgents.js';
 import { stashEnrollOffer, ENROLL_OFFER_STORAGE_KEY } from '../src/v2/enrollOffer.js';
 
@@ -36,6 +37,19 @@ describe('who is asked to retire their other devices', () => {
     expect(await asksToRetire(opts), 'the added device asks to retire the phone').toBe(false);
     opts.enrollOfferStorage.removeItem(ENROLL_OFFER_STORAGE_KEY);
     expect(await asksToRetire(opts), 'after a restart').toBe(false);
+  }, 60_000);
+
+  it.each([[true, 'comes back'], [false, 'stays away']])('an added device, restarted, that has retired another one: %s; a history that shows its address was used elsewhere: the card %s', async (retires) => {
+    const { phrase, opts, pre } = await phoneAndNew();
+    expect((await pre.agent.callSkill('household', 'enrollDevice', { mnemonic: phrase, label: 'second' })).ok).toBe(true);
+    const added = await boot('second', opts);
+    if (retires) expect(await added.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase })).toMatchObject({ ok: true });
+    const { agent } = await boot('second-again', { ...opts, deviceLog: new EventLog({ initial: [], muted: [] }) });
+    expect(agent.restoreHoldStatus().retirePending, 'nothing came in yet').toBe(false);
+    agent.membershipRail.ownAddressUsedElsewhere = async () => true;   // what the lane says then: restoreSeekMemberBehind.relay.test.js
+    agent.restoreCatchUpAnswered('c', agent.membershipRail.entryKind);
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(agent.restoreHoldStatus().retirePending).toBe(retires);
   }, 60_000);
 
   it('a device restored from the phrase is asked, also with an old offer still in its storage', async () => {

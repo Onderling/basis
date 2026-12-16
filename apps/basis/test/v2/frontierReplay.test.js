@@ -44,7 +44,7 @@ async function device(ref, bindings) {
 /** A connected replay pair over an in-memory wire that routes by subtype. */
 function connect(a, b, opts = {}) {
   const wires = { a: [], b: [] };   // messages ADDRESSED TO a / to b
-  const mk = (self, otherQueueKey) => makeFrontierReplay({
+  const mk = (self, otherQueueKey) => makeFrontierReplay({ mayServe: () => true,
     rail: self.rail,
     sendToPeer: (addr, payload) => { wires[otherQueueKey].push(payload); },
     subtypes: SUBTYPES,
@@ -135,7 +135,7 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     await append(ada, 7);
 
     const batches = [];
-    const serve = makeFrontierReplay({
+    const serve = makeFrontierReplay({ mayServe: () => true,
       rail: ada.rail, subtypes: SUBTYPES, limit: 3, chunkSize: 2,
       sendToPeer: (addr, p) => batches.push(p),
     });
@@ -160,13 +160,13 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     for (const s of ada.rail.storedStatements(CIRCLE)) await bo.rail.ingest(CIRCLE, s);
 
     const sent = [];
-    const serve = makeFrontierReplay({ rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => sent.push(p) });
-    const pull  = makeFrontierReplay({ rail: bo.rail,  subtypes: SUBTYPES, sendToPeer: () => {} });
+    const serve = makeFrontierReplay({ mayServe: () => true, rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => sent.push(p) });
+    const pull  = makeFrontierReplay({ mayServe: () => true, rail: bo.rail,  subtypes: SUBTYPES, sendToPeer: () => {} });
     await serve.onRequest('peer:bo', { subtype: SUBTYPES.request, circleId: CIRCLE, frontier: pull.localFrontier(CIRCLE) });
     expect(sent).toEqual([{ subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false }]);
     // …and the receiver does not page on an empty answer
     const asked = [];
-    const pull2 = makeFrontierReplay({ rail: bo.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => asked.push(p) });
+    const pull2 = makeFrontierReplay({ mayServe: () => true, rail: bo.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => asked.push(p) });
     await pull2.onBatch('peer:ada', sent[0]);
     expect(asked).toHaveLength(0);
   });
@@ -179,11 +179,11 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     for (const s of ada.rail.storedStatements(CIRCLE)) await bo.rail.ingest(CIRCLE, s);
 
     const batches = [];
-    const serve = makeFrontierReplay({ rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => batches.push(p) });
+    const serve = makeFrontierReplay({ mayServe: () => true, rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => batches.push(p) });
     // bo presents a frontier ada cannot relate to (as if ada pruned those entries).
     await serve.onRequest('peer:bo', { subtype: SUBTYPES.request, circleId: CIRCLE, frontier: ['unknown-hash'] });
     expect(batches.length).toBeGreaterThan(0);                          // over-serve rather than under-serve
-    const pull = makeFrontierReplay({ rail: bo.rail, subtypes: SUBTYPES, sendToPeer: () => {} });
+    const pull = makeFrontierReplay({ mayServe: () => true, rail: bo.rail, subtypes: SUBTYPES, sendToPeer: () => {} });
     let landed = 0;
     for (const b of batches) landed += (await pull.onBatch('peer:ada', b)).landed;
     expect(landed).toBe(0);                                             // bo had everything — nothing double-lands
@@ -195,7 +195,7 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     const ada = await device('webid:ada', bindings);
     await append(ada, 5);
     const sent = [];
-    const serve = makeFrontierReplay({
+    const serve = makeFrontierReplay({ mayServe: () => true,
       rail: ada.rail, subtypes: SUBTYPES, offerThreshold: 3,
       sendToPeer: (a, p) => sent.push(p),
     });
@@ -243,7 +243,7 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     const bindings = new Map();
     const bo = await device('webid:bo', bindings);
     const requests = [];
-    const pull = makeFrontierReplay({
+    const pull = makeFrontierReplay({ mayServe: () => true,
       rail: bo.rail, subtypes: SUBTYPES,
       sendToPeer: (addr, p) => { if (p.subtype === SUBTYPES.request) requests.push(p); },
     });

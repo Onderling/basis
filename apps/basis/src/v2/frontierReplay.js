@@ -70,6 +70,7 @@ function shuffled(list) {
  * @param {(circleId: string) => Promise<object[]>|object[]} [deps.statementsFor]  serve-set override
  * @param {(circleId: string) => void} [deps.onChange]
  * @param {(fromPeerAddr: string, circleId: string) => Promise<boolean>|boolean} [deps.mayServe]
+ *   whether to answer this peer's request (circleLanes `serveMembersOnly`). Without it nobody is answered.
  * @param {number} [deps.limit]      per-round statement cap (default the registered window param)
  * @param {number} [deps.chunkSize]  statements per chunk (default the registered chunk-size param)
  * @param {number} [deps.offerThreshold]  provider: above this many missing, offer first (default param)
@@ -147,7 +148,8 @@ export function makeFrontierReplay({
     if (typeof circleId !== 'string' || !circleId) return;
     if (isOwnAsk(payload)) return;   // my own ask, come back to me: never answered here
     try {
-      if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
+      // who may ask is the composer's to say (circleLanes `serveMembersOnly`); a lane nobody said it for serves nobody
+      if (typeof mayServe !== 'function' || !(await mayServe(fromPeerAddr, circleId))) return;
       const all = typeof statementsFor === 'function'
         ? (await statementsFor(circleId)) ?? []
         : rail.storedStatements(circleId);

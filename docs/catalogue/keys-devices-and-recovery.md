@@ -133,11 +133,13 @@ person's, and whether the device's lock lets the words be shown, are decided onc
 - A device restored from a file written before a re-key, or without the file in the phrase step, comes back at an
   older epoch: the members refuse what it sends and it
   does not hear what they send, so its history never answers. In the retire and revoke ceremonies (the phrase is in
-  hand), a circle with other members that did not answer is asked again from each later epoch in turn, up to
-  `circle.restoreEpochSeekSteps`. The device stops at the first epoch a member answers at, and the ceremony then
-  re-keys above it. When no epoch answers, it goes back to the epoch it started from. Lives in
-  `apps/basis/src/v2/restoreEpochSeek.js` and `apps/basis/src/core/agent/membersEpoch.js` (`seekMembersEpoch`). Proof:
-  `apps/basis/test/restoreFromFileBeforeRekey.relay.test.js`.
+  hand), a circle with other members that did not answer is asked again from the addresses of the epochs
+  above the highest its own rows prove, up to `circle.restoreEpochSeekSteps`, and of the ones those rows show live: side
+  by side, as many in one answer window as a relay lets one connection hold. The device moves once, to the epoch a member answers at, and
+  the ceremony then re-keys above it. When none answers, it has not moved. Lives in
+  `apps/basis/src/v2/restoreEpochSeek.js`, `apps/basis/src/core/agent/membersEpoch.js` (`seekMembersEpoch`) and
+  `apps/basis/src/core/agent/otherEpochs.js`. Proof: `apps/basis/test/restoreFromFileBeforeRekey.relay.test.js`,
+  `apps/basis/test/restoreSeekCutOff.relay.test.js`, `apps/basis/test/restoreSeekManyCircles.relay.test.js`.
 
 ## A member who missed a re-key
 

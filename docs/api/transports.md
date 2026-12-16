@@ -288,7 +288,7 @@ backoff (capped at 30s) until `disconnect()`. Also supports the relay's opt-in p
 protocol (`registerPushToken`/`unregisterPushToken`). Uses `ws` in Node.js and falls back to
 `globalThis.WebSocket` in browsers.
 
-**Methods:** `addAddress()` · `_bindAddress()` · `setPrimaryDevice()` · `_unbindAddress()` · `canReach()` · `connect()` · `disconnect()` · `_put()` · `registerPushToken()` · `unregisterPushToken()` · `forgetPeer()`
+**Methods:** `addAddress()` · `_bindAddress()` · `setPrimaryDevice()` · `_unbindAddress()` · `canReach()` · `connect()` · `renewSocket()` · `disconnect()` · `_put()` · `registerPushToken()` · `unregisterPushToken()` · `forgetPeer()`
 
 ## `src/RendezvousTransport.js`
 

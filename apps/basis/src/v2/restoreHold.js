@@ -317,6 +317,17 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
         look().catch(() => {});
       });
     },
+    /**
+     * Ask for what is still held and wait for it as `whenAnswered` does; halfway, what is held then is asked once more:
+     * one question lost on its way (or refused because it overtook the announcement it follows) must not fail the act.
+     * @param {(circleId: string, lanes: string[]) => void} ask   never waits
+     */
+    async askUntilAnswered(circleIds, lanes, ms, ask) {
+      const askHeld = async () => { for (const c of await this.heldOf(circleIds, lanes)) ask(c, lanes); };
+      await askHeld();
+      const again = setTimeout(() => { askHeld().catch(() => {}); }, Math.floor(ms / 2));
+      try { return await this.whenAnswered(circleIds, lanes, ms); } finally { clearTimeout(again); }
+    },
     /** Called with the reason when the hold lifts everywhere (the mark is written there). */
     onLift(cb) { liftListeners.add(cb); return () => liftListeners.delete(cb); },
     /** Called on every answer that may free something (`{circleId, lane}` or `{all: true}`): what was held is tried again. */

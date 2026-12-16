@@ -7,7 +7,8 @@
  * vain, and one after the other those waits add up to minutes.
  *
  * Each question may speak only as the address it is asked from (`requireSendAs`): it is never held for later and never
- * leaves as anybody else. One lane is enough to learn who answers; the device asks for its history once it stands there.
+ * leaves as anybody else. The two lanes a ceremony signs in are asked: a member who still admits only a lower epoch than
+ * the one the device goes to cannot answer it there, and what their circle waits for has to come now.
  * `close` ends it all, whatever came of it: the addresses are no longer ours, and the connections they were on are renewed.
  * A relay has no frame that gives an address back, and lets one connection hold so many (64): closed on this side only,
  * each kept its place, and after a few epochs in eight circles the relay refused every address, the right ones too (phone
@@ -17,6 +18,7 @@ import { deriveCircleRoot, deriveCircleAddress, circleIdentity, circleAddressSig
 import { VaultMemory } from '@onderling/vault';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../../v2/membershipRail.js';
+import { KEY_CATCHUP_SUBTYPES } from '../../v2/keyRail.js';
 
 /** How many addresses a relay lets one connection hold: the relay's own ceiling, the same number (pinned by a test). */
 export const RELAY_ADDRESSES_PER_CONNECTION = param({ key: 'circle.relayAddressesPerConnection', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 64 });
@@ -83,9 +85,11 @@ export function createOtherEpochs({ secure, register, rootMove, relaysFor, send,
         ask: (membersAt) => {
           for (const p of mine) {
             for (const to of membersAt.get(p.circleId) ?? []) {
-              Promise.resolve(send(to, { subtype: MEMBERSHIP_CATCHUP_SUBTYPES.request, circleId: p.circleId, answerEmpty: true, asker: askerId }, {
-                circleId: p.circleId, sendAs: p.address, requireSendAs: true, guarantee: 'now', retryDelays: [],
-              })).catch(() => { /* refused there, or away: no answer is the answer */ });
+              for (const subtype of [MEMBERSHIP_CATCHUP_SUBTYPES.request, KEY_CATCHUP_SUBTYPES.request]) {
+                Promise.resolve(send(to, { subtype, circleId: p.circleId, answerEmpty: true, asker: askerId }, {
+                  circleId: p.circleId, sendAs: p.address, requireSendAs: true, guarantee: 'now', retryDelays: [],
+                })).catch(() => { /* refused there, or away: no answer is the answer */ });
+              }
             }
           }
         },

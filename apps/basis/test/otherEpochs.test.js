@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
 import { DEFAULT_MAX_ADDRESSES_PER_CONNECTION } from '@onderling/relay';
+import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/membershipRail.js';
+import { KEY_CATCHUP_SUBTYPES } from '../src/v2/keyRail.js';
 import { createOtherEpochs, RELAY_ADDRESSES_PER_CONNECTION } from '../src/core/agent/otherEpochs.js';
 
 const profileSeed = new Uint8Array(32).fill(7);
@@ -29,7 +31,8 @@ describe('asking from the other epochs\' addresses, without moving', () => {
     expect(places.epochOf('c', 'elsewhere')).toBeNull();
     expect(places.epochOf('d', at(2, 'c'))).toBeNull();
     places.ask(new Map([['c', new Set(['bea'])]]));
-    expect(sent.map((s) => [s.to, s.o.sendAs, s.o.requireSendAs, s.o.guarantee])).toEqual([['bea', at(1, 'c'), true, 'now'], ['bea', at(2, 'c'), true, 'now']]);
+    const lanes = [MEMBERSHIP_CATCHUP_SUBTYPES.request, KEY_CATCHUP_SUBTYPES.request];   // both lanes a retire signs in
+    expect(sent.map((s) => [s.to, s.payload.subtype, s.o.sendAs, s.o.requireSendAs, s.o.guarantee])).toEqual([1, 2].flatMap((e) => lanes.map((lane) => ['bea', lane, at(e, 'c'), true, 'now'])));
     await places.close();
     expect([...held]).toEqual([]);
     expect(renewed, 'the connection is renewed once the addresses are gone, so their places come free').toEqual([[]]);

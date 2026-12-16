@@ -3091,6 +3091,27 @@ admin was never told that a member's key forked.
 statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
 the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.
 
+## 2026-12-16 — A retire goes above the highest epoch any member answers at, not the first (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** the lost phone retired a device after the recovery file was made, and one member was away then. Restored from
+that file, the new phone asked where its members stand, and that member answered first, at the epoch before the re-key
+they missed. The retire went one up from there: to the very epoch the lost phone holds. It said it was done, and the
+lost phone's keys opened the new addresses. Seen in a test with two members in one circle.
+
+**Decision:** the epoch the phone stands at is asked beside the others, so an answer there no longer ends the search. A
+search goes on until every member asked has answered, or its window ends, and the highest epoch answered wins. Both lanes
+a ceremony signs in are asked from every address: a member who is behind cannot answer where the phone goes, and their
+circle would stay held for good.
+
+**Limits, named:** with one member away every retire waits the whole window (15 s; more than one where the addresses do
+not fit in one round). When ONLY the member who is behind is there, the retire still goes to the epoch the lost phone
+holds. A member who is behind in a circle with nobody else does not learn the new address: nothing there tells them of
+the move they missed.
+
+**Where:** `restoreEpochSeek.js` (`createMemberAnswers`), `membersEpoch.js`, `otherEpochs.js`.
+
 ## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
 
 **Status:** decided; built with this entry.
@@ -3116,7 +3137,7 @@ nine circles the relay refused the rest.
 
 **Decision:** the device stays where it stands. For one answer window it also listens at the addresses the other
 epochs give each circle, as it does at a former one, and asks every member from each of them at once, on the
-membership lane only. It moves once, to the address a member's answer arrived at. The epochs: the highest its own rows
+two lanes a retire signs in. It moves once, to the highest address a member's answer arrived at. The epochs: the highest its own rows
 show live, six above every epoch those rows prove (or above where it stands, if that is higher), then the rows' other
 live ones. What does not fit in a relay's 64 goes in a next round. Every extra address is closed again whatever comes
 of it, and the connection is renewed after each round: a relay has no frame that gives an address back. The new connection holds every address before the old one closes, so nothing sent meanwhile is lost. An answer

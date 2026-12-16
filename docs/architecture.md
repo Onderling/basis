@@ -1711,14 +1711,15 @@ derives one of the file's own addresses, within the bound the seek below uses (`
 2026-12-14); a file whose own addresses prove nothing under this phrase is refused in words, never read as the first
 epoch. Without the file the device comes back at its persona's first epoch. A persona received later comes back at the epoch
 its own rows prove by the same rule; with none proven, at its first. Any of these may be one the members have retired. So before the retire
-ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at
-(`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
-whatever the members' doors say. When no member answers, it asks from the other epochs' addresses side by
-side: the highest its own rows show live, the ones above every epoch those rows prove, then the rows' other live ones
+ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at and from the
+other epochs' addresses side by side (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
+whatever the members' doors say. The other epochs are the highest its own rows show live, the ones above every epoch those rows prove, then the rows' other live ones
 (`otherEpochs.js`). It stays where it is meanwhile and listens at those addresses too, as many in one answer window as a
 relay lets one connection hold. They are closed again whatever comes of it, and the connection is renewed, because a
-relay keeps an address's place until the connection ends. It moves once, to the epoch whose address a
-member's answer arrived at, writes that down, and the ceremony then re-keys above it. A hold that was answered earlier
+relay keeps an address's place until the connection ends. It moves once, to the HIGHEST epoch a
+member's answer arrived at, writes that down, and the ceremony then re-keys above it. Not to the first: a member who
+missed the last re-key still admits the epoch before it, and a re-key from there goes to the epoch the lost phone holds.
+So a search goes on until every member answered or its window ends. A hold that was answered earlier
 does not count for this: the answer must be a fresh one, and say at which address it arrived. When none answers (the
 members are all away), the device has not moved. The next press seeks again, however soon. A hold the pod
 lifted meanwhile lets the ceremony go on without a member's answer: it then speaks from the highest epoch the person's

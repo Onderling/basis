@@ -39,6 +39,16 @@ describe('a restored device finds the epoch its members hold', () => {
     expect(moves).toEqual([12]);
   });
 
+  it('asked to look where it stands too: stays there when that is the highest, and goes on when another answers higher', async () => {
+    const stays = harness([4]);
+    expect(await stays.seek.seek(4, { first: [2], here: true })).toEqual({ found: 4, tried: [4, 2, 5, 6, 7, 8, 9, 10] });
+    expect(stays.moves).toEqual([]);
+    const moves = [];
+    const seek = createRestoreEpochSeek({ moveTo: async (e) => { moves.push(e); }, answeredAmong: async (epochs) => (epochs.includes(4) && epochs.includes(5) ? 5 : null), logger: quiet });
+    expect((await seek.seek(4, { here: true })).found).toBe(5);
+    expect(moves).toEqual([5]);
+  });
+
   it('a bound of 0 asks nothing and moves nowhere', async () => {
     const { seek, moves, asked } = harness([1], 0);
     expect(await seek.seek(0)).toEqual({ found: null, tried: [] });
@@ -61,23 +71,43 @@ describe('a restored device finds the epoch its members hold', () => {
 
 describe('at which of several addresses does a member answer', () => {
   const places = { 'mine-2': 2, 'mine-3': 3 };
-  const set = (waitMs = 40) => {
+  const set = (waitMs = 40, moreMs = 20) => {
     const asks = [];
     const answers = createMemberAnswers({
       membersOf: async () => [{ webid: 'me', circleAddress: 'my-row' }, { webid: 'bea', circleAddress: 'bea-1', circleAddresses: ['bea-1', 'bea-2'] }],
-      selfRefOf: () => 'me', addressOf: () => 'mine-now', ask: () => {}, waitMs,
+      selfRefOf: () => 'me', waitMs, moreMs,
     });
-    const run = () => answers.answeredAt(['c'], { placeOf: (_c, a) => places[a] ?? null, ask: (at) => asks.push([...at.get('c')]) });
+    const run = () => answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: (at) => asks.push([...at.get('c')]) });
     return { answers, asks, run };
   };
   const tick = () => new Promise((r) => { setTimeout(r, 5); });
 
-  it('the place the first member\'s answer arrived at', async () => {
+  it.each([['the higher one first', ['mine-3', 'mine-2']], ['the lower one first', ['mine-2', 'mine-3']]])('the highest epoch an answer arrived at: %s', async (_what, order) => {
     const { answers, run } = set();
     const r = run(); await tick();
-    answers.tell({ circleId: 'c', from: 'bea-2', to: 'mine-3' });
-    answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-2' });
-    expect(await r).toBe(3);
+    for (const to of order) { answers.tell({ circleId: 'c', from: 'bea-1', to }); await tick(); }
+    expect(await r).toEqual({ epoch: 3, everyone: true });
+  });
+
+  it('a first answer at the end of the window still leaves the others a moment', async () => {
+    const { answers, run } = set(30, 60);
+    const r = run();
+    setTimeout(() => answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-2' }), 15);
+    setTimeout(() => answers.tell({ circleId: 'c', from: 'bea-2', to: 'mine-3' }), 45);
+    expect(await r).toEqual({ epoch: 3, everyone: true });
+  });
+
+  it('while a member has not answered, it goes on to the end of the window', async () => {
+    const rows = [{ webid: 'bea', circleAddress: 'bea-1' }, { webid: 'cas', circleAddress: 'cas-1' }];
+    const answers = createMemberAnswers({ membersOf: async () => rows, selfRefOf: () => 'me', waitMs: 120, moreMs: 10 });
+    const run = () => answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: () => {} });
+    const slow = run(); await tick();
+    answers.tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
+    setTimeout(() => answers.tell({ circleId: 'c', from: 'bea-1', to: 'mine-3' }), 60);   // long after `moreMs`
+    expect(await slow).toEqual({ epoch: 3, everyone: true });
+    const alone = run(); await tick();
+    answers.tell({ circleId: 'c', from: 'cas-1', to: 'mine-2' });
+    expect(await alone).toEqual({ epoch: 2, everyone: false });
   });
 
   it('asks only the other members, twice in the window, and ends with null', async () => {
@@ -90,7 +120,7 @@ describe('at which of several addresses does a member answer', () => {
     ['the person\'s own other device', { circleId: 'c', from: 'my-row', to: 'mine-2' }],
     ['someone on no row', { circleId: 'c', from: 'cas', to: 'mine-2' }],
     ['an answer that does not say where it arrived', { circleId: 'c', from: 'bea-1' }],
-    ['an answer at the address presented now', { circleId: 'c', from: 'bea-1', to: 'mine-now' }],
+    ['an answer at an address not asked from', { circleId: 'c', from: 'bea-1', to: 'mine-now' }],
     ['an answer in another circle', { circleId: 'd', from: 'bea-1', to: 'mine-2' }],
   ])('does not count: %s', async (_what, answer) => {
     const { answers, run } = set();

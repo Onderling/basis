@@ -15,7 +15,7 @@ import { createEpochReader } from './restoreEpochFromFile.js';
  * @param {(circleId: string) => string} a.pidOf    the persona a circle is joined as
  * @param {(circleId: string) => string} a.selfRefOf  this device's self in the circle
  * @param {Function} a.callSkill                    the agent's waist
- * @param {{answeredHere: Function, answeredAt: Function}} a.memberAnswers  does a member answer, here or at which address (restoreEpochSeek.js)
+ * @param {{answeredAt: Function}} a.memberAnswers  the highest epoch a member answers at (restoreEpochSeek.js)
  * @param {{listenAt: Function, room: Function}} a.otherEpochs       listen and ask at the other epochs' addresses (otherEpochs.js)
  * @param {(circleId: string) => Promise<boolean>} a.ownAddressRetired  the address presented there is retired, by this device's own lane
  * @param {{installIn: Function, tell: Function}} a.rootMove  what follows a move of the root (circleRootMove.js)
@@ -48,7 +48,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
   };
   /** A RESTORED DEVICE FINDS THE EPOCH ITS MEMBERS HOLD (restoreEpochSeek.js). Only in a ceremony: the later epochs'
    *  roots derive from the phrase, which a restored device does not keep. Per persona, the held circles that have another
-   *  member are asked from the other epochs' addresses side by side; the device moves once, to the one answered at. */
+   *  member are asked from the other epochs' addresses side by side; the device moves once, to the highest one answered at. */
   const epochSeeking = new Map();   // pid → the running seek, one at a time
   // every circle this self is in (the root is persona-wide), the ones named here too
   const circlesOfPersona = async (pid, named) => {
@@ -74,8 +74,6 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
       if (sought?.has(pid)) continue;
       const profileSeed = root.deriveAgentSeed(pid);
       const mine = new Set(circles);
-      // one member answering in ANY circle keeps the whole persona here: the epoch is persona-wide, one root for every circle
-      if (everyCircle && !epochSeeking.has(pid) && (await memberAnswers.answeredHere(circles)).size) continue;   // a member answers here: stay
       // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
       const moved = await circlesOfPersona(pid, circles);
       if (!epochSeeking.has(pid)) {
@@ -83,15 +81,18 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
           moveTo: (epoch) => standAt(rt, profileSeed, epoch, moved),
           // a fresh answer, not the hold's: a circle the hold counts answered must answer again, at an address asked from
           answeredAmong: async (epochs) => {
-            const left = epochs.flatMap((epoch) => [...mine].map((circleId) => ({ circleId, epoch })));
+            let left = epochs.flatMap((epoch) => [...mine].map((circleId) => ({ circleId, epoch })));
+            let highest = null;
             while (left.length) {   // as many at once as the relay has places for; most often that is all of them
               const round = left.splice(0, otherEpochs.room([...mine]));
               const places = await otherEpochs.listenAt({ profileSeed, at: round });
               let found = null;
-              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { placeOf: places.epochOf, ask: places.ask }); } finally { await places.close(); }
-              if (found !== null) return found;
+              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: places.ask }); } finally { await places.close(); }
+              if (found) highest = Math.max(highest ?? found.epoch, found.epoch);
+              if (found?.everyone && new Set(round.map((p) => p.circleId)).size === mine.size) break;   // nobody is left who may be further on
+              if (highest !== null) left = left.filter((p) => p.epoch > highest);
             }
-            return null;
+            return highest;
           },
         });
         const reader = createEpochReader(profileSeed);
@@ -99,8 +100,9 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
         const above = await highestEpochOnRows(profileSeed, circles, reader);
         // asked again after those reads: another ceremony may have started this persona's seek meanwhile
         if (!epochSeeking.has(pid)) {
-          epochSeeking.set(pid, seek.seek(rt.circleRoot.epoch, { first, above })
-            .then(async (r) => { if (r.found !== null) await rt.keepCircleRoot(); return r; })
+          const stood = rt.circleRoot.epoch;
+          epochSeeking.set(pid, seek.seek(stood, { first, above, here: everyCircle })
+            .then(async (r) => { if (r.found !== null && r.found !== stood) await rt.keepCircleRoot(); return r; })
             .finally(() => epochSeeking.delete(pid)));
         }
       }

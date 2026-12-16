@@ -366,6 +366,7 @@ import CircleMijScreen from './CircleMijScreen.js';   // mij#personas — the "M
 import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven cards (web twin: web/v2/introDeck.js)
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
+import { createOpenDecisions } from '../../../../basis/src/v2/openDecisions.js';
 import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
 import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
@@ -3045,6 +3046,7 @@ export default function CircleLauncherScreen({
       <>
       <CircleDetail
         noRelay={!relayKnown}
+        governance={govPolicy}
         circleStoreFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
         onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         onCloseRemoved={async () => {
@@ -3556,6 +3558,8 @@ function LauncherTile({ circle: c, preview, pending, isPinned = false, isMuted =
 function CircleDetail({
   // this device knows no relay: the composer says the message waits (the relay question's predicate, web parity)
   noRelay = false,
+  // the phone's ONE governance binding: which decisions are still open here (openDecisions.js)
+  governance = null,
   // "Pin to +" on an attach entry (`onPinEntry(entry)`), and a bookmark opened from the "+" sheet (`openOp`: that op's
   // form, run once the circle's menu has resolved, then `onOpenOpDone()`)
   onPinEntry = null, openOp = null, onOpenOpDone = null,
@@ -3692,6 +3696,17 @@ function CircleDetail({
   // drops the acknowledgement flag; the caretaker notice is the one reader that needs it.
   const [rosterRows, setRosterRows] = useState(null);
   const [mutedActors, setMutedActors] = useState(new Set());   // the person-mute hide set (web parity)
+  // "A decision opened" only while it is open: read at open, and again when a decision or the membership moves (web parity)
+  const [openDecisions, setOpenDecisions] = useState(null);
+  useEffect(() => {
+    setOpenDecisions(null);
+    if (!circle?.id || !governance) return undefined;
+    let alive = true;
+    const reader = createOpenDecisions({ governance: () => governance, circleId: circle.id, onChange: (ids) => { if (alive) setOpenDecisions(ids); } });
+    const stop = reader.follow(eventLog);
+    reader.refresh();
+    return () => { alive = false; stop(); };
+  }, [circle?.id, governance, eventLog]);
   const rows = useMemo(() => chatRows({
     events:    eventLog?.query ? eventLog.query({ excludeMuted: true }) : [],
     circles,
@@ -3707,10 +3722,11 @@ function CircleDetail({
     members:   tabMembers,
     // The person-mute HIDE filter (mute lands + hides; unmute restores — the sitting's rule).
     excludeActors: mutedActors,
+    openDecisions,
     viewerId:  mandateViewer.viewerWebid ?? null,
     policy:    policy?.revealPolicy ?? 'pairwise',
   }), [eventLog, circles, circle?.id, allowedKinds, streamTick,
-    tabMembers, mutedActors, mandateViewer, policy]);
+    tabMembers, mutedActors, mandateViewer, openDecisions, policy]);
   // Conversation memory — a ref so the bot reads the LATEST rows without re-creating.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;

@@ -25,6 +25,8 @@ import { goDark } from '../../e2e-journeys/journeys/_app.mjs';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
+import { createHistoryPodMedium } from '../src/v2/historyMirror.js';
+import { solidShapedPod, POD_ROOT } from './support/solidShapedPod.js';
 import { pullCircleLanes } from '../src/v2/circleLanes.js';
 import { EventLog } from '../src/eventLog.js';
 import { createAppDeliveryMap } from '../src/v2/deliveryState.js';
@@ -99,10 +101,12 @@ describe('an address change reaches every member', () => {
   /**
    * Anna's phone is gone and a new one is restored from her phrase and her recovery file, up to where a shell leaves it:
    * the file read, the enrol offer taken, its history asked. Bea hears nothing meanwhile. `olderFile`: the file was
-   * written before her last re-key, so it brings the new phone back at an address the members have retired.
+   * written before her last re-key, so it brings the new phone back at an address the members have retired. `pod`: both
+   * phones keep their history there (a Map), and the new one reads it back.
    */
-  const restored = async (size, { olderFile = false } = {}) => {
-    const s = await setup(size);
+  const restored = async (size, { olderFile = false, pod = null } = {}) => {
+    const onPod = pod ? { provisionHistoryMirror: async (strategy) => createHistoryPodMedium({ podSource: solidShapedPod(pod), podRoot: POD_ROOT, strategy }) } : {};
+    const s = await setup(size, { phoneOpts: onPod });
     const exportFile = async () => { const x = await s.phone.agent.callSkill('household', 'exportRecoveryFile', {}); expect(x.ok, JSON.stringify(x)).toBe(true); return x.file; };
     const early = olderFile ? await exportFile() : null;
     const first = s.phone.agent.circleAddressFor(s.circle);
@@ -112,9 +116,13 @@ describe('an address change reaches every member', () => {
       expect(await until(async () => { const l = await liveOn(m, s.circle, s.phone.pubKey); return l.includes(held) && !l.includes(first) ? true : null; }, { timeout: 30_000, step: 250 }), 'a member never took the re-key').toBe(true);
     }
     const file = early ?? await exportFile();
+    if (pod) {
+      await s.phone.agent.callSkill('household', 'flushHistoryMirror', {});
+      expect([...pod.keys()].some((k) => k.endsWith('basis/history/head.json')), 'the history never reached the pod').toBe(true);
+    }
     await stop(s.phone);
     const back = goDark(s.bea);
-    const disk = { ...newDisk(), restoreAnswerWaitMs: 3000 };
+    const disk = { ...newDisk(), restoreAnswerWaitMs: 3000, ...onPod };
     const pre = await boot('restored-pre', { ownerRootVault: disk.ownerRootVault, chatVault: disk.chatVault });
     expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: s.phrase, file })).toMatchObject({ ok: true, reloadRequired: true });
     await stop(pre);
@@ -253,6 +261,15 @@ describe('an address change reaches every member', () => {
         await bothWays(s, s.fresh);
       }, T);
 
+      // the pod's copy holds the person's own retirement of that address: the phone knows, so the line names the retire alone
+      it('is restored from a file older than the last re-key, with its history on a pod: the line names the retire', async () => {
+        const s = await restored(size, { olderFile: true, pod: new Map() });
+        s.back();
+        expect(await until(() => (s.fresh.agent.restoreHoldStatus?.()?.answer === 'read' ? true : null), { timeout: 20_000, step: 250 }), 'the pod was never read').toBe(true);
+        expect(await s.fresh.agent.cannotSpeakIn(s.circle, { historyAway: true })).toBe('retire-first');
+        expect(await s.fresh.agent.cannotSpeakIn(s.circle)).toBe('retire-first');
+      }, T);
+
       // Until the retire runs, this phone speaks from an address the members have retired: what the person writes there
       // would be shown as sent and reach nobody, also after the retire. So it is kept, says so, and goes out after it.
       it('is restored from a file older than the last re-key, and writes before it retires its other devices', async () => {
@@ -266,7 +283,7 @@ describe('an address change reaches every member', () => {
         const ts = Date.now(); const text = 'voor het opruimen';
         s.freshLog.append({ id: 'before-retire', type: 'chat-message', ts, actor: 'me', payload: { circleId: s.circle, text } });
         await broadcastCircleFanOut({ rawCallSkill: skill(s.fresh), circleId: s.circle, msgId: 'before-retire', text, ts, deliveryStateMap: map, signStatement: (c, m) => s.fresh.chatRail.signEntry(c, m) });
-        expect([map.get('before-retire'), map.reasonOf('before-retire')], 'the line says what it waits for').toEqual(['pending', 'circle-history']);
+        expect([map.get('before-retire'), map.reasonOf('before-retire')], 'the line says what it waits for').toEqual(['pending', 'history-or-retire']);
         expect((await s.fresh.agent.callSkill('tasks', 'addTask', { circleId: s.circle, text: 'taak voor het opruimen' }))?.ok).toBe(true);
         // the other lanes a person acts in: a task is kept here and follows; a proposal is refused in words, not lost
         const gov = bindCircleGovernance({

@@ -767,6 +767,10 @@
         "text": "Wacht tot je je andere apparaten intrekt. Daarna gaat het vanzelf.",
         "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
       },
+      "history_or_retire_waiting": {
+        "text": "Wacht op een antwoord van een ander lid van deze kring, of tot je je andere apparaten intrekt. Daarna gaat het vanzelf.",
+        "doc": "A line written on a restored device that still has to retire the person's other devices, in a circle where no member answered: they may be away, or may have retired the address this device came back at (nobody tells it). Either one lets the line go: kept here, signed and sent by itself. Not a failure, no retry."
+      },
       "address_waiting": {
         "text": "Wacht op je nieuwe adres in deze kring, van je andere apparaat. Zodra dat er is, gaat dit vanzelf.",
         "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."

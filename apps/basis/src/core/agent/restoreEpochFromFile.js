@@ -11,12 +11,48 @@
  * file, so a root in it would undo the removal. What the file does carry is this person's own address in each circle
  * (`own`, the announcement the export minted). That is only a HINT: an epoch counts only when the phrase derives that
  * very address from it, so nothing a lost device holds decides the epoch. The search is bounded (CIRCLE_ROOT_EPOCH_BOUND,
- * the same bound the ceremony's seek uses).
+ * the same bound a row of this person is read with).
  */
 import { deriveCircleRoot, deriveCircleAddress } from '@onderling/core';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
-/** How far a seek for a self's circle-root epoch looks: the ceremony's seek and the file's, one bound. */
-export const CIRCLE_ROOT_EPOCH_BOUND = 16;
+/** How far a self's circle-root epoch is looked for, off a row or a file: the retires and removals one person may do. */
+export const CIRCLE_ROOT_EPOCH_BOUND = param({ key: 'circle.rootEpochBound', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 64 });
+
+/**
+ * WHICH EPOCH AN ADDRESS OF ONE SELF IS FROM. An address belongs to one epoch at most, and deriving one is the whole cost
+ * (milliseconds each). A self's circles move together, so the epochs found already are tried first: the first circle is
+ * searched from the bound down, the next ones mostly take one derivation. What was derived is kept for the reader's life.
+ * @param {Uint8Array} seed   the self's profile seed
+ * @param {number} [bound]
+ * @param {(root: Uint8Array, circleId: string) => string} [derive]
+ * @returns {{known: (circleId: string, address: string) => number|null, epochOf: (circleId: string, address: string) => number|null}}
+ *   `known`: only among the epochs found already; `epochOf`: those, then every other up to the bound
+ */
+export function createEpochReader(seed, bound = CIRCLE_ROOT_EPOCH_BOUND, derive = deriveCircleAddress) {
+  const found = new Set();
+  const roots = new Map();
+  const derived = new Map();   // circleId → Map(epoch → address)
+  const isAt = (circleId, epoch, address) => {
+    if (!derived.has(circleId)) derived.set(circleId, new Map());
+    const of = derived.get(circleId);
+    if (!of.has(epoch)) {
+      if (!roots.has(epoch)) roots.set(epoch, deriveCircleRoot(seed, epoch));
+      of.set(epoch, derive(roots.get(epoch), circleId));
+    }
+    return of.get(epoch) === address;
+  };
+  const known = (circleId, address) => [...found].find((e) => isAt(circleId, e, address)) ?? null;
+  return {
+    known,
+    epochOf(circleId, address) {
+      const before = known(circleId, address);
+      if (before !== null) return before;
+      for (let e = bound; e >= 0; e -= 1) if (!found.has(e) && isAt(circleId, e, address)) { found.add(e); return e; }
+      return null;
+    },
+  };
+}
 
 /**
  * Per self, the highest epoch whose root derives one of the file's own addresses.
@@ -31,21 +67,15 @@ export const CIRCLE_ROOT_EPOCH_BOUND = 16;
 export function epochsFromOwnAddresses({ profileSeedOf, pids, snapshots, bound = CIRCLE_ROOT_EPOCH_BOUND } = {}) {
   const epochs = {};
   const unmatched = [];
-  const seeds = new Map((pids ?? []).map((pid) => [pid, profileSeedOf(pid)]));
+  const readers = (pids ?? []).map((pid) => [pid, createEpochReader(profileSeedOf(pid), bound)]);
   for (const [circleId, snap] of Object.entries(snapshots ?? {})) {
     const address = snap?.own?.circleAddress;
     if (typeof address !== 'string' || !address) continue;
-    let found = false;
-    for (const [pid, seed] of seeds) {
-      for (let e = bound; e >= 0; e -= 1) {
-        if (deriveCircleAddress(deriveCircleRoot(seed, e), circleId) !== address) continue;
-        epochs[pid] = Math.max(epochs[pid] ?? 0, e);
-        found = true;
-        break;
-      }
-      if (found) break;
-    }
-    if (!found) unmatched.push(circleId);
+    // every self's epochs found already, before any self is searched: a circle of the second self costs the first no search
+    const by = (how) => { for (const [pid, r] of readers) { const e = r[how](circleId, address); if (e !== null) return [pid, e]; } return null; };
+    const hit = by('known') ?? by('epochOf');
+    if (hit) epochs[hit[0]] = Math.max(epochs[hit[0]] ?? 0, hit[1]);
+    else unmatched.push(circleId);
   }
   return { epochs, unmatched };
 }

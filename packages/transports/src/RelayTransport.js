@@ -56,6 +56,8 @@ const PUSH_ACK_TIMEOUT_MS = param({ key: 'transports.pushAckTimeoutMs', scope: P
 const BIND_WAIT_WARN_MS = param({ key: 'transports.bindWaitWarnMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2_000 });
 // How long `disconnect()` waits for the socket's own close before it gives up waiting (the close still proceeds).
 const CLOSE_WAIT_MS = param({ key: 'transports.closeWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2_000 });
+// How long `renewSocket()` waits for the new socket before it answers (the socket goes on trying).
+const RENEW_WAIT_MS = param({ key: 'transports.renewWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5_000 });
 // A FRAME THE RELAY REFUSED AS OVER-RATE IS SENT AGAIN (ledger L1061). The relay's per-connection token bucket drops an
 // over-rate `send` and answers `OVER_RATE` naming the envelope's id; this transport keeps what it sent for a while, so
 // it can send exactly that frame again, paced, a capped number of times — after which the give-up path is told.
@@ -131,6 +133,10 @@ export class RelayTransport extends Transport {
   #primaryAcked = false;
   /** What this node serves the relay's seat (its own address only), sent on its own register frame. */
   #serves = [];
+  /** Every address the relay acked on THIS socket, removed since or not: each holds its place there until it closes. */
+  #taken             = new Set();
+  /** The push token the relay took, `{token, platform}`. */
+  #pushToken         = null;
   /** alias address → `primary: true` when it registers as the primary (from `addAddress`). */
   #primaryFlags = new Map();
   /** address → true once this device stepped DOWN from primary for it: it then registers as a standby (never takes a held address). */
@@ -226,7 +232,7 @@ export class RelayTransport extends Transport {
   get url() { return this.#relayUrl; }
   /** What this socket holds, for a diagnosis line: the addresses it asked the relay for, and which of them the relay acked. */
   get registrations() {
-    return { asked: [this.address, ...this.#signers.keys()].filter(Boolean), acked: [...this.#bound] };
+    return { asked: [this.address, ...this.#signers.keys()].filter(Boolean), acked: [...this.#bound], taken: [...this.#taken] };
   }
 
   /**
@@ -346,7 +352,8 @@ export class RelayTransport extends Transport {
   }
 
   // A socket cannot un-register a single address today, so removal takes effect on the next reconnect —
-  // the base class has already dropped it from the replay set, which is what makes that true.
+  // the base class has already dropped it from the replay set, which is what makes that true. Until then the
+  // address keeps its place among those the relay lets one connection hold: `renewSocket` gives it back now.
   _unbindAddress(address) {
     this.#signers.delete(address);
     this.#proved.delete(address);
@@ -382,6 +389,26 @@ export class RelayTransport extends Transport {
     // 'registered', which never happens when the relay is unreachable.
     // _put() already awaits #connectPromise internally, so sends queue safely.
     this.#openSocket().catch(() => {});
+  }
+
+  /**
+   * Go over to a new socket, which registers only the addresses still ours. For a caller that took many off and needs
+   * their places at the relay again. The new one is up and holds every address before the old one is closed, so nothing
+   * sent to us falls between them: the relay hands each address to the socket that proved it last. A new socket that
+   * does not come up in time goes on trying, as after any drop, and the old one is closed all the same.
+   * @returns {Promise<boolean>} the new socket is up with every address
+   */
+  async renewSocket() {
+    const old = this.#ws;
+    // closed on purpose, or gone already: the next socket starts with only what is ours
+    if (this.#stopped || this.#unprovenRelay || old?.readyState !== 1) return false;
+    this.#resetConnectPromise();
+    this.#openSocket().catch(() => { /* its own close asks for the next */ });
+    const up = () => this.#ws !== old && this.connected && this.#primaryAcked && [...this.#signers.keys()].every((a) => this.#bound.has(a));
+    const deadline = Date.now() + RENEW_WAIT_MS;
+    while (!up() && !this.#stopped && Date.now() < deadline) await new Promise((r) => { setTimeout(r, 25); });
+    try { old.close(); } catch { /* it is gone */ }
+    return up();
   }
 
   async disconnect() {
@@ -625,10 +652,11 @@ export class RelayTransport extends Transport {
       throw new TypeError('RelayTransport.registerPushToken: token required');
     }
     await this.#awaitConnected();
-    return this.#sendAndAwaitAck(
+    await this.#sendAndAwaitAck(
       { type: 'register-push-token', token, platform },
       'push-token-registered',
     );
+    this.#pushToken = { token, platform };   // the relay keeps it per socket: said again on each new one
   }
 
   /**
@@ -637,6 +665,7 @@ export class RelayTransport extends Transport {
    * @returns {Promise<void>}
    */
   async unregisterPushToken() {
+    this.#pushToken = null;
     await this.#awaitConnected();
     return this.#sendAndAwaitAck(
       { type: 'unregister-push-token' },
@@ -804,6 +833,7 @@ export class RelayTransport extends Transport {
       this.#proofsInFlight.clear();
       for (const a of this.#bound) this.#unboundWhy.set(a, { why: 'reconnect', at: Date.now() });
       this.#bound.clear();
+      this.#taken.clear();
       this.#primaryAcked = false;
       this.#sendRegister(this.address, this.#primaryDevice() === true);
       // Replay every alias — a new socket knows nothing about the last one.
@@ -813,6 +843,9 @@ export class RelayTransport extends Transport {
     ws.onmessage = (event) => {
       let msg;
       try { msg = parseUntrustedJson(event.data); } catch (err) { this._frameRefused(err); return; }
+
+      // A socket a newer one took over still hands us what the relay sent on it; about registrations it has no say left.
+      if (this.#ws && this.#ws !== ws && (msg.type === 'challenge' || msg.type === 'registered' || (msg.type === 'error' && !PER_FRAME_REFUSALS.has(String(msg.message ?? ''))))) return;
 
       // The relay demands proof: sign ITS nonce with the key behind the address we are claiming.
       // Note what the relay supplies and what it does not — it hands us a nonce, and we build the
@@ -839,11 +872,13 @@ export class RelayTransport extends Transport {
         // An alias landed: release whoever is awaiting `addAddress` for it. The connect promise
         // belongs to the primary, so an alias never resolves that one.
         this.#bound.add(address);
+        this.#taken.add(address);
         this.#settleBind(address);
         if (address !== this.address) return;
         // the socket's own address, acked: 'connect' once per socket (a re-register with a moved primary flag acks again)
         if (this.#primaryAcked) return;
         this.#primaryAcked = true;
+        if (this.#pushToken) this.#sendAndAwaitAck({ type: 'register-push-token', ...this.#pushToken }, 'push-token-registered').catch(() => { /* said again on the next socket */ });
         this.emit('connect', { address: this.address });
         const res = this.#connectResolve;
         this.#connectResolve = null;
@@ -923,6 +958,7 @@ export class RelayTransport extends Transport {
     };
 
     ws.onclose = () => {
+      if (this.#ws && this.#ws !== ws) return;   // a newer socket took over (`renewSocket`): nothing of that one is touched
       // Anything waiting on an ack from THIS socket will never get one; the alias stays in the
       // replay set and is re-proved on the next connect, but the caller is told now.
       this.#settleAllBinds(new Error('Relay: socket closed before the address was acknowledged'));

@@ -2855,7 +2855,8 @@ after the rotation, the key a lost device holds is an old version.
 and the key's version, and it names that version (`<version>:<signature>`). A receiver checks it against the person key
 the member's row shows, at that version, and nothing else: an older version is refused for good; a newer one is a
 rotation this device has not folded yet, so the announcement is answered as not taken and the copy that comes again
-after the fold is taken. A row with no person key takes no new address. At the join the proof is checked against the
+after the fold is taken. A row with no person key takes no new address; a word
+that names a key version is then answered as not yet, so the copy comes again once the join is folded (2026-12-16). At the join the proof is checked against the
 first person key the joiner's own pair brings (2026-12-11). A device that holds no person key vouches for nothing.
 
 An announcement vouched at a newer version than the receiver folded carries the root-revealed statement that made it
@@ -2992,13 +2993,17 @@ answers `recoveryWordsHere` without showing the words or asking for the device's
 
 **Context:** a phone restored from a file older than the last re-key comes back at an address the members have retired.
 A member's answer lifted the hold there, the line was signed with the retired address, was shown as sent, and reached
-nobody, also after the retire (seen over a relay in circles of two and three).
+nobody, also after the retire (seen over a relay in circles of two and three). No member answers a retired address any
+more (the entry below), so there the hold itself now keeps the line.
 
 **Decision:** (1) what counts is not who answered, but what this device's own membership lane shows. While the address it
 stands at in a circle is retired there, or is only being tried by the epoch seek, a line the person writes is kept, not
 signed. (2) It is signed from the new address and sent after the act that moves the address: the retire, the revoke of a
 device, or the next root taken from another device. (3) The bubble says which: on a restored device "Waiting until you
 retire your other devices", on any other "Waiting for your new address in this circle, from your other device".
+*Amended 2026-12-16:* since a circle's history is served to members only, nobody tells a restored device that its address
+is retired, unless its own history, read back from a pod, says so. While its retire is due and no member
+answered, the bubble names both ways out: a member's answer, or retiring the other devices.
 (4) A device that reads its own person's retirement of an address speaks to no member from it any more, as the device
 that retired it already did: the first lines after the move went out from the old address and were refused.
 
@@ -3085,3 +3090,45 @@ admin was never told that a member's key forked.
 **Limits, named:** once the person is back in, or the decision is closed, the line is gone from the conversation; the
 statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
 the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.
+
+## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** every retire and every device removal moves a person one epoch on. Past 16 their own recovery file was
+refused as not from this phrase, and their rows proved nothing.
+
+**Decision:** `CIRCLE_ROOT_EPOCH_BOUND` is 64. A self's circles move together, so the epochs found already are tried
+first (`createEpochReader`): one circle is searched, the next ones mostly take one derivation.
+
+**Limits, named:** past 64 it is as it was past 16. A file that is not from this phrase costs the whole search for each
+of its circles before it is refused.
+
+## 2026-12-16 — A restored device asks from every address it may have had at once, and moves only when a member answers (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** before a retire, a restored device looks for the epoch its members hold. It moved to each in turn and waited
+one answer window there, so with everybody away a press took minutes. It counted up from where it stood: restored with the
+phrase alone it stood at the first epoch, its own rows showed the eleventh, the members held the twelfth, and it never
+asked from there. And every address it had tried kept its place at the relay, which lets one connection hold 64, so in
+nine circles the relay refused the rest.
+
+**Decision:** the device stays where it stands. For one answer window it also listens at the addresses the other
+epochs give each circle, as it does at a former one, and asks every member from each of them at once, on the
+membership lane only. It moves once, to the address a member's answer arrived at. The epochs: the highest its own rows
+show live, six above every epoch those rows prove (or above where it stands, if that is higher), then the rows' other
+live ones. What does not fit in a relay's 64 goes in a next round. Every extra address is closed again whatever comes
+of it, and the connection is renewed after each round: a relay has no frame that gives an address back. The new connection holds every address before the old one closes, so nothing sent meanwhile is lost. An answer
+counts only from another member, and only when it says at which address it arrived. A question may leave only as the
+address it is asked from (`requireSendAs`), never held for later.
+
+**Rejected:** walking past every address and waiting once at the end. From an address a member refuses, the greeting is
+waited for in vain and later questions queue behind it, so a member who was online was missed.
+
+**Where:** `otherEpochs.js`, `membersEpoch.js`, `restoreEpochSeek.js`, and `renewSocket` in `RelayTransport.js`.
+
+**Limits, named:** for the time of one search the relay sees one device register all these addresses together, where it
+saw them one after the other on the same connection before. A member who answers after the window is found by the next press.
+An epoch is read
+off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove nothing, and a file is refused.

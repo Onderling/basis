@@ -1,0 +1,113 @@
+/**
+ * A PHONE RESTORED FROM THE PHRASE FIRST, IN EIGHT CIRCLES, FROM A FILE ONE RE-KEY OLD, WITH A MEMBER ONLINE.
+ *
+ * With the phrase first the phone starts at epoch 0, whatever the file says later. Its own rows show the epoch of the
+ * file, and the members stand one higher. Two things kept its retire from ever finding them (phone walk 2026-12-16):
+ * the search went up from where the phone STARTED, never above what its rows show; and the relay lets one connection
+ * hold 64 addresses, which eight circles times the epochs tried goes past.
+ *
+ *   1  the phone stands at epoch 6 and shares eight circles with Bea
+ *   2  it exports its recovery file, and retires its other devices once: Bea now holds epoch 7
+ *   3  a new phone is restored with the phrase alone, then loads that file
+ *   4  with Bea away its retire asks everywhere and stays put; the relay refuses no address
+ *   5  with Bea there its retire finds her at epoch 7, the relay refuses no address, and Bea admits the phone in every circle
+ */
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { VaultMemory } from '@onderling/vault';
+import { Bootstrap, deriveCircleRoot } from '@onderling/core';
+import { createMemoryBackend } from '@onderling/pseudo-pod';
+import { EventLog } from '../src/eventLog.js';
+import { startJourneyRelay } from './support/testRelay.js';
+import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
+import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
+
+const CIRCLES = 8;
+const FILE_EPOCH = 6;
+const NO_FALLBACK = { allowAddressFallback: false };
+const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
+const log = () => new EventLog({ initial: [], muted: [] });
+const productionBinding = (ref) => rosterBindingVerifier((app, op, args) => ref.node.agent.callSkill(app, op, args));
+
+describe('a phone restored with the phrase first, in eight circles', () => {
+  let nodes = []; let relay = null;
+  afterEach(async () => { await teardown(...nodes.filter(Boolean)); try { await relay?.close?.(); } catch { /* */ } nodes = []; relay = null; vi.restoreAllMocks(); });
+
+  it('its retire finds the member above what its rows show, within the addresses a relay gives one connection', async () => {
+    relay = await startJourneyRelay();
+    const beaRef = {}; const newRef = {};
+    const phone = await bootRealAgentNode('phone-mc', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
+    const bea = await bootRealAgentNode('bea-mc', { verifyChatBinding: productionBinding(beaRef), agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
+    nodes = [phone, bea];
+    beaRef.node = bea;
+    await connectNodesOverRelay([phone, bea], { relayUrl: relay.url });
+    const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    const rootAt = (epoch) => ({ epoch, seed: deriveCircleRoot(Bootstrap.fromMnemonic(phrase).deriveAgentSeed('default'), epoch) });
+    await phone.agent.persona('default').switchCircleRoot(rootAt(FILE_EPOCH));
+    const circles = [];
+    for (let i = 0; i < CIRCLES; i += 1) circles.push((await pairCircle(phone, bea, { name: `Kring ${i}`, handle: 'bea' })).groupId);
+    await bindCircleAddresses([phone, bea], circles);
+
+    const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+    expect(exported.ok, JSON.stringify(exported)).toBe(true);
+    expect((await phone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: circles }))?.ok).toBe(true);
+    expect(phone.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 1);
+    const admits = async (c, address) => ((await bea.agent.callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [])
+      .flatMap((m) => [m.circleAddress, ...(m.circleAddresses ?? [])]).includes(address);
+    for (const c of circles) expect(await until(async () => ((await admits(c, phone.agent.circleAddressFor(c))) ? true : null), { timeout: 60_000, step: 250 }), `Bea never took the re-key in ${c}`).toBe(true);
+    await teardown(phone);
+    nodes = [bea];
+
+    const opts = {
+      agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), hostVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() },
+      verifyChatBinding: productionBinding(newRef),
+    };
+    const pre = await bootRealAgentNode('new-mc-pre', { agentOpts: { ownerRootVault: opts.agentOpts.ownerRootVault, chatVault: opts.agentOpts.chatVault } });
+    expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
+    await teardown(pre);
+    const said = [];
+    for (const level of ['warn', 'info', 'error', 'log']) { const was = console[level].bind(console); vi.spyOn(console, level).mockImplementation((...a) => { said.push(a.map(String).join(' ')); was(...a); }); }
+    const refused = [];   // read off the wire: the harness registers without a line when the relay refuses
+    relay.tapBoth((raw, _no, dir) => { if (dir === 'out' && String(raw).includes('TOO_MANY_ADDRESSES')) refused.push(String(raw)); });
+    const node = await bootRealAgentNode('new-mc', opts);
+    newRef.node = node;
+    nodes = [bea, node];
+    await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
+    const imported = await node.agent.callSkill('household', 'importRecoveryFile', { file: exported.file });
+    expect(imported.ok, imported.error).toBe(true);
+    const storage = memStorage();
+    expect((await stashEnrollOffer(storage, imported.bootstrap.offer)).ok).toBe(true);
+    await bindCircleAddresses([node], circles);
+    await consumeEnrollOffer({
+      agent: node.agent, callSkill: (app, op, args) => node.agent.callSkill(app, op, args),
+      sendPeerMessage: (to, payload, o) => node.agent.sendPeerMessage(to, payload, o), storage,
+      contentPulls: (circleId, address) => node.chatCatchUp.requestFrom(address, circleId),
+    });
+    expect(node.agent.persona('default').circleRoot.epoch, 'the phrase alone does not start at the first epoch').toBe(0);
+
+    const before = node.agent.relays.list().flatMap((r) => r.port.addresses);
+    // nobody there: every round is asked, none is refused, and the phone stays where it is
+    const hears = bea._routerRef.fn; const waiting = [];
+    bea._routerRef.fn = (env) => { waiting.push(env); };
+    const press = async () => { const t0 = Date.now(); const out = await node.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: circles }); console.info(`[seek-time] eight circles: the press took ${Date.now() - t0} ms`); return out; };
+    expect(await press()).toMatchObject({ ok: false, outcome: 'history-loading' });
+    expect(refused, 'the relay refused an address').toEqual([]);
+    expect(node.agent.persona('default').circleRoot.epoch).toBe(0);
+
+    // …connected, at the addresses it presents and no other
+    const on = node.agent.relays.list().map((r) => r.port.registrations);
+    expect(on.length).toBeGreaterThan(0);
+    const presented = new Set([...circles.map((c) => node.agent.circleAddressFor(c)), ...before]);
+    for (const r of on) { expect(r.taken.filter((a) => !presented.has(a)), 'an address it asked from is still at the relay').toEqual([]); for (const c of circles) expect(r.acked).toContain(node.agent.circleAddressFor(c)); }
+
+    bea._routerRef.fn = hears;
+    for (const env of waiting.splice(0)) hears(env);
+    const r = await press();
+    const about = said.filter((l) => l.includes('[restore-epoch]'));
+    expect(refused, 'the relay refused an address').toEqual([]);
+    expect(about.some((l) => l.includes(`a member answered at epoch ${FILE_EPOCH + 1} `)), `the search never found Bea: ${about.join(' | ')}`).toBe(true);
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
+    for (const c of circles) expect(await until(async () => ((await admits(c, node.agent.circleAddressFor(c))) ? true : null), { timeout: 60_000, step: 250 }), `Bea never admitted the phone in ${c}`).toBe(true);
+  }, 600_000);
+});

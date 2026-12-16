@@ -77,8 +77,9 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    * the hold first, and would wait for itself. Returns why the line is kept (a held reason), or null.
    */
   const keptFor = async (circleId) => {
-    if (typeof mayChain === 'function' && !((await mayChain(circleId, CHAT_LANE)) && (await mayChain(circleId, MEMBERSHIP_LANE)))) return HELD_FOR_HISTORY;
-    return typeof cannotSpeakIn === 'function' ? ((await cannotSpeakIn(circleId)) ?? null) : null;
+    const historyAway = typeof mayChain === 'function' && !((await mayChain(circleId, CHAT_LANE)) && (await mayChain(circleId, MEMBERSHIP_LANE)));
+    const why = typeof cannotSpeakIn === 'function' ? ((await cannotSpeakIn(circleId, { historyAway })) ?? null) : null;
+    return why ?? (historyAway ? HELD_FOR_HISTORY : null);
   };
   /** The circle's signer, or null. Asked AFTER `keptFor`: the address can move while that is read. */
   const signerIn = async (circleId) => {

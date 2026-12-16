@@ -149,7 +149,7 @@ describe('the restore\'s hold, in the failed order of the phone walks', () => {
     expect(done, `the retire never went through: ${JSON.stringify(r)}`).toBe(true);
     expect(revokesIn(newPhone, CIRCLE).length, 'the retire signed no revoke').toBeGreaterThan(0);
     expect(forksIn(newPhone, CIRCLE), 'an address has two statements off one parent').toEqual([]);
-  }, 120_000);
+  }, 300_000);   // Bea is away, and every press of the retire asks at each address this phone may have had: about 150 s
 });
 
 /**

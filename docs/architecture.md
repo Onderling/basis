@@ -1716,13 +1716,17 @@ ceremony re-keys, it asks every circle that has another member, held or not, fro
 whatever the members' doors say. When no member answers, it asks from other epochs in turn: first the ones its own
 rows show live, then upward. An epoch it only tried stays in memory; the one a member answers at is written down, and
 the ceremony then re-keys above it. A hold that was answered earlier does not count for this: the answer must be a
-fresh one, at the epoch tried. When no epoch answers (the members are all away), the device goes back to the epoch it
-started at and does not seek again for five minutes.
+fresh one, at the epoch tried, received at the address the device presents now. When no epoch answers (the members are
+all away), the device goes back to the epoch it started at. The next press seeks again, however soon. A hold the pod
+lifted meanwhile lets the ceremony go on without a member's answer: it then speaks from the highest epoch the person's
+own rows prove, live or retired (`standWhereRowsProve`, `membersEpoch.js`). Where that address is retired too, in a circle
+with another member, the retire signs nothing and names the circle.
 
 *What the person writes meanwhile* is kept, unsigned, says what it waits for, and goes by itself (`signHeld` in
 `chatRail.js`). It waits while the chat or the member list of the circle has not answered, and while the address this
 device stands at is retired there on its own membership lane, or is only being tried (`addressStanding.js`, decided
-2026-12-15). The second question is asked where the line is signed and never by a ceremony: the retire is what moves the
+2026-12-15). No member answers a retired address, and none says why, so a restored device whose retire is still due names
+both waits on the line: a member's answer, or retiring the other devices. The second question is asked where the line is signed and never by a ceremony: the retire is what moves the
 address. The person's other device is in the same place between a re-key elsewhere and its own new root. An item needs no
 such check: it is served from the new address afterwards.
 

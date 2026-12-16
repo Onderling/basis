@@ -2938,6 +2938,17 @@ proven, epoch 0 and the seek, as before. (2) The box restores by enrolment, whos
 offer hands the enrolling device's epochs; it has no phrase restore. (3) A file from a device that had no circle root
 (its addresses derived from the device seed) is refused here; it loads after a restore without it.
 
+**Amended 2026-12-15: what a retire does when no member answered (Fable ruled; Opus found it).** A restored phone could
+cut itself off: its retire re-keyed from an address the members had already retired, so no member took it, and the lost
+phone's address stood. (a) Every press of the retire seeks; before, a seek in vain was not repeated for five minutes.
+(b) When nobody answers and the pod lifted the hold, the device re-keys from the highest epoch its own rows prove, live or
+retired, not from the one it came back at. (c) Where that address is retired too, in a circle with another member, the
+retire signs nothing and says the history is still loading, naming the circle. (d) An answer counts only when it arrived
+at the address presented now: a member who was away answers late, at an epoch tried before. (e) The wait before a second
+attempt to a peer never seen alive is counted per address of ours it is sent from, or the ask from the right epoch is
+held back by the one from the wrong epoch. Limit, named: a pod copy older than the re-key proves nothing later, so with
+every member away such a phone can still cut itself off.
+
 ## 2026-12-15 — A line written under the restore's hold waits for the member list too, and is kept in the log (amends 2026-12-03, "A restored device holds its own statements until its history answered"; Fable ruled the first part)
 
 **Status:** decided; built with this entry.
@@ -2982,13 +2993,17 @@ answers `recoveryWordsHere` without showing the words or asking for the device's
 
 **Context:** a phone restored from a file older than the last re-key comes back at an address the members have retired.
 A member's answer lifted the hold there, the line was signed with the retired address, was shown as sent, and reached
-nobody, also after the retire (seen over a relay in circles of two and three).
+nobody, also after the retire (seen over a relay in circles of two and three). No member answers a retired address any
+more (the entry below), so there the hold itself now keeps the line.
 
 **Decision:** (1) what counts is not who answered, but what this device's own membership lane shows. While the address it
 stands at in a circle is retired there, or is only being tried by the epoch seek, a line the person writes is kept, not
 signed. (2) It is signed from the new address and sent after the act that moves the address: the retire, the revoke of a
 device, or the next root taken from another device. (3) The bubble says which: on a restored device "Waiting until you
 retire your other devices", on any other "Waiting for your new address in this circle, from your other device".
+*Amended 2026-12-16:* since a circle's history is served to members only, nobody tells a restored device that its address
+is retired, unless its own history, read back from a pod, says so. While its retire is due and no member
+answered, the bubble names both ways out: a member's answer, or retiring the other devices.
 (4) A device that reads its own person's retirement of an address speaks to no member from it any more, as the device
 that retired it already did: the first lines after the move went out from the old address and were refused.
 

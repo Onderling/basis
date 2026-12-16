@@ -395,7 +395,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
   const onMembershipLanded = membershipLanded(agent);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from); } })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to); } })
     : null;
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)

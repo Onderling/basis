@@ -20,3 +20,14 @@ export function createSingleFlight() {
     return p;
   };
 }
+
+/**
+ * A CEREMONY THAT TAKES THE PHRASE, ONCE AT A TIME: the same ask made again while the first still runs starts nothing and
+ * gets the first one's answer (a retire whose search nobody answers takes minutes, and closing its panel does not stop
+ * it). Another phrase, device or set of circles is a run of its own.
+ * @param {(ctx: object) => Promise<any>} act  a skill handler
+ */
+export function oneRunPerAsk(act) {
+  const flight = createSingleFlight();
+  return (ctx) => flight(JSON.stringify(ctx?.parts?.[0]?.data ?? {}), () => act(ctx));
+}

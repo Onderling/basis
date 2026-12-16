@@ -95,7 +95,7 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
   }
 
   /** RECEIVE — every statement passes the rail's full ingest gate; unverifiable ones drop, the rest land. */
-  async function onBatch(_fromPeerAddr, payload) {
+  async function onBatch(_fromPeerAddr, payload, { to = null } = {}) {
     if (!payload || payload.subtype !== BATCH) return;
     const { circleId, statements } = payload;
     if (typeof circleId !== 'string' || !circleId || !Array.isArray(statements)) return;
@@ -131,7 +131,7 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     // a batch ARRIVED and was ingested, whatever it added: this device now holds what that source holds for the circle
     // (a new point waits for this before it signs — it may already have held all of it)
     if (typeof onBatchFrom === 'function') {
-      try { onBatchFrom(circleId, _fromPeerAddr); } catch { /* the listener never breaks ingest */ }
+      try { onBatchFrom(circleId, _fromPeerAddr, to); } catch { /* the listener never breaks ingest */ }
     }
     return { landed, refused: refused.length };
   }

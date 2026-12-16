@@ -210,7 +210,7 @@ export function makeFrontierReplay({
 
   /** RECEIVE — every statement passes the rail's full ingest gate; on a `more` tail with real progress,
    *  page on with the advanced frontier. */
-  async function onBatch(fromPeerAddr, payload) {
+  async function onBatch(fromPeerAddr, payload, { to = null } = {}) {
     if (!payload || payload.subtype !== BATCH) return;
     const { circleId, statements } = payload;
     if (typeof circleId !== 'string' || !circleId || !Array.isArray(statements)) return;
@@ -232,7 +232,7 @@ export function makeFrontierReplay({
     }
     await afterAnswer(circleId, fromPeerAddr, statements);
     if (payload.done === true && payload.more !== true && typeof onAnswered === 'function') {
-      try { onAnswered(circleId, fromPeerAddr); } catch { /* an observer never breaks ingest */ }
+      try { onAnswered(circleId, fromPeerAddr, to); } catch { /* an observer never breaks ingest */ }
     }
     // ONE deferred re-ingest for refusals — the governance catch-up's own posture, for the same reason:
     // a pull-burst's batches race each other, and a statement whose binding needs a fact another

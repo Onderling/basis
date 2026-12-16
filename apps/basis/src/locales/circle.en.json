@@ -767,6 +767,10 @@
         "text": "Waiting until you retire your other devices. It goes by itself after that.",
         "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
       },
+      "history_or_retire_waiting": {
+        "text": "Waiting for an answer from another member of this circle, or until you retire your other devices. It goes by itself after that.",
+        "doc": "A line written on a restored device that still has to retire the person's other devices, in a circle where no member answered: they may be away, or may have retired the address this device came back at (nobody tells it). Either one lets the line go: kept here, signed and sent by itself. Not a failure, no retry."
+      },
       "address_waiting": {
         "text": "Waiting for your new address in this circle, from your other device. Once it is here, this goes by itself.",
         "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."

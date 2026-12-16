@@ -27,6 +27,7 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 import { MEMBERSHIP_LANE } from '../src/v2/membershipManifest.js';
 import { KEY_LANE } from '../src/v2/keyManifest.js';
+import { KEY_CATCHUP_SUBTYPES } from '../src/v2/keyRail.js';
 
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
@@ -137,6 +138,18 @@ describe('a restored device whose seek was cut off', () => {
     node.agent.onCircleRootMoved(() => { const a = node.agent.circleAddressFor(circle); if (stood.at(-1) !== a) stood.push(a); });
     const r = await node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] });
     expect(stood.slice(0, 2), `the first search did not find Bea: ${JSON.stringify(r)}`).toEqual([at.started, at.held]);
+  }, 240_000);
+
+  it('one question lost after the move is asked again in the same press', async () => {
+    at = await restoredPhone({ fileBeforeRekey: true });
+    const { circle, node, bea } = at;
+    at.beaBack();
+    // the search asks the membership lane alone: a key-lane question from the address Bea holds is sent after the move
+    const hears = bea._routerRef.fn; const lost = [];
+    bea._routerRef.fn = (env) => { if (!lost.length && env?.from === at.held && env?.payload?.subtype === KEY_CATCHUP_SUBTYPES.request) { lost.push(env.from); return undefined; } return hears(env); };
+    const r = await node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] });
+    expect(lost, 'no question was lost after the move').toHaveLength(1);
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
   }, 240_000);
 
   it('a member who answers after the window is found by the next search, not counted for this one', async () => {

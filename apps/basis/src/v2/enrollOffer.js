@@ -712,10 +712,13 @@ export async function consumeCircleEntry({ agent, callSkill, sendPeerMessage, re
     // 4 — pull the circle's truth: membership, governance, and the KEY lane (the group-key chain
     // travels as signed statements like everything else — a sealed circle opens on this device once
     // the chain folds; no side-channel replay).
+    // A MEMBER is asked from this circle's own address: they serve a live address on their roster, never a person key (a
+    // restored device holds the one its retired devices hold too). Only the person's own device is asked as the person.
+    const askOf = (to) => (to === sibling && c.member !== true ? send : { guarantee: SEND.guarantee, circleId: c.id });
     for (const to of targets) {
       for (const subtype of [MEMBERSHIP_CATCHUP_SUBTYPES.request, GOV_CATCHUP_REQUEST, KEY_CATCHUP_SUBTYPES.request]) {
         // held per lane per circle per peer — one that is offline meets one request, not one per attempt
-        await sendPeerMessage(to, { subtype, circleId: c.id }, { ...send, holdKey: `${subtype}:${c.id}:${to}` });
+        await sendPeerMessage(to, { subtype, circleId: c.id }, { ...askOf(to), holdKey: `${subtype}:${c.id}:${to}` });
       }
     }
     row.steps.push('catch-up');

@@ -458,7 +458,7 @@ export function isValidCircleAddressAnnounceEnvelope(p) {
  * @param {(code: string) => void} [a.onRefused]  the refusal log (a sender not on the circle's roster here)
  * @returns {(fromPeerAddr: string, payload: object) => Promise<{recorded: number, unproven: number, refused?: true}>}
  *   `refused: true` (the receive record's verdict) when a PROVEN announcement could not be recorded yet — its member
- *   not on this device's roster yet — so the copy that comes again after the fold is handed on, not dropped.
+ *   not on this device's roster yet, or the person key that vouches for it not folded here — so the copy that comes again after the fold is handed on, not dropped.
  */
 export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null, onRefused = null } = {}) {
   return async function onCircleAddressAnnounce(fromPeerAddr, payload) {
@@ -497,11 +497,14 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     const addressesOf = (row) => (row ? [row.circleAddress, ...(Array.isArray(row.circleAddresses) ? row.circleAddresses.map((x) => (typeof x === 'string' ? x : x?.address)) : [])].filter(Boolean) : []);
     const admitted = [];
     let newWithoutMember = 0;
-    let notYet = 0;   // vouched at a person key version this device has not folded
+    let notYet = 0;   // vouched by a person key this device has not folded
     for (const one of proven) {
       if (await ask(agent?.isMemberOf, circleId, one.memberWebid)) {
         let row = await rowOf(one.memberWebid);
         const ahead = () => Number.isInteger(row?.personKey?.version) && (memberProofVersion(one.memberProof) ?? 0) > row.personKey.version;
+        // no person key on the row at all: the member's join is not folded here yet (a newcomer knows the admin who let them
+        // in from the join reply alone). A word that names a version cannot be checked yet, which is not a wrong word.
+        const keyNotHere = () => !row?.personKey && (memberProofVersion(one.memberProof) ?? 0) > 0;
         // vouched at a version not folded here: the statement that made it current rides along; this device's own lane
         // checks it (the root reveal against the row's commitment) and folds it, and the proof is checked once more
         // …and only THAT statement: the announced member's person key at the proof's version. Anything else riding here
@@ -518,7 +521,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         // whatever proof the teller holds, and an unchecked one must not replace the word the row keeps (part 3)
         if (verifyMemberProof(one, row?.personKey ?? null)) admitted.push({ ...one, wordChecked: true });
         else if (addressesOf(row).includes(one.circleAddress)) admitted.push(one);
-        else if (ahead()) notYet += 1;
+        else if (ahead() || keyNotHere()) notYet += 1;
         else newWithoutMember += 1;
         continue;
       }

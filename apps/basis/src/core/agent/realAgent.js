@@ -297,6 +297,7 @@ import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY,
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
 import { createMembersEpoch } from './membersEpoch.js';
 import { createHeldRotations } from './heldRotations.js';
+import { createCircleRootMove } from './circleRootMove.js';
 import { createPersonaRuntime } from './personaRuntime.js';
 import { personaVault, PERSONA_SLOT_KEYS, HELD_PERSONAS_VAULT_KEY, PAUSED_PERSONAS_VAULT_KEY, RECOVERY_SEAL_VAULT_KEY, RECOVERY_SEAL_LABEL } from './personaVault.js';
 import { circleIdsFrom } from '../../v2/enrolForgets.js';
@@ -5300,10 +5301,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   // while the old one still binds, switches this device to the new root, rotates the group key past the old address,
   // and retires it. Spine acts like any other: on a point that has not caught up they wait; on a device that is not the
   // point they go to it. If the revoked device IS the point, the point moves here first.
-  const circleRootMovedListeners = new Set();
+  const rootMove = createCircleRootMove({ circleAddressFor, circleIdentityFor, registerCircleSelf });   // what follows a move (circleRootMove.js)
   // a persona's NKN seed follows its circle root: a moved root reopens its client at the new address (the card follows)
   // never awaited: a re-key does not wait for an NKN start (the follower reopens on its own)
-  circleRootMovedListeners.add(() => { nknFollow?.refresh().catch(() => {}); });
+  rootMove.onMoved(() => { nknFollow?.refresh().catch(() => {}); });
   // THE HAND-OVER of the next circle root to the person's SURVIVING full devices: sent only to the device addresses live
   // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
   // among them), over the own-devices lane, held for a device that is away. Each carries, per circle, the root's own
@@ -5386,10 +5387,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!mine || !from || live(mine).includes(here)) return false;
     const ann = currentAddressAnnouncement(circleId);
     if (!ann) throw new Error('the address presented here could not be proven');
-    installCircleSigningIdentities({
-      circleIds: [circleId], circleAddressFor, circleIdentityFor, registerSelfIdentity: registerCircleSelf,
-      onFailed: (cid) => console.warn(`[ceremony] no per-circle signing identity for ${cid} at the second introduction`),
-    });
+    await rootMove.installIn([circleId], { tag: 'ceremony', when: 'at the second introduction' });
     // every member admits the left address and no other, whether or not it wrote to this device since the start
     speakAsHeard.moved(circleId, from);
     for (const m of rows) { if (m !== mine) for (const a of live(m)) speakAsHeard.heard(circleId, a, from); }
@@ -5400,7 +5398,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       primary: true, ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}),
     });
     const epoch = personas.get(pidOf(circleId))?.circleRoot?.epoch;
-    await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: [circleId] }); } catch { /* a shell's re-registration is best-effort */ } }));
+    await rootMove.tell({ epoch, circleIds: [circleId] });
     return true;
   };
   // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
@@ -5434,15 +5432,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!vouched) { console.warn(`[circle-root] a next root from ${String(fromAddr).slice(0, 8)}… was not vouched for by any circle here — kept the current one`); return; }
     // held before the move: this device seals nothing in the persona's circles until the rotation reaches it
     if (!(await moveCircleRootHeld(pid, moved, () => rt.switchCircleRoot({ epoch: payload.epoch, seed })))) return;
-    try {
-      installCircleSigningIdentities({
-        circleIds: moved, circleAddressFor, circleIdentityFor,
-        registerSelfIdentity: registerCircleSelf,
-        onFailed: (cid) => console.warn(`[circle-root] no per-circle signing identity for ${cid} after the hand-over`),
-      });
-    } catch { /* the next boot installs them */ }
+    await rootMove.installIn(moved, { tag: 'circle-root', when: 'after the hand-over' });   // never throws: `switched` must run
     switched();   // this device presents the new address: what waited for the take (the key lane's ingest) goes on
-    await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch: payload.epoch, circleIds: moved }); } catch { /* best-effort */ } }));
+    await rootMove.tell({ epoch: payload.epoch, circleIds: moved });
     // WHAT THE NEW ADDRESS SIGNED MAY HAVE BEEN REFUSED HERE BEFORE THE SWITCH: a re-key run on a device that was not
     // caught up says the next address by the live announce only, so this device's roster did not carry it, and a refused
     // key statement is not kept. A circle still held asks its key lane again, from this person's own devices first
@@ -5477,7 +5469,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the epoch the members hold: read off this self's rows, and sought by a ceremony on a restored device (membersEpoch.js)
   const membersEpoch = createMembersEpoch({
     held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers,
-    circleAddressFor, circleIdentityFor, registerCircleSelf, circleRootMovedListeners,
+    rootMove,
   });
   seekMembersEpoch = membersEpoch.seekMembersEpoch;
   /** The device that signs for a self moves here when it is the lost one: what it is handed to sign it can withhold. */
@@ -5607,14 +5599,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     await moveCircleRootHeld(pid, circles, () => rt.switchCircleRoot({ epoch, seed }));
     // a member that has not admitted the new address yet is spoken to from the one this device just left (speakAsHeard.js)
     for (const c of circles) { if (before[c]) speakAsHeard.moved(c, before[c]); }
-    try {
-      installCircleSigningIdentities({
-        circleIds: circles, circleAddressFor, circleIdentityFor,
-        registerSelfIdentity: registerCircleSelf,
-        onFailed: (cid) => console.warn(`[ceremony] no per-circle signing identity for ${cid} after the re-key`),
-      });
-    } catch (err) { console.warn(`[ceremony] the new per-circle identities were not installed: ${err?.message ?? err}`); }
-    await Promise.all([...circleRootMovedListeners].map(async (fn) => { try { await fn({ epoch, circleIds: circles }); } catch { /* a shell's re-registration is best-effort */ } }));
+    await rootMove.installIn(circles, { tag: 'ceremony', when: 'after the re-key' });
+    await rootMove.tell({ epoch, circleIds: circles });
     // THE SECOND TRY of an introduction that threw, from the address just left: the last moment for it, because the
     // retirement below takes that address from every member (a later try has none they admit)
     for (const c of circles) {
@@ -12213,7 +12199,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     registerSelfIdentity: (address, identity) => sa.registerSelfIdentity?.(address, identity) ?? false,
     forgetSelfIdentity:   (address) => sa.forgetSelfIdentity?.(address) ?? false,
     /** A persona's circle root moved (a re-key): the host registers the new per-circle addresses on its relays. */
-    onCircleRootMoved: (fn) => { if (typeof fn !== 'function') return () => {}; circleRootMovedListeners.add(fn); return () => circleRootMovedListeners.delete(fn); },
+    onCircleRootMoved: rootMove.onMoved,
     installCircleIdentities: async (circleIds) => {
       const out = await installCircleSigningIdentities({
         circleIds,

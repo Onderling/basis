@@ -202,7 +202,7 @@ export function circleRows(opts = {}) {
  * here. When it is, this wrapper is the only place that changes.
  */
 export function chatRows(opts = {}) {
-  const { members = null, viewerId = null, policy = 'pairwise', t = null, wants = null, ...rest } = opts;
+  const { members = null, viewerId = null, policy = 'pairwise', t = null, wants = null, openDecisions = null, ...rest } = opts;
   let rows = projectEntries({ ...rest, lane: 'human' });
   // The membership lines a person is owed — RENDERED from the statements already on the log, never
   // appended (see membershipNotices.js). Conservation: a caller with no translator gets the old rows.
@@ -211,7 +211,7 @@ export function chatRows(opts = {}) {
       ...membershipNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t, wants }),
       // a key that forked — to its person and to the admins (L133); not switchable off
       ...forkNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t }),
-      ...governanceNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t, wants }),
+      ...governanceNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t, wants, openDecisions }),
     ];
     if (notices.length) rows = [...rows, ...notices].sort((a, b) => b.ts - a.ts);
   }

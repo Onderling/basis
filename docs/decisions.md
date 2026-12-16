@@ -3045,3 +3045,23 @@ no users yet, and the next release starts fresh. Joining again on a new invite b
 and the other members count that person in. Someone who is a member already and opens the invite again is answered as
 before, without the check. A join its own subject signs (a code redeemed on the device that holds it) carries no pair
 and sets none.
+
+## 2026-12-16 — A conversation says "you were removed" only while the person is out, and "A decision opened" only while it is open (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** a signed statement carries no time, so a device's log dates it when it lands. A restored phone caught up on
+a removal and a decision of nine days before, and told both under "today" to someone who was back in the circle.
+
+**Decision:** (1) the removal line shows only while the circle's member list has others in it and not this person; a list
+not read yet says nothing. "New for you" on Today does the same: no removal row for a circle the person is in. (2) The
+decision line shows only while the governance fold calls that decision open. (3) No
+signed time is added to the statements. (4) The notices read the rows a screen holds, which name a person `id`: one
+reader (`memberRef.js`) takes every shape. Before this they looked for `webid` only, so a new member was not named, and an
+admin was never told that a member's key forked.
+
+**Where:** `membershipNotices.js`, `governanceNotices.js`, `openDecisions.js` (one per open circle, in both shells).
+
+**Limits, named:** once the person is back in, or the decision is closed, the line is gone from the conversation; the
+statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
+the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.

@@ -21,6 +21,9 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // WHAT IS OVER IS NOT TOLD AS NEWS: the conversation says "A decision opened" only for the ids this read gives it; a
+  // shell that does not hand them over says the line for no decision at all. No conversation is painted on the box.
+  { id: 'open-decisions', shells: ['web', 'mobile'], pattern: /createOpenDecisions\(/, why: 'without the ids still open a conversation never says that a decision opened' },
   // The own-device asks below (grants, known peers, person key, profile facts, own store, primary device) are composed
   // ONCE by the shared start queue's list (`startQueueSiblings`, startQueue.js), which names each of them; a shell that
   // hands that list to the queue composes all six.

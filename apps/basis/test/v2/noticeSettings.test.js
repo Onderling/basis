@@ -47,35 +47,35 @@ describe('decision 4 — the per-kind "tell me" setting', () => {
   });
   it('the conversation honours it: a kind turned off is not rendered, the others still are', () => {
     const events = [membership('j1', { kind: 'join', subject: 'newbie', author: 'me' }), proposal('g1')];
-    const all = chatRows({ events, circleId: 'k1', viewerId: 'me', t, members: [{ webid: 'newbie', handle: 'piet' }] });
+    const all = chatRows({ events, circleId: 'k1', viewerId: 'me', t, openDecisions: ['p-g1'], members: [{ webid: 'newbie', handle: 'piet' }] });
     expect(all.filter((r) => r.actor === 'bot')).toHaveLength(2);
     const wants = noticeWants({ policy: { notices: { joined: false } } });
-    const some = chatRows({ events, circleId: 'k1', viewerId: 'me', t, wants, members: [{ webid: 'newbie', handle: 'piet' }] });
+    const some = chatRows({ events, circleId: 'k1', viewerId: 'me', t, wants, openDecisions: ['p-g1'], members: [{ webid: 'newbie', handle: 'piet' }] });
     expect(some.filter((r) => r.actor === 'bot').map((r) => r.event.payload.notice)).toEqual(['decisionOpened']);
   });
 });
 
 describe('governance notices as rendered projections — "a decision opened" is no longer appended', () => {
   it('renders the line from the proposal statement, naming the action', () => {
-    const rows = chatRows({ events: [proposal('g1', { action: 'removeMember' })], circleId: 'k1', viewerId: 'me', t });
+    const rows = chatRows({ events: [proposal('g1', { action: 'removeMember' })], circleId: 'k1', viewerId: 'me', t, openDecisions: ['p-g1'] });
     const notice = rows.find((r) => r.actor === 'bot');
     expect(notice?.event.payload.text).toBe('circle.governance.notify_vote_opened:circle.governance.action.removeMember');
     expect(notice.id).toBe('notice:governance:g1');
   });
   it('says nothing about a proposal the viewer opened themselves, nor about votes and resolutions', () => {
     const vote = { id: 'governance:v1', ts: 110, app: 'basis', type: 'governance', circleId: 'k1', payload: { body: { kind: 'vote', subject: 'p-g1', author: 'x', payload: { choice: 'yes' } }, sig: 'x' } };
-    const rows = chatRows({ events: [proposal('g2', { authorRef: 'me' }), vote], circleId: 'k1', viewerId: 'me', t });
+    const rows = chatRows({ events: [proposal('g2', { authorRef: 'me' }), vote], circleId: 'k1', viewerId: 'me', t, openDecisions: ['p-g1', 'p-g2'] });
     expect(rows.filter((r) => r.actor === 'bot')).toHaveLength(0);
   });
   it('the legacy flat entry shape still projects (a log written before the signed rail)', () => {
     const flat = { id: 'gov:abc', ts: 120, app: 'basis', type: 'governance', circleId: 'k1', payload: { kind: 'governance', event: 'propose', proposalId: 'p1', action: 'changePolicy', by: 'webid:admin', at: 120 } };
-    const rows = chatRows({ events: [flat], circleId: 'k1', viewerId: 'me', t });
+    const rows = chatRows({ events: [flat], circleId: 'k1', viewerId: 'me', t, openDecisions: ['p1'] });
     expect(rows.find((r) => r.actor === 'bot')?.event.payload.notice).toBe('decisionOpened');
   });
   it('is derived, so the same log projects the same one row twice', () => {
     const events = [proposal('g3')];
-    const a = chatRows({ events, circleId: 'k1', viewerId: 'me', t });
-    const b = chatRows({ events, circleId: 'k1', viewerId: 'me', t });
+    const a = chatRows({ events, circleId: 'k1', viewerId: 'me', t, openDecisions: ['p-g3'] });
+    const b = chatRows({ events, circleId: 'k1', viewerId: 'me', t, openDecisions: ['p-g3'] });
     expect(a.filter((r) => r.actor === 'bot')).toHaveLength(1);
     expect(b.map((r) => r.id)).toEqual(a.map((r) => r.id));
   });

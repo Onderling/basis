@@ -28,6 +28,7 @@
  * `removeMember` accepts a `reason` and records it on the admin's `group-removal` item. It is NOT
  * surfaced here: see `SHOW_REMOVAL_REASON` below, which is the whole of the decision.
  */
+import { memberRefOf as refOf } from './memberRef.js';
 
 /** The locale keys this module can ask for. Exported so a locale-coverage check can find them. */
 export const REMOVAL_NOTICE_KEYS = Object.freeze({
@@ -58,7 +59,6 @@ export const REMOVAL_NOTICE_KEYS = Object.freeze({
 // the decision keeps living in exactly one place.
 export const SHOW_REMOVAL_REASON = false;
 
-const refOf = (row) => (typeof row === 'string' ? row : (row?.webid ?? row?.addr ?? row?.ref ?? ''));
 
 /**
  * Was this person removed, as opposed to having left?

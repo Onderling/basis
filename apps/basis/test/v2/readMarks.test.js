@@ -92,7 +92,7 @@ describe('markCircleFrom: opening a circle marks everything unread in it', () =>
       { id: 'e2', ts: now - 100, landedAt: now - 100, type: 'membership', circleId: 'c2', payload: { circleId: 'c2', body: { kind: 'evict', subject: 'me', author: 'admin' } } },
     ];
     const t = (k) => k;
-    const circles = [{ id: 'c1', name: 'Start' }, { id: 'c2', name: 'Other' }];
+    const circles = [{ id: 'c1', name: 'Start', removed: true }, { id: 'c2', name: 'Other', removed: true }];
     expect(notificationRows({ events, circles, myRefs: ['me'], t, now }).map((r) => r.id).sort()).toEqual(['e1', 'e2', 'j1']);
     await rm.markCircleFrom({ events, circleId: 'c1', myRefs: ['me'] });
     // read: both of c1's rows; c2's removal is another circle's, still new

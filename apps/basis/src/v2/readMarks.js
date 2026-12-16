@@ -128,8 +128,9 @@ export function createReadMarks({ callSkill, onChange = null } = {}) {
       if (!circleId) return Promise.resolve(false);
       const p = buildTilePreviews({ events: events ?? [], circles: [{ id: circleId }], seenAt: {}, myRefs, readIds: set });
       // …and what "New for you" holds of this circle that the tile does not count (my removal, a join I admitted, my
-      // role, a setting changed): opening the circle, also from that row, reads it, or it stayed for the whole window
-      const forYou = notificationRows({ events: events ?? [], circles: [{ id: circleId }], myRefs, readIds: set, t: (k) => k, fold: false })
+      // role, a setting changed): opening the circle, also from that row, reads it, or it stayed for the whole window.
+      // `removed`: a removal is read by opening the circle whether I am out of it or back in
+      const forYou = notificationRows({ events: events ?? [], circles: [{ id: circleId, removed: true }], myRefs, readIds: set, t: (k) => k, fold: false })
         .filter((r) => r.group?.kind === 'circle' && r.group.id === circleId).flatMap((r) => r.ids ?? []);
       const byId = new Map([...(p[circleId]?.unreadIds ?? []), ...forYou].filter((m) => m?.id).map((m) => [m.id, m]));
       return mark(circleId, [...byId.values()]);

@@ -22,6 +22,9 @@ export const GOVERNANCE_OPEN_ACTION = 'open:governance';
 // both keys a shell reads a bubble button by (web routes `action`, the phone `id`): the same value
 const OPEN_BUTTON = Object.freeze({ id: GOVERNANCE_OPEN_ACTION, action: GOVERNANCE_OPEN_ACTION, labelKey: 'circle.governance.open_from_notice' });
 
+/** The decision a governance entry opens: the statement's subject, or the legacy flat id. */
+const decisionOf = (payload) => payload?.body?.subject ?? payload?.proposalId ?? null;
+
 /** What one governance entry means to THIS viewer, or null. Signed statements and the legacy flat shape. */
 export function governanceNoticeFor(payload, { viewerId } = {}) {
   if (!payload || typeof payload !== 'object') return null;
@@ -38,14 +41,19 @@ export function governanceNoticeFor(payload, { viewerId } = {}) {
 
 /**
  * The governance lines a conversation shows, projected from the log — bot rows keyed by the entry id.
+ * ONLY WHILE THE DECISION IS OPEN: a statement carries no time, so the log dates it when it lands, and a device that
+ * catches up on an old decision would ask today for a vote that is over.
+ * @param {Iterable<string>|null} [a.openDecisions]   the ids still open (openDecisions.js); null = not known yet: no line
  * @param {(notice:string)=>boolean} [a.wants]   the per-kind setting; absent = show all
  */
-export function governanceNoticeRows({ events = [], circleId, viewerId, t, wants = null } = {}) {
+export function governanceNoticeRows({ events = [], circleId, viewerId, t, wants = null, openDecisions = null } = {}) {
   if (typeof t !== 'function' || typeof circleId !== 'string' || !circleId || typeof viewerId !== 'string' || !viewerId) return [];
+  const open = new Set(openDecisions ?? []);
   const out = [];
   for (const e of events ?? []) {
     if (!e || typeof e !== 'object' || e.type !== GOVERNANCE_KIND) continue;
     if ((e.circleId ?? e.payload?.circleId) !== circleId) continue;
+    if (!open.has(decisionOf(e.payload))) continue;
     const hit = governanceNoticeFor(e.payload, { viewerId });
     if (!hit) continue;
     if (typeof wants === 'function' && !wants(hit.notice)) continue;

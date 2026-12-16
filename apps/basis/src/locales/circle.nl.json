@@ -402,6 +402,10 @@
       "text": "Je app stuurde niet alles mee wat deze kring nodig heeft om je binnen te laten. Werk de app bij en probeer deze uitnodiging opnieuw.",
       "doc": "The inviter's device refused the join: the request did not carry, signed by the joiner, what lets the members recognise their next key (`join-pair-missing`). An older app leaves it out."
     },
+    "own_invite": {
+      "text": "Je zit nu niet in deze kring, en deze uitnodiging is op je eigen apparaat gemaakt, dus daarmee kom je er niet in. Vraag een andere beheerder om een uitnodiging.",
+      "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
+    },
     "join_refused": {
       "text": "De kring liet je niet binnen met deze uitnodiging. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."

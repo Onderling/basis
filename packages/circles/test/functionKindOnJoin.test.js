@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { redeemMembershipCode, verifyMembershipCodeForPeer } from '../src/circleMembershipWriters.js';
+import { joiner } from './support/joiner.js';
+
+const bot = await joiner();
 
 // A function profile (a bot's node) is a roster fact only when the ADMITTING ADMIN states it on the signed join, and
 // only for a code that admin minted for a bot. The redeemer's say-so alone, on an ordinary code or on its own
@@ -27,7 +30,7 @@ const deps = (spine, forFunction) => ({
 const admit = async ({ forFunction, profileKind }) => {
   const spine = [];
   const r = await verifyMembershipCodeForPeer(deps(spine, forFunction), {
-    a: { groupId: GROUP, code: 'ABC', requesterWebid: 'webid:bot', ...(profileKind ? { profileKind } : {}) }, from: 'webid:anne',
+    a: { groupId: GROUP, code: 'ABC', ...bot.brings(GROUP), ...(profileKind ? { profileKind } : {}) }, from: 'webid:anne',
   });
   expect(r.error).toBeUndefined();
   return spine.find((s) => s.kind === 'join')?.payload ?? {};

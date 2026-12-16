@@ -474,11 +474,11 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // announcement is either a bug in a peer or someone trying something.
       logger?.warn?.(`[circle-address] refused ${unproven} unproven announcement(s) for ${circleId}`);
     }
-    // WHO MAY PUT SOMEONE NEW ON MY ROSTER: the record below runs as this device, which may CREATE a member's row, so a
-    // key in no circle of mine would otherwise announce itself onto the roster (and into the authorize snapshot). An
-    // announcement for someone not on it is kept only from a sender who is (the admin relaying a newcomer after the join)
-    // or from one of my own devices (carrying what it learned). Otherwise it is answered `refused`, so the copy comes
-    // again after the fold.
+    // NOBODY JOINS BY AN ANNOUNCEMENT: only a folded join makes a member (pinboard `deriveRoster`). An address for someone
+    // who is not one here is KEPT, so they are reachable the moment their join folds, but it puts them on no roster and
+    // asks no key for them; it is answered `refused` (not taken yet), so the copy that comes again after the fold does.
+    // It is kept only from a sender who is a member (the admin relaying a newcomer after the join) or from one of my own
+    // devices (carrying what it learned); from anyone else nothing is written.
     // WHO MAY GIVE A MEMBER A NEW ADDRESS: the address proof is signed by the address's own key, which anyone can mint
     // naming any member. An address already on the member's row goes on as before; a NEW one is kept only when the
     // member's CURRENT person key vouched for it (`memberProof`, verified against the person key on the row here, at its
@@ -486,7 +486,8 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     // one this device has not folded yet: not now, and the copy that comes again after the fold is taken. A relay passes
     // the field on unchanged, so the carrier is never what is trusted.
     const ask = async (fn, ...a) => { try { return typeof fn === 'function' && (await fn(...a)) === true; } catch { return false; } };
-    let senderMayIntroduce = null;   // asked once, only when needed
+    let senderMayRelay = null;   // asked once, only when needed
+    let early = 0;               // kept for someone whose join has not folded here
     let rows = null;                 // this circle's roster here, read once, only when needed
     const rowOf = async (webid) => {
       if (rows == null) {
@@ -525,8 +526,8 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         else newWithoutMember += 1;
         continue;
       }
-      senderMayIntroduce ??= (await ask(agent?.isMemberOf, circleId, fromPeerAddr)) || (await ask(agent?.isOwnDevice, fromPeerAddr));
-      if (senderMayIntroduce) admitted.push(one);
+      senderMayRelay ??= (await ask(agent?.isMemberOf, circleId, fromPeerAddr)) || (await ask(agent?.isOwnDevice, fromPeerAddr));
+      if (senderMayRelay) { admitted.push({ ...one, notYetMember: true }); early += 1; }
     }
     if (newWithoutMember > 0) {
       logger?.warn?.(`[circle-address] refused ${newWithoutMember} new address(es) for ${circleId}: not vouched by the member's current person key`);
@@ -582,6 +583,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // unsealed circle (or a producer living elsewhere) no-ops.
       if (typeof grantSealedAudience === 'function') {
         for (const one of proven) {
+          if (one.notYetMember) continue;
           try { await grantSealedAudience(circleId, one.circleAddress, one.memberWebid ?? null); }
           catch (err) { logger?.warn?.('[circle-address] sealed-audience grant failed', err?.message ?? err); }
         }
@@ -610,6 +612,6 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // …and my other devices learn what changed here (never what a sibling carried here: `from` stops it)
       if (changed.length) await carryToMyDevices({ agent, circleId, announcements: changed, from: fromPeerAddr, logger });
     }
-    return { recorded, unproven, ...(recorded < proven.length || notAdmitted > 0 || notYet > 0 ? { refused: true } : {}) };
+    return { recorded, unproven, ...(recorded < proven.length || notAdmitted > 0 || notYet > 0 || early > 0 ? { refused: true } : {}) };
   };
 }

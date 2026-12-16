@@ -24,6 +24,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCir
 import { HISTORY_LOADING } from '../src/v2/restoreHold.js';
 import { MEMBERSHIP_LANE } from '../src/v2/membershipManifest.js';
 import { KEY_LANE } from '../src/v2/keyManifest.js';
+import { creationBindsItself } from '../src/v2/creationProof.js';
 
 const NO_FALLBACK = { allowAddressFallback: false };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -89,6 +90,10 @@ describe('(a) alone in a circle with no pod: the tap lifts the hold and the reti
     // still says who founded it
     const foundedBy = (row) => !!row && foundingGivesId(S, { founder: me, commitment: row.ceremonyCommitment, personKey: row.foundingPersonKey, nonce: row.ceremonyNonce });
     expect(foundedBy(rows.find((m) => m.webid === me)), `the creation said again does not give the id: ${JSON.stringify(rows.find((m) => m.webid === me))}`).toBe(true);
+
+    // …and it proves itself to somebody who knows the founder from nowhere: the word is by the key its pair names
+    const said = fresh.agent.membershipRail.storedStatements(S).map((s) => s.body).find((b) => b.kind === 'create');
+    expect(creationBindsItself({ circleId: S, author: said.author, ref: me, subject: said.subject, payload: said.payload })).toBe(true);
 
     // a later joiner folds the same: the founder is the circle's admin there too
     joiner = await bootRealAgentNode('joiner-a', { agentOpts: { ...NO_FALLBACK, deviceLog: log() } });

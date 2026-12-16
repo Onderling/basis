@@ -148,6 +148,7 @@ import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.j
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
 import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
+import { personKeyAt, provenFounding } from '../../v2/creationProof.js';
 import { createFoundingFacts, mintAtCreate } from '../../v2/foundingFacts.js';
 import { householdAtBoot } from '../../v2/householdBotStore.js';
 import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
@@ -5097,7 +5098,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     keys: { aloneAdmin: RESTORE_ALONE_ADMIN_KEY, foundings: RESTORE_FOUNDINGS_KEY }, from: circleSelfRef(circleId), foundings, joinPairFor,
     addressAndProof: () => { const address = circleAddressFor(circleId); return { address, proof: signCircleLinkFromSeed(circleSeedFor(circleId), circleId, circleId, address, circleSelfRef(circleId)) }; },
     handle: async () => (await rawPinboard('whoAmI', {}))?.handle, identity: personaOf(circleId) === persona ? chatId : personaOf(circleId).chatId,
-    commitmentFor: ceremonyCommitmentFor, statementOf: creationStatement,
+    commitmentFor: ceremonyCommitmentFor, statementOf: creationStatement, wordAt: (address, version) => memberProofFor(circleId, address, version),
   });
   /** The circles the last recovery file listed with only this person (RESTORE_ALONE_KEY); none when unreadable. */
   const restoreAloneOffer = async () => {
@@ -5791,9 +5792,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the circle's self vouches for an address of its own with its CURRENT person key (core circleAddressAnnouncement.js,
   // `memberProof`): the key a revoke rotates, never the static member key every device of the person keeps. Only the
   // member proof message for this circle's self, never a string a caller chooses. No person key here: no vouch.
-  const memberProofFor = (circleId, address) => {
+  const memberProofFor = (circleId, address, version = null) => {   // `version`: only for a creation, whose pair names the first one
     if (typeof address !== 'string' || !address) return null;
-    return signMemberProof(personaOf(circleId)?.personKey ?? null, circleId, address, circleSelfRef(circleId));
+    return signMemberProof(personKeyAt(personaOf(circleId), version, ownerRoot), circleId, address, circleSelfRef(circleId));
   };
   // …and the statement on this circle's lane that made that version current (the ceremony's root-revealed `person-key`),
   // carried beside the proof: a member who has not folded it yet takes it from there instead of waiting for the lane
@@ -7291,8 +7292,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         return (s, ctx) => { const ok = gate(s, ctx); if (!ok) processRefusalLog().note({ tag: 'gate', lane: 'membership', check: s?.kind === 'role' ? 'role' : 'removal', reason: 'not allowed by the circle rule' }); return ok; };
       };
     };
-    // the ceremony retirements alone — what the spineless roster folds (they bind by the root's reveal, no recursion)
-    membershipRead.ceremony = (circleId) => membershipRail.readVerifiedBodies(circleId, { kinds: ['address-revoke'] });
+    // the ceremony retirements and the later person keys alone — what the spineless roster folds (they bind by the root's reveal, no recursion)
+    membershipRead.ceremony = (circleId) => membershipRail.readVerifiedBodies(circleId, { kinds: ['address-revoke', PERSON_KEY_KIND] });
     // the statements this lane took in, each checked as it landed, its author as the member it names: what the plain
     // trail reads whose phrase may speak for a member from (no binding is asked again here, so no recursion)
     membershipRead.landed = (circleId) => (membershipRail.storedStatements(circleId) ?? [])
@@ -9290,13 +9291,11 @@ export async function createRealHouseholdAgent(opts = {}) {
           realArgs = { ...realArgs, circleAddress: circleAddressFor(realArgs.groupId) };
         } catch { /* address derivation is additive — never block the redeem/create */ }
       }
-      // A founder proves their address in the creation statement, as a joiner proves theirs on the trail.
-      if (realOpId === 'createGroupV2' && typeof realArgs.circleAddress === 'string' && realArgs.circleAddress && !realArgs.circleAddressProof) {
-        try {
-          const proof = signCircleLinkFromSeed(circleSeedFor(realArgs.groupId), realArgs.groupId, realArgs.groupId, realArgs.circleAddress, circleSelfRef(realArgs.groupId));
-          if (proof) realArgs = { ...realArgs, circleAddressProof: proof };
-        } catch { /* unproven: the founder's row shows no address, as before the statement carried it */ }
-      }
+      // A founder proves their address in the creation statement, as a joiner proves theirs on the trail (creationProof.js).
+      if (realOpId === 'createGroupV2') realArgs = provenFounding(realArgs, {
+        proofOf: (gid, address) => signCircleLinkFromSeed(circleSeedFor(gid), gid, gid, address, circleSelfRef(gid)),
+        wordOf: (gid, address) => memberProofFor(gid, address, foundings.heldPersonKeyOf(gid, circleSelfRef(gid))?.version ?? null),
+      });
       // …and says their handle there, as a joiner does with the handle they join under: the founder never joins,
       // so without it the founder is nameless on every other member's roster.
       if (realOpId === 'createGroupV2' && !realArgs.peerDisplay) {

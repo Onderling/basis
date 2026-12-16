@@ -338,7 +338,8 @@ describe('receiving an announcement', () => {
     const rows = [{ webid: ME, pubKey: ME }];
     const { agent } = fakeAgent({ rows });
     const handler = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
-    expect(await handler('pk-my-laptop', envelopeOf([bramAnnouncement]))).toEqual({ recorded: 1, unproven: 0 });
+    // kept, and not taken yet: an announcement admits nobody, so the copy after the join folds is wanted
+    expect(await handler('pk-my-laptop', envelopeOf([bramAnnouncement]))).toEqual({ recorded: 1, unproven: 0, refused: true });
     expect(await handler('pk-bram-phone', envelopeOf([bramAnnouncement]))).toMatchObject({ unproven: 0 });
     expect(rows.map((r) => r.webid)).toEqual([ME, BRAM]);
   });
@@ -377,7 +378,7 @@ describe('receiving an announcement', () => {
       bramAnnouncement,
       { circleId: CIRCLE, memberWebid: CATO, circleAddress: addressOf(4), circleAddressProof: 'nope' },
     ]));
-    expect(res).toEqual({ recorded: 1, unproven: 1 });
+    expect(res).toEqual({ recorded: 1, unproven: 1, refused: true });   // bram's join has not folded here yet
     expect(rows.find((r) => r.webid === BRAM)).toBeTruthy();
     expect(rows.find((r) => r.webid === CATO)).toBeFalsy();
   });

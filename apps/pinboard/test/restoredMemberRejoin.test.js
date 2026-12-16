@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { founder } from './support/founding.js';
-import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
+import { InternalBus, InternalTransport, DataPart, deriveCircleAddress, signCircleLinkFromSeed, AgentIdentity } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
 import { joiner } from './support/joiner.js';
@@ -77,5 +77,30 @@ describe('a restored member coming back to a circle they are already in', () => 
     await redeemAs(admin, code, ANNA, 'anna');
     const other = await redeemAs(admin, code, OTHER, 'anna');
     expect(other.error, 'a shared name is not a refusal; the key tells the two apart').toBeUndefined();
+  });
+});
+
+describe('an admin whose device was just restored lets somebody in on an invite they hold', () => {
+  it('the device knows its own person only from its own announcement: it lets them in, it read no demotion', async () => {
+    const before = await buildAdmin();
+    await callSkill(before.agent, 'createGroupV2', { groupId: G, name: G, rules: {} });
+    const { code } = await callSkill(before.agent, 'getCurrentMembershipCode', { groupId: G });
+    const codes = await before.itemStore.listOpen({ type: 'membership-code' });
+    expect(codes.length).toBeGreaterThan(0);
+
+    const restored = await buildAdmin();   // the same person, none of the circle's record
+    await restored.itemStore.ingestItems(codes, { actor: ADMIN, reason: 'restore' });
+    const seed = new Uint8Array(32).fill(5);
+    const circleAddress = deriveCircleAddress(seed, G);
+    const own = await callSkill(restored.agent, 'recordCircleAddressAnnouncement', {
+      groupId: G, memberWebid: ADMIN, circleAddress, circleAddressProof: signCircleLinkFromSeed(seed, G, G, circleAddress, ADMIN),
+    });
+    expect(own.ok).toBe(true);
+    const me = (await callSkill(restored.agent, 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === ADMIN);
+    expect(me?.role, 'the own row is there, and says no admin: the case proves something').toBe('member');
+
+    const res = await redeemAs(restored, code, ANNA, 'anna');
+    expect(res.error).toBeUndefined();
+    expect(res.redemptionId).toBeTruthy();
   });
 });

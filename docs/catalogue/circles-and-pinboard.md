@@ -16,6 +16,9 @@ catalogue baseline until it is.
   themselves, and the invite of someone who left, was removed or is an admin no more is no longer valid for
   anyone else. Proven by
   `noJoinOnOnesOwnInvite.relay.test.js`.
+- **Only a join makes a member.** Announcing where somebody can be reached puts them on no roster, gives them no voice
+  and no key; the address is kept until their join is read, and counts only when it is shown to be theirs. Proven by
+  `onlyTheFoldAdmits.relay.test.js`.
 - Be removed, or leave: the key rotates past them, and no later grant puts them back, whichever device makes it.
 - Post and change items in a circle (tasks, lists, appointments) where its switches allow it; a switch the circle
   turned off holds on every member's device, also against a changed app (the receiving device judges each statement:

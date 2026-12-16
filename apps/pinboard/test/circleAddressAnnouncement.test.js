@@ -66,6 +66,15 @@ async function recordJoin(bundle, over = {}) {
   });
 }
 
+/** Bram's admission on this device's trail, with his proven address, as a device of my own hands it over. */
+async function seedBram(bundle) {
+  const res = await callSkill(bundle.agent, 'recordRosterSeed', { groupId: CIRCLE, rows: [{
+    id: 'bram-was-admitted', type: 'membership-redemption', text: 'bram was admitted',
+    source: { groupId: CIRCLE, redeemedBy: BRAM, confirmedBy: ADMIN, channel: 'peer', signingPublicKey: BRAM, circleAddress: addressOf(BRAM_SEED), circleAddressProof: proofOf(BRAM_SEED) },
+  }] });
+  expect(res.ingested).toBe(1);
+}
+
 async function rowFor(bundle, webid) {
   const roster = await callSkill(bundle.agent, 'listGroupMembers', { groupId: CIRCLE });
   return (roster.members ?? []).find((m) => m.webid === webid) ?? null;
@@ -104,7 +113,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('the recorded address is what the send path actually resolves, with the fallback OFF', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
 
     const resolved = await resolveMemberAddress(await rowFor(bundle, BRAM), {
       circleId: CIRCLE, preferCircleAddress: true, allowFallback: false,
@@ -150,7 +159,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('a RE-ANNOUNCE of a NEW address is ADDED to the set — the PRIMARY stays the address that joined (2026-09-17: a member\'s primary contact address is their CHOICE, never "whoever announced last")', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
     expect((await rowFor(bundle, BRAM)).circleAddress).toBe(addressOf(BRAM_SEED));
 
     // Bram's second device (a box he enrolled) announces its own address in this circle and proves it.
@@ -172,7 +181,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('`primary: true` — the member\'s CHOICE — makes the announced address the primary; a later plain announce from another device does not displace it', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
     const NEXT = 11, THIRD = 13;
     await announce(bundle, { circleAddress: addressOf(NEXT), circleAddressProof: proofOf(NEXT) });
     // "Make this my primary contact address" — tapped on the box.
@@ -199,7 +208,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('a RE-ANNOUNCE keeps every proven address in the set — nothing is evicted', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
 
     const NEXT = 11;
     await announce(bundle, { circleAddress: addressOf(NEXT), circleAddressProof: proofOf(NEXT) });
@@ -213,7 +222,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('an UNPROVEN address never enters the set, even when a proven one already exists', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
 
     const res = await announce(bundle, {
       circleAddress: addressOf(12),
@@ -226,7 +235,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('re-announcing an UNCHANGED address writes nothing at all', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
 
     const again = await announce(bundle);
     expect(again.ok).toBe(true);
@@ -256,15 +265,21 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
     expect((await rowFor(bundle, ADMIN)).circleAddress, 'and the admin\'s choice of primary lands on the mirror row').toBe(addressOf(NEXT));
   });
 
-  it('the local carrier may introduce a member nobody here has seen — that is the join-time relay', async () => {
+  it('an address announced for somebody who is not a member is kept, and admits nobody', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    expect(await rowFor(bundle, BRAM)).toBeNull();
 
     const res = await announce(bundle);            // from === ME, the local peer bridge
-    expect(res.ok).toBe(true);
-    expect(res.created).toBe(1);
-    expect((await rowFor(bundle, BRAM)).circleAddress).toBe(addressOf(BRAM_SEED));
+    expect(res).toMatchObject({ ok: true, created: 1 });
+    expect(await rowFor(bundle, BRAM)).toBeNull();
+
+    // carried to another device of mine in its roster seed: the row says there what it says here
+    const rows = (await bundle.itemStore.listOpen({ type: 'membership-redemption' })).filter((r) => r.source?.redeemedBy === BRAM);
+    expect(rows).toHaveLength(1);
+    const other = await buildBundle();
+    await recordJoin(other);
+    expect((await callSkill(other.agent, 'recordRosterSeed', { groupId: CIRCLE, rows })).ingested).toBe(1);
+    expect(await rowFor(other, BRAM)).toBeNull();
   });
 
   it('a REMOTE caller may only write their OWN row — `memberWebid` is ignored, never honoured', async () => {
@@ -296,7 +311,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('a member who COPIES another member\'s address and proof onto their own row is refused: the proof names the other member', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // Bram's proven address is on Bram's row
+    await seedBram(bundle);
 
     const res = await callSkill(bundle.agent, 'recordCircleAddressAnnouncement', {
       groupId: CIRCLE, circleAddress: addressOf(BRAM_SEED), circleAddressProof: proofOf(BRAM_SEED),
@@ -309,7 +324,7 @@ describe('recordCircleAddressAnnouncement — the receive half of per-circle add
   it('one address, one member: a proof that names a SECOND member for an address another member holds is refused', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // Bram holds his address
+    await seedBram(bundle);
 
     // the key behind Bram's address signs a proof naming the admin (the key holder colluding, or one person reusing it)
     const res = await callSkill(bundle.agent, 'recordCircleAddressAnnouncement', {
@@ -342,7 +357,7 @@ describe('the fan-out tries a member\'s proven address SET in order (primary fir
   async function bundleWithTwoBramAddresses(reliableSend) {
     const bundle = await buildBundle(reliableSend);
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
     await announce(bundle, { circleAddress: addressOf(NEXT), circleAddressProof: proofOf(NEXT), primary: true });
     return bundle;
   }
@@ -396,7 +411,7 @@ describe('broadcastCircleAddresses — the send half', () => {
   it('fans the proven ones (and only those) to the circle', async () => {
     const bundle = await buildBundle();
     await recordJoin(bundle);
-    await announce(bundle);   // the local carrier hands Bram's proven address over (the join-time relay)
+    await seedBram(bundle);
 
     const res = await callSkill(bundle.agent, 'broadcastCircleAddresses', {
       groupId: CIRCLE,

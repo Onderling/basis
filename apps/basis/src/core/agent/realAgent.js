@@ -295,6 +295,7 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
+import { tombstonesOn, writeTombstones } from './deviceTombstones.js';
 import { createMembersEpoch, pressSearches } from './membersEpoch.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
@@ -5051,20 +5052,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     try {
       const cur = await bounded(agentsRegistryRef?.lookup?.('default'));
       if (!cur) return known;
-      let props = cur.properties ?? {};
-      for (const deviceId of deviceIds) {
-        const rec = deviceDelegationOf(cur, deviceId);
-        known[deviceId] = !!rec;
-        if (!rec) {
-          const revokedSeed = deriveDeviceSeed(root.deriveAgentSeed('default'), deviceId);
-          const minted = signDeviceDelegation(root.deriveProfileAuthority('default'), { profileId: 'default', deviceId, pubKey: deviceDelegationPubKey(revokedSeed) });
-          props = registrySetDeviceDelegation(props, deviceId, { ...minted, revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority('default'), { profileId: 'default', deviceId }) });
-        } else if (rec.revoked !== true) {
-          props = registrySetDeviceDelegation(props, deviceId, { revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority('default'), { profileId: 'default', deviceId }) });
-        }
-      }
-      if (props !== (cur.properties ?? {})) await bounded(agentsRegistryRef.register({ ...cur, properties: props }));
-    } catch { /* tombstones are best-effort bookkeeping — the statements are the enforcement */ }
+      const row = tombstonesOn(cur, { root, pid: 'default', deviceIds, absent: 'mint' });
+      for (const [deviceId, was] of Object.entries(row.was)) known[deviceId] = was !== 'absent';
+      await writeTombstones(agentsRegistryRef, row, bounded);
+    } catch (err) { console.warn(`[ceremony] the devices were not tombstoned on the record (the circles' statements are the enforcement): ${err?.message ?? err}`); }
     return known;
   };
   // A RETIRED DEVICE STAYS RETIRED WHEN AN OLD REGISTRY COPY BRINGS IT BACK. The registry copy is the person's own
@@ -5262,12 +5253,8 @@ export async function createRealHouseholdAgent(opts = {}) {
             const entry = await bounded(agentsRegistryRef?.lookup?.(pid));
             if (entry) {
               const mine = deviceIdIn(pid);
-              let props = entry.properties ?? {};
-              for (const [devId, rec] of Object.entries(deviceDelegationsOf(entry))) {
-                if (devId === mine || rec?.revoked === true) continue;
-                props = registrySetDeviceDelegation(props, devId, { revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority(pid), { profileId: pid, deviceId: devId }) });
-              }
-              if (props !== (entry.properties ?? {})) { await bounded(agentsRegistryRef.register({ ...entry, properties: props })); deviceRowsMemo.clear(); }
+              const row = tombstonesOn(entry, { root, pid, deviceIds: Object.keys(deviceDelegationsOf(entry)).filter((id) => id !== mine), absent: 'leave' });
+              if (await writeTombstones(agentsRegistryRef, row, bounded)) deviceRowsMemo.clear();
             }
           } catch (err) { console.warn(`[ceremony] a persona's other devices were not tombstoned before its re-key: ${err?.message ?? err}`); }
         }
@@ -5403,25 +5390,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     // device: sender authorization refuses it, delivery stops trying it, statement bindings stop
     // accepting it. The revoked device becomes an island; enforcement lives at the OTHER ends.
     // Group-key rotation & per-device sealing ride the custody refinement (a recorded open call).
-    const mnemonic = String(parts?.[0]?.data?.mnemonic ?? '').trim();
     const namedId = String(parts?.[0]?.data?.deviceId ?? '').trim();
     if (!namedId) return [DataPart({ ok: false, outcome: 'error', error: 'deviceId-required' })];
-    let root;
-    try { root = Bootstrap.fromMnemonic(mnemonic); }
-    catch { return [DataPart({ ok: false, outcome: 'invalid-phrase', error: 'invalid-phrase' })]; }
-    if (ownerRoot) {
-      if (root.fingerprint() !== ownerRoot.fingerprint()) {
-        return [DataPart({ ok: false, outcome: 'wrong-phrase', error: 'wrong-phrase' })];
-      }
-    } else {
-      // Delegation custody: no resident root to compare — the typed phrase must REPRODUCE this
-      // very device's delegation seed (deterministic derivation), which only the owner's phrase can.
-      const rederived = deriveDeviceSeed(root.deriveAgentSeed(custody.profileId), custody.deviceId);
-      const held = custodySeed;
-      const same = held instanceof Uint8Array && rederived.length === held.length
-        && rederived.every((v, i) => v === held[i]);
-      if (!same) return [DataPart({ ok: false, outcome: 'wrong-phrase', error: 'wrong-phrase' })];
-    }
+    const check = verifyOwnerPhrase(parts?.[0]?.data?.mnemonic);
+    if (!check.ok) return [DataPart({ ok: false, outcome: check.outcome, error: check.outcome })];
+    const { root } = check;
     // THE RESTORE'S HOLD, as for the replace ceremony: its revokes chain from heads this device holds only once its
     // history answered; while held it signs none of them and says why, never a revoke half done (restoreHold.js)
     {
@@ -5462,28 +5435,17 @@ export async function createRealHouseholdAgent(opts = {}) {
         const cur = await bounded(agentsRegistryRef?.lookup?.('default'));
         if (cur) {
           generalRowTombstoned = true;
-          const rec = deviceDelegationOf(cur, deviceId);
-          known = !!rec;
-          alreadyRevoked = rec?.revoked === true;
-          let props = cur.properties ?? {};
-          if (!rec) {
-            const minted = signDeviceDelegation(root.deriveProfileAuthority('default'), {
-              profileId: 'default', deviceId, pubKey: deviceDelegationPubKey(revokedSeed),
-            });
-            props = registrySetDeviceDelegation(props, deviceId, { ...minted, revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority('default'), { profileId: 'default', deviceId }) });
-          } else if (rec.revoked !== true) {
-            props = registrySetDeviceDelegation(props, deviceId, { revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority('default'), { profileId: 'default', deviceId }) });
-          }
+          const row = tombstonesOn(cur, { root, pid: 'default', deviceIds: [deviceId], absent: 'mint' });
+          known = row.was[deviceId] !== 'absent';
+          alreadyRevoked = row.was[deviceId] === 'revoked';
           // THE FLOOR CLOSES with the first revoke ceremony (Frits' v1 ruling — L30's closer):
           // the ceremony proved the phrase and (below) self-enrolls this device into delegation
           // custody, so every legitimate device now signs with a revocable delegation key — the
           // shared profile-key signature, the one thing the stolen device still holds, stops
           // counting on the grants lane from here on. Closed is forever.
-          if (props !== (cur.properties ?? {})) {
-            await bounded(agentsRegistryRef.register({ ...cur, properties: props }));
-          }
+          await writeTombstones(agentsRegistryRef, row, bounded);
         }
-      } catch { /* tombstone is best-effort bookkeeping — the statements below are the enforcement */ }
+      } catch (err) { console.warn(`[ceremony] the device was not tombstoned on the record (the circles' statements are the enforcement): ${err?.message ?? err}`); }
       const circleIds = new Set(!holdsGeneral ? [] : [
         ...Object.keys(await readSelfCircleMemberships().catch(() => ({}))),
         ...(Array.isArray(parts?.[0]?.data?.circleIds) ? parts[0].data.circleIds : []),
@@ -5535,23 +5497,17 @@ export async function createRealHouseholdAgent(opts = {}) {
           const owing = `${pid}@${personaWireAt(pSeed, internalId, 0)}`;
           let owed = (await personKeysOwed()).has(owing);
           try {
-            let props = entry.properties ?? {};
-            for (let gen = 0; gen < 64; gen++) {
+            const wires = [pWire];
+            for (let gen = 1; gen < 64; gen++) {
               const wireAt = personaWireAt(pSeed, internalId, gen);
-              const rec = deviceDelegationOf({ ...entry, properties: props }, wireAt);
-              if (!rec && gen > 0) break;   // the first absent generation ends the walk
-              const seedAt = deriveDeviceSeed(pSeed, wireAt);
-              if (!rec) {
-                const minted = signDeviceDelegation(root.deriveProfileAuthority(pid), { profileId: pid, deviceId: wireAt, pubKey: deviceDelegationPubKey(seedAt) });
-                props = registrySetDeviceDelegation(props, wireAt, { ...minted, revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority(pid), { profileId: pid, deviceId: wireAt }) });
-              } else if (rec.revoked !== true) {
-                heldLive = true;
-                props = registrySetDeviceDelegation(props, wireAt, { revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority(pid), { profileId: pid, deviceId: wireAt }) });
-              }
-              pWire = wireAt;   // the last one the device had under this persona — the one its circles know
+              if (!deviceDelegationOf(entry, wireAt)) break;   // the first absent generation ends the walk
+              wires.push(wireAt);
             }
+            const row = tombstonesOn(entry, { root, pid, deviceIds: wires, absent: 'mint' });
+            heldLive = Object.values(row.was).includes('live');
+            pWire = wires.at(-1);   // the last one the device had under this persona — the one its circles know
             if (heldLive) { owed = true; await setPersonKeyOwed(owing, true).catch(() => {}); }
-            if (props !== (entry.properties ?? {})) await bounded(agentsRegistryRef.register({ ...entry, properties: props }));
+            await writeTombstones(agentsRegistryRef, row, bounded);
           } catch (err) { console.warn(`[ceremony] the device's record under a persona was not tombstoned: ${err?.message ?? err}`); }
           const pDeviceSeed = deriveDeviceSeed(pSeed, pWire);
           revokedUnder[pid] = pWire;
@@ -6404,13 +6360,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // a ceremony needs the row it tombstones (a persona's row here may be missing or stale — never mint over nothing)
     if (!entry) return [DataPart({ ok: false, error: 'no-record' })];
     try {
-      const rec = deviceDelegationOf(entry, wire);
-      let props = entry.properties ?? {};
-      if (!rec) {
-        const minted = signDeviceDelegation(root.deriveProfileAuthority(pid), { profileId: pid, deviceId: wire, pubKey: deviceDelegationPubKey(pDeviceSeed) });
-        props = registrySetDeviceDelegation(props, wire, { ...minted, revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority(pid), { profileId: pid, deviceId: wire }) });
-      } else if (rec.revoked !== true) props = registrySetDeviceDelegation(props, wire, { revoked: true, revocation: signDeviceRevocation(root.deriveProfileAuthority(pid), { profileId: pid, deviceId: wire }) });
-      if (props !== (entry.properties ?? {})) await strict(agentsRegistryRef.register({ ...entry, properties: props }));
+      await writeTombstones(agentsRegistryRef, tombstonesOn(entry, { root, pid, deviceIds: [wire], absent: 'mint' }), strict);
       const back = await strict(agentsRegistryRef.lookup(pid));
       if (deviceDelegationOf(back, wire)?.revoked !== true) throw new Error('the tombstone did not read back');
     } catch (err) {

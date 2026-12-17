@@ -6,8 +6,9 @@ This page says what your account cannot do for you in this test version, and wha
 before you put anything in the app that matters to you. It is kept true: every later decision in
 [`decisions.md`](decisions.md) says whether it changes a heading on this page.
 
-Your account is not kept by a company. It is made from 24 words, the recovery words, shown once when you make the
-account. There is no "forgot my password", and nobody can reset it for you.
+Your account is not kept by a company. It is made from 24 words, the recovery words. The app shows them when you make
+the account, and keeps a "Save your key" card on Today until you have typed them back. There is no "forgot my
+password", and nobody can reset it for you.
 
 ## A found paper is your account
 
@@ -23,7 +24,7 @@ Without the words your devices keep working as they are. But you can no longer a
 your account back on a new one. The only way out is a new account.
 
 Once you have typed the words back, no device shows them again. That is on purpose: a phone that is taken then does
-not give the words away.
+not give the words away. Before that, the device where you made the account can still show them.
 
 What you do: write the words down when the app asks, and type them back when it asks, so you know the paper is right.
 
@@ -35,12 +36,21 @@ phone's own screen lock is asked first; a browser on a computer without a lock h
 
 What you do: write the words down on the first day. The app reminds you, and it does not force you.
 
+## The words alone do not bring back your circles
+
+The words bring back who you are, but not the list of your circles. With only the words on a new phone, you are
+yourself again with nothing to open. To get your circles back you also need one of these: your recovery file, your
+pod, or another device of yours that still works.
+
+What you do: save a recovery file (in My data) and keep it apart from the paper. If you have one phone, this is the
+one that matters most.
+
 ## Remove a lost device
 
 A device that is lost, stolen or given away stays one of your devices until you remove it. You do that from another
 device of yours, with your recovery words. After that the lost device is out of every circle: the circles get new keys
 and it cannot read or write there any more. A member whose device was off when you removed it may still take the lost
-device for you, until their app catches up.
+device for you until their app catches up; a member who stays away keeps doing so.
 
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 
@@ -49,17 +59,20 @@ What you do: remove a lost device as soon as you notice. Until then it reads wha
 Removing a device does not empty it, and two things still work for whoever holds it:
 
 - **Direct messages.** A removed device can still present itself as you for direct messages, the one-to-one messages
-  outside a circle. It then receives them, and can read them, until one of your own devices connects again and takes
-  them back. Circle messages are not affected.
+  outside a circle. It receives them and can read them, until one of your own devices connects again and takes them
+  back. It can also send them: they arrive as messages from you. Circle messages are not affected.
 - **Your recovery file.** A removed device can still open a recovery file of yours that it gets hold of, also one made
-  later. That file lists your circles and who is in them. It does not hold what was said.
+  later. That file lists your circles, who is in them, and your own profiles. It does not hold what was said.
 
 What was already on the device when you lost it stays readable on it.
 
 ## Keys copied off a device
 
 If someone copies the keys from one of your devices, with malware or with the device in their hands, they read what
-that device reads, and to others they look like one more device of yours. This ends when you remove that device.
+that device reads, and to others they look like one more device of yours. Removing that device ends this in your
+circles; the two things under "What a removed device still has" go on. And on the device where you made the account,
+until you have typed the words back, the full key is there to copy: whoever copies it has the account, and removing
+the device does not end that.
 
 ## A box keeps the full key
 

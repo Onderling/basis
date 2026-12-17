@@ -3236,6 +3236,9 @@ window would else reach a closed address. Both rounds are one search with one id
 in the second counts. And a greeting a member
 sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
 admits. It stays a sign. Only an answer with the search's own id counts.
+So does an answer to an earlier search of this start that comes in at an address asked from now: a member back after
+being away works through what the last press asked first, and in CI that took the second press past its first window.
+It never counts as found (ruling of 2026-12-17: it says what was admitted then); same four-window ceiling.
 
 **Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
 

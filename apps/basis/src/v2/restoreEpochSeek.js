@@ -40,7 +40,7 @@
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { b64encode } from '@onderling/core';
 import { circleIdsFrom } from './enrolForgets.js';
-import { searchAskId } from './ownAsk.js';
+import { searchAskId, answersAsk } from './ownAsk.js';
 
 /** How many epochs above the recovery file's a restored device asks from: side by side, as many as a relay takes at once. */
 export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6 });
@@ -130,7 +130,11 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  *
  * A GREETING IS A SIGN, NOT AN ANSWER: a member's door greets back only an address it admits. So while a member who greeted an
  * address asked from has not answered, the window stays open for them, up to `greetedMs` from the start. What counts is still
- * the answer alone.
+ * the answer alone. SO IS AN ANSWER TO AN EARLIER SEARCH of this start, arriving at an address asked from now: the member is
+ * working through what it was asked before (a member who was away at the last press gets it all at once when back), and a
+ * session that stands from then brings no new greeting. It never counts as found (it says what was admitted then); it only
+ * keeps the window open for that member, within the same `greetedMs` (2026-12-17: in CI the second press closed its first
+ * window while the member was still answering the first press, and never found her).
  *
  * AND ONLY AT AN ADDRESS ASKED FROM NOW (`to`): a member that was away answers later what it was asked before. Counted
  * here, that kept the device at a retired address, and the retire then re-keyed to the epoch the lost phone holds. An
@@ -194,9 +198,13 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
       const ended = () => (highest === null || !soon) && ((highest !== null && !silent.size) || (over && (late || ![...silent].some((who) => coming.has(who)))));
       const finish = () => { if (done || !ended()) return; done = true; listeners.delete(listen); greetings.delete(greet); for (const t of timers) clearTimeout(t); resolve(highest === null ? null : { epoch: highest, everyone: !silent.size, at: [...at.values()] }); };
       function listen(a) {
-        if (a?.asker !== asker || typeof a.from !== 'string' || !whoseAt.get(a.circleId)?.has(a.from)) return;
+        if (typeof a?.from !== 'string' || !whoseAt.get(a.circleId)?.has(a.from)) return;
         const epoch = typeof a.to === 'string' ? (epochOf(a.circleId, a.to) ?? null) : null;
         if (epoch === null) return;
+        if (a.asker !== asker) {   // an earlier search's answer: a sign they are on their way, never a find
+          if (a.asker !== null && answersAsk(a.asker, askerId)) coming.add(whoseAt.get(a.circleId).get(a.from));
+          return;
+        }
         if (highest === null) timers.push(setTimeout(() => { soon = false; finish(); }, moreMs));
         highest = Math.max(highest ?? epoch, epoch);
         at.set(`${a.circleId} ${epoch} ${a.from}`, { circleId: a.circleId, epoch, from: a.from });

@@ -76,7 +76,7 @@ export function createRetireFindEpoch({ verifyOwnerPhrase, personas, registryOf,
       catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
       // …and where nobody answered, the one this device's own rows prove; retired there too, it signs nothing (membersEpoch.js)
       const unproven = await membersEpoch.standWhereRowsProve(circles, root, sought);
-      if (unproven.length) return { answer: await restoreAnswers.heldAnswer(unproven, { retire: true, tombstoned: await tombstoneOthers() }) };
+      if (unproven.length) return { answer: await restoreAnswers.heldAnswer(unproven, { retire: true, tombstoned: await tombstoneOthers(), sought }) };
       return { found: { root, profileSeed, retired, firstId, circles, sought } };
     } catch (failed) { return { failed }; }
   };

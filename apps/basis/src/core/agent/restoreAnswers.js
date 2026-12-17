@@ -145,14 +145,14 @@ export async function createRestoreAnswers({ vault, restoredAt, addedBeside, mem
    * offers the ones the person may say they were alone in, says which devices it tombstoned already, and stays pending on
    * Today until a retire goes through.
    */
-  const heldAnswer = async (still, { retire = false, tombstoned = {} } = {}) => {
+  const heldAnswer = async (still, { retire = false, tombstoned = {}, sought = null } = {}) => {
     const noConnectionPoint = !hasConnectionPoint();
     if (!retire) return { ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, noConnectionPoint };
     console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
     let names = {};
     try { names = (await circleNames()) ?? {}; } catch { names = {}; }
     await markRetirePending(true);
-    return heldRetireAnswer({ circles: still, names, offered: [...await aloneOffer()], noConnectionPoint, tombstoned });
+    return heldRetireAnswer({ circles: still, names, offered: [...await aloneOffer()], noConnectionPoint, tombstoned, silentIn: sought?.silentIn ?? null });
   };
   /**
    * THE ONE HISTORY REFUSAL both ceremonies run (the removal and the retire): in the lanes they sign, are any of
@@ -164,7 +164,7 @@ export async function createRestoreAnswers({ vault, restoredAt, addedBeside, mem
     if (!(await restoreHold.heldOf(circleIds, lanes)).length) return null;
     const tombstoned = before ? await before() : {};
     const still = await awaitAnswers(circleIds, lanes, { root, sought });
-    return still.length ? heldAnswer(still, { retire, tombstoned }) : null;
+    return still.length ? heldAnswer(still, { retire, tombstoned, sought }) : null;
   };
   // the highest epoch a member answers this device at (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
   const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await membersOf(c)) ?? [], selfRefOf, askerId, waitMs });

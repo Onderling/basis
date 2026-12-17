@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { ceremonyOutcomeText, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { restoreFinishOutcome, heldRetireView } from '../../src/v2/restoreFinishView.js';
 import { onboardingCards, materializeOnboarding } from '../../src/v2/onboardingStrip.js';
-import { HISTORY_LOADING } from '../../src/v2/restoreHold.js';
+import { HISTORY_LOADING, heldRetireAnswer } from '../../src/v2/restoreHold.js';
 
 const t = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key);
 const out = {
@@ -26,11 +26,11 @@ describe('a retire that went through names who did not answer, at both doors', (
     ['one with no name is counted', ['Bea', null], 'Bea, +1'],
   ])('%s', (_what, silentMembers, names) => {
     const line = { lineKey: 'circle.restore_finish.silent_line', lineParams: { names } };
-    expect(restoreFinishOutcome(inst({ silentMembers }), { t }).silent).toEqual(line);
+    expect(restoreFinishOutcome(inst({ silentMembers }), { t }).silentLines).toEqual([line]);
     expect(ceremonyOutcomeText({ keyPrefix: 'replace', outcome: 'ok', out: { silentMembers }, t })).toBe(`circle.replace.done\n${t(line.lineKey, line.lineParams)}`);
   });
   it('everybody answered: nothing more than "done"', () => {
-    expect(restoreFinishOutcome(inst({}), { t })).not.toHaveProperty('silent');
+    expect(restoreFinishOutcome(inst({}), { t }).silentLines).toEqual([]);
     expect(ceremonyOutcomeText({ keyPrefix: 'replace', outcome: 'ok', out: {}, t })).toBe('circle.replace.done');
   });
 });
@@ -124,5 +124,32 @@ describe('after "I was the only one in these" the retire runs again by itself', 
     const r = fakeRunner(['intent', 'retire']);
     const out = await replayFlow(r, {}, { given: { intent: { intent: 'broken' } } });
     expect(out).toMatchObject({ status: 'awaiting-input', awaiting: { step: 'retire' } });
+  });
+});
+
+describe('a held retire names, per circle, who did not answer (Samsung walk 2026-12-17: the held screen named nobody)', () => {
+  const silentIn = new Map([['a', new Map([['bea', 'Bea'], ['cas', null]])], ['c', new Map([['dee', 'Dee']])], ['x', new Map([['eva', 'Eva']])]]);
+  const held = heldRetireAnswer({ circles: ['a', 'b', 'c'], names: { a: 'Solo1205a', b: 'Solo1205b' }, noConnectionPoint: false, tombstoned: {}, silentIn });
+  it('the answer carries the names of each held circle, and only of held circles', () => {
+    expect(held.heldCircles).toEqual([
+      { id: 'a', name: 'Solo1205a', silent: ['Bea', null] }, { id: 'b', name: 'Solo1205b' }, { id: 'c', name: null, silent: ['Dee'] },
+    ]);
+  });
+  it('both doors say one line per circle that has a silent member, names only', () => {
+    const lines = [
+      { lineKey: 'circle.restore_finish.held_silent_line', lineParams: { circle: 'Solo1205a', names: 'Bea, +1' } },
+      { lineKey: 'circle.restore_finish.held_silent_line', lineParams: { circle: 'circle.launcher.unnamed', names: 'Dee' } },
+    ];
+    expect(heldRetireView(held, { t }).silentLines).toEqual(lines);
+    const instHeld = { produces: { intent: 'lost' }, steps: { retire: { outcome: HISTORY_LOADING, out: held } } };
+    expect(restoreFinishOutcome(instHeld, { t }).silentLines).toEqual(lines);
+    const text = ceremonyOutcomeText({ keyPrefix: 'replace', outcome: HISTORY_LOADING, out: held, t });
+    for (const l of lines) expect(text).toContain(t(l.lineKey, l.lineParams));
+  });
+  it('the line is there in both languages', async () => {
+    for (const lang of ['en', 'nl']) {
+      const { default: d } = await import(`../../src/locales/circle.${lang}.json`, { with: { type: 'json' } });
+      expect(d.restore_finish?.held_silent_line, lang).toBeTruthy();
+    }
   });
 });

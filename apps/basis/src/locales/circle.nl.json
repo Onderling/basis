@@ -9319,6 +9319,7 @@
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
     "done_adding": "Klaar. Beide apparaten blijven werken.",
     "done_devices": "Ingetrokken apparaten:",
+    "held_silent_line": "In {{circle}} kwam geen antwoord van {{names}}.",
     "silent_line": "Niet bereikt: {{names}}. Bij hen kan je oude apparaat nog voor jou doorgaan. Is dat zo, doe dit dan nog een keer als ze terug zijn.",
     "err_not_yours": "Dat bestand is niet gemaakt met jouw herstelzin.",
     "err_unreadable": "Dat is geen herstelbestand.",

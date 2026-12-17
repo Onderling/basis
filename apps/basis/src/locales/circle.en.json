@@ -9322,6 +9322,7 @@
     "done_loud": "Done. Your old phone can no longer act as you in any circle. Whatever it already read stays read; nothing new reaches it.",
     "done_adding": "Done. Both devices keep working.",
     "done_devices": "Devices retired:",
+    "held_silent_line": "In {{circle}} no answer came from {{names}}.",
     "silent_line": "Not reached: {{names}}. Your old device may still count as you with them. If so, do this once more when they are back.",
     "err_not_yours": "That file was not made with your recovery phrase.",
     "err_unreadable": "That is not a recovery file.",

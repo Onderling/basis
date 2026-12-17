@@ -84,7 +84,7 @@
     "params": {}
   },
   "confirmAloneInCircles": {
-    "what": "Zeg dat je na een herstel de enige was in een kring, zodat het buiten gebruik zetten daar door kan.",
+    "what": "Zeg dat je na een herstel alleen was in een kring: die houdt het buiten gebruik zetten niet meer tegen.",
     "params": {"circleId": "welke kring"}
   },
   "pausePersona": {

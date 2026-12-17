@@ -323,7 +323,7 @@ import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation
 import { createSelfEnrolCutover } from './selfEnrolCutover.js';
 import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
-import { HISTORY_LOADING, heldRetireAnswer, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
+import { isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
 import { createAddressStanding } from '../../v2/addressStanding.js';
 import { nearbyLevelWrites, NEARBY_CONTEXT } from '../../v2/nearbyLevel.js';
 import { parseDateInput as parseCalendarDate } from '@onderling-app/calendar';
@@ -672,6 +672,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     memberships: () => readSelfCircleMemberships(), siblingRowsOf: (c) => deviceSiblingRowsOf(circlePersonas.get(c) ?? primaryId), membersOf,
     ownRefOf: (c) => circleSelf(c)?.webid ?? null, selfRefOf: (c) => circleSelfRef(c), askerId: restoreAskId, ownAddressUsedElsewhere: async (c) => (await membershipRail?.ownAddressUsedElsewhere?.(c)) === true,
     hydrateAgain: () => hydrateAgainNow(), seek: (...a) => membersEpoch.seekMembersEpoch(...a),
+    // what a held ceremony refuses with (`historyRefusal`): the lanes it signs in, and the retire's words
+    signedLanes: () => [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean), hasConnectionPoint: () => hasConnectionPointFor(primaryId),
+    circleNames: async () => (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}, aloneOffer: () => restoreAloneOffer(),
   });
   // whether a person's line may be signed from the address this device stands at, and sending what was kept (addressStanding.js)
   const standing = createAddressStanding({ seeking: (c) => membersEpoch.isSeeking(pidOf(c)), retired: async (c) => membershipRail?.ownAddressRetired?.(c), retireDue: restoreAnswers.retirePending });
@@ -5051,21 +5054,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       // What does not chain goes at once: the registry tombstones, signed by the profile authority, are no circle
       // statement, cannot fork, and a merge never undoes them, so the person's own devices and helpers refuse the old
       // devices from now (the own-devices grants, an enrol offer). The circles still count them until the revokes land.
-      const signedLanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
       const sought = pressSearches();   // one press seeks the members' epoch once
-      const retireNothing = async (still, tombstoned) => {
-        console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
-        let names = {};
-        try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
-        await restoreAnswers.markRetirePending(true);   // Today says so until a retire goes through
-        return [DataPart(heldRetireAnswer({ circles: still, names, offered: [...await restoreAloneOffer()], noConnectionPoint: !hasConnectionPointFor(primaryId), tombstoned }))];
-      };
       const tombstoneOthers = () => tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
-      if ((await restoreHold.heldOf(circles, signedLanes)).length) {
-        const tombstoned = await tombstoneOthers();
-        const still = await awaitRestoreAnswers(circles, signedLanes, { root, sought });
-        if (still.length) return retireNothing(still, tombstoned);
-      }
+      // held: the tombstones go first, then the wait; still held, it signs nothing and stays pending on Today (restoreAnswers.js)
+      const refused = await restoreAnswers.historyRefusal(circles, { root, sought, retire: true, before: tombstoneOthers });
+      if (refused) return [DataPart(refused)];
       // THE EPOCH THE MEMBERS HOLD, in every circle with a member, held or not: a restored device comes back at its
       // persona's first epoch (it holds no root to move with until a ceremony like this one), and a hold can be answered
       // while it still speaks from an epoch the members retired. Everything below speaks from where this leaves it.
@@ -5073,7 +5066,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
       // …and where nobody answered, the one this device's own rows prove; retired there too, it signs nothing (membersEpoch.js)
       const unproven = await membersEpoch.standWhereRowsProve(circles, root, sought);
-      if (unproven.length) return retireNothing(unproven, await tombstoneOthers());
+      if (unproven.length) return [DataPart(await restoreAnswers.heldAnswer(unproven, { retire: true, tombstoned: await tombstoneOthers() }))];
       let historyKeys = 0;
       // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two
       //    key families derive from the phrase: a device's per-circle address key, and the profile's chat
@@ -5285,8 +5278,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     {
       const named = Array.isArray(parts?.[0]?.data?.circleIds) ? parts[0].data.circleIds : [];
       const mine = Object.keys(await readSelfCircleMemberships().catch(() => ({})));
-      const still = await awaitRestoreAnswers([...new Set([...mine, ...named])], [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean), { root });
-      if (still.length) return [DataPart({ ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, noConnectionPoint: !hasConnectionPointFor(primaryId) })];
+      const refused = await restoreAnswers.historyRefusal([...new Set([...mine, ...named])], { root });
+      if (refused) return [DataPart(refused)];
     }
     try {
       // The ceremony is DERIVATION-BASED — the registry record is bookkeeping, never a

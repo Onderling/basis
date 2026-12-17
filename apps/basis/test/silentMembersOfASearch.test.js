@@ -11,7 +11,7 @@ const search = async (rows, at) => {
     held: () => true, personas: new Map([['p', { circleRoot: { epoch: 0 }, switchCircleRoot: async () => {}, keepCircleRoot: async () => {} }]]),
     pidOf: () => 'p', selfRefOf: () => 'me',
     callSkill: async (_app, op, { groupId } = {}) => (op === 'listGroupMembers' ? { members: rows[groupId] } : { circles: Object.keys(rows) }),
-    memberAnswers: { answeredAt: async () => (at.length ? { epoch: 0, everyone: false, at } : null) },
+    memberAnswers: { newSearch: () => 'search-1', answeredAt: async () => (at.length ? { epoch: 0, everyone: false, at } : null) },
     otherEpochs: { room: () => 64, listenAt: async () => ({ epochOf: () => 0, ask: () => {}, close: async () => {} }) },
     askHistory: async () => {}, ownAddressRetired: async () => false, rootMove: { installIn: async () => {}, tell: async () => {} },
   });

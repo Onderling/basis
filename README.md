@@ -1,162 +1,104 @@
-# basis
+# Basis
 
-**Basis** is a decentralized app for communities — households, neighbourhoods, clubs — where
-people exchange messages, tasks, questions, and files **without a required central server**.
-Everything runs on the user's own devices, encrypted end to end; a [Solid](https://solidproject.org)
-pod is an optional portability layer, never a dependency.
+Basis is an app for people who do things together, and for people who would like to find each other. The first are a
+household, a street or a club. The second are in the same place for the same reason but have not met yet: at a festival, a
+campsite, a conference, a repair café, a climbing hall or a community garden. In a **circle** you talk, keep tasks, lists
+and appointments, and ask and offer help. Your data is kept on the devices of the people in the circle. There
+is no central server that holds it.
 
-This repository is the engineering home of Basis **and** the platform it stands on: the
-**`@onderling/*` packages**, published on npm, that any application can build with.
+> **Status: alpha.** Basis runs on Android and in the browser. It is being tested, things still change, and a test account
+> may have to be made anew. It is better not to rely on it yet for things you would not want
+> to lose.
 
-```bash
-npm install @onderling/sdk
-```
+## Why Basis
 
-Maintained by [Onderling](https://github.com/Onderling). License: Apache-2.0.
+Most apps that connect people also decide for them: where their data is kept, who can read it and whom they get to see.
+Basis starts from the other side. You decide with whom you share something, and over which infrastructure: your own
+devices, a relay run by you or by someone you trust, or a public network that nobody owns.
 
-## Documentation
+Those are also different places to meet. *Nearby*, on the phone, shows who is around you right now, over wifi or Bluetooth. A *circle*
+is for people who stay in touch, wherever they are. In both, people can find each other by what they offer, need or enjoy.
+You choose what may be used for that, and the comparing happens on your own device.
 
-- **[Package index](docs/packages.md)** — every published `@onderling/*` package, what it is, and
-  which executable journey verifies it.
-- **[Tutorials](docs/tutorials/)** — your first agent · one manifest, every surface · a compatible
-  tasks app.
-- **[How-to guides](docs/how-to/)** — connect over a relay · persist to a pod · redact before
-  sending · log safely and collect a bug report.
-- **[API reference](docs/api/)** — per-function documentation, generated from source.
-- **[Building compatible agents](docs/building-compatible-agents.md)** — the wire-level route (any
-  language, no SDK required).
-- **[Architecture](docs/architecture.md)** — how the pieces fit. Settled choices:
-  [`docs/decisions.md`](docs/decisions.md).
+AI can help, on your terms. You choose the model: one you run yourself, one from a provider, or none. It can use the tools
+of your bots and extensions, and your own assistant asks before it carries something out. We also want AI to help people
+find each other. That is not there yet: today the matching follows fixed rules.
 
-Documentation is verified against the code: `npm run readme-fitness` asserts every documented
-symbol exists, and `apps/sdk-journeys` executes the documented flows. Contributions welcome — see
-[CONTRIBUTING.md](CONTRIBUTING.md); vulnerabilities go to [SECURITY.md](SECURITY.md).
+In short, Basis comes from a wish: to be in control again as a user, and to use AI to bring people together, close to home
+where possible.
 
-## One manifest, every surface
+## How it works, in five parts
 
-An app declares its operations **once**, as data, in a `manifest.js`. Pure projectors turn that
-single declaration into every interface:
+**Your agent.** On each of your devices runs an agent that acts as you. It holds your keys, signs what you say and decides
+what others may ask of it. Everything is derived from one secret, shown to you once as 24 recovery words. Nobody can reset
+it for you.
 
-```
-                    manifest.js   (one per app)
-                         │
-      ┌──────────────────┼──────────────────┬──────────────────┐
-  renderChat         renderSlash         renderWeb         renderMobile
-  LLM tools +        /commands +         DOM pages         RN screens
-  system prompt      grammar             + forms           + navigation
-```
+**Circles.** A circle has no owner on a server. Each member's device keeps the circle's record: signed statements that say
+who is a member, what was decided and what was written. Devices bring each other up to date. In every circle you have a
+different address and a different key, so two circles cannot see from those that you are the same person.
 
-Every interface compiles down to the same narrow waist and hands it to the dispatcher:
+**The relay.** Phones are often asleep or behind a router, so a small server passes messages on: the relay. It forwards
+sealed envelopes and holds them for a few minutes for someone who is away. It knows which addresses
+exist and which address sends to which, but not what is in a message or which circles exist. Anyone can run one. Without
+a relay, devices can also reach each other nearby, or over the public NKN network if you turn that on.
 
-```
-AI (LLM)  ─┐
-GUI tap   ─┤→   { opId, args }   →   callSkill   →   functionality
-slash     ─┤        the manifest is the contract      (local handler · peer agent ·
-gate verb ─┘                                           model · pod · scheduled job)
-```
+**The box.** A computer that is always on, at home or rented. It can do two different jobs:
+- *your own always-on device*: a full member of your circles that receives messages while your phone is off. It can also
+  run the household bot, in Basis and on Telegram. It holds your keys and only dials out.
+- *a server for others*: a relay, and if you want a Solid pod and backups.
 
-AI and GUI are peer compilers to this waist — neither is privileged. Adding an operation to a
-manifest makes it reachable from chat, slash commands, web, and mobile at once. Interfaces are
-pass-throughs; functionality lives behind the waist and is placed by **trust and latency** —
-sensitive compute stays on-device or in an attested enclave, never default-to-server.
+Do not put both on one machine: the first holds your keys, the second is open to the internet.
 
-## The platform — `@onderling/*` on npm
+**Bots and tools.** A household bot is a member of the circle that answers in plain words. It can use outside programs,
+called toolboxes, for example to search a shop. You can make one yourself, see below.
 
-The kernel, adapters, and substrates ship as versioned packages
-([index](docs/packages.md), 15 published, more as their APIs settle):
+A [Solid](https://solidproject.org) pod is optional: one more place to keep your own sealed copy. Nothing depends on it.
 
-- **`@onderling/sdk`** — the developer facade: `createAgent()` + `connectSkill()` and re-exports of
-  every layer below.
-- **`@onderling/core`** — the kernel: identity, the `Agent`, skills, protocols, security, and the
-  **ports** (`Transport` / `DataSource` / `ActorResolver`) that define compatibility.
-- **`@onderling/transports`** — relay, NKN, MQTT, and WebRTC-rendezvous transports over the
-  `Transport` port. Two peers use whichever path is currently reachable — LAN, Bluetooth, direct
-  WebRTC, a self-hostable relay, or the public NKN network.
-- **`@onderling/pod-client` · `@onderling/pseudo-pod` · `@onderling/vault`** — storage: Solid pods
-  with client-side sealing, an in-memory pod for development, key vaults.
-- **`@onderling/item-types` · `@onderling/item-store`** — the canonical item vocabulary and the
-  shared lifecycle substrate (claims, completion, audit) that makes independent apps
-  *data-compatible*.
-- **`@onderling/app-manifest` · `@onderling/app-scaffold`** — the manifest schema + projectors, and
-  a manifest-to-app scaffolder.
-- **`@onderling/agent-registry` · `@onderling/attribute-charter`** — agents, personas, properties,
-  and per-context disclosure: users decide per circle what they share, coarsely, with k-anonymity
-  guards.
-- **`@onderling/redaction` · `@onderling/logger` · `@onderling/oidc-session`** — supporting
-  substrates.
+## Try it, run it, build on it
 
-Layering is a project invariant: apps compose substrates, substrates compose the kernel + adapters
-([`architectural-layering.md`](docs/conventions/architectural-layering.md)).
-
-## The apps
-
-| App | What it does |
+| You want to | Go to |
 |---|---|
-| **basis** (`apps/basis`, `apps/basis-mobile`) | The unified front door — one chat + GUI shell composing every module below through the merged manifest. Web is static-deployable; mobile is Expo/React Native. Web and mobile are peers — one shared core, two thin shells. |
-| **household · pinboard · tasks · folio · calendar** | Functionality modules — shared household state, neighbourhood sharing and offering-matching (*aanbod*), tasks and circles, pod file sharing, events with cross-peer RSVP. Their manifests are the source of truth; Basis composes them as one product. (`@onderling-app/tasks` is the task ledger; its directory is still `apps/tasks-v0`.) |
-| **feedback** | Privacy-first community feedback — split to its own repository: [Onderling/feedback](https://github.com/Onderling/feedback). It consumes the published platform like any third party. |
+| know how it all fits together | [Architecture](docs/architecture.md), and the reasons in [principles](docs/principles.md) and [decisions](docs/decisions.md) |
+| see what the app can do, per subject | [Catalogue](docs/catalogue/README.md) |
+| run your own relay or box | [The box](deploy/box/README.md), [all services](deploy/README.md) |
+| make a bot or a tool | [Make a bot](docs/how-to/make-a-bot.md) |
+| add a feature inside Basis | [Extending Basis](docs/extending.md) (partly built, marked per section) |
+| help with the code | [Contributing](CONTRIBUTING.md) |
+| report a security problem | [Security](SECURITY.md) |
 
-## Engineering principles
+## One idea behind the code
 
-- **Local-only is the floor; the pod is portability.** Every app works fully without a pod; with
-  one, the pod is authoritative and the local cache is reality.
-- **Placed by trust + latency.** Pods, sealing, and the confidential-LLM transport stay client-side
-  or in an attested enclave (Privatemode/TEE) — "server-side" means extracting what is already
-  server-side, never moving private data to an untrusted host.
-- **Identity rotation by default**; the pod WebID stays stable while network keys rotate.
-- **No central authority is a structural property** — apps ship governance affordances (group
-  creation as a governance step), not a support desk.
-- **Fitness functions over review discipline**: every architectural invariant that matters has a
-  test that fails when it drifts — including the documentation.
+Every way to ask for something, a tap, a typed command or a sentence to the assistant, becomes the same small thing:
+`{ opId, args }`. An app declares its operations once, in a `manifest.js`, and the buttons, commands and the assistant's
+tools are made from that. So a new operation works everywhere at once, and the assistant can do nothing that has no
+declared operation.
 
-## Platform support
-
-Basis runs on **Android and the web** today. **iOS is on the roadmap**: Apple restricts background
-networking, so a good iOS experience needs an always-on message holder and a reliable notification
-path — infrastructure the companion-node work provides, and the same model apps like Signal use.
-
-The mobile toolchain is pinned to **Expo 52** (React Native 0.76.9, React 18.3.1); newer versions
-break the calibrated native setup, so check
-[`VERSION-MATRIX.md`](packages/react-native/docs/VERSION-MATRIX.md) before changing it.
-
-## Running things
-
-```bash
-npm install && npm test          # root: kernel + relay + pod-client + integration suites
-
-pnpm --filter @onderling-app/basis dev     # the web app → http://localhost:5173
-pnpm --filter @onderling-app/basis build   # static bundle → dist/
-
-cd apps/basis-mobile                       # Expo / Android
-npm install --legacy-peer-deps && ./node_modules/.bin/expo run:android
+```
+a tap        ─┐
+a /command   ─┤→  { opId, args }  →  may this happen here?  →  it runs: here, on another
+a sentence   ─┤                                                device, or in a toolbox
+another agent─┘
 ```
 
-Each app and package carries its own test suite (`npx vitest run` in its directory); the
-executable SDK journeys run with `cd apps/sdk-journeys && npm test`.
+## From source
 
-## Status
+```bash
+git clone https://github.com/Onderling/basis.git && cd basis
+pnpm install --frozen-lockfile
+node scripts/relink-workspace.mjs
 
-**Research preview.** Current state (2026-07):
+pnpm --filter @onderling-app/basis dev     # the web app, http://localhost:5173
+npm run relay:start                        # a relay, port 8787
+```
 
-- The platform is **published**: 15 `@onderling/*` packages on npm (tag `wave-1`), consumed by the
-  split-out feedback app as the first external tenant.
-- Basis web + mobile shells are live and compose the same manifest-driven core; cross-device peer
-  flows verified on physical Android hardware.
-- The **chat surface** is now conversational, not command-only: a guided onboarding and a standing
-  help bot (a real peer member of a help circle) that answers from an in-app card deck first and, on
-  consent, forwards to an LLM — with wording honest about whether that route is confidential. A
-  systeem/licht/donker **theme toggle** is live on both platforms.
-- **Tasks** gained co-ownership (`assignees[]`), a cross-circle "my tasks" view, sendable lists, and
-  task-scoped delegation (**entrust** / *toevertrouwen*). A kring **Taken** tab exposes both.
-- A person's **offering** (*aanbod*) is disclosure-controlled on three independent axes —
-  **disclosed** (what you reveal, per circle, coarsely, with k-anonymity guards), **matchable**
-  (matched on-device, never uploaded), and **requestable** (a neighbour's agent can request it, which
-  mints a task you accept or refuse).
-- Operational hardening (public relay deployment, deployment automation) is in progress.
+The Android app: [`apps/basis-mobile`](apps/basis-mobile/README.md). `apps/` holds the app and its parts, `packages/` the
+platform below it, `deploy/` the relay and the box ([layout](docs/repository-layout.md)).
 
-Honest per-app phase notes live in each app's own README.
+## What is not there yet
 
-## Name history
+- **iPhone.** Apple limits what an app may do in the background, so it needs a reliable way to be woken first.
+- **Notifications** when the app is closed, in this alpha.
+- **AI that helps people find each other.** The matching there is now follows fixed rules.
+- **Third-party extensions** that run inside Basis: designed, not built.
 
-The platform was developed as *canopy* (`canopy-mono`); in July 2026 it became **basis**, under the
-**Onderling** organization, with packages scoped `@onderling/*`. Old links redirect.
+Made by [Onderling](https://github.com/Onderling). License: Apache-2.0. Formerly called *canopy*.

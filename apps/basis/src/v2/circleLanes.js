@@ -36,6 +36,7 @@ import { OWN_DEVICES_SCOPE, isOwnPlaceId } from './grantsManifest.js';
 import { makeFrontierReplay, CATCHUP_ASK_FEW } from './frontierReplay.js';
 import { makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from './chatRail.js';
 import { KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, makeKeyPeerHandler } from './keyRail.js';
+import { reindexCircle } from './householdRosterPairing.js';
 
 /** A no-op reaction, so every hook is optional and a missing one is silence rather than a crash. */
 const NOOP = () => {};
@@ -140,6 +141,8 @@ export function membershipLanded(agent, shellReaction = null) {
   return (circleId) => {
     try { agent?.rosterReads?.invalidate(circleId); } catch { /* a cache that will not clear is not fatal */ }
     try { agent?.rereadCircleSenders?.(circleId)?.catch?.(() => {}); } catch { /* the next park or boot reads it again */ }
+    // …and who this person shares a circle with (groupsIndex.js): a member removed elsewhere leaves it now
+    reindexCircle({ agent, circleId }).catch(() => { /* the next circle-open or start reads it again */ });
     try { shellReaction?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
   };
 }

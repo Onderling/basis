@@ -74,7 +74,8 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
     const asked = (list) => [...new Set(list)].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch);
     const below = top === null ? [] : Array.from({ length: LIKELY_BELOW }, (_, i) => top - 1 - i);
     const likely = max ? [...asked([...below, top, ...up.slice(0, LIKELY_STEPS)]), ...(here ? [startEpoch] : [])] : (here ? [startEpoch] : []);
-    const others = max ? asked([...up, ...rest]).filter((e) => !likely.includes(e)) : [];
+    const lower = top === null ? [] : Array.from({ length: top }, (_, i) => top - 1 - i);
+    const others = max ? asked([...up, ...rest, ...lower]).filter((e) => !likely.includes(e)) : [];
     const tried = [...likely, ...others];
     const opening = likely.length ? await answeredAmong(likely) : { epoch: null, everyone: false };
     let found = opening.epoch;

@@ -3256,8 +3256,10 @@ to the right one nine seconds after the window. The second press worked. Nothing
 two above what they prove, and the one the phone stands at, in every circle. The two below come first: a recovery file
 made after a re-key shows that re-key's epoch, and a member who missed it admits only the one below (2026-12-17, found
 by a check of the rulings: the retire stopped in that circle at every press). When nobody answered, or a member is still
-silent, a second round asks from all of them, the likely ones again in front: a greeting that comes just after the first
-window would else reach a closed address. Both rounds are one search with one id, so an answer to the first that comes
+silent, a second round asks from all of them, the likely ones again in front, and EVERY epoch below the highest live
+one, down to the first: a member three re-keys behind the file admits none of the likely ones, and with nobody else in
+that circle both presses ended held, nothing revoked anywhere (2026-12-17, measured by a check of the rulings). A greeting
+that comes just after the first window would else reach a closed address. Both rounds are one search with one id, so an answer to the first that comes
 in the second counts. And a greeting a member
 sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
 admits. It stays a sign. Only an answer with the search's own id counts.
@@ -3267,7 +3269,7 @@ It never counts as found (ruling of 2026-12-17: it says what was admitted then);
 
 **Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
 
-**Limits, named:** a member three or more re-keys behind the file is not asked. With nobody there, or one member away, a
+**Limits, named:** a member three or more re-keys behind the file is found in the second round only, a window later. With nobody there, or one member away, a
 press takes one window more; with eight circles, one relay round more. An answer to an earlier press does not count in
 the next one: a member who answers only after a press ended is found by the next one. A member whose app greets and never answers
 keeps each of its searches open for the full four windows.

@@ -81,7 +81,8 @@ describe('bindCircleAddressKeysFor — the peer → kringen index is complete at
       identity: { pubKey: 'me' },
       registerPeerAddress: () => {},
       callSkill: async (_app, op) => (op === 'listGroupMembers' ? { members } : {}),
-      _circleGroupsIndex: { add: (circleId, webid) => edges.push([circleId, webid]) },
+      // the index's one write: a circle's members are exactly what a read named (GroupsIndex.setCircle)
+      _circleGroupsIndex: { setCircle: (circleId, webids) => { for (const w of new Set(webids.filter((x) => typeof x === 'string' && x))) edges.push([circleId, w]); } },
     };
   }
 
@@ -118,7 +119,7 @@ describe('bindCircleAddressKeysFor — the peer → kringen index is complete at
 
   it('an index that throws never breaks priming — the circle still binds', async () => {
     const agent = mkIndexAgent([{ addr: 'anna' }]);
-    agent._circleGroupsIndex = { add: () => { throw new Error('boom'); } };
+    agent._circleGroupsIndex = { setCircle: () => { throw new Error('boom'); } };
     await expect(bindCircleAddressKeysFor({ agent, circleId: 'k1' })).resolves.toMatchObject({ members: [{ addr: 'anna' }] });
   });
 });
@@ -128,7 +129,7 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
     identity: { pubKey: 'me' },
     registerPeerAddress: () => {},
     callSkill: async (_app, op) => (op === 'listGroupMembers' ? { members: [{ addr: 'anna' }] } : {}),
-    _circleGroupsIndex: { add: () => {} },
+    _circleGroupsIndex: { setCircle: () => {} },
   });
   it('runs the host\'s pull seam for the circle AFTER registering and binding, and reports it', async () => {
     const order = [];

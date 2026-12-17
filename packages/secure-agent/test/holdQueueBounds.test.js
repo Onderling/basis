@@ -183,6 +183,28 @@ describe('hold queue — giving up on a dead address', () => {
   }, 15_000);
 });
 
+describe('hold queue — a reinstated address is reported', () => {
+  // A copy refused while an address was given up on is gone from this layer: whoever sent it must hear the moment the
+  // address shows life again, to send it once more (the membership fan retells its statements then). Reported once per
+  // reinstatement, and only for an address that WAS given up on: an ordinary sign of life is not news.
+  it('reports the address a sign of life reinstates, and only when it had been given up on', async () => {
+    const back = [];
+    const a = await agent({ holdMaxDeliveryFailures: 1, onAddressReinstated: (addr) => back.push(addr) });
+    const relay = new BlackHoleTransport(new InternalBus(), a.identity.pubKey);
+    await a.addSecureTransport('relay', relay);
+
+    await a.presenceSignal(DEAD);                                  // alive, never given up on: nothing to report
+    expect(back).toEqual([]);
+    await a.peer.sendTo(DEAD, { msgId: 'g1' }, HOLD);              // fails once → given up
+    expect(a.holdStats().givenUpOn).toBe(1);
+    await a.presenceSignal(DEAD);                                  // back
+    expect(back).toEqual([DEAD]);
+    await a.presenceSignal(DEAD);                                  // still alive: not news
+    expect(back).toEqual([DEAD]);
+    await a.shutdown();
+  }, 15_000);
+});
+
 describe('hold queue — an address never seen alive is "not yet", not dead', () => {
   // A newcomer's fresh per-circle address collected three timeouts (the join's broadcast, the create statement
   // re-told, a key event) before it was even registered, was written off, and a later send was refused

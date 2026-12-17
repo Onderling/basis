@@ -1012,6 +1012,9 @@ export async function createSecureAgent(opts = {}) {
    * is to never drop one silently.
    */
   const onHoldDropped = typeof opts.onHoldDropped === 'function' ? opts.onHoldDropped : null;
+  /** An address this agent had GIVEN UP on (`holdMaxDeliveryFailures`) showed life and is tried again. What was refused
+   *  `peer-unreachable` meanwhile was never held: the caller that refused it sends it again from here. */
+  const onAddressReinstated = typeof opts.onAddressReinstated === 'function' ? opts.onAddressReinstated : null;
   /** A HELD message went out after all (a flush sent it) — the twin of `onHoldDropped`: what lets a "waiting" bubble move on.
    *  `{ addr, msgId }`; never fired for a send that went out the first time (that one was never held). */
   const onHeldSent = typeof opts.onHeldSent === 'function' ? opts.onHeldSent : null;
@@ -1276,9 +1279,12 @@ export async function createSecureAgent(opts = {}) {
   /** This address answered (or announced itself) — it is not a dead address after all. */
   function clearDeliveryFailures(addr) {
     const firstSign = !seenAlive.has(addr);
+    const wasGivenUp = isProbeSuppressed(addr);
     markSeenAlive(addr);
     notYetAttemptAt.delete(addr);
     if (deliveryFailures.delete(addr) || firstSign) persistHolds();
+    // a copy refused while it was given up on is gone from this layer: its sender sends it once more now
+    if (wasGivenUp && onAddressReinstated) { try { onAddressReinstated(addr); } catch { /* the sender's retell never breaks receive */ } }
   }
 
   /** Have we given up on attempting delivery to this address until it shows a sign of life? */

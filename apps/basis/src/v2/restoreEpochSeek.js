@@ -46,9 +46,9 @@ import { searchAskId } from './ownAsk.js';
 export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6 });
 /** …of which this many above what the rows prove go in the first, small round: one retire missed, or two. */
 const LIKELY_STEPS = param({ key: 'circle.restoreEpochSeekLikelySteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2 });
-/** How long a search waits at most for a member who greeted one of its addresses and has not answered yet, in answer windows. */
 /** How many epochs below the highest live one on the rows go in the first round: a member who missed one re-key, or two. */
 const LIKELY_BELOW = param({ key: 'circle.restoreEpochSeekLikelyBelow', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2 });
+/** How long a search waits at most for a member who greeted one of its addresses and has not answered yet, in answer windows. */
 const GREETED_WINDOWS = param({ key: 'circle.restoreSeekGreetedWindows', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
 /** How long a search stays open after the first answer at least, also when that one came at the very end of the window. */
 export const RESTORE_SEEK_MORE_ANSWERS_MS = param({ key: 'circle.restoreSeekMoreAnswersMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5_000 });

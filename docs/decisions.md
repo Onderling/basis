@@ -2545,6 +2545,8 @@ announce a new address to a newer one.
 keeps its own rule". An announcement brings an address and never a membership, with or without a device log:
 - An address for someone who is not a member here is kept on the trail (from a member or an own device only, as before).
   It gives them no row, no voice and no key, and the announcement is answered as not taken yet.
+  The same for someone who was a member and is out: the address is kept in an announce row of its own, never in the
+  row of the join they made before (2026-12-17; written there, it stood on their row when they were let in again).
 - When their join folds, the kept address counts only if it is shown to be theirs: the join that let them in names it
   (the admin checked it and signed it), until their person key changes; or the member's current person key vouched for
   it. Any other falls away. The check that ties a signature to a member, which reads the trail without the fold, asks

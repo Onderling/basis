@@ -25,7 +25,7 @@ export const pressSearches = () => ({ inVain: new Set(), found: new Set(), behin
  * @param {(circleId: string) => string} a.pidOf    the persona a circle is joined as
  * @param {(circleId: string) => string} a.selfRefOf  this device's self in the circle
  * @param {Function} a.callSkill                    the agent's waist
- * @param {{answeredAt: Function}} a.memberAnswers  the highest epoch a member answers at (restoreEpochSeek.js)
+ * @param {{answeredAt: Function, newSearch: Function}} a.memberAnswers  the highest epoch a member answers at (restoreEpochSeek.js)
  * @param {{listenAt: Function, room: Function}} a.otherEpochs       listen and ask at the other epochs' addresses (otherEpochs.js)
  * @param {(circleId: string) => Promise<void>} a.askHistory  ask a circle's history from where this device stands, in the
  *   lanes nobody answered yet that a retire does not ask itself (the answers are not waited for)
@@ -74,23 +74,23 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
     await rootMove.installIn(circleIds, { tag: 'restore-epoch', when: `at epoch ${epoch}` });
     await rootMove.tell({ epoch, circleIds });
   };
-  /** The other members of these circles none of whose addresses answered anywhere: id → name (null where a row has none).
-   *  One with no address yet could not be asked, and one more press would not reach them either: not named. */
+  /** The other members of these circles who answered at none of their addresses in a circle they were asked in, once each:
+   *  id → name (null where a row has none). Per circle: one who caught up in a shared circle may be behind in a circle alone
+   *  with this person. One with no address yet could not be asked, and one more press would not reach them either: not named. */
   const silentAmong = async (circles, answers) => {
     const from = new Set(answers.map((a) => `${a.circleId} ${a.from}`));
-    const heard = new Set(); const names = new Map();
+    const silent = new Map();
     for (const c of circles) {
       let rows = [];
       try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []; } catch { rows = []; }
       for (const m of rows) {
         const id = m.webid ?? m.addr ?? m.ref;
         const at = [m.circleAddress, ...(m.circleAddresses ?? [])].filter(Boolean);
-        if (!id || id === selfRefOf(c) || !at.length) continue;
-        names.set(id, names.get(id) ?? m.displayName ?? m.handle ?? null);
-        if (at.some((a) => from.has(`${c} ${a}`))) heard.add(id);
+        if (!id || id === selfRefOf(c) || !at.length || at.some((a) => from.has(`${c} ${a}`))) continue;
+        silent.set(id, silent.get(id) ?? m.displayName ?? m.handle ?? null);
       }
     }
-    return new Map([...names].filter(([id]) => !heard.has(id)));
+    return silent;
   };
   // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
   // `sought`: what this ceremony's searches found already (`pressSearches`)
@@ -109,22 +109,24 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
       const moved = await circlesOfPersona(pid, circles);
       if (!epochSeeking.has(pid)) {
         const answers = [];
+        const asker = memberAnswers.newSearch();   // one search, also over its rounds: a late answer to the first counts
         const seek = createRestoreEpochSeek({
           moveTo: (epoch) => standAt(rt, profileSeed, epoch, moved),
           // a fresh answer, not the hold's: a circle the hold counts answered must answer again, at an address asked from
           answeredAmong: async (epochs) => {
             let left = epochs.flatMap((epoch) => [...mine].map((circleId) => ({ circleId, epoch })));
-            let highest = null;
+            let highest = null; let everyone = true;
             while (left.length) {   // as many at once as the relay has places for; most often that is all of them
               const round = left.splice(0, otherEpochs.room([...mine]));
               const places = await otherEpochs.listenAt({ profileSeed, at: round });
               let found = null;
-              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: places.ask }); } finally { await places.close(); }
+              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: places.ask, asker }); } finally { await places.close(); }
+              if (!found?.everyone) everyone = false;
               if (found) { highest = Math.max(highest ?? found.epoch, found.epoch); answers.push(...found.at); }
               if (found?.everyone && new Set(round.map((p) => p.circleId)).size === mine.size) break;   // nobody is left who may be further on
               if (highest !== null) left = left.filter((p) => p.epoch > highest);
             }
-            return highest;
+            return { epoch: highest, everyone: highest !== null && everyone };
           },
         });
         const reader = createEpochReader(profileSeed);

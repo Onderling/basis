@@ -10,6 +10,9 @@
  *   3  its retire must end above the epoch the lost phone holds, also where Cas answers at the epoch it already stands at
  *   4  …and Cas takes the new phone and refuses the address it left: from a member of the same circle, or, where nobody
  *      else is there, from the retire itself
+ *   5  the same when the file was made AFTER the retire Cas missed: its rows show the epoch above the one Cas admits, and
+ *      the search asks the epochs below it too, beside the likeliest, not only when nobody answered
+ *   6  …and when Cas missed three: the second round asks every epoch below the rows, down to the first
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -31,8 +34,9 @@ describe('a retire after a restore, with a member who missed the last re-key', (
   let nodes = []; let relay = null;
   afterEach(async () => { await teardown(...nodes.filter(Boolean)); try { await relay?.close?.(); } catch { /* */ } nodes = []; relay = null; });
 
-  /** Steps 1 and 2: the new phone restored, Bea and Cas still as step 1 left them. `rekeyed`: the lost phone retired once. */
-  const world = async ({ fileEpoch, together, rekeyed = true }) => {
+  /** Steps 1 and 2: the new phone restored, Bea and Cas still as step 1 left them. `rekeyed`: the lost phone retired once.
+   *  `fileAfter`: the recovery file is made after that retire, not before it. `times`: how many retires Cas missed. */
+  const world = async ({ fileEpoch, together, rekeyed = true, fileAfter = false, times = 1 }) => {
     relay = await startJourneyRelay();
     const beaRef = {}; const casRef = {}; const newRef = {};
     const phone = await bootRealAgentNode('phone-mb', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
@@ -54,14 +58,19 @@ describe('a retire after a restore, with a member who missed the last re-key', (
     const liveAt = async (node, c) => ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).flatMap((m) => [m.circleAddress, ...(m.circleAddresses ?? [])]);
     const admits = (node, c, address) => until(async () => ((await liveAt(node, c)).includes(address) ? true : null), { timeout: 60_000, step: 250 });
 
-    const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
-    expect(exported.ok, JSON.stringify(exported)).toBe(true);
+    const fileNow = async () => {
+      const made = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
+      expect(made.ok, JSON.stringify(made)).toBe(true);
+      return made;
+    };
+    let exported = fileAfter ? null : await fileNow();
     const casHears = cas._routerRef.fn; const beaHears = bea._routerRef.fn;
     cas._routerRef.fn = () => {};   // away, and what is sent meanwhile is gone by the time they are back
     const older = phone.agent.circleAddressFor(withCas);
-    if (rekeyed) expect((await phone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: named }))?.ok).toBe(true);
+    if (rekeyed) for (let i = 0; i < times; i += 1) expect((await phone.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase, circleIds: named }))?.ok).toBe(true);
+    exported ??= await fileNow();
     const lost = { epoch: phone.agent.persona('default').circleRoot.epoch, addresses: circles.map((c) => phone.agent.circleAddressFor(c)) };
-    expect(lost.epoch).toBe(fileEpoch + (rekeyed ? 1 : 0));
+    expect(lost.epoch).toBe(fileEpoch + (rekeyed ? times : 0));
     expect(await admits(bea, withBea, lost.addresses[0]), 'Bea never took the re-key').toBe(true);
     await teardown(phone);
     nodes = [bea, cas];
@@ -126,6 +135,28 @@ describe('a retire after a restore, with a member who missed the last re-key', (
       expect(caught, 'Cas, who was behind, never admitted the new phone').toBe(true);
     }, 400_000);
   }
+
+  it('the file was made after the retire Cas missed, Cas alone in a circle with this person: the first press finds Cas below it', async () => {
+    const { cas, withCas, older, lost, liveAt, admits, casHears, press, stands } = await world({ fileEpoch: 3, together: false, fileAfter: true });
+    cas._routerRef.fn = casHears;
+    const r = await press();
+    const now = stands();
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    expect(now.epoch).toBe(lost.epoch + 1);
+    expect(await admits(cas, withCas, now.addresses[1]), 'Cas, one retire behind, never admitted the new phone').toBe(true);
+    expect(await until(async () => ((await liveAt(cas, withCas)).includes(older) ? null : true), { timeout: 30_000, step: 250 }), 'the address Cas was left at stays admitted').toBe(true);
+  }, 400_000);
+
+  it('Cas missed THREE retires before the file was made: the search still reaches every epoch below the rows, and the first press puts the lost phone out', async () => {
+    const { cas, withCas, older, lost, liveAt, admits, casHears, press, stands } = await world({ fileEpoch: 3, together: false, fileAfter: true, times: 3 });
+    cas._routerRef.fn = casHears;
+    const r = await press();
+    const now = stands();
+    expect(r?.ok, `held, nothing revoked anywhere: ${JSON.stringify(r).slice(0, 400)}`).toBe(true);
+    expect(now.epoch).toBe(lost.epoch + 1);
+    expect(await admits(cas, withCas, now.addresses[1]), 'Cas, three retires behind, never admitted the new phone').toBe(true);
+    expect(await until(async () => ((await liveAt(cas, withCas)).includes(older) ? null : true), { timeout: 30_000, step: 250 }), 'the address Cas was left at stays admitted').toBe(true);
+  }, 600_000);
 
   it('a member whose app answers at every address it is asked from pulls the phone up; Bea, alone in hers and answering only at her own epoch, is told from there', async () => {
     const w = await world({ fileEpoch: 0, together: false });

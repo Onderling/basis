@@ -3181,6 +3181,7 @@ already is: its first retirement names where it stopped, and a second one could 
 side is unchanged: a member who holds a newer epoch refuses the older address.
 
 **The person hears who did not answer**, once, by name, when the retire is done, and that one more press may be needed.
+Per circle: who answered in a shared circle and not in one alone with this person is named; they may be behind there.
 No card stands for every member who is away: most people have one, and it would never go. The card on Today comes back
 when a history arrives that shows this address was another device's: the lane then holds two first statements by it,
 where a device that takes an address over goes on from its last one (`ownAddressUsedElsewhere`). The next press goes one
@@ -3251,9 +3252,15 @@ off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove not
 works through every greeting and question it gets, also from addresses it refuses: asked from some sixty at once, it came
 to the right one nine seconds after the window. The second press worked. Nothing was signed in between.
 
-**Decision:** a first round asks only from the highest epoch the person's rows show live, the two above what they prove,
-and the one the phone stands at, in every circle. Only when nobody answered a second round asks from all of them, the
-likely ones again in front: a greeting that comes just after the first window would else reach a closed address. And a greeting a member
+**Decision:** a first round asks only from the two epochs below the highest the person's rows show live, that one, the
+two above what they prove, and the one the phone stands at, in every circle. The two below come first: a recovery file
+made after a re-key shows that re-key's epoch, and a member who missed it admits only the one below (2026-12-17, found
+by a check of the rulings: the retire stopped in that circle at every press). When nobody answered, or a member is still
+silent, a second round asks from all of them, the likely ones again in front, and EVERY epoch below the highest live
+one, down to the first: a member three re-keys behind the file admits none of the likely ones, and with nobody else in
+that circle both presses ended held, nothing revoked anywhere (2026-12-17, measured by a check of the rulings). A greeting
+that comes just after the first window would else reach a closed address. Both rounds are one search with one id, so an answer to the first that comes
+in the second counts. And a greeting a member
 sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
 admits. It stays a sign. Only an answer with the search's own id counts.
 So does an answer to an earlier search of this start that comes in at an address asked from now: a member back after
@@ -3262,7 +3269,7 @@ It never counts as found (ruling of 2026-12-17: it says what was admitted then);
 
 **Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
 
-**Limits, named:** when a member who is behind answers in the first round and the only one who is three or more re-keys
-further on does not, the later epochs are not asked. The retire then names who did not answer, and the card comes back as in the entry
-of 2026-12-16. With nobody there a press takes one window more. A member whose app greets and never answers
+**Limits, named:** a member three or more re-keys behind the file is found in the second round only, a window later. With nobody there, or one member away, a
+press takes one window more; with eight circles, one relay round more. An answer to an earlier press does not count in
+the next one: a member who answers only after a press ended is found by the next one. A member whose app greets and never answers
 keeps each of its searches open for the full four windows.

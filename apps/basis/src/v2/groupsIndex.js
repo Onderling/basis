@@ -48,6 +48,18 @@ export class GroupsIndex {
     }
   }
 
+  /**
+   * The circle's members are exactly `webids` now: who a roster read no longer names leaves the circle here too (a removed
+   * member must not go on "sharing a circle" with this device until its next start). The caller does not call it with an
+   * empty read: that is far likelier a failed read than a circle with nobody in it.
+   */
+  setCircle(circleId, webids) {
+    if (typeof circleId !== 'string' || !circleId) return;
+    const want = new Set([...(webids ?? [])].filter((w) => typeof w === 'string' && w));
+    for (const webid of [...(this.#byCircle.get(circleId) ?? [])]) if (!want.has(webid)) this.remove(circleId, webid);
+    for (const webid of want) this.add(circleId, webid);
+  }
+
   /** Drop a whole circle (e.g. on leave) — clears its membership edges. */
   removeCircle(circleId) {
     const ms = this.#byCircle.get(circleId);

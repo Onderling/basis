@@ -38,11 +38,14 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
   const gidx = agent._circleGroupsIndex ?? null;
   let added = 0;
   const want = new Set();
-  for (const m of (Array.isArray(r?.members) ? r.members : [])) {
+  const rows = Array.isArray(r?.members) ? r.members : [];
+  for (const m of rows) {
     // Per-circle (OBJ-2 Phase 6): pair the member into THIS circle's mirror, not a global roster.
     if (m?.addr && m.addr !== self) { want.add(m.addr); try { agent.addCirclePeer(circleId, m.addr); added += 1; } catch { /* */ } }
-    if (gidx) indexMember(gidx, circleId, m);
   }
+  // ADDS only: this is the narrow read (no caller, no founders, not the spine fold); only the members read below
+  // (`bindCircleAddressKeysFor`) sets the circle exactly, so a founder it named is never taken out here
+  if (gidx) for (const m of rows) for (const key of [m?.addr, m?.webid, m?.pubKey]) if (typeof key === 'string' && key) { try { gidx.add(circleId, key); } catch { /* never fatal */ } }
 
   // ── AND UNPAIR WHOEVER THE ROSTER NO LONGER NAMES ───────────────────────────────────────────────
   // This loop used to only ADD. The recipient set could therefore never shrink, so a removed member
@@ -120,10 +123,27 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
  * per-circle address, a DM FROM the global key, and "which kringen am I in with this sender" must answer
  * either. Idempotent, and the index never breaks priming or pairing.
  */
-function indexMember(gidx, circleId, m) {
-  for (const key of new Set([m?.addr, m?.webid, m?.pubKey])) {
-    if (typeof key === 'string' && key) { try { gidx.add(circleId, key); } catch { /* never fatal */ } }
-  }
+/** The circle's members in the index are exactly the rows of a FULL members read (`listGroupMembers`), by every key a
+ *  row names; who left, leaves. An empty read changes nothing: far likelier a failed read than an empty circle. */
+function indexCircle(gidx, circleId, rows) {
+  if (!rows.length) return;
+  try { gidx.setCircle(circleId, rows.flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }
+}
+
+/**
+ * Re-read a circle's members into the groups index alone: what a member's device does when a membership statement
+ * lands (circleLanes `membershipLanded`), so a member removed elsewhere stops "sharing a circle" here at once, not at
+ * the next start or circle-open. Not the peer bindings: those follow their own triggers.
+ * @returns {Promise<boolean>} whether the index was set
+ */
+export async function reindexCircle({ agent, circleId } = {}) {
+  const gidx = agent?._circleGroupsIndex ?? null;
+  if (!gidx || typeof agent?.callSkill !== 'function' || !circleId) return false;
+  let res;
+  try { res = await agent.callSkill('pinboard', 'listGroupMembers', { groupId: circleId }); } catch { return false; }
+  const members = Array.isArray(res?.members) ? res.members : [];
+  indexCircle(gidx, circleId, members);
+  return members.length > 0;
 }
 
 export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
@@ -146,7 +166,7 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
   // that kring. This runs for every circle at boot (`primeCircleSecurity`), off a read that already
   // happened, so the map is complete before anyone taps anything.
   const gidx = agent._circleGroupsIndex ?? null;
-  if (gidx) for (const m of members) indexMember(gidx, circleId, m);
+  if (gidx) indexCircle(gidx, circleId, members);
   return {
     ...bindCircleAddressKeys({
       members,

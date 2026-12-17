@@ -10,10 +10,13 @@ import { createEpochReader } from './restoreEpochFromFile.js';
 
 /**
  * What ONE press has searched, by persona: in vain (`inVain`), or found (`found`). A retire's search asks every circle, so
- * one press searches once; the next press does again.
- * @returns {{inVain: Set<string>, found: Set<string>}}
+ * one press searches once; the next press does again. `behind`: the members that answered at a LOWER epoch than the one
+ * found, each with where: the re-key introduces its next address to them from there (addressIntroductions.js). `silent`:
+ * the members who answered nowhere, for the retire to name once.
+ * @returns {{inVain: Set<string>, found: Set<string>, behind: Map<string, Array<{circleId: string, epoch: number, from: string}>>,
+ *   silent: Map<string, string|null>}}  `silent`: member id → name
  */
-export const pressSearches = () => ({ inVain: new Set(), found: new Set() });
+export const pressSearches = () => ({ inVain: new Set(), found: new Set(), behind: new Map(), silent: new Map() });
 
 /**
  * @param {object} a
@@ -71,6 +74,24 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
     await rootMove.installIn(circleIds, { tag: 'restore-epoch', when: `at epoch ${epoch}` });
     await rootMove.tell({ epoch, circleIds });
   };
+  /** The other members of these circles none of whose addresses answered anywhere: id → name (null where a row has none).
+   *  One with no address yet could not be asked, and one more press would not reach them either: not named. */
+  const silentAmong = async (circles, answers) => {
+    const from = new Set(answers.map((a) => `${a.circleId} ${a.from}`));
+    const heard = new Set(); const names = new Map();
+    for (const c of circles) {
+      let rows = [];
+      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []; } catch { rows = []; }
+      for (const m of rows) {
+        const id = m.webid ?? m.addr ?? m.ref;
+        const at = [m.circleAddress, ...(m.circleAddresses ?? [])].filter(Boolean);
+        if (!id || id === selfRefOf(c) || !at.length) continue;
+        names.set(id, names.get(id) ?? m.displayName ?? m.handle ?? null);
+        if (at.some((a) => from.has(`${c} ${a}`))) heard.add(id);
+      }
+    }
+    return new Map([...names].filter(([id]) => !heard.has(id)));
+  };
   // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
   // `sought`: what this ceremony's searches found already (`pressSearches`)
   const seekMembersEpoch = async (heldCircles, root, { everyCircle = false, sought = null } = {}) => {
@@ -87,6 +108,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
       // the move is persona-wide: every circle of the persona speaks from the new epoch, a lifted one too (alone, founded)
       const moved = await circlesOfPersona(pid, circles);
       if (!epochSeeking.has(pid)) {
+        const answers = [];
         const seek = createRestoreEpochSeek({
           moveTo: (epoch) => standAt(rt, profileSeed, epoch, moved),
           // a fresh answer, not the hold's: a circle the hold counts answered must answer again, at an address asked from
@@ -98,7 +120,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
               const places = await otherEpochs.listenAt({ profileSeed, at: round });
               let found = null;
               try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: places.ask }); } finally { await places.close(); }
-              if (found) highest = Math.max(highest ?? found.epoch, found.epoch);
+              if (found) { highest = Math.max(highest ?? found.epoch, found.epoch); answers.push(...found.at); }
               if (found?.everyone && new Set(round.map((p) => p.circleId)).size === mine.size) break;   // nobody is left who may be further on
               if (highest !== null) left = left.filter((p) => p.epoch > highest);
             }
@@ -113,18 +135,20 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
           const stood = rt.circleRoot.epoch;
           epochSeeking.set(pid, seek.seek(stood, { first, above, here: everyCircle })
             .then(async (r) => {
-              if (r.found === null) return r;
+              if (r.found === null) return { ...r, answers };
               if (r.found !== stood) await rt.keepCircleRoot();
               // A retire asks for the whole history from the address a member admits: a lane nobody answered stays held
               // after it (a person's own chat lines too). Not while it searches: from a refused address each question
               // waits for a greeting that never comes, and the next address is then introduced behind those.
               if (everyCircle) for (const c of circles) Promise.resolve(askHistory(c)).catch(() => {});
-              return r;
+              return { ...r, answers };
             })
             .finally(() => epochSeeking.delete(pid)));
         }
       }
-      if ((await epochSeeking.get(pid)).found !== null) { kept = true; sought?.found.add(pid); } else sought?.inVain.add(pid);
+      const { found, answers } = await epochSeeking.get(pid);
+      if (sought) for (const [id, name] of await silentAmong(circles, answers)) sought.silent.set(id, name);
+      if (found !== null) { kept = true; sought?.found.add(pid); sought?.behind.set(pid, answers.filter((a) => a.epoch < found)); } else sought?.inVain.add(pid);
     }
     return kept;
   };

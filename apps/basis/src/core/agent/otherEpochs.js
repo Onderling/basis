@@ -92,6 +92,13 @@ export function createOtherEpochs({ secure, register, rootMove, relaysFor, send 
             }
           }
         },
+        /** One message to one member address, as the address of this epoch and no other; it throws when it did not leave. */
+        say: async ({ circleId, epoch, to, payload }) => {
+          const place = mine.find((p) => p.circleId === circleId && p.epoch === epoch);
+          if (!place) throw new Error(`epoch ${epoch} is not listened at in ${circleId}`);
+          const sent = await send(to, payload, { circleId, sendAs: place.address, requireSendAs: true, guarantee: 'now' });
+          if (sent?.reason && sent.delivered === false) throw new Error(sent.reason);
+        },
         close,
       };
     },

@@ -3143,10 +3143,39 @@ retirement yet, and that is the case this is about.
 
 **Limits, named:** a member whose app does not repeat the id counts as one that did not answer. With one member away every retire waits the whole window (15 s; more than one where the addresses do
 not fit in one round). When ONLY the member who is behind is there, the retire still goes to the epoch the lost phone
-holds. A member who is behind in a circle with nobody else does not learn the new address: nothing there tells them of
-the move they missed.
+holds (the entry after this one says how the person hears of it).
 
 **Where:** `restoreEpochSeek.js` (`createMemberAnswers`), `membersEpoch.js`, `otherEpochs.js`, `ownAsk.js`.
+
+## 2026-12-16 — A retire speaks to a member who is behind from the address they answered at (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** a member who missed a re-key admits only the address from before it, and refuses the one the phone goes
+to. With others in the circle they hear of the move from them. Alone in a circle with this person nobody tells them, so
+they never admitted the new phone, and went on admitting an address the lost phone can speak from. A member whose app
+answers at every address it is asked from had the same effect on the others: it pulls the phone above what they hold.
+
+**Decision:** for every lower epoch a member answered at in this press's search, in every circle, the retire sends that
+member the same signed introduction of the next address, as the address they answered at. Only as that address, to who
+answered there, and never held for later. The old address is retired there in the same step, unless the lane says it
+already is: its first retirement names where it stopped, and a second one could only let more of it stand. The receiving
+side is unchanged: a member who holds a newer epoch refuses the older address.
+
+**The person hears who did not answer**, once, by name, when the retire is done, and that one more press may be needed.
+No card stands for every member who is away: most people have one, and it would never go. The card on Today comes back
+when a history arrives that shows this address was another device's: the lane then holds two first statements by it,
+where a device that takes an address over goes on from its last one (`ownAddressUsedElsewhere`). The next press goes one
+above. Only on a device whose own retire went through: an added device has nothing to retire.
+
+**Where:** `addressIntroductions.js` (`introduceWhereTheyAnswered`), `personaRekey.js`, `otherEpochs.js` (`say`),
+`membersEpoch.js` (`pressSearches`), `membershipRail.js`, `restoreFinishView.js` (`silentMembersLine`, both doors).
+
+**Limits, named:** a member who is behind, alone in a circle with this person, and away at the press is not told: until a
+later press finds them they admit the older address, and the lost phone counts as the person with them. They are named,
+but their history shows nothing newer, so no card comes back for them. A lost phone that signed nothing on a circle's
+membership lane from the shared address leaves nothing there to see. Where the addresses do not fit in one round,
+the lower epochs of a later round are not asked once somebody answered, so nobody is introduced from those.
 
 ## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
 

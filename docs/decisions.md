@@ -2553,7 +2553,8 @@ keeps its own rule". An announcement brings an address and never a membership, w
 - One exception, on one device only: the person whose device it is. A device just added knows itself only from its own
   announcement until its circle's record arrives, and with no roster it would hold back the answer that brings it.
   That row says no role, so an admin's restored device may still let people in on an invite it holds: it refuses only
-  when it has read that the person left, was removed, or was made a plain member again.
+  when it has read that the person left, was removed, or was made a plain member again; also when they were let in
+  again afterwards, until somebody makes them an admin.
 
 *Alternative:* refuse an early announcement outright: a newcomer whose address arrives before their join would then be
 unreachable until the next announcement.

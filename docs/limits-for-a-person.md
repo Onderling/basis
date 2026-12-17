@@ -39,7 +39,8 @@ What you do: write the words down on the first day. The app reminds you, and it 
 
 A device that is lost, stolen or given away stays one of your devices until you remove it. You do that from another
 device of yours, with your recovery words. After that the lost device is out of every circle: the circles get new keys
-and it cannot read or write there any more.
+and it cannot read or write there any more. A member whose device was off when you removed it may still take the lost
+device for you, until their app catches up.
 
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 

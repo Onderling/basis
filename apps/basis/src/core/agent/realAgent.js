@@ -1038,6 +1038,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // device's promise to try again, not the person's data.
     // a stored outbox / inbound record this build cannot read: kept, nothing saved over it, said through the one notice
     onStoreNotReadable: reportNotReadable,
+    onAddressReinstated: (addr) => addressReinstatedRef.current?.(addr),
     holdStore:    opts.outboxPersistDb ? await buildHouseholdDataSource({ ...opts.outboxPersistDb, kind: 'messages' }, { strategy: contentSeal }) : undefined,
     holdStoreUri: 'mem://basis/outbox.json',
     // What this device has already TAKEN (a repeat lands once, also after a restart): beside the outbox on the same
@@ -3630,6 +3631,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const LATE_TOLD_FANS = new Set(['broadcastCircleItems', 'broadcastCircleChatStatement']);
   /** The members of a circle a fan had no address for, past the re-tell window (bound with the membership rail below). */
   const unreachableMembersRef = { current: null };
+  const addressReinstatedRef = { current: null };   // a given-up address shows life: the fan retells what it refused
   // A LINE THAT WAITS FOR A MEMBER WITHOUT AN ADDRESS: msgId → { refs: the member refs it still waits for, of }, the RAM mirror
   // of the log's `on-its-way` entries (awaitingChatRecipients); bound with the membership rail below
   const waitingByMsg = new Map();
@@ -6797,8 +6799,10 @@ export async function createRealHouseholdAgent(opts = {}) {
       keep: (_circleId, msgId) => (waitingByMsg.get(msgId)?.refs?.size ?? 0) > 0,
       retell: (circleId, statement, { only = null } = {}) => callSkill('pinboard', 'broadcastCircleMembership', {
         groupId: circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now(), ...(only ? { only } : {}),
-      }).then((r) => { console.info(`[membership-fan] ${statement.body.kind} ${String(statement.body.hash).slice(0, 8)} in ${String(circleId).slice(0, 8)}: retold to a member who arrived after the fan — sent ${r?.sent ?? 0}/${r?.attempted ?? 0}`); return r; }),
+      }).then((r) => { console.info(`[membership-fan] ${statement.body.kind} ${String(statement.body.hash).slice(0, 8)} in ${String(circleId).slice(0, 8)}: retold to a member who arrived after the fan — sent ${r?.sent ?? 0}/${r?.attempted ?? 0}`);
+        lateRecipients.notReached(circleId, statement, (r?.outcomes ?? []).filter((o) => o?.outcome === 'peer-unreachable' && o.addr)); return r; }),   // refused again: wait again
     });
+    addressReinstatedRef.current = (addr) => { lateRecipients.reinstated(addr).catch(() => { /* the catch-up remains */ }); };
     // the current members' circle addresses on this device's roster (never this device's own)
     async function rosterRowsOf(circleId) {
       return (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }).catch(() => null))?.members ?? [];
@@ -6931,6 +6935,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         // statement is then delivery, not the fold — the line says which (a leave once reached the admin and never
         // the bystander while a hold counted as sent). Short suffixes only: an operator reads this log.
         const noAddress = (r?.outcomes ?? []).filter((o) => o?.outcome === 'no-address').map((o) => o.webid);
+        // a copy REFUSED to an address this device had given up on (a slow phone): told again when the address shows life
+        lateRecipients.notReached(circleId, statement, (r?.outcomes ?? []).filter((o) => o?.outcome === 'peer-unreachable' && o.addr));
         lateRecipients.noAddress(circleId, noAddress);
         // …and once the window has passed, this device looks again: a member still without an address is said in its log
         // (every shell; the box has no row to paint) and on their row when a shell reads the roster

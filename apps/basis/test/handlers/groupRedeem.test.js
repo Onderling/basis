@@ -84,6 +84,16 @@ describe('makeHandleGroupRedeemRequest', () => {
     expect(warns.some((w) => /\[group-redeem\] the answer to peer-A/.test(w)), `a line names the stuck answer — got ${JSON.stringify(warns)}`).toBe(true);
   });
 
+  it('the answer speaks as the circle\'s self (a persona\'s key, the one its invite names); the default self names none', async () => {
+    const asPersona = reqDeps({ sendAsFor: (gid) => (gid === 'g-1' ? 'persona-chat-key' : null) });
+    await makeHandleGroupRedeemRequest(asPersona)('peer-A', validRequest());
+    const [to, body, opts] = asPersona.sendPeer.mock.calls[0];
+    expect([to, body.subtype, opts]).toEqual(['peer-A', 'group-redeem-response', { sendAs: 'persona-chat-key' }]);
+    const asDefault = reqDeps({ sendAsFor: () => null });
+    await makeHandleGroupRedeemRequest(asDefault)('peer-A', validRequest());
+    expect(asDefault.sendPeer.mock.calls[0]).toHaveLength(2);
+  });
+
   it('an answer the send reports as not delivered gets a line', async () => {
     const warns = [];
     const d = reqDeps({

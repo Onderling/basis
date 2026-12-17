@@ -116,6 +116,7 @@ export function buildInboundWiring({
       callSkill, sendPeer, publishEvent, identityOf: personOf,
       ...(typeof onAdmitted === 'function' ? { onAdmitted } : {}),
       circleAddressFor: (gid) => agent?.circleAddressFor?.(gid) ?? null,
+      sendAsFor: (gid) => agent?.circleSelf?.(gid)?.sendAs ?? null,
       signCircleAddress: (gid, addr) => agent?.signCircleLink?.(gid, gid, addr) ?? null,
       propagateCircleAddresses: ({ circleId, newMemberWebid }) => propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
       // the one answer to a proven request may leave on the person key (the send gate's invite exchange)

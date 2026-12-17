@@ -106,6 +106,8 @@ export function newDeviceId({ crypto: c = globalThis.crypto } = {}) {
  *                                    device presents its own address in every circle. The blob must
  *                                    be written here, not by the caller: at ceremony time the
  *                                    caller's live vault wrapper is still sealed to the OLD root.
+ * @param {boolean} [a.addedBeside]   the person ADDS this device beside one they hold (that one showed the offer): the note
+ *                                    for the next boot says so, and nobody is asked to retire the other devices
  * @param {import('@onderling/vault').Vault} [a.markerVault]
  *                                    the UNSEALED owner-root vault. Supplying it makes the ceremony
  *                                    END IN DELEGATION CUSTODY (the cutover): the key door holds
@@ -115,7 +117,7 @@ export function newDeviceId({ crypto: c = globalThis.crypto } = {}) {
  *                                    (root in the key door) so legacy callers keep working.
  * @returns {Promise<{ok: true, pubKey: string, deviceId?: string, custody?: string} | {ok: false, code: string, detail?: string}>}
  */
-export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enrollDevice, markerVault, throwawayCircleIds = [], personas = [], withDefault = true, epochs = {} } = {}) {
+export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enrollDevice, markerVault, throwawayCircleIds = [], personas = [], withDefault = true, epochs = {}, addedBeside = false } = {}) {
   if (typeof mnemonic !== 'string' || !mnemonic.trim()) return { ok: false, code: 'empty' };
   if (!rootKeyStore || !chatVault) return { ok: false, code: 'no-vault' };
 
@@ -174,7 +176,7 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
     if (!withDefault && !held.includes(primaryId)) return { ok: false, code: 'storage', detail: 'the primary persona was not handed' };
     // The note the NEXT boot reads: a restore happened here, finish it (the restore-finish flow asks what
     // came back and what the person wants). Plain, device-local, cleared by that flow's first step.
-    if (markerVault) { try { await markerVault.set(RESTORE_PENDING_KEY, JSON.stringify({ at: new Date().toISOString() })); } catch { /* the flow can be started by hand */ } }
+    if (markerVault) { try { await markerVault.set(RESTORE_PENDING_KEY, JSON.stringify({ at: new Date().toISOString(), ...(addedBeside ? { added: true } : {}) })); } catch { /* the flow can be started by hand */ } }
     // …and the other note the next boot reads: forget what the THROWAWAY self wrote here. Every device boots
     // unenrolled first — a wiped one restoring from its phrase just as much as a second device being enrolled —
     // and the content key those bytes were sealed under has just been replaced. Same vault, same lifecycle as

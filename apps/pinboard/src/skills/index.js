@@ -56,7 +56,7 @@ import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND, verifyCircleAddressAnnouncement, verifyCircleAddressAnnouncements,
   createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM, foldRoster,
   verifyCeremonyReveal, isCeremonyKind as isCeremonyStatementKind, ceremonyRevealFacts, PERSON_KEY_KIND, verifyPersonKeyChain, memberStatusFrom,
-  verifyJoinPair, foundingGivesId,
+  verifyJoinPair, foundingGivesId, memberProofVersion,
 } from '@onderling/core';
 import { wireSkill } from '@onderling/sdk';
 import { pinboardManifest } from '../../manifest.js';
@@ -804,7 +804,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
       // circle's root authority, so the claim grants nothing it could not take)
       const p = b.payload && typeof b.payload === 'object' ? b.payload : {};
       const says = {
-        ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof } : {}),
+        ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof, ...(typeof p.memberProof === 'string' ? { memberProof: p.memberProof } : {}) } : {}),
         ...(typeof p.peerDisplay === 'string' && p.peerDisplay ? { handle: p.peerDisplay } : {}),
         ...(p.kind === 'function' ? { kind: 'function' } : {}),
       };
@@ -949,9 +949,12 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   let joinPairs = null;
   let unheardJoins = null;   // joins left out below for their author's fork: what the joiner brought stands
   /** What each member brought when they joined (core joinPair.js), by the roster's own fold over `bodies`. */
-  const joinPairsOf = (bodies) => foldRoster(bodies, {
+  const joinPairsOf = (bodies) => foldJoins(bodies).joinPairs;
+  const foldJoins = (bodies) => foldRoster(bodies, {
     founders: [...founderWebids, ...(bodies ?? []).filter((b) => b?.kind === 'create' && b.author === b.subject && founds(b)).map((b) => b.author)],
-  }).joinPairs;
+  });
+  let trailAdmitted = null;   // the trail-only read: webid → the addresses their landed join or creation admitted
+  let laterPersonKeys = [];   // …and the person keys said since, by their root's reveal: an older word ends there too
   if (skipSpine) {
     // TRAIL + display only (the binding verifiers' read): no statement fold, no spine store —
     // the trail carries the address facts a verifier needs, and reading the statements here
@@ -960,13 +963,32 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // still binds what it signed before it stopped (a re-key retires the address a person's history was signed with).
     // the PLAIN trail is what a ceremony statement is checked against, so it says whose phrase may speak for each member:
     // read off the statements this lane took in (each checked as it landed), never through their bindings again
-    if (!withRetirements && typeof membershipRead?.landed === 'function') {
+    trailAdmitted = new Map();
+    if (typeof membershipRead?.landed === 'function') {
       // `landed` hands each author as the MEMBER REF it signed as (its authorRef), the signing address beside it as
       // `authorKey`: so a founder's own creation gives its pair here too, and `author !== subject` means somebody else
-      try { joinPairs = joinPairsOf(membershipRead.landed(groupId)); } catch { joinPairs = null; }
+      try {
+        const landed = membershipRead.landed(groupId) ?? [];
+        const folded = foldJoins(landed);
+        const admits = (webid, a) => trailAdmitted.set(webid, [...(trailAdmitted.get(webid) ?? []), a]);
+        for (const b of landed) {
+          // a founder never joins: each landed creation that gives the id speaks for the address it was written from
+          // (two that disagree give the ROW no address, and each still binds what its own key signed)
+          if (b?.kind === 'create' && b.author === b.subject && founds(b) && b.payload?.circleAddress === b.authorKey) {
+            founderWebids.add(b.author);
+            admits(b.author, { address: b.authorKey, proof: b.payload.circleAddressProof, memberProof: b.payload.memberProof });
+          }
+          if (b?.kind === 'join' && b.hash && folded.lastJoinBy?.[b.subject] === b.hash && typeof b.payload?.circleAddress === 'string') admits(b.subject, { address: b.payload.circleAddress });
+        }
+        if (!withRetirements) joinPairs = folded.joinPairs;
+      } catch { joinPairs = null; }
     }
     if (withRetirements && typeof membershipRead?.ceremony === 'function') {
-      try { ceremonyRetirements = ((await membershipRead.ceremony(groupId))?.bodies ?? []).filter((b) => b?.kind === 'address-revoke'); } catch { ceremonyRetirements = []; }
+      try {
+        const said = (await membershipRead.ceremony(groupId))?.bodies ?? [];
+        ceremonyRetirements = said.filter((b) => b?.kind === 'address-revoke');
+        laterPersonKeys = said.filter((b) => b?.kind === 'person-key');
+      } catch { ceremonyRetirements = []; laterPersonKeys = []; }
     }
   } else if (typeof membershipRead === 'function') {
     // THE RAIL (the membership rider): statements live on the DEVICE LOG's membership lane — the injected
@@ -992,7 +1014,8 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         if (b.author === b.subject) {
           const ref = b.payload?.redemptionRef;
           return typeof ref === 'string' && !!ref
-            && forGroup.some((it) => it.id === ref && it?.source?.redeemedBy === b.subject);
+            // an admission, never an announced address: that row says where somebody is, not that they were let in
+            && forGroup.some((it) => it.id === ref && it?.source?.redeemedBy === b.subject && it.source.channel !== 'announce');
         }
         return true;   // the fold decides, by the author's authority at that depth
       });
@@ -1033,6 +1056,12 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // Authoritative ONLY on the rail path: its statements carry verified per-circle-key bindings. The
     // legacy store path keeps the pre-rider semantics until pinboard dissolves.
     foldAuthoritative: typeof membershipRead === 'function',
+    // the trail-only read (a binding verifier's) sees no statement, so it keeps the announced addresses it is asked about
+    announcedRowsAdmit: skipSpine,
+    trailAdmitted,
+    laterPersonKeys,
+    circleId: groupId,
+    selfRef: selfBinding?.ref ?? null,
     rules: latestRulesItem?.source?.rules ?? null,
     // The CURRENT rules version (monotonic integer: createGroupV2 starts at 1, updateGroupRules
     // increments). The fold's rules gate derives its valid set {1..current} from it.
@@ -1398,23 +1427,38 @@ export function buildSkills({
   // a member; else the membership lane's last exit for them, in the fold's own order (`lastExit`: their leave, or an
   // admin's evict). Left → may join again on an invite they hold; removed → needs a new one. Null when nothing can
   // say.
-  const verdictWithRoster = () => (args) => inviteRedemptionVerdict({
-    ...args,
-    memberStatus: async (gid, webid) => {
-      let folded = null;
-      const rows = await projectCircleRoster({
-        store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor,
-        membershipRead: scope.membershipRead, selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
-      });
-      if (!Array.isArray(rows)) return null;
-      if (rows.some((m) => (m?.webid ?? m?.id) === webid)) return 'member';
-      const onLane = folded?.lastExit?.[webid];
-      const last = onLane ?? null;
-      if (last === 'evict') return 'removed';
-      if (last === 'leave') return 'left';
-      return null;
-    },
-  });
+  // where someone stands in a circle by the roster this device folds: member · removed · left · outside (never in it,
+  // as far as this device knows) · null (no roster could be read)
+  // …and, of a member, whether they were an admin no longer by something read here
+  const standingOf = async (gid, webid) => {
+    let folded = null;
+    let statements = [];
+    const rows = await projectCircleRoster({
+      store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor,
+      membershipRead: scope.membershipRead, selfSigner: scope.selfSigner ?? null, observeFold: (f, s) => { folded = f; statements = Array.isArray(s) ? s : []; },
+    });
+    if (!Array.isArray(rows)) return { status: null };
+    const row = rows.find((m) => (m?.webid ?? m?.id) === webid);
+    // `demoted`: no admin now, and a statement read here took it from them: a lower role, or their removal or leave before
+    // they were let in again (a device that has read no such thing cannot say)
+    const tookAdmin = (b) => b?.subject === webid && (b.kind === 'evict' || b.kind === 'leave' || (b.kind === 'role' && b.payload?.role !== 'admin'));
+    if (row) return { status: 'member', demoted: !isCircleAdmin(row.role) && statements.some(tookAdmin) };
+    const last = folded?.lastExit?.[webid];
+    if (last === 'evict') return { status: 'removed' };
+    if (last === 'leave') return { status: 'left' };
+    return { status: 'outside' };
+  };
+  const memberStatus = async (gid, webid) => (await standingOf(gid, webid)).status;
+  const verdictWithRoster = () => (args) => inviteRedemptionVerdict({ ...args, memberStatus });
+  /** This device's own person left the circle, was removed, or is no admin of it any more, by the roster folded here.
+   *  `outside` is not enough: a device that has read only part of a circle (just restored) may still hold a good invite. */
+  const admitterMayNot = async (gid) => {
+    const { status, demoted } = await standingOf(gid, localActorIn(gid));
+    return status === 'removed' || status === 'left' || demoted === true;
+  };
+  /** This device's own person, asking their own device, for a circle they are not in now: an invite of their own making. */
+  const onOwnInvite = async (gid, from) => from === localActorIn(gid)
+    && ['removed', 'left', 'outside'].includes(await memberStatus(gid, from));
   const storeFor = () => scope;
   const op = (id) => {
     const found = pinboardManifest.operations.find((o) => o.id === id);
@@ -2576,7 +2620,7 @@ export function buildSkills({
         store, members, metrics, simulateSync, emitSpine,
         grantKey: (opts) => grantPodAccess(controlAgent, opts),
         deriveSealingKey: deriveSealingKeyFromAddress,
-        codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,
+        codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink, onOwnInvite,
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Present a membership code obtained out-of-band; records redemption.',
@@ -2610,7 +2654,7 @@ export function buildSkills({
         grantKey: (opts) => grantPodAccess(controlAgent, opts),
         deriveSealingKey: deriveSealingKeyFromAddress,
         codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,
-        withHandleClaim,
+        withHandleClaim, admitterMayNot,
         // the circle's current bots, from the folded roster (provenKind: the admitting admin's word, never a member's
         // own claim): a joiner may not take a bot's name
         botNamesIn: async (gid) => {
@@ -2875,7 +2919,7 @@ export function buildSkills({
       // (`recordCircleAddress`). Pinboard injects the store, the proof verifier,
       // and its `_sync` producer, and passes the parsed args + carrier context.
       return recordCircleAddress(
-        { store, verifyCircleAddressAnnouncement, simulateSync },
+        { store, verifyCircleAddressAnnouncement, simulateSync, memberProofVersion },
         { a: dataArgs(parts), from, localActor: localActorIn(dataArgs(parts).groupId) },
       );
     }, {

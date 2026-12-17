@@ -73,6 +73,9 @@ export function makeHandleGroupRedeemRequest({
   circleAddressFor, signCircleAddress, logger = console,
   // After a member is ADMITTED: the pair roster promotes its co-member to admin (`pairRoster.js`); best-effort.
   onAdmitted = null,
+  // The key the circle's self speaks as on this device (a persona's chat key; null for the default self): the invite
+  // names that key as its admin, and the joiner takes the admin's address only from a reply that key sent.
+  sendAsFor = null,
   // The sender's CANONICAL key (the device-local identity link: a per-circle address → the person's chat key). A code
   // bound to one person is checked against this, resolved here from the verified sender — never read from the body.
   identityOf = null,
@@ -170,13 +173,15 @@ export function makeHandleGroupRedeemRequest({
       let bound = null;
       // the send's own failure is caught on the send itself: when the bound wins, a later rejection is still a line,
       // never an unhandled rejection (on the box that is node's unhandledRejection)
+      let sendAs = null;
+      try { sendAs = typeof sendAsFor === 'function' ? (sendAsFor(groupId) ?? null) : null; } catch { sendAs = null; }
       const answer = Promise.resolve(sendPeer(fromAddr, {
         type:    'p2p-chat',
         subtype: 'group-redeem-response',
         requestId,
         ...reply,
         sentAt:  Date.now(),
-      })).catch((err) => {
+      }, ...(sendAs ? [{ sendAs }] : []))).catch((err) => {
         logger.warn?.(`[group-redeem] the answer to ${who}… failed: ${err?.message ?? err}`);
         return { failed: true };
       });

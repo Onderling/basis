@@ -13,6 +13,7 @@
  * device's projection derives a real roster, and fanned membership statements — refused before
  * for want of binding rows — land and fold on top.
  */
+import { serveMembersOnly } from '../../src/v2/circleLanes.js';
 import { describe, it, expect, afterAll } from 'vitest';
 import { InternalTransport, AgentIdentity } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
@@ -56,7 +57,7 @@ function wireMembershipReceiver(node) {
 /** The membership catch-up pair (serve + receive), wired per-test exactly as the shells wire it —
  *  the consume's membership pull is answered through this. */
 function wireMembershipCatchUp(node) {
-  const cu = makeGovernanceCatchUp({
+  const cu = makeGovernanceCatchUp({ ...serveMembersOnly(node.agent),
     rail: node.agent.membershipRail,
     sendToPeer: (addr, payload) => node.agent.sendPeerMessage(addr, payload),
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,

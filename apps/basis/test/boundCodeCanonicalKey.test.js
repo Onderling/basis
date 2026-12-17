@@ -10,10 +10,12 @@ import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderl
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '@onderling-app/pinboard';
 import { makeHandleGroupRedeemRequest } from '../src/core/handlers/groupRedeem.js';
+import { joiner } from './support/joiner.js';
 
 let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const BOB_KEY = 'bob-chat-key';
-const BOB_OTHER_ADDR = 'bob-circle-address';
+const bobElsewhere = await joiner();   // Bob, from another of his addresses
+const BOB_OTHER_ADDR = bobElsewhere.webid;
 const MALLORY = 'mallory-address';
 let GROUP = null;   // minted for the admin's founding
 let F = null;
@@ -44,7 +46,7 @@ describe('a bound code and the redeemer\'s canonical key', () => {
   it('Bob\'s code from Bob\'s second address: admitted', async () => {
     const { callSkill, redeem } = await setup();
     const bound = await callSkill('pinboard', 'rotateMyGroupCode', { groupId: GROUP, boundTo: BOB_KEY, inviteExpiresInHours: 24 });
-    const r = await redeem(BOB_OTHER_ADDR, { code: bound.code });
+    const r = await redeem(BOB_OTHER_ADDR, { code: bound.code, joinPair: bobElsewhere.brings(GROUP).joinPair });
     expect(r.ok, JSON.stringify(r)).toBe(true);
   });
   it('Mallory\'s request naming Bob\'s key: invalid-or-expired-code', async () => {

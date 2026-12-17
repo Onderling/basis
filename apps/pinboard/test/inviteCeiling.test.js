@@ -23,6 +23,7 @@ import {
   INVITE_REDEMPTION_SYSTEM_CAP, INVITE_CEILING_FALLBACK, INVITE_LIMIT_REACHED,
   circleInviteCeiling, clampInviteMaxRedemptions,
 } from '../src/lib/inviteCeiling.js';
+import { joiner } from './support/joiner.js';
 
 // the admin founds the circle through pinboard's create: its ref is its member key, and the id is minted from the founding
 let F = null;
@@ -48,9 +49,12 @@ async function buildAdmin() {
 }
 
 /** A joiner presenting the code to the ADMIN's substrate — the real issuer-side path. */
-const redeemAs = (bundle, code, who, extra = {}) =>
+/** The people who knock, by name: each a real joiner, the same one at every knock. */
+const people = new Map();
+const person = async (name) => { if (!people.has(name)) people.set(name, await joiner()); return people.get(name); };
+const redeemAs = async (bundle, code, who, extra = {}) =>
   callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-    { rulesAccepted: '1', groupId: G, code, requesterWebid: who, ...extra }, ADMIN);
+    { rulesAccepted: '1', groupId: G, code, ...(await person(who)).brings(G), ...extra }, ADMIN);
 
 const rosterSize = async (bundle) =>
   (await callSkill(bundle.agent, 'listGroupMembers', { groupId: G })).members.length;
@@ -146,9 +150,9 @@ describe('B5 — ADVERSARIAL: the ISSUER refuses the redemption past the ceiling
 
     const roster = (await callSkill(bundle.agent, 'listGroupMembers', { groupId: G })).members
       .map((m) => m.webid);
-    expect(roster).toContain('webid:one');
-    expect(roster).not.toContain('webid:two');
-    expect((await trailRows(bundle)).map((i) => i.source.redeemedBy)).not.toContain('webid:two');
+    expect(roster).toContain((await person('webid:one')).webid);
+    expect(roster).not.toContain((await person('webid:two')).webid);
+    expect((await trailRows(bundle)).map((i) => i.source.redeemedBy)).not.toContain((await person('webid:two')).webid);
   });
 
   it('300 identities on one code no longer produce 300 memberships (the walked attack)', async () => {

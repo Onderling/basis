@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { DISCOVERABILITY, createDiscoverabilityControl, Transport } from '@onderling/core';
-import { createNearbyScreen, nearbyVisibilityKey } from '../../src/v2/nearbyScreen.js';
+import { createNearbyScreen, nearbyVisibilityKey, nearbyWho } from '../../src/v2/nearbyScreen.js';
 
 class Discovering extends Transport {
   get supportsDiscoverability() { return true; }
@@ -495,6 +495,25 @@ describe('an answer to my ask redraws the screen (it is shown under the ask)', (
     const before = draws;
     pushAnswer({ askId: 'a1', text: 'ik', from: 'room-b' });
     expect(draws).toBeGreaterThan(before);
+  });
+});
+
+describe('an answer under my ask is named as the room names its sender', () => {
+  // phone walk 2026-12-11: the answerer read as the first characters of a raw key until their card came; both shells
+  // cut the address themselves. The model now names each answer once (`nearbyWho`, as the chat lines and the stream).
+  it('a face the room knows gives its label; one it does not know gives the room\'s own peer name, never a cut key', () => {
+    const T0 = 1_700_000_000_000;
+    const screen = createNearbyScreen({
+      now: () => T0, t: (k) => k,
+      myAsks: () => [{ ask: { id: 'a1', text: 'wie?', expiresAt: T0 + 600_000 }, heard: 1, answers: [
+        { from: 'room-b-0123456789abcdef', text: 'ik', label: 'Bea' },
+        { from: 'room-c-0123456789abcdef', text: 'ik ook', label: null },
+      ] }],
+    });
+    screen.open();
+    const [mine] = screen.model().myAsks;
+    expect(mine.answers.map((a) => a.who)).toEqual(['Bea', nearbyWho({ rows: [], t: (k) => k })('room-c-0123456789abcdef')]);
+    expect(mine.answers[1].who).not.toBe('room-c-0');
   });
 });
 

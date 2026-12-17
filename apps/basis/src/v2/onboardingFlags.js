@@ -61,8 +61,11 @@ export function createOnboardingFlags(io = {}) {
 /**
  * Whether Vandaag's key card is due: the phrase is not saved on this device and no "Later" is still running. The card
  * only SAYS the key is not saved — the words open from its explicit "Toon", never by themselves.
+ * `wordsHere`: whether this device still holds the words (the agent's `recoveryWordsHere`). A restored device and one
+ * whose words were typed back hold none: nothing to show, so no card. A host that cannot say shows none either.
  */
-export async function keyCardPending(flags, now = Date.now()) {
+export async function keyCardPending(flags, { now = Date.now(), wordsHere = null } = {}) {
+  if (typeof wordsHere !== 'function' || wordsHere() !== true) return false;
   if (await flags.isKeySaved()) return false;
   return (await flags.keySnoozedUntil()) <= now;
 }

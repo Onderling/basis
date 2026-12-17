@@ -15,7 +15,7 @@ import { GOV_EVENT } from './governanceLog.js';
 import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
 import { RECORD_STATEMENTS } from '@onderling/item-store';
-import { ownAsk } from './ownAsk.js';
+import { ownAsk, askerOf, answerTo } from './ownAsk.js';
 
 export const GOV_CATCHUP_REQUEST = 'circle-governance-catchup-request';
 export const GOV_CATCHUP_BATCH   = 'circle-governance-catchup-batch';
@@ -32,9 +32,8 @@ const RETRY_REFUSED_MS = 2000;
  * @param {(peerAddr: string, payload: object, opts?: object) => Promise<*>|*} deps.sendToPeer  opts carries `holdKey`
  * @param {(circleId: string) => void} [deps.onChange]   re-render an open panel after a batch lands
  * @param {(fromPeerAddr: string, circleId: string) => Promise<boolean>|boolean} [deps.mayServe]
- *   whether to answer this peer's request. Default: serve (the V1 catch-up posture — every circle member is a
- *   known peer, and every statement is a SIGNED fact the receiver re-verifies; the residual exposure is the
- *   proposal/vote metadata itself, the same the live fan already carries). Wire a roster check to narrow.
+ *   whether to answer this peer's request: the composer says who may ask (circleLanes `serveMembersOnly`). Without it
+ *   nobody is answered.
  */
 export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
@@ -59,7 +58,8 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     // my OWN ask, come back to me (a restored device holds the person's old address again): never answered here
     if (isOwnAsk(payload)) return;
     try {
-      if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
+      // who may ask is the composer's to say (circleLanes `serveMembersOnly`); a lane nobody said it for serves nobody
+      if (typeof mayServe !== 'function' || !(await mayServe(fromPeerAddr, circleId))) return;
       // the record statements first (`RECORD_STATEMENTS`: the settings history), so a busy lane never pushes one of them
       // past the batch: a joiner needs the whole chain to place a content statement's line, a head alone cannot
       const all = rail.storedStatements(circleId);
@@ -90,12 +90,13 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
       // nothing to serve — silence, not an empty batch; unless the asker needs to hear it (a restored device holds its
       // statements in this circle until a lane has answered: "I hold nothing here" is that answer — restoreHold.js)
       if (served.length === 0 && payload.answerEmpty !== true) return;
-      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served }, { circleId });
+      // the answer names its question: it can be held a long time, and come when another one is out (ownAsk.js)
+      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload) }, { circleId });
     } catch { /* serving is best-effort — the requester retries on its next reconnect */ }
   }
 
   /** RECEIVE — every statement passes the rail's full ingest gate; unverifiable ones drop, the rest land. */
-  async function onBatch(_fromPeerAddr, payload) {
+  async function onBatch(_fromPeerAddr, payload, { to = null } = {}) {
     if (!payload || payload.subtype !== BATCH) return;
     const { circleId, statements } = payload;
     if (typeof circleId !== 'string' || !circleId || !Array.isArray(statements)) return;
@@ -131,7 +132,7 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     // a batch ARRIVED and was ingested, whatever it added: this device now holds what that source holds for the circle
     // (a new point waits for this before it signs — it may already have held all of it)
     if (typeof onBatchFrom === 'function') {
-      try { onBatchFrom(circleId, _fromPeerAddr); } catch { /* the listener never breaks ingest */ }
+      try { onBatchFrom(circleId, _fromPeerAddr, to, askerOf(payload)); } catch { /* the listener never breaks ingest */ }
     }
     return { landed, refused: refused.length };
   }

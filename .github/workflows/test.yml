@@ -450,6 +450,19 @@ jobs:
           done
           exit 1
         working-directory: apps/basis
+      # The box walk builds two images from a public base image. Docker Hub refused the login the runners bring along (401,
+      # then 429, 2026-12-16), and every pull request was red for it. So the daemon asks a mirror first, and what still goes
+      # to Docker Hub goes without a login (the empty DOCKER_CONFIG below). The Dockerfiles pin the image by digest, so the
+      # bytes are checked whoever serves them. A shard that builds nothing is not failed here: the walk says it itself.
+      - name: Images from a mirror, not Docker Hub
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker-no-login"
+          set_mirror() {
+            { sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}'; } | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' > "$RUNNER_TEMP/daemon.json" \
+              && sudo install -D -m 644 "$RUNNER_TEMP/daemon.json" /etc/docker/daemon.json && sudo systemctl restart docker
+          }
+          set_mirror || echo "::warning::the docker daemon did not take the mirror"
+          docker info --format 'mirrors: {{.RegistryConfig.Mirrors}}' || true
       # ONE retry, not zero: a 3-minute story lost to a slow click under load should not red the whole
       # suite. A retry is a measurement of that flakiness, not a cure for it; the report names every test
       # that needed one. (The walks that ride the public NKN network are skipped under CI in their own
@@ -464,6 +477,7 @@ jobs:
           CI: 'true'
           PEER_TEST_RELAY: ws://127.0.0.1:8797
           PEER_TEST_RELAY_2: ws://127.0.0.1:8798
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-no-login
       - name: Keep the failure readable
         if: failure()
         uses: actions/upload-artifact@v4

@@ -14,7 +14,7 @@
  *   • an unprovable announcement causes no write and no refresh at all.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { AgentIdentity, circleLinkMessage, deriveCircleAddress, signCircleLinkFromSeed, signMemberProof } from '@onderling/core';
+import { AgentIdentity, circleLinkMessage, deriveCircleAddress, signCircleLinkFromSeed, signMemberProof, memberProofMessage, personKeyPubKeyB64 } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import {
   announceOwnCircleAddress, announceOwnCircleAddressIfChanged, announcementsFromRoster,
@@ -28,10 +28,13 @@ const QUIET = { warn() {}, info() {} };
 const seedOf = (n) => new Uint8Array(32).fill(n);
 const addressOf = (n, circle = CIRCLE) => deriveCircleAddress(seedOf(n), circle);
 // the proof names the member whose address it is: seed 3 is Bram's, 4 Cato's, any other this device's (ME)
-// Bram has a REAL key: a new address on his row must carry his own signature over it (`memberProof`)
+// Bram has a REAL key, and a person key at version 2 that his row shows: a new address on his row must carry his current
+// person key's word for it (`memberProof`)
 const BRAM_ID = await AgentIdentity.generate(new VaultMemory());
+const BRAM_PK = { version: 2, seed: new Uint8Array(32).fill(9) };
+const BRAM_KEY = { version: 2, pubKey: personKeyPubKeyB64(BRAM_PK.seed) };
 const memberOfSeed = (n) => ({ 3: BRAM_ID.pubKey, 4: 'pk-cato' })[n] ?? 'pk-me';
-const bramSigns = (address, circle = CIRCLE) => signMemberProof(BRAM_ID, circle, address, BRAM_ID.pubKey);
+const bramSigns = (address, circle = CIRCLE, pk = BRAM_PK) => signMemberProof(pk, circle, address, BRAM_ID.pubKey);
 const proofOf = (n, circle = CIRCLE, member = memberOfSeed(n)) =>
   signCircleLinkFromSeed(seedOf(n), circle, circle, deriveCircleAddress(seedOf(n), circle), member);
 
@@ -83,7 +86,7 @@ const opsCalled = (log) => log.skills.map((s) => s.op);
 
 describe('announcing my own per-circle address', () => {
   it('announces when the circle\'s roster does not yet say where I am', async () => {
-    const { agent, log } = fakeAgent({ rows: [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM }] });
+    const { agent, log } = fakeAgent({ rows: [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }] });
 
     const res = await announceOwnCircleAddressIfChanged({ agent, circleId: CIRCLE, members: null, onWarn: () => {} });
     expect(res.announced).toBe(true);
@@ -136,7 +139,7 @@ describe('announcing my own per-circle address', () => {
   });
 
   it('a fan that left someone out does NOT record my row — or the trigger would go silent for good', async () => {
-    const rows = [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM }];
+    const rows = [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
     const { agent, log } = fakeAgent({ rows });
     // The boot case this exists for: the transport is not up yet, so the fan reports a recipient it
     // could not reach. Recording my row here would make every later boot think the circle knows.
@@ -193,7 +196,7 @@ describe('receiving an announcement', () => {
   };
 
   it('records the address AND refreshes both the binding and the authorize snapshot, from one read', async () => {
-    const rows = [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM }];
+    const rows = [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
     const { agent, log } = fakeAgent({ rows });
 
     const handler = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
@@ -210,12 +213,13 @@ describe('receiving an announcement', () => {
     expect(log.snapshots[0].circleId).toBe(CIRCLE);
     expect(log.snapshots[0].keys).toContain(addressOf(3));
 
-    // ONE roster read backs both, not two.
-    expect(opsCalled(log).filter((op) => op === 'listGroupMembers')).toHaveLength(1);
+    // ONE roster read after the write backs both, not two (the read before it is the check against Bram's person key)
+    const ops = opsCalled(log);
+    expect(ops.slice(ops.indexOf('recordCircleAddressAnnouncement')).filter((op) => op === 'listGroupMembers')).toHaveLength(1);
   });
 
   it('a received announcement carrying the primary flag is recorded WITH it', async () => {
-    const rows = [{ webid: BRAM, pubKey: BRAM }];
+    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
     const { agent, log } = fakeAgent({ rows });
     const handle = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
     await handle(BRAM, { subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId: CIRCLE, announcements: [
@@ -226,7 +230,7 @@ describe('receiving an announcement', () => {
   });
 
   it('a NEW address for a member on the roster, without the member\'s own signature: not recorded, the refusal logged', async () => {
-    const rows = [{ webid: BRAM, pubKey: BRAM }];
+    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
     const { agent, log } = fakeAgent({ rows });
     const refused = [];
     const handle = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET, onRefused: (c) => refused.push(c) });
@@ -234,14 +238,85 @@ describe('receiving an announcement', () => {
     expect(res.recorded).toBe(0);
     expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
     expect(refused).toEqual(['not-the-member']);
-    // …nor with a signature by another key, over the same message
-    const other = await AgentIdentity.generate(new VaultMemory());
-    await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: signMemberProof(other, CIRCLE, addressOf(3), BRAM) }]));
+    // …nor with a person key that is not his, at his version
+    await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, { version: 2, seed: new Uint8Array(32).fill(8) }) }]));
+    // …nor with his static member key, in the proof's own shape: every device of his holds it, a revoked one too
+    const byMemberKey = `2:${Buffer.from(BRAM_ID.sign(memberProofMessage(CIRCLE, addressOf(3), BRAM, 2))).toString('base64url')}`;
+    await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: byMemberKey }]));
+    // …nor with the person key he held BEFORE the rotation his row shows (a lost device keeps that one)
+    await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, { version: 1, seed: new Uint8Array(32).fill(7) }) }]));
     expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+    expect(refused).toEqual(['not-the-member', 'not-the-member', 'not-the-member', 'not-the-member']);
+  });
+
+  it('a NEW address vouched at a LATER person key version than the row shows: not recorded now, answered refused, so the copy after the fold is taken', async () => {
+    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
+    const { agent, log } = fakeAgent({ rows });
+    const refused = [];
+    const handle = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET, onRefused: (c) => refused.push(c) });
+    const next = { version: 3, seed: new Uint8Array(32).fill(10) };
+    const res = await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next) }]));
+    expect(res).toEqual({ recorded: 0, unproven: 0, refused: true });
+    expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+    expect(refused, 'not a refusal of the member: a version not folded yet').toEqual([]);
+    // the rotation folds here: the same copy, again, is taken
+    rows[0].personKey = { version: 3, pubKey: personKeyPubKeyB64(next.seed) };
+    expect((await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next) }]))).recorded).toBe(1);
+  });
+
+  it('a LATER version that carries the statement that made it current: the lane takes the statement, and the address is recorded', async () => {
+    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
+    const { agent, log } = fakeAgent({ rows });
+    const next = { version: 3, seed: new Uint8Array(32).fill(10) };
+    const statement = { body: { kind: 'person-key', subject: BRAM, payload: { version: 3 } }, sig: 'signed' };
+    const ingested = [];
+    // the lane checks what it is handed, and folds it: here, the row shows version 3 from then on
+    agent.membershipRail = { ingest: async (cid, st) => { ingested.push({ cid, st }); rows[0].personKey = { version: 3, pubKey: personKeyPubKeyB64(next.seed) }; return { ok: true }; } };
+    const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next), personKeyStatement: statement }]));
+    expect(ingested).toEqual([{ cid: CIRCLE, st: statement }]);
+    expect(res.recorded).toBe(1);
+    expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(true);
+    // the lane REFUSES it (it does not fold): not taken, answered refused as before
+    const fresh = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }] });
+    fresh.agent.membershipRail = { ingest: async () => ({ ok: false, reason: 'no reveal' }) };
+    const again = await makeCircleAddressAnnouncePeerHandler({ agent: fresh.agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next), personKeyStatement: statement }]));
+    expect(again).toEqual({ recorded: 0, unproven: 0, refused: true });
+    expect(fresh.log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+  });
+
+  it('a carried statement reaches the lane ONLY when it is the announced member\'s person key at the proof\'s version', async () => {
+    const next = { version: 3, seed: new Uint8Array(32).fill(10) };
+    const carried = [
+      ['another kind', { body: { kind: 'member-props', subject: BRAM, payload: { version: 3 } }, sig: 'signed' }],
+      ['another member', { body: { kind: 'person-key', subject: CATO, payload: { version: 3 } }, sig: 'signed' }],
+      ['another version', { body: { kind: 'person-key', subject: BRAM, payload: { version: 4 } }, sig: 'signed' }],
+      ['no body', { sig: 'signed' }],
+    ];
+    for (const [what, statement] of carried) {
+      const { agent, log } = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }] });
+      const ingested = [];
+      agent.membershipRail = { ingest: async (cid, st) => { ingested.push(st); return { ok: true }; } };
+      const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next), personKeyStatement: statement }]));
+      expect(ingested, `${what}: handed to the lane`).toEqual([]);
+      expect(res, what).toEqual({ recorded: 0, unproven: 0, refused: true });
+      expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement'), what).toBe(false);
+    }
+  });
+
+  it('a member whose row shows no person key yet: a new address is recorded on no proof, the member key\'s word included', async () => {
+    const byMemberKey = `1:${Buffer.from(BRAM_ID.sign(memberProofMessage(CIRCLE, addressOf(3), BRAM, 1))).toString('base64url')}`;
+    for (const memberProof of [undefined, byMemberKey, bramSigns(addressOf(3))]) {
+      const { agent, log } = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM }] });
+      const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof }]));
+      expect(res.recorded).toBe(0);
+      // a word that names a key version waits for that key; no word at all is a refusal
+      expect(res.refused === true).toBe(memberProof !== undefined);
+      expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+    }
   });
 
   it('an address ALREADY on the member\'s row passes without the signature (a re-announce changes nothing)', async () => {
-    const rows = [{ webid: BRAM, pubKey: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3) }];
+    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: addressOf(3), circleAddressProof: proofOf(3) }];
     const { agent } = fakeAgent({ rows });
     const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: undefined }]));
     expect(res.recorded).toBe(1);
@@ -263,13 +338,14 @@ describe('receiving an announcement', () => {
     const rows = [{ webid: ME, pubKey: ME }];
     const { agent } = fakeAgent({ rows });
     const handler = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
-    expect(await handler('pk-my-laptop', envelopeOf([bramAnnouncement]))).toEqual({ recorded: 1, unproven: 0 });
+    // kept, and not taken yet: an announcement admits nobody, so the copy after the join folds is wanted
+    expect(await handler('pk-my-laptop', envelopeOf([bramAnnouncement]))).toEqual({ recorded: 1, unproven: 0, refused: true });
     expect(await handler('pk-bram-phone', envelopeOf([bramAnnouncement]))).toMatchObject({ unproven: 0 });
     expect(rows.map((r) => r.webid)).toEqual([ME, BRAM]);
   });
 
   it('an unprovable announcement writes nothing and refreshes nothing', async () => {
-    const rows = [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM }];
+    const rows = [{ webid: ME, pubKey: ME }, { webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
     const { agent, log } = fakeAgent({ rows });
 
     const handler = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
@@ -302,7 +378,7 @@ describe('receiving an announcement', () => {
       bramAnnouncement,
       { circleId: CIRCLE, memberWebid: CATO, circleAddress: addressOf(4), circleAddressProof: 'nope' },
     ]));
-    expect(res).toEqual({ recorded: 1, unproven: 1 });
+    expect(res).toEqual({ recorded: 1, unproven: 1, refused: true });   // bram's join has not folded here yet
     expect(rows.find((r) => r.webid === BRAM)).toBeTruthy();
     expect(rows.find((r) => r.webid === CATO)).toBeFalsy();
   });
@@ -322,7 +398,7 @@ describe('the admin\'s post-join propagation', () => {
   it('tells the settled members about the newcomer, and the newcomer about them — on the channel that works', async () => {
     const rows = [
       { webid: ME, pubKey: ME },                                                                  // the admin (us)
-      { webid: BRAM, pubKey: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3) }, // settled
+      { webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: addressOf(3), circleAddressProof: proofOf(3) }, // settled
       { webid: CATO, pubKey: CATO, circleAddress: addressOf(4), circleAddressProof: proofOf(4) }, // just joined
     ];
     const { agent, log } = fakeAgent({ rows });
@@ -358,7 +434,7 @@ describe('the admin\'s post-join propagation', () => {
 
   it('relays only what it can PROVE — a member whose row carries no proof is skipped, not sent unproven', () => {
     const rows = [
-      { webid: BRAM, pubKey: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3) },
+      { webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: addressOf(3), circleAddressProof: proofOf(3) },
       { webid: CATO, pubKey: CATO, circleAddress: addressOf(4) },   // pre-2026-08-02 row: no proof
       { webid: 'pk-old', pubKey: 'pk-old' },                        // never presented an address
     ];
@@ -387,7 +463,7 @@ describe('the newcomer is alive when the circle tells them its addresses', () =>
   it('signals the newcomer present (clears a give-up their not-yet-answering address earned) before the fan to them', async () => {
     const rows = [
       { webid: ME, pubKey: ME },
-      { webid: BRAM, pubKey: BRAM, circleAddress: addressOf(3), circleAddressProof: proofOf(3) },
+      { webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: addressOf(3), circleAddressProof: proofOf(3) },
       { webid: CATO, pubKey: CATO, circleAddress: addressOf(4), circleAddressProof: proofOf(4) },
     ];
     const { agent, log } = fakeAgent({ rows });

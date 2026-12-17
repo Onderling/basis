@@ -49,6 +49,24 @@ export const DELIVERY_LABELS = Object.freeze({
   [DELIVERY.STORED]:        'circle.chat.delivery.stored',
 });
 
+/** Why a circle line waits while a restored device's history is not back (restoreHold.js): its reason here, and the mark
+ *  on its log entry (`payload.heldFor`), so a restart still knows the line and still sends it. */
+export const HELD_FOR_HISTORY = 'circle-history';
+/** …and while the address this device speaks from is retired in the circle: on a restored device, until the person retires
+ *  their other devices; … */
+export const HELD_FOR_RETIRE = 'retire-first';
+/** … on a restored device that still has to retire the others and that no member answered: they may be away, or may have
+ *  retired the address it came back at, which nobody tells it (circleLanes.js). Either way out lets the line go. */
+export const HELD_FOR_HISTORY_OR_RETIRE = 'history-or-retire';
+/** … on any other, until the new address another device of the person moved to is handed to it. */
+export const HELD_FOR_ADDRESS = 'address-moving';
+const HELD_REASONS = new Set([HELD_FOR_HISTORY, HELD_FOR_RETIRE, HELD_FOR_HISTORY_OR_RETIRE, HELD_FOR_ADDRESS]);
+/** Whether a delivery reason is one of those: the line is kept here and goes by itself. */
+export const isHeldReason = (reason) => HELD_REASONS.has(reason);
+/** A chat line kept back and not signed yet. Only the device that wrote it signs it, so it stays there until then: the
+ *  person's mirror and export leave it out, and one that arrives is refused. */
+export const isHeldLine = (e) => e?.type === 'chat-message' && isHeldReason(e.payload?.heldFor) && !e.payload.statement;
+
 /**
  * A failure's reason → its own words, when the fan knew why (`fanOutReason`, kept beside the state by the delivery map).
  * Wins over the state's label; an unknown reason falls back to it. The STATE keeps its shape (glyph, retry).
@@ -58,6 +76,11 @@ export const DELIVERY_REASON_LABELS = Object.freeze({
   'persona-no-connection': 'circle.chat.delivery.persona_no_connection',
   // …or the message is HELD for that reason (a hold-forward send): waiting, not failed — it goes out by itself
   'persona-waiting': 'circle.chat.delivery.persona_waiting',
+  // a circle line kept while a restored device waits for that circle's history (restoreHold.js): it goes by itself after
+  [HELD_FOR_HISTORY]: 'circle.chat.delivery.history_waiting',
+  [HELD_FOR_RETIRE]: 'circle.chat.delivery.retire_waiting',
+  [HELD_FOR_HISTORY_OR_RETIRE]: 'circle.chat.delivery.history_or_retire_waiting',
+  [HELD_FOR_ADDRESS]: 'circle.chat.delivery.address_waiting',
   // a turn to a contact held on this device until it has a connection (no connection point yet): waiting, not failed
   'held': 'circle.chat.delivery.held_waiting',
   // the one person this turn was for could not be reached right now — retrying helps once they are

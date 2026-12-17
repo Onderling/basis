@@ -23,7 +23,7 @@ import { storageName } from './storageRegister.js';   // every storage name from
 import { jsonKv } from './localStoreSeal.js';
 import { CHAT_KIND } from './conversationKinds.js';
 import {
-  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
+  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, isHeldLine, isHeldReason, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
 } from './deliveryState.js';
 
 /** Both settings, with their defaults. Only an explicit boolean changes one. */
@@ -415,6 +415,7 @@ export function makeReceiptReceiver({ deliveryMap, eventLog, listCircleMembers, 
  *      here in a previous run, and that is exactly what the ladder may honestly claim. Seeding also
  *      restores the receipt gate's key set ("a receipt may only advance a message I sent"), which an
  *      empty post-restart map silently broke: receipts arriving after a reboot were refused.
+ *      A line the restore's hold still keeps did not leave: it waits, with that reason, until the log shows it signed.
  *   2. every logged `delivery-state` receipt advances its message to `stored` — the map's monotonic
  *      rule keeps ordering honest.
  *
@@ -432,6 +433,8 @@ export function rehydrateDeliveryState({ eventLog, deliveryMap, localActor, ttlM
   const now = Date.now();
   let seeded = 0; let stored = 0;
   for (const e of entries) {
+    // a line the restore's hold still keeps did not leave: it waits, however old it is
+    if (isHeldLine(e) && typeof e.id === 'string' && e.actor === localActor && deliveryMap.get(e.id) == null) { deliveryMap.set(e.id, DELIVERY.PENDING, { reason: e.payload.heldFor }); continue; }
     if (e?.type === CHAT_KIND && e?.actor === localActor && typeof e.id === 'string'
       && (now - (e.ts ?? 0)) <= ttlMs && deliveryMap.get(e.id) == null) {
       deliveryMap.set(e.id, DELIVERY.MAYBE);
@@ -459,6 +462,11 @@ export function rehydrateDeliveryState({ eventLog, deliveryMap, localActor, ttlM
   }
   const stop = typeof eventLog.subscribe === 'function' && typeof deliveryMap.setWaiting === 'function'
     ? eventLog.subscribe((e) => {
+      // …and a line the restore's hold kept is signed now: it goes out (chatRail.signHeld), so its words move on
+      if (e?.type === CHAT_KIND && isHeldReason(deliveryMap.reasonOf?.(e.id))) {
+        if (e.payload?.statement?.sig) deliveryMap.set(e.id, DELIVERY.MAYBE);
+        else if (isHeldLine(e)) deliveryMap.set(e.id, DELIVERY.PENDING, { reason: e.payload.heldFor });   // it waits for something else now
+      }
       const msgId = waitingEntryMsgId(e);
       if (msgId && deliveryMap.get(msgId) != null) applyWaiting(deliveryMap, e.payload);
     })

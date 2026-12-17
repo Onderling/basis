@@ -47,7 +47,8 @@ describe('joining with three devices — offline admin, provable self-links, fre
 
   it('boots the trio and seats the bystander', async () => {
     [A, B, C] = await Promise.all([
-      bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C'),
+      bootRealAgentNode('A'), bootRealAgentNode('B'),
+      bootRealAgentNode('C', { redeemTimeoutMs: 8000 }),   // C waits out an offline admin: shorter than the app's wait
     ]);
     await connectNodesOverBus([A, B, C]);
     await createCircle(A, { setId: (id) => { CIRCLE_X = id; }, name: 'Circle X' });

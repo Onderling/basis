@@ -80,7 +80,7 @@ export function saysCreationAgain(circleId, { aloneAdmin = [], laneStatements = 
  *
  * @param {string} circleId
  * @param {object} d   the agent's seams: `emit`/`read` (the membership lane), `kept(key)` (a parsed host-vault value),
- *   `keys` ({aloneAdmin, foundings}), `from` (the circle's self), `addressAndProof()`, `handle()`, `identity` (the self's
+ *   `keys` ({aloneAdmin, foundings}), `from` (the circle's self), `addressAndProof()`, `wordAt(address, version)`, `handle()`, `identity` (the self's
  *   member key), `foundings` (foundingFacts.js), `commitmentFor`, `joinPairFor`, `statementOf` (circles `creationStatement`)
  */
 export async function resayCreation(circleId, d) {
@@ -89,18 +89,37 @@ export async function resayCreation(circleId, d) {
     const { bodies } = await d.read(circleId);
     if (!saysCreationAgain(circleId, { aloneAdmin: (await d.kept(d.keys.aloneAdmin)) ?? [], laneStatements: bodies ?? [] })) return;
     const a = { groupId: circleId };
+    let wordFor = () => null;
     try {
       const { address, proof } = d.addressAndProof();
       a.circleAddress = address;
       if (proof) a.circleAddressProof = proof;
+      wordFor = (version) => d.wordAt?.(address, version) ?? null;
     } catch { /* unproven: the row keeps the address the trail has */ }
     try { const h = await d.handle(); if (typeof h === 'string' && h.trim()) a.peerDisplay = h.trim(); } catch { /* nameless */ }
     let kept = null;
     try { kept = ((await d.kept(d.keys.foundings)) ?? {})[circleId] ?? null; } catch { kept = null; }
     const pair = d.foundings.keptPair({ circleId, from: d.from, kept, identity: d.identity, commitmentFor: d.commitmentFor });
+    // the word by the key the pair names (the id is made from it), not by the one held now
+    const word = wordFor(pair ? kept.personKey.version : null);
+    if (word) a.memberProof = word;
     await d.emit(d.statementOf(pair ? () => pair : d.joinPairFor, a, d.from));
     console.info(`[restore] the creation of ${circleId} said again: alone, the file names this person admin, the lane held none`);
   } catch (err) { console.warn(`[restore] the creation of ${circleId} was not said again: ${err?.message ?? err}`); }
+}
+
+/**
+ * What a retire answers that may not sign yet: the circles by name (the finish screen's own line), of those the ones the
+ * recovery file lists with only this person (the screen proposes them, one tap lifts them), whether this device has no
+ * connection point (the others cannot reach it, so the screen says why), and the devices tombstoned all the same.
+ * @param {{circles: string[], names?: object, offered?: string[], noConnectionPoint: boolean, tombstoned: object}} a
+ */
+export function heldRetireAnswer({ circles, names = {}, offered = [], noConnectionPoint, tombstoned }) {
+  const heldCircles = circles.map((id) => ({ id, name: typeof names?.[id] === 'string' && names[id] ? names[id] : null }));
+  return {
+    ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: circles.length, heldCircles,
+    aloneCircles: heldCircles.filter((c) => offered.includes(c.id)), noConnectionPoint, tombstoned: Object.keys(tombstoned),
+  };
 }
 
 /** The code an act answers with while the hold is on; the ceremonies word it (`circle.<ceremony>.outcome_history_loading`). */
@@ -297,6 +316,17 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
         t?.unref?.();
         look().catch(() => {});
       });
+    },
+    /**
+     * Ask for what is still held and wait for it as `whenAnswered` does; halfway, what is held then is asked once more:
+     * one question lost on its way (or refused because it overtook the announcement it follows) must not fail the act.
+     * @param {(circleId: string, lanes: string[]) => void} ask   never waits
+     */
+    async askUntilAnswered(circleIds, lanes, ms, ask) {
+      const askHeld = async () => { for (const c of await this.heldOf(circleIds, lanes)) ask(c, lanes); };
+      await askHeld();
+      const again = setTimeout(() => { askHeld().catch(() => {}); }, Math.floor(ms / 2));
+      try { return await this.whenAnswered(circleIds, lanes, ms); } finally { clearTimeout(again); }
     },
     /** Called with the reason when the hold lifts everywhere (the mark is written there). */
     onLift(cb) { liftListeners.add(cb); return () => liftListeners.delete(cb); },

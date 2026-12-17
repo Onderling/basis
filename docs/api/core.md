@@ -1633,7 +1633,7 @@ by the substrate that fans it and the app that receives it, so the two cannot dr
 **Kind:** function · **Import:** `circleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, primary, memberProof, } = {})
+circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, primary, memberProof, personKeyStatement, } = {})
 ```
 
 Shape one announcement — a WHITELIST: anything a caller passes that
@@ -1663,7 +1663,7 @@ empty release, so nothing travels. A future hardening could sign the release; re
 **Kind:** function · **Import:** `ownCircleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, primary = false, memberProofFor = null, } = {})
+ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, primary = false, memberProofFor = null, personKeyStatementFor = null, } = {})
 ```
 
 Mint this device's own announcement for one circle, from the seams every host already exposes.
@@ -1745,38 +1745,60 @@ with no visible cause.
 
 **Returns:** `Array<{circleId, memberWebid, circleAddress, circleAddressProof}>`
 
+### `memberProofMessage`
+
+**Kind:** function · **Import:** `memberProofMessage` from `'@onderling/core'`
+
+```js
+memberProofMessage(circleId, circleAddress, memberWebid, version)
+```
+
+The bytes a member proof signs: the circle, the address, the member, and the person key version that vouches.
+
 ### `signMemberProof`
 
 **Kind:** function · **Import:** `signMemberProof` from `'@onderling/core'`
 
 ```js
-signMemberProof(identity, circleId, circleAddress, memberWebid)
+signMemberProof(personKey, circleId, circleAddress, memberWebid)
 ```
 
-The member's own signature over an address of theirs (`memberProof`), as the wire carries it (base64url).
+The member's own word that an address is theirs (`memberProof`), as the wire carries it: `<version>:<signature>`.
 
 **Parameters**
 
-- `identity` `{sign: (msg: string) => Uint8Array}` — the member's own key (the persona's chat key)
+- `personKey` `{version: number, seed: Uint8Array}|null` — the person key the device holds now
 
-**Returns:** `string`
+**Returns:** `string|null` — null when the device holds no person key: it vouches for nothing
+
+### `memberProofVersion`
+
+**Kind:** function · **Import:** `memberProofVersion` from `'@onderling/core'`
+
+```js
+memberProofVersion(memberProof)
+```
+
+The person key version a member proof names, or null when it is not one.
 
 ### `verifyMemberProof`
 
 **Kind:** function · **Import:** `verifyMemberProof` from `'@onderling/core'`
 
 ```js
-verifyMemberProof(a, verify = null)
+verifyMemberProof(a, personKey)
 ```
 
-Whether the MEMBER gave this address: `memberProof` is the member's own key (the row's member key, `memberWebid`)
-over the circle link message. Required before a NEW address is put on an existing member's row; an address proof
-alone is signed by the address's own key, which anyone can mint naming any member.
+Whether the MEMBER gave this address: `memberProof` is signed by `personKey`, the person key the verifier holds for
+them (the row's current one, or the first one their join brought), at that key's version. A proof at any other
+version is false: an older one is a key a lost device may hold, a newer one this verifier has not folded yet.
+A roster read asks this for every member, every time: the signature check is the process's memo's (a pass is
+remembered for exactly these bytes and this key, a refusal never); the version is decided here on every ask.
 
 **Parameters**
 
 - `a` `{circleId: string, memberWebid: string, circleAddress: string, memberProof?: string}`
-- `[verify]` `(msg: string, sig: string, pubKey: string) => boolean` — the signature check (default AgentIdentity's)
+- `personKey` `{version: number, pubKey: string}|null`
 
 **Returns:** `boolean`
 

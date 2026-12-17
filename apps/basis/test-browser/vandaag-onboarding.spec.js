@@ -96,3 +96,33 @@ test('the key card: "Later" puts it away', async ({ page }) => {
   await expect(key, 'later: the card goes for now').toHaveCount(0, { timeout: 20_000 });
   await expect(page.locator('.cc-mydata-mnemonic__words'), 'and no words were shown').toHaveCount(0);
 });
+
+test('a device restored with the words: the retire card stands open above the closed line, and there is no key card', async ({ page, browser }) => {
+  const first = await browser.newContext({ storageState: await page.context().storageState() });
+  const there = await first.newPage();
+  await there.goto('/');
+  const call = (p, op, args) => p.evaluate(([o, a]) => window.onderlingCall('household', o, a), [op, args]);
+  const ready = (p) => p.waitForFunction(() => typeof window.onderlingCall === 'function', null, { timeout: 20_000 });
+  await ready(there);
+  let mnemonic = null;
+  await expect.poll(async () => { mnemonic = (await call(there, 'revealOwnerPhrase', {}).catch(() => null))?.mnemonic ?? null; return !!mnemonic; }, { timeout: 20_000 }).toBe(true);
+  await first.close();
+
+  await page.goto('/');
+  const key = page.locator('.circle-screen__onb-card[data-card="key"]');
+  await openOnboardingStrip(page);
+  await expect(key, 'before the restore this device holds words of its own').toBeVisible({ timeout: 20_000 });
+  expect((await call(page, 'restoreOwnerPhrase', { mnemonic }))?.ok).toBe(true);
+  await page.reload();
+  await page.locator('.cc-overlay-card button').filter({ hasText: /^(not now|niet nu)$/i }).click();   // "Finishing your restore"
+  const strip = page.locator('.circle-screen__onb-strip');
+  const retire = page.locator('.circle-screen__onb-card[data-card="retire"]');
+  await expect(strip).toHaveAttribute('aria-expanded', 'false');
+  await expect(retire, 'the old device still counts: said at once, the line still closed').toBeVisible();
+  expect((await retire.boundingBox()).y).toBeLessThan((await strip.boundingBox()).y);
+  await openOnboardingStrip(page);
+  await expect(page.locator('.circle-screen__onb-card[data-card="intro"]'), 'the other cards are there').toBeVisible({ timeout: 20_000 });
+  await ready(page);
+  await expect.poll(async () => (await call(page, 'revealOwnerPhrase', {}).catch(() => null))?.error ?? null, { timeout: 20_000 }).toBe('phrase-not-stored');
+  await expect(key, 'restored: no key card').toHaveCount(0);
+});

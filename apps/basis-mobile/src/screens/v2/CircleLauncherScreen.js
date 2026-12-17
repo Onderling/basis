@@ -40,7 +40,7 @@ import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, 
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
 import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../../basis/src/v2/nearbyWizard.js';
-import { nearbyTabs } from '../../../../basis/src/v2/nearbyTabs.js';
+import { nearbyTabs, nearbyTabHolding } from '../../../../basis/src/v2/nearbyTabs.js';
 import { nearbyStream, nearbyTabNews } from '../../../../basis/src/v2/nearbyStream.js';
 import { nearbyMenu, nearbyHereChoose } from '../../../../basis/src/v2/nearbyMenu.js';
 import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
@@ -366,6 +366,7 @@ import CircleMijScreen from './CircleMijScreen.js';   // mij#personas — the "M
 import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven cards (web twin: web/v2/introDeck.js)
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
+import { createOpenDecisions } from '../../../../basis/src/v2/openDecisions.js';
 import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
 import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
@@ -1475,10 +1476,10 @@ export default function CircleLauncherScreen({
         todayTop: todayTopBlocks(),
         openProposals: mijSources.openProposals, pendingDeviceOffer: mijSources.pendingDeviceOffer, sharedWithMeCount: mijSources.sharedWithMeCount,
         // the onboarding strip: every circle (not only the shown ones), and this device's mark for the intro card
-        introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
+        introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags, { wordsHere: () => bundle?.agent?.recoveryWordsHere?.() }),
         // the reach card: does this device know any relay (the relay question's own predicate, web parity)
         relayKnown: () => relayQuestion.knows(),
-        // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark, web parity)
+        // the retire card: a restored device whose other devices are not retired yet (the agent's own mark, web parity)
         retirePending: () => bundle?.agent?.restoreHoldStatus?.()?.retirePending === true,
         // the circles are known once the list was read: before, the strip says nothing (not "in no circle")
         circlesKnown: () => launcherSettledRef.current },
@@ -3045,6 +3046,7 @@ export default function CircleLauncherScreen({
       <>
       <CircleDetail
         noRelay={!relayKnown}
+        governance={govPolicy}
         circleStoreFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
         onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         onCloseRemoved={async () => {
@@ -3556,6 +3558,8 @@ function LauncherTile({ circle: c, preview, pending, isPinned = false, isMuted =
 function CircleDetail({
   // this device knows no relay: the composer says the message waits (the relay question's predicate, web parity)
   noRelay = false,
+  // the phone's ONE governance binding: which decisions are still open here (openDecisions.js)
+  governance = null,
   // "Pin to +" on an attach entry (`onPinEntry(entry)`), and a bookmark opened from the "+" sheet (`openOp`: that op's
   // form, run once the circle's menu has resolved, then `onOpenOpDone()`)
   onPinEntry = null, openOp = null, onOpenOpDone = null,
@@ -3692,6 +3696,17 @@ function CircleDetail({
   // drops the acknowledgement flag; the caretaker notice is the one reader that needs it.
   const [rosterRows, setRosterRows] = useState(null);
   const [mutedActors, setMutedActors] = useState(new Set());   // the person-mute hide set (web parity)
+  // "A decision opened" only while it is open: read at open, and again when a decision or the membership moves (web parity)
+  const [openDecisions, setOpenDecisions] = useState(null);
+  useEffect(() => {
+    setOpenDecisions(null);
+    if (!circle?.id || !governance) return undefined;
+    let alive = true;
+    const reader = createOpenDecisions({ governance: () => governance, circleId: circle.id, onChange: (ids) => { if (alive) setOpenDecisions(ids); } });
+    const stop = reader.follow(eventLog);
+    reader.refresh();
+    return () => { alive = false; stop(); };
+  }, [circle?.id, governance, eventLog]);
   const rows = useMemo(() => chatRows({
     events:    eventLog?.query ? eventLog.query({ excludeMuted: true }) : [],
     circles,
@@ -3707,10 +3722,11 @@ function CircleDetail({
     members:   tabMembers,
     // The person-mute HIDE filter (mute lands + hides; unmute restores — the sitting's rule).
     excludeActors: mutedActors,
+    openDecisions,
     viewerId:  mandateViewer.viewerWebid ?? null,
     policy:    policy?.revealPolicy ?? 'pairwise',
   }), [eventLog, circles, circle?.id, allowedKinds, streamTick,
-    tabMembers, mutedActors, mandateViewer, policy]);
+    tabMembers, mutedActors, mandateViewer, openDecisions, policy]);
   // Conversation memory — a ref so the bot reads the LATEST rows without re-creating.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -6530,6 +6546,13 @@ function NearbyScreen({
   const { tabs, defaultTab, chatOff, askOff } = nearbyTabs(model);
   const [pickedTab, setPickedTab] = useState(null);
   const selectedTab = tabs.some((x) => x.id === pickedTab) ? pickedTab : defaultTab;
+  // an answer starts in the composer: move to the tab that holds it (`nearbyTabHolding`, shared), so "Answer" on a
+  // question in the Conversation stream does not open its form out of sight. The web answers in a prompt: no tab.
+  useEffect(() => {
+    if (!answering) return;
+    const holding = nearbyTabHolding(model, 'nearby-ask-field');
+    if (holding) setPickedTab(holding);
+  }, [answering]);   // eslint-disable-line react-hooks/exhaustive-deps
   // What is new on each tab (`nearbyTabNews`, shared with web). The seen-marks are this screen's own state: the open
   // tab is seen up to its latest arrival, so only the other tab counts up.
   const [seenTabs, setSeenTabs] = useState({});
@@ -6734,7 +6757,7 @@ function NearbyScreen({
               {e.line ? t(e.line.key, e.line.vars) : null}
             </Text>
             {(e.answers ?? []).map((a) => {
-              const who = a.label ?? String(a.from ?? '').slice(0, 8);
+              const who = a.who;   // named by the model (nearbyScreen.js), as the room names its sender (web parity)
               return (
                 <View key={`ans-${a.from}`} style={styles.nearbyAsk} testID={`nearby-answer-${e.ask?.id}-${a.from}`}>
                   <Text style={styles.rowName}>{t('circle.nearbyScreen.answer_row', { name: who, text: a.text ?? '' })}</Text>

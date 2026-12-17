@@ -30,3 +30,19 @@ describe('deadlineLine', () => {
     expect(deadlineLine(null, { t, now })).toBe('');
   });
 });
+
+describe('a date reads the same on every runtime', () => {
+  // phone walk 2026-12-11: one phone's ICU wrote "Fri 18 Dec", the other's "Fri, 18 Dec" for one deadline. The
+  // older ICU is played here by a formatter that puts the comma after the weekday.
+  it('the weekday is never followed by a comma, whatever the runtime\'s date data writes', () => {
+    const Real = Intl.DateTimeFormat;
+    const Older = function (locale, opts) {
+      const f = new Real(locale, opts);
+      return { format: (d) => (opts?.weekday ? f.format(d).replace(/^(\S+) /, '$1, ') : f.format(d)), formatToParts: (d) => f.formatToParts(d), resolvedOptions: () => f.resolvedOptions() };
+    };
+    Intl.DateTimeFormat = Older;
+    try {
+      expect(momentWords(new Date('2026-10-24T09:00:00'), { t, now, locale: 'en-GB' })).toBe('Sat 24 Oct 09:00');
+    } finally { Intl.DateTimeFormat = Real; }
+  });
+});

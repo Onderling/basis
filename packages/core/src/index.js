@@ -55,7 +55,7 @@ export {
 export {
   CIRCLE_ADDRESS_ANNOUNCE_KIND, circleAddressAnnouncement, ownCircleAddressAnnouncement,
   ownCircleAddressAnnouncementFromSeed, verifyCircleAddressAnnouncement,
-  verifyCircleAddressAnnouncements, verifyMemberProof, signMemberProof,
+  verifyCircleAddressAnnouncements, verifyMemberProof, signMemberProof, memberProofVersion, memberProofMessage,
 } from './identity/circleAddressAnnouncement.js';
 // Proof of possession of an address, for whatever routes to it (DESIGN-boundary-authentication §7).
 // NOT circleLink: the verifier supplies a fresh nonce — see the header of addressPossession.js.

@@ -146,7 +146,7 @@ describe('a held point signs a circle its sibling founds', () => {
       expect(waiting.every((w) => !w.acked), 'the point acked a creation it never signed').toBe(true);
     } finally { delaySpineActs = 0; unmarkCreations = false; }
     // the history answers that lane: the point tries what it kept again, signs it, and the phone's outbox lets it go
-    point.agent.restoreCatchUpAnswered(G, 'membership');
+    point.agent.restoreCatchUpAnswered(G, 'membership', null, null, point.agent.restoreAskId);
     expect(await until(() => creationOn(point, G), { timeout: 20000, step: 200 }), 'the point never signed the kept creation after the answer').toBeTruthy();
     expect(await until(async () => ((await phone.agent.spineOutboxWaiting()).waiting.some((w) => w.circleId === G) ? null : true), { timeout: 20000, step: 200 }),
       `the phone still waits after the point signed: ${JSON.stringify(await phone.agent.spineOutboxWaiting())}`).toBe(true);

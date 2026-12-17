@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-14** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-17** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -355,7 +355,7 @@ the private roadmap. The principle above is the design of record.)*
 ### The personal history mirror — the record, kept and portable
 
 The log is the record, which raises the obvious question: what happens to it when the device is gone. The
-answer is a **sealed follower**. Turned on (it is off by default), the mirror copies the device log outward,
+answer is a **sealed follower**. On by default once a pod is attached (a person can turn it off), the mirror copies the device log outward,
 batch by batch, into storage the person controls — the pod first, though any read/write/delete/list backend
 fits. It adds no second authority: it follows, and restore hydrates those batches back through the *same*
 verify-on-ingest gates a peer's statements pass, so a tampered mirror can corrupt nothing — it can only fail
@@ -363,7 +363,9 @@ to verify. The seal proves a batch is the owner's, not that each statement in it
 is an ARRIVAL: every entry is handed to the rail that owns its lane (`restoreCheckFor`), which checks the statement's
 signature, circle and declared kind (a chat line also that the text shown is the text signed); an entry it refuses
 never lands and is counted. Whose key a statement is (the author↔member binding) is not judged at restore, since the
-roster is being restored at the same moment; every read decides it, as for a peer's statement.
+roster is being restored at the same moment; every read decides it, as for a peer's statement. A line is logged first and
+signed right after, so the mirror can hold two copies of it: the signed one lands. Between two signed copies the rule of an
+arrival decides (`statementSupersedes.js`: the author's own chain, then the hash).
 
 Three properties make it worth knowing:
 
@@ -1656,12 +1658,17 @@ off ends with no address it can speak from.* The door stays as strict as it is t
 address is admitted only from a key on that circle's roster (`circleSenderAuthorization.js`), whatever it carries.
 Everything below exists to keep that rule true around a strict door, with no server to ask.
 
+**Who a catch-up is served to** (decided 2026-12-15): at the person's and the device's own address that check asks no
+roster, so every circle lane asks before it answers: an address the same record lists now, or another device of this
+person (`serveMembersOnly`, `circleLanes.js`). Nobody else gets an answer, not even an empty one, and a roster not read
+yet serves nobody.
+
 *The re-key, in order* (`rekeyPersona` in realAgent; it needs the phrase, so it runs inside a ceremony):
 1. **Above every epoch ever used.** The next epoch is one higher than any the person's rows show, live or retired, so a
    lost device never already holds the root the person moves to.
 2. **Introduce the next address while the old one still binds**, twice: live, as a self-verifying address
-   announcement (the address's key signs the link to the member, the member's own key signs the same link; a carrier
-   is never what is trusted, decided 2026-12-04), and on the membership lane as the member's own `membership.address`
+   announcement (the address's key signs the link to the member, the member's current person key vouches for it at its
+   version, decided 2026-12-04 and 2026-12-14; a carrier is never what is trusted), and on the membership lane as the member's own `membership.address`
    statement (decided 2026-12-07), so a catch-up brings the successor together with the retirement.
 3. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
    the device seals nothing in those circles until a key version newer than the one the old address held is in its
@@ -1675,6 +1682,16 @@ Everything below exists to keep that rule true around a strict door, with no ser
    comes back through a statement.
 7. **Hand the next root to the person's surviving devices**, with a proof for every circle it moved.
 
+*What a row keeps after a revoke.* A revoke rotates the person key, and a row shows only the addresses the member's
+CURRENT person key vouched for (decided 2026-12-14): each address keeps the member's words for it, written only by the
+device's own receive door after it checked them, and once the fold knows the member's person key an address with words
+stays only when one of them is at the current version and verifies. So an address a lost device gave the person while
+it was still enrolled leaves every row when the revoke is folded. The rotation statement itself carries the word for
+the address the person answers on, so a member who folds the new version holds the word in the same fold. An address
+that came by a path that carries no word (the founder's in the creation statement, the admin's on a join reply, the
+owner's own in a recovery file) is judged by that path. Two limits stand: a device restored from the phrase vouches
+for nothing new until its retire, and a box that keeps its owner root derives every later version itself.
+
 *A member who missed it* reaches the person by one of three paths. From the lane: the successor is a statement, so
 any member's catch-up carries it. From the address the member still knows: the device goes on listening at the one
 address it moved off and speaks to that member from it, introducing the current address again, until the member
@@ -1687,22 +1704,46 @@ the circle refused something, and pulls the circle's lanes once when its roster 
 history arrived. So it starts under the **restore hold** (`restoreHold.js`, decided 2026-12-03): nothing is signed as
 an address the registry lists in a circle until the pod's history read or a member's catch-up answered that lane in
 full. A circle it founds while held is not held; a circle the recovery file lists with only this person is released
-by the person (they confirm nobody else was in these). A restored device comes back at the epoch its recovery file names, or at
-its persona's first epoch when it has no file; either may be one the members have retired. So before the retire
-ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at
-(`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
-whatever the members' doors say. When no member answers, it asks from other epochs in turn: first the ones its own
-rows show live, then upward. An epoch it only tried stays in memory; the one a member answers at is written down, and
-the ceremony then re-keys above it. A hold that was answered earlier does not count for this: the answer must be a
-fresh one, at the epoch tried. When no epoch answers (the members are all away), the device goes back to the epoch it
-started at and does not seek again for five minutes.
+by the person (they confirm nobody else was in these). The recovery file names no epoch and
+carries no root (a removed device keeps the recovery seal and could open a newer file). When the person gives the file
+in the phrase step, the restore finds the epoch while the phrase is in hand: per self, the highest epoch whose root
+derives one of the file's own addresses, within the bound the seek below uses (`restoreEpochFromFile.js`, decided
+2026-12-14); a file whose own addresses prove nothing under this phrase is refused in words, never read as the first
+epoch. Without the file the device comes back at its persona's first epoch. A persona received later comes back at the epoch
+its own rows prove by the same rule; with none proven, at its first. Any of these may be one the members have retired. So before the retire
+ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at and from the
+other epochs' addresses side by side (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
+whatever the members' doors say. The other epochs are the highest its own rows show live, the ones above every epoch those rows prove, then the rows' other live ones
+(`otherEpochs.js`). It stays where it is meanwhile and listens at those addresses too, as many in one answer window as a
+relay lets one connection hold. They are closed again whatever comes of it, and the connection is renewed, because a
+relay keeps an address's place until the connection ends. It moves once, to the HIGHEST epoch a
+member's answer arrived at, writes that down, and the ceremony then re-keys above it. Not to the first: a member who
+missed the last re-key still admits the epoch before it, and a re-key from there goes to the epoch the lost phone holds.
+So a search goes on until every member answered or its window ends; one press searches once, in every circle. Only an
+answer to this phone's own question counts, for the search and for lifting the hold: each question carries an id and
+the answer repeats it (`ownAsk.js`), because a member keeps what it could not deliver to the former phone. A member who answered
+at a lower epoch is told the next address from there, as the address they admit, and that address is retired too
+(`addressIntroductions.js`). Who answered nowhere is named when the retire is done, and Today's card comes back when a later
+history shows that the address the retire went to was the lost phone's. A hold that was answered earlier
+does not count for this: the answer must be a fresh one, and say at which address it arrived. When none answers (the
+members are all away), the device has not moved. The next press seeks again, however soon. A hold the pod
+lifted meanwhile lets the ceremony go on without a member's answer: it then speaks from the highest epoch the person's
+own rows prove, live or retired (`standWhereRowsProve`, `membersEpoch.js`). Where that address is retired too, in a circle
+with another member, the retire signs nothing and names the circle.
+
+*What the person writes meanwhile* is kept, unsigned, says what it waits for, and goes by itself (`signHeld` in
+`chatRail.js`). It waits while the chat or the member list of the circle has not answered, and while the address this
+device stands at is retired there on its own membership lane, or while a search runs that may move it (`addressStanding.js`, decided
+2026-12-15). No member answers a retired address, and none says why, so a restored device whose retire is still due names
+both waits on the line: a member's answer, or retiring the other devices. The second question is asked where the line is signed and never by a ceremony: the retire is what moves the
+address. The person's other device is in the same place between a re-key elsewhere and its own new root. An item needs no
+such check: it is served from the new address afterwards.
 
 *Where the runtime does not match this yet:* a re-key run on a device that does not sign for the circle at that
 moment says the next address by announcement only; a restored device keeps no previous root, so in a circle of two
 nobody else can carry its new address to a member who missed the announcement, and that member's door refuses the
-announcement itself when it comes from the new address; a circle held by the restore hold shows a failed send, not
-what it waits for; and none of this is yet pinned as one table of cases (which act, whether the member was away,
-a circle of two or three). The capability page has each mechanism's files and proofs:
+announcement itself when it comes from the new address. The cases (which act, whether the member was away, a circle of
+two or three) are one table of tests, `addressChangeTable.relay.test.js`. The capability page has each mechanism's files and proofs:
 [`catalogue/keys-devices-and-recovery.md`](catalogue/keys-devices-and-recovery.md).
 
 **Mute hides, eviction refuses.** Muting a person is a view-time filter at the one projection every chat

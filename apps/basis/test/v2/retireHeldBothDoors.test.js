@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { ceremonyOutcomeText, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { restoreFinishOutcome, heldRetireView } from '../../src/v2/restoreFinishView.js';
-import { onboardingCards } from '../../src/v2/onboardingStrip.js';
+import { onboardingCards, materializeOnboarding } from '../../src/v2/onboardingStrip.js';
 import { HISTORY_LOADING } from '../../src/v2/restoreHold.js';
 
 const t = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key);
@@ -17,6 +17,23 @@ const out = {
   aloneCircles: [{ id: 'a', name: 'Solo1205a' }, { id: 'b', name: 'Solo1205b' }],
   noConnectionPoint: false,
 };
+
+describe('a retire that went through names who did not answer, at both doors', () => {
+  const inst = (retireOut) => ({ produces: { intent: 'lost' }, steps: { retire: { outcome: 'ok', out: retireOut } } });
+  it.each([
+    ['one', ['Bea'], 'Bea'],
+    ['more than three: three by name, the rest counted', ['Bea', 'Cas', 'Dee', 'Eva', 'Fin'], 'Bea, Cas, Dee, +2'],
+    ['one with no name is counted', ['Bea', null], 'Bea, +1'],
+  ])('%s', (_what, silentMembers, names) => {
+    const line = { lineKey: 'circle.restore_finish.silent_line', lineParams: { names } };
+    expect(restoreFinishOutcome(inst({ silentMembers }), { t }).silent).toEqual(line);
+    expect(ceremonyOutcomeText({ keyPrefix: 'replace', outcome: 'ok', out: { silentMembers }, t })).toBe(`circle.replace.done\n${t(line.lineKey, line.lineParams)}`);
+  });
+  it('everybody answered: nothing more than "done"', () => {
+    expect(restoreFinishOutcome(inst({}), { t })).not.toHaveProperty('silent');
+    expect(ceremonyOutcomeText({ keyPrefix: 'replace', outcome: 'ok', out: {}, t })).toBe('circle.replace.done');
+  });
+});
 
 describe('the Devices door says what the finish screen says', () => {
   it('names the held circles in its line, by name (an unnamed one as unnamed)', () => {
@@ -50,6 +67,15 @@ describe('Today says a retire is unfinished', () => {
   it('a retire card while one is pending, right after the key card', () => {
     const cards = onboardingCards({ handle: 'noor', inCircle: true, introSeen: true, keyPending: true, retirePending: true });
     expect(cards.map((c) => c.id)).toEqual(['key', 'retire']);
+  });
+
+  it('it stands outside the fold, and the fold counts only the rest', async () => {
+    const at = (o) => materializeOnboarding({ id: 'o' }, { callSkill: async () => ({ entry: { handle: 'noor' } }), circles: [{ id: 'c1' }], introSeen: async () => true, ...o });
+    const both = await at({ keyPending: async () => true, retirePending: () => true });
+    expect([both.content.standing, both.content.cards]).toEqual([[{ id: 'retire' }], [{ id: 'key' }]]);
+    const alone = await at({ retirePending: () => true });
+    expect([alone.status, alone.content.standing, alone.content.cards]).toEqual(['ok', [{ id: 'retire' }], []]);
+    expect((await at({ keyPending: async () => true })).content.standing).toEqual([]);
   });
 
   it('no retire card otherwise', () => {

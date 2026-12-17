@@ -11,7 +11,7 @@
  * without an explicit polyfill check.
  */
 
-import { inviteRefusalOf, inviteRefusalKey } from '../../v2/inviteRefusals.js';
+import { INVITE_REFUSALS, inviteRefusalOf, inviteRefusalKey } from '../../v2/inviteRefusals.js';
 import { normalizeDriverKind, REVEAL_PRESETS, isRevealPreset } from '@onderling/agent-registry';
 
 // Re-export so the wizards render the reveal-level picker off ONE import (they already
@@ -1067,11 +1067,11 @@ export async function finalSubmit({
       state.submitError = err?.message ?? String(err);
       state.submitErrorKey = 'circle.errors.rules_acceptance_required';
       state.submitErrorReason = 'rules-acceptance-required';
-    } else if (err?.reason === 'invalid-or-expired-code' || err?.reason === 'join-refused'
-      || /invalid-or-expired-code/.test(String(err?.message ?? ''))) {
-      // The inviter refused: an expired or rotated-away code ("ask for a fresh invite", not "try again later"), or a
-      // refusal it did not name. Both are said in words (inviteRefusals.js), never as the wire's code.
-      const code = err?.reason === 'join-refused' ? 'join-refused' : 'invalid-or-expired-code';
+    } else if (INVITE_REFUSALS.includes(err?.reason) || /invalid-or-expired-code/.test(String(err?.message ?? ''))) {
+      // The inviter refused, with any other code of the closed set: an expired or rotated-away code ("ask for a fresh
+      // invite", not "try again later"), a request without what the joiner brings, or a refusal it did not name. Every
+      // one is said in words (inviteRefusals.js), never as the wire's code.
+      const code = INVITE_REFUSALS.includes(err?.reason) ? err.reason : 'invalid-or-expired-code';
       state.submitError = err?.message ?? String(err);
       state.submitErrorKey = inviteRefusalKey(code);
       state.submitErrorReason = code;
@@ -1330,7 +1330,10 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
       };
     }
     if (redeem?.ok === false || redeem?.error) {
-      throw new Error(redeem.error ?? "Couldn't redeem code.");
+      // a refusal of the closed set keeps its code, so it is said in words like the inviter's own
+      const err = new Error(redeem.error ?? "Couldn't redeem code.");
+      if (INVITE_REFUSALS.includes(redeem.error)) err.reason = redeem.error;
+      throw err;
     }
     return {
       ok:      true,

@@ -12,7 +12,7 @@
 /**
  * THE CREATION STATEMENT, one shape for every place that says it: the making of a circle, and a restored founder who
  * was alone in it and got its lane back from nobody (the alone answer says it again from the new address). `a` is
- * `{ groupId, circleAddress?, circleAddressProof?, peerDisplay?, profileKind? }`; `from` the creator's ref.
+ * `{ groupId, circleAddress?, circleAddressProof?, memberProof?, peerDisplay?, profileKind? }`; `from` the creator's ref.
  */
 export function creationStatement(joinPairFor, a = {}, from = null) {
   return { kind: 'create', circleId: a.groupId, subject: from, payload: { ...createPayload(joinPairFor, a), ...(a.profileKind === 'function' ? { kind: 'function' } : {}) }, actor: from };
@@ -29,6 +29,8 @@ const createPayload = (joinPairFor, a = {}) => {
     // joiner's address. This is the founder's instance of the member address statement.
     ...(typeof a.circleAddress === 'string' && a.circleAddress && typeof a.circleAddressProof === 'string' && a.circleAddressProof
       ? { circleAddress: a.circleAddress, circleAddressProof: a.circleAddressProof } : {}),
+    // …and the founder's word for it, by the person key the pair names: with the pair it proves the creation by itself
+    ...(typeof a.memberProof === 'string' && a.memberProof ? { memberProof: a.memberProof } : {}),
     // …and the handle the founder goes by there, self-asserted like the handle a joiner joins under
     ...(typeof a.peerDisplay === 'string' && a.peerDisplay.trim() ? { peerDisplay: a.peerDisplay.trim() } : {}),
   };

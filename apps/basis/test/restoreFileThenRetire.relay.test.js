@@ -88,7 +88,7 @@ describe('a restore from phrase and file, then the retire with "I was the only o
       // AS ON THE SAMSUNG: at the retire only the solo circles were held ("could not check your history yet in" named
       // the three solo ones); the shared circle's hold was answered, while the phone still presented an address Fair had
       // retired. What answered it is not in the walk's log (it starts after the file load); the lanes' own seam stands in.
-      if (cycle === 2) for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(shared, lane);
+      if (cycle === 2) for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(shared, lane, null, null, node.agent.restoreAskId);
 
       // 3 — held for the solo circle, lifted by the person's word, then through
       // …and in cycle 2 it ANSWERS the restored phone's asks in the shared circle, from its own device address, all through
@@ -97,7 +97,7 @@ describe('a restore from phrase and file, then the retire with "I was the only o
       if (cycle === 2) {
         const from = other.agent.ownDeviceAddress('default');
         expect(from, 'the other device has no device address').toBeTruthy();
-        ownAnswers = setInterval(() => { for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(shared, lane, from); }, 100);
+        ownAnswers = setInterval(() => { for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(shared, lane, from, null, node.agent.restoreAskId); }, 100);
       }
       const retire = () => node.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase });
       r = await retire();

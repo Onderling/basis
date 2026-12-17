@@ -43,6 +43,7 @@
 import { mockPinboardManifest as pinboardManifest } from '../core/manifests/mockManifests.js';
 import { confirmRequestForOp } from './confirmGate.js';
 import { translatorOr } from '../locales/translatorOr.js';
+import { memberRefOf as refOf } from './memberRef.js';
 
 /** The op this control drives, and its declaration. */
 const SET_MEMBER_ROLE = 'setMemberRole';
@@ -78,7 +79,6 @@ export const ROLE_CONTROL_KEYS = Object.freeze({
 });
 
 /** The roster row's identity, in the order the roster shapes carry it (same reading as `caretakerNotice`). */
-const refOf = (row) => (typeof row === 'string' ? row : (row?.webid ?? row?.id ?? row?.addr ?? row?.ref ?? ''));
 const isAdminRow = (row) => row?.role === 'admin';
 const FOUNDER_STAYS_KEY = ROLE_CONTROL_KEYS.founder_stays;
 const rows = (members) => (Array.isArray(members) ? members.filter((m) => m && typeof m === 'object') : []);

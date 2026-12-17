@@ -92,3 +92,30 @@ describe('the lost device is the one that signs for the person', () => {
     expect(await until(async () => ((await rowOf(bea, phone.pubKey))?.personKey?.version === before + 1 ? true : null), { timeout: 45_000, step: 200 }), 'the new key was handed to the lost device and never reached Bea').toBe(true);
   }, 240_000);
 });
+
+describe('a rotation with no re-key after it (a self with no circle root)', () => {
+  let p;
+  afterAll(async () => { await teardown(p?.phone, p?.bea, p?.laptop); await p?.relay?.close?.(); });
+
+  it('the standing address is vouched again under the next version: Bea keeps it on the row once she folds that version', async () => {
+    p = await bootPersonWithLaptop((id) => { C = id; });
+    const { phone, bea, laptop, phrase } = p;
+    const standing = phone.agent.circleAddressFor(C);
+    const before = phone.agent.personKey().version;
+    // the self's circle root cannot move here: the revoke rotates the person key and re-keys nothing
+    const rt = phone.agent.persona('default');
+    const switchRoot = rt.switchCircleRoot;
+    rt.switchCircleRoot = undefined;
+    let r;
+    try {
+      r = await phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: [C] });
+    } finally { rt.switchCircleRoot = switchRoot; }
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.personKeyVersion, JSON.stringify(r)).toBe(before + 1);
+    expect(phone.agent.circleAddressFor(C), 'the address moved: this walk proves nothing about a rotation without a re-key').toBe(standing);
+    expect(await until(async () => ((await rowOf(bea, phone.pubKey))?.personKey?.version === before + 1 ? true : null), { timeout: 30_000, step: 200 }), 'Bea never folded the next version').toBe(true);
+    await new Promise((res) => setTimeout(res, 2000));
+    const row = await rowOf(bea, phone.pubKey);
+    expect([row?.circleAddress, ...(row?.circleAddresses ?? [])], 'Bea\'s row lost the address Anna still answers on').toContain(standing);
+  }, 240_000);
+});

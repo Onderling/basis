@@ -86,9 +86,9 @@ export function createSelfEnrolCutover(d) {
         const run = d.personasRun?.() ?? [];
         const general = run.find((p) => p.id === DEFAULT_PROFILE);
         const profileSeed = root.deriveAgentSeed(DEFAULT_PROFILE);
-        await storePersonKey(personaVault(new VaultEncrypted({ backing: d.chatVaultBacking, key: newKey }), DEFAULT_PROFILE),
-          general?.personKey?.seed instanceof Uint8Array ? general.personKey
-            : { version: 1, seed: derivePersonKeySeed(profileSeed, 1), linkKeyPub: personKeyPubKeyB64(derivePersonLinkKeySeed(profileSeed)) });
+        const generalKey = general?.personKey?.seed instanceof Uint8Array ? general.personKey
+          : { version: 1, seed: derivePersonKeySeed(profileSeed, 1), linkKeyPub: personKeyPubKeyB64(derivePersonLinkKeySeed(profileSeed)) };
+        await storePersonKey(personaVault(new VaultEncrypted({ backing: d.chatVaultBacking, key: newKey }), DEFAULT_PROFILE), generalKey);
         const others = run.filter((p) => p.id !== DEFAULT_PROFILE);
         await handPersonasInto({
           root, chatVault: d.chatVaultBacking, atRestKey: newKey, internalId, personas: others.map((p) => p.id),
@@ -115,12 +115,13 @@ export function createSelfEnrolCutover(d) {
                 circleId: cid, memberWebid: d.chatId.pubKey,
                 circleAddressFor: (c) => deriveCircleAddress(selfSeed, c),
                 signCircleAddress: (c, address, member) => signCircleLinkFromSeed(selfSeed, c, c, address, member ?? d.chatId.pubKey),
-                memberProofFor: (c2, address) => signMemberProof(d.chatId, c2, address, d.chatId.pubKey),   // the default self, the member here
+                memberProofFor: (c2, address) => signMemberProof(generalKey, c2, address, d.chatId.pubKey),   // the default self's person key vouches
               });
               if (!ann) continue;
               await d.callSkill('pinboard', 'broadcastCircleAddresses', { groupId: cid, announcements: [ann] });
               await d.callSkill('pinboard', 'recordCircleAddressAnnouncement', {
                 groupId: cid, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
+                ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}),
               });
               rowsBefore[cid] = d.circleAddressFor(cid);
               introduced.push({ circleId: cid, address: ann.circleAddress });

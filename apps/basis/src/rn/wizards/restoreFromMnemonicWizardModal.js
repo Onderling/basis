@@ -9,11 +9,11 @@
  *
  * Shares src/core/wizards/restoreFromMnemonicState.js with web.
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Modal, View, ScrollView, StyleSheet, Pressable, Text } from 'react-native';
 import {
   initialState, mnemonicWordCount, isMnemonicValid,
-  canAdvanceFromConfirm, submitRestore, checkPhrase,
+  canAdvanceFromConfirm, submitRestore, checkPhrase, restoreErrorKey,
 } from '../../core/wizards/restoreFromMnemonicState.js';
 import {
   Steps, Body, Textarea, Checkbox, Actions, ErrorBanner, Submitting, WizardTheme, wizardPalette, Warn,
@@ -21,9 +21,22 @@ import {
 
 export default function RestoreFromMnemonicWizardModal({
   visible, theme = null, callSkill, onClose, onDispatched, t,
+  // the shell's file picker (expo modules stay in the shell): resolves `{text, name}` or null. Absent, no file is offered.
+  onPickFile = null,
 }) {
   const [state, setState] = useState(() => initialState());
+  // The sheet stays mounted and is only hidden: however it is left (Cancel, Done, the back button, a tap outside), the
+  // typed phrase and everything typed with it go back to the fresh state, so opening it again shows nothing of them.
+  useEffect(() => {
+    if (!visible) setState(initialState());
+  }, [visible]);
   const setStep = useCallback((n) => setState((s) => ({ ...s, step: n })), []);
+  // THE RECOVERY FILE, optional (web twin): with it the restore comes back on the addresses the members hold now
+  const pickFile = useCallback(async () => {
+    let picked = null;
+    try { picked = await onPickFile?.(); } catch { picked = null; }
+    if (picked && typeof picked.text === 'string') setState((s) => ({ ...s, fileText: picked.text, filename: picked.name ?? null }));
+  }, [onPickFile]);
 
   const onRestore = useCallback(async () => {
     let next = { ...state, submitting: true, submitError: null };
@@ -72,6 +85,15 @@ export default function RestoreFromMnemonicWizardModal({
                     </Text>
                     {/* the phrase this device already is: nothing to restore, said before the confirm step (web twin) */}
                     {state.alreadyYou ? <Text style={styles.count} testID="restore-already-you">{t('circle.wizard.restore.already_you')}</Text> : null}
+                    {typeof onPickFile === 'function' ? (
+                      <>
+                        <Text style={styles.count}>{t('circle.wizard.restore.file_label')}</Text>
+                        <Text style={styles.count} testID="restore-file-chosen">
+                          {state.filename ? t('circle.wizard.restore.file_chosen', { name: state.filename }) : t('circle.wizard.restore.file_hint')}
+                        </Text>
+                        <Actions buttons={[{ label: t('circle.wizard.restore.file_pick'), onPress: pickFile, kind: 'secondary' }]} />
+                      </>
+                    ) : null}
                   </Body>
                 )}
                 {state.step === 2 && (
@@ -96,7 +118,7 @@ export default function RestoreFromMnemonicWizardModal({
                     title={t('circle.wizard.restore.apply_title')}
                     intro={t('circle.wizard.restore.apply_intro')}
                   >
-                    <ErrorBanner message={state.submitError} />
+                    <ErrorBanner message={state.submitError ? (restoreErrorKey(state.submitError) ? t(restoreErrorKey(state.submitError)) : state.submitError) : null} />
                     <Submitting visible={state.submitting} label={t('circle.wizard.restore.restoring')} />
                   </Body>
                 )}

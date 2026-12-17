@@ -61,7 +61,7 @@ async function joinAfter(A, N, handle) {
 /** N takes a served batch through its production gate: its own governance rail, then the policy apply. */
 async function receive(N, laneN, batch) {
   const rail = makeGovernanceRail({ eventLog: N.chatEventLog, circleIdentityFor: N.agent.circleIdentityFor, myRef: '', callSkill: laneN.call });
-  const cu = makeGovernanceCatchUp({ rail, sendToPeer: () => {}, onChange: (cid) => laneN.lane.apply(cid, rail).catch(() => {}) });
+  const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: () => {}, onChange: (cid) => laneN.lane.apply(cid, rail).catch(() => {}) });
   await cu.onBatch('addr:A', batch);
 }
 
@@ -86,7 +86,7 @@ describe('the circle policy on the governance lane — a later joiner catches it
 
     let served = null;
     const railA = makeGovernanceRail({ eventLog: A.deviceLog, circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: laneA.call });
-    const cuA = makeGovernanceCatchUp({ rail: railA, sendToPeer: (addr, payload) => { served = payload; }, extraStatementsFor: (cid) => laneA.lane.preserved(cid) });
+    const cuA = makeGovernanceCatchUp({ mayServe: () => true, rail: railA, sendToPeer: (addr, payload) => { served = payload; }, extraStatementsFor: (cid) => laneA.lane.preserved(cid) });
     await cuA.onRequest('addr:B', { subtype: cuA.subtypes.request, circleId: CIRCLE });
     expect(served?.statements?.some((s) => s.body.kind === 'policy-update'), 'A serves the policy statement').toBe(true);
 
@@ -105,7 +105,7 @@ describe('the circle policy on the governance lane — a later joiner catches it
 
     let served = null;
     const emptyRail = makeGovernanceRail({ eventLog: new EventLog({ initial: [] }), circleIdentityFor: A.agent.circleIdentityFor, myRef: A.pubKey, callSkill: laneA.call });
-    const cuA = makeGovernanceCatchUp({ rail: emptyRail, sendToPeer: (addr, payload) => { served = payload; }, extraStatementsFor: (cid) => laneA.lane.preserved(cid) });
+    const cuA = makeGovernanceCatchUp({ mayServe: () => true, rail: emptyRail, sendToPeer: (addr, payload) => { served = payload; }, extraStatementsFor: (cid) => laneA.lane.preserved(cid) });
     await cuA.onRequest('addr:C', { subtype: cuA.subtypes.request, circleId: CIRCLE });
     expect(served?.statements?.map((s) => s.body.kind), 'only the preserved head is left').toEqual(['policy-update']);
 

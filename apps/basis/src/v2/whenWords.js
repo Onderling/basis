@@ -17,7 +17,9 @@ export function whenWords(at, { locale, tz, dayOnly = false } = {}) {
   if (at == null || at === '' || Number.isNaN(d.getTime())) return '';
   const tzOpt = tz ? { timeZone: tz } : {};
   const hhmm = new Intl.DateTimeFormat('en-GB', { ...tzOpt, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
-  const day = new Intl.DateTimeFormat(locale, { ...tzOpt, weekday: 'short', day: 'numeric', month: 'short' }).format(d);
+  // the comma after the weekday is dropped (as dayHeader does): runtimes' date data differ there, and one deadline read
+  // "Fri 18 Dec" on one phone and "Fri, 18 Dec" on the other
+  const day = new Intl.DateTimeFormat(locale, { ...tzOpt, weekday: 'short', day: 'numeric', month: 'short' }).format(d).replace(',', '');
   return dayOnly === true || (dayOnly === 'auto' && hhmm === '00:00') ? day : `${day} ${hhmm}`;
 }
 

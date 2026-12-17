@@ -17,7 +17,7 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
 - On the phone: a line in the same section says the key is guarded by the phone's own screen lock. The box shows nothing
   (it starts unattended).
 - See the recovery phrase, on the device where the account was made, until its words are typed back: from the key card
-  on Today and from My data. In a browser with a lock code, the code is asked first; on the phone, its own screen lock
+  on Today (only a device that holds the words shows it) and from My data. In a browser with a lock code, the code is asked first; on the phone, its own screen lock
   (the PIN, pattern, password or fingerprint, by the phone's prompt). Without a lock, the words are shown with a line
   that says so and where to set one.
 - Type every word back once they are on paper: from then on this device no longer keeps the root, its next start goes
@@ -112,16 +112,36 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   `recoveryBootstrap.js` (`aloneCirclesOf`), `restoreFinishView.js` and realAgent. Proof:
   `apps/basis/test/restoreAloneInCircles.relay.test.js`.
 
+## The epoch a restore comes back at
+
+- A re-key moves the person's per-circle addresses to the next epoch, and the members keep the old ones as retired. The
+  later roots derive only from the phrase, and a restored device keeps no phrase, so the epoch is settled in the phrase
+  step. The restore wizard (web and phone) takes the recovery file there too, optionally. The file names no epoch and
+  carries no root: a removed device keeps the recovery seal and could open a newer file. It carries the person's own
+  address in each circle, and that is only a hint: an epoch counts when the phrase's root derives that very address, up
+  to `CIRCLE_ROOT_EPOCH_BOUND` epochs. The restore then comes back on the address the members hold now and reads at
+  once. An epoch is per self: one proven address is enough, whatever the self's other circles say. A file this phrase
+  does not open, or one whose own addresses none of this phrase's epochs derives, is refused in plain words (restore
+  without the file, then load it), never restored at the first epoch. Without the file the restore comes
+  back at epoch 0, as below. A persona received later (`receivePersonas`) is found the same way, the phrase in hand
+  again: its own row in each of its circles (the rosters the file landed) names its address, and an epoch counts when
+  the phrase derives it; none proven, epoch 0 and the seek below. The box restores by enrolment, not from a phrase: the enrolling device hands it the
+  epochs it holds. Lives in `apps/basis/src/core/agent/restoreEpochFromFile.js` and realAgent
+  (`restoreOwnerPhrase`, `receivePersonas`). Proof: `apps/basis/test/restoreEpochFromFile.test.js`,
+  `apps/basis/test/restoredDeviceStaysAtV1.relay.test.js`, `apps/basis/test/personaReceivedAtItsEpoch.relay.test.js`.
+
 ## A recovery file older than a re-key
 
-- A re-key moves the person's per-circle addresses to the next epoch, and the members keep the old ones as retired. A
-  device restored from a file written before that comes back at the old epoch: the members refuse what it sends and it
+- A device restored from a file written before a re-key, or without the file in the phrase step, comes back at an
+  older epoch: the members refuse what it sends and it
   does not hear what they send, so its history never answers. In the retire and revoke ceremonies (the phrase is in
-  hand), a circle with other members that did not answer is asked again from each later epoch in turn, up to
-  `circle.restoreEpochSeekSteps`. The device stops at the first epoch a member answers at, and the ceremony then
-  re-keys above it. When no epoch answers, it goes back to the epoch it started from. Lives in
-  `apps/basis/src/v2/restoreEpochSeek.js` and realAgent (`seekMembersEpoch`). Proof:
-  `apps/basis/test/restoreFromFileBeforeRekey.relay.test.js`.
+  hand), a circle with other members that did not answer is asked again from the addresses of the epochs
+  above the highest its own rows prove, up to `circle.restoreEpochSeekSteps`, and of the ones those rows show live: side
+  by side, as many in one answer window as a relay lets one connection hold. The device moves once, to the epoch a member answers at, and
+  the ceremony then re-keys above it. When none answers, it has not moved. Lives in
+  `apps/basis/src/v2/restoreEpochSeek.js`, `apps/basis/src/core/agent/membersEpoch.js` (`seekMembersEpoch`) and
+  `apps/basis/src/core/agent/otherEpochs.js`. Proof: `apps/basis/test/restoreFromFileBeforeRekey.relay.test.js`,
+  `apps/basis/test/restoreSeekCutOff.relay.test.js`, `apps/basis/test/restoreSeekManyCircles.relay.test.js`.
 
 ## A member who missed a re-key
 

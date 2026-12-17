@@ -33,7 +33,7 @@ import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { chunkItems, DEFAULT_CHUNK_SIZE } from './chunking.js';
 import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
-import { ownAsk } from './ownAsk.js';
+import { ownAsk, askerOf, answerTo } from './ownAsk.js';
 
 /** The most statements one replay round serves. The window a long-offline device converges through —
  *  several rounds page through a bigger backlog. `param()` returns the default (200). */
@@ -70,6 +70,7 @@ function shuffled(list) {
  * @param {(circleId: string) => Promise<object[]>|object[]} [deps.statementsFor]  serve-set override
  * @param {(circleId: string) => void} [deps.onChange]
  * @param {(fromPeerAddr: string, circleId: string) => Promise<boolean>|boolean} [deps.mayServe]
+ *   whether to answer this peer's request (circleLanes `serveMembersOnly`). Without it nobody is answered.
  * @param {number} [deps.limit]      per-round statement cap (default the registered window param)
  * @param {number} [deps.chunkSize]  statements per chunk (default the registered chunk-size param)
  * @param {number} [deps.offerThreshold]  provider: above this many missing, offer first (default param)
@@ -147,7 +148,8 @@ export function makeFrontierReplay({
     if (typeof circleId !== 'string' || !circleId) return;
     if (isOwnAsk(payload)) return;   // my own ask, come back to me: never answered here
     try {
-      if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
+      // who may ask is the composer's to say (circleLanes `serveMembersOnly`); a lane nobody said it for serves nobody
+      if (typeof mayServe !== 'function' || !(await mayServe(fromPeerAddr, circleId))) return;
       const all = typeof statementsFor === 'function'
         ? (await statementsFor(circleId)) ?? []
         : rail.storedStatements(circleId);
@@ -163,7 +165,7 @@ export function makeFrontierReplay({
       // nothing to serve: say so — an empty answer, so the asker can tell "nothing new" from "not reached" (it widens only
       // on silence); an older asker reads it as a batch that landed nothing and stops paging, as before
       if (missing.length === 0) {
-        await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: [], seq: 0, done: true, more: false }, { circleId });
+        await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, ...answerTo(payload), statements: [], seq: 0, done: true, more: false }, { circleId });
         return;
       }
       const allowance = Number.isFinite(payload.allowance) && payload.allowance > 0 ? Math.floor(payload.allowance) : 0;
@@ -185,7 +187,7 @@ export function makeFrontierReplay({
       const chunks = chunkItems(window, chunkSize);
       for (let i = 0; i < chunks.length; i += 1) {
         await sendToPeer(fromPeerAddr, {
-          subtype: BATCH, circleId, statements: chunks[i],
+          subtype: BATCH, circleId, ...answerTo(payload), statements: chunks[i],
           seq: i, done: i === chunks.length - 1, more,
         }, { circleId });
       }
@@ -208,7 +210,7 @@ export function makeFrontierReplay({
 
   /** RECEIVE — every statement passes the rail's full ingest gate; on a `more` tail with real progress,
    *  page on with the advanced frontier. */
-  async function onBatch(fromPeerAddr, payload) {
+  async function onBatch(fromPeerAddr, payload, { to = null } = {}) {
     if (!payload || payload.subtype !== BATCH) return;
     const { circleId, statements } = payload;
     if (typeof circleId !== 'string' || !circleId || !Array.isArray(statements)) return;
@@ -230,7 +232,7 @@ export function makeFrontierReplay({
     }
     await afterAnswer(circleId, fromPeerAddr, statements);
     if (payload.done === true && payload.more !== true && typeof onAnswered === 'function') {
-      try { onAnswered(circleId, fromPeerAddr); } catch { /* an observer never breaks ingest */ }
+      try { onAnswered(circleId, fromPeerAddr, to, askerOf(payload)); } catch { /* an observer never breaks ingest */ }
     }
     // ONE deferred re-ingest for refusals — the governance catch-up's own posture, for the same reason:
     // a pull-burst's batches race each other, and a statement whose binding needs a fact another

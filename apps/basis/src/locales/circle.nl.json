@@ -398,6 +398,14 @@
       "text": "Deze uitnodiging is niet meer geldig. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join: the code is unknown, expired or rotated away (`invalid-or-expired-code`)."
     },
+    "join_pair_missing": {
+      "text": "Je app stuurde niet alles mee wat deze kring nodig heeft om je binnen te laten. Werk de app bij en probeer deze uitnodiging opnieuw.",
+      "doc": "The inviter's device refused the join: the request did not carry, signed by the joiner, what lets the members recognise their next key (`join-pair-missing`). An older app leaves it out."
+    },
+    "own_invite": {
+      "text": "Je zit nu niet in deze kring, en deze uitnodiging is op je eigen apparaat gemaakt, dus daarmee kom je er niet in. Vraag een andere beheerder om een uitnodiging.",
+      "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
+    },
     "join_refused": {
       "text": "De kring liet je niet binnen met deze uitnodiging. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
@@ -750,6 +758,22 @@
       "persona_no_connection": {
         "text": "Niet verstuurd: deze persona heeft geen verbinding met de kring (tik om opnieuw te proberen)",
         "doc": "The circle belongs to one of your personas and that persona has no connection of its own to the circle's relay right now, so the message did not leave (it is never sent under another identity). Retryable once the connection is back."
+      },
+      "history_waiting": {
+        "text": "Wacht op een antwoord van een ander lid van deze kring. Daarna gaat het vanzelf.",
+        "doc": "A line written in a circle whose history a restored device is still getting back: kept here, signed and sent by itself once a member answered. Not a failure, no retry."
+      },
+      "retire_waiting": {
+        "text": "Wacht tot je je andere apparaten intrekt. Daarna gaat het vanzelf.",
+        "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
+      },
+      "history_or_retire_waiting": {
+        "text": "Wacht op een antwoord van een ander lid van deze kring, of tot je je andere apparaten intrekt. Daarna gaat het vanzelf.",
+        "doc": "A line written on a restored device that still has to retire the person's other devices, in a circle where no member answered: they may be away, or may have retired the address this device came back at (nobody tells it). Either one lets the line go: kept here, signed and sent by itself. Not a failure, no retry."
+      },
+      "address_waiting": {
+        "text": "Wacht op je nieuwe adres in deze kring, van je andere apparaat. Zodra dat er is, gaat dit vanzelf.",
+        "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."
       },
       "held_waiting": {
         "text": "Wacht tot er een verbinding is. Het gaat dan vanzelf.",
@@ -1894,15 +1918,15 @@
     },
     "onboarding_retire_title": {
       "text": "Je oude apparaat telt nog als jou",
-      "doc": "Today's set-up card title after a restore whose retire of the other devices stopped part way."
+      "doc": "Today's set-up card title after a restore, from its first start until a retire of the other devices goes through (also when none was tried yet)."
     },
     "onboarding_retire_hint": {
-      "text": "Het intrekken van je andere apparaten is nog niet klaar. In sommige kringen telt je oude apparaat nog als jou.",
-      "doc": "Today's set-up card after a restore: retiring the other devices stopped at circles whose history had not come back yet."
+      "text": "Je andere apparaten zijn nog niet ingetrokken. Tot dan telt je oude apparaat nog als jou, en versturen in je kringen kan mislukken.",
+      "doc": "Today's set-up card after a restore: the other devices are not retired yet (none tried, or one stopped part way); until then the old device counts as the person."
     },
     "onboarding_retire_finish": {
-      "text": "Intrekken afmaken",
-      "doc": "The retire card's button: opens Retire my other devices again (the circles, and I was the only one in these)."
+      "text": "Mijn andere apparaten intrekken",
+      "doc": "The retire card's button, in the Settings item's own words: opens Retire my other devices (the circles, and I was the only one in these)."
     },
     "plus_line_read": {
       "text": "Lees",
@@ -2951,6 +2975,14 @@
     "change_set": {
       "text": "{{what}}: {{to}}",
       "doc": "A proposal sets a setting; {{what}} the setting, {{to}} its new option."
+    },
+    "change_who": {
+      "text": "Wie beslist over “{{what}}”: {{to}}",
+      "doc": "A proposal changes who decides an action; {{what}} the action (the governance screen's word), {{to}} the decision class."
+    },
+    "kinds_none": {
+      "text": "niets",
+      "doc": "A proposal turns every kind of the conversation off: what the conversation contains then."
     },
     "change_other": {
       "text": "en {{n}} andere",
@@ -9287,6 +9319,7 @@
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
     "done_adding": "Klaar. Beide apparaten blijven werken.",
     "done_devices": "Ingetrokken apparaten:",
+    "silent_line": "Niet bereikt: {{names}}. Bij hen kan je oude apparaat nog voor jou doorgaan. Is dat zo, doe dit dan nog een keer als ze terug zijn.",
     "err_not_yours": "Dat bestand is niet gemaakt met jouw herstelzin.",
     "err_unreadable": "Dat is geen herstelbestand.",
     "err_pod_empty": "Je pod heeft nog geen kringen voor je. Laad een herstelbestand, of vraag iemand in elke kring je opnieuw uit te nodigen.",
@@ -9956,6 +9989,26 @@
       "already_you": {
         "text": "Dit ben je al op dit apparaat. Er hoeft niets hersteld te worden, en er is niets veranderd.",
         "doc": "Restore wizard, step 1: the phrase typed is the one this device already is (checkPhrase); a restore would only forget the running self, so it stops here, before the confirm step."
+      },
+      "file_label": {
+        "text": "Herstelbestand (optioneel)",
+        "doc": "Restore wizard, both shells, step 1: the optional recovery file beside the phrase."
+      },
+      "file_hint": {
+        "text": "Heb je een herstelbestand gemaakt, voeg het hier toe: dan kom je terug op het adres dat je kringen nu kennen. Zonder bestand laad je het daarna, en nemen je kringen je terug bij je eerste vervanging.",
+        "doc": "Restore wizard, both shells, step 1: under the optional file."
+      },
+      "file_pick": {
+        "text": "Kies een bestand",
+        "doc": "Restore wizard (phone), step 1: the button that opens the file picker."
+      },
+      "file_chosen": {
+        "text": "Bestand: {{name}}",
+        "doc": "Restore wizard, both shells, step 1: the chosen recovery file's name."
+      },
+      "err_file_epoch": {
+        "text": "De kringadressen in dit bestand komen niet uit deze herstelzin. Herstel zonder het bestand en laad het daarna bij Herstelbestand.",
+        "doc": "Restore wizard, both shells: no address in the file derives from this phrase. Never a silent restore at the first address."
       },
       "button": {
         "text": "Nu herstellen",

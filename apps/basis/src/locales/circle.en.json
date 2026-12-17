@@ -398,6 +398,14 @@
       "text": "This invite is no longer valid. Ask whoever invited you for a new one.",
       "doc": "The inviter's device refused the join: the code is unknown, expired or rotated away (`invalid-or-expired-code`)."
     },
+    "join_pair_missing": {
+      "text": "Your app did not send everything this circle needs to let you in. Update the app and try this invite again.",
+      "doc": "The inviter's device refused the join: the request did not carry, signed by the joiner, what lets the members recognise their next key (`join-pair-missing`). An older app leaves it out."
+    },
+    "own_invite": {
+      "text": "You are not in this circle now, and this invite was made on your own device, so it cannot let you in. Ask another admin for an invite.",
+      "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
+    },
     "join_refused": {
       "text": "The circle did not let you in with this invite. Ask whoever invited you for a new one.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
@@ -750,6 +758,22 @@
       "persona_no_connection": {
         "text": "Not sent: this persona has no connection to the circle (tap to retry)",
         "doc": "The circle belongs to one of your personas and that persona has no connection of its own to the circle's relay right now, so the message did not leave (it is never sent under another identity). Retryable once the connection is back."
+      },
+      "history_waiting": {
+        "text": "Waiting for an answer from another member of this circle. It goes by itself after that.",
+        "doc": "A line written in a circle whose history a restored device is still getting back: kept here, signed and sent by itself once a member answered. Not a failure, no retry."
+      },
+      "retire_waiting": {
+        "text": "Waiting until you retire your other devices. It goes by itself after that.",
+        "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
+      },
+      "history_or_retire_waiting": {
+        "text": "Waiting for an answer from another member of this circle, or until you retire your other devices. It goes by itself after that.",
+        "doc": "A line written on a restored device that still has to retire the person's other devices, in a circle where no member answered: they may be away, or may have retired the address this device came back at (nobody tells it). Either one lets the line go: kept here, signed and sent by itself. Not a failure, no retry."
+      },
+      "address_waiting": {
+        "text": "Waiting for your new address in this circle, from your other device. Once it is here, this goes by itself.",
+        "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."
       },
       "held_waiting": {
         "text": "Waiting for a connection. It goes by itself once there is one.",
@@ -1891,15 +1915,15 @@
     },
     "onboarding_retire_title": {
       "text": "Your old device still counts as you",
-      "doc": "Today's set-up card title after a restore whose retire of the other devices stopped part way."
+      "doc": "Today's set-up card title after a restore, from its first start until a retire of the other devices goes through (also when none was tried yet)."
     },
     "onboarding_retire_hint": {
-      "text": "Retiring your other devices is not finished. In some circles your old device still counts as you.",
-      "doc": "Today's set-up card after a restore: retiring the other devices stopped at circles whose history had not come back yet."
+      "text": "Your other devices are not retired yet. Until then your old device still counts as you, and sending in your circles can fail.",
+      "doc": "Today's set-up card after a restore: the other devices are not retired yet (none tried, or one stopped part way); until then the old device counts as the person."
     },
     "onboarding_retire_finish": {
-      "text": "Finish retiring",
-      "doc": "The retire card's button: opens Retire my other devices again (the circles, and I was the only one in these)."
+      "text": "Retire my other devices",
+      "doc": "The retire card's button, in the Settings item's own words: opens Retire my other devices (the circles, and I was the only one in these)."
     },
     "plus_line_read": {
       "text": "Read",
@@ -2946,6 +2970,14 @@
     "change_set": {
       "text": "{{what}}: {{to}}",
       "doc": "A proposal sets a setting; {{what}} the setting, {{to}} its new option."
+    },
+    "change_who": {
+      "text": "Who decides “{{what}}”: {{to}}",
+      "doc": "A proposal changes who decides an action; {{what}} the action (the governance screen's word), {{to}} the decision class."
+    },
+    "kinds_none": {
+      "text": "nothing",
+      "doc": "A proposal turns every kind of the conversation off: what the conversation contains then."
     },
     "change_other": {
       "text": "and {{n}} more",
@@ -9290,6 +9322,7 @@
     "done_loud": "Done. Your old phone can no longer act as you in any circle. Whatever it already read stays read; nothing new reaches it.",
     "done_adding": "Done. Both devices keep working.",
     "done_devices": "Devices retired:",
+    "silent_line": "Not reached: {{names}}. Your old device may still count as you with them. If so, do this once more when they are back.",
     "err_not_yours": "That file was not made with your recovery phrase.",
     "err_unreadable": "That is not a recovery file.",
     "err_pod_empty": "Your pod holds no circles for you yet. Load a recovery file, or ask someone in each circle to invite you again.",
@@ -9959,6 +9992,26 @@
       "already_you": {
         "text": "This is already you on this device. Nothing needs restoring, and nothing was changed.",
         "doc": "Restore wizard, step 1: the phrase typed is the one this device already is (checkPhrase); a restore would only forget the running self, so it stops here, before the confirm step."
+      },
+      "file_label": {
+        "text": "Recovery file (optional)",
+        "doc": "Restore wizard, both shells, step 1: the optional recovery file beside the phrase. With it the restore comes back on the circle addresses the person's members hold now."
+      },
+      "file_hint": {
+        "text": "If you made a recovery file, add it here: then you come back on the address your circles know now. Without it you load the file afterwards, and your circles take you back at your first retire.",
+        "doc": "Restore wizard, both shells, step 1: under the optional file."
+      },
+      "file_pick": {
+        "text": "Choose a file",
+        "doc": "Restore wizard (phone), step 1: the button that opens the file picker."
+      },
+      "file_chosen": {
+        "text": "File: {{name}}",
+        "doc": "Restore wizard, both shells, step 1: the chosen recovery file's name."
+      },
+      "err_file_epoch": {
+        "text": "This file's circle addresses do not come from this phrase. Restore without the file, then load it under Recovery file.",
+        "doc": "Restore wizard, both shells: the file opened with this phrase, but no address it names derives from it (a file from a device made before circle roots, or a damaged one). Never a silent restore at the first address."
       },
       "button": {
         "text": "Restore now",

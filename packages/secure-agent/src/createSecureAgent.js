@@ -1078,7 +1078,8 @@ export async function createSecureAgent(opts = {}) {
     seenAlive.add(addr);
     while (seenAliveMax > 0 && seenAlive.size > seenAliveMax) seenAlive.delete(seenAlive.values().next().value);
   }
-  /** address never seen alive → when its last wire attempt was made (`notYetWaits`). In memory: a restart may try once. */
+  /** address never seen alive → (the address of ours it went from → when that last wire attempt was made) (`notYetWaits`).
+   *  In memory: a restart may try once. */
   const notYetAttemptAt = new Map();
   const notYetAttemptIntervalMs = Number.isFinite(opts.notYetAttemptIntervalMs) ? opts.notYetAttemptIntervalMs : NOT_YET_ATTEMPT_INTERVAL_MS;
   const flushParallelAddresses = Number.isFinite(opts.flushParallelAddresses) ? opts.flushParallelAddresses : FLUSH_PARALLEL_ADDRESSES;
@@ -1254,14 +1255,22 @@ export async function createSecureAgent(opts = {}) {
    * Should a send to `addr` join its hold WITHOUT a wire attempt? Only for an address never seen alive whose last attempt
    * is younger than `notYetAttemptIntervalMs`: at most one attempt per interval (a fresh install or a restore holds a
    * whole roster of not-yet addresses; one handshake wait per send to each would undo the cold start). Marks the attempt.
+   * Counted per address WE SEND FROM (`sendAs`): a member's door refuses an address of ours it does not know, silently, so
+   * an attempt from one says nothing of another. Counted per peer alone, a restored device that looks for the address its
+   * members admit sent its first ask from a retired one, and none from the right one.
    */
-  function notYetWaits(addr) {
+  function notYetWaits(addr, sendAs = null) {
     if (seenAlive.has(addr) || !(notYetAttemptIntervalMs > 0)) return false;
     const now = Date.now();
-    const last = notYetAttemptAt.get(addr);
+    const last = notYetAttemptAt.get(addr)?.get(sendAs ?? null);
     if (last != null && now - last < notYetAttemptIntervalMs) return true;
-    notYetAttemptAt.set(addr, now);
+    markNotYetAttempt(addr, sendAs);
     return false;
+  }
+  function markNotYetAttempt(addr, sendAs = null) {
+    let from = notYetAttemptAt.get(addr);
+    if (!from) { from = new Map(); notYetAttemptAt.set(addr, from); }
+    from.set(sendAs ?? null, Date.now());
   }
 
   /** This address answered (or announced itself) — it is not a dead address after all. */
@@ -1474,7 +1483,7 @@ export async function createSecureAgent(opts = {}) {
     let answered = false;
     // this flush's attempt is the not-yet address's one attempt for the interval (`notYetWaits`): a send right after it
     // joins the hold instead of paying the wait again
-    if (!seenAlive.has(addr)) notYetAttemptAt.set(addr, Date.now());
+    if (!seenAlive.has(addr)) for (const e of entries) markNotYetAttempt(addr, e?.opts?.sendAs);
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
       const { payload, opts } = entry;
@@ -2373,6 +2382,8 @@ export async function createSecureAgent(opts = {}) {
           })
           : Promise.resolve({ ok: false, reason: 'not-connected' })),
         removeAddress: (a) => { try { tx?.removeAddress(a); } catch { /* best-effort */ } },
+        /** A new connection with only the addresses still ours: what was removed gives its place at the relay back. */
+        renew:         async () => { try { return (await tx?.renewSocket?.()) === true; } catch { return false; } },
       },
     };
   }
@@ -2810,7 +2821,7 @@ export async function createSecureAgent(opts = {}) {
         return enqueueHold(addr, payload, opts, scopedOut ? 'no-eligible-route' : 'unreachable');
       }
       // not yet seen alive and attempted within the interval: join the hold, no wire attempt (`notYetWaits`)
-      if (notYetWaits(addr)) return enqueueHold(addr, payload, opts);
+      if (notYetWaits(addr, opts?.sendAs)) return enqueueHold(addr, payload, opts);
       try {
         const result = notDeliveredThrows(await _sendWithHandshakeRetry(addr, payload, opts));
         const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;

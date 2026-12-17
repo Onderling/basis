@@ -11,6 +11,7 @@
 import { selfRefIn } from './selfRef.js';
 import { inAuthorChainUpTo } from './authorChainCut.js';
 import { verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
+import { creationBindsItself } from './creationProof.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { membershipManifest, MEMBERSHIP_LANE } from './membershipManifest.js';
@@ -138,17 +139,19 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
    *  this self's OWN commitment (derived from the persona's authority this device holds) — no roster involved. A
    *  device that has just re-keyed and reloaded holds no trail row yet, and its own history must still bind. The
    *  commitment is asked for only once a stored revoke names this author: almost no statement's author has one. */
-  const ownRetiredCut = (circleId, author, ref) => {
+  const ownRetiredCut = (circleId, author, ref) => ownRetirement(circleId, author, ref, (b) => typeof b.payload?.upTo === 'string')?.payload.upTo ?? null;
+  /** The statement that retired this self's own address `author`, its reveal verified as above, or null. */
+  const ownRetirement = (circleId, author, ref, wanted = () => true) => {
     if (typeof ownCeremonyCommitmentFor !== 'function' || typeof storedFor !== 'function') return null;
     let commitment;
     for (const b of revokeBodies(circleId)) {
-      if (b?.kind !== 'address-revoke' || b.subject !== author || typeof b.payload?.upTo !== 'string' || b.payload?.authorRef !== ref) continue;
+      if (b?.kind !== 'address-revoke' || b.subject !== author || b.payload?.authorRef !== ref || !wanted(b)) continue;
       if (commitment === undefined) {
         try { commitment = ownCeremonyCommitmentFor(circleId) ?? null; } catch { commitment = null; }
       }
       if (!commitment) return null;
       const facts = ceremonyRevealFacts({ kind: b.kind, payload: b.payload });
-      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts, nonce: ownNonce(circleId) })) return b.payload.upTo;
+      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts, nonce: ownNonce(circleId) })) return b;
     }
     return null;
   };
@@ -162,7 +165,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
   // those statements together.
   const spinelessRoster = (circleId, { retirements = true } = {}) =>
     callSkill('pinboard', 'listGroupMembers', { groupId: circleId, spineless: true, ...(retirements ? {} : { withRetirements: false }) });
-  return async ({ author, ref, circleId, kind, payload, subject, own = false, atSeq = null, hash = null }) => {
+  const verify = async ({ author, ref, circleId, kind, payload, subject, own = false, atSeq = null, hash = null }) => {
     try {
       // THE CEREMONY RULE, first and without a self-binding shortcut: even my own device's revoke must
       // carry the root's reveal, or my local fold would accept what every other member refuses.
@@ -207,6 +210,9 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
         const upTo = ownRetiredCut(circleId, author, ref);
         if (upTo && inAuthorChainUpTo(chainFor(circleId), author, upTo, hash)) return true;
       }
+      // THE CREATION PROVES ITSELF: the founder never joins, so no roster may know their address yet (creationProof.js)
+      if (kind === 'create' && creationBindsItself({ circleId, author, ref, subject, payload },
+        typeof storedFor === 'function' ? (storedFor(circleId) ?? []).map((st) => st?.body) : [])) return true;
       // SPINELESS, for the same reason as the base verifier above. One read per burst (the waist's window), and a row
       // that landed is seen by the next check, whether it adds a binding (a second device's first act) or cuts one.
       // a RETIRED address still binds what it signed before it stopped — a re-key retires the address the person's whole
@@ -219,6 +225,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
       return binds(await spinelessRoster(circleId));
     } catch { return false; }
   };
+  return Object.assign(verify, { ownRetirement });
 }
 
 export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null, ownCeremonyNonceFor = null, mayChain = null }) {
@@ -249,6 +256,10 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     if (version !== null) revokes.set(circleId, { version, bodies });
     return bodies;
   };
+  const ownFacts = {
+    circleIdentityFor, ownCeremonyCommitmentFor, ownCeremonyNonceFor, chainFor, revokesFor,
+    storedFor: (circleId) => { try { return railRef.current?.storedStatements?.(circleId) ?? []; } catch { return []; } },
+  };
   const rail = makeCircleEntryRail({
     // a statement here also names its author's own heads on the governance and items lanes: their rules and settings
     // changes and their moderation came before it, readably on every device (a forked key's earlier acts stand by that
@@ -261,11 +272,30 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     declaredKinds: MEMBERSHIP_RAIL_KINDS,
     // the only statements the roster fold calls dead (`superseded`: member properties a later one replaced)
     compactableKinds: ['member-props'],
-    verifyBinding: verifyBinding ?? membershipBindingVerifier(callSkill, {
-      circleIdentityFor, ownCeremonyCommitmentFor, ownCeremonyNonceFor, chainFor, revokesFor,
-      storedFor: (circleId) => { try { return railRef.current?.storedStatements?.(circleId) ?? []; } catch { return []; } },
-    }),
+    verifyBinding: verifyBinding ?? membershipBindingVerifier(callSkill, ownFacts),
   });
+  const { ownRetirement } = membershipBindingVerifier(callSkill, ownFacts);
+  /** Whether the address this device speaks from in a circle is retired, as its OWN copy of this lane says: what it signs
+   *  now reaches no member who folded that. So until a ceremony or a hand-over moves it, a person's line is kept. */
+  rail.ownAddressRetired = async (circleId) => {
+    try {
+      const mine = (await circleIdentityFor(circleId))?.pubKey;
+      return !!mine && ownRetirement(circleId, mine, refIn(circleId)) !== null;
+    } catch { return false; }
+  };
+  /**
+   * Whether ANOTHER device signed on this lane as the address this one speaks from now, without knowing of this one. What
+   * an address signs is one chain, and each device that takes an address over goes on from its last statement; two first
+   * statements are two devices that each thought the address was new. After a retire that moved here, that other one is
+   * the lost phone: nobody who knew of its move was there to say so, and it still counts as the person.
+   */
+  rail.ownAddressUsedElsewhere = async (circleId) => {
+    try {
+      const mine = (await circleIdentityFor(circleId))?.pubKey;
+      const firsts = new Set((rail.storedStatements?.(circleId) ?? []).map((x) => x?.body).filter((b) => b?.author === mine && b.hash && !b.parentHash).map((b) => b.hash));
+      return !!mine && firsts.size > 1;
+    } catch { return false; }
+  };
   railRef.current = rail;
   return rail;
 }
@@ -315,7 +345,11 @@ export function makeMembershipEmitter({ rail, myRef, fan = null }) {
       // and the retirement never reached them. Found by the full-device re-key walk.
       // …and a re-key's ADDRESS statement (2026-12-07), for the same reason: it is said by the address being left, right
       // before the device switches keys
-      if (kind === 'evict' || kind === 'leave' || kind === 'address-revoke' || kind === 'address') {
+      //
+      // …and a rotation's PERSON-KEY (2026-12-15): the address statements after it are taken only by a member who holds
+      // the new key. Each broadcast looks up the members' addresses first, so without this wait the later ones overtook
+      // it; a member who then went away never got the key, and refused every new address of that person after it.
+      if (kind === 'evict' || kind === 'leave' || kind === 'address-revoke' || kind === 'address' || kind === PERSON_KEY_KIND) {
         try { await fan(circleId, res.statement); } catch { /* reported by the caller as told:false */ }
       } else {
         try { fan(circleId, res.statement); } catch { /* fan is best-effort — never block the writer */ }

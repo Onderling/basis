@@ -115,6 +115,7 @@ async function rulesAcceptanceRefusal(store, groupId, rulesAccepted) {
 export async function redeemMembershipCode({
   store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink, deriveSealingKey = null,
+  onOwnInvite = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
   if (typeof a.code    !== 'string' || !a.code)    return { error: 'code required' };
@@ -126,6 +127,9 @@ export async function redeemMembershipCode({
   if (!valid) return { error: 'invalid-or-expired-code' };
   // a code bound to one key: only that key (the authenticated redeemer) — see the peer path below
   if (boundElsewhere(valid, from)) return { error: 'invalid-or-expired-code' };
+  // NOBODY ADMITS THEMSELVES: someone who is out of the circle and opens the invite their own device made would sign their
+  // own join, which carries no join pair and which no other member takes, while their app says they are in.
+  if (typeof onOwnInvite === 'function' && await onOwnInvite(a.groupId, from)) return { error: 'own-invite' };
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;
@@ -205,9 +209,11 @@ export async function redeemMembershipCode({
       // device later RELAY the fact to a member who was not here — the receiver re-verifies it,
       // so carrying it grants the carrier nothing (`circleAddressAnnouncement.js`).
       ...(verifiedCircleAddress ? { circleAddressProof: a.circleAddressProof } : {}),
-      // …and the member's own key over that address (`memberProof`), checked here as every receiver checks it: what
-      // lets anyone's re-tell of this address count for a member who missed the join
-      ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: from, circleAddress: verifiedCircleAddress, memberProof: a.memberProof })
+      // …and the member's word for that address (`memberProof`), signed by the first person key their join pair brings,
+      // checked here as every receiver checks it: what lets anyone's re-tell of this address count for a member who
+      // missed the join
+      ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: from, circleAddress: verifiedCircleAddress, memberProof: a.memberProof },
+        verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: from })?.personKey ?? null)
         ? { memberProof: a.memberProof } : {}),
       // Property layer — the coarse background values the joiner CHOSE to disclose in THIS circle when
       // joining AS a persona (getPersonaRelease). Self-asserted like circleAddress; opt-in (absent = shared
@@ -277,12 +283,12 @@ export async function redeemMembershipCode({
  *   grant sites (the idempotent-repeat branch and the main path). `from` is the admin (substrate runner).
  *
  * @returns {Promise<object>} `{redemptionId, codeId, groupId, validUntil, _sync}` (or `{…,
- *   alreadyRedeemed:true}`), or `{error}` (incl. `handle-taken`).
+ *   alreadyRedeemed:true}`), or `{error}` (incl. `handle-taken`, `join-pair-missing`).
  */
 export async function verifyMembershipCodeForPeer({
   store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink,
-  withHandleClaim, deriveSealingKey = null, botNamesIn = null,
+  withHandleClaim, deriveSealingKey = null, botNamesIn = null, admitterMayNot = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId)
     return { error: 'groupId required' };
@@ -304,6 +310,10 @@ export async function verifyMembershipCodeForPeer({
   // oracle for "this code exists but is someone else's"). Fail closed: never the shared rule.
   // checked against the redeemer's canonical key, which the admin's handler resolved from the verified sender
   if (boundElsewhere(valid, a.requesterKey || a.requesterWebid)) return { error: 'invalid-or-expired-code' };
+  // ONLY AN ADMIN ADMITS: the invite of someone who left, was removed, or is an admin no more is over, though their device
+  // still holds its code. A join signed by one who is out is taken by no other member, so the joiner would read "joined"
+  // in a circle that never sees them.
+  if (typeof admitterMayNot === 'function' && await admitterMayNot(a.groupId)) return { error: 'invalid-or-expired-code' };
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;
@@ -369,8 +379,11 @@ export async function verifyMembershipCodeForPeer({
 
   // THE JOIN THIS ADMISSION SIGNS, built once: signed below, and kept on the redemption row, so a join the restore's hold
   // kept back (a restored device whose history has not answered) is signed from the row when it does (`signHeldJoins`)
-  // what the joiner brings, passed on only when they signed it themselves (every device that folds this join checks again)
-  const pairHolds = verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid }) !== null;
+  // NOBODY JOINS WITHOUT WHAT THEY BRING (core joinPair.js), signed by themselves: without it no member can ever check
+  // their next person key, so from a later retire on the others keep an address this person left, and a lost device of
+  // theirs is never shut out. Refused before any row, key grant or statement exists; every device that folds the join
+  // checks the pair again.
+  if (verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid }) === null) return { error: 'join-pair-missing' };
   const joinPayload = {
     // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
     // as a shown hint only; nothing decides on it
@@ -387,7 +400,7 @@ export async function verifyMembershipCodeForPeer({
     // rules-gated circle.
     ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
     // WHAT THE JOINER BRINGS (core joinPair.js): whose phrase may speak for them, and their first person key
-    ...(pairHolds ? { joinPair: a.joinPair } : {}),
+    joinPair: a.joinPair,
     // THE ADDRESS THIS ADMISSION ADMITS, as verified above (its proof checked): for a person whose key forked, the fold
     // hears again what this address signs from here, and only this address (rosterFold.js, the way back after a fork)
     ...(verifiedCircleAddress ? { circleAddress: verifiedCircleAddress } : {}),
@@ -439,9 +452,11 @@ export async function verifyMembershipCodeForPeer({
         // …and its PROOF (2026-08-02), so the ADMIN can relay this member's address on to the
         // other members — who verify it themselves rather than taking the admin's word.
         ...(verifiedCircleAddress ? { circleAddressProof: a.circleAddressProof } : {}),
-        // …and the joiner's own key over that address (`memberProof`), checked here as every receiver checks it: what
-        // lets anyone's re-tell of this address count for a member who missed the join
-        ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: a.requesterWebid, circleAddress: verifiedCircleAddress, memberProof: a.memberProof })
+        // …and the joiner's word for that address (`memberProof`), signed by the first person key their join pair brings,
+        // checked here as every receiver checks it: what lets anyone's re-tell of this address count for a member who
+        // missed the join
+        ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: a.requesterWebid, circleAddress: verifiedCircleAddress, memberProof: a.memberProof },
+          verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid })?.personKey ?? null)
           ? { memberProof: a.memberProof } : {}),
         // Property layer — the joiner's disclosed persona properties (forwarded by the peer bridge).
         ...(a.personaProperties && Object.keys(a.personaProperties).length ? { personaProperties: a.personaProperties } : {}),

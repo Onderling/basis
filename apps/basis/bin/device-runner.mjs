@@ -899,6 +899,7 @@ if (relayUrl) {
         // a code bound to one person is theirs from any of their addresses (the canonical chat key)
         identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
         circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
+        sendAsFor: (gid) => agent.circleSelf?.(gid)?.sendAs ?? null,   // the reply speaks as the key the invite names
         signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
         propagateCircleAddresses: ({ circleId, newMemberWebid }) => propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
         // the one answer to a proven request may leave on the person key (the send gate's invite exchange)

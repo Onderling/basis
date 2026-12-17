@@ -255,6 +255,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
+import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
 import { policyMoved } from '../../src/v2/policyChangeWords.js';   // an open circle drawn again when its policy moved
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
@@ -2345,6 +2346,7 @@ function noteCircleBotTurn(r, query) {
   const reply = r && r.via === 'llm-reply' && typeof r.reply === 'string' ? r.reply.trim() : '';
   circleAwaitingBotReply = reply && /\?/.test(reply) ? { question: reply, query: String(query || '') } : null;
 }
+let _stopOpenDecisions = null;    // the open circle's read of its open decisions stops following the log when another opens
 let _circleRender = null;         // { circleId, botBubble(text, opts?) — opts.buttons/scope/embeds ride payload, fanOut(msgId,text,ts) } — set by showCircle
 let _clarifyScope = null;        // scope of the last clarify ask(), so a candidate button taps pick() on it
 let _lastCircleListing = null;    // { appOrigin, items } from the most-recent list reply, for bulk "/done all"
@@ -4888,10 +4890,10 @@ async function materializeVandaag() {
       pendingDeviceOffer: () => pendingEnrollOffer(window.localStorage),
       sharedWithMeCount: async () => (await sharedWithMeStore.list()).length,
       // the onboarding strip: every circle (not only the shown ones), and this device's mark for the intro card
-      introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
+      introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags, { wordsHere: () => circleHouseholdAgent?.recoveryWordsHere?.() }),
       // the reach card: does this device know any relay (the relay question's own predicate)
       relayKnown: () => relayQuestion.knows(),
-      // the retire card: a retire the restore's hold stopped, not finished since (the agent's own mark)
+      // the retire card: a restored device whose other devices are not retired yet (the agent's own mark)
       retirePending: () => circleHouseholdAgent?.restoreHoldStatus?.()?.retirePending === true,   // the agent, relay or none
     },
   });
@@ -7264,7 +7266,7 @@ function showRestoreFinishFlow() {
     }
 
     // terminal: say what happened, by the branch that was walked (the one shared decision — `restoreFinishView.js`)
-    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone, noPoint } = restoreFinishOutcome(inst, { t });
+    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone, noPoint, silent } = restoreFinishOutcome(inst, { t });
     if (closeAtOnce) return finish();   // "Not now": no last screen to tap away
     card.appendChild(para(t(messageKey, messageParams ?? undefined)));
     // why the history could not be checked: no connection point on this device; one button opens the connection points
@@ -7273,6 +7275,7 @@ function showRestoreFinishFlow() {
       card.appendChild(button(t(noPoint.buttonKey), () => { finish(); showConnectionPoints(); }, true));
     }
     if (retiredCount > 0) card.appendChild(para(`${t('circle.restore_finish.done_devices')} ${retiredCount}`, 'muted'));
+    if (silent) card.appendChild(para(t(silent.lineKey, silent.lineParams)));
     // the circles the recovery file lists with only this person: the person's word lifts the hold there, then the retire again
     if (alone) {
       card.appendChild(para(t(alone.lineKey, alone.lineParams)));
@@ -8619,6 +8622,16 @@ function showCircle(id, circle, policy) {
     });
   }
 
+  // Whether this circle's view is what shows: the circle stays the active one while a screen of it (Decisions, settings)
+  // stands in its place, and a background repaint would draw the conversation over that screen.
+  const viewShows = () => getActiveCircle() === id && !!rootEl?.querySelector?.('.circle-view__more');
+  // Which decisions are still open here; read again when a decision or the membership moves, repainted when it differs.
+  let openDecisionsGov = null;
+  const openDecisions = createOpenDecisions({
+    governance: () => (openDecisionsGov ??= shellGovernance()), circleId: id,
+    onChange: () => { if (viewShows()) rerender(); },
+  });
+
   const rerender = () => {
     // the per-circle surface is a CHAT projection: it excludes the log's silent system lane
     // (the silent system lane). The cross-circle Stream tab is the firehose.
@@ -8648,6 +8661,7 @@ function showCircle(id, circle, policy) {
         // bubbles show no label for that window, never a wire-claimed name.
         members:  circleRoster,
         viewerId: myWebid || null,
+        openDecisions: openDecisions.ids(),   // "A decision opened" only while it is open
         policy:   policy?.revealPolicy ?? 'pairwise',
       }),
       deliveryByMessageId,
@@ -9139,7 +9153,7 @@ function showCircle(id, circle, policy) {
   let holding = false;
   const redrawIfMoved = async () => {
     if (getActiveCircle() !== id) { stopFollowingPolicy(); return; }
-    if (!rootEl?.querySelector?.('.circle-view__more')) return;
+    if (!viewShows()) return;
     const panel = document.getElementById('page-panel');
     if (panel && !panel.hidden) {
       if (holding) return;
@@ -9164,6 +9178,9 @@ function showCircle(id, circle, policy) {
   // Sender labels (batch 4) — the chat tab needs the roster the moment it paints, not first when
   // the MEMBERS tab is opened. Same lazy loader; it rerenders on completion. Fail-soft.
   loadRoster().catch(() => {});
+  _stopOpenDecisions?.();
+  _stopOpenDecisions = openDecisions.follow(eventLog);
+  openDecisions.refresh().catch(() => {});
   // Task #13 — first time the help circle opens, run the guided onboarding conversation as the
   // Onderling-bot's chat (idempotent via the persisted onboardingDone flag + a per-session guard).
   maybeStartOnboarding(id).catch((err) => console.warn('[circleApp] onboarding start failed', err?.message ?? err));

@@ -47,7 +47,7 @@ import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND,
   circleAddressAnnouncement,
   ownCircleAddressAnnouncement,
-  verifyCircleAddressAnnouncements, verifyMemberProof,
+  verifyCircleAddressAnnouncements, verifyMemberProof, memberProofVersion, PERSON_KEY_KIND,
 } from '@onderling/core';
 
 import { bindCircleAddressKeysFor } from './householdRosterPairing.js';
@@ -125,6 +125,7 @@ export function ownAnnouncementFor({ agent, circleId, primary = false } = {}) {
     signCircleAddress: (cid, address) => agent?.signCircleLink?.(cid, cid, address) ?? null,
     // …and the member's own key over the same message (`memberProof`): a new address on a member's row needs it
     memberProofFor: (cid, address) => agent?.memberProofFor?.(cid, address) ?? null,
+    personKeyStatementFor: (cid, version) => agent?.personKeyStatementFor?.(cid, version) ?? null,
   });
 }
 
@@ -235,6 +236,8 @@ export async function announceOwnCircleAddress({ agent, circleId, primary = fals
         circleAddress:      announcement.circleAddress,
         circleAddressProof: announcement.circleAddressProof,
         ...(announcement.primary ? { primary: true } : {}),
+        // my own word for it, kept beside the pair: my row shows what my current person key vouched (part 3)
+        ...(typeof announcement.memberProof === 'string' ? { memberProof: announcement.memberProof } : {}),
       });
     } catch (err) {
       logger?.warn?.('[circle-address] recording my own address failed', err?.message ?? err);
@@ -455,7 +458,7 @@ export function isValidCircleAddressAnnounceEnvelope(p) {
  * @param {(code: string) => void} [a.onRefused]  the refusal log (a sender not on the circle's roster here)
  * @returns {(fromPeerAddr: string, payload: object) => Promise<{recorded: number, unproven: number, refused?: true}>}
  *   `refused: true` (the receive record's verdict) when a PROVEN announcement could not be recorded yet — its member
- *   not on this device's roster yet — so the copy that comes again after the fold is handed on, not dropped.
+ *   not on this device's roster yet, or the person key that vouches for it not folded here — so the copy that comes again after the fold is handed on, not dropped.
  */
 export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null, onRefused = null } = {}) {
   return async function onCircleAddressAnnounce(fromPeerAddr, payload) {
@@ -471,43 +474,68 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // announcement is either a bug in a peer or someone trying something.
       logger?.warn?.(`[circle-address] refused ${unproven} unproven announcement(s) for ${circleId}`);
     }
-    // WHO MAY PUT SOMEONE NEW ON MY ROSTER: the record below runs as this device, which may CREATE a member's row, so a
-    // key in no circle of mine would otherwise announce itself onto the roster (and into the authorize snapshot). An
-    // announcement for someone not on it is kept only from a sender who is (the admin relaying a newcomer after the join)
-    // or from one of my own devices (carrying what it learned). Otherwise it is answered `refused`, so the copy comes
-    // again after the fold.
+    // NOBODY JOINS BY AN ANNOUNCEMENT: only a folded join makes a member (pinboard `deriveRoster`). An address for someone
+    // who is not one here is KEPT, so they are reachable the moment their join folds, but it puts them on no roster and
+    // asks no key for them; it is answered `refused` (not taken yet), so the copy that comes again after the fold does.
+    // It is kept only from a sender who is a member (the admin relaying a newcomer after the join) or from one of my own
+    // devices (carrying what it learned); from anyone else nothing is written.
     // WHO MAY GIVE A MEMBER A NEW ADDRESS: the address proof is signed by the address's own key, which anyone can mint
     // naming any member. An address already on the member's row goes on as before; a NEW one is kept only when the
-    // member's own key signed it (`memberProof`, verified against the row's member key). Every device of the member
-    // holds that key; a relay passes the field on unchanged, so the carrier is never what is trusted.
+    // member's CURRENT person key vouched for it (`memberProof`, verified against the person key on the row here, at its
+    // version): the key a revoke rotates, which a lost device stops holding. A proof at a LATER version than the row's is
+    // one this device has not folded yet: not now, and the copy that comes again after the fold is taken. A relay passes
+    // the field on unchanged, so the carrier is never what is trusted.
     const ask = async (fn, ...a) => { try { return typeof fn === 'function' && (await fn(...a)) === true; } catch { return false; } };
-    let senderMayIntroduce = null;   // asked once, only when needed
+    let senderMayRelay = null;   // asked once, only when needed
+    let early = 0;               // kept for someone whose join has not folded here
     let rows = null;                 // this circle's roster here, read once, only when needed
-    const addressesOf = async (webid) => {
+    const rowOf = async (webid) => {
       if (rows == null) {
         try { rows = (await agent?.callSkill?.('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
       }
-      const row = rows.find((r) => r?.webid === webid);
-      return row ? [row.circleAddress, ...(Array.isArray(row.circleAddresses) ? row.circleAddresses.map((x) => (typeof x === 'string' ? x : x?.address)) : [])].filter(Boolean) : [];
+      return rows.find((r) => r?.webid === webid) ?? null;
     };
+    const addressesOf = (row) => (row ? [row.circleAddress, ...(Array.isArray(row.circleAddresses) ? row.circleAddresses.map((x) => (typeof x === 'string' ? x : x?.address)) : [])].filter(Boolean) : []);
     const admitted = [];
     let newWithoutMember = 0;
+    let notYet = 0;   // vouched by a person key this device has not folded
     for (const one of proven) {
       if (await ask(agent?.isMemberOf, circleId, one.memberWebid)) {
-        // the signature first (no read); the row only when it does not verify
-        if (verifyMemberProof(one) || (await addressesOf(one.memberWebid)).includes(one.circleAddress)) admitted.push(one);
+        let row = await rowOf(one.memberWebid);
+        const ahead = () => Number.isInteger(row?.personKey?.version) && (memberProofVersion(one.memberProof) ?? 0) > row.personKey.version;
+        // no person key on the row at all: the member's join is not folded here yet (a newcomer knows the admin who let them
+        // in from the join reply alone). A word that names a version cannot be checked yet, which is not a wrong word.
+        const keyNotHere = () => !row?.personKey && (memberProofVersion(one.memberProof) ?? 0) > 0;
+        // vouched at a version not folded here: the statement that made it current rides along; this device's own lane
+        // checks it (the root reveal against the row's commitment) and folds it, and the proof is checked once more
+        // …and only THAT statement: the announced member's person key at the proof's version. Anything else riding here
+        // (another kind, another member, another version) is left unread: this door is no way into the lane.
+        const st = one.personKeyStatement?.body;
+        const carriesItsKey = st?.kind === PERSON_KEY_KIND && st.subject === one.memberWebid
+          && st.payload?.version === memberProofVersion(one.memberProof);
+        if (!verifyMemberProof(one, row?.personKey ?? null) && ahead() && carriesItsKey && typeof agent?.membershipRail?.ingest === 'function') {
+          try { await agent.membershipRail.ingest(circleId, one.personKeyStatement); } catch { /* the lane refused it: not yet, as before */ }
+          rows = null;
+          row = await rowOf(one.memberWebid);
+        }
+        // the member's word is kept with the address only when it verified HERE: a re-tell of a known address carries
+        // whatever proof the teller holds, and an unchecked one must not replace the word the row keeps (part 3)
+        if (verifyMemberProof(one, row?.personKey ?? null)) admitted.push({ ...one, wordChecked: true });
+        else if (addressesOf(row).includes(one.circleAddress)) admitted.push(one);
+        else if (ahead() || keyNotHere()) notYet += 1;
         else newWithoutMember += 1;
         continue;
       }
-      senderMayIntroduce ??= (await ask(agent?.isMemberOf, circleId, fromPeerAddr)) || (await ask(agent?.isOwnDevice, fromPeerAddr));
-      if (senderMayIntroduce) admitted.push(one);
+      senderMayRelay ??= (await ask(agent?.isMemberOf, circleId, fromPeerAddr)) || (await ask(agent?.isOwnDevice, fromPeerAddr));
+      if (senderMayRelay) { admitted.push({ ...one, notYetMember: true }); early += 1; }
     }
     if (newWithoutMember > 0) {
-      logger?.warn?.(`[circle-address] refused ${newWithoutMember} new address(es) for ${circleId}: not signed by the member's own key`);
+      logger?.warn?.(`[circle-address] refused ${newWithoutMember} new address(es) for ${circleId}: not vouched by the member's current person key`);
       try { onRefused?.('not-the-member'); } catch { /* the log never breaks a receive */ }
     }
-    const notAdmitted = proven.length - admitted.length - newWithoutMember;
-    if (newWithoutMember > 0 && admitted.length === 0 && notAdmitted === 0) return { recorded: 0, unproven };
+    if (notYet > 0) logger?.info?.(`[circle-address] ${notYet} new address(es) for ${circleId} vouched by a person key not folded here yet: taken when it comes again`);
+    const notAdmitted = proven.length - admitted.length - newWithoutMember - notYet;
+    if (newWithoutMember > 0 && admitted.length === 0 && notAdmitted === 0 && notYet === 0) return { recorded: 0, unproven };
     if (notAdmitted > 0) {
       logger?.warn?.(`[circle-address] refused ${notAdmitted} announcement(s) for ${circleId}: a member not on its roster here, from a sender who may not introduce one`);
       try { onRefused?.('not-a-member'); } catch { /* the log never breaks a receive */ }
@@ -525,6 +553,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           circleAddressProof: one.circleAddressProof,
           // the member's choice of primary rides the announcement (sync-policy §12)
           ...(one.primary ? { primary: true } : {}),
+          ...(one.wordChecked ? { memberProof: one.memberProof } : {}),
           // The member's release rides along, completing the roster projection (a released name
           // reaches this device). Absent on a release-less announcement — carried only when present.
           ...(one.personaProperties ? { personaProperties: one.personaProperties } : {}),
@@ -554,6 +583,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // unsealed circle (or a producer living elsewhere) no-ops.
       if (typeof grantSealedAudience === 'function') {
         for (const one of proven) {
+          if (one.notYetMember) continue;
           try { await grantSealedAudience(circleId, one.circleAddress, one.memberWebid ?? null); }
           catch (err) { logger?.warn?.('[circle-address] sealed-audience grant failed', err?.message ?? err); }
         }
@@ -582,6 +612,6 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // …and my other devices learn what changed here (never what a sibling carried here: `from` stops it)
       if (changed.length) await carryToMyDevices({ agent, circleId, announcements: changed, from: fromPeerAddr, logger });
     }
-    return { recorded, unproven, ...(recorded < proven.length || notAdmitted > 0 ? { refused: true } : {}) };
+    return { recorded, unproven, ...(recorded < proven.length || notAdmitted > 0 || notYet > 0 || early > 0 ? { refused: true } : {}) };
   };
 }

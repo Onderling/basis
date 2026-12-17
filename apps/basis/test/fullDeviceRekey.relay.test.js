@@ -6,9 +6,9 @@
  * retired — and the revoked device, which only holds the old root, opens nothing sealed after it.
  */
 import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
-import { circleLinkMessage } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { startJourneyRelay } from './support/testRelay.js';
+import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses,
   sealCircleViaProducer, postSealed, readSealed, until, untilHoldsCurrentKey, memberSealingPubKey, teardown,
@@ -18,6 +18,7 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 import { asAdversary, refusedAtSenderCheck } from './support/adversaryNode.js';
+import { ceremonyCommitment, authorityPubKeyB64Of, signCeremonyReveal, ceremonyRevealFacts } from '@onderling/core';
 
 let CIRCLE;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
@@ -40,7 +41,7 @@ async function enrolFull({ A, label, relay, circle, phrase }) {
   const pre = await bootRealAgentNode(`${label}-pre`, { agentOpts: { ...vaults, enrollOfferStorage: storage } });
   expect((await pre.agent.callSkill('household', 'enrollDevice', { mnemonic: phrase, label })).ok).toBe(true);
   await teardown(pre);
-  const node = await bootRealAgentNode(label, { agentOpts: { ...vaults, deviceLog: new EventLog({ initial: [], muted: [] }) } });
+  const node = await bootRealAgentNode(label, { agentOpts: { ...vaults, enrollOfferStorage: storage, deviceLog: new EventLog({ initial: [], muted: [] }) } });
   await connectNodesOverRelay([node], { relayUrl: relay.url });
   await bindCircleAddresses([node], circle);
   const consumed = await consumeEnrollOffer({
@@ -140,6 +141,171 @@ describe('revoking a full device re-keys the persona', () => {
     const texts = B.chatRail.storedStatements(CIRCLE).map((st) => st?.body?.payload?.text).filter(Boolean);
     expect(texts, 'Bea shows the revoked box\'s backdated line').not.toContain('van voor de intrekking');
   }, 90_000);
+});
+
+describe('a revoked device that gives the person a NEW address', () => {
+  let relay; let A; let B; let A2; let phrase; let oldAddr;
+  afterEach(async () => { await teardown(A, B, A2); try { await relay?.close?.(); } catch { /* */ } });
+
+  /** The addresses Bea's row for Anna carries, the primary first. */
+  const annaOnBea = async (circle) => {
+    const row = ((await B.agent.callSkill('pinboard', 'listGroupMembers', { groupId: circle }))?.members ?? []).find((m) => m.webid === A.pubKey);
+    return [...new Set([row?.circleAddress, ...(row?.circleAddresses ?? [])].map((x) => (typeof x === 'string' ? x : x?.address)).filter(Boolean))];
+  };
+  /** Anna's phone, Bea, and Anna's laptop, which keeps what it knows and mints its address. */
+  const start = async () => {
+    let circle;
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { circle = id; }));
+    asAdversary(A2);
+    expect(await A2.adversary.rememberCircle(circle), 'the laptop kept no key of Bea\'s: the case proves nothing').toBeGreaterThan(0);
+    const envelope = A2.adversary.freshAddressEnvelope({ circleId: circle, member: A.pubKey });
+    return { envelope, fresh: envelope.announcements[0].circleAddress, bea: B.agent.circleAddressFor(circle), circle };
+  };
+  const revoke = async (circle) => {
+    const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: A2.agent.persona('default').enrolledDevice?.deviceId, circleIds: [circle] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+  };
+  const beaFolded = (circle) => until(async () => { const set = await annaOnBea(circle); return set.includes(A.agent.circleAddressFor(circle)) && !set.includes(oldAddr) ? true : null; }, { timeout: 40000, step: 300 });
+
+  /**
+   * The phone revokes the laptop while Bea loses every membership statement (she hears the announced new address, not
+   * the retirement of the old); `laptop`: it announces its own in that window. Then Bea asks for what she missed.
+   */
+  const beforeTheFold = async ({ laptop }) => {
+    const { envelope, fresh, bea, circle: C } = await start();
+    const route = B._routerRef.fn;
+    let arrived = 0;
+    B._routerRef.fn = (env) => {
+      const p = env?.payload;
+      if (p?.msgId === envelope.msgId) { arrived += 1; return route(env); }
+      return p?.subtype === MEMBERSHIP_BROADCAST ? undefined : route(env);
+    };
+    const names = (set) => set.map((x) => (x === fresh ? 'LAPTOP' : x === oldAddr ? 'old' : x === A.agent.circleAddressFor(C) ? 'new' : '?'));
+    let inWindow;
+    try {
+      await revoke(C);
+      expect(A.agent.circleAddressFor(C), 'the re-key did not move the phone').not.toBe(oldAddr);
+      expect(await annaOnBea(C), 'Bea already folded the retirement: no window').toContain(oldAddr);
+      if (laptop) {
+        await A2.adversary.sendFromOldAddress({ circleId: C, envelope, to: bea });
+        expect(await until(() => (arrived > 0 ? true : null), { timeout: 20000, step: 200 }), 'the announcement never reached Bea: the case proves nothing').toBe(true);
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+      inWindow = names(await annaOnBea(C));
+    } finally { B._routerRef.fn = route; }
+    // Bea is back, and takes what it missed
+    const folded = await until(async () => {
+      try { await B.membershipCatchUp?.requestCircle(C, { callSkill: (a, o, x) => B.agent.callSkill(a, o, x) }); } catch { /* asked again */ }
+      return (await annaOnBea(C)).includes(oldAddr) ? null : true;
+    }, { timeout: 60000, step: 2000 });
+    return { inWindow, folded, after: names(await annaOnBea(C)) };
+  };
+
+  it('the window without the laptop: a member that missed the retirement takes it at its catch-up', async () => {
+    const got = await beforeTheFold({ laptop: false });
+    expect(got, 'the rig does not recover on its own: the next case proves nothing').toEqual({ inWindow: ['new', 'old'], folded: true, after: ['new'] });
+  }, 240_000);
+
+  it('announced from the old address BEFORE the member folded the retirement: the member\'s row does not move', async () => {
+    expect(await beforeTheFold({ laptop: true })).toEqual({ inWindow: ['new', 'old'], folded: true, after: ['new'] });
+  }, 240_000);
+
+  it('announced from the old address AFTER the member folded the retirement: refused at the sender check, the row does not move', async () => {
+    const { envelope, fresh, bea, circle: C } = await start();
+    await revoke(C);
+    expect(await beaFolded(C), 'Bea never folded the retirement').toBe(true);
+    const before = await annaOnBea(C);
+    await refusedAtSenderCheck({
+      receiver: B, circleId: C, lane: 'fresh address', isOurs: (p) => p?.msgId === envelope.msgId,
+      send: () => A2.adversary.sendFromOldAddress({ circleId: C, envelope, to: bea }),
+    });
+    expect(await annaOnBea(C)).toEqual(before);
+    expect(before).not.toContain(fresh);
+  }, 240_000);
+
+  it('given to the person while the laptop was still enrolled: once the member folds the revoke, the address is gone from the row', async () => {
+    const { envelope, fresh, bea, circle: C } = await start();
+    // before the revoke the laptop is one of Anna's devices: what it says, Bea takes (the stated limit)
+    await A2.adversary.sendFromOldAddress({ circleId: C, envelope, to: bea });
+    expect(await until(async () => ((await annaOnBea(C)).includes(fresh) ? true : null), { timeout: 20000, step: 300 }), 'Bea never took the laptop\'s address: the case proves nothing').toBe(true);
+    await revoke(C);
+    expect(await beaFolded(C), 'Bea never folded the retirement').toBe(true);
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(await annaOnBea(C)).not.toContain(fresh);
+  }, 240_000);
+
+  it('…and a word it says for that address that the fold cannot verify (in a person-key statement it signs) keeps nothing', async () => {
+    const { envelope, fresh, bea, circle: C } = await start();
+    await A2.adversary.sendFromOldAddress({ circleId: C, envelope, to: bea });
+    expect(await until(async () => ((await annaOnBea(C)).includes(fresh) ? true : null), { timeout: 20000, step: 300 }), 'Bea never took the laptop\'s address: the case proves nothing').toBe(true);
+    // while still enrolled, it says the address again in a person-key statement of its own, at a version no key of
+    // Anna's reaches: a word nothing can verify, and no reveal. TODAY BEA'S LANE ALREADY REFUSES THE STATEMENT (no
+    // binding a person-key statement needs), so this walk was green before the fold's own rule too: it guards the
+    // lane in front of the fold. The fold's rule (a word it cannot verify keeps nothing) is red-first in
+    // pinboard deriveRosterVouchedAddress.test.js.
+    const held = A2.agent.personKey();
+    const { sent } = await A2.adversary.signAs({ circleId: C, rail: A2.agent.membershipRail, subtype: MEMBERSHIP_BROADCAST, kind: 'person-key', subject: A.pubKey,
+      payload: { version: held.version, pubKey: held.pubKey, vouches: [{ address: fresh, memberProof: '99:x' }] }, as: A.pubKey, to: [bea] });
+    expect(sent, 'the statement left nobody').toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 2000));
+    await revoke(C);
+    expect(await beaFolded(C), 'Bea never folded the retirement').toBe(true);
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(await annaOnBea(C)).not.toContain(fresh);
+  }, 240_000);
+});
+
+/**
+ * Who may retire a member's address is the commitment on that member's row, and it comes only with the join that let
+ * them in. A device of the person that says a commitment of its own, on an announcement, sets nothing: not even at a
+ * member who just joined and has not yet heard the person's own.
+ */
+describe('a device that declares its OWN ceremony commitment for the person', () => {
+  let relay; let A; let B; let A2; let oldAddr;
+  afterEach(async () => { await teardown(A, B, A2); try { await relay?.close?.(); } catch { /* */ } });
+
+  it('to a member who just joined and has heard no commitment yet: the laptop is first, and its retirement must not fold', async () => {
+    let C;
+    ({ relay, A, B, A2, oldAddr } = await setup((id) => { C = id; }));
+    asAdversary(A2);
+    const authority = new Uint8Array(crypto.getRandomValues(new Uint8Array(32)));
+    const planted = ceremonyCommitment(authorityPubKeyB64Of(authority), C);
+    const envelope = A2.adversary.freshAddressEnvelope({ circleId: C, member: A.pubKey, commitment: planted });
+    const cato = await bootRealAgentNode('cato', { agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } });
+    try {
+      await connectNodesOverRelay([cato], { relayUrl: relay.url });
+      // Anna's own announcements do not reach Cato yet (an ordinary loss); everything else does
+      const route = cato._routerRef.fn;
+      let arrived = false; let lost = 0;
+      cato._routerRef.fn = (env) => {
+        const p2 = env?.payload;
+        if (p2?.msgId === envelope.msgId) { arrived = true; return route(env); }
+        if (p2?.subtype === 'circle-address-announce') { lost += 1; return undefined; }
+        return route(env);
+      };
+      expect((await joinExistingCircle(A, cato, { groupId: C, handle: 'cato' })).joined.ok).toBe(true);
+      await bindCircleAddresses([cato], C);
+      await bindCircleAddressKeysFor({ agent: cato.agent, circleId: C });
+      const addr = cato.agent.circleAddressFor(C);
+      expect(await until(async () => ((await A2.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C }))?.members ?? []).some((m) => m.circleAddress === addr) || null, { timeout: 20000, step: 300 }), 'the laptop never learned of Cato').toBe(true);
+      await bindCircleAddressKeysFor({ agent: A2.agent, circleId: C });
+      const annaOnCato = async () => ((await cato.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C }))?.members ?? []).find((m) => m.webid === A.pubKey);
+      const before = (await annaOnCato())?.ceremonyCommitment ?? null;
+      await A2.agent.sendPeerMessage(addr, envelope, { circleId: C });
+      await until(() => arrived || null, { timeout: 20000, step: 200 });
+      await new Promise((r) => setTimeout(r, 3000));
+      const held = (await annaOnCato())?.ceremonyCommitment ?? null;
+      const reveal = signCeremonyReveal(authority, { circleId: C, kind: 'address-revoke', subject: oldAddr, authorRef: A.pubKey, facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: {} }) });
+      const { statement } = await A2.adversary.signAs({ circleId: C, rail: A2.agent.membershipRail, subtype: MEMBERSHIP_BROADCAST, kind: 'address-revoke', subject: oldAddr, payload: { by: A.pubKey, reveal }, as: A.pubKey, to: [addr] });
+      const stored = await until(async () => ((cato.agent.membershipRail.storedStatements(C) ?? []).some((x) => x?.body?.hash === statement.body.hash) ? true : null), { timeout: 8000, step: 200 });
+      await new Promise((r) => setTimeout(r, 2000));
+      const row = await annaOnCato();
+      const set = [...new Set([row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean))].map((x) => (x === oldAddr ? 'anna' : x === envelope.announcements[0].circleAddress ? 'LAPTOP' : '?'));
+      console.info(`[new-member] ${JSON.stringify({ lost, arrived, before, held: held === planted ? 'LAPTOP' : held === A.agent.ceremonyCommitmentFor(C) ? 'anna' : held, stored: stored === true, annaRow: set })}`);
+      expect(arrived, 'the announcement never reached Cato: the case proves nothing').toBe(true);
+      expect(set).toContain('anna');
+    } finally { await teardown(cato); }
+  }, 240_000);
 });
 
 describe('a re-key run on a device that was not the point', () => {
@@ -317,6 +483,28 @@ describe('a surviving device that is offered the rotation before it has switched
     expect(early.some((e) => e.v === 2), 'the rotation was not offered to the box before the root: this case proves nothing').toBe(true);
     expect(await untilHoldsCurrentKey(A, C7), 'the phone holds no key for its new address').toBeTruthy();
     expect(await boxReadsAfter(C7, 'na de late wortel'), `the surviving box cannot read: before the root its key lane answered ${JSON.stringify(early)}; its versions ${JSON.stringify(A2.keyEventStore.list(C7).map((e) => e.version))}, held above ${A2.agent.sealHeldAbove(C7)}`).toBe(true);
+  }, 400_000);
+
+  it('the person writes on the box after the old address was retired and before the next root is here: the line is kept, and goes from the new address', async () => {
+    let oldAddr; let phrase; let C9;
+    ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C9 = id; }));
+    A3 = await enrolFull({ A, label: 'A3', relay, circle: C9, phrase });
+    const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
+    let wrote = null;
+    const retiredHere = () => (A2.agent.membershipRail.storedStatements(C9) ?? []).some((x) => x.body.kind === 'address-revoke' && x.body.subject === oldAddr);
+    // the next root is kept at the box's door until the box read that its address is retired, and the person wrote there
+    A2.beforeCircleRoot = async () => {
+      if (wrote || !(await until(() => (retiredHere() ? true : null), { timeout: 60000, step: 50 }))) return;
+      wrote = await A2.chatRail.appendMessage(C9, { msgId: 'in-between', text: 'tussendoor', actor: 'me' });
+    };
+    const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C9] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const newAddr = A.agent.circleAddressFor(C9);
+    expect(await until(() => (wrote ? true : null), { timeout: 60000, step: 100 }), 'the box never read the retirement before the root: this case proves nothing').toBe(true);
+    expect([wrote.statement, wrote.entry?.payload?.heldFor], 'a line was signed from a retired address').toEqual([null, 'address-moving']);
+    const line = (n) => (n.chatRail.storedStatements(C9) ?? []).find((x) => x.body.subject === 'in-between') ?? null;
+    expect(await until(() => (line(B) ? true : null), { timeout: 30000, step: 200 }), `Bea never got the line; the box presents ${A2.agent.circleAddressFor(C9) === newAddr ? 'the new' : 'the old'} address, its line is ${line(A2) ? `signed by ${line(A2).body.author === newAddr ? 'the new' : 'the old'} address` : 'not signed'}, kept for ${JSON.stringify(A2.chatEventLog.query({}).find((e) => e.id === 'in-between')?.payload?.heldFor)}, cannot speak: ${await A2.agent.cannotSpeakIn(C9)}, Bea answers ${JSON.stringify(line(A2) ? await B.chatRail.ingest(C9, line(A2)) : null)?.slice(0, 160)}`).toBe(true);
+    expect(line(B).body.author).toBe(newAddr);
   }, 400_000);
 
   it('the box takes 5 ms to switch after the next root arrived: a key statement that arrives in between is judged after the switch', async () => {
@@ -576,15 +764,6 @@ describe('a circle whose introduction threw at the re-key is introduced again', 
     expect(reads(A3, sealed), 'the revoked laptop read what was sealed after the rotation').toBeNull();
   }, 400_000);
 });
-
-/** Calls `fn` when the node builds an announcement of an address in the circle: the member's own key signs it then. */
-function onAnnouncementBuilt(node, circleId, fn) {
-  const key = node.agent.sa.agent.identity;
-  const sign = key.sign.bind(key);
-  const [start] = circleLinkMessage(circleId, '<address>', node.pubKey).split('<address>');
-  key.sign = (msg) => { if (typeof msg === 'string' && msg.startsWith(start)) fn(); return sign(msg); };
-  return () => { delete key.sign; };
-}
 
 describe('a re-key retires and hands over in every circle its root moved', () => {
   const nodes = [];

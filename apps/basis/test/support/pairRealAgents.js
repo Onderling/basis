@@ -73,6 +73,7 @@ import {
   makeHandleGroupRedeemRequest,
   makeSendGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
+  REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
 // B2 — the exact per-circle address announcing wiring both shells use.
 import {
@@ -81,7 +82,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
+import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
@@ -152,7 +153,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = 8000, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -250,7 +251,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   const rosterBinding = rosterBindingVerifier(callSkill);
   const chatRail = makeChatRail({
     // the restore's hold, as the agent's own lane asks it: a restored node signs no line until its history answered
-    mayChain: agent.restoreMayChain ?? null,
+    mayChain: agent.restoreMayChain ?? null, cannotSpeakIn: agent.cannotSpeakIn ?? null,
     eventLog: chatEventLog,
     circleIdentityFor: agent.circleIdentityFor,
     myRef: agent.identity.chat.pubKey,
@@ -386,7 +387,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // the enrol/restore consume does (`contentPulls`).
   // the restore's hold hears each lane's answer, as the shells' lane table wires it (circleLanes.restoreHoldHooks)
   const hold = restoreHoldHooks(agent);
-  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, onAnswered: hold.answered(chatRail) });
+  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, ...serveMembersOnly(agent), onAnswered: hold.answered(chatRail) });
   // the pod chat read-back the lane table builds (`circleLanes.catchUps.podChat`), on a central-pod node only
   const podChatCatchUp = podCustody ? makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }) : null;
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
@@ -394,7 +395,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
   const onMembershipLanded = membershipLanded(agent);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, onBatchFrom: (cid, from) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from); } })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
     : null;
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
@@ -451,6 +452,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       // The ADMIN half of per-circle addressing (web ≡ mobile ≡ harness): the reply carries OUR proven
       // per-circle address, so the joiner records it instead of knowing us only by our global key.
       circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
+      sendAsFor: (gid) => agent.circleSelf?.(gid)?.sendAs ?? null,   // the reply speaks as the key the invite names
       signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
       // B2 (web ≡ mobile ≡ harness): after admitting a member, hand the circle their proven
       // per-circle address and hand them the circle's — the step neither joiner can do for itself.
@@ -482,7 +484,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
         sendToPeer: sendPeer,
         subtypes: KEY_CATCHUP_SUBTYPES,
         onChange: refresh,
-        ...hold.held,
+        ...hold.held, ...serveMembersOnly(agent),
         onBatchFrom: hold.answered(agent.keyRail),
       });
       keyCatchUpRef.current = keyCU;
@@ -536,7 +538,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       // never received a policy signed before it joined (found 2026-11-13 by the phone's '+' walk: lists stayed off).
       // Reports are served only to their readers, as the shells narrow them.
       const govCatchUp = makeGovernanceCatchUp({
-        rail: govRail, sendToPeer: sendPeer, onChange, ...hold.held, onBatchFrom: hold.answered(govRail),
+        rail: govRail, sendToPeer: sendPeer, onChange, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: hold.answered(govRail),
         narrowServe: (statements, who) => narrowReportStatements(statements, who, { callSkill: (...a) => agent.callSkill(...a) }),
       });
       govCatchUpRef.current = govCatchUp;
@@ -559,8 +561,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       const cu = makeFrontierReplay({
         rail: agent.itemsRail, sendToPeer: sendPeer, subtypes: ITEMS_CATCHUP_SUBTYPES,
         statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
-        mayServe: (_fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
-        ...hold.held,
+        ...hold.held, ...serveMembersOnly(agent),
         onAnswered: hold.answered(agent.itemsRail),
       });
       itemsCatchUpRef.current = cu;
@@ -644,10 +645,9 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     circleSelfFor: (gid) => agent.circleSelf?.(gid) ?? null,   // as the three shells: a persona's redeem leaves as it
     profileKind:   () => agent.profileKind?.() ?? 'person',     // as the three shells: a bot's node says so
     podWebId:      () => podWebId,   // as web and mobile hand their pod session's WebID (the box: none)
-    // The redeem is a full round-trip (request → admin → response). Over a mesh
-    // transport (real NKN) each leg pays a several-second cold-start, so the
-    // in-process default (8s) is too tight; the NKN gate boots with a larger
-    // budget. Bus/relay gates keep the fast default.
+    // The joiner waits as long as the app does (REDEEM_WAIT_MS). A default of its own (8 s until 2026-12-15) made a
+    // join into a larger circle end as admin-unreachable on a loaded machine, a failure the app would not have had.
+    // A test about the failure itself passes a short wait; the NKN gate passes a longer one.
     timeoutMs: redeemTimeoutMs,
     logger: QUIET,
   });
@@ -672,7 +672,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     registerPresence: (cid) => pairSeams.bindSelf?.(cid),
     keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
-    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current,
+    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current, keyCatchUp: keyCatchUpRef.current,
     // the governance rail itself (proposals, votes, rules, reports), for a walk that signs on it
     govRail: govRailRef.current };
   nodeRef.current = node;

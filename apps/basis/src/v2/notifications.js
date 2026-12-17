@@ -84,7 +84,7 @@ const clip = (s) => { const x = String(s ?? '').replace(/\s+/g, ' ').trim(); ret
  * @param {object} a
  * @param {object[]} [a.events]   the device log
  * @param {object[]} [a.turns]    direct-message turns (`chatTurnsFromItems`: contactId, origin, ts, receivedAt, messageId, text)
- * @param {object[]} [a.circles]  the circles shown ({ id, name })
+ * @param {object[]} [a.circles]  the circles the person is IN ({ id, name }); one they were removed from is not among them, or is marked `removed`
  * @param {(contactId: string) => string|null} [a.contactName]
  * @param {(circleId: string) => string|null} [a.viewerIdIn]  the self this device is in a circle (who "you" is there)
  * @param {string[]} [a.myRefs]   every address of mine: nothing of mine is a row
@@ -108,6 +108,7 @@ export function notificationRows({
   if (typeof t !== 'function') return [];
   const mine = new Set(myRefs ?? []);
   const shown = new Map((circles ?? []).filter((c) => c?.id).map((c) => [c.id, c.name ?? null]));
+  const outOf = new Set((circles ?? []).filter((c) => c?.removed === true).map((c) => c.id));
   const since = now - (Number.isFinite(windowDays) && windowDays > 0 ? windowDays : NOTIFY_WINDOW_DAYS) * DAY_MS;
   // the one read rule, the circle block's too: inside the window, read on none of my devices
   const fresh = (at, id) => unreadOnAnyDevice({ id, landedAt: at }, { readIds, since });
@@ -183,6 +184,8 @@ export function notificationRows({
       if (!['joined', 'removed', 'removedWithReason'].includes(hit.notice)) continue;
       if (hit.notice === 'joined' && isMe(body.subject)) continue;
       const kind = hit.notice === 'joined' ? 'joined' : 'removed';
+      // I am IN a circle of this list, so a removal from it is over: a device catching up would tell it as today's news
+      if (kind === 'removed' && !outOf.has(cid)) continue;
       if (kind === 'joined' && typeof body.payload?.peerDisplay === 'string' && body.payload.peerDisplay) hit.args = { ...(hit.args ?? {}), name: body.payload.peerDisplay };   // the handle they presented, never their id
       push({ id: e.id, kind, group, open, icon: kind === 'joined' ? '👋' : '🚪', at, saidAt: typeof e.ts === 'number' ? e.ts : 0,
         text: kind === 'joined'

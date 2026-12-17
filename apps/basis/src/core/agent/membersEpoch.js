@@ -74,23 +74,23 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
     await rootMove.installIn(circleIds, { tag: 'restore-epoch', when: `at epoch ${epoch}` });
     await rootMove.tell({ epoch, circleIds });
   };
-  /** The other members of these circles none of whose addresses answered anywhere: id → name (null where a row has none).
-   *  One with no address yet could not be asked, and one more press would not reach them either: not named. */
+  /** The other members of these circles who answered at none of their addresses in a circle they were asked in, once each:
+   *  id → name (null where a row has none). Per circle: one who caught up in a shared circle may be behind in a circle alone
+   *  with this person. One with no address yet could not be asked, and one more press would not reach them either: not named. */
   const silentAmong = async (circles, answers) => {
     const from = new Set(answers.map((a) => `${a.circleId} ${a.from}`));
-    const heard = new Set(); const names = new Map();
+    const silent = new Map();
     for (const c of circles) {
       let rows = [];
       try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []; } catch { rows = []; }
       for (const m of rows) {
         const id = m.webid ?? m.addr ?? m.ref;
         const at = [m.circleAddress, ...(m.circleAddresses ?? [])].filter(Boolean);
-        if (!id || id === selfRefOf(c) || !at.length) continue;
-        names.set(id, names.get(id) ?? m.displayName ?? m.handle ?? null);
-        if (at.some((a) => from.has(`${c} ${a}`))) heard.add(id);
+        if (!id || id === selfRefOf(c) || !at.length || at.some((a) => from.has(`${c} ${a}`))) continue;
+        silent.set(id, silent.get(id) ?? m.displayName ?? m.handle ?? null);
       }
     }
-    return new Map([...names].filter(([id]) => !heard.has(id)));
+    return silent;
   };
   // `everyCircle`: the restore's retire, before its re-key (restoreEpochSeek.js, "THE RETIRE'S SEEK")
   // `sought`: what this ceremony's searches found already (`pressSearches`)

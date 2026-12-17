@@ -43,8 +43,9 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
     // Per-circle (OBJ-2 Phase 6): pair the member into THIS circle's mirror, not a global roster.
     if (m?.addr && m.addr !== self) { want.add(m.addr); try { agent.addCirclePeer(circleId, m.addr); added += 1; } catch { /* */ } }
   }
-  // ADDS only: this is the narrow read (no caller, no founders, not the spine fold); only the members read below
-  // (`bindCircleAddressKeysFor`) sets the circle exactly, so a founder it named is never taken out here
+  // ADDS only: this is the narrow read, flat `{addr, role}` rows over the same fold, the caller left out; only the
+  // members read below (`bindCircleAddressKeysFor`) carries every key a member is known by, so only it sets the
+  // circle exactly, and a key it gave is never taken out here
   if (gidx) for (const m of rows) for (const key of [m?.addr, m?.webid, m?.pubKey]) if (typeof key === 'string' && key) { try { gidx.add(circleId, key); } catch { /* never fatal */ } }
 
   // ── AND UNPAIR WHOEVER THE ROSTER NO LONGER NAMES ───────────────────────────────────────────────

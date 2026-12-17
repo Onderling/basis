@@ -554,6 +554,8 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           // the member's choice of primary rides the announcement (sync-policy §12)
           ...(one.primary ? { primary: true } : {}),
           ...(one.wordChecked ? { memberProof: one.memberProof } : {}),
+          // somebody not on the roster here: kept apart from any row of a join they made before (circleAddress.js)
+          ...(one.notYetMember ? { notOnRoster: true } : {}),
           // The member's release rides along, completing the roster projection (a released name
           // reaches this device). Absent on a release-less announcement — carried only when present.
           ...(one.personaProperties ? { personaProperties: one.personaProperties } : {}),

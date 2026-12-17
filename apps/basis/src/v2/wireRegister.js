@@ -17,6 +17,10 @@
  *   - `admits` and `writes` on every `inMap` row: who that entry lets write on this device (`WIRE_ADMITS`) and which
  *     stores its handler writes (`WIRE_STORES`); what someone else's message may write without a tap, declared once
  *     (test/fitness/wireAdmission.test.js; the doors themselves are held by the door tests).
+ *   - `serves` on every row that ANSWERS the one who sent it (a request): who may be answered (`WIRE_SERVES`). What this
+ *     device hands out (a history, a key, a chain, a join) is asked for by somebody, so who may ask is declared once
+ *     (test/fitness/wireServes.test.js); and a stranger asking on every such row gets nothing back
+ *     (test/strangerIsServedNothing.test.js).
  *
  * Under test, the one wire call (`wireSend` in realAgent) refuses a payload whose subtype has no row here or whose keys
  * and kinds are not the row's (test/support/wireShapeCheck.setup.js), so the whole suite walks every real send path
@@ -52,6 +56,14 @@ export const VALUE_KINDS = Object.freeze(['string', 'number', 'boolean', 'list',
  *   root-signed  a statement the linked person's root signed (any party may deliver it)
  */
 export const WIRE_ADMITS = Object.freeze(['door', 'known', 'my-ask', 'event-party', 'code', 'member', 'own', 'companion', 'root-signed']);
+/**
+ * Who an answering row may answer (`serves`). There is no "anyone" here either.
+ *   member   a member of that circle, as the fold has them (circleLanes `serveMembersOnly`), or an own device
+ *   own      one of this person's own devices (the root-signed device set)
+ *   contact  someone on the contact book, or who shares a circle with this person
+ *   code     someone holding an invite code of mine, checked against it; anyone else is told no and given nothing
+ */
+export const WIRE_SERVES = Object.freeze(['member', 'own', 'contact', 'code']);
 /** What a handled entry's handler may write (`writes`): the stores, by what a person would call them. */
 export const WIRE_STORES = Object.freeze([
   'thread', 'book', 'pair-roster', 'requests', 'peer-graph', 'shared-with-me', 'delivery-state', 'calendar', 'roster',
@@ -98,7 +110,7 @@ export const WIRE = Object.freeze({
   'group-redeem-request':  row('direct', {
     type: 'string', requestId: 'string', code: 'string', groupId: 'string', circleAddress: 'string', circleAddressProof: 'string',
     memberProof: 'string?', joinPair: 'object?', peerDisplay: 'string', shareCard: 'boolean', sentAt: 'number', podWebId: 'string?', profileKind: 'string?', rulesAccepted: 'string?',
-  }, { inMap: true, admits: 'code', writes: ['roster'], v: 3 }),
+  }, { inMap: true, admits: 'code', writes: ['roster'], v: 3, serves: 'code' }),
   'group-redeem-response': row('direct', {
     type: 'string', requestId: 'string', sentAt: 'number', ok: 'boolean?', error: 'string?', codeId: 'string?', circleAddress: 'string?',
     circleAddressProof: 'string?', confirmedByDisplay: 'string?', joinStatement: 'object?', validUntil: 'number?',
@@ -124,7 +136,7 @@ export const WIRE = Object.freeze({
   //    and its answer, the person-key chain a contact asks for, the box's answers to a screen, a connection grant.
   //    Whether each should be is its own ruling (the person-key chain may have to reach a blocked co-member).
   'identity-link':         row('direct', { statement: 'object', unlinked: 'boolean?' }, { blockList: false }),
-  'person-key-chain-request': row('direct', { since: 'number' }, { blockList: false }),
+  'person-key-chain-request': row('direct', { since: 'number' }, { blockList: false, serves: 'contact' }),
   'person-key-chain':      row('direct', { current: 'object', links: 'list' }, { blockList: false }),
   'screen-offer-refused':  row('direct', {}, { blockList: false }),
   'screen-step-up':        row('direct', { outcome: 'string', op: 'string?' }, { blockList: false }),
@@ -139,37 +151,37 @@ export const WIRE = Object.freeze({
   'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
   'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true, admits: 'member', writes: ['roster', 'circle-key'] }),
   'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['recipes'], v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
-  'circle-chat-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
+  'circle-chat-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CATCHUP_REQUEST_ROW }),
   'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch', ...CATCHUP_BATCH_ROW }),
   'circle-chat-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),
-  'circle-items-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request' , ...CATCHUP_REQUEST_ROW }),
+  'circle-items-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CATCHUP_REQUEST_ROW }),
   'circle-items-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch', ...CATCHUP_BATCH_ROW }),
   'circle-items-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),
-  'circle-key-catchup-request':   row('circle', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
+  'circle-key-catchup-request':   row('circle', CATCHUP_REQUEST, { serves: 'member', ...CATCHUP_REQUEST_ROW }),
   'circle-key-catchup-batch':     row('circle', CATCHUP_BATCH, CATCHUP_BATCH_ROW),
-  'circle-membership-catchup-request': row('circle', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
+  'circle-membership-catchup-request': row('circle', CATCHUP_REQUEST, { serves: 'member', ...CATCHUP_REQUEST_ROW }),
   'circle-membership-catchup-batch':   row('circle', CATCHUP_BATCH, CATCHUP_BATCH_ROW),
-  'circle-governance-catchup-request': row('circle', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
+  'circle-governance-catchup-request': row('circle', CATCHUP_REQUEST, { serves: 'member', ...CATCHUP_REQUEST_ROW }),
   'circle-governance-catchup-batch':   row('circle', CATCHUP_BATCH, CATCHUP_BATCH_ROW),
 
   // ── own: between this person's own devices ──────────────────────────────────────────────────────────────────────
   'device-grants-broadcast': row('own', { event: 'object', scope: 'string?' }, { inMap: true, admits: 'own', writes: ['grants'], mapKey: 'GRANTS_BROADCAST' }),
-  'device-grants-catchup-request': row('own', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
+  'device-grants-catchup-request': row('own', CATCHUP_REQUEST, { serves: 'own', ...CATCHUP_REQUEST_ROW }),
   'device-grants-catchup-batch':   row('own', CATCHUP_BATCH, CATCHUP_BATCH_ROW),
   'device-contact-turn':     row('own', { turn: 'object' }),
   'device-circle-joined':    row('own', { circle: 'object' }),
   'device-circle-left':      row('own', { circle: 'object', statement: 'object?' }),
-  'device-circles-request':  row('own', {}),
+  'device-circles-request':  row('own', {}, { serves: 'own' }),
   'device-known-peers':      row('own', { peers: 'list' }),
-  'device-known-peers-catchup-request': row('own', {}),
+  'device-known-peers-catchup-request': row('own', {}, { serves: 'own' }),
   'device-known-peers-catchup-batch':   row('own', { peers: 'list' }),
   'device-person-key':       row('own', {
     subject: 'string', version: 'number', seed: 'string', linkKeyPub: 'string', links: 'list', previous: 'list', reveals: 'object', selfReveal: 'object',
   }),
-  'device-person-key-catchup-request': row('own', {}),
+  'device-person-key-catchup-request': row('own', { subject: 'string' }, { serves: 'own', v: 2, additive: 'the register now names the one field every build has always sent and read (personKeySync.js: the self whose key is asked); nothing on the wire changes' }),
   'device-profile-facts':    row('own', { properties: 'object', disclosure: 'object', keyTimes: 'object', factsAt: 'number' }),
-  'device-profile-facts-catchup-request': row('own', {}),
-  'own-items-catchup-request': row('own', CATCHUP_REQUEST, CATCHUP_REQUEST_ROW),
+  'device-profile-facts-catchup-request': row('own', {}, { serves: 'own' }),
+  'own-items-catchup-request': row('own', CATCHUP_REQUEST, { serves: 'own', ...CATCHUP_REQUEST_ROW }),
   'own-items-catchup-batch':   row('own', CATCHUP_BATCH, CATCHUP_BATCH_ROW),
   'own-items-catchup-offer':   row('own', CATCHUP_OFFER),
   'own-spine-act':           row('own', { lane: 'string', act: 'object', actId: 'string' }),
@@ -178,10 +190,10 @@ export const WIRE = Object.freeze({
   'own-device-records':      row('own', { circleId: 'string', profileId: 'string', records: 'list' }),
   'own-address-retire':      row('own', { circleId: 'string', profileId: 'string' }),
   'primary-device-carry':    row('own', DEVICE_CLAIM),
-  'primary-device-request':  row('own', {}),
+  'primary-device-request':  row('own', {}, { serves: 'own' }),
   'spine-point-carry':       row('own', DEVICE_CLAIM),
-  'spine-point-request':     row('own', {}),
-  'roster-seed-request':     row('own', { circleId: 'string', by: 'string', body: 'object', sig: 'string', delegation: 'object' }),
+  'spine-point-request':     row('own', {}, { serves: 'own' }),
+  'roster-seed-request':     row('own', { circleId: 'string', by: 'string', body: 'object', sig: 'string', delegation: 'object' }, { serves: 'own' }),
   'roster-seed-batch':       row('own', { circleId: 'string', by: 'string', body: 'object', sig: 'string', delegation: 'object' }),
 });
 

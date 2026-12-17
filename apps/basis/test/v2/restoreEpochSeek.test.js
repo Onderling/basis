@@ -163,6 +163,26 @@ describe('at which of several addresses does a member answer', () => {
       setTimeout(() => tell({ from: 'bea-1', to: 'mine-3' }), 100);
       expect((await r).x).toMatchObject({ epoch: 3, everyone: true });
     });
+    it('an answer to an earlier search of this start keeps the window open like a greeting, and never counts as found', async () => {
+      const { answers, r, tell } = open(); await tick();
+      answers.tell({ circleId: 'c', asker: 'ask-1/an-earlier-search', from: 'bea-1', to: 'mine-3' });
+      setTimeout(() => tell({ from: 'bea-1', to: 'mine-2' }), 100);   // her answer to this search, past the window
+      const { x, ms } = await r;
+      expect(x).toMatchObject({ epoch: 2, everyone: false });   // 2, where she answered this search; not 3
+      expect(ms).toBeLessThan(180);
+    });
+    it('…alone it finds nothing, and the search ends at its ceiling; an answer to another start keeps nothing open', async () => {
+      const kept = open(); await tick();
+      kept.answers.tell({ circleId: 'c', asker: 'ask-1/an-earlier-search', from: 'bea-1', to: 'mine-3' });
+      const { x, ms } = await kept.r;
+      expect(x).toBeNull();
+      expect(ms).toBeGreaterThanOrEqual(190);
+      const other = open(); await tick();
+      other.answers.tell({ circleId: 'c', asker: 'ask-2/a-search', from: 'bea-1', to: 'mine-3' });
+      const shut = await other.r;
+      expect(shut.x).toBeNull();
+      expect(shut.ms).toBeLessThan(150);
+    });
     it('a greeting is no answer: without one the search ends at its ceiling, with nothing found', async () => {
       const { answers, r } = open(); await tick();
       answers.greeted({ from: 'bea-1', to: 'mine-3' });

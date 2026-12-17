@@ -271,7 +271,7 @@ jobs:
     needs: same-bytes
     if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45   # the basis suite alone takes up to 29 minutes here (2026-12-11)
+    timeout-minutes: 60   # the basis suite alone took 42 minutes here on 2026-12-17 (it was 29 on 2026-12-11)
     strategy:
       fail-fast: false
       matrix:
@@ -306,7 +306,12 @@ jobs:
           - { label: qr,                dir: packages/qr,                args: '' }
           # basis + basis-mobile joined 2026-09-01 (the largest suites in the repo, ~5,500 and ~780). Since
           # 2026-09-05 they carry no optional sibling-repo suites: the whole suite runs here.
-          - { label: basis,             dir: apps/basis,                 args: '' }
+          # basis in three jobs (2026-12-17): its serial project (a real agent booted per test, one file at a time) alone
+          # took most of a 42-minute job, and one more restore case cancelled it at the cap with every test green. The
+          # parallel project is one job; the serial one is two shards, so no job sits within 10 minutes of its cap.
+          - { label: basis,             dir: apps/basis,                 args: '-- --project parallel' }
+          - { label: basis serial 1/2,  dir: apps/basis,                 args: '-- --project boot-serial --shard=1/2' }
+          - { label: basis serial 2/2,  dir: apps/basis,                 args: '-- --project boot-serial --shard=2/2' }
           - { label: basis-mobile,      dir: apps/basis-mobile,          args: '' }
           # household, calendar and agents are composed into basis (their manifests are what the shells paint) and
           # had never been in this matrix. Found 2026-09-15: calendar had two tests red on the trunk since 2026-08-01

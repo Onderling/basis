@@ -2,7 +2,8 @@
  * ONLY A FOLDED JOIN MAKES A MEMBER. An address announcement says where somebody can be reached, and any member may pass
  * one on; it never puts anybody on a circle's roster, into who may speak there, or into the audience of its key. The
  * address is kept until the join folds, so a real newcomer is reachable from then on, and it counts only when it is
- * shown to be theirs.
+ * shown to be theirs. The same for somebody who was in and is out: what is announced for them meanwhile is kept apart
+ * from the row of their first join, and is not theirs when they are let in again.
  *
  * @vitest-environment node
  */
@@ -16,6 +17,7 @@ import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, sealCircleViaProducer, bindCircleAddresses,
   readRoster, until, teardown,
 } from './support/pairRealAgents.js';
+import { removeCircleMember } from '../src/v2/circleMembershipHygiene.js';
 
 let relay = null; let nodes = [];
 afterEach(async () => { await teardown(...nodes); nodes = []; await relay?.stop?.(); relay = null; });
@@ -118,4 +120,32 @@ describe('only a folded join makes a member', () => {
       expect(await asCas(planted), `${lane}: the planted key signs as the newcomer`).toBe(false);
     }
   }, 120_000);
+
+  it('an address planted for somebody who is out is not on their row when they are let in again', async () => {
+    const { ann, bob, cas, groupId } = await start();
+    expect((await joinExistingCircle(ann, cas, { groupId, handle: 'cas' })).joined?.ok).toBe(true);
+    await bindCircleAddresses([ann, bob, cas], groupId);
+    expect(await until(async () => ((await rowOf(bob, groupId, cas)) ? true : null), { timeout: 15_000, step: 200 })).toBe(true);
+    const out = await removeCircleMember({ agent: ann.agent, circleId: groupId, memberWebid: cas.pubKey });
+    expect(out.ok, JSON.stringify(out)).toBe(true);
+    for (const n of [ann, bob]) expect(await until(async () => ((await rowOf(n, groupId, cas)) ? null : true), { timeout: 15_000, step: 200 }), 'still in').toBe(true);
+    // Bob, a plain member, announces an address he made himself, in the name of Cas, who is out
+    const seed = new Uint8Array(32).fill(9);
+    const planted = deriveCircleAddress(seed, groupId);
+    const one = circleAddressAnnouncement({ circleId: groupId, memberWebid: cas.pubKey, circleAddress: planted, circleAddressProof: signCircleLinkFromSeed(seed, groupId, groupId, planted, cas.pubKey) });
+    expect((await announce(bob, groupId, one))?.sent).toBeGreaterThan(0);
+    await settle(3000);
+    expect((await ann.agent.callSkill('pinboard', 'rotateMyGroupCode', { groupId }))?.code).toBeTruthy();
+    expect((await joinExistingCircle(ann, cas, { groupId, handle: 'cas' })).joined?.ok, 'not let in again: this proves nothing').toBe(true);
+    const real = cas.agent.circleAddressFor(groupId);
+    const row = await until(async () => { const r = await rowOf(ann, groupId, cas); return addressesOf(r).includes(real) ? r : null; }, { timeout: 20_000, step: 200 });
+    expect(addressesOf(row), 'the planted address is on the row of the one let in again').not.toContain(planted);
+    expect(await ann.agent.mayServeCircle(planted, groupId), 'the planted address is served the circle').toBe(false);
+    const callSkill = (...x) => ann.agent.callSkill(...x);
+    for (const [lane, binds] of [['content', rosterBindingVerifier(callSkill)], ['membership', membershipBindingVerifier(callSkill)]]) {
+      const asCas = (author) => binds({ author, ref: cas.pubKey, circleId: groupId, kind: 'address', subject: cas.pubKey, payload: {} });
+      expect(await asCas(real), `${lane}: their own address signs for them`).toBe(true);
+      expect(await asCas(planted), `${lane}: the planted key signs as the one let in again`).toBe(false);
+    }
+  }, 150_000);
 });

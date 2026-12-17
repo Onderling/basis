@@ -14,7 +14,7 @@ fails CI on drift. Issues carry a **code** (not a free string) so tooling and te
 > A manifest is conformant when `manifestConformance(m).ok === true`.
 
 The standard encodes only rules that are already TRUE of every app manifest (tasks-v0, pinboard, household,
-calendar, folio, basis). It is green on `master` and goes red on a real regression. Rules the codebase
+calendar, folio, basis). It is green on `development` and goes red on a real regression. Rules the codebase
 does not universally hold to are deliberately **not** conformance failures — see "What is not a failure" below.
 
 ## The rules

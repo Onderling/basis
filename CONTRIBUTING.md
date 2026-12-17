@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for your interest in the Onderling platform. This repo (`basis`) is a pnpm monorepo:
-the published `@onderling/*` packages live under `packages/`, the applications under `apps/`.
+the `@onderling/*` packages live under `packages/`, the applications under `apps/`.
 This page covers the practical workflow; the deeper conventions live in
 [`docs/conventions/`](docs/conventions/).
 
@@ -10,7 +10,8 @@ This page covers the practical workflow; the deeper conventions live in
 ```sh
 git clone https://github.com/Onderling/basis.git
 cd basis
-npm install
+pnpm install --frozen-lockfile
+node scripts/relink-workspace.mjs
 ```
 
 Layout: `apps/*` (thin app shells) and `packages/*` (the platform). Workspace resolution is
@@ -71,7 +72,7 @@ check**. When you fix drift, add the test or lint that makes the same drift fail
 
 ## Making changes
 
-- Branch from `master`, open a PR. Keep commits scoped — one concern per commit.
+- Branch from `development` and open a PR into it. Keep commits scoped — one concern per commit.
 - Run the test suites for the packages and apps you touched, plus the doc checks above if you
   touched documentation.
 - **Published packages** (the `@onderling/*` set in [`docs/packages.md`](docs/packages.md)) are

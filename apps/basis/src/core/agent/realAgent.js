@@ -34,7 +34,7 @@ import {
   circleIdentity, signDeviceDelegation, deviceDelegationPubKey, deriveDeviceSeed, wireDeviceId,
   signDeviceRevocation, verifyDeviceRevocation, signDeviceStatement, STATEMENT_DOMAINS,
   deriveVaultAtRestKeyFrom, ownCircleAddressAnnouncement, CIRCLE_ADDRESS_ANNOUNCE_KIND,
-  deriveCircleSeed, ceremonyCommitment, ceremonyRevealFacts, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, b64encode, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, signWithPersonKey, firstDeviceIdFor, sealToPersonKey, openFromPersonKey } from '@onderling/core';
+  deriveCircleSeed, ceremonyCommitment, ceremonyRevealFacts, authorityPubKeyB64Of, ownerRootFingerprint, signCeremonyReveal, b64encode, personKeyPubKeyB64, loadPersonKey, storePersonKey, PERSON_KEY_KIND, signWithPersonKey, sealToPersonKey, openFromPersonKey } from '@onderling/core';
 import { readKeyChain, foldKeyEvents, rotateKeyEvent } from '@onderling/pod-client';   // the replace ceremony re-reads and re-keys the group-key chain
 import { keyEventsFromRail, KEY_STATEMENT_BROADCAST } from '../../v2/keyRail.js';
 import { replyLine } from '../../v2/replyLine.js';
@@ -297,7 +297,9 @@ import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY,
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
 import { createRestoreAnswers } from './restoreAnswers.js';
 import { tombstonesOn, writeTombstones } from './deviceTombstones.js';
-import { createMembersEpoch, pressSearches } from './membersEpoch.js';
+import { createMembersEpoch } from './membersEpoch.js';
+import { createRetireFindEpoch } from './retireFindEpoch.js';
+import { createRetireHandOver } from './retireHandOver.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
 import { createCircleRootHandOver, CIRCLE_ROOT_SUBTYPE } from './circleRootHandOver.js';
@@ -5008,161 +5010,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const circleId of lifted) await resayCreationIfLost(circleId);
     return [DataPart({ ok: lifted.length > 0, lifted, refused })];
   }, { visibility: 'private' });
-  hostAgent.register('replaceDevice', standing.thenSendKept(async ({ parts }) => {
-    // THE REPLACE CEREMONY (one ceremony for both restore intents): this — the NEW — device, restored
-    // with the phrase and holding the registry again, retires every other device the registry lists,
-    // plus the first device (its id derives from the root, so it needs no record), in every circle it belongs to. Before
-    // each retirement it unwraps the group-key chain with the retired device's re-derived sealing key and
-    // keeps the raw keys in the history sidecar, so sealed history opens here with nobody else online.
-    // Where this device is an admin, the circle's group key is then rotated to the survivors (this device
-    // included) through the key lane, so a walked-away phone cannot read what comes next. The wizard's
-    // question (broken or stolen) decides what the screen says, never what this ceremony does.
-    const check = verifyOwnerPhrase(parts?.[0]?.data?.mnemonic);
-    // every refusal says so in the log (codes and counts only: no phrase, no address): the screen's line alone left a
-    // failed retire with nothing to read (seen 2026-12-03 on a restored phone)
-    if (!check.ok) { console.info(`[replace-device] refused: ${check.outcome}`); return [DataPart({ ok: false, outcome: check.outcome, error: check.outcome })]; }
-    // every step below is the GENERAL persona's (its devices, retired in its circles): a device without it does none
-    if (!personas.has('default')) { console.info('[replace-device] refused: no-general-persona'); return [DataPart({ ok: false, outcome: 'no-general-persona', error: 'no-general-persona' })]; }
-    const { root } = check;
-    const profileSeed = root.deriveAgentSeed('default');
-    const myDeviceId = enrolledDevice?.deviceId ?? custody.deviceId ?? null;
-    try {
-      // The retired derivation roots: every other device on the registry, and the profile seed itself when
-      // this device does not derive from it (the unenrolled first device's addresses).
-      const retired = [];
-      try {
-        const cur = await bounded(agentsRegistryRef?.lookup?.('default'));
-        for (const [deviceId, rec] of Object.entries(deviceDelegationsOf(cur))) {
-          if (deviceId === myDeviceId || rec?.revoked === true) continue;
-          retired.push({ deviceId, seed: deriveDeviceSeed(profileSeed, deviceId) });
-        }
-      } catch { /* no registry → only the profile address can be retired */ }
-      // The FIRST device (its id derives from the root — identity/deviceDelegation.js): retired by derivation even
-      // when this device never saw its registry record, exactly as its profile-derived address used to be.
-      // its WIRE id: the first device shows (and derives its seed from) the persona-keyed id of its root-derived one
-      const firstId = wireDeviceId(profileSeed, firstDeviceIdFor(root));
-      if (myDeviceId !== firstId && !retired.some((r) => r.deviceId === firstId)) {
-        retired.push({ deviceId: firstId, seed: deriveDeviceSeed(profileSeed, firstId) });
-      }
-
-      const circleIds = Object.keys(await readSelfCircleMemberships().catch(() => ({})))
-        .concat(Array.isArray(parts?.[0]?.data?.circleIds) ? parts[0].data.circleIds : []);
-      const circles = [...new Set(circleIds)];
-      // THE RESTORE'S HOLD: a retire chains every revoke (and every rotation) from the retired and the own addresses'
-      // heads, which this device holds only once its history answered. Not half done: while held, nothing is signed
-      // and the ceremony says why; it is run again once the history is here (restoreHold.js).
-      // What does not chain goes at once: the registry tombstones, signed by the profile authority, are no circle
-      // statement, cannot fork, and a merge never undoes them, so the person's own devices and helpers refuse the old
-      // devices from now (the own-devices grants, an enrol offer). The circles still count them until the revokes land.
-      const sought = pressSearches();   // one press seeks the members' epoch once
-      const tombstoneOthers = () => tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
-      // held: the tombstones go first, then the wait; still held, it signs nothing and stays pending on Today (restoreAnswers.js)
-      const refused = await restoreAnswers.historyRefusal(circles, { root, sought, retire: true, before: tombstoneOthers });
-      if (refused) return [DataPart(refused)];
-      // THE EPOCH THE MEMBERS HOLD, in every circle with a member, held or not: a restored device comes back at its
-      // persona's first epoch (it holds no root to move with until a ceremony like this one), and a hold can be answered
-      // while it still speaks from an epoch the members retired. Everything below speaks from where this leaves it.
-      try { await membersEpoch.seekMembersEpoch(circles, root, { everyCircle: true, sought }); }
-      catch (err) { console.warn(`[replace-device] the members' epoch was not sought: ${err?.message ?? err}`); }
-      // …and where nobody answered, the one this device's own rows prove; retired there too, it signs nothing (membersEpoch.js)
-      const unproven = await membersEpoch.standWhereRowsProve(circles, root, sought);
-      if (unproven.length) return [DataPart(await restoreAnswers.heldAnswer(unproven, { retire: true, tombstoned: await tombstoneOthers() }))];
-      let historyKeys = 0;
-      // 1. absorb: what the retired devices could open with a DERIVABLE key, this device now holds. Two
-      //    key families derive from the phrase: a device's per-circle address key, and the profile's chat
-      //    identity (one per person). A group key wrapped only to an old device's random per-circle vault
-      //    key is not derivable — that one needs an admin's re-grant.
-      for (const { seed } of retired) {
-        for (const circleId of circles) {
-          try {
-            const events = await keyEventsFromRail(keyRail, circleId);
-            if (!events.length) continue;
-            const openers = [];
-            try { openers.push((await circleIdentity(seed, circleId, new VaultMemory())).sharedCopyOpener(deviceSharedCopyOpener)); } catch { /* no address key */ }
-            try { openers.push((await AgentIdentity.fromSeed(profileSeed, new VaultMemory())).sharedCopyOpener(deviceSharedCopyOpener)); } catch { /* no profile key */ }
-            for (const opener of openers) {
-              historyKeys += await absorbHistoryKeys(circleId, readKeyChain(events, { groupId: circleId, opener }));
-            }
-          } catch { /* a circle with no chain, or a key this seed never held — nothing to absorb */ }
-        }
-      }
-      // 2. rotate where this device is an admin — BEFORE the retirement: a statement's binding is re-read
-      //    against the roster, so the chain the old address established must be folded while that address
-      //    still binds. The next version goes to the survivors, this device included, never to a retired key.
-      const rotated = [];
-      const retiredSealingFor = (circleId) => new Set(retired.map(({ seed }) => sealingPublicKeyFromNetworkKey(deriveCircleAddress(seed, circleId))));
-      for (const circleId of circles) {
-        try {
-          // the rotation is a key-lane statement on the shared circle key: only the point writes it — handed the ADDRESSES
-          // to drop (public, on the person's own row), never a key
-          if (!signsHere(circleId)) {
-            const f = await forwardKeyAct({ op: 'rotate', circleId, exclude: retired.map(({ seed }) => deriveCircleAddress(seed, circleId)) });
-            if (f) rotated.push({ circleId, forwarded: true });
-            continue;
-          }
-          const done = await rotateCircleExcluding(circleId, retiredSealingFor(circleId));
-          if (done) rotated.push(done);
-        } catch { /* rotation is best-effort per circle — the retirement statements are the enforcement */ }
-      }
-      // 3. retire: the root-revealed address-revoke, per circle, per retired root
-      const retiredAddresses = [];
-      for (const { seed } of retired) {
-        retiredAddresses.push(...await retireAddresses({ root, circleIds: circles, addressFor: (cid) => deriveCircleAddress(seed, cid) }));
-      }
-      // 4. tombstone the registry records
-      const known = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
-      // 5. RE-KEY — every other device is gone (the point among them: this device claims it), full ones included, and those held the persona's circle root: the persona
-      //    moves to the next epoch (the tombstones above are written first, so the hand-over reaches no retired device)
-      //    EVERY persona this device holds the root of: a replace retires every other device, so a lost device of a second
-      //    persona would otherwise keep acting as it in all its circles. Each persona re-keys in its own circles and claims
-      //    its own point; its next root goes only to its own live devices (none: they are all retired here).
-      let held = circles;
-      try {
-        const mine = ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id)));
-        held = [...new Set([...circles, ...mine].filter((c) => typeof c === 'string' && c))];
-      } catch { /* the general persona's circles at least */ }
-      const rekeys = {};
-      const keyVersions = {};    // every persona here → the person key it rotated to
-      const keysUndone = [];
-      for (const [pid, rt] of personas) {
-        // every OTHER device under this persona is tombstoned FIRST (the general persona's are above): the hand-over that
-        // follows goes to this persona's live devices, and a retired one must not be among them
-        if (pid !== 'default') {
-          try {
-            const entry = await bounded(agentsRegistryRef?.lookup?.(pid));
-            if (entry) {
-              const mine = deviceIdIn(pid);
-              const row = tombstonesOn(entry, { root, pid, deviceIds: Object.keys(deviceDelegationsOf(entry)).filter((id) => id !== mine), absent: 'leave' });
-              if (await writeTombstones(agentsRegistryRef, row, bounded)) deviceRowsMemo.clear();
-            }
-          } catch (err) { console.warn(`[ceremony] a persona's other devices were not tombstoned before its re-key: ${err?.message ?? err}`); }
-        }
-        const own = held.filter((c) => pidOf(c) === pid);
-        // this device signs for the self from here (every other one is retired), so nothing is handed to a lost one to say
-        try { await pointOf(pid)?.claim?.(); } catch { /* what it signs next waits */ }
-        // every retired device holds the person key: the next one, before the re-key, handed to nobody
-        try { keyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: own }); }
-        catch (err) { keysUndone.push(pid); console.warn(`[replace-device] the person key of ${pid} did not rotate: ${err?.message ?? err}`); }
-        if (!rt?.circleRoot) continue;
-        rekeys[pid] = await rekeyPersona({ root, pid, circleIds: own, behind: sought.behind.get(pid) })
-          .catch((err) => ({ ok: false, reason: err?.message ?? 'rekey-failed' }));
-      }
-      const rekey = rekeys[primaryId] ?? null;
-      const personaRekeys = Object.fromEntries(Object.entries(rekeys).filter(([pid]) => pid !== primaryId));
-      await restoreAnswers.markRetirePending(false).then(() => restoreAnswers.retireAgainIfUsed(held));   // …a history that came in meanwhile counts too
-      const { default: personKeyVersion = null, ...personaKeyVersions } = keyVersions;
-      return [DataPart({
-        ok: true, ...(keysUndone.length ? { outcome: 'partial', undone: keysUndone.map((pid) => `person-key:${pid}`) } : { outcome: 'ok' }),
-        ...(personKeyVersion ? { personKeyVersion } : {}),
-        ...(Object.keys(personaKeyVersions).length ? { personaKeyVersions } : {}),
-        retiredDevices: retired.map((r) => r.deviceId).filter(Boolean),
-        firstDeviceRetired: retired.some((r) => r.deviceId === firstId),
-        retiredIn: retiredAddresses, circles: retiredAddresses.length, historyKeys, rotated, known, ...(sought.silent.size ? { silentMembers: [...sought.silent.values()] } : {}),
-        ...(rekey ? { rekey } : {}),
-        ...(Object.keys(personaRekeys).length ? { personaRekeys } : {}),
-      })];
-    } catch (e) { console.warn(`[replace-device] refused: error: ${e?.message ?? e}`); return [DataPart({ ok: false, outcome: 'error', error: e?.message ?? 'replace-failed' })]; }
-  }), { visibility: 'private' });   // retires every other device of this person: owner-only, phrase-proven
 
   const rootMove = createCircleRootMove({ circleAddressFor, circleIdentityFor, registerCircleSelf });   // what follows a move (circleRootMove.js)
   // a persona's NKN seed follows its circle root: a moved root reopens its client at the new address (the card follows)
@@ -5257,6 +5104,80 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     retireLeft: ({ root, circleIds, before }) => retireAddresses({ root, circleIds, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) }),
   });
+
+  // THE REPLACE CEREMONY (one ceremony for both restore intents): this — the NEW — device, restored with the phrase and
+  // holding the registry again, retires every other device the registry lists, plus the first device (its id derives
+  // from the root, so it needs no record), in every circle it belongs to. Two acts: find the epoch the members hold
+  // (retireFindEpoch.js), then move and hand over (retireHandOver.js). The wizard's question (broken or stolen) decides
+  // what the screen says, never what this ceremony does.
+  const findTheRetiresEpoch = createRetireFindEpoch({
+    verifyOwnerPhrase, personas, registryOf: (pid) => bounded(agentsRegistryRef?.lookup?.(pid)),
+    myDeviceId: () => enrolledDevice?.deviceId ?? custody.deviceId ?? null, selfCircleMemberships: () => readSelfCircleMemberships(),
+    tombstoneDevices, restoreAnswers, membersEpoch,
+  });
+  const moveAndHandOver = createRetireHandOver({
+    personas, primaryId, pidOf, pointOf, callSkill: (...a) => callSkill(...a), retireAddresses, tombstoneDevices, rotatePersonKey, rekeyPersona, restoreAnswers,
+    // Before each retirement the group-key chain is unwrapped with the retired device's re-derived keys and the raw keys
+    // kept in the history sidecar, so sealed history opens here with nobody else online. Two key families derive from the
+    // phrase: a device's per-circle address key, and the profile's chat identity (one per person). A group key wrapped
+    // only to an old device's random per-circle vault key is not derivable — that one needs an admin's re-grant.
+    keepOpened: async (retired, circles, profileSeed) => {
+      let historyKeys = 0;
+      for (const { seed } of retired) {
+        for (const circleId of circles) {
+          try {
+            const events = await keyEventsFromRail(keyRail, circleId);
+            if (!events.length) continue;
+            const openers = [];
+            try { openers.push((await circleIdentity(seed, circleId, new VaultMemory())).sharedCopyOpener(deviceSharedCopyOpener)); } catch { /* no address key */ }
+            try { openers.push((await AgentIdentity.fromSeed(profileSeed, new VaultMemory())).sharedCopyOpener(deviceSharedCopyOpener)); } catch { /* no profile key */ }
+            for (const opener of openers) {
+              historyKeys += await absorbHistoryKeys(circleId, readKeyChain(events, { groupId: circleId, opener }));
+            }
+          } catch { /* a circle with no chain, or a key this seed never held — nothing to absorb */ }
+        }
+      }
+      return historyKeys;
+    },
+    // where this device is an admin, the group key rotated to the survivors (this device included) through the key lane,
+    // so a walked-away phone cannot read what comes next
+    rotatePast: async (retired, circles) => {
+      const rotated = [];
+      const retiredSealingFor = (circleId) => new Set(retired.map(({ seed }) => sealingPublicKeyFromNetworkKey(deriveCircleAddress(seed, circleId))));
+      for (const circleId of circles) {
+        try {
+          // the rotation is a key-lane statement on the shared circle key: only the point writes it — handed the ADDRESSES
+          // to drop (public, on the person's own row), never a key
+          if (!signsHere(circleId)) {
+            const f = await forwardKeyAct({ op: 'rotate', circleId, exclude: retired.map(({ seed }) => deriveCircleAddress(seed, circleId)) });
+            if (f) rotated.push({ circleId, forwarded: true });
+            continue;
+          }
+          const done = await rotateCircleExcluding(circleId, retiredSealingFor(circleId));
+          if (done) rotated.push(done);
+        } catch { /* rotation is best-effort per circle — the retirement statements are the enforcement */ }
+      }
+      return rotated;
+    },
+    tombstoneOthersOf: async (pid, root) => {
+      try {
+        const entry = await bounded(agentsRegistryRef?.lookup?.(pid));
+        if (entry) {
+          const mine = deviceIdIn(pid);
+          const row = tombstonesOn(entry, { root, pid, deviceIds: Object.keys(deviceDelegationsOf(entry)).filter((id) => id !== mine), absent: 'leave' });
+          if (await writeTombstones(agentsRegistryRef, row, bounded)) deviceRowsMemo.clear();
+        }
+      } catch (err) { console.warn(`[ceremony] a persona's other devices were not tombstoned before its re-key: ${err?.message ?? err}`); }
+    },
+  });
+  hostAgent.register('replaceDevice', standing.thenSendKept(async ({ parts }) => {
+    const { answer, failed, found } = await findTheRetiresEpoch(parts?.[0]?.data);
+    if (answer) return [DataPart(answer)];
+    try {
+      if (failed) throw failed;
+      return [DataPart(await moveAndHandOver(found))];
+    } catch (e) { console.warn(`[replace-device] refused: error: ${e?.message ?? e}`); return [DataPart({ ok: false, outcome: 'error', error: e?.message ?? 'replace-failed' })]; }
+  }), { visibility: 'private' });   // retires every other device of this person: owner-only, phrase-proven
 
   hostAgent.register('revokeDevice', standing.thenSendKept(async ({ parts }) => {
     // The DEVICE-REVOCATION CEREMONY ("evict my device" — the eviction machinery pointed inward):

@@ -2545,6 +2545,8 @@ announce a new address to a newer one.
 keeps its own rule". An announcement brings an address and never a membership, with or without a device log:
 - An address for someone who is not a member here is kept on the trail (from a member or an own device only, as before).
   It gives them no row, no voice and no key, and the announcement is answered as not taken yet.
+  The same for someone who was a member and is out: the address is kept in an announce row of its own, never in the
+  row of the join they made before (2026-12-17; written there, it stood on their row when they were let in again).
 - When their join folds, the kept address counts only if it is shown to be theirs: the join that let them in names it
   (the admin checked it and signed it), until their person key changes; or the member's current person key vouched for
   it. Any other falls away. The check that ties a signature to a member, which reads the trail without the fold, asks
@@ -2980,6 +2982,8 @@ every member away such a phone can still cut itself off.
 
 **Status:** decided; built with this entry.
 
+**Limits for a person:** unchanged
+
 **Context:** the hold lifts per lane. A person's line was signed and sent as soon as the chat lane answered, also when
 the membership lane had not. A restored member list is as old as the recovery file, so that line went to someone removed
 since (seen over a relay, 2026-12-15). Held lines were also remembered in memory only: after a restart the line was never
@@ -3003,6 +3007,8 @@ copy holds it.
 
 **Status:** decided; built with this entry.
 
+**Limits for a person:** unchanged
+
 **Context:** Today folds its set-up cards into one closed line that counts them. After a restore whose retire was held,
 the card that finishes the retire sat in that fold, among cards that can wait, while the old device still counts as the
 person. The restored device also showed the key card, whose button opens words that device does not hold.
@@ -3017,6 +3023,8 @@ answers `recoveryWordsHere` without showing the words or asking for the device's
 ## 2026-12-15 — What a person writes while their own address in a circle is retired is kept until it has moved (amends 2026-12-03, "A restored device holds its own statements until its history answered"; Fable ruled)
 
 **Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
 
 **Context:** a phone restored from a file older than the last re-key comes back at an address the members have retired.
 A member's answer lifted the hold there, the line was signed with the retired address, was shown as sent, and reached
@@ -3049,6 +3057,8 @@ says "once it is here", which never comes. Before this the line was shown as sen
 
 **Status:** decided; built with this entry.
 
+**Limits for a person:** unchanged
+
 **Context:** the sender check asks a circle's roster only for what arrives at a circle address. At the person's and the
 device's own address anyone may write, because that is where a contact begins. A catch-up request was answered there
 without asking who sent it.
@@ -3071,6 +3081,8 @@ is not told that its address is retired, until its own retire moved it to an add
 ## 2026-12-16 — Nobody becomes a member without what they bring at the join (Fable ruled)
 
 **Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
 
 **Context:** a joiner's request carries a pair signed by their member key: whose recovery words may speak for them, and
 their first person key (`joinPair.js`). It was optional: an app that left it out was let in. Such a member's later keys
@@ -3102,6 +3114,8 @@ not read the change yet still admits.
 
 **Status:** decided; built with this entry.
 
+**Limits for a person:** unchanged
+
 **Context:** a signed statement carries no time, so a device's log dates it when it lands. A restored phone caught up on
 a removal and a decision of nine days before, and told both under "today" to someone who was back in the circle.
 
@@ -3121,6 +3135,8 @@ the line twice. Other lines ("you are now an admin", "someone joined") still car
 ## 2026-12-16 — A retire goes above the highest epoch any member answers at, not the first (Fable ruled)
 
 **Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
 
 **Context:** the lost phone retired a device after the recovery file was made, and one member was away then. Restored from
 that file, the new phone asked where its members stand, and that member answered first, at the epoch before the re-key
@@ -3150,6 +3166,8 @@ holds (the entry after this one says how the person hears of it).
 ## 2026-12-16 — A retire speaks to a member who is behind from the address they answered at (Fable ruled)
 
 **Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
 
 **Context:** a member who missed a re-key admits only the address from before it, and refuses the one the phone goes
 to. With others in the circle they hear of the move from them. Alone in a circle with this person nobody tells them, so
@@ -3181,6 +3199,8 @@ the lower epochs of a later round are not asked once somebody answered, so nobod
 
 **Status:** decided; built with this entry.
 
+**Limits for a person:** unchanged
+
 **Context:** every retire and every device removal moves a person one epoch on. Past 16 their own recovery file was
 refused as not from this phrase, and their rows proved nothing.
 
@@ -3193,6 +3213,8 @@ of its circles before it is refused.
 ## 2026-12-16 — A restored device asks from every address it may have had at once, and moves only when a member answers (Fable ruled)
 
 **Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
 
 **Context:** before a retire, a restored device looks for the epoch its members hold. It moved to each in turn and waited
 one answer window there, so with everybody away a press took minutes. It counted up from where it stood: restored with the
@@ -3223,6 +3245,8 @@ off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove not
 
 **Status:** decided; built with this entry.
 
+**Limits for a person:** unchanged
+
 **Context:** on two phones the first retire after a restore said nobody had answered, with the member online. Her phone
 works through every greeting and question it gets, also from addresses it refuses: asked from some sixty at once, it came
 to the right one nine seconds after the window. The second press worked. Nothing was signed in between.
@@ -3232,6 +3256,9 @@ and the one the phone stands at, in every circle. Only when nobody answered a se
 likely ones again in front: a greeting that comes just after the first window would else reach a closed address. And a greeting a member
 sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
 admits. It stays a sign. Only an answer with the search's own id counts.
+So does an answer to an earlier search of this start that comes in at an address asked from now: a member back after
+being away works through what the last press asked first, and in CI that took the second press past its first window.
+It never counts as found (ruling of 2026-12-17: it says what was admitted then); same four-window ceiling.
 
 **Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
 

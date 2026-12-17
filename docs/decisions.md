@@ -3243,6 +3243,8 @@ off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove not
 
 **Status:** decided; built with this entry.
 
+**Limits for a person:** unchanged
+
 **Context:** on two phones the first retire after a restore said nobody had answered, with the member online. Her phone
 works through every greeting and question it gets, also from addresses it refuses: asked from some sixty at once, it came
 to the right one nine seconds after the window. The second press worked. Nothing was signed in between.

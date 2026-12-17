@@ -3,7 +3,7 @@
  * circle is held in which lane, what counts as an answer) is `v2/restoreHold.js`; this is its one composition over the
  * device: the record it keeps across starts, who is asked, and how long a ceremony waits.
  */
-import { createRestoreHold } from '../../v2/restoreHold.js';
+import { createRestoreHold, HISTORY_LOADING, heldRetireAnswer } from '../../v2/restoreHold.js';
 import { answersAsk } from '../../v2/ownAsk.js';
 import { createMemberAnswers } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';
@@ -31,8 +31,13 @@ const LANES = [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE
  * @param {() => void} a.hydrateAgain                      read the pod again now
  * @param {Function} a.seek                                look for the members at the root's other epochs (membersEpoch.js)
  * @param {number} a.waitMs                                how long a member gets to answer
+ * @param {() => string[]} [a.signedLanes]                 the lanes a ceremony signs in (the membership and key rails' kinds)
+ * @param {() => boolean} [a.hasConnectionPoint]           whether the person's own address has a connection point
+ * @param {() => Promise<object>} [a.circleNames]          the circles' names, by id, for a retire's refusal
+ * @param {() => Promise<string[]>} [a.aloneOffer]         the circles the recovery file listed with only this person
  */
-export async function createRestoreAnswers({ vault, restoredAt, addedBeside, memberships, siblingRowsOf, membersOf, ownRefOf, selfRefOf, askerId, ownAddressUsedElsewhere, hydrateAgain, seek, waitMs }) {
+export async function createRestoreAnswers({ vault, restoredAt, addedBeside, memberships, siblingRowsOf, membersOf, ownRefOf, selfRefOf, askerId, ownAddressUsedElsewhere, hydrateAgain, seek, waitMs,
+  signedLanes = () => [], hasConnectionPoint = () => false, circleNames = async () => ({}), aloneOffer = async () => [] }) {
   // The first start after a phrase restore marks the hold, keyed by the restore's own time (the key check it sealed); a
   // device restored before the mark existed, or whose hold lifted, is not held. While held, nothing is signed as an
   // address the registry dates before the restore, until the history read answered.
@@ -135,6 +140,32 @@ export async function createRestoreAnswers({ vault, restoredAt, addedBeside, mem
     if (!(await seek(left, root, { everyCircle: Boolean(sought), sought }))) return restoreHold.heldOf(circleIds, lanes);   // in vain: the pod may have answered meanwhile
     return restoreHold.askUntilAnswered(circleIds, lanes, waitMs, askHeldCircle);
   };
+  /**
+   * WHAT A HELD CEREMONY ANSWERS (restoreHold.js HISTORY_LOADING): the removal says how many circles; a retire names them,
+   * offers the ones the person may say they were alone in, says which devices it tombstoned already, and stays pending on
+   * Today until a retire goes through.
+   */
+  const heldAnswer = async (still, { retire = false, tombstoned = {} } = {}) => {
+    const noConnectionPoint = !hasConnectionPoint();
+    if (!retire) return { ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: still.length, noConnectionPoint };
+    console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
+    let names = {};
+    try { names = (await circleNames()) ?? {}; } catch { names = {}; }
+    await markRetirePending(true);
+    return heldRetireAnswer({ circles: still, names, offered: [...await aloneOffer()], noConnectionPoint, tombstoned });
+  };
+  /**
+   * THE ONE HISTORY REFUSAL both ceremonies run (the removal and the retire): in the lanes they sign, are any of
+   * `circleIds` held? Then `before` runs once (the retire's registry tombstones, which chain from nothing), the ceremony
+   * waits for the answers (`awaitAnswers`), and what is still held is refused in `heldAnswer`'s words. Null: it may sign.
+   */
+  const historyRefusal = async (circleIds, { root = null, sought = null, retire = false, before = null } = {}) => {
+    const lanes = signedLanes();
+    if (!(await restoreHold.heldOf(circleIds, lanes)).length) return null;
+    const tombstoned = before ? await before() : {};
+    const still = await awaitAnswers(circleIds, lanes, { root, sought });
+    return still.length ? heldAnswer(still, { retire, tombstoned }) : null;
+  };
   // the highest epoch a member answers this device at (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
   const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await membersOf(c)) ?? [], selfRefOf, askerId, waitMs });
   /** A catch-up answer came in. Every one is told, whether or not the hold still waits for it (a ceremony asks whether a
@@ -152,5 +183,5 @@ export async function createRestoreAnswers({ vault, restoredAt, addedBeside, mem
     ask: askHeldCircle,
   });
 
-  return { restoreHold, mayChain, awaitAnswers, memberAnswers, heldCircleAsk, setCatchUp, onChanged, markRetirePending, retireAgainIfUsed, askHeldCircle, askHistory, answered, retirePending: () => retirePending };
+  return { restoreHold, mayChain, awaitAnswers, historyRefusal, heldAnswer, memberAnswers, heldCircleAsk, setCatchUp, onChanged, markRetirePending, retireAgainIfUsed, askHeldCircle, askHistory, answered, retirePending: () => retirePending };
 }

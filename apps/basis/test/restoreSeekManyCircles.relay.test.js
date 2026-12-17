@@ -12,7 +12,9 @@
  *   4  with Bea away its retire asks everywhere and stays put; the relay refuses no address. What Bea had answered the
  *      old phone, and still kept for it, arrives now that the new one listens there: that is no answer to what this
  *      phone asked, so it lifts no hold and moves it nowhere
- *   5  with Bea there its retire finds her at epoch 7 in one search, the relay refuses no address, and Bea admits the phone in every circle
+ *   5  with Bea back, working through all she was asked meanwhile before she gets to this press, its retire still finds her at
+ *      epoch 7 (her answers to the first press keep the search open, and never count), the relay refuses no address, and Bea
+ *      admits the phone in every circle
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -28,6 +30,8 @@ import { rosterBindingVerifier, MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/me
 
 const CIRCLES = 8;
 const FILE_EPOCH = 6;
+/** How long Bea, back from being away, takes for everything she was asked meanwhile: longer than one answer window. */
+const BACKLOG_MS = 35_000;
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -38,7 +42,7 @@ describe('a phone restored with the phrase first, in eight circles', () => {
   afterEach(async () => { await teardown(...nodes.filter(Boolean)); try { await relay?.close?.(); } catch { /* */ } nodes = []; relay = null; vi.restoreAllMocks(); });
 
   /** Steps 1 to 3: the new phone, restored and with its file loaded, at the first epoch; Bea holds one above the file's. */
-  const restoredInEightCircles = async () => {
+  const restoredInEightCircles = async (count = CIRCLES) => {
     relay = await startJourneyRelay();
     const beaRef = {}; const newRef = {};
     const phone = await bootRealAgentNode('phone-mc', { agentOpts: { ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
@@ -50,7 +54,7 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     const rootAt = (epoch) => ({ epoch, seed: deriveCircleRoot(Bootstrap.fromMnemonic(phrase).deriveAgentSeed('default'), epoch) });
     await phone.agent.persona('default').switchCircleRoot(rootAt(FILE_EPOCH));
     const circles = [];
-    for (let i = 0; i < CIRCLES; i += 1) circles.push((await pairCircle(phone, bea, { name: `Kring ${i}`, handle: 'bea' })).groupId);
+    for (let i = 0; i < count; i += 1) circles.push((await pairCircle(phone, bea, { name: `Kring ${i}`, handle: 'bea' })).groupId);
     await bindCircleAddresses([phone, bea], circles);
 
     const exported = await phone.agent.callSkill('household', 'exportRecoveryFile', {});
@@ -117,9 +121,13 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     const presented = new Set([...circles.map((c) => node.agent.circleAddressFor(c)), ...before]);
     for (const r of on) { expect(r.taken.filter((a) => !presented.has(a)), 'an address it asked from is still at the relay').toEqual([]); for (const c of circles) expect(r.acked).toContain(node.agent.circleAddressFor(c)); }
 
-    bea._routerRef.fn = hears;
-    for (const env of waiting.splice(0)) hears(env);
+    // back, and slow: one message after another, the first press's questions first, as a phone works through what it gets
+    let perMessage = Math.ceil(BACKLOG_MS / Math.max(1, waiting.length)); let queue = Promise.resolve();
+    bea._routerRef.fn = (env) => { queue = queue.then(() => new Promise((go) => { setTimeout(go, perMessage); })).then(() => hears(env)).catch(() => {}); };
+    console.info(`[seek-time] Bea comes back to ${waiting.length} messages, ${perMessage} ms each`);
+    for (const env of waiting.splice(0)) bea._routerRef.fn(env);
     const r = await press();
+    perMessage = 0;   // the press is what this is about
     const about = said.filter((l) => l.includes('[restore-epoch]'));
     expect(refused, 'the relay refused an address').toEqual([]);
     expect(about.some((l) => l.includes(`a member answered at epoch ${FILE_EPOCH + 1} `)), `the search never found Bea: ${about.join(' | ')}`).toBe(true);
@@ -149,7 +157,7 @@ describe('a phone restored with the phrase first, in eight circles', () => {
   }, 600_000);
 
   it('a member whose first greeting comes just after the first window: the first press still finds her', async () => {
-    const { bea, node, circles, rootAt, said, press } = await restoredInEightCircles();
+    const { bea, node, circles, rootAt, said, press } = await restoredInEightCircles(3);   // about time, not the relay's room
     const hers = new Set([bea.pubKey, ...circles.map((c) => bea.agent.circleAddressFor(c))]);
     const right = new Set(circles.map((c) => deriveCircleAddress(rootAt(FILE_EPOCH + 1).seed, c)));   // where she admits the phone
     const receive = RelayTransport.prototype._receive;

@@ -1,6 +1,9 @@
 # The published packages — index
 
-The Onderling platform ships as npm packages under the `@onderling/*` scope. Applications —
+> **Use these from a checkout of this repository for now.** What is on npm is one early upload (July 2026). It is
+> incomplete: `npm install @onderling/sdk` fails, because two packages it needs are not there.
+
+The Onderling platform is a set of packages under the `@onderling/*` scope, meant to be installed from npm. Applications —
 including our own — are shells over the same published surface: the user's pod, the transports,
 and the exchange protocols. This index lists wave 1; more packages join as their APIs settle.
 

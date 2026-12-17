@@ -85,7 +85,7 @@ export function addressHolderIn(rows, address) {
  * @param {Function} deps.verifyCircleAddressAnnouncement the deny-by-default proof verifier.
  * @param {Function} deps.simulateSync                    the `_sync` shape producer.
  * @param {object} args
- * @param {object} args.a          the parsed skill data (`{groupId, memberWebid?, circleAddress, circleAddressProof, personaProperties?}`).
+ * @param {object} args.a          the parsed skill data (`{groupId, memberWebid?, circleAddress, circleAddressProof, personaProperties?, notOnRoster?}`).
  * @param {string} args.from       the authenticated caller (envelope sender).
  * @param {?string} args.localActor this device's own webid (the LOCAL-carrier discriminator).
  * @returns {Promise<object>} `{ ok:true, groupId, memberWebid, circleAddress, patched, created, unchanged }`
@@ -144,6 +144,11 @@ export async function recordCircleAddress(
     // address behind the primary, in announce order. Only pairs carrying their proof survive — an address that
     // cannot be re-proven downstream never enters the set (deny-by-default, the same rule `deriveRoster` applies).
     const choosePrimary = a.primary === true;
+    // FOR SOMEBODY NOT ON THE ROSTER HERE (`notOnRoster`, the announce door's own call): the address goes into an
+    // announce row of its own, never into the row of a join they made before and were removed or left after. Written
+    // there, it was taken as known from that join and stood on their row when they were let in again (2026-12-17); in
+    // an announce row it counts only once it is shown to be theirs (deriveRoster).
+    const keptApart = isLocalCall && a.notOnRoster === true;
     // THE MEMBER'S WORD FOR THE ADDRESS (`memberProof`, by their person key at a version), kept per address beside the
     // pairs: the roster keeps an address only on a word of the member's current key. A word at a higher version
     // replaces a lower one, never the other way, so an old word told again changes nothing.
@@ -184,6 +189,7 @@ export async function recordCircleAddress(
     };
     for (const it of forGroup) {
       const src = it.source ?? {};
+      if (keptApart && src.channel !== 'announce') continue;
       let next = null;
       if (src.redeemedBy === webid) {
         // Unchanged only when NEITHER the address NOR the release moved — an announcement that

@@ -28,7 +28,8 @@
  * THE LIKELIEST FIRST, IN A ROUND OF THEIR OWN: the highest live one on the rows, the two above what they prove, and where
  * the device stands. The others are asked only when nobody answered there. A member's phone works through every greeting and
  * every question it gets, also from the addresses it refuses: asked from some sixty at once it came to the right one nine
- * seconds after the window (phone walk 2026-12-16).
+ * seconds after the window (phone walk 2026-12-16). The second round asks from the likeliest again, first in its list: a
+ * member whose greeting comes just after the first window would otherwise reach an address closed again.
  *
  * Only which epochs are asked, and the one move, live here; the asking is the agent's (membersEpoch.js).
  */
@@ -66,13 +67,10 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
     const asked = (list) => [...new Set(list)].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch);
     const likely = max ? [...asked([top, ...up.slice(0, LIKELY_STEPS)]), ...(here ? [startEpoch] : [])] : (here ? [startEpoch] : []);
     const others = max ? asked([...up, ...rest]).filter((e) => !likely.includes(e)) : [];
-    const tried = [];
-    let found = null;
-    for (const round of [likely, others]) {
-      if (found !== null || !round.length) continue;
-      tried.push(...round);
-      found = await answeredAmong(round);
-    }
+    const tried = [...likely, ...others];
+    let found = likely.length ? await answeredAmong(likely) : null;
+    if (found !== null) tried.length = likely.length;
+    else if (others.length) found = await answeredAmong(tried);   // the likely ones again: their greeting may come just now
     if (!tried.length) return { found, tried };
     if (found === null) {
       logger.info?.(`[restore-epoch] no member answered at epochs ${tried.join(', ')}: still at ${startEpoch}`);

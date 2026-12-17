@@ -127,7 +127,7 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
     for (const c of circles) expect(await until(async () => ((await admits(c, node.agent.circleAddressFor(c))) ? true : null), { timeout: 60_000, step: 250 }), `Bea never admitted the phone in ${c}`).toBe(true);
-  }, 600_000);
+  }, 900_000);
 
   it('a member whose phone needs 100 ms for every message it gets, also the ones it refuses: the first press finds her', async () => {
     const { bea, node, circles, admits, said, press } = await restoredInEightCircles();
@@ -146,5 +146,28 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     expect(r?.ok, `${JSON.stringify(r)} ${said.filter((l) => l.includes('[restore-epoch]')).join(' | ')}`).toBe(true);
     expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
     for (const c of circles) expect(await until(async () => ((await admits(c, node.agent.circleAddressFor(c))) ? true : null), { timeout: 120_000, step: 500 }), `she never admitted the phone in ${c}`).toBe(true);
+  }, 600_000);
+
+  it('a member whose first greeting comes just after the first window: the first press still finds her', async () => {
+    const { bea, node, circles, rootAt, said, press } = await restoredInEightCircles();
+    const hers = new Set([bea.pubKey, ...circles.map((c) => bea.agent.circleAddressFor(c))]);
+    const right = new Set(circles.map((c) => deriveCircleAddress(rootAt(FILE_EPOCH + 1).seed, c)));   // where she admits the phone
+    const receive = RelayTransport.prototype._receive;
+    let waiting = []; let handled = 0; let opens = null;
+    vi.spyOn(RelayTransport.prototype, '_receive').mockImplementation(function take(env) {
+      if (!hers.has(env?._to)) return receive.call(this, env);
+      handled += 1;
+      if (!waiting) return receive.call(this, env);
+      waiting.push(() => receive.call(this, env));
+      // the first message from the right address starts her clock: half a second more than the app's window
+      if (right.has(env._from)) opens ??= setTimeout(() => { const all = waiting; waiting = null; for (const go of all) go(); }, 15_500);
+      return undefined;
+    });
+    const r = await press();
+    console.info(`[seek-time] the late member had got ${handled} messages`);
+    expect(opens, 'she was never asked from the right address: this proves nothing').not.toBe(null);
+    expect(waiting, 'the press was over before her phone got to work').toBe(null);
+    expect(r?.ok, `${JSON.stringify(r)} ${said.filter((l) => l.includes('[restore-epoch]')).join(' | ')}`).toBe(true);
+    expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
   }, 600_000);
 });

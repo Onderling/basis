@@ -13,10 +13,10 @@ const harness = (answersAt, steps = 6) => {
 };
 
 describe('a restored device finds the epoch its members hold', () => {
-  it('asks from the likeliest first, the others at once after that, and moves once, to the one a member answered at', async () => {
+  it('asks from the likeliest first, then from all at once, the likeliest in front, and moves once, to the one a member answered at', async () => {
     const { seek, moves, asked } = harness([5]);
     expect(await seek.seek(0)).toEqual({ found: 5, tried: [1, 2, 3, 4, 5, 6] });
-    expect(asked).toEqual([[1, 2], [3, 4, 5, 6]]);
+    expect(asked).toEqual([[1, 2], [1, 2, 3, 4, 5, 6]]);
     expect(moves).toEqual([5]);
   });
 

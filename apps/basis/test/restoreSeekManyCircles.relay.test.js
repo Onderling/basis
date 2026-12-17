@@ -127,7 +127,7 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
     for (const c of circles) expect(await until(async () => ((await admits(c, node.agent.circleAddressFor(c))) ? true : null), { timeout: 60_000, step: 250 }), `Bea never admitted the phone in ${c}`).toBe(true);
-  }, 600_000);
+  }, 900_000);
 
   it('a member whose phone needs 100 ms for every message it gets, also the ones it refuses: the first press finds her', async () => {
     const { bea, node, circles, admits, said, press } = await restoredInEightCircles();

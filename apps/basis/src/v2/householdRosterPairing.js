@@ -43,7 +43,9 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
     // Per-circle (OBJ-2 Phase 6): pair the member into THIS circle's mirror, not a global roster.
     if (m?.addr && m.addr !== self) { want.add(m.addr); try { agent.addCirclePeer(circleId, m.addr); added += 1; } catch { /* */ } }
   }
-  if (gidx) indexCircle(gidx, circleId, rows);
+  // ADDS only: this is the narrow read (no caller, no founders, not the spine fold); only the members read below
+  // (`bindCircleAddressKeysFor`) sets the circle exactly, so a founder it named is never taken out here
+  if (gidx) for (const m of rows) for (const key of [m?.addr, m?.webid, m?.pubKey]) if (typeof key === 'string' && key) { try { gidx.add(circleId, key); } catch { /* never fatal */ } }
 
   // ── AND UNPAIR WHOEVER THE ROSTER NO LONGER NAMES ───────────────────────────────────────────────
   // This loop used to only ADD. The recipient set could therefore never shrink, so a removed member
@@ -121,8 +123,8 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
  * per-circle address, a DM FROM the global key, and "which kringen am I in with this sender" must answer
  * either. Idempotent, and the index never breaks priming or pairing.
  */
-/** The circle's members in the index are exactly the rows read, by every key a row names; who left, leaves (the same
- *  as the circle peers above). An empty read changes nothing: far likelier a failed read than an empty circle. */
+/** The circle's members in the index are exactly the rows of a FULL members read (`listGroupMembers`), by every key a
+ *  row names; who left, leaves. An empty read changes nothing: far likelier a failed read than an empty circle. */
 function indexCircle(gidx, circleId, rows) {
   if (!rows.length) return;
   try { gidx.setCircle(circleId, rows.flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }

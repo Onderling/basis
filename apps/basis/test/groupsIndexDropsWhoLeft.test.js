@@ -60,4 +60,20 @@ describe('the groups index follows the roster down, as the circle peers do', () 
     await new Promise((go) => { setTimeout(go, 20); });
     expect(agent._circleGroupsIndex.groupsFor('bea'), 'a removal heard of leaves her "sharing a circle" until the next start').toEqual([]);
   });
+  it('the narrow roster read never takes anyone OUT: a founder the full read named stays when the feed runs', async () => {
+    // listGroupRoster omits the caller and the founders (it is not the spine fold); only listGroupMembers may set a circle
+    const full = [{ addr: 'ann', webid: 'ann' }, { addr: 'fay', webid: 'fay', role: 'founder' }, { addr: 'bea', webid: 'bea' }];
+    let membersRead = 'ok';
+    const agent = agentWith({ current: full });
+    agent.callSkill = async (_app, op) => {
+      if (op === 'listGroupRoster') return { members: [{ addr: 'bea', webid: 'bea' }] };
+      if (op === 'listGroupMembers') { if (membersRead !== 'ok') throw new Error('read failed'); return { members: full }; }
+      return null;
+    };
+    await bindCircleAddressKeysFor({ agent, circleId: 'c1' });
+    expect(agent._circleGroupsIndex.groupsFor('fay')).toEqual(['c1']);
+    membersRead = 'fails';   // the feed's own full read fails this time
+    await feedHouseholdRoster({ agent, circleId: 'c1' });
+    expect(agent._circleGroupsIndex.groupsFor('fay'), 'the narrow read took a founder out').toEqual(['c1']);
+  });
 });

@@ -148,6 +148,7 @@ import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.j
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
 import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
+import { personKeyAt, provenFounding } from '../../v2/creationProof.js';
 import { createFoundingFacts, mintAtCreate } from '../../v2/foundingFacts.js';
 import { householdAtBoot } from '../../v2/householdBotStore.js';
 import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
@@ -294,8 +295,8 @@ async function giveFreshSeedIfShared(vault, forbiddenPubKeys, healed) {
 
 import { restoreOwnerRoot, handPersonasInto, personaWireAt, RESTORE_PENDING_KEY, RESTORE_KEY_CHECK, DEFAULT_PROFILE } from './ownerRootRestore.js';
 import { epochsFromOwnAddresses, restoreEpochsOf, receivedSelfEpochs } from './restoreEpochFromFile.js';
-import { createMembersEpoch } from './membersEpoch.js';
 import { tombstonesOn, writeTombstones } from './deviceTombstones.js';
+import { createMembersEpoch, pressSearches } from './membersEpoch.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
 import { createCircleRootHandOver, CIRCLE_ROOT_SUBTYPE } from './circleRootHandOver.js';
@@ -322,6 +323,7 @@ import { createSelfEnrolCutover } from './selfEnrolCutover.js';
 import { phraseIsThisPerson, deviceLockLets } from './ownerPhrase.js';
 import { makeAgentTrailEntry, EventLog } from '../../eventLog.js';
 import { createRestoreHold, HISTORY_LOADING, heldRetireAnswer, isHandedFounding, resayCreation } from '../../v2/restoreHold.js';
+import { answersAsk } from '../../v2/ownAsk.js';
 import { createAddressStanding } from '../../v2/addressStanding.js';
 import { createMemberAnswers } from '../../v2/restoreEpochSeek.js';
 import { createHeldCircleAsk } from '../../v2/heldCircleHeard.js';   // a held circle asks again when someone in it is heard
@@ -697,11 +699,13 @@ export async function createRealHouseholdAgent(opts = {}) {
   const restoreHoldListeners = new Set();
   const restoreHoldChanged = () => { for (const fn of restoreHoldListeners) { try { fn(); } catch { /* one listener never stops another */ } } };
   const markRetirePending = async (pending) => {
-    if (!restoreHoldMark || restoreRetirePending === (pending === true)) return;   // a device not restored has no retire to finish
-    restoreRetirePending = pending === true;
+    const first = restoreHoldMark && !pending && !restoreHoldMark.retiredHere;   // the first retire from here: kept, also where none was due (an added device)
+    if (!restoreHoldMark || (!first && restoreRetirePending === (pending === true))) return;   // a device not restored has no retire to finish
+    restoreRetirePending = pending === true; if (first) restoreHoldMark.retiredHere = true;   // what `retireAgainIfUsed` waits for
     try { await hostVault.set(RESTORE_HOLD_KEY, JSON.stringify(restoreHoldMarkNow())); } catch { /* said for this start at least */ }
     restoreHoldChanged();
   };
+  const retireAgainIfUsed = async (circleIds) => { if (restoreHoldMark?.retiredHere) for (const c of circleIds) if (await membershipRail?.ownAddressUsedElsewhere?.(c)) return markRetirePending(true); };   // the retire went to an address the lost phone holds (membershipRail.js): one more press
   const restoreHold = createRestoreHold({
     held: !!restoreHoldMark && !restoreHoldMark.lifted,
     // A circle on the registry may have history; one that is not has none to fork. The membership's date cannot tell a
@@ -756,25 +760,22 @@ export async function createRealHouseholdAgent(opts = {}) {
    * A HELD CEREMONY WAITS FOR ITS ANSWERS: the circles of `circleIds` still held in the lanes it signs in (membership for
    * the revokes, the key lane for the rotations) are asked now, and the ceremony waits the catch-up's window for them.
    * Returns the circles still held after that: none → it may sign; any → it signs nothing and says why. With the owner
-   * `root` (a ceremony), circles nobody answered are asked again from the root's other epochs (restoreEpochSeek.js).
+   * `root` (a ceremony), circles nobody answered are asked again from the root's other epochs (restoreEpochSeek.js); a retire (`sought`) asks all.
    */
   const awaitRestoreAnswers = async (circleIds, lanes, { root = null, sought = null } = {}) => {
     const held = await restoreHold.heldOf(circleIds, lanes);
     if (!held.length) return held;
     hydrateAgainNow();   // the person acts now: the pod is read again now, not at the end of a growing back-off
-    for (const c of held) askHeldCircle(c, lanes);
-    const left = await restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
+    const left = await restoreHold.askUntilAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS, askHeldCircle);
     if (!left.length || !root) return left;
-    if (!(await seekMembersEpoch(left, root, { sought }))) return restoreHold.heldOf(circleIds, lanes);   // in vain: the pod may have answered meanwhile
-    for (const c of left) askHeldCircle(c, lanes);
-    return restoreHold.whenAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS);
+    if (!(await seekMembersEpoch(left, root, { everyCircle: Boolean(sought), sought }))) return restoreHold.heldOf(circleIds, lanes);   // in vain: the pod may have answered meanwhile
+    return restoreHold.askUntilAnswered(circleIds, lanes, RESTORE_ANSWER_WAIT_MS, askHeldCircle);
   };
   // set beside the re-key, where the persona's move lives: true when a later epoch answered and was kept
   let seekMembersEpoch = async () => false;
   let otherEpochs = null;   // …and the addresses listened at while it searches (otherEpochs.js)
-  // does a member answer this device where it stands now (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
-  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [], selfRefOf: (c) => circleSelfRef(c), addressOf: (c) => circleAddressFor(c),
-    ask: (c) => askHeldCircle(c, [MEMBERSHIP_LANE, GOVERNANCE_KIND, KEY_LANE, ITEMS_LANE, CHAT_LANE]), waitMs: RESTORE_ANSWER_WAIT_MS });
+  // the highest epoch a member answers this device at (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
+  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? [], selfRefOf: (c) => circleSelfRef(c), askerId: restoreAskId, waitMs: RESTORE_ANSWER_WAIT_MS });
   /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
    *  member walk never asks them), then the members. Never waits. */
   async function askHeldCircle(c, lanes) {
@@ -5088,7 +5089,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     keys: { aloneAdmin: RESTORE_ALONE_ADMIN_KEY, foundings: RESTORE_FOUNDINGS_KEY }, from: circleSelfRef(circleId), foundings, joinPairFor,
     addressAndProof: () => { const address = circleAddressFor(circleId); return { address, proof: signCircleLinkFromSeed(circleSeedFor(circleId), circleId, circleId, address, circleSelfRef(circleId)) }; },
     handle: async () => (await rawPinboard('whoAmI', {}))?.handle, identity: personaOf(circleId) === persona ? chatId : personaOf(circleId).chatId,
-    commitmentFor: ceremonyCommitmentFor, statementOf: creationStatement,
+    commitmentFor: ceremonyCommitmentFor, statementOf: creationStatement, wordAt: (address, version) => memberProofFor(circleId, address, version),
   });
   /** The circles the last recovery file listed with only this person (RESTORE_ALONE_KEY); none when unreadable. */
   const restoreAloneOffer = async () => {
@@ -5165,7 +5166,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // statement, cannot fork, and a merge never undoes them, so the person's own devices and helpers refuse the old
       // devices from now (the own-devices grants, an enrol offer). The circles still count them until the revokes land.
       const signedLanes = [membershipRail?.entryKind, keyRail?.entryKind].filter(Boolean);
-      const sought = new Set();   // one press seeks the members' epoch once
+      const sought = pressSearches();   // one press seeks the members' epoch once
       const retireNothing = async (still, tombstoned) => {
         console.info(`[replace-device] refused: ${HISTORY_LOADING} (${still.length} circle(s) whose history did not answer)`);
         let names = {};
@@ -5264,12 +5265,12 @@ export async function createRealHouseholdAgent(opts = {}) {
         try { keyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: own }); }
         catch (err) { keysUndone.push(pid); console.warn(`[replace-device] the person key of ${pid} did not rotate: ${err?.message ?? err}`); }
         if (!rt?.circleRoot) continue;
-        rekeys[pid] = await rekeyPersona({ root, pid, circleIds: own })
+        rekeys[pid] = await rekeyPersona({ root, pid, circleIds: own, behind: sought.behind.get(pid) })
           .catch((err) => ({ ok: false, reason: err?.message ?? 'rekey-failed' }));
       }
       const rekey = rekeys[primaryId] ?? null;
       const personaRekeys = Object.fromEntries(Object.entries(rekeys).filter(([pid]) => pid !== primaryId));
-      await markRetirePending(false);
+      await markRetirePending(false).then(() => retireAgainIfUsed(held));   // …a history that came in meanwhile counts too
       const { default: personKeyVersion = null, ...personaKeyVersions } = keyVersions;
       return [DataPart({
         ok: true, ...(keysUndone.length ? { outcome: 'partial', undone: keysUndone.map((pid) => `person-key:${pid}`) } : { outcome: 'ok' }),
@@ -5277,7 +5278,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         ...(Object.keys(personaKeyVersions).length ? { personaKeyVersions } : {}),
         retiredDevices: retired.map((r) => r.deviceId).filter(Boolean),
         firstDeviceRetired: retired.some((r) => r.deviceId === firstId),
-        retiredIn: retiredAddresses, circles: retiredAddresses.length, historyKeys, rotated, known,
+        retiredIn: retiredAddresses, circles: retiredAddresses.length, historyKeys, rotated, known, ...(sought.silent.size ? { silentMembers: [...sought.silent.values()] } : {}),
         ...(rekey ? { rekey } : {}),
         ...(Object.keys(personaRekeys).length ? { personaRekeys } : {}),
       })];
@@ -5313,10 +5314,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     return rotatePastOwnOld(c, exclude);
   };
   // a re-keyed persona's next address, said in a circle: before the move, and once more after it (addressIntroductions.js)
-  const { introduceNext, introduceLeftAgain } = createAddressIntroductions({
+  const { introduceLeftAgain, ...introductions } = createAddressIntroductions({
     personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), rootMove, speakAsHeard,
     currentAddressAnnouncement: (c) => currentAddressAnnouncement(c), memberProofFor: (c, address) => memberProofFor(c, address),
-    personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit,
+    personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit, otherEpochs: () => otherEpochs,
   });
   // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
   const { pullHeldCircle, retryHeldRotation, retryHeldRotations } = createHeldRotations({
@@ -5333,10 +5334,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       return tips.length === 1 ? tips[0].hash : null;   // a forked chain has no single place it stopped
     } catch { return null; }
   };
-  otherEpochs = createOtherEpochs({ secure: sa, register: registerCircleSelf, rootMove, relaysFor: (c) => relaysFor(c), send: (to, payload, o) => peerSend(to, payload, o), askerId: restoreAskId });
+  otherEpochs = createOtherEpochs({ secure: sa, register: registerCircleSelf, rootMove, relaysFor: (c) => relaysFor(c), send: (to, payload, o) => peerSend(to, payload, o) });
+  sa.agent.on('peer', ({ address, to }) => memberAnswers.greeted({ from: address, to }));   // a member's greeting: an answer may be on its way
   // the epoch the members hold: read off this self's rows, and sought by a ceremony on a restored device (membersEpoch.js)
   const membersEpoch = createMembersEpoch({
-    held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers, otherEpochs,
+    held: () => restoreHold.status().held, personas, pidOf, selfRefOf: (c) => circleSelfRef(c), callSkill: (...a) => callSkill(...a), memberAnswers, otherEpochs, askHistory: async (c) => { for (const lane of [GOVERNANCE_KIND, ITEMS_LANE, CHAT_LANE]) if ((await restoreHold.heldOf([c], [lane])).length) askHeldCircle(c, [lane]); },
     ownAddressRetired: async (c) => (await membershipRail?.ownAddressRetired?.(c)) === true, rootMove,
   });
   seekMembersEpoch = membersEpoch.seekMembersEpoch;
@@ -5363,8 +5365,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   });
   // the re-key of a persona, its five steps (personaRekey.js); what it leaves is kept first, and retired by the root's reveal
   const rekeyPersona = createPersonaRekey({
-    personas, pidOf, circleAddressFor, callSkill: (...a) => callSkill(...a), signsHere: (c) => signsHere(c), takePointFrom, membersEpoch, rootMove, speakAsHeard,
-    introductions: { introduceNext, introduceLeftAgain }, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft,
+    personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), signsHere: (c) => signsHere(c), takePointFrom, membersEpoch, rootMove, speakAsHeard,
+    introductions: { introduceLeftAgain, ...introductions }, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft,
     keepWhatItOpens: async (circles) => {
       for (const c of circles) {
         try {
@@ -5747,9 +5749,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // the circle's self vouches for an address of its own with its CURRENT person key (core circleAddressAnnouncement.js,
   // `memberProof`): the key a revoke rotates, never the static member key every device of the person keeps. Only the
   // member proof message for this circle's self, never a string a caller chooses. No person key here: no vouch.
-  const memberProofFor = (circleId, address) => {
+  const memberProofFor = (circleId, address, version = null) => {   // `version`: only for a creation, whose pair names the first one
     if (typeof address !== 'string' || !address) return null;
-    return signMemberProof(personaOf(circleId)?.personKey ?? null, circleId, address, circleSelfRef(circleId));
+    return signMemberProof(personKeyAt(personaOf(circleId), version, ownerRoot), circleId, address, circleSelfRef(circleId));
   };
   // …and the statement on this circle's lane that made that version current (the ceremony's root-revealed `person-key`),
   // carried beside the proof: a member who has not folded it yet takes it from there instead of waiting for the lane
@@ -7241,8 +7243,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         return (s, ctx) => { const ok = gate(s, ctx); if (!ok) processRefusalLog().note({ tag: 'gate', lane: 'membership', check: s?.kind === 'role' ? 'role' : 'removal', reason: 'not allowed by the circle rule' }); return ok; };
       };
     };
-    // the ceremony retirements alone — what the spineless roster folds (they bind by the root's reveal, no recursion)
-    membershipRead.ceremony = (circleId) => membershipRail.readVerifiedBodies(circleId, { kinds: ['address-revoke'] });
+    // the ceremony retirements and the later person keys alone — what the spineless roster folds (they bind by the root's reveal, no recursion)
+    membershipRead.ceremony = (circleId) => membershipRail.readVerifiedBodies(circleId, { kinds: ['address-revoke', PERSON_KEY_KIND] });
     // the statements this lane took in, each checked as it landed, its author as the member it names: what the plain
     // trail reads whose phrase may speak for a member from (no binding is asked again here, so no recursion)
     membershipRead.landed = (circleId) => (membershipRail.storedStatements(circleId) ?? [])
@@ -9240,13 +9242,11 @@ export async function createRealHouseholdAgent(opts = {}) {
           realArgs = { ...realArgs, circleAddress: circleAddressFor(realArgs.groupId) };
         } catch { /* address derivation is additive — never block the redeem/create */ }
       }
-      // A founder proves their address in the creation statement, as a joiner proves theirs on the trail.
-      if (realOpId === 'createGroupV2' && typeof realArgs.circleAddress === 'string' && realArgs.circleAddress && !realArgs.circleAddressProof) {
-        try {
-          const proof = signCircleLinkFromSeed(circleSeedFor(realArgs.groupId), realArgs.groupId, realArgs.groupId, realArgs.circleAddress, circleSelfRef(realArgs.groupId));
-          if (proof) realArgs = { ...realArgs, circleAddressProof: proof };
-        } catch { /* unproven: the founder's row shows no address, as before the statement carried it */ }
-      }
+      // A founder proves their address in the creation statement, as a joiner proves theirs on the trail (creationProof.js).
+      if (realOpId === 'createGroupV2') realArgs = provenFounding(realArgs, {
+        proofOf: (gid, address) => signCircleLinkFromSeed(circleSeedFor(gid), gid, gid, address, circleSelfRef(gid)),
+        wordOf: (gid, address) => memberProofFor(gid, address, foundings.heldPersonKeyOf(gid, circleSelfRef(gid))?.version ?? null),
+      });
       // …and says their handle there, as a joiner does with the handle they join under: the founder never joins,
       // so without it the founder is nameless on every other member's roster.
       if (realOpId === 'createGroupV2' && !realArgs.peerDisplay) {
@@ -11787,7 +11787,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered, and `retirePending`:
      *  a retire the hold stopped that no retire has finished since (Today's set-up strip says so). */
     // every answer is told, whether or not the hold still waits for it: a ceremony asks whether a member answers HERE
-    restoreCatchUpAnswered: (circleId, lane, from = null, to = null) => { memberAnswers.tell({ circleId, lane, from, to }); return restoreHold.answerCircle(circleId, lane); },
+    restoreCatchUpAnswered: (circleId, lane, from = null, to = null, asker = null) => { memberAnswers.tell({ circleId, lane, from, to, asker }); if (lane === MEMBERSHIP_LANE) retireAgainIfUsed([circleId]).catch(() => {}); return answersAsk(asker, restoreAskId) ? restoreHold.answerCircle(circleId, lane) : false; },
     // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,

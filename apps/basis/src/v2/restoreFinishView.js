@@ -13,6 +13,7 @@
  *   recovery file lists with only this person: the shell paints the line and one button that runs `confirmAloneIn`,
  *   then retries; null when there are none. `noPoint` — the history could not be checked because this device has no
  *   connection point: the shell paints the line and one button that opens the connection points; null otherwise.
+ *   `silent` — the members who did not answer a retire that went through (`silentMembersLine`), only when there are any.
  */
 import { HISTORY_LOADING } from './restoreHold.js';
 
@@ -37,6 +38,22 @@ export function heldRetireView(out, { t = null } = {}) {
   // no answer will come until one is set; the line says so and where, rather than leaving "try again" to fail again
   const noPoint = out?.noConnectionPoint === true ? { lineKey: 'circle.restore_finish.no_point_line', buttonKey: 'circle.vandaag.onboarding_reach_add' } : null;
   return { circles: namesOf(held), alone, noPoint };
+}
+
+/** How many of the members who did not answer are named; the rest are counted. */
+const NAMED = 3;
+/**
+ * WHO DID NOT ANSWER a retire that went through, by name, as both doors to it say it: such a member may know of a move
+ * the retire could not, and then it takes one more press. Null when everybody answered.
+ * @param {object|null} out  the op's answer (`silentMembers`: names, null where a member has none)
+ * @returns {{lineKey: string, lineParams: {names: string}}|null}
+ */
+export function silentMembersLine(out) {
+  const all = Array.isArray(out?.silentMembers) ? out.silentMembers : [];
+  if (!all.length) return null;
+  const named = all.filter((n) => typeof n === 'string' && n.trim()).slice(0, NAMED);
+  const more = all.length - named.length;
+  return { lineKey: 'circle.restore_finish.silent_line', lineParams: { names: [...named, ...(more ? [`+${more}`] : [])].join(', ') } };
 }
 
 export function restoreFinishOutcome(inst, { t = null } = {}) {
@@ -68,7 +85,8 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
   else messageKey = 'circle.restore_finish.err_failed';
   const retired = inst?.steps?.retire?.out?.retiredDevices;
   const retiredCount = retireOutcome === 'ok' && produces.intent === 'lost' && Array.isArray(retired) ? retired.length : 0;
-  return { messageKey, messageParams, retry: !!retireOutcome && retireOutcome !== 'ok', retiredCount, closeAtOnce: false, alone, noPoint };
+  const silent = retireOutcome === 'ok' ? silentMembersLine(inst?.steps?.retire?.out) : null;
+  return { messageKey, messageParams, retry: !!retireOutcome && retireOutcome !== 'ok', retiredCount, closeAtOnce: false, alone, noPoint, ...(silent ? { silent } : {}) };
 }
 
 /**

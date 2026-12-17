@@ -15,7 +15,7 @@ import { GOV_EVENT } from './governanceLog.js';
 import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
 import { RECORD_STATEMENTS } from '@onderling/item-store';
-import { ownAsk } from './ownAsk.js';
+import { ownAsk, askerOf, answerTo } from './ownAsk.js';
 
 export const GOV_CATCHUP_REQUEST = 'circle-governance-catchup-request';
 export const GOV_CATCHUP_BATCH   = 'circle-governance-catchup-batch';
@@ -90,7 +90,8 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
       // nothing to serve — silence, not an empty batch; unless the asker needs to hear it (a restored device holds its
       // statements in this circle until a lane has answered: "I hold nothing here" is that answer — restoreHold.js)
       if (served.length === 0 && payload.answerEmpty !== true) return;
-      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served }, { circleId });
+      // the answer names its question: it can be held a long time, and come when another one is out (ownAsk.js)
+      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload) }, { circleId });
     } catch { /* serving is best-effort — the requester retries on its next reconnect */ }
   }
 
@@ -131,7 +132,7 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     // a batch ARRIVED and was ingested, whatever it added: this device now holds what that source holds for the circle
     // (a new point waits for this before it signs — it may already have held all of it)
     if (typeof onBatchFrom === 'function') {
-      try { onBatchFrom(circleId, _fromPeerAddr, to); } catch { /* the listener never breaks ingest */ }
+      try { onBatchFrom(circleId, _fromPeerAddr, to, askerOf(payload)); } catch { /* the listener never breaks ingest */ }
     }
     return { landed, refused: refused.length };
   }

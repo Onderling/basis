@@ -11,6 +11,7 @@
 import { selfRefIn } from './selfRef.js';
 import { inAuthorChainUpTo } from './authorChainCut.js';
 import { verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
+import { creationBindsItself } from './creationProof.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { membershipManifest, MEMBERSHIP_LANE } from './membershipManifest.js';
@@ -209,6 +210,9 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
         const upTo = ownRetiredCut(circleId, author, ref);
         if (upTo && inAuthorChainUpTo(chainFor(circleId), author, upTo, hash)) return true;
       }
+      // THE CREATION PROVES ITSELF: the founder never joins, so no roster may know their address yet (creationProof.js)
+      if (kind === 'create' && creationBindsItself({ circleId, author, ref, subject, payload },
+        typeof storedFor === 'function' ? (storedFor(circleId) ?? []).map((st) => st?.body) : [])) return true;
       // SPINELESS, for the same reason as the base verifier above. One read per burst (the waist's window), and a row
       // that landed is seen by the next check, whether it adds a binding (a second device's first act) or cuts one.
       // a RETIRED address still binds what it signed before it stopped — a re-key retires the address the person's whole
@@ -277,6 +281,19 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     try {
       const mine = (await circleIdentityFor(circleId))?.pubKey;
       return !!mine && ownRetirement(circleId, mine, refIn(circleId)) !== null;
+    } catch { return false; }
+  };
+  /**
+   * Whether ANOTHER device signed on this lane as the address this one speaks from now, without knowing of this one. What
+   * an address signs is one chain, and each device that takes an address over goes on from its last statement; two first
+   * statements are two devices that each thought the address was new. After a retire that moved here, that other one is
+   * the lost phone: nobody who knew of its move was there to say so, and it still counts as the person.
+   */
+  rail.ownAddressUsedElsewhere = async (circleId) => {
+    try {
+      const mine = (await circleIdentityFor(circleId))?.pubKey;
+      const firsts = new Set((rail.storedStatements?.(circleId) ?? []).map((x) => x?.body).filter((b) => b?.author === mine && b.hash && !b.parentHash).map((b) => b.hash));
+      return !!mine && firsts.size > 1;
     } catch { return false; }
   };
   railRef.current = rail;

@@ -114,4 +114,18 @@ describe('somebody else opens the invite of someone who is not an admin of the c
     await until(async () => ((await readRoster(w.bob, w.groupId)).find((m) => m.webid === w.bob.pubKey)?.role === 'member' ? true : null), { timeout: 15_000, step: 200 });
     await refusedEverywhere(w, cas);
   }, 120_000);
+
+  it.each([
+    ['was removed', async (w) => { expect((await removeCircleMember({ agent: w.ann.agent, circleId: w.groupId, memberWebid: w.bob.pubKey })).ok).toBe(true); }],
+    ['left', leave],
+  ])('the admin %s and was let in again as a plain member: refused the same', async (_what, goes) => {
+    const w = await twoAdmins();
+    const cas = await stranger();
+    await goes(w);
+    expect(await until(async () => (!(await has(w.bob, w.groupId, w.bob.pubKey)) ? true : null), { timeout: 20_000, step: 200 }), 'their own device never took it').toBe(true);
+    expect((await w.ann.agent.callSkill('pinboard', 'rotateMyGroupCode', { groupId: w.groupId }))?.code).toBeTruthy();
+    expect(await open(w.bob, await inviteFrom(w.ann, w.groupId))).toMatchObject({ ok: true });
+    expect(await until(async () => (await readRoster(w.bob, w.groupId)).find((m) => m.webid === w.bob.pubKey)?.role ?? null, { timeout: 20_000, step: 200 }), 'in again, as a plain member').toBe('member');
+    await refusedEverywhere(w, cas);
+  }, 120_000);
 });

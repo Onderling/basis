@@ -4,7 +4,7 @@
  * tried once more after it where that failed. What moves the root is `circleRootHandOver.js`; what retires the old address
  * is the ceremony's.
  */
-import { ownCircleAddressAnnouncement, deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
+import { ownCircleAddressAnnouncement, deriveCircleAddress, signCircleLinkFromSeed, deriveCircleRoot, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '@onderling/core';
 
 /**
  * @param {object} a
@@ -21,11 +21,61 @@ import { ownCircleAddressAnnouncement, deriveCircleAddress, signCircleLinkFromSe
  * @param {(circleId: string) => boolean} a.signsHere  this device is the one that signs there
  * @param {(circleId: string) => boolean} a.spineOpen  …and has caught up, so it may
  * @param {() => (Function|undefined)} a.membershipEmit  the membership lane's emit (built later than this, or not at all)
+ * @param {() => {listenAt: Function, room: Function}} a.otherEpochs  speak as another epoch's address for a moment (otherEpochs.js)
  */
 export function createAddressIntroductions({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, rootMove, speakAsHeard, currentAddressAnnouncement,
-  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit,
+  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, otherEpochs,
 }) {
+  /** The proven announcement of the address the next circle root gives in a circle, or null. */
+  const nextAnnouncement = (c, seed) => ownCircleAddressAnnouncement({
+    circleId: c, memberWebid: circleSelfRef(c),
+    // the persona's ONE address moves: the new one is where members deliver from now on
+    primary: true,
+    circleAddressFor: (cid) => deriveCircleAddress(seed, cid),
+    signCircleAddress: (cid, address, member) => signCircleLinkFromSeed(seed, cid, cid, address, member ?? circleSelfRef(cid)),
+    memberProofFor: (c2, address) => memberProofFor(c2, address),
+    personKeyStatementFor: (c2, version) => personKeyStatementFor(c2, version),
+  });
+  /**
+   * TO WHO IS BEHIND, FROM WHERE THEY ANSWERED. A member who missed a re-key admits only the address from before it, and
+   * refuses the one this device speaks from. Alone in a circle with this person, nobody else tells them. So the same
+   * signed announcement goes to the very address that answered this press's search, as the address it answered at: the
+   * member has shown that it admits that one. Never held for later. A member who holds a newer epoch is not moved by it:
+   * their door refuses the older address, and the announcement names only the next one.
+   * @param {object} a
+   * @param {Uint8Array} a.profileSeed
+   * @param {Uint8Array} a.seed   the next circle root
+   * @param {Array<{circleId: string, epoch: number, from: string}>} a.behind  who answered at a lower epoch, and where
+   * @returns {Promise<void>}
+   */
+  const introduceWhereTheyAnswered = async ({ profileSeed, seed, behind }) => {
+    const left = [...new Map(behind.map((b) => [`${b.circleId} ${b.epoch}`, { circleId: b.circleId, epoch: b.epoch }])).values()];
+    while (left.length) {
+      const round = left.splice(0, otherEpochs().room([...new Set(left.map((p) => p.circleId))]));
+      const places = await otherEpochs().listenAt({ profileSeed, at: round });
+      try {
+        await Promise.all(behind.filter((b) => round.some((p) => p.circleId === b.circleId && p.epoch === b.epoch)).map(async (b) => {
+          try {
+            const ann = nextAnnouncement(b.circleId, seed);
+            if (!ann) throw new Error('the next address could not be proven');
+            await places.say({ circleId: b.circleId, epoch: b.epoch, to: b.from, payload: {
+              subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId: b.circleId, announcements: [ann], msgId: `behind:${ann.circleAddress}:${b.from}`,
+            } });
+          } catch (err) { console.warn(`[ceremony] a member who is behind was not told the next address in ${b.circleId}: ${err?.message ?? err}`); }
+        }));
+      } finally { await places.close(); }
+    }
+  };
+  /** The addresses those lower epochs give, by circle: `Map<circleId, string[]>`. */
+  const addressesBehind = (profileSeed, behind) => {
+    const at = new Map();
+    for (const { circleId, epoch } of behind) {
+      const address = deriveCircleAddress(deriveCircleRoot(profileSeed, epoch), circleId);
+      if (!(at.get(circleId) ?? []).includes(address)) at.set(circleId, [...(at.get(circleId) ?? []), address]);
+    }
+    return at;
+  };
   /**
    * THE NEXT ADDRESS, said while the one being left still binds: live to the members, and on the lane where this device
    * signs. Throws when it could not be announced.
@@ -34,15 +84,7 @@ export function createAddressIntroductions({
    * @returns {Promise<boolean>} false when the next address could not be proven, and nothing was said
    */
   const introduceNext = async (c, seed) => {
-    const ann = ownCircleAddressAnnouncement({
-      circleId: c, memberWebid: circleSelfRef(c),
-      // the persona's ONE address moves: the new one is where members deliver from now on
-      primary: true,
-      circleAddressFor: (cid) => deriveCircleAddress(seed, cid),
-      signCircleAddress: (cid, address, member) => signCircleLinkFromSeed(seed, cid, cid, address, member ?? circleSelfRef(cid)),
-      memberProofFor: (c2, address) => memberProofFor(c2, address),
-      personKeyStatementFor: (c2, version) => personKeyStatementFor(c2, version),
-    });
+    const ann = nextAnnouncement(c, seed);
     if (!ann) return false;
     await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: c, announcements: [ann] });
     await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
@@ -98,5 +140,5 @@ export function createAddressIntroductions({
     return true;
   };
 
-  return { introduceNext, introduceLeftAgain };
+  return { introduceNext, introduceLeftAgain, introduceWhereTheyAnswered, addressesBehind };
 }

@@ -13,6 +13,7 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
  * @param {object} a
  * @param {Map<string, object>} a.personas   each persona's running identity
  * @param {(circleId: string) => string} a.pidOf  the persona a circle is kept as
+ * @param {(circleId: string) => string} a.circleSelfRef  the member this device is there
  * @param {(circleId: string) => string|null} a.circleAddressFor  the address this device presents there
  * @param {Function} a.callSkill             the agent's waist
  * @param {(circleId: string) => boolean} a.signsHere  this device is the one that signs there
@@ -20,7 +21,7 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
  * @param {{highestEpochOnRows: Function}} a.membersEpoch  the epochs the rows here prove (membersEpoch.js)
  * @param {{installIn: Function, tell: Function}} a.rootMove  what follows a move (circleRootMove.js)
  * @param {{moved: Function}} a.speakAsHeard  which of this device's addresses each member admits
- * @param {{introduceNext: Function, introduceLeftAgain: Function}} a.introductions  (addressIntroductions.js)
+ * @param {{introduceNext: Function, introduceLeftAgain: Function, introduceWhereTheyAnswered: Function, addressesBehind: Function}} a.introductions  (addressIntroductions.js)
  * @param {Function} a.moveCircleRootHeld    the switch to the next root, with the circles held (circleRootHandOver.js)
  * @param {Function} a.handOverCircleRoot    …and its hand-over to the person's other full devices
  * @param {Function} a.rotatePastLeft        the group key rotated past the addresses left, by whoever signs there
@@ -29,11 +30,12 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
  *   the addresses left, retired by the root's reveal, each up to its last statement
  */
 export function createPersonaRekey({
-  personas, pidOf, circleAddressFor, callSkill, signsHere, takePointFrom, membersEpoch, rootMove, speakAsHeard,
+  personas, pidOf, circleSelfRef, circleAddressFor, callSkill, signsHere, takePointFrom, membersEpoch, rootMove, speakAsHeard,
   introductions, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft, keepWhatItOpens, retireLeft,
 }) {
-  const { introduceNext, introduceLeftAgain } = introductions;
-  return async function rekeyPersona({ root, pid, circleIds, revokedDeviceId = null }) {
+  const { introduceNext, introduceLeftAgain, introduceWhereTheyAnswered, addressesBehind } = introductions;
+  // `behind`: the members who answered this press's search at a lower epoch than the one this device went to
+  return async function rekeyPersona({ root, pid, circleIds, revokedDeviceId = null, behind: answeredLower = [] }) {
     const rt = personas.get(pid);
     if (!rt?.circleRoot || typeof rt.switchCircleRoot !== 'function') return { ok: false, reason: 'no-circle-root' };
     // A REVOKED POINT signs nothing of the re-key: the point moves here first (and catches up before it signs, as any).
@@ -51,6 +53,13 @@ export function createPersonaRekey({
     const epoch = Math.max(rt.circleRoot.epoch, await membersEpoch.highestEpochOnRows(profileSeed, circles)) + 1;
     const seed = deriveCircleRoot(profileSeed, epoch);
     const before = Object.fromEntries(circles.map((c) => [c, circleAddressFor(c)]));
+    // who is behind hears it from the address they answered at, before anything is sent to them from one they refuse
+    const behind = answeredLower.filter((b) => circles.includes(b.circleId));
+    const lower = addressesBehind(profileSeed, behind);
+    if (behind.length) {
+      try { await introduceWhereTheyAnswered({ profileSeed, seed, behind }); }
+      catch (err) { console.warn(`[ceremony] the members who are behind were not told the next address: ${err?.message ?? err}`); }
+    }
     // 1. INTRODUCE the next address while the old one still binds — the same announcement a new device's needs
     const introduced = [];
     for (const c of circles) {
@@ -88,7 +97,7 @@ export function createPersonaRekey({
     if (circles.some((c) => !signsHere(c))) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: circles }).catch(() => ({ handed: 0 }));
     for (const c of introduced) {
       try {
-        const done = await rotatePastLeft(c, [before[c]]);
+        const done = await rotatePastLeft(c, [before[c], ...(lower.get(c) ?? [])]);
         if (done) rotated.push(done);
       } catch (err) { console.warn(`[ceremony] the key did not rotate past the old address in ${c}: ${err?.message ?? err}`); }
     }
@@ -96,6 +105,15 @@ export function createPersonaRekey({
     //    EVERY circle, also one whose introduction failed twice: the revoked device holds that address too, and an
     //    address it can speak from is worse than a member that has to learn this person's new one
     const retired = await retireLeft({ root, circleIds: circles, before });
+    //    …and the lower addresses a member still admits: a lost phone can speak from those too, and that member heard of no
+    //    retirement. Not one that is retired here already: its first retirement says where it stopped, and a second one
+    //    could only let more of it stand; whoever missed that statement gets it from the lane.
+    for (const [c, addresses] of lower) {
+      let gone = new Set();
+      try { gone = new Set((((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => m?.webid === circleSelfRef(c))?.retiredAddresses ?? []).map((x) => x?.address)); }
+      catch { /* unread: it is retired again */ }
+      for (const a of addresses) if (a !== before[c] && !gone.has(a)) retired.push(...await retireLeft({ root, circleIds: [c], before: { [c]: a } }));
+    }
     // 5. HAND the next root, with a proof for every circle it moved, to the surviving full devices (the revoked one's tombstone is already written)
     if (!handOver) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: circles }).catch(() => ({ handed: 0 }));
     // ANNOUNCED, not taken: what went out; whether a member took it is the next line crossing, not a field (sent is not admitted)

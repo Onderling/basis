@@ -1,5 +1,5 @@
 import { HISTORY_LOADING } from './restoreHold.js';
-import { heldRetireView } from './restoreFinishView.js';
+import { heldRetireView, silentMembersLine } from './restoreFinishView.js';
 
 /**
  * Whether a ceremony ENDED (done — close, no retry): `ok`, and `partial` — it did what this device can, and its line
@@ -16,7 +16,10 @@ export function ceremonyFinished(outcome) { return outcome === 'ok' || outcome =
  * @returns {string}
  */
 export function ceremonyOutcomeText({ keyPrefix, outcome = null, out = null, t }) {
-  if (outcome === 'ok') return t(`circle.${keyPrefix}.done`);
+  if (outcome === 'ok') {
+    const silent = silentMembersLine(out);
+    return [t(`circle.${keyPrefix}.done`), ...(silent ? [t(silent.lineKey, silent.lineParams)] : [])].join('\n');
+  }
   if (outcome === 'wrong-phrase' || outcome === 'invalid-phrase') return t('circle.enroll.invalid_phrase');
   if (outcome) {
     // partial for a person key alone (no circle was left out) is its own line: what is left is the key

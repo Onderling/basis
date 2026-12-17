@@ -24,7 +24,7 @@ import {
   InternalBus,
   InternalTransport,
   Parts,
-  callSkill,
+  invokeAgentSkill,
   sendMessage,
 } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
@@ -77,7 +77,7 @@ assert.equal(Parts.text(msg.parts), 'ping from the wire bot', 'host received the
 step(5, `host received the bot's message: "${Parts.text(msg.parts)}"`);
 
 // ── 6. Call the host's skill through the task protocol ─────────────────────
-const task   = callSkill(bot, host.address, 'greet', Parts.wrap({ name: 'Journey Bot' }));
+const task   = invokeAgentSkill(bot, host.address, 'greet', Parts.wrap({ name: 'Journey Bot' }));
 const result = await task.done();
 assert.equal(result.state, 'completed', `task completed (got "${result.state}")`);
 const reply = Parts.data(result.parts);

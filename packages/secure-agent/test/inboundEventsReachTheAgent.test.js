@@ -34,8 +34,8 @@ describe('inbound events reach the agent', () => {
     await sa.addSecureTransport('relay', tx);
     const seen = [];
     sa.agent.on('peer', (p) => seen.push(p));
-    await tx.inbound({ _from: 'cato', _id: 'env-1', _p: 'HI', payload: { pubKey: 'pk-cato', label: 'Cato', capabilities: { rendezvous: false } } });
-    expect(seen).toEqual([{ address: 'cato', pubKey: 'pk-cato', label: 'Cato', ack: false, capabilities: { rendezvous: false } }]);
+    await tx.inbound({ _from: 'cato', _to: 'mine', _id: 'env-1', _p: 'HI', payload: { pubKey: 'pk-cato', label: 'Cato', capabilities: { rendezvous: false } } });
+    expect(seen).toEqual([{ address: 'cato', to: 'mine', pubKey: 'pk-cato', label: 'Cato', ack: false, capabilities: { rendezvous: false } }]);
     // …and only a greeting says so: an ordinary message is not a first contact.
     await tx.inbound({ _from: 'cato', _id: 'env-2', _p: 'OW', payload: { text: 'hoi' } });
     expect(seen.length).toBe(1);

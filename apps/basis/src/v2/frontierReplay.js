@@ -33,7 +33,7 @@ import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { chunkItems, DEFAULT_CHUNK_SIZE } from './chunking.js';
 import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
-import { ownAsk } from './ownAsk.js';
+import { ownAsk, askerOf, answerTo } from './ownAsk.js';
 
 /** The most statements one replay round serves. The window a long-offline device converges through —
  *  several rounds page through a bigger backlog. `param()` returns the default (200). */
@@ -165,7 +165,7 @@ export function makeFrontierReplay({
       // nothing to serve: say so — an empty answer, so the asker can tell "nothing new" from "not reached" (it widens only
       // on silence); an older asker reads it as a batch that landed nothing and stops paging, as before
       if (missing.length === 0) {
-        await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: [], seq: 0, done: true, more: false }, { circleId });
+        await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, ...answerTo(payload), statements: [], seq: 0, done: true, more: false }, { circleId });
         return;
       }
       const allowance = Number.isFinite(payload.allowance) && payload.allowance > 0 ? Math.floor(payload.allowance) : 0;
@@ -187,7 +187,7 @@ export function makeFrontierReplay({
       const chunks = chunkItems(window, chunkSize);
       for (let i = 0; i < chunks.length; i += 1) {
         await sendToPeer(fromPeerAddr, {
-          subtype: BATCH, circleId, statements: chunks[i],
+          subtype: BATCH, circleId, ...answerTo(payload), statements: chunks[i],
           seq: i, done: i === chunks.length - 1, more,
         }, { circleId });
       }
@@ -232,7 +232,7 @@ export function makeFrontierReplay({
     }
     await afterAnswer(circleId, fromPeerAddr, statements);
     if (payload.done === true && payload.more !== true && typeof onAnswered === 'function') {
-      try { onAnswered(circleId, fromPeerAddr, to); } catch { /* an observer never breaks ingest */ }
+      try { onAnswered(circleId, fromPeerAddr, to, askerOf(payload)); } catch { /* an observer never breaks ingest */ }
     }
     // ONE deferred re-ingest for refusals — the governance catch-up's own posture, for the same reason:
     // a pull-burst's batches race each other, and a statement whose binding needs a fact another

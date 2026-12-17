@@ -59,8 +59,8 @@ export function carryLandedStatement({ carry, subtype, circleId, statement, from
  * @param {object} agent
  */
 export function restoreHoldHooks(agent) {
-  // `to`: the own address the answer arrived at (the peer router names it)
-  const answered = (rail) => (circleId, fromPeerAddr, to = null) => { try { agent?.restoreCatchUpAnswered?.(circleId, rail?.entryKind, fromPeerAddr, to); } catch { /* the hold stays as it was */ } };
+  // `to`: the own address the answer arrived at (the peer router names it); `asker`: the ask id it answers (ownAsk.js)
+  const answered = (rail) => (circleId, fromPeerAddr, to = null, asker = null) => { try { agent?.restoreCatchUpAnswered?.(circleId, rail?.entryKind, fromPeerAddr, to, asker); } catch { /* the hold stays as it was */ } };
   const held = {
     answerEmpty: () => { try { return agent?.restoreHeld?.() === true; } catch { return false; } },
     askerId: () => { try { return agent?.restoreAskId ?? null; } catch { return null; } },
@@ -204,9 +204,9 @@ export function buildCircleLanes({
     onChange: onMembership,
     ...held,
     ...serve,
-    onBatchFrom: (circleId, fromPeerAddr, to) => {
+    onBatchFrom: (circleId, fromPeerAddr, to, asker) => {
       try { agent.spineBatchArrived?.(circleId); } catch { /* the gate stays as it was */ }
-      answered(agent.membershipRail)(circleId, fromPeerAddr, to);
+      answered(agent.membershipRail)(circleId, fromPeerAddr, to, asker);
     },
   }) : null;
 

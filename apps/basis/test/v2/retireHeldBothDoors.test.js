@@ -18,6 +18,23 @@ const out = {
   noConnectionPoint: false,
 };
 
+describe('a retire that went through names who did not answer, at both doors', () => {
+  const inst = (retireOut) => ({ produces: { intent: 'lost' }, steps: { retire: { outcome: 'ok', out: retireOut } } });
+  it.each([
+    ['one', ['Bea'], 'Bea'],
+    ['more than three: three by name, the rest counted', ['Bea', 'Cas', 'Dee', 'Eva', 'Fin'], 'Bea, Cas, Dee, +2'],
+    ['one with no name is counted', ['Bea', null], 'Bea, +1'],
+  ])('%s', (_what, silentMembers, names) => {
+    const line = { lineKey: 'circle.restore_finish.silent_line', lineParams: { names } };
+    expect(restoreFinishOutcome(inst({ silentMembers }), { t }).silent).toEqual(line);
+    expect(ceremonyOutcomeText({ keyPrefix: 'replace', outcome: 'ok', out: { silentMembers }, t })).toBe(`circle.replace.done\n${t(line.lineKey, line.lineParams)}`);
+  });
+  it('everybody answered: nothing more than "done"', () => {
+    expect(restoreFinishOutcome(inst({}), { t })).not.toHaveProperty('silent');
+    expect(ceremonyOutcomeText({ keyPrefix: 'replace', outcome: 'ok', out: {}, t })).toBe('circle.replace.done');
+  });
+});
+
 describe('the Devices door says what the finish screen says', () => {
   it('names the held circles in its line, by name (an unnamed one as unnamed)', () => {
     const line = ceremonyOutcomeText({ keyPrefix: 'replace', outcome: HISTORY_LOADING, out, t });

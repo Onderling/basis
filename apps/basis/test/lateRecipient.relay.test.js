@@ -51,6 +51,8 @@ describe('a statement fanned to a short roster', () => {
       await Promise.all([B, D].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GROUP })));
       const dirkAddr = D.agent.circleAddressFor(GROUP);
       expect((await readRoster(A, GROUP)).some((m) => (m.circleAddresses ?? [m.circleAddress]).includes(dirkAddr)), 'Anna already knew Dirk — the case proves nothing').toBe(false);
+      // Dirk has read who is in the circle (his catch-up after the join): without it he would know Anna from nowhere
+      expect(await until(async () => ((await readRoster(D, GROUP)).some((m) => m.webid === A.pubKey) ? true : null), { timeout: 20_000, step: 200 }), 'Dirk never read Anna in the circle').toBe(true);
       // from here only a FAN can reach Dirk: his catch-up answers are dropped
       D._routerRef.fn = (env) => (env?.payload?.subtype === MEMBERSHIP_CATCHUP_SUBTYPES.batch ? undefined : dirkPrior?.(env));
       // Anna signs while her roster lacks Dirk's address (her outgoing fan still works; only her inbox is shut)

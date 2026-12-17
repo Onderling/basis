@@ -2505,6 +2505,7 @@ Cost, accepted: every persona with NKN on is one more client on the device; a pe
 ## 2026-12-04 — A new address for a member needs the member's own signature (Fable ruled, on Opus's read)
 
 **Status:** decided; built with this entry. AMENDED 2026-12-14: the signature is the member's current person key, not the member key.
+AMENDED 2026-12-16: an announcement never makes a member (at the end of this entry).
 
 **Context:** the proof that an address belongs to a member in a circle is signed by the ADDRESS's key over circle,
 address and member (2026-11-14). The member's own key signed nothing. So anyone who could reach a device could mint a
@@ -2539,6 +2540,24 @@ red).
 device both hold the member key). The wire changes
 with this (the next release breaks the wire anyway); circles keep their rows, a device on an older build cannot
 announce a new address to a newer one.
+
+**Amended 2026-12-16: only a folded join makes a member (Fable ruled).** This replaces "A row that does not exist yet
+keeps its own rule". An announcement brings an address and never a membership, with or without a device log:
+- An address for someone who is not a member here is kept on the trail (from a member or an own device only, as before).
+  It gives them no row, no voice and no key, and the announcement is answered as not taken yet.
+- When their join folds, the kept address counts only if it is shown to be theirs: the join that let them in names it
+  (the admin checked it and signed it), until their person key changes; or the member's current person key vouched for
+  it. Any other falls away. The check that ties a signature to a member, which reads the trail without the fold, asks
+  the same of an announced address.
+- A join a person signs themselves stands on an admission row only, never on the row an announcement made.
+- One exception, on one device only: the person whose device it is. A device just added knows itself only from its own
+  announcement until its circle's record arrives, and with no roster it would hold back the answer that brings it.
+  That row says no role, so an admin's restored device may still let people in on an invite it holds: it refuses only
+  when it has read that the person left, was removed, or was made a plain member again; also when they were let in
+  again afterwards, until somebody makes them an admin.
+
+*Alternative:* refuse an early announcement outright: a newcomer whose address arrives before their join would then be
+unreachable until the next announcement.
 
 ## 2026-12-04 — After a fork, an admission gives the voice back for the new address it names (Frits decided)
 
@@ -2803,6 +2822,14 @@ to and retires the lost one (`circleIdGate.test.js`). Until then members reach t
 **Amends:** 2026-12-11 (what a member brings is set once): a founder's pair comes from the creation that gives the id,
 not from the first creation that agrees with the others.
 
+**Amended 2026-12-16 (Fable ruled): the creation proves itself.** A founder never joins, so a device let in by another
+admin had nobody's statement for the founder's address. The creation now also carries
+the word of the founder's first person key over the address it is written from (`memberProof`). It binds when its pair
+gives the id and that word verifies under the pair's person key (`creationProof.js`). The word ages like every other
+(2026-12-14): a lost device keeps that key, so once a later person key is read, an address binds by that version's word
+or up to its retirement's cut. "Refuse a second creation where one has landed" was left out: the order of arrival would
+decide. A creation written before this carries no word; those circles are not repaired.
+
 ## 2026-12-13 — The first device stops keeping the root once the words are typed back, and the reveal asks for the device's own lock (Frits decided; Fable ruled the shape)
 
 **Status:** decided; built for the web with this entry, then the phone's screens and the phone's lock.
@@ -2893,8 +2920,8 @@ the fold reads those words only from the statement that is the member's current 
 version holds the word in the same fold. A rotation followed by a re-key
 moves the address and vouches the next one in the re-key's own introduction.
 
-An address that came by a path that carries no word is judged by that path, as before: the founder's address in the
-circle's creation statement, the admin's address on a join reply, a sibling's own address in a roster seed, the
+An address that came by a path that carries no word is judged by that path, as before (the founder's address in the
+circle's creation statement carries one since 2026-12-16, see 2026-12-13): the admin's address on a join reply, a sibling's own address in a roster seed, the
 owner's own address in a recovery file.
 
 **Why:** the rotation is what a revoke does to the person's authority; a row that keeps what the old version said keeps
@@ -3091,6 +3118,65 @@ admin was never told that a member's key forked.
 statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
 the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.
 
+## 2026-12-16 — A retire goes above the highest epoch any member answers at, not the first (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** the lost phone retired a device after the recovery file was made, and one member was away then. Restored from
+that file, the new phone asked where its members stand, and that member answered first, at the epoch before the re-key
+they missed. The retire went one up from there: to the very epoch the lost phone holds. It said it was done, and the
+lost phone's keys opened the new addresses. Seen in a test with two members in one circle.
+
+**Decision:** the epoch the phone stands at is asked beside the others, so an answer there no longer ends the search. A
+search goes on until every member asked has answered, or its window ends, and the highest epoch answered wins. Both lanes
+a ceremony signs in are asked from every address: a member who is behind cannot answer where the phone goes, and their
+circle would stay held for good. One press searches once, in every circle with another member.
+
+**An answer names its question** (Fable ruled). A member keeps an answer it could not deliver, also one the former phone
+asked for, and it arrives as soon as the restored phone listens at that address. It says what was so when it was
+written. So a held phone's questions carry an id of this start, a search's questions an id of that search, and every
+catch-up answer repeats it, in all five lanes. Only such an answer counts in a search, and only such an answer lifts the
+restore's hold. What an older answer carries is still read: each statement proves itself.
+
+*Alternative:* drop what is held for an address once that address is retired: the member may not have read the
+retirement yet, and that is the case this is about.
+
+**Limits, named:** a member whose app does not repeat the id counts as one that did not answer. With one member away every retire waits the whole window (15 s; more than one where the addresses do
+not fit in one round). When ONLY the member who is behind is there, the retire still goes to the epoch the lost phone
+holds (the entry after this one says how the person hears of it).
+
+**Where:** `restoreEpochSeek.js` (`createMemberAnswers`), `membersEpoch.js`, `otherEpochs.js`, `ownAsk.js`.
+
+## 2026-12-16 — A retire speaks to a member who is behind from the address they answered at (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** a member who missed a re-key admits only the address from before it, and refuses the one the phone goes
+to. With others in the circle they hear of the move from them. Alone in a circle with this person nobody tells them, so
+they never admitted the new phone, and went on admitting an address the lost phone can speak from. A member whose app
+answers at every address it is asked from had the same effect on the others: it pulls the phone above what they hold.
+
+**Decision:** for every lower epoch a member answered at in this press's search, in every circle, the retire sends that
+member the same signed introduction of the next address, as the address they answered at. Only as that address, to who
+answered there, and never held for later. The old address is retired there in the same step, unless the lane says it
+already is: its first retirement names where it stopped, and a second one could only let more of it stand. The receiving
+side is unchanged: a member who holds a newer epoch refuses the older address.
+
+**The person hears who did not answer**, once, by name, when the retire is done, and that one more press may be needed.
+No card stands for every member who is away: most people have one, and it would never go. The card on Today comes back
+when a history arrives that shows this address was another device's: the lane then holds two first statements by it,
+where a device that takes an address over goes on from its last one (`ownAddressUsedElsewhere`). The next press goes one
+above. Only on a device whose own retire went through: an added device has nothing to retire.
+
+**Where:** `addressIntroductions.js` (`introduceWhereTheyAnswered`), `personaRekey.js`, `otherEpochs.js` (`say`),
+`membersEpoch.js` (`pressSearches`), `membershipRail.js`, `restoreFinishView.js` (`silentMembersLine`, both doors).
+
+**Limits, named:** a member who is behind, alone in a circle with this person, and away at the press is not told: until a
+later press finds them they admit the older address, and the lost phone counts as the person with them. They are named,
+but their history shows nothing newer, so no card comes back for them. A lost phone that signed nothing on a circle's
+membership lane from the shared address leaves nothing there to see. Where the addresses do not fit in one round,
+the lower epochs of a later round are not asked once somebody answered, so nobody is introduced from those.
+
 ## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
 
 **Status:** decided; built with this entry.
@@ -3116,7 +3202,7 @@ nine circles the relay refused the rest.
 
 **Decision:** the device stays where it stands. For one answer window it also listens at the addresses the other
 epochs give each circle, as it does at a former one, and asks every member from each of them at once, on the
-membership lane only. It moves once, to the address a member's answer arrived at. The epochs: the highest its own rows
+two lanes a retire signs in. It moves once, to the highest address a member's answer arrived at. The epochs: the highest its own rows
 show live, six above every epoch those rows prove (or above where it stands, if that is higher), then the rows' other
 live ones. What does not fit in a relay's 64 goes in a next round. Every extra address is closed again whatever comes
 of it, and the connection is renewed after each round: a relay has no frame that gives an address back. The new connection holds every address before the old one closes, so nothing sent meanwhile is lost. An answer
@@ -3132,3 +3218,24 @@ waited for in vain and later questions queue behind it, so a member who was onli
 saw them one after the other on the same connection before. A member who answers after the window is found by the next press.
 An epoch is read
 off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove nothing, and a file is refused.
+
+## 2026-12-17 — A search asks from the likeliest addresses first, and waits for a member who greeted (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Context:** on two phones the first retire after a restore said nobody had answered, with the member online. Her phone
+works through every greeting and question it gets, also from addresses it refuses: asked from some sixty at once, it came
+to the right one nine seconds after the window. The second press worked. Nothing was signed in between.
+
+**Decision:** a first round asks only from the highest epoch the person's rows show live, the two above what they prove,
+and the one the phone stands at, in every circle. Only when nobody answered a second round asks from all of them, the
+likely ones again in front: a greeting that comes just after the first window would else reach a closed address. And a greeting a member
+sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
+admits. It stays a sign. Only an answer with the search's own id counts.
+
+**Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
+
+**Limits, named:** when a member who is behind answers in the first round and the only one who is three or more re-keys
+further on does not, the later epochs are not asked. The retire then names who did not answer, and the card comes back as in the entry
+of 2026-12-16. With nobody there a press takes one window more. A member whose app greets and never answers
+keeps each of its searches open for the full four windows.

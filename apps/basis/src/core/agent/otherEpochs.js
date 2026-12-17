@@ -7,7 +7,8 @@
  * vain, and one after the other those waits add up to minutes.
  *
  * Each question may speak only as the address it is asked from (`requireSendAs`): it is never held for later and never
- * leaves as anybody else. One lane is enough to learn who answers; the device asks for its history once it stands there.
+ * leaves as anybody else. The two lanes a ceremony signs in are asked: a member who still admits only a lower epoch than
+ * the one the device goes to cannot answer it there, and what their circle waits for has to come now.
  * `close` ends it all, whatever came of it: the addresses are no longer ours, and the connections they were on are renewed.
  * A relay has no frame that gives an address back, and lets one connection hold so many (64): closed on this side only,
  * each kept its place, and after a few epochs in eight circles the relay refused every address, the right ones too (phone
@@ -17,6 +18,7 @@ import { deriveCircleRoot, deriveCircleAddress, circleIdentity, circleAddressSig
 import { VaultMemory } from '@onderling/vault';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../../v2/membershipRail.js';
+import { KEY_CATCHUP_SUBTYPES } from '../../v2/keyRail.js';
 
 /** How many addresses a relay lets one connection hold: the relay's own ceiling, the same number (pinned by a test). */
 export const RELAY_ADDRESSES_PER_CONNECTION = param({ key: 'circle.relayAddressesPerConnection', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 64 });
@@ -31,9 +33,8 @@ const FEWEST_AT_ONCE = param({ key: 'circle.restoreSeekFewestAtOnce', scope: PAR
  *   `addressesFor` says, on the relays the circle rides
  * @param {(circleId: string) => object[]|null} a.relaysFor  the relays a circle's self speaks on, null for the default's
  * @param {(to: string, payload: object, opts: object) => Promise<unknown>} a.send  the agent's send gate
- * @param {string} a.askerId                          this start's ask id: no device of ours answers its own
  */
-export function createOtherEpochs({ secure, register, rootMove, relaysFor, send, askerId }) {
+export function createOtherEpochs({ secure, register, rootMove, relaysFor, send }) {
   const portsOf = (circleIds) => [...new Map(circleIds.flatMap((c) => relaysFor(c) ?? secure.relays?.list?.() ?? [])
     .filter((r) => r?.port).map((r) => [`${r.url}@${r.identity ?? ''}`, r.port])).values()];
   // what a connection asks for, and what it took off again but the relay still counts
@@ -79,15 +80,24 @@ export function createOtherEpochs({ secure, register, rootMove, relaysFor, send,
       return {
         /** The epoch whose address this is in the circle, or null. */
         epochOf: (circleId, address) => mine.find((p) => p.circleId === circleId && p.address === address)?.epoch ?? null,
-        /** One question from every address to every member address, none waiting for another. */
-        ask: (membersAt) => {
+        /** One question from every address to every member address, none waiting for another; each names the `asker`. */
+        ask: (membersAt, asker) => {
           for (const p of mine) {
             for (const to of membersAt.get(p.circleId) ?? []) {
-              Promise.resolve(send(to, { subtype: MEMBERSHIP_CATCHUP_SUBTYPES.request, circleId: p.circleId, answerEmpty: true, asker: askerId }, {
-                circleId: p.circleId, sendAs: p.address, requireSendAs: true, guarantee: 'now', retryDelays: [],
-              })).catch(() => { /* refused there, or away: no answer is the answer */ });
+              for (const subtype of [MEMBERSHIP_CATCHUP_SUBTYPES.request, KEY_CATCHUP_SUBTYPES.request]) {
+                Promise.resolve(send(to, { subtype, circleId: p.circleId, answerEmpty: true, asker }, {
+                  circleId: p.circleId, sendAs: p.address, requireSendAs: true, guarantee: 'now', retryDelays: [],
+                })).catch(() => { /* refused there, or away: no answer is the answer */ });
+              }
             }
           }
+        },
+        /** One message to one member address, as the address of this epoch and no other; it throws when it did not leave. */
+        say: async ({ circleId, epoch, to, payload }) => {
+          const place = mine.find((p) => p.circleId === circleId && p.epoch === epoch);
+          if (!place) throw new Error(`epoch ${epoch} is not listened at in ${circleId}`);
+          const sent = await send(to, payload, { circleId, sendAs: place.address, requireSendAs: true, guarantee: 'now' });
+          if (sent?.reason && sent.delivered === false) throw new Error(sent.reason);
         },
         close,
       };

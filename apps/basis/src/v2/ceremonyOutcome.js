@@ -26,8 +26,10 @@ export function ceremonyOutcomeText({ keyPrefix, outcome = null, out = null, t }
     const what = outcome === 'partial' && out?.undone?.length && out.undone.every((u) => String(u).startsWith('person-key:')) ? 'partial_key' : outcome;
     const key = `circle.${keyPrefix}.outcome_${String(what).replace(/-/g, '_')}`;
     // a retire the restore's hold stopped names the circles it could not finish in (the finish screen's own reading)
-    const said = t(key, outcome === HISTORY_LOADING ? { circles: heldRetireView(out, { t }).circles } : undefined);
-    if (said && said !== key) return said;
+    const held = outcome === HISTORY_LOADING ? heldRetireView(out, { t }) : null;
+    const said = t(key, held ? { circles: held.circles } : undefined);
+    // …and whom to wait for, one line per held circle (the finish screen's own lines)
+    if (said && said !== key) return [said, ...(held?.silentLines ?? []).map((l) => t(l.lineKey, l.lineParams))].join('\n');
   }
   return out?.error ?? t(`circle.${keyPrefix}.failed`);
 }

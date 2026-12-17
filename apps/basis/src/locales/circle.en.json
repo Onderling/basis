@@ -9322,6 +9322,7 @@
     "done_loud": "Done. Your old phone can no longer act as you in any circle. Whatever it already read stays read; nothing new reaches it.",
     "done_adding": "Done. Both devices keep working.",
     "done_devices": "Devices retired:",
+    "held_silent_line": "In {{circle}} no answer came from {{names}}.",
     "silent_line": "Not reached: {{names}}. Your old device may still count as you with them. If so, do this once more when they are back.",
     "err_not_yours": "That file was not made with your recovery phrase.",
     "err_unreadable": "That is not a recovery file.",
@@ -9329,7 +9330,7 @@
     "err_pod_failed": "The sign-in to your pod did not finish. Nothing changed; you can try again under My data.",
     "err_failed": "That did not work.",
     "err_history_loading": "Your old device is not retired yet. This device could not check your history yet in: {{circles}}. Until it can, it signs nothing there, and your old device still counts as you in those circles.",
-    "alone_line": "Your recovery file says you were the only one in: {{circles}}. Nobody else can check your history there. If nobody joined since, say so and the retire can go on there.",
+    "alone_line": "Your recovery file says you were the only one in: {{circles}}. Nobody else can check your history there. If nobody joined since, say so: the retire then goes on once your other circles have answered too.",
     "alone_button": "I was the only one in these",
     "no_point_line": "This device has no connection point, and that is how the others in those circles reach it. Set one in Settings, Connection, then try again."
   },

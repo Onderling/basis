@@ -200,7 +200,10 @@ describe('a restored device whose seek was cut off', () => {
     at = await restoredPhone({ answerWaitMs: 8000 });   // a whole search finds nobody first; long enough for Bea's answer after
     const { circle, node, bea } = at;
     const press = () => node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] });
-    expect(await press(), 'somebody answered while Bea was away').toMatchObject({ ok: false, outcome: 'history-loading' });
+    const first = await press();
+    expect(first, 'somebody answered while Bea was away').toMatchObject({ ok: false, outcome: 'history-loading' });
+    // the held screen says whom it waits for, in that circle (Samsung walk 2026-12-17: it named nobody)
+    expect(first.heldCircles?.[0]?.silent, JSON.stringify(first.heldCircles)).toHaveLength(1);
     expect(node.agent.circleAddressFor(circle), 'the search did not go back to where it began').toBe(at.started);
     // the pod's history read answers the lanes the ceremony waits on: no member said anything
     for (const lane of [MEMBERSHIP_LANE, KEY_LANE]) node.agent.restoreCatchUpAnswered(circle, lane, null, null, node.agent.restoreAskId);

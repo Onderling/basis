@@ -112,10 +112,13 @@ export async function resayCreation(circleId, d) {
  * What a retire answers that may not sign yet: the circles by name (the finish screen's own line), of those the ones the
  * recovery file lists with only this person (the screen proposes them, one tap lifts them), whether this device has no
  * connection point (the others cannot reach it, so the screen says why), and the devices tombstoned all the same.
- * @param {{circles: string[], names?: object, offered?: string[], noConnectionPoint: boolean, tombstoned: object}} a
+ * …and, per held circle, the members who did not answer the press there (`silent`), so the person knows whom to wait for.
+ * @param {{circles: string[], names?: object, offered?: string[], noConnectionPoint: boolean, tombstoned: object, silentIn?: Map<string, Map<string, string|null>>}} a
  */
-export function heldRetireAnswer({ circles, names = {}, offered = [], noConnectionPoint, tombstoned }) {
-  const heldCircles = circles.map((id) => ({ id, name: typeof names?.[id] === 'string' && names[id] ? names[id] : null }));
+export function heldRetireAnswer({ circles, names = {}, offered = [], noConnectionPoint, tombstoned, silentIn = null }) {
+  // who did not answer in each held circle (`silentIn`: circle → member → name, the press's own record), names only
+  const silentOf = (id) => { const m = silentIn?.get?.(id); return m?.size ? { silent: [...m.values()] } : {}; };
+  const heldCircles = circles.map((id) => ({ id, name: typeof names?.[id] === 'string' && names[id] ? names[id] : null, ...silentOf(id) }));
   return {
     ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING, held: circles.length, heldCircles,
     aloneCircles: heldCircles.filter((c) => offered.includes(c.id)), noConnectionPoint, tombstoned: Object.keys(tombstoned),

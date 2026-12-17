@@ -12,11 +12,11 @@ import { createEpochReader } from './restoreEpochFromFile.js';
  * What ONE press has searched, by persona: in vain (`inVain`), or found (`found`). A retire's search asks every circle, so
  * one press searches once; the next press does again. `behind`: the members that answered at a LOWER epoch than the one
  * found, each with where: the re-key introduces its next address to them from there (addressIntroductions.js). `silent`:
- * the members who answered nowhere, for the retire to name once.
+ * the members who answered nowhere, for the retire to name once; `silentIn`: the same, per circle, for a held retire.
  * @returns {{inVain: Set<string>, found: Set<string>, behind: Map<string, Array<{circleId: string, epoch: number, from: string}>>,
- *   silent: Map<string, string|null>}}  `silent`: member id → name
+ *   silent: Map<string, string|null>, silentIn: Map<string, Map<string, string|null>>}}  `silent`: member id → name
  */
-export const pressSearches = () => ({ inVain: new Set(), found: new Set(), behind: new Map(), silent: new Map() });
+export const pressSearches = () => ({ inVain: new Set(), found: new Set(), behind: new Map(), silent: new Map(), silentIn: new Map() });
 
 /**
  * @param {object} a
@@ -77,7 +77,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
   /** The other members of these circles who answered at none of their addresses in a circle they were asked in, once each:
    *  id → name (null where a row has none). Per circle: one who caught up in a shared circle may be behind in a circle alone
    *  with this person. One with no address yet could not be asked, and one more press would not reach them either: not named. */
-  const silentAmong = async (circles, answers) => {
+  const silentAmong = async (circles, answers, inCircle = null) => {
     const from = new Set(answers.map((a) => `${a.circleId} ${a.from}`));
     const silent = new Map();
     for (const c of circles) {
@@ -88,6 +88,8 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
         const at = [m.circleAddress, ...(m.circleAddresses ?? [])].filter(Boolean);
         if (!id || id === selfRefOf(c) || !at.length || at.some((a) => from.has(`${c} ${a}`))) continue;
         silent.set(id, silent.get(id) ?? m.displayName ?? m.handle ?? null);
+        // …and in which circle: a held retire names them per circle (restoreHold.js `heldRetireAnswer`)
+        if (inCircle) { if (!inCircle.has(c)) inCircle.set(c, new Map()); inCircle.get(c).set(id, silent.get(id)); }
       }
     }
     return silent;
@@ -149,7 +151,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
         }
       }
       const { found, answers } = await epochSeeking.get(pid);
-      if (sought) for (const [id, name] of await silentAmong(circles, answers)) sought.silent.set(id, name);
+      if (sought) for (const [id, name] of await silentAmong(circles, answers, sought.silentIn)) sought.silent.set(id, name);
       if (found !== null) { kept = true; sought?.found.add(pid); sought?.behind.set(pid, answers.filter((a) => a.epoch < found)); } else sought?.inVain.add(pid);
     }
     return kept;

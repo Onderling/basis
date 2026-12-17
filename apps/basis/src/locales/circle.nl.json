@@ -9319,6 +9319,7 @@
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
     "done_adding": "Klaar. Beide apparaten blijven werken.",
     "done_devices": "Ingetrokken apparaten:",
+    "held_silent_line": "In {{circle}} kwam geen antwoord van {{names}}.",
     "silent_line": "Niet bereikt: {{names}}. Bij hen kan je oude apparaat nog voor jou doorgaan. Is dat zo, doe dit dan nog een keer als ze terug zijn.",
     "err_not_yours": "Dat bestand is niet gemaakt met jouw herstelzin.",
     "err_unreadable": "Dat is geen herstelbestand.",
@@ -9326,7 +9327,7 @@
     "err_pod_failed": "Het inloggen op je pod is niet afgerond. Er is niets veranderd; je kunt het opnieuw proberen onder Mijn gegevens.",
     "err_failed": "Dat is niet gelukt.",
     "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, ondertekent het daar niets, en geldt je oude apparaat in die kringen nog als jij.",
-    "alone_line": "Volgens je herstelbestand was je de enige in: {{circles}}. Niemand anders kan daar je geschiedenis nakijken. Is er sindsdien niemand bijgekomen, zeg dat dan, en dan kan het buiten gebruik zetten daar doorgaan.",
+    "alone_line": "Volgens je herstelbestand was je de enige in: {{circles}}. Niemand anders kan daar je geschiedenis nakijken. Is er sindsdien niemand bijgekomen, zeg dat dan: het buiten gebruik zetten gaat dan door zodra je andere kringen ook hebben geantwoord.",
     "alone_button": "Ik was de enige in deze kringen",
     "no_point_line": "Dit apparaat heeft geen verbindingspunt, en daarlangs bereiken de anderen in die kringen het. Stel er een in bij Instellingen, Verbinding, en probeer het dan opnieuw."
   },

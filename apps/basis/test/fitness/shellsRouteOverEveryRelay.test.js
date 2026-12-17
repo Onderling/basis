@@ -31,6 +31,9 @@ const AGENT_SITES = [
     name: 'mobile (App.js + agentBundle.js)',
     src: read('../../../basis-mobile/App.js') + read('../../../basis-mobile/src/core/agentBundle.js'),
   },
+  // the box: the same composition minus the paint (it lacked the person → circles half until 2026-12-17, so a co-member
+  // who was not its contact was refused its person-key chain)
+  { name: 'box (device-runner.mjs)', src: read('../../bin/device-runner.mjs') },
 ];
 
 /** Where each shell paints the connection points. */

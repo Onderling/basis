@@ -159,6 +159,7 @@ import { makeCircleAddressAnnouncePeerHandler, announceOwnCircleAddress, propaga
 import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest } from '../src/core/handlers/groupRedeem.js';
 import { createPairRoster } from '../src/v2/pairRoster.js';
 import { makeCircleReachable } from '../src/v2/householdRosterPairing.js';
+import { makeCircleGroupsIndex } from '../src/v2/circleMembrane.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../src/v2/rulesUpdateLane.js';
 import { makeCirclePolicyLane, membersOfViaSkill } from '../src/v2/policyUpdateLane.js';
 import { createCirclePolicyStore, localStoragePolicyIo } from '../src/v2/circlePolicyStore.js';
@@ -392,7 +393,12 @@ onNotReadableChange((list) => {
 // the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
 // them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
 const boxPeerGraph = new PeerGraph();
+// WHO SHARES A CIRCLE WITH WHOM, as web and mobile keep it: filled by the members read at boot and at a join
+// (`bindCircleAddressKeysFor`) and when a membership lands (`reindexCircle`). Without it a co-member who is not a contact
+// is a stranger to the box: refused its person-key chain, and a direct message to them rides only this box's relay.
+const circleGroupsIndex = makeCircleGroupsIndex();
 const agent = await createRealHouseholdAgent({
+  circlesForPeer: (addr) => circleGroupsIndex.groupsFor(addr),
   peerGraph: () => boxPeerGraph,
   // WHICH RELAY EACH CIRCLE RIDES: on a box, the one it is on (every circle it holds is reached there, as its
   // registration below says). The agent reopens a persona's own socket at that point after a restart: a box holding a
@@ -442,6 +448,7 @@ const agent = await createRealHouseholdAgent({
   }
   throw err;
 });
+agent._circleGroupsIndex = circleGroupsIndex;   // the roster reads fill it (householdRosterPairing)
 // The device log's windows from the register (the agent hydrated it at boot), as web and mobile apply them: the
 // windowed classes — the bot's turns with each person among them (chat class) — age out on this device's chat window.
 try { deviceLog.setRetention(retentionFromDays(agent.getParamValue?.('retention.chatDays'))); } catch { /* the defaults stand */ }

@@ -20,6 +20,7 @@ import { buildCircleInviteUri } from '../src/v2/circleInvite.js';
 import { removeCircleMember } from '../src/v2/circleMembershipHygiene.js';
 import { decodeContactCard as decodeCardBody } from '@onderling-app/pinboard/lib/contactCard';
 import { addBoxCard } from './support/addBoxCard.js';
+import { PERSON_KEY_CHAIN_SUBTYPES } from '../src/v2/personKeyChain.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
 let CIRCLE;
@@ -252,5 +253,34 @@ describe('the bot joins a circle on its admin\'s word', () => {
     const annMsgTurn = walkLog(dataDir).find((e) => e.kind === 'contact-turn' && e.text !== ANN && e.text !== BOB);
     expect(annTurn.from).toBe(annMsgTurn.from);
     expect(landed(BOB), 'a co-member the inbox did not admit was let in').toBe(false);
+  }, 300_000);
+
+  it('a co-member who is not the bot\'s contact asks its person-key chain: the box answers, as web and mobile do', async () => {
+    let GREY;
+    await createCircle(ann, { setId: (id) => { GREY = id; }, name: 'Huize Grijs', purpose: 'de vijfde kring' });
+    const bj = await joinExistingCircle(ann, bob, { groupId: GREY, handle: 'bob' });
+    expect(bj.joined?.ok, `Bob's join: ${JSON.stringify(bj.joined ?? bj.error)}`).toBe(true);
+    await bindCircleAddresses([ann, bob], GREY);
+    await Promise.all([ann, bob].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GREY })));
+    const invite = await buildCircleInviteUri({ callSkill: (a, o, x) => ann.agent.callSkill(a, o, x), circleId: GREY, adminPeerAddr: ann.pubKey });
+    const before = (await botTurns(ann)).length;
+    await send(`/kring ${invite.uri}`);
+    const question = await until(async () => (await botTurns(ann)).slice(before).find((t) => /\/kring ja \S+/.test(t.text ?? '')) ?? null, { timeout: 30_000, step: 500 });
+    await send(/\/kring ja \S+/.exec(question.text)[0].replace(/\)$/, ''));
+    const botRow = await until(async () => (await readRoster(ann, GREY)).find((m) => /^huisbot/.test(String(m.handle ?? '')) && m.circleAddress) ?? null, { timeout: 60_000, step: 500 });
+    expect(botRow, 'the bot did not join the fifth circle').toBeTruthy();
+    await Promise.all([ann, bob].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GREY })));
+    await new Promise((r) => setTimeout(r, 3000));   // the box folds the members' addresses first
+
+    // Bob's wire: the chain's reply, before anything opens it
+    const replies = []; const prior = bob._routerRef.fn;
+    bob._routerRef.fn = (env) => { if (env?.payload?.subtype === PERSON_KEY_CHAIN_SUBTYPES.reply) replies.push(env.payload); return prior?.(env); };
+    const refusedBefore = (out.match(/\[person-key-chain\] refused not-a-contact/g) ?? []).length;
+    const ask = () => bob.agent.sendPeerMessage(botRow.circleAddress, { subtype: PERSON_KEY_CHAIN_SUBTYPES.request, since: 0 }, { circleId: GREY });
+    const answered = await until(async () => { if (replies.length) return true; await ask().catch(() => {}); return null; }, { timeout: 30_000, step: 3000 });
+    const refused = (out.match(/\[person-key-chain\] refused not-a-contact/g) ?? []).length - refusedBefore;
+    expect(answered, `the box did not answer a co-member's ask for its chain (refused as not a contact ${refused}×)`).toBe(true);
+    expect(replies[0].current?.pubKey, 'the reply carries the bot\'s current person key').toBeTruthy();
+    expect(refused).toBe(0);
   }, 300_000);
 });

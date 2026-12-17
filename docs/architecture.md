@@ -2042,8 +2042,9 @@ Two directions are settled and already shaping the work described above:
   boundary, not a product one: each `manifest.js` stays the source of truth every projector reads,
   while the app names become navigation labels inside one unified surface. New functionality means
   adding manifests and projectors to Basis, not standing up new app silos.
-- **The platform is a published surface.** The kernel and substrates ship as versioned
-  `@onderling/*` packages on npm, consumed by external applications — the
+- **The platform is a published surface.** The kernel and substrates are versioned
+  `@onderling/*` packages, meant for npm and for external applications (npm holds one early, incomplete upload; see
+  [`packages.md`](packages.md)) — the
   [feedback app](https://github.com/Onderling/feedback) is the first external tenant and the
   permanent proof that the public surface suffices. More packages publish as their APIs settle;
   the invariants above are enforced by CI fitness functions rather than review discipline.

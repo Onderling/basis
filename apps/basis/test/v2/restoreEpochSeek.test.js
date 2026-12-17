@@ -41,13 +41,13 @@ describe('a restored device finds the epoch its members hold', () => {
     const below = harness([1]);
     expect(await below.seek.seek(4, { first: [1] })).toEqual({ found: 1, tried: [0, 1, 5, 6] });
     const above = harness([9], 3);
-    expect(await above.seek.seek(1, { first: [3, 1] })).toEqual({ found: null, tried: [2, 3, 4] });
+    expect(await above.seek.seek(1, { first: [3, 1] })).toEqual({ found: null, tried: [2, 3, 4, 0] });   // …and every epoch below the rows, last
   });
 
-  it('a device that starts low asks above what its rows prove: the two below the highest live one, that one, then upward, then the rest', async () => {
+  it('a device that starts low asks above what its rows prove: the two below the highest live one, that one, then upward, then the rest, then every epoch below', async () => {
     const { seek, moves } = harness([12]);
     expect(await seek.seek(0, { first: [10, 11], above: 11 })).toEqual({ found: 12, tried: [10, 9, 11, 12, 13] });
-    expect((await harness([]).seek.seek(0, { first: [10, 11], above: 11 })).tried).toEqual([10, 9, 11, 12, 13, 14, 15, 16, 17]);
+    expect((await harness([]).seek.seek(0, { first: [10, 11], above: 11 })).tried).toEqual([10, 9, 11, 12, 13, 14, 15, 16, 17, 8, 7, 6, 5, 4, 3, 2, 1]);
     expect(moves).toEqual([12]);
   });
 
@@ -70,8 +70,8 @@ describe('a restored device finds the epoch its members hold', () => {
 
   it('a member still silent after the first round: it asks again, from all, also when another member answered', async () => {
     const { seek, asked, moves } = harness([4], 6, { silentFirst: true });
-    expect(await seek.seek(0, { first: [4], above: 4 })).toEqual({ found: 4, tried: [3, 2, 4, 5, 6, 7, 8, 9, 10] });
-    expect(asked).toEqual([[3, 2, 4, 5, 6], [3, 2, 4, 5, 6, 7, 8, 9, 10]]);
+    expect(await seek.seek(0, { first: [4], above: 4 })).toEqual({ found: 4, tried: [3, 2, 4, 5, 6, 7, 8, 9, 10, 1] });
+    expect(asked).toEqual([[3, 2, 4, 5, 6], [3, 2, 4, 5, 6, 7, 8, 9, 10, 1]]);
     expect(moves).toEqual([4]);
   });
 

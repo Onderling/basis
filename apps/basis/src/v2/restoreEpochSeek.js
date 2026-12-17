@@ -25,11 +25,15 @@
  * there never reached the members (phone walk 2026-12-16). Last the rows' other live ones. Those on the rows may lie BELOW
  * the start: a device left at an epoch no member holds never finds them by only going up.
  *
- * THE LIKELIEST FIRST, IN A ROUND OF THEIR OWN: the highest live one on the rows, the two above what they prove, and where
- * the device stands. The others are asked only when nobody answered there. A member's phone works through every greeting and
+ * THE LIKELIEST FIRST, IN A ROUND OF THEIR OWN: the two below the highest live one on the rows, that one, the two above what
+ * they prove, and where the device stands. The ones below come first: a recovery file made after a re-key shows the epoch of
+ * that re-key, and a member who missed it still admits the one below; asked only when nobody answered, that member was never
+ * asked once another one answered, and the retire stopped in that circle (2026-12-17). The others are asked when nobody
+ * answered there, or a member did not answer yet. A member's phone works through every greeting and
  * every question it gets, also from the addresses it refuses: asked from some sixty at once it came to the right one nine
  * seconds after the window (phone walk 2026-12-16). The second round asks from the likeliest again, first in its list: a
- * member whose greeting comes just after the first window would otherwise reach an address closed again.
+ * member whose greeting comes just after the first window would otherwise reach an address closed again. Both rounds are
+ * one search: an answer to the first that comes in the second counts (membersEpoch.js, one question id a seek).
  *
  * Only which epochs are asked, and the one move, live here; the asking is the agent's (membersEpoch.js).
  */
@@ -43,6 +47,8 @@ export const RESTORE_EPOCH_SEEK_STEPS = param({ key: 'circle.restoreEpochSeekSte
 /** …of which this many above what the rows prove go in the first, small round: one retire missed, or two. */
 const LIKELY_STEPS = param({ key: 'circle.restoreEpochSeekLikelySteps', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2 });
 /** How long a search waits at most for a member who greeted one of its addresses and has not answered yet, in answer windows. */
+/** How many epochs below the highest live one on the rows go in the first round: a member who missed one re-key, or two. */
+const LIKELY_BELOW = param({ key: 'circle.restoreEpochSeekLikelyBelow', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2 });
 const GREETED_WINDOWS = param({ key: 'circle.restoreSeekGreetedWindows', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
 /** How long a search stays open after the first answer at least, also when that one came at the very end of the window. */
 export const RESTORE_SEEK_MORE_ANSWERS_MS = param({ key: 'circle.restoreSeekMoreAnswersMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5_000 });
@@ -50,8 +56,9 @@ export const RESTORE_SEEK_MORE_ANSWERS_MS = param({ key: 'circle.restoreSeekMore
 /**
  * @param {object} a
  * @param {(epoch: number) => Promise<void>} a.moveTo     move the persona to this epoch (speak and listen there)
- * @param {(epochs: number[]) => Promise<number|null>} a.answeredAmong   ask from all of these, where the device stands now;
- *   the highest one a member answered at within the window, or null
+ * @param {(epochs: number[]) => Promise<{epoch: number|null, everyone: boolean}>} a.answeredAmong   ask from all of these,
+ *   where the device stands now: the highest one a member answered at within the window, or null, and whether every member
+ *   asked answered
  * @param {number} [a.steps]
  * @param {{ info?: Function }} [a.logger]
  * @returns {{ seek: (startEpoch: number, o?: { first?: number[], above?: number, here?: boolean }) => Promise<{ found: number|null, tried: number[] }>, running: () => boolean }}
@@ -65,12 +72,17 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
     const up = Array.from({ length: max }, (_, i) => from + 1 + i);
     const [top = null, ...rest] = [...first].sort((a, b) => b - a);
     const asked = (list) => [...new Set(list)].filter((e) => Number.isInteger(e) && e >= 0 && e !== startEpoch);
-    const likely = max ? [...asked([top, ...up.slice(0, LIKELY_STEPS)]), ...(here ? [startEpoch] : [])] : (here ? [startEpoch] : []);
+    const below = top === null ? [] : Array.from({ length: LIKELY_BELOW }, (_, i) => top - 1 - i);
+    const likely = max ? [...asked([...below, top, ...up.slice(0, LIKELY_STEPS)]), ...(here ? [startEpoch] : [])] : (here ? [startEpoch] : []);
     const others = max ? asked([...up, ...rest]).filter((e) => !likely.includes(e)) : [];
     const tried = [...likely, ...others];
-    let found = likely.length ? await answeredAmong(likely) : null;
-    if (found !== null) tried.length = likely.length;
-    else if (others.length) found = await answeredAmong(tried);   // the likely ones again: their greeting may come just now
+    const opening = likely.length ? await answeredAmong(likely) : { epoch: null, everyone: false };
+    let found = opening.epoch;
+    if (found !== null && opening.everyone) tried.length = likely.length;
+    else if (others.length || found !== null) {   // the likely ones again: a greeting may come just now, a silent member answer
+      const again = await answeredAmong(tried);
+      if (again.epoch !== null) found = Math.max(found ?? again.epoch, again.epoch);
+    }
     if (!tried.length) return { found, tried };
     if (found === null) {
       logger.info?.(`[restore-epoch] no member answered at epochs ${tried.join(', ')}: still at ${startEpoch}`);
@@ -130,8 +142,9 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  *
  * AND ONLY AN ANSWER TO THIS SEARCH (`asker`, ownAsk.js): a member keeps what it could not deliver, also what the person's former
  * phone asked. It comes as soon as this device listens at that address, and says what was admitted then, not now. Each
- * search has an id of its own, its questions carry it and the answer repeats it. A member whose app does not repeat it
- * counts as one that did not answer.
+ * search has an id of its own (`newSearch`), its questions carry it and the answer repeats it; a search asked in rounds
+ * hands the same id to each (`asker`), so a slow member's answer to the first counts in the next. A member whose app does
+ * not repeat it counts as one that did not answer.
  *
  * Every catch-up answer as it lands is handed to `tell` (held or not: who listens is a ceremony asking).
  * @param {object} a
@@ -143,8 +156,10 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  * @param {number} [a.greetedMs]                                  how long, at most, for a member who greeted and has not answered
  * @returns {{tell: (answer: {circleId: string, lane?: string, from?: string|null, to?: string|null, asker?: string|null}) => void,
  *   greeted: (greeting: {from?: string|null, to?: string|null}) => void,
- *   answeredAt: (circleIds: string[], a: {epochOf: (circleId: string, address: string) => number|null, ask: (membersAt: Map<string, Set<string>>, asker: string) => void}) => Promise<{epoch: number, everyone: boolean, at: Array<{circleId: string, epoch: number, from: string}>}|null>}}
- *   `at`: every member address that answered, and at which epoch, the lower ones too
+ *   newSearch: () => string,
+ *   answeredAt: (circleIds: string[], a: {epochOf: (circleId: string, address: string) => number|null, ask: (membersAt: Map<string, Set<string>>, asker: string) => void, asker?: string}) => Promise<{epoch: number, everyone: boolean, at: Array<{circleId: string, epoch: number, from: string}>}|null>}}
+ *   `at`: every member address that answered, and at which epoch, the lower ones too; `asker`: the search's id (a new one
+ *   when left out)
  */
 export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS, greetedMs = GREETED_WINDOWS * waitMs }) {
   const listeners = new Set();
@@ -164,10 +179,10 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
     }
     return at;
   };
-  const answeredAt = async (circleIds, { epochOf, ask }) => {
+  const newSearch = () => searchAskId(askerId, b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9))));
+  const answeredAt = async (circleIds, { epochOf, ask, asker = newSearch() }) => {
     const want = [...new Set(circleIds)];
     if (!want.length) return null;
-    const asker = searchAskId(askerId, b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9))));
     const whoseAt = await membersAddresses(want);
     const silent = new Set([...whoseAt.values()].flatMap((whose) => [...whose.values()]));   // who has not answered yet
     /** circle → the addresses of its members who have not answered. */
@@ -205,7 +220,7 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
       again();
     });
   };
-  return { tell, greeted, answeredAt };
+  return { tell, greeted, answeredAt, newSearch };
 }
 
 /**

@@ -25,7 +25,7 @@ export const pressSearches = () => ({ inVain: new Set(), found: new Set(), behin
  * @param {(circleId: string) => string} a.pidOf    the persona a circle is joined as
  * @param {(circleId: string) => string} a.selfRefOf  this device's self in the circle
  * @param {Function} a.callSkill                    the agent's waist
- * @param {{answeredAt: Function}} a.memberAnswers  the highest epoch a member answers at (restoreEpochSeek.js)
+ * @param {{answeredAt: Function, newSearch: Function}} a.memberAnswers  the highest epoch a member answers at (restoreEpochSeek.js)
  * @param {{listenAt: Function, room: Function}} a.otherEpochs       listen and ask at the other epochs' addresses (otherEpochs.js)
  * @param {(circleId: string) => Promise<void>} a.askHistory  ask a circle's history from where this device stands, in the
  *   lanes nobody answered yet that a retire does not ask itself (the answers are not waited for)
@@ -109,22 +109,24 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
       const moved = await circlesOfPersona(pid, circles);
       if (!epochSeeking.has(pid)) {
         const answers = [];
+        const asker = memberAnswers.newSearch();   // one search, also over its rounds: a late answer to the first counts
         const seek = createRestoreEpochSeek({
           moveTo: (epoch) => standAt(rt, profileSeed, epoch, moved),
           // a fresh answer, not the hold's: a circle the hold counts answered must answer again, at an address asked from
           answeredAmong: async (epochs) => {
             let left = epochs.flatMap((epoch) => [...mine].map((circleId) => ({ circleId, epoch })));
-            let highest = null;
+            let highest = null; let everyone = true;
             while (left.length) {   // as many at once as the relay has places for; most often that is all of them
               const round = left.splice(0, otherEpochs.room([...mine]));
               const places = await otherEpochs.listenAt({ profileSeed, at: round });
               let found = null;
-              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: places.ask }); } finally { await places.close(); }
+              try { found = await memberAnswers.answeredAt(round.map((p) => p.circleId), { epochOf: places.epochOf, ask: places.ask, asker }); } finally { await places.close(); }
+              if (!found?.everyone) everyone = false;
               if (found) { highest = Math.max(highest ?? found.epoch, found.epoch); answers.push(...found.at); }
               if (found?.everyone && new Set(round.map((p) => p.circleId)).size === mine.size) break;   // nobody is left who may be further on
               if (highest !== null) left = left.filter((p) => p.epoch > highest);
             }
-            return highest;
+            return { epoch: highest, everyone: highest !== null && everyone };
           },
         });
         const reader = createEpochReader(profileSeed);

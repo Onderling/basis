@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LINES = readFileSync(path.resolve(HERE, '../../src/core/agent/realAgent.js'), 'utf8').trimEnd().split('\n').length;
 
-const LIMIT = 12224;
+const LIMIT = 12174;
 /** How far under the limit the file may be before the limit has to follow it down. */
 const SLACK = 100;
 

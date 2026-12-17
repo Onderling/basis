@@ -3181,6 +3181,7 @@ already is: its first retirement names where it stopped, and a second one could 
 side is unchanged: a member who holds a newer epoch refuses the older address.
 
 **The person hears who did not answer**, once, by name, when the retire is done, and that one more press may be needed.
+Per circle: who answered in a shared circle and not in one alone with this person is named; they may be behind there.
 No card stands for every member who is away: most people have one, and it would never go. The card on Today comes back
 when a history arrives that shows this address was another device's: the lane then holds two first statements by it,
 where a device that takes an address over goes on from its last one (`ownAddressUsedElsewhere`). The next press goes one

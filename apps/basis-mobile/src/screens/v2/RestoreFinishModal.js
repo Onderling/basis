@@ -128,7 +128,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
     );
   } else if (view) {
     // the one shared decision of which sentence ends which branch (web parity by construction)
-    const { messageKey, messageParams, retry, retiredCount, alone, noPoint, silent } = restoreFinishOutcome(inst, { t });
+    const { messageKey, messageParams, retry, retiredCount, alone, noPoint, silentLines } = restoreFinishOutcome(inst, { t });
     const again = () => {
       const runner = runnerRef.current; if (!runner) return finish();
       setPhrase(''); runner.start(FLOW, {}).then((r) => setInst(r)).catch(() => finish());
@@ -149,7 +149,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
           </View>
         ) : null}
         {retiredCount > 0 ? <Text style={styles.muted}>{t('circle.restore_finish.done_devices')} {retiredCount}</Text> : null}
-        {silent ? <Text style={styles.body}>{t(silent.lineKey, silent.lineParams)}</Text> : null}
+        {silentLines.map((l, i) => <Text key={`silent-${i}`} style={styles.body}>{t(l.lineKey, l.lineParams)}</Text>)}
         {alone ? (
           <View>
             <Text style={styles.body}>{t(alone.lineKey, alone.lineParams)}</Text>

@@ -3228,7 +3228,8 @@ works through every greeting and question it gets, also from addresses it refuse
 to the right one nine seconds after the window. The second press worked. Nothing was signed in between.
 
 **Decision:** a first round asks only from the highest epoch the person's rows show live, the two above what they prove,
-and the one the phone stands at, in every circle. The others follow only when nobody answered. And a greeting a member
+and the one the phone stands at, in every circle. Only when nobody answered a second round asks from all of them, the
+likely ones again in front: a greeting that comes just after the first window would else reach a closed address. And a greeting a member
 sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
 admits. It stays a sign. Only an answer with the search's own id counts.
 

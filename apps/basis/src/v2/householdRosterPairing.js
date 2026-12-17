@@ -133,12 +133,19 @@ function indexCircle(gidx, circleId, rows) {
 /**
  * Re-read a circle's members into the groups index alone: what a member's device does when a membership statement
  * lands (circleLanes `membershipLanded`), so a member removed elsewhere stops "sharing a circle" here at once, not at
- * the next start or circle-open. Not the peer bindings: those follow their own triggers.
+ * the next start or circle-open. A circle this device left is taken out instead. Not the peer bindings: those follow
+ * their own triggers.
  * @returns {Promise<boolean>} whether the index was set
  */
 export async function reindexCircle({ agent, circleId } = {}) {
   const gidx = agent?._circleGroupsIndex ?? null;
   if (!gidx || typeof agent?.callSkill !== 'function' || !circleId) return false;
+  // A circle this device LEFT is not re-read in: its own leave lands on its lane too, and the fold it reads then still
+  // names the others, so the circle came back into the index right after the leave took it out (the exit marker, as
+  // the box's still-in check reads it)
+  try {
+    if (((await agent.callSkill('pinboard', 'listMyCircles', {}))?.left ?? []).includes(circleId)) { gidx.removeCircle?.(circleId); return false; }
+  } catch { /* unread: read the members as before */ }
   let res;
   try { res = await agent.callSkill('pinboard', 'listGroupMembers', { groupId: circleId }); } catch { return false; }
   const members = Array.isArray(res?.members) ? res.members : [];

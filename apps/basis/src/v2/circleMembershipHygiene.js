@@ -187,6 +187,11 @@ export async function leaveCircleLocally({ agent = null, callSkill = null, circl
   try { out.snapshotDropped = agent?.forgetCircleSenders?.(circleId) === true; }
   catch { /* best-effort */ }
 
+  // The groups index ("shares a circle with me") is what serves this person's key chain and scopes a contact's relays:
+  // a circle you left must leave it too, else a member of it is still answered as if you shared it, until the next start.
+  try { agent?._circleGroupsIndex?.removeCircle?.(circleId); }
+  catch { /* best-effort */ }
+
   if (typeof unregister === 'function') {
     try { await unregister(); } catch { /* a dead socket no-ops; the next boot simply won't re-register */ }
   }

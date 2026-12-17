@@ -100,3 +100,37 @@ describe('a re-tell goes to the late members alone, never to the whole circle ag
     expect(told).toEqual([{ hash: 's1', only: ['n'] }, { hash: 's2', only: ['b', 'n'] }]);
   });
 });
+
+describe('a copy refused while its address was given up on is told again when the address shows life', () => {
+  it('past the window too: told to that member alone, once, in every circle that waited on the address', async () => {
+    const told = [];
+    let now = 1_000;
+    const r = makeLateRecipientRetell({ retell: async (circleId, statement, o = {}) => { told.push(`${circleId}:${statement.body.hash}:${(o.only ?? ['all']).join('+')}`); }, now: () => now, windowMs: 60_000 });
+    r.fanned('c1', st('addr'), ['bea-c1', 'cor-c1']);
+    r.notReached('c1', st('addr'), [{ addr: 'bea-c1', webid: 'bea' }]);   // the fan's copy to Bea came back peer-unreachable
+    r.fanned('c2', st('rev'), ['bea-c2']);
+    r.notReached('c2', st('rev'), [{ addr: 'bea-c2', webid: 'bea' }]);
+    now += 120_000;   // well past the window: a refused copy is kept while its member waits
+    await r.reinstated('cor-c1');
+    expect(told, 'Cor got it the first time').toEqual([]);
+    await r.reinstated('bea-c1');
+    expect(told).toEqual(['c1:addr:bea']);
+    await r.reinstated('bea-c2');
+    await r.reinstated('bea-c1');
+    expect(told, 'once per refusal, in each circle').toEqual(['c1:addr:bea', 'c2:rev:bea']);
+  });
+});
+
+describe('a refused copy is told again only when its address shows life', () => {
+  it('a roster read that still names the refused address does not tell it again', async () => {
+    const told = [];
+    const r = makeLateRecipientRetell({ retell: async (circleId, statement) => { told.push(`${circleId}:${statement.body.hash}`); }, now: () => 1_000, windowMs: 60_000 });
+    r.fanned('c1', st('s'), ['bea-c1']);
+    r.notReached('c1', st('s'), [{ addr: 'bea-c1', webid: 'bea' }]);
+    await r.rosterAddresses('c1', ['bea-c1']);
+    await r.rosterAddresses('c1', ['bea-c1']);
+    expect(told, 'the roster told a refused copy again: refused again at every read, without end').toEqual([]);
+    await r.reinstated('bea-c1');
+    expect(told).toEqual(['c1:s']);
+  });
+});

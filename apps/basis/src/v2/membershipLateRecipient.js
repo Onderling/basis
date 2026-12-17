@@ -43,7 +43,8 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
     const waiting = (missing.get(circleId)?.size ?? 0) > 0;
     const all = byCircle.get(circleId) ?? [];
     const held = all.filter((e) => kept(circleId, e));
-    let list = all.filter((e) => !held.includes(e) && (waiting || now() - e.at <= windowMs));
+    // …and while a copy refused to a given-up address still waits for that address to show life (`notReached`)
+    let list = all.filter((e) => !held.includes(e) && (waiting || (e.refused?.size ?? 0) > 0 || now() - e.at <= windowMs));
     if (list.length > KEEP_WHILE_WAITING) list = list.slice(-KEEP_WHILE_WAITING);
     list = all.filter((e) => held.includes(e) || list.includes(e));
     if (list.length) byCircle.set(circleId, list); else byCircle.delete(circleId);
@@ -87,6 +88,40 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
       if (list.some((e) => e.statement?.body?.hash === statement.body.hash)) return;
       list.push({ statement, reached: new Set((reached ?? []).filter(Boolean)), at: now(), ...(typeof ownRetell === 'function' ? { retell: ownRetell } : {}), ...(typeof meta?.msgId === 'string' ? { msgId: meta.msgId } : {}) });
       byCircle.set(circleId, list);
+    },
+    /**
+     * The fan's copies to these addresses came back `peer-unreachable`: the sender had given up on them (too many
+     * deliveries unanswered) and REFUSED the copy, not held it. `[{ addr, webid }]`. Kept, past the window too, until the
+     * address shows life (`reinstated`); a slow phone is real, and a revoke that never reaches her leaves a lost phone
+     * admitted by her.
+     */
+    notReached(circleId, statement, refused = []) {
+      if (typeof circleId !== 'string' || !circleId || !statement?.body?.hash) return;
+      const list = byCircle.get(circleId) ?? [];
+      let e = list.find((x) => x.statement?.body?.hash === statement.body.hash);
+      if (!e) { e = { statement, reached: new Set(), at: now() }; list.push(e); byCircle.set(circleId, list); }
+      for (const r of refused ?? []) {
+        if (!r?.addr) continue;
+        // only `reinstated` tells it again: the address stays among those reached, so a roster that names it again is not
+        // news (a refused copy counted as new there was told again at every roster read, refused again, without end)
+        e.reached.add(r.addr);
+        (e.refused ??= new Map()).set(r.addr, r.webid ?? null);
+      }
+    },
+    /** An address the sender had given up on shows life: every statement whose copy to it was refused is told again,
+     *  to that member alone (`{ only: [webid] }`), once. */
+    async reinstated(addr) {
+      let told = 0;
+      if (!addr) return told;
+      for (const circleId of [...byCircle.keys()]) {
+        for (const e of prune(circleId)) {
+          if (!e.refused?.has(addr)) continue;
+          const webid = e.refused.get(addr);
+          e.refused.delete(addr);
+          try { await (e.retell ?? retell)(circleId, e.statement, webid ? { only: [webid] } : {}); told += 1; } catch { /* the catch-up remains */ }
+        }
+      }
+      return told;
     },
     /**
      * The roster's member addresses now; every remembered statement is told again to the members whose address is new to

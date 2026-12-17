@@ -13,11 +13,17 @@ const harness = (answersAt, steps = 6) => {
 };
 
 describe('a restored device finds the epoch its members hold', () => {
-  it('asks from every epoch at once, and moves once, to the one a member answered at', async () => {
+  it('asks from the likeliest first, then from all at once, the likeliest in front, and moves once, to the one a member answered at', async () => {
     const { seek, moves, asked } = harness([5]);
     expect(await seek.seek(0)).toEqual({ found: 5, tried: [1, 2, 3, 4, 5, 6] });
-    expect(asked).toEqual([[1, 2, 3, 4, 5, 6]]);
+    expect(asked).toEqual([[1, 2], [1, 2, 3, 4, 5, 6]]);
     expect(moves).toEqual([5]);
+  });
+
+  it('an answer in the first round ends it: the others are not asked, and no member has to refuse them', async () => {
+    const { seek, asked } = harness([12]);
+    expect((await seek.seek(0, { first: [10, 11], above: 11, here: true })).found).toBe(12);
+    expect(asked).toEqual([[11, 12, 13, 0]]);
   });
 
   it('never moves when nobody answers', async () => {
@@ -28,20 +34,21 @@ describe('a restored device finds the epoch its members hold', () => {
 
   it('the epoch the own row names comes first, also below the start, and is not asked from twice', async () => {
     const below = harness([1]);
-    expect(await below.seek.seek(4, { first: [1] })).toEqual({ found: 1, tried: [1, 5, 6, 7, 8, 9, 10] });
+    expect(await below.seek.seek(4, { first: [1] })).toEqual({ found: 1, tried: [1, 5, 6] });
     const above = harness([9], 3);
     expect(await above.seek.seek(1, { first: [3, 1] })).toEqual({ found: null, tried: [3, 2, 4] });
   });
 
   it('a device that starts low asks above what its rows prove: the highest live one first, then upward, then the rest', async () => {
     const { seek, moves } = harness([12]);
-    expect(await seek.seek(0, { first: [10, 11], above: 11 })).toEqual({ found: 12, tried: [11, 12, 13, 14, 15, 16, 17, 10] });
+    expect(await seek.seek(0, { first: [10, 11], above: 11 })).toEqual({ found: 12, tried: [11, 12, 13] });
+    expect((await harness([]).seek.seek(0, { first: [10, 11], above: 11 })).tried).toEqual([11, 12, 13, 14, 15, 16, 17, 10]);
     expect(moves).toEqual([12]);
   });
 
   it('asked to look where it stands too: stays there when that is the highest, and goes on when another answers higher', async () => {
     const stays = harness([4]);
-    expect(await stays.seek.seek(4, { first: [2], here: true })).toEqual({ found: 4, tried: [4, 2, 5, 6, 7, 8, 9, 10] });
+    expect(await stays.seek.seek(4, { first: [2], here: true })).toEqual({ found: 4, tried: [2, 5, 6, 4] });
     expect(stays.moves).toEqual([]);
     const moves = [];
     const seek = createRestoreEpochSeek({ moveTo: async (e) => { moves.push(e); }, answeredAmong: async (epochs) => (epochs.includes(4) && epochs.includes(5) ? 5 : null), logger: quiet });
@@ -132,6 +139,67 @@ describe('at which of several addresses does a member answer', () => {
     } });
     expect(await r).toMatchObject({ epoch: 2, everyone: false });
     expect(asks).toEqual([[['c', 'bea-1', 'cas-1'], ['d', 'bea-1', 'cas-1']], [['c', 'cas-1']]]);
+  });
+
+  describe('a member who greeted an address asked from, and has not answered yet', () => {
+    const rows = [{ webid: 'me', circleAddress: 'my-row' }, { webid: 'bea', circleAddress: 'bea-1' }, { webid: 'cas', circleAddress: 'cas-1' }];
+    const open = () => {
+      const answers = createMemberAnswers({ membersOf: async () => rows, selfRefOf: () => 'me', askerId: 'ask-1', waitMs: 40, moreMs: 5, greetedMs: 200 });
+      let asker = null; const t0 = Date.now();
+      const r = answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: (_at, id) => { asker = id; } }).then((x) => ({ x, ms: Date.now() - t0 }));
+      return { answers, r, tell: (a) => answers.tell({ circleId: 'c', asker, ...a }) };
+    };
+    it('is waited for past the window, and the search ends with their answer', async () => {
+      const { answers, r, tell } = open(); await tick();
+      answers.greeted({ from: 'bea-1', to: 'mine-3' });
+      setTimeout(() => tell({ from: 'bea-1', to: 'mine-3' }), 100);
+      const { x, ms } = await r;
+      expect(x).toMatchObject({ epoch: 3, everyone: false });
+      expect(ms).toBeLessThan(180);   // not for Cas, who neither greeted nor answered
+    });
+    it('also after somebody else answered: the one on their way may be further on', async () => {
+      const { answers, r, tell } = open(); await tick();
+      tell({ from: 'cas-1', to: 'mine-2' }); answers.greeted({ from: 'bea-1', to: 'mine-3' });
+      setTimeout(() => tell({ from: 'bea-1', to: 'mine-3' }), 100);
+      expect((await r).x).toMatchObject({ epoch: 3, everyone: true });
+    });
+    it('an answer to an earlier search of this start keeps the window open like a greeting, and never counts as found', async () => {
+      const { answers, r, tell } = open(); await tick();
+      answers.tell({ circleId: 'c', asker: 'ask-1/an-earlier-search', from: 'bea-1', to: 'mine-3' });
+      setTimeout(() => tell({ from: 'bea-1', to: 'mine-2' }), 100);   // her answer to this search, past the window
+      const { x, ms } = await r;
+      expect(x).toMatchObject({ epoch: 2, everyone: false });   // 2, where she answered this search; not 3
+      expect(ms).toBeLessThan(180);
+    });
+    it('…alone it finds nothing, and the search ends at its ceiling; an answer to another start keeps nothing open', async () => {
+      const kept = open(); await tick();
+      kept.answers.tell({ circleId: 'c', asker: 'ask-1/an-earlier-search', from: 'bea-1', to: 'mine-3' });
+      const { x, ms } = await kept.r;
+      expect(x).toBeNull();
+      expect(ms).toBeGreaterThanOrEqual(190);
+      const other = open(); await tick();
+      other.answers.tell({ circleId: 'c', asker: 'ask-2/a-search', from: 'bea-1', to: 'mine-3' });
+      const shut = await other.r;
+      expect(shut.x).toBeNull();
+      expect(shut.ms).toBeLessThan(150);
+    });
+    it('a greeting is no answer: without one the search ends at its ceiling, with nothing found', async () => {
+      const { answers, r } = open(); await tick();
+      answers.greeted({ from: 'bea-1', to: 'mine-3' });
+      const { x, ms } = await r;
+      expect(x).toBeNull();
+      expect(ms).toBeGreaterThanOrEqual(190);
+    });
+    it.each([
+      ['at an address not asked from', { from: 'bea-1', to: 'mine-now' }], ['from somebody on no row', { from: 'eve', to: 'mine-3' }],
+      ['from this person\'s own other device', { from: 'my-row', to: 'mine-3' }], ['that does not say where it arrived', { from: 'bea-1' }],
+    ])('a greeting %s keeps nothing open', async (_what, greeting) => {
+      const { answers, r } = open(); await tick();
+      answers.greeted(greeting);
+      const { x, ms } = await r;
+      expect(x).toBeNull();
+      expect(ms).toBeLessThan(150);
+    });
   });
 
   it('asks only the other members, twice in the window, and ends with null', async () => {

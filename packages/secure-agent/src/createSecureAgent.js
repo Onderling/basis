@@ -1841,6 +1841,7 @@ export async function createSecureAgent(opts = {}) {
         try {
           agent.emit('peer', {
             address:      env._from,
+            to:           env._to ?? null,   // which of this device's addresses it greeted
             pubKey:       env.payload?.pubKey ?? null,
             label:        env.payload?.label ?? null,
             ack:          !!env.payload?.ack,

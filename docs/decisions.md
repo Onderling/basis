@@ -3240,3 +3240,29 @@ waited for in vain and later questions queue behind it, so a member who was onli
 saw them one after the other on the same connection before. A member who answers after the window is found by the next press.
 An epoch is read
 off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove nothing, and a file is refused.
+
+## 2026-12-17 — A search asks from the likeliest addresses first, and waits for a member who greeted (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** on two phones the first retire after a restore said nobody had answered, with the member online. Her phone
+works through every greeting and question it gets, also from addresses it refuses: asked from some sixty at once, it came
+to the right one nine seconds after the window. The second press worked. Nothing was signed in between.
+
+**Decision:** a first round asks only from the highest epoch the person's rows show live, the two above what they prove,
+and the one the phone stands at, in every circle. Only when nobody answered a second round asks from all of them, the
+likely ones again in front: a greeting that comes just after the first window would else reach a closed address. And a greeting a member
+sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
+admits. It stays a sign. Only an answer with the search's own id counts.
+So does an answer to an earlier search of this start that comes in at an address asked from now: a member back after
+being away works through what the last press asked first, and in CI that took the second press past its first window.
+It never counts as found (ruling of 2026-12-17: it says what was admitted then); same four-window ceiling.
+
+**Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
+
+**Limits, named:** when a member who is behind answers in the first round and the only one who is three or more re-keys
+further on does not, the later epochs are not asked. The retire then names who did not answer, and the card comes back as in the entry
+of 2026-12-16. With nobody there a press takes one window more. A member whose app greets and never answers
+keeps each of its searches open for the full four windows.

@@ -187,6 +187,7 @@ export async function handleHello(agent, envelope) {
   // We emit 'peer' so sendHello() above and application code know about it.
   agent.emit('peer', {
     address:      envelope._from,
+    to:           envelope._to ?? null,   // which of our addresses it greeted
     pubKey:       pubKey ?? null,
     label:        label  ?? null,
     ack:          !!ack,

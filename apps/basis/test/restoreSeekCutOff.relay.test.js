@@ -8,7 +8,7 @@
  *   1  the phone and Bea share a circle; the phone re-keys once, then exports its recovery file (the file is current)
  *   2  a new phone is restored from it; Bea hears nothing (away), so the retire seeks later epochs
  *   3a the app is closed while it seeks: it never moved, and at its next start it stands where it stood
- *   3a' nobody is there: one answer window, no move, and no address it asked from is left open
+ *   3a' nobody is there, not even her connection: the likeliest epochs in one window, the others in a second, no move, and no address it asked from is left open
  *   3b a phone that was left at a tried epoch: its next retire finds Bea at the LOWER epoch, and a line goes both ways
  *   3c nobody answered the first press; the pod then lifts the hold and Bea is back: the second press searches again, and
  *      does not retire from the address Bea retired
@@ -16,10 +16,11 @@
  *      she admits the phone when she is back; also where the phone's own row shows the address it came back at live
  *   3e even that address is retired by this phone's own lane: the retire signs nothing and says so
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { Bootstrap, deriveCircleRoot } from '@onderling/core';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
+import { RelayTransport } from '@onderling/transports';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
@@ -94,7 +95,7 @@ async function restoredPhone({ answerWaitMs = undefined, fileBeforeRekey = false
 
 describe('a restored device whose seek was cut off', () => {
   let at = null; let again = null;
-  afterEach(async () => { await teardown(...[again, at?.node, at?.bea].filter(Boolean)); try { await at?.relay?.close?.(); } catch { /* */ } at = null; again = null; });
+  afterEach(async () => { await teardown(...[again, at?.node, at?.bea].filter(Boolean)); try { await at?.relay?.close?.(); } catch { /* */ } at = null; again = null; vi.restoreAllMocks(); });
 
   it('the app is closed while the seek tries a later epoch: the next start stands where the seek began', async () => {
     at = await restoredPhone({ answerWaitMs: 3000 });
@@ -112,19 +113,22 @@ describe('a restored device whose seek was cut off', () => {
     expect(again.agent.circleAddressFor(circle), 'the phone came back at an epoch it was only trying').toBe(at.started);
   }, 240_000);
 
-  it('nobody is there: every epoch is asked in one window, the phone never moves, and no address stays open', async () => {
+  it('nobody is there: every epoch is asked in two windows, the phone never moves, and no address stays open', async () => {
     at = await restoredPhone({ answerWaitMs: 4000, fileBeforeRekey: true });
-    const { circle, node } = at;
+    const { circle, node, bea } = at;
+    const hers = new Set([bea.pubKey, bea.agent.circleAddressFor(circle)]);   // her connection too: a phone that is off greets nobody
+    const receive = RelayTransport.prototype._receive;
+    vi.spyOn(RelayTransport.prototype, '_receive').mockImplementation(function take(env) { return hers.has(env?._to) ? undefined : receive.call(this, env); });
     const selves = () => [...node.agent.sa.selfIdentityAddresses].sort();
     const before = selves();
-    const stood = new Set(); let open = 0;
-    node.agent.onCircleRootMoved(() => { stood.add(node.agent.circleAddressFor(circle)); open = Math.max(open, node.agent.formerCircleAddressesFor(circle).length); });
+    const stood = new Set(); const open = new Set();
+    node.agent.onCircleRootMoved(() => { stood.add(node.agent.circleAddressFor(circle)); for (const x of node.agent.formerCircleAddressesFor(circle)) open.add(x.address); });
     const t0 = Date.now();
     expect(await node.agent.callSkill('household', 'replaceDevice', { mnemonic: at.phrase, circleIds: [circle] })).toMatchObject({ ok: false, outcome: 'history-loading' });
     const took = Date.now() - t0;
     console.info(`[seek-time] nobody there, a window of 4000 ms: the press took ${took} ms`);
     expect(took, 'a wait per epoch again (seven windows)').toBeLessThan(6 * 4000);
-    expect(open, 'not every epoch was listened at').toBeGreaterThanOrEqual(6);
+    expect(open.size, 'not every epoch was listened at').toBeGreaterThanOrEqual(6);
     expect([...stood], 'the phone moved').toEqual([at.started]);
     expect(node.agent.formerCircleAddressesFor(circle)).toEqual([]);
     expect(selves(), 'an address it asked from stayed open').toEqual(before);

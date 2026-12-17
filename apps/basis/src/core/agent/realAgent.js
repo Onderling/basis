@@ -4554,8 +4554,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   // shells: every part of it is the agent's (the relays included), so web ≡ mobile ≡ box by construction.
   const leaveFollowed = async (circleId) => {
     const r = await leaveCircleLocally({
-      // the two hooks the hygiene needs, from the closure (the handle below exposes the same two)
-      agent: { forgetPeerAddress: (address) => sa.forgetPeerAddress?.(address) ?? false, forgetCircleSenders: (cid) => forgetCircleRoster(cid) },
+      // the hooks the hygiene needs, from the closure (the handle below exposes the same two), and the groups index the
+      // shell set on that handle: a followed leave runs long after boot, so the handle is there by then
+      agent: {
+        forgetPeerAddress: (address) => sa.forgetPeerAddress?.(address) ?? false, forgetCircleSenders: (cid) => forgetCircleRoster(cid),
+        get _circleGroupsIndex() { return api._circleGroupsIndex; },
+      },
       callSkill: (app, op, args) => callSkill(app, op, args), circleId, followed: true,
       unregister: () => unregisterCircleAddressesOnRelays({
         relays: sa.relays?.list?.() ?? [], relaysOf: (cid) => relaysFor(cid), circleIds: [circleId], circleAddressFor: (cid) => circleAddressFor(cid),

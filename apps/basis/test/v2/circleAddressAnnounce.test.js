@@ -264,6 +264,34 @@ describe('receiving an announcement', () => {
     expect((await handle(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next) }]))).recorded).toBe(1);
   });
 
+  it('from the member\'s OWN address, vouched at the NEXT version: kept on the row with its word, not as the primary, so the roster shows it once that key folds', async () => {
+    // the member re-keyed and said the new address before its own lane held the statement; nothing says it again
+    const own = addressOf(7);
+    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: own }];
+    const { agent, log } = fakeAgent({ rows });
+    const handle = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET });
+    const next = { version: BRAM_KEY.version + 1, seed: new Uint8Array(32).fill(10) };
+    const word = bramSigns(addressOf(3), CIRCLE, next);
+    const res = await handle(own, envelopeOf([{ ...bramAnnouncement, memberProof: word, primary: true }]));
+    expect(res).toEqual({ recorded: 1, unproven: 0 });
+    const rec = log.skills.find((x) => x.op === 'recordCircleAddressAnnouncement')?.args;
+    expect(rec, 'kept on the row').toBeTruthy();
+    expect(rec.memberProof, 'with its word, which the roster checks once the key folds').toBe(word);
+    expect(rec.primary, 'never the primary while the word cannot be checked').toBeUndefined();
+  });
+
+  it('a word further ahead than the next version, or a sender that is not the member\'s own address: not kept, as before', async () => {
+    const own = addressOf(7);
+    const farther = { version: BRAM_KEY.version + 2, seed: new Uint8Array(32).fill(10) };
+    const next = { version: BRAM_KEY.version + 1, seed: new Uint8Array(32).fill(10) };
+    for (const [from, pk] of [[own, farther], [ADMIN, next]]) {
+      const { agent, log } = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: own }] });
+      const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(from, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, pk) }]));
+      expect(res).toEqual({ recorded: 0, unproven: 0, refused: true });
+      expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+    }
+  });
+
   it('a LATER version that carries the statement that made it current: the lane takes the statement, and the address is recorded', async () => {
     const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
     const { agent, log } = fakeAgent({ rows });

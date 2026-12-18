@@ -3287,7 +3287,8 @@ keeps each of its searches open for the full four windows.
 **Context:** since 2026-11-27 a closed decision is tallied against the members its closing counted, when the admin who
 signed the closing is an admin on the roster now (`tallyRosterOf`, `governanceReceiverGate.js`). When that admin has
 left or lost the role, the decision is tallied against today's roster again, and a change it allowed can be refused on
-every device. That entry named this as open until governed admissions or a provable order of roles.
+every device. Except one an admin pushed through past its deadline: a device that folded the closing while that admin was
+one keeps it (`keptCloses.js`), a new or restored device refuses it. That entry named this as open until governed admissions or a provable order of roles.
 
 **Decision:** no build before the alpha. It stays as it is and is told to the person on the limits page, under "An old
 vote whose admin has left": what happens, and that a change which no longer stands can be voted on again.

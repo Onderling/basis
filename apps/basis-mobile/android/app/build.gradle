@@ -121,6 +121,10 @@ android {
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
             crunchPngs (findProperty('android.enablePngCrunchInReleaseBuilds')?.toBoolean() ?: true)
+            // A WALK build may be debuggable, to read a hang's thread stacks without root (`debuggerd -b <pid>`):
+            // `./gradlew :app:assembleRelease -Ponderling.walkDebuggable=true`. The same release bundle and code; only the
+            // manifest's debuggable flag changes. Off unless asked, so no build that ships carries it.
+            debuggable (findProperty('onderling.walkDebuggable')?.toBoolean() ?: false)
         }
     }
     packagingOptions {

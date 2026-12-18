@@ -31,13 +31,14 @@ export const givenUpHooks = (ref) => ({
  * @param {object} a
  * @param {(circleId: string) => Promise<object[]>} [a.rowsOf]  the circle's roster rows: whose address a dropped copy went to
  * @param {(circleId: string, statement: object) => Promise<any>} a.retell  the broadcast, as the fan sends it
+ * @param {(payload: object) => (Function|null)} [a.retellOf]  another lane's own retell for a dropped copy of it; null: not one that is told again
  * @param {() => number} [a.now]
  * @param {number} [a.windowMs]
  * @returns {{ windowMs: number, noAddress: (circleId: string, webids: string[]) => void, unreachable: (circleId: string, rows: Array<{webid: string, addresses: string[]}>) => string[],
  *             holds: (circleId: string) => boolean, fanned: (circleId: string, statement: object, reached: string[]) => void,
  *             rosterAddresses: (circleId: string, addresses: string[]) => Promise<number> }}
  */
-export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LATE_RECIPIENT_WINDOW_MS, keep = null, rowsOf = null } = {}) {
+export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LATE_RECIPIENT_WINDOW_MS, keep = null, rowsOf = null, retellOf = null } = {}) {
   if (typeof retell !== 'function') throw new Error('makeLateRecipientRetell: `retell` is required');
   const byCircle = new Map();   // circleId → Array<{ statement, reached: Set<string>, at }>
   // members a fan had NO ADDRESS for (circleId → webid → since): past the window with still none, the person is told
@@ -107,11 +108,12 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
      * address shows life (`reinstated`); a slow phone is real, and a revoke that never reaches her leaves a lost phone
      * admitted by her.
      */
-    notReached(circleId, statement, refused = []) {
+    notReached(circleId, statement, refused = [], ownRetell = null) {
       if (typeof circleId !== 'string' || !circleId || !statement?.body?.hash) return;
       const list = byCircle.get(circleId) ?? [];
       let e = list.find((x) => x.statement?.body?.hash === statement.body.hash);
-      if (!e) { e = { statement, reached: new Set(), at: now() }; list.push(e); byCircle.set(circleId, list); }
+      if (!e && !refused?.some?.((r) => r?.addr)) return;
+      if (!e) { e = { statement, reached: new Set(), at: now(), ...(typeof ownRetell === 'function' ? { retell: ownRetell } : {}) }; list.push(e); byCircle.set(circleId, list); }
       for (const r of refused ?? []) {
         if (!r?.addr) continue;
         // only `reinstated` tells it again: the address stays among those reached, so a roster that names it again is not
@@ -121,13 +123,14 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
       }
     },
     /**
-     * A membership copy that was already HELD for an address is dropped as the sender gives up on it: the same as one
+     * A copy (membership, or a content lane's `retellOf` knows) that was already HELD for an address is dropped as the sender gives up on it: the same as one
      * refused after that (`notReached`). The fan heard "held" for it, so only the sender's own report says it is gone.
      */
     async heldRefused({ addr, payload } = {}) {
-      if (!addr || payload?.subtype !== MEMBERSHIP_BROADCAST) return;
+      const own = payload?.subtype === MEMBERSHIP_BROADCAST ? null : (retellOf?.(payload) ?? null);
+      if (!addr || (payload?.subtype !== MEMBERSHIP_BROADCAST && !own)) return;
       const { circleId, event } = payload;
-      memory.notReached(circleId, event, [{ addr }]);   // at once: the address may show life before the roster is read
+      memory.notReached(circleId, event, [{ addr }], own);   // at once: the address may show life before the roster is read
       const row = ((await rowsOf?.(circleId)) ?? []).find((m) => [m?.circleAddress, ...(m?.circleAddresses ?? []), m?.webid].includes(addr));
       const e = (byCircle.get(circleId) ?? []).find((x) => x.statement?.body?.hash === event?.body?.hash);
       if (row?.webid && e?.refused?.has(addr)) e.refused.set(addr, row.webid);

@@ -12,9 +12,10 @@
  *      else is there, from the retire itself
  *   5  the same when the file was made AFTER the retire Cas missed: its rows show the epoch above the one Cas admits, and
  *      the search asks the epochs below it too, beside the likeliest, not only when nobody answered
- *   6  …and when Cas missed three: the second round asks every epoch below the rows, down to the first
+ *   6  …and when Cas missed three: the second round asks every epoch below the rows, down to the first, also where the
+ *      relay has few places left and splits that round
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { Bootstrap, deriveCircleRoot, ownCircleAddressAnnouncementFromSeed } from '@onderling/core';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
@@ -25,6 +26,13 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { pullCircleLanes } from '../src/v2/circleLanes.js';
 import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 
+// how many addresses the connection has places for, where a case says so (null: what the relay leaves)
+const places = vi.hoisted(() => ({ room: null }));
+vi.mock('../src/core/agent/otherEpochs.js', async (original) => {
+  const real = await original();
+  return { ...real, createOtherEpochs: (a) => { const o = real.createOtherEpochs(a); return { ...o, room: (...c) => places.room ?? o.room(...c) }; } };
+});
+
 const NO_FALLBACK = { allowAddressFallback: false };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -32,7 +40,7 @@ const productionBinding = (ref) => rosterBindingVerifier((app, op, args) => ref.
 
 describe('a retire after a restore, with a member who missed the last re-key', () => {
   let nodes = []; let relay = null;
-  afterEach(async () => { await teardown(...nodes.filter(Boolean)); try { await relay?.close?.(); } catch { /* */ } nodes = []; relay = null; });
+  afterEach(async () => { await teardown(...nodes.filter(Boolean)); try { await relay?.close?.(); } catch { /* */ } nodes = []; relay = null; places.room = null; });
 
   /** Steps 1 and 2: the new phone restored, Bea and Cas still as step 1 left them. `rekeyed`: the lost phone retired once.
    *  `fileAfter`: the recovery file is made after that retire, not before it. `times`: how many retires Cas missed. */
@@ -147,7 +155,8 @@ describe('a retire after a restore, with a member who missed the last re-key', (
     expect(await until(async () => ((await liveAt(cas, withCas)).includes(older) ? null : true), { timeout: 30_000, step: 250 }), 'the address Cas was left at stays admitted').toBe(true);
   }, 400_000);
 
-  it('Cas missed THREE retires before the file was made: the search still reaches every epoch below the rows, and the first press puts the lost phone out', async () => {
+  for (const [where, room] of [['', null], [', also when the relay has fourteen places and splits the search', 14]]) it(`Cas missed THREE retires before the file was made: the search still reaches every epoch below the rows, and the first press puts the lost phone out${where}`, async () => {
+    places.room = room;
     const { cas, withCas, older, lost, liveAt, admits, casHears, press, stands } = await world({ fileEpoch: 3, together: false, fileAfter: true, times: 3 });
     cas._routerRef.fn = casHears;
     const r = await press();

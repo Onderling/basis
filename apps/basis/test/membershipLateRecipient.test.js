@@ -74,17 +74,38 @@ describe('a statement is kept while a member it missed still waits', () => {
   });
 });
 
-describe('the memory is bounded per circle', () => {
-  it('a chatty circle fanning hundreds of lines keeps only the newest 200 — the oldest are told again by nobody, and nothing grows', async () => {
-    let t = 0;
+describe('the memory is bounded per circle, membership and content each on their own', () => {
+  const memory = () => {
     const told = [];
-    const late = makeLateRecipientRetell({ retell: async (cid, st) => { told.push(st.body.hash); }, now: () => t });
-    for (let i = 0; i < 350; i += 1) late.fanned('c', { body: { hash: `h${i}` } }, ['a1'], async (cid, st) => { told.push(st.body.hash); });
-    // a new address: everything still remembered is told again — no more than the cap
-    const n = await late.rosterAddresses('c', ['a1', 'a2']);
-    expect(n).toBe(200);
-    expect(told[0], 'the oldest kept is the 151st fanned').toBe('h150');
-    expect(told.at(-1)).toBe('h349');
+    const own = async (_cid, s) => { told.push(s.body.hash); };
+    return { told, own, late: makeLateRecipientRetell({ retell: own, now: () => 0 }) };
+  };
+  it('hundreds of membership statements: the newest 200 are kept', async () => {
+    const { late, told } = memory();
+    for (let i = 0; i < 350; i += 1) late.fanned('c', st(`h${i}`), ['a1']);
+    expect(await late.rosterAddresses('c', ['a1', 'a2'])).toBe(200);
+    expect([told[0], told.at(-1)]).toEqual(['h150', 'h349']);
+  });
+  it('hundreds of chat lines: the newest 50 are kept, so a late address never sets off more single fans than that', async () => {
+    const { late, told, own } = memory();
+    for (let i = 0; i < 350; i += 1) late.fanned('c', { body: { hash: `h${i}` } }, ['a1'], own);
+    expect(await late.rosterAddresses('c', ['a1', 'a2'])).toBe(50);
+    expect([told[0], told.at(-1)]).toEqual(['h300', 'h349']);
+  });
+  it('a revoke refused to a given-up address is still told after 400 refused lines, in the order things were said', async () => {
+    const { late, told, own } = memory();
+    const refused = [{ addr: 'bea-c', webid: 'bea' }];
+    late.notReached('c', st('revoke'), refused);
+    for (let i = 0; i < 400; i += 1) { late.fanned('c', { body: { hash: `h${i}` } }, ['bea-c'], own); late.notReached('c', { body: { hash: `h${i}` } }, refused, own); }
+    expect(await late.reinstated('bea-c')).toBe(51);
+    expect(told.slice(0, 2)).toEqual(['revoke', 'h350']);
+  });
+  it('and membership statements push no chat line out', async () => {
+    const { late, told, own } = memory();
+    late.fanned('c', { body: { hash: 'line' } }, ['a1'], own);
+    for (let i = 0; i < 300; i += 1) late.fanned('c', st(`h${i}`), ['a1']);
+    await late.rosterAddresses('c', ['a1', 'a2']);
+    expect(told[0]).toBe('line');
   });
 });
 

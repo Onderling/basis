@@ -3419,6 +3419,23 @@ before it still counts. A dropped address has neither.
 **Alternatives:** *ask the door again when a person key lands*: the announcement is not kept, the row is. *Take a dropped
 address out at once*: a member whose own new word is still on its way would be without any device in the circle.
 
+## 2026-12-18 — A chat line or a list item refused or dropped when the sender gave up on an address is told again too (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a membership statement whose copy to a given-up address was refused, or dropped from the hold, is told again
+when that address shows life. A chat line and a list item in the same case were remembered by nobody, so the member
+waited for a catch-up.
+
+**Decision:** the same memory keeps them (`membershipLateRecipient.js` `notReached` and `heldRefused`), each told again by
+its own lane's fan, under the same message id, once, to that member alone. No new store.
+
+**Limits, named:** the memory is this run's alone: after a restart of the sender in between, the member's catch-up brings
+it (the entry above). The bubble keeps saying the line failed, also once it was told again: a failure is final on the
+bubble until the person retries, and a retry lands once, by its id.
+
 ## 2026-12-18 — A removal takes the key from every device of the removed member (Fable ruled)
 
 **Status:** decided; built with this entry.

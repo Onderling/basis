@@ -162,3 +162,25 @@ describe('a copy that was already held when the sender gave up on its address', 
     expect(told).toEqual(['c1:rev:all']);
   });
 });
+
+describe('a content copy dropped from the hold', () => {
+  const payload = (subtype) => ({ addr: 'bea-addr', payload: { subtype, circleId: 'c1', msgId: 'm1', event: st('s1') } });
+  const memory = (told) => makeLateRecipientRetell({
+    retell: async () => { told.push('membership'); },
+    retellOf: (p) => (p.subtype === 'circle-items-broadcast' ? async (c, statement, { only }) => { told.push(`items:${statement.body.hash}:${only}`); } : null),
+    rowsOf: async () => [{ webid: 'bea', circleAddress: 'bea-addr' }],
+  });
+  it('is told again by its own lane, once, to that member alone', async () => {
+    const told = []; const r = memory(told);
+    await r.heldRefused(payload('circle-items-broadcast'));
+    await r.reinstated('bea-addr'); await r.reinstated('bea-addr');
+    expect(told).toEqual(['items:s1:bea']);
+  });
+  it('of a kind nobody tells again is not remembered', async () => {
+    const told = []; const r = memory(told);
+    await r.heldRefused(payload('circle-report-broadcast'));
+    await r.reinstated('bea-addr');
+    expect(told).toEqual([]);
+    expect(r.holds('c1')).toBe(false);
+  });
+});

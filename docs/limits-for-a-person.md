@@ -90,8 +90,13 @@ of the circle. When that admin leaves the circle or is no longer an admin, every
 the members as they are now. With more members, or other admins, a vote that passed can then fall short, and a change
 it allowed (a rule or a setting of the circle) is refused on every device, as if nobody had voted on it.
 
-What you do: when an admin who closed votes leaves or steps down, look at the circle's rules and settings afterwards. A
-change that no longer stands can be proposed and voted on again.
+One kind of vote can end differently per device: a change an admin pushed through after the vote's time had run out. A
+device that had already taken in that closing while the admin was still one keeps the change. A device that comes later
+(a new one, or one restored from a recovery file) refuses it. So two members can then see different rules or settings.
+
+What you do: when an admin who closed votes leaves or steps down, look at the circle's rules and settings afterwards, and
+compare them with another member's. A change that no longer stands, or not everywhere, can be proposed and voted on
+again.
 
 ## A test account may have to be made anew
 

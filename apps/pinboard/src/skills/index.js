@@ -763,7 +763,8 @@ async function listGroupMembersCore(scope, a, ctx) {
 export async function projectCircleRoster({ store, groupId, circleSignerFor, membershipRead, selfSigner = null, skipSpine = false, withRetirements = false, observeFold = null } = {}) {
   if (!store || typeof store.listOpen !== 'function' || !groupId) return null;
   let redemptions = [];
-  try { redemptions = await store.listOpen({ type: 'membership-redemption' }); } catch { redemptions = []; }
+  // `groupId` narrows a routed store to this circle's stores; without it every open circle is read for rows dropped below
+  try { redemptions = await store.listOpen({ type: 'membership-redemption', groupId }); } catch { redemptions = []; }
   const forGroup = (redemptions ?? []).filter((i) => i?.source?.groupId === groupId);
   // Founder(s) — the creator never redeems their own code, so a circle whose only member is its
   // creator has an EMPTY redemption trail and must still project that one member. Derived from the
@@ -821,7 +822,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   // (same tie-break as _findLatestGroupRules) feeds the fold's rules gate on joins.
   let latestRulesItem = null;
   try {
-    const rules = await store.listOpen({ type: 'group-rules' });
+    const rules = await store.listOpen({ type: 'group-rules', groupId });
     for (const it of rules ?? []) {
       if (it?.source?.groupId !== groupId) continue;
       if (typeof it?.source?.rules === 'object' && it.source.rules) {

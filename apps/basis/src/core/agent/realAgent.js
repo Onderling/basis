@@ -45,7 +45,7 @@ import { deviceSharedCopyOpener } from '../../v2/sharedCopyOpener.js';
 import {
   useCircleSigningIdentity, installCircleSigningIdentities,
 } from '../../v2/circleSigningIdentity.js';
-import { createCircleSenderAuthorization, SENDER_REASON } from '../../v2/circleSenderAuthorization.js';
+import { createCircleSenderAuthorization, SENDER_REASON, refusalLine } from '../../v2/circleSenderAuthorization.js';
 import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAllowedBy, createInviteExchange, exchangeKindOf, createHeldSends, HELD_SEND_RECHECK_MS, wireRefusedSend } from '../../v2/peerSendGate.js';
 import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
@@ -318,6 +318,7 @@ import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOffe
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
+import { createRestoredCircleAskBack } from '../../v2/restoredCircleAskBack.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
 import { createSealHold } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
@@ -1372,26 +1373,20 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A circle that refused a member's envelope (the key not on its roster yet) is pulled once when its roster next gains
   // a key (catchUpAfterRefusal.js): the refused envelope is not kept, the line comes back by the lanes' own catch-up.
   const refusalCatchUp = createCatchUpAfterRefusal();
+  // a circle restored from a file asks a stranger refused there back, once (restoredCircleAskBack.js)
+  const restoredAskBack = createRestoredCircleAskBack({ askerId: () => restoreAskId, batchSubtype: MEMBERSHIP_CATCHUP_SUBTYPES.batch });
   // which of my circle addresses each member admits — a member is spoken to from the newest it has written to (speakAsHeard.js)
   const speakAsHeard = createSpeakAsHeard();
   const circleSenders = createCircleSenderAuthorization({
     // every self's current person key — the default's and each persona's — is admitted live as our own
+    askedBack: (circleId, from) => restoredAskBack.awaits(circleId, from),
+    onUnrecordedSender: ({ circleId, from }) => { refusalCatchUp.refused(circleId); restoredAskBack.askBack(circleId, from); },
     ownKeysLive: () => [personAddress(), ...[...personas].filter(([pid]) => pid !== 'default').map(([, rt]) => rt?.personIdentity?.pubKey)].filter(Boolean),
     onUnknownRoster: ({ ownAddress }) => console.warn(
       `[realAgent] no roster recorded for own circle address ${String(ownAddress).slice(0, 12)}… — `
       + 'traffic to it is REFUSED until this circle\'s membership has been read (a read is under way).',
     ),
-    // …naming the address it came FROM and the one it was sent TO: a refusal that names only the key sent a
-    // diagnosis the wrong way twice (2026-09-19).
-    onRefused: ({ circleId, senderKey, from, ownAddress, pattern, answering, reason }) => (reason === SENDER_REASON.STRANGER && refusalCatchUp.refused(circleId), console.warn(
-      (reason === SENDER_REASON.CANONICAL_REFUSED
-        ? `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
-          + `${String(senderKey).slice(0, 12)}… is a MEMBER's canonical identity, and that member has `
-          + 'proved a per-circle address — inside a circle only the per-circle key may speak.'
-        : `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
-          + `${String(senderKey).slice(0, 12)}… is not on its roster.`)
-      + ` (${pattern ?? 'a message'}${answering ? ' answering ours' : ''} from ${String(from ?? '?').slice(0, 12)}… to ${String(ownAddress ?? '?').slice(0, 12)}…)`,
-    )),
+    onRefused: (info) => (info.reason === SENDER_REASON.STRANGER && (refusalCatchUp.refused(info.circleId), restoredAskBack.askBack(info.circleId, info.from)), console.warn(refusalLine(info))),
     // The transition, said out loud (B6). These members are still accepted on their canonical key
     // because refusing them would make them undeliverable rather than pseudonymous — a shrinking
     // set, not an open door, and the only way to know which it is in practice is to print it.
@@ -5737,6 +5732,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE ROSTERS the file carried land through the seed's own ingest (id-preserved, first-write-wins),
       // so the circles have members before anything is asked of anyone.
       const landed = await landCircleSnapshots(rostersOf(body));
+      restoredAskBack.mark(Object.keys(rostersOf(body)));   // none of them is taken as complete
       // the circles this file lists with only this person: the retire's finish screen proposes them if they stay held
       try {
         const selfRefs = [chatId.pubKey, ...[...personas.values()].map((p) => p?.chatId?.pubKey)];
@@ -10882,6 +10878,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // bug surfaced by the Layer-3 relay test; the shell router was unaffected as it
       // reads the env object regardless.)
       const routedOnPeerMessage = (env) => {
+        const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: (c, f) => circleSenders.maySpeakIn(c, f), deliver: (e) => onPeerMessage?.(e), onDropped: () => { inboundRefused['asked-back-not-the-answer'] = (inboundRefused['asked-back-not-the-answer'] ?? 0) + 1; } });
+        if (askedBack !== null) return askedBack;
         // OBJ-2 mutual pairing — the other device added us as a peer and asks us to add it back, so the
         // sync is bidirectional from one scan. Add + persist (no echo → no loop), then consume.
         const pr = env?.payload?.__pairReq;
@@ -11425,6 +11423,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** The one-circle pull of every lane, handed by the shared lane table: run once after a circle that refused a
      *  member's envelope gains a key on its roster (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
+    setRestoredAskBack: (fn) => restoredAskBack.setSend(fn),   // the shared lane table's membership ask (restoredCircleAskBack.js)
+    memberLaneFolded: (circleId) => restoredAskBack.memberLaneFolded(circleId),   // a member's lane folded: no longer the file's alone
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,
     circleRootSubtype: CIRCLE_ROOT_SUBTYPE,

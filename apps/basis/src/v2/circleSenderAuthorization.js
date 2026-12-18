@@ -75,6 +75,20 @@ import { circleSigningKeyOf, hasProvenCircleAddress } from './circleAddressKeys.
 import { allowSender, refuseSender, staleSender } from '@onderling/core';
 
 /** Verdict reasons. Diagnostics only — nothing branches on these but a human reading a log. */
+/**
+ * The line a refusal says, naming the address it came FROM and the one it was sent TO: a refusal that named only the
+ * key sent a diagnosis the wrong way twice (2026-09-19).
+ */
+export function refusalLine({ circleId, senderKey, from, ownAddress, pattern, answering, reason } = {}) {
+  return (reason === SENDER_REASON.CANONICAL_REFUSED
+    ? `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
+      + `${String(senderKey).slice(0, 12)}… is a MEMBER's canonical identity, and that member has `
+      + 'proved a per-circle address — inside a circle only the per-circle key may speak.'
+    : `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
+      + `${String(senderKey).slice(0, 12)}… is not on its roster.`)
+    + ` (${pattern ?? 'a message'}${answering ? ' answering ours' : ''} from ${String(from ?? '?').slice(0, 12)}… to ${String(ownAddress ?? '?').slice(0, 12)}…)`;
+}
+
 export const SENDER_REASON = Object.freeze({
   NOT_CIRCLE_SCOPED: 'not-circle-scoped',
   ROSTER_UNKNOWN:    'no-roster-recorded-for-this-address',
@@ -82,6 +96,7 @@ export const SENDER_REASON = Object.freeze({
   STRANGER:          'not-on-the-roster-of-this-circle',
   CANONICAL_REFUSED: 'a-members-canonical-key-where-they-sign-per-circle',
   OWN_KEY:           'our-own-current-person-key',
+  ASKED_BACK:        'a-stranger-this-restored-circle-asked-back',
 });
 
 /**
@@ -119,6 +134,11 @@ export function createCircleSenderAuthorization({
   // one. A message signed with it is ours in every circle, before any roster is consulted; the static profile key
   // is NOT on this list any more (2026-09-16, binding-levels §10.5 step 4).
   ownKeysLive = null,
+  // A circle restored from a file asked this stranger's address back for its membership lane (restoredCircleAskBack.js):
+  // their envelope is let in to be judged, and the agent's receive takes from it only that lane's answer to that ask.
+  askedBack = null,
+  // a sender at a circle address of ours with no roster recorded (a restored circle of one): the ask-back's other door
+  onUnrecordedSender = null,
 } = {}) {
   /** our per-circle address → { circleId, keys: Set<string> } */
   const byOwnAddress = new Map();
@@ -299,6 +319,17 @@ export function createCircleSenderAuthorization({
       // an address of ours that is no circle's (a device address, a person key, a persona's chat key): not circle
       // traffic; its own rules (the device map, the contact) apply elsewhere
       if (!circleOfAddress.has(ownAddress)) return allowSender(SENDER_REASON.NOT_CIRCLE_SCOPED);
+      // …a circle of one is never recorded (a first record needs a key besides our own address), so a member a restored
+      // circle does not know yet arrives HERE, not as a stranger: asked back, or let in as the awaited answer
+      const unrecorded = circleOfAddress.get(ownAddress);
+      if (unrecorded && typeof from === 'string' && from) {
+        if (typeof askedBack === 'function') {
+          let awaited = false;
+          try { awaited = askedBack(unrecorded, from) === true; } catch { awaited = false; }
+          if (awaited) return allowSender(SENDER_REASON.ASKED_BACK, unrecorded);
+        }
+        try { onUnrecordedSender?.({ ownAddress, circleId: unrecorded, senderKey, from }); } catch { /* diagnostics and the ask-back only */ }
+      }
       // one of our CIRCLE addresses whose roster this device has not read: refused, never let in unchecked
       if (firstTime(id)) unknownRosterRefusals += 1;
       if (!warnedUnknown.has(ownAddress)) {
@@ -327,6 +358,11 @@ export function createCircleSenderAuthorization({
         });
       } catch { /* diagnostics only */ }
       return refuseSender(SENDER_REASON.CANONICAL_REFUSED);
+    }
+    if (entry.circleId && typeof from === 'string' && typeof askedBack === 'function') {
+      let awaited = false;
+      try { awaited = askedBack(entry.circleId, from) === true; } catch { awaited = false; }
+      if (awaited) return allowSender(SENDER_REASON.ASKED_BACK, entry.circleId);
     }
     if (firstTime(id)) refusedStrangers += 1;
     try { onRefused?.({ ownAddress, circleId: entry.circleId, senderKey, from, pattern, answering, reason: SENDER_REASON.STRANGER }); }

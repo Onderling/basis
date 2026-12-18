@@ -35,7 +35,7 @@ const RETRY_REFUSED_MS = 2000;
  *   whether to answer this peer's request: the composer says who may ask (circleLanes `serveMembersOnly`). Without it
  *   nobody is answered.
  */
-export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null } = {}) {
+export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
   // one mechanism, per-lane wire names. (Content lanes don't use this — they ride the windowed
   // `frontierReplay`; pull-all is for the small deny-wins lanes where completeness is the point.)
@@ -91,7 +91,10 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
       // statements in this circle until a lane has answered: "I hold nothing here" is that answer — restoreHold.js)
       if (served.length === 0 && payload.answerEmpty !== true) return;
       // the answer names its question: it can be held a long time, and come when another one is out (ownAsk.js)
-      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload) }, { circleId });
+      // …and, when asked, my own announcement (only mine: the lane's own option says how to build it)
+      let own = null;
+      if (payload.withOwnAddress === true && typeof ownAnnouncementFor === 'function') { try { own = ownAnnouncementFor(circleId) ?? null; } catch { own = null; } }
+      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload), ...(own ? { announcement: own } : {}) }, { circleId });
     } catch { /* serving is best-effort — the requester retries on its next reconnect */ }
   }
 
@@ -144,10 +147,14 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
   // a key on that circle's roster, and a member who has proved a per-circle address is refused by their
   // canonical key on purpose. Nine refusals per reconnect, silently, measured 2026-09-14: the pull-all
   // catch-ups between members had never served once. The reply below is scoped the same way.
-  const requestFrom = (peerAddr, circleId) => {
+  // `asker`: an ask of its own (a restored circle's ask-back), named in the answer, so that one answer can be told apart
+  // `withOwnAddress`: the answer carries the answering member's own proven announcement (a restored circle's ask-back
+  // learns the member and where they are in one answer: restoredCircleAskBack.js)
+  const requestFrom = (peerAddr, circleId, { asker = null, withOwnAddress = false } = {}) => {
     let needsAnswer = false;
     try { needsAnswer = typeof answerEmpty === 'function' && answerEmpty(circleId) === true; } catch { needsAnswer = false; }
-    return sendToPeer(peerAddr, { subtype: REQ, circleId, ...(needsAnswer ? { answerEmpty: true, ...askerField() } : {}) }, { holdKey: `${REQ}:${circleId}`, circleId });
+    const named = typeof asker === 'string' && asker ? { asker } : (needsAnswer ? askerField() : {});
+    return sendToPeer(peerAddr, { subtype: REQ, circleId, ...(needsAnswer ? { answerEmpty: true } : {}), ...named, ...(withOwnAddress === true ? { withOwnAddress: true } : {}) }, { holdKey: `${REQ}:${circleId}${named.asker ? `:${peerAddr}` : ''}`, circleId });
   };
 
   /**

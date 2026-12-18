@@ -22,7 +22,7 @@ import { itemsManifest, ITEMS_LANE } from './itemsManifest.js';
 import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
 import { forkedActJudge, forkViewOf } from './forkedKeyActs.js';
 import { judgeItemStatement } from './contentJudge.js';
-import { linksIndex } from './contentLine.js';
+import { linksIndex, lineRelation } from './contentLine.js';
 import { keptPolicyChangesOf, onKeptPolicyChanges, requestKeptPolicyChanges } from './keptPolicyChanges.js';
 import { contentJudgmentsOn } from './contentJudgments.js';
 import { processRefusalLog } from './refusalLog.js';
@@ -56,6 +56,25 @@ export function inArrivalOrder(bodies) {
   });
   placed.sort((x, y) => (x.at - y.at) || (x.i - y.i));
   return [...placed.map(({ b }) => b), ...unplaced];
+}
+
+/** Where `b` stands to `body`: 'behind' when b follows it. What `body` itself follows is asked first: the short walk. */
+const placeAfter = (body, b, linksOf) => (lineRelation(b.hash, [body.hash], linksOf) === 'behind'
+  ? 'not-behind' : lineRelation(body.hash, [b.hash], linksOf));
+
+/**
+ * One row's statements as they arrived; where one of them is a removal, each stands before what follows it by the links
+ * (a removal that came late removes what was there before it, never what came after; an add that came after its removal
+ * is still the one it removed). Without a removal the order of arrival is enough: a snapshot's merge has its own clock.
+ */
+function inRowOrder(list, linksOf) {
+  if (list.length < 2 || !list.some((b) => b?.kind === 'remove')) return list;
+  const out = [];
+  for (const b of list) {
+    const at = out.findIndex((x) => placeAfter(b, x, linksOf) === 'behind');
+    if (at < 0) out.push(b); else out.splice(at, 0, b);
+  }
+  return out;
 }
 
 /** The wire subtypes for the items lane's fan + catch-up (the governance/membership pairs' sibling). */
@@ -317,18 +336,21 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     }
     const waiting = parkedIn(circleId);
     let applied = 0;
-    for (const [rowId, list] of byRow) {
+    for (const [rowId, arrived] of byRow) {
+      const list = inRowOrder(arrived, linksOf);
       // A ROW ANOTHER LANE CARRIES (the rules head, a roster row) is never this lane's to rebuild: it never puts one on the
       // head, so a rebuild that deleted it first could only lose it (a circle's rules head, after a restart's re-judge)
       if (await laneCarriedRow(circleId, store, rowId, list)) { for (const b of list) waiting.delete(b.hash); continue; }
       // in arrival order: whether the row is held at a statement follows from the ones taken before it, and the first
       // one here is the act it was when it arrived (kept; a change: the row was held before it)
       const first = list[0];
-      let firstAct = first?.kind === 'snapshot' ? judgmentsOf(circleId).act(first.hash) : null;
+      // …and only when it was also the first to ARRIVE: one that came after what follows it met THAT row, not its own past
+      const led = first === arrived[0];
+      let firstAct = first?.kind === 'snapshot' && led ? judgmentsOf(circleId).act(first.hash) : null;
       // a row's first statement that arrived while the store was not open lands on the head HERE for the first time: the
       // act it arrived as is read now, as `ingest` reads it on a landing (a row not held: an add). Left unknown, a later
       // re-judge that parks it could not tell its own add from a row older than the log, and kept it on the head
-      if (first?.kind === 'snapshot' && !firstAct && storeless.has(first.hash)) {
+      if (first?.kind === 'snapshot' && led && !firstAct && storeless.has(first.hash)) {
         let row = null;
         try { row = (await store.get?.(rowId)) ?? null; } catch { row = null; }
         firstAct = row ? 'change' : 'add';
@@ -336,15 +358,16 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       }
       for (const b of list) storeless.delete(b.hash);
       let held = null;
-      if (firstAct === 'change' || first?.kind === 'remove') {
+      if (firstAct === 'change' || (first?.kind === 'remove' && led)) {
         held = judgmentsOf(circleId).previous(first.hash);
         if (!held) { try { held = (await store.get?.(rowId)) ?? null; } catch { held = null; } }
       }
       const judged = [];
+      const removed = list.some((b) => b.kind === 'remove');
       for (const b of list) {
-        const v = await verdictFor(circleId, b, { held, linksOf, keptAct: b === first, unknownAct: b === first && first.kind === 'snapshot' && !firstAct });
+        const v = await verdictFor(circleId, b, { held, linksOf, keptAct: b === first && led, unknownAct: b === first && first.kind === 'snapshot' && !firstAct });
         judged.push({ b, v });
-        if (v.verdict === 'apply') held = b.kind === 'snapshot' ? (itemOf(circleId, b) ?? held) : null;
+        if (v.verdict === 'apply') held = removed ? await heldAfter(circleId, b, held) : (itemOf(circleId, b) ?? held);
       }
       const touched = judged.some(({ b, v }) => v.verdict !== 'apply' || waiting.has(b.hash));
       if (!touched) {
@@ -364,7 +387,8 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     return applied;
   }
 
-  async function rebuildRow(circleId, store, rowId, judged) {
+  /** `fromNothing`: the row was removed before the first of these, so none allowed leaves no row (nothing is restored). */
+  async function rebuildRow(circleId, store, rowId, judged, { fromNothing = false } = {}) {
     const allowed = judged.filter(({ v }) => v.verdict === 'apply').map(({ b }) => b);
     let before = null;
     try { before = (await store.get?.(rowId)) ?? null; } catch { before = null; }
@@ -377,13 +401,16 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
         // the same refusals as a landing (a lane-carried row, an announcement by a non-admin): a rebuild is no back door
         if (item && !(await refusedOnHead(circleId, item, b, held))) {
           const row = fixMaker(circleId, item, b, held);
+          if (!held && await undoneSince(circleId, b, row)) continue;
           try { held = (await store.put(row, { sync: false, origin: true })) ?? row; } catch { /* a type not held here */ }
         }
       } else if (!(held && await whoseRefusal(circleId, null, b, held, { remove: true }))) {
+        // what follows it comes after it in this list; asked here only so a place not known yet is looked at again
+        followed(circleId, b);
         try { await store.delete(rowId, { sync: false }); held = null; } catch { /* already gone */ }
       }
     }
-    if (allowed.length === 0) {
+    if (allowed.length === 0 && !fromNothing) {
       // the row's first statement here arrived as an add and is not allowed: the row goes. It changed a row held before:
       // the copy kept beside it, or, when none was kept, the row as it stands (never lost on a guess)
       const firstTaken = judged.find(({ b }) => b.kind === 'snapshot');
@@ -407,11 +434,11 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     } catch { return true; }
   }
 
-  async function applyToHead(circleId, body, { fresh = false } = {}) {
+  async function applyToHead(circleId, body, { fresh = false, keptAct = true } = {}) {
     const store = storeFor(circleId);
     if (!store) { if (fresh && judging && !isOwn(circleId) && body?.hash) storeless.add(body.hash); return; }
     if (judging && !isOwn(circleId)) {
-      const v = await verdictFor(circleId, body, { fresh });
+      const v = await verdictFor(circleId, body, { fresh, keptAct });
       if (v.verdict === 'park') { if (body?.hash) parkedIn(circleId).set(body.hash, body); return; }
       if (body?.hash) parkedIn(circleId).delete(body.hash);
       if (v.verdict === 'refuse') { saySwitchRefusal(circleId, body.payload?.authorRef, v.code); return; }
@@ -460,6 +487,120 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     return false;
   }
 
+  // ── A LATE STATEMENT DOES NOT UNDO WHAT CAME AFTER IT ───────────────────────────────────────────────────────────────
+  // A catch-up brings what was missed in the middle (laneHoles.js), so an add can land after its removal, and a removal
+  // after the row was put back. The store keeps no trace of a removed row: the statements' own links say which is later.
+  // A place not known yet (a link still missing) lands as it always did, and is looked at again when a statement arrives.
+  const unplaced = new Map();   // circleId → Map<hash, body>: landed while their place beside the row's others was unknown
+  const notePlace = (circleId, body, unknown) => {
+    if (unknown) (unplaced.get(circleId) ?? unplaced.set(circleId, new Map()).get(circleId)).set(body.hash, body);
+    else unplaced.get(circleId)?.delete(body.hash);
+  };
+  /** The other held statements of this one's row (an own lane's snapshot is sealed: its subject names the row). */
+  const othersOfRow = (circleId, body, stored) => {
+    const id = rowIdOf(circleId, body);
+    return stored.filter((b) => (b?.kind === 'snapshot' || b?.kind === 'remove') && b.hash !== body.hash
+      && (isOwn(circleId) && b.kind === 'snapshot' ? b.subject : rowIdOf(circleId, b)) === id);
+  };
+  /** Is this snapshot's row removed by a held statement that follows it? */
+  async function undoneSince(circleId, body, row) {
+    const stored = base.storedStatements(circleId).map((st) => st?.body);
+    const removals = othersOfRow(circleId, body, stored).filter((b) => b.kind === 'remove');
+    if (removals.length === 0) return false;
+    const linksOf = linksIndex(stored);
+    let unknown = false;
+    for (const b of removals) {
+      const place = lineRelation(body.hash, [b.hash], linksOf);
+      if (place === 'not-behind') continue;
+      // a removal its author may not make undoes nothing
+      if (await whoseRefusal(circleId, null, b, row, { remove: true })) continue;
+      if ((await verdictFor(circleId, b, { held: row, linksOf })).verdict !== 'apply') continue;
+      if (place === 'behind') { notePlace(circleId, body, false); return true; }
+      unknown = true;
+    }
+    notePlace(circleId, body, unknown);
+    return false;
+  }
+
+  /** The row as it is held after a statement the switches allow, where one of its statements is a removal (null: not held). */
+  async function heldAfter(circleId, b, held) {
+    if (b.kind === 'remove') return held && await whoseRefusal(circleId, null, b, held, { remove: true }) ? held : null;
+    const item = itemOf(circleId, b);
+    if (!item || await refusedOnHead(circleId, item, b, held)) return held;
+    const row = fixMaker(circleId, item, b, held);
+    return !held && await undoneSince(circleId, b, row) ? null : row;
+  }
+
+  /** Does a held snapshot of the row follow this removal? */
+  function followed(circleId, body) {
+    const stored = base.storedStatements(circleId).map((st) => st?.body);
+    const snapshots = othersOfRow(circleId, body, stored).filter((b) => b.kind === 'snapshot');
+    const linksOf = snapshots.length ? linksIndex(stored) : null;
+    const places = snapshots.map((b) => placeAfter(body, b, linksOf));
+    const after = places.includes('behind');
+    notePlace(circleId, body, !after && places.includes('unknown'));
+    return after;
+  }
+
+  /**
+   * A removal that lands after statements that follow it: the row it removed goes, and the row is what those make of it
+   * from nothing, each judged as it stands AFTER the removal (in the order a re-judge takes them: `inRowOrder`). A statement refused on arrival (it changed another's row)
+   * may be a new row of its own once that row is gone; one that is refused either way keeps nothing.
+   */
+  async function landLateRemoval(circleId, store, id, body) {
+    // the verified bodies, not the stored ones: only these say when each arrived here
+    const { bodies = [] } = await base.readVerifiedBodies(circleId);
+    const linksOf = linksIndex(bodies);
+    const row = inRowOrder(inArrivalOrder([body, ...othersOfRow(circleId, body, bodies)]
+      .map((b) => bodies.find((x) => x.hash === b.hash) ?? b)), linksOf);
+    const after = row.slice(row.findIndex((b) => b.hash === body.hash) + 1);
+    const judged = [];
+    let held = null;
+    for (const b of after) {
+      const v = await verdictFor(circleId, b, { held, linksOf, keptAct: false });
+      judged.push({ b, v });
+      if (v.verdict === 'park') parkedIn(circleId).set(b.hash, b); else parkedIn(circleId).delete(b.hash);
+      if (v.verdict === 'apply') held = await heldAfter(circleId, b, held);
+    }
+    let before = null;
+    try { before = (await store.get?.(id)) ?? null; } catch { before = null; }
+    // the row here is already what followed (it was put back, and that landed first): nothing to do
+    if (before && held && before.updatedAt === held.updatedAt && makerOf(circleId, before) === makerOf(circleId, held)) return;
+    if (!before && !held) return;
+    await rebuildRow(circleId, store, id, judged, { fromNothing: true });
+    let now = null;
+    try { now = (await store.get?.(id)) ?? null; } catch { now = null; }
+    if (now && typeof onItemApplied === 'function') {
+      try { await onItemApplied(circleId, now, { fresh: !before, previous: before, authorRef: makerOf(circleId, now) }); } catch { /* indexed later by catch-up */ }
+    }
+  }
+
+  /** A statement arrived: the rows that held one of unknown place are taken again, when its place is known now. */
+  async function placeAgain(circleId) {
+    const waiting = unplaced.get(circleId);
+    const store = waiting?.size ? storeFor(circleId) : null;
+    if (!store) return;
+    for (const body of [...waiting.values()]) {
+      if (body.kind === 'remove') {
+        // it was taken when it landed (its author's right was asked then, of the row it removed): only what follows is new
+        if (followed(circleId, body)) await landLateRemoval(circleId, store, rowIdOf(circleId, body), body);
+        continue;
+      }
+      const id = rowIdOf(circleId, body);
+      let row = null;
+      try { row = (await store.get?.(id)) ?? null; } catch { row = null; }
+      if (!(await undoneSince(circleId, body, row ?? itemOf(circleId, body))) || !row) continue;
+      await store.delete(id, { sync: false });
+      // what else is held of the row is taken again, in the order it arrived, each the act the row as it now stands makes it
+      const stored = (await base.readVerifiedBodies(circleId)).bodies ?? [];
+      const rest = inRowOrder(inArrivalOrder(othersOfRow(circleId, body, stored)), linksIndex(stored));
+      for (const b of rest) await applyToHead(circleId, b, { keptAct: false });
+      let after = null;
+      try { after = (await store.get?.(id)) ?? null; } catch { after = null; }
+      if (!after && typeof onItemRemoved === 'function') { try { await onItemRemoved(circleId, id); } catch { /* never fails the merge */ } }
+    }
+  }
+
   /** Put a statement the switches allow (or that no switch judges) on the circle's head: the store's causal merge. */
   async function landOnHead(circleId, store, body, { fresh = false } = {}) {
     if (body.kind === 'snapshot') {
@@ -470,6 +611,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       let previous = null;
       try { previous = (await store.get?.(item.id)) ?? null; } catch { previous = null; }
       if (await refusedOnHead(circleId, item, body, previous)) return;
+      if (!previous && await undoneSince(circleId, body, fixMaker(circleId, item, body, null))) return;
       // sync:false — an ingest never re-publishes (the echo loop); origin:true — the causal merge keeps
       // the writer's clock and runs the claim fold, exactly like the legacy mirror's inbound path.
       // whether this device held the row before: a snapshot that is an UPDATE (a claim, an edit) is not a new arrival.
@@ -500,6 +642,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       const id = body.payload?.id ?? body.subject;
       if (typeof id === 'string' && id) {
         if (await removeRefused(circleId, store, id, body)) return;
+        if (followed(circleId, body)) { await landLateRemoval(circleId, store, id, body); return; }
         await store.delete(id, { sync: false });
         if (typeof onItemRemoved === 'function') { try { await onItemRemoved(circleId, id); } catch { /* never fails the merge */ } }
       }
@@ -640,6 +783,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       if (res?.ok && !res.existed) {
         try { await applyToHead(circleId, statement.body, { fresh: true }); }
         catch { /* the entry landed; the head converges on the next snapshot/catch-up */ }
+        if ((unplaced.get(circleId)?.size ?? 0) > 0) { try { await placeAgain(circleId); } catch { /* next arrival */ } }
         // a statement that arrived may be the link a parked one waited for
         if (judging && (parked.get(circleId)?.size ?? 0) > 0) { try { await rejudge(circleId); } catch { /* next arrival */ } }
       }

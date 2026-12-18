@@ -3319,3 +3319,58 @@ next sign of life, to that member.
 kept over a restart (six hours). After a restart in between, the statement reaches the member by the catch-up only. A
 copy dropped because it was held too long, or because the hold was full, is not told again: the catch-up covers it.
 The group-key statements' fan has no such memory.
+
+## 2026-12-18 — A catch-up names what it lacks in the middle, and a late statement does not undo what followed it (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the catch-up of the chat and the items names the newest statements a device holds (its frontier), and the
+member who answers takes everything before them as held. A line or a list item missed in the middle (its copy refused
+when the sender had given up on the address, the next one landed) was therefore never sent again. Measured over a relay.
+
+**Decision:** the ask also names its holes, in one optional field, `lacks` (`laneHoles.js`): statements a held one points
+back to that are not held here, at most 20, the newest first. The answerer's walk does not enter a named one, so it and
+what only it leads to are served. A missing predecessor is a hole only while something older of the same writer is
+held: otherwise it aged out or was cleared, and would be brought back at every connect. When the members asked first
+leave a named hole open, three more are asked, once per start.
+
+With it, in the items lane: an add that lands after its removal is not put on the list again, and a removal that lands
+after the row was put back does not take it away. The statements' own links say which came later. Where a link is still
+missing, the statement lands as before and is looked at again when the next one arrives.
+
+A late removal is not void because something follows it: it takes away the row that was there before it, and the row is
+then what the statements after it make of it, each judged as it stands after the removal. One that was refused on
+arrival (it changed another's row) can be a new row of its own there; one the circle's switches refuse leaves no row. The
+answer is the same in every order of arrival, live and when the list is opened again.
+
+**Why the second half:** the store keeps no trace of a removed row. A catch-up that fills holes brings adds after their
+removals, and without this each would have put the removed item back.
+
+**Alternatives:** *the frontier alone, computed differently*: once the device has written after the hole, its own line
+points past it. *Pull everything, as the governance lane does*: those lanes are small, a conversation is not.
+
+**Limits, named:** a writer's first statements, missed with nothing older of theirs held, are not seen as a hole. A hole
+nobody can fill (an earlier wording of an edited line) is named at every connect. A hole is filled at a connect, not
+before. An answerer on an older build ignores the field.
+
+## 2026-12-18 — A circle restored from a file stays marked until another member's statement lands, also over a restart (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a circle restored from a recovery file may miss a member who joined after it was written, so a stranger
+refused there is asked back for the membership lane. The mark that allows it was kept in memory, and any answer cleared
+it, also one that held nothing.
+
+**Decision:** the mark is kept in the device's own vault, beside the restore's other keys (`restoredCircleAskBack.js`). It
+is cleared only when a statement by another member landed there and the folded roster names its author as a member. At
+most 20 addresses are asked back per circle in ten minutes (`restore.askBackMax`, `restore.askBackWindowMs`).
+
+**Why a window:** a fixed number would let a stranger with that many addresses shut the real member out until the app is
+started again. With a window they can only hold that member up.
+
+**Limits, named:** a member who was in the file and comes back first clears the mark. Someone who joined later and whom
+that member does not know of is then not asked back.

@@ -77,7 +77,7 @@ import {
 } from '../../src/core/handlers/groupRedeem.js';
 // B2 — the exact per-circle address announcing wiring both shells use.
 import {
-  makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin,
+  makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin, ownAnnouncementFor,
 } from '../../src/v2/circleAddressAnnounce.js';
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
@@ -395,9 +395,11 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
   const onMembershipLanded = membershipLanded(agent);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); agent.memberLaneFolded?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
     : null;
   pairSeams.membershipCatchUp = membershipCatchUp;
+  // a circle restored from a file asks a stranger back once: the same registration the shared lane table makes
+  agent.setRestoredAskBack?.((circleId, address, asker) => membershipCatchUp?.requestFrom(address, circleId, { asker, withOwnAddress: true }));
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
   if (membershipCatchUp) {
     // AS THE SHARED TABLE (circleLanes.js): a point's catch-up asks membership, governance and key, from own devices

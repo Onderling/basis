@@ -477,3 +477,27 @@ describe('our own CURRENT person key is admitted live — before any roster, in 
     expect(broken.authorizeSender({ senderKey: 'pk', ownAddress: OURS_IN_CIRCLE }).allow).toBe(false);
   });
 });
+
+describe('a stranger a restored circle asked back', () => {
+  it('is let in as the awaited answer, on the stranger branch and where no roster is recorded (a circle of one); asked nothing, refused as before', () => {
+    const asked = new Set(['bea-in-circle']);
+    const unrecorded = [];
+    const auth = createCircleSenderAuthorization({
+      askedBack: (circleId, from) => circleId === 'circle' && asked.has(from),
+      onUnrecordedSender: ({ circleId, from }) => unrecorded.push([circleId, from]),
+    });
+    // a circle of one: noted, never recorded
+    auth.noteCircleAddress('circle', OURS_IN_CIRCLE);
+    const at = (from) => auth.authorizeSender({ senderKey: from, from, ownAddress: OURS_IN_CIRCLE });
+    expect(at('bea-in-circle')).toMatchObject({ allow: true, reason: SENDER_REASON.ASKED_BACK });
+    expect(at('cas-in-circle').allow, 'not asked back').toBe(false);
+    expect(unrecorded, 'the sender the ask-back may ask').toEqual([['circle', 'cas-in-circle']]);
+    // recorded with somebody: the stranger branch, same door
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [member('anna')] });
+    expect(at('bea-in-circle')).toMatchObject({ allow: true, reason: SENDER_REASON.ASKED_BACK });
+    expect(at('cas-in-circle').allow).toBe(false);
+    asked.clear();
+    expect(at('bea-in-circle').allow, 'the circle cleared: refused as before').toBe(false);
+  });
+});
+

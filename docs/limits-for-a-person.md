@@ -82,6 +82,17 @@ once. Whoever takes that box has the account, as if they had the paper.
 
 What you do: treat such a box as you treat the paper.
 
+## An old vote whose admin has left
+
+When an admin closes a vote, the closing names the members it counted, and the vote stays decided on those members:
+someone who joins or leaves later does not change it. That holds only while the admin who closed it is still an admin
+of the circle. When that admin leaves the circle or is no longer an admin, every device counts the vote again against
+the members as they are now. With more members, or other admins, a vote that passed can then fall short, and a change
+it allowed (a rule or a setting of the circle) is refused on every device, as if nobody had voted on it.
+
+What you do: when an admin who closed votes leaves or steps down, look at the circle's rules and settings afterwards. A
+change that no longer stands can be proposed and voted on again.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

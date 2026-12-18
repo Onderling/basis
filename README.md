@@ -60,6 +60,7 @@ A [Solid](https://solidproject.org) pod is optional: one more place to keep your
 |---|---|
 | know how it all fits together | [Architecture](docs/architecture.md), and the reasons in [principles](docs/principles.md) and [decisions](docs/decisions.md) |
 | see what the app can do, per subject | [Catalogue](docs/catalogue/README.md) |
+| know what your account cannot do for you | [The limits of your account](docs/limits-for-a-person.md) |
 | run your own relay or box | [The box](deploy/box/README.md), [all services](deploy/README.md) |
 | make a bot or a tool | [Make a bot](docs/how-to/make-a-bot.md) |
 | add a feature inside Basis | [Extending Basis](docs/extending.md) (partly built, marked per section) |

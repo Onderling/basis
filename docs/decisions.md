@@ -3273,3 +3273,25 @@ It never counts as found (ruling of 2026-12-17: it says what was admitted then);
 press takes one window more; with eight circles, one relay round more. An answer to an earlier press does not count in
 the next one: a member who answers only after a press ended is found by the next one. A member whose app greets and never answers
 keeps each of its searches open for the full four windows.
+
+## 2026-12-18 — A vote closed by an admin who has since left is counted again on today's members, as a named limit (Frits ruled)
+
+**Status:** decided; nothing built. The behaviour is the one of 2026-11-27, now written on the limits page.
+
+**Limits for a person:** changed, An old vote whose admin has left
+
+**Context:** since 2026-11-27 a closed decision is tallied against the members its closing counted, when the admin who
+signed the closing is an admin on the roster now (`tallyRosterOf`, `governanceReceiverGate.js`). When that admin has
+left or lost the role, the decision is tallied against today's roster again, and a change it allowed can be refused on
+every device. That entry named this as open until governed admissions or a provable order of roles.
+
+**Decision:** no build before the alpha. It stays as it is and is told to the person on the limits page, under "An old
+vote whose admin has left": what happens, and that a change which no longer stands can be voted on again.
+
+**Why:** keeping such a closing would need a rule for whose word anchors an old closing once its admin is gone. Any such
+rule either lets a former admin's closing outlive their role, or needs an order of roles that no device can prove yet.
+Both belong with governed admissions, after the alpha.
+
+**Alternatives:** *keep the closing of any admin who was one when they closed it*: the device cannot prove when a role
+ended, so a removed admin could still close on a roster of their choosing. *Ask the remaining admins to confirm old
+closings*: a new act and screen, after the alpha with governed admissions.

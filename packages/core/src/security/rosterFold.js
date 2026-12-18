@@ -172,7 +172,9 @@ export function causalPlace(statements, a, b) {
  * admitted by the circle's creation or its seed (a founder, a seeded member) and is 'in'. Once such a member is removed
  * the answer is null, not 'out' (there is no admission to place the exit after): safe, the change is not made.
  * @param {{ folded: object, statements: Array<object>, webid: string, after?: (string|null) }} a
- * @returns {{ status: ('in'|'out'|null), reason?: string }}
+ * An 'in' names the admission it was judged by (`admission`, the join's hash; null where there is none), so a caller can
+ * tell one stay of a member from the next.
+ * @returns {{ status: ('in'|'out'|null), admission?: (string|null), reason?: string }}
  */
 export function memberStatusFrom({ folded, statements = [], webid, after = null } = {}) {
   if (!folded || typeof webid !== 'string' || !webid) return { status: null, reason: 'no-fold' };
@@ -184,11 +186,11 @@ export function memberStatusFrom({ folded, statements = [], webid, after = null 
   }
   const admission = after ?? folded.lastJoinBy?.[webid] ?? null;
   const exit = folded.lastExitBy?.[webid] ?? null;
-  if (!admission) return onRoster && !exit ? { status: 'in' } : { status: null, reason: 'no-admission' };
-  if (!exit) return onRoster ? { status: 'in' } : { status: null, reason: 'not-admitted' };
+  if (!admission) return onRoster && !exit ? { status: 'in', admission: null } : { status: null, reason: 'no-admission' };
+  if (!exit) return onRoster ? { status: 'in', admission } : { status: null, reason: 'not-admitted' };
   const place = causalPlace(statements, admission, exit);
   if (place === 'after') return { status: 'out' };
-  if (place === 'before') return onRoster ? { status: 'in' } : { status: null, reason: 'not-admitted' };
+  if (place === 'before') return onRoster ? { status: 'in', admission } : { status: null, reason: 'not-admitted' };
   return { status: null, reason: place === 'concurrent' ? 'concurrent' : 'exit-not-held' };
 }
 

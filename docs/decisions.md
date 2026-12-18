@@ -1785,7 +1785,8 @@ its posts unsealed.
   member; now the worst case is a member without the key, which the next start repairs. Every key change that adds
   someone asks again whether they are still in after the admission it acts on (pinboard's internal `memberStatus`).
 - **The key's audience follows the membership.** On the key owner's device the stored audience is compared with who
-  should hold it, and a holder the membership places out is revoked with the existing revoke. It never adds. If any of
+  should hold it, and a holder the membership places out is revoked with the existing revoke. (Since 2026-12-18 it also
+  adds one kind: an address the member's current person key vouches for.) If any of
   the lists it compares against cannot be read, nothing is revoked that round. It runs for group-key circles only.
 - **A sealed circle never falls back to plain text.** With no seal strategy a scoped write is refused, not stored in
   the clear. A joined circle's posture is NOT KNOWN until its policy arrived (the join's reply carries it, a mark holds
@@ -3374,6 +3375,49 @@ started again. With a window they can only hold that member up.
 
 **Limits, named:** a member who was in the file and comes back first clears the mark. Someone who joined later and whom
 that member does not know of is then not asked back.
+
+## 2026-12-18 — A sealed circle's key follows the member's current person key (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** when a member's device announced an address, the key owner's device gave it the circle's key at once, also
+when the roster only kept it as waiting for a person key not folded yet. A made-up word was enough. And when a person
+key moved on after a lost device, the addresses only the old one vouched for left the roster but kept the key: the
+owner's round looked at retired addresses alone.
+
+**Decision:** the roster names both sets on the row, `vouchedAddresses` and `droppedAddresses`. The announcement gives the
+key only to an address the roster shows. The owner's round (`keyAudienceCheck.js`), which now also runs when a person
+key lands, does the rest:
+
+- it gives the key to a vouched address that does not have it, the member being in, both asked again inside the write,
+  in a recipient-sealed circle too. An address that came without a word is not given it there, and neither is a
+  device this device banned itself;
+- it takes the key from a dropped address, once another address of that member is vouched for, where this device's own
+  grant note ties the key to that member. All dropped ones go in one rotation, in every round that finds
+  any: a lost device can have planted many, and no later round is promised.
+
+**Why a rotation and not a ban for a dropped address:** it may be a good second device that has not said its new word
+yet. A ban takes it out of the history as well, and it would lose what it could read. When the address is retired after
+all, the ban still reaches the history.
+
+**When such a device comes back** with a word of the current person key, it also gets the versions since it last held the
+key, in the key file and on the key lane. Only a device this round took out itself, and only in the same stay of its
+member: the mark beside the grant note names the join that stay began with, so a member who left and joined again never
+gets what was sealed while they were out. A newcomer, and a device that was banned, get the current version only. The
+device is put among each version's recipients, not in an extra envelope beside them: a later ban looks for it there,
+and a ban of somebody else drops the extras.
+
+**On the key lane** two wraps of one key are now both kept when each reaches somebody the other does not (at most 8).
+Before, the larger one won: a version sealed again for a returning device, after a lost device was banned from it, is as
+large as the first, and which of the two stayed was chance.
+
+**Why apart from `retiredAddresses`:** a retirement is signed and has a place in the lane; what a retired address signed
+before it still counts. A dropped address has neither.
+
+**Alternatives:** *ask the door again when a person key lands*: the announcement is not kept, the row is. *Take a dropped
+address out at once*: a member whose own new word is still on its way would be without any device in the circle.
 
 ## 2026-12-18 — A chat line or a list item refused or dropped when the sender gave up on an address is told again too (Fable ruled)
 

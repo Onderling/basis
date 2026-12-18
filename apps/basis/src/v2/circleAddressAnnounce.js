@@ -590,10 +590,12 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       // group key's readers on the device that holds this circle's producer. REQUIRED under
       // delegation custody — an enrolled device cannot derive the member sealing key, so without
       // this grant a sealed circle's second device reads nothing. Best-effort per address: an
-      // unsealed circle (or a producer living elsewhere) no-ops.
+      // unsealed circle (or a producer living elsewhere) no-ops. Only an address the roster SHOWS as theirs now: one
+      // kept as waiting is granted by the key owner's round when the person key that vouches for it folds.
       if (typeof grantSealedAudience === 'function') {
+        rows = null;
         for (const one of proven) {
-          if (one.notYetMember) continue;
+          if (one.notYetMember || !addressesOf(await rowOf(one.memberWebid)).includes(one.circleAddress)) continue;
           try { await grantSealedAudience(circleId, one.circleAddress, one.memberWebid ?? null); }
           catch (err) { logger?.warn?.('[circle-address] sealed-audience grant failed', err?.message ?? err); }
         }

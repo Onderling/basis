@@ -48,7 +48,7 @@ catalogue baseline until it is.
 - **The audience round** (`apps/basis/src/v2/keyAudienceCheck.js`, `runKeyAudienceCheck`): on the KEY OWNER's device only
   (the producer that holds the circle's root), after the producer's roster seed and after each membership event the
   router handles. A holder the membership lane places out whose removal never reached the key file (a crash, a device
-  offline) is revoked with a ban, one per round, and the lane is asked again inside the write. Who a key belongs to
+  offline) is revoked with a ban, all of them in one rotation, and the lane is asked again inside the write. Who a key belongs to
   comes ONLY from this device's grant notes (the producer's `keyHolders`, in its vault beside the pod-agents note, never
   on the pod, the roster or the lane): written when this device's grant ADDED the key (a join, or a device enrolled with
   its owner named), never when the key was already a recipient, never re-attributed, removed by this device's revoke.
@@ -74,12 +74,14 @@ catalogue baseline until it is.
 - `apps/basis/test/keyGrantFollowsMembership.test.js`: three real agents, the real join and removeMember: a stale grant
   after a removal is dropped; a removed member's device is not enrolled while a member's is; the founder is in; a
   removed member re-invited on a new code gets the key; a status that cannot be read writes nothing.
+- `apps/basis/test/removedMemberLosesEveryKey.relay.test.js`: a removed member's every device loses the key in one
+  rotation, graceful and ban; a removal that did not reach the key file, or failed there, is finished by the next round.
 - `packages/core/test/causalPlace.test.js`: after / before / concurrent / not held, and the fold's last exit and join
   by statement.
 - `apps/basis/test/sharedPodJoinerOpensKey.relay.test.js`: through the app's join, the joiner opens the stored key.
-- `apps/basis/test/keyAudienceCheck.relay.test.js`: a lost removal and the removed member's device taken out, one per
-  round; a member keeping the key; an unnoted key kept and counted; a holder another instance granted kept and counted;
-  a grant that finds the key already there leaves no note. `keyAudienceCheck.test.js`: one rotation per round, the
+- `apps/basis/test/keyAudienceCheck.relay.test.js`: a lost removal and the removed member's device taken out
+  together; a member keeping the key; an unnoted key kept and counted; a holder another instance granted kept and counted;
+  a grant that finds the key already there leaves no note. `keyAudienceCheck.test.js`: one rotation for all who are out, the
   status asked again inside the write, counts, a failed read revokes nothing, p3 said once, a non-owner does nothing.
 
 ## Decided, not built

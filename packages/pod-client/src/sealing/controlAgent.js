@@ -288,9 +288,16 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
      *     departed, so no server-fetchable old key remains for them. (Content they already downloaded can't be
      *     clawed back — no system can — but everything the pod holds is denied.)
      */
-    async removeMember({ webId, force = false, policy = 'graceful' }) {
+    async removeMember({ webId, force = false, policy = 'graceful', publicKeys = [] }) {
       const target = members.find((x) => x.webId === String(webId));
-      if (!target) return { keyResource: await keyStore.read(), members: members.slice(), removed: false };
+      // `publicKeys`: the keys of the departing member's OTHER devices, which the list does not hold; never one that a
+      // member who stays stands under in the list
+      const staying = new Set(members.filter((x) => x !== target).map((x) => x.publicKey));
+      const devices = (publicKeys ?? []).filter((k) => typeof k === 'string' && k && !staying.has(k));
+      if (!target) {
+        const r = devices.length ? await takeOut({ publicKeys: devices, policy, stillOut: null }) : { keyResource: await keyStore.read(), taken: [] };
+        return { keyResource: r.keyResource, members: members.slice(), removed: false, taken: r.taken };
+      }
       const adminCount = members.filter((x) => x.role === 'admin').length;
       if (!force && target.role === 'admin' && adminCount <= 1) {
         throw new Error('control-agent: cannot remove the last admin (≥1-admin invariant)');
@@ -307,11 +314,13 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       // fixed in item-store/circleShareEnforcement; this is the third place it appeared, so the rule is:
       // a rotation's audience is derived from the CURRENT HOLDERS minus the departing party, never from the
       // roster alone). `cur.recipients` IS that holder set — every prior rotation already pruned it.
+      const gone = [...new Set([target.publicKey, ...devices])];
       const { written: next } = await changeKeyResource(keyStore, (cur) => {
         const holders = new Set([...(cur?.recipients ?? []), ...remaining.map((x) => x.publicKey)]);
-        holders.delete(target.publicKey);          // the one party this rotation is meant to evict
+        for (const k of gone) holders.delete(k);   // the one party this rotation is meant to evict, with every device
         const rotated = rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...holders]) });
-        return policy === 'ban' ? banFromHistory(rotated, { excludePubKey: target.publicKey, controllerPrivateKey: controllerKey.privateKey }) : rotated;
+        return policy !== 'ban' ? rotated
+          : gone.reduce((res, k) => banFromHistory(res, { excludePubKey: k, controllerPrivateKey: controllerKey.privateKey }), rotated);
       });
       // The rotation as a log key-event: sealed to the REMAINING recipients only, so the departed — absent from
       // it — never folds the new version in and cannot open post-removal content (backward secrecy, no pod).
@@ -324,7 +333,7 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
         try { await revokeMeshProof(target); proofRevoked = true; }
         catch { proofRevoked = false; }
       }
-      return { keyResource: next, members: members.slice(), removed: true, policy, banned: policy === 'ban', proofRevoked };
+      return { keyResource: next, members: members.slice(), removed: true, taken: gone, policy, banned: policy === 'ban', proofRevoked };
     },
   };
 }

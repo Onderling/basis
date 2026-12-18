@@ -3440,3 +3440,24 @@ member's catch-up brings the rest. A line the log still says somebody waits for 
 **Limits, named:** the memory is this run's alone: after a restart of the sender in between, the member's catch-up brings
 it (the entry above). The bubble keeps saying the line failed, also once it was told again: a failure is final on the
 bubble until the person retries, and a retry lands once, by its id.
+
+## 2026-12-18 — A removal takes the key from every device of the removed member (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a removal rotated out the one key the key owner's member list holds for a person and then dropped every
+grant note about them. Their other devices kept the circle's key, with a ban too, and no later round could say whose
+those keys were.
+
+**Decision:** the removal names every key this device noted for that person. They leave in the same rotation, and a ban
+seals the history again without any of them. The notes go only after that write: when it failed or never ran, the
+owner's round still finds the keys. That round, which took out one holder a time, now takes out everybody the membership
+lane places out, in one rotation, each asked again inside the write.
+
+**Also without an entry in the member list:** that list is filled at a start and can lack the person; the noted keys are
+taken out all the same. A key that a member who stays holds in the list is never among them.
+
+**Limit, named:** a key no grant of this device noted (another instance of the owner granted it) is still kept and
+counted, as before.

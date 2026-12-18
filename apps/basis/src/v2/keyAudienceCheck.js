@@ -13,7 +13,7 @@
  *   - every other recipient is looked up in THIS device's grant notes (the producer's `keyHolders`: written only when
  *     this device's grant added that key, never re-attributed, removed by its revoke); a link proof does not bind a
  *     person, so an address on a roster row is not used to name a key's holder. A noted person whom the lane holds OUT
- *     (pinboard `memberStatus`) is revoked with a ban, AT MOST ONE per round (a revoke is a rotation), and the status is
+ *     (pinboard `memberStatus`) is revoked with a ban, all who are out together in ONE rotation, and the status is
  *     asked again inside the write (`stillOut`); in, cannot-place and unnoted ('unmapped', e.g. a holder another
  *     instance granted) are kept and counted;
  *   - if the read cannot answer, nothing is revoked this round, and the round says so;
@@ -97,21 +97,24 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     log?.warn?.('key', 'audience-round-unread', { found: counts.found });
     return { checked: false, revoked: 0, reason: 'cannot-read' };
   }
-  let out = null;
+  const out = { holders: [] };
   for (const k of ask) {
     const person = notes?.of?.(k) ?? null;
     const st = person ? status.get(person) : null;
     counts.kept += 1;
     if (!person) { counts.unmapped += 1; continue; }
-    if (st === 'out') out ??= { holders: [{ key: k, person }] };   // one out holder per round
+    if (st === 'out') out.holders.push({ key: k, person });   // all of them go together: no later round is promised
     else if (st !== 'in') counts.cannotPlace += 1;
   }
   const oldKeys = (listed, among, known) => oldKeysOf({ circleId, rowsOf, memberStatusOf, keyOfAddress, notes, ask: among, status: known, listed });
   // asked again on every compute of the write: a holder re-admitted since the read is not rotated out; an old address is
   // still the same member's, still retired or dropped, and that member still in
-  const stillOut = ({ listed, holders }) => async (keys) => (listed
-    ? (await oldKeys(listed, keys, new Map())).map((h) => h.key)
-    : (await memberStatusOf(circleId, holders[0].person)) === 'out' ? keys : []);
+  const stillOut = ({ listed, holders }) => async (keys) => {
+    if (listed) return (await oldKeys(listed, keys, new Map())).map((h) => h.key);
+    const now = new Map();
+    for (const { person } of holders) if (!now.has(person)) now.set(person, await memberStatusOf(circleId, person));
+    return holders.filter((h) => keys.includes(h.key) && now.get(h.person) === 'out').map((h) => h.key);
+  };
   const takeOut = async (what) => {
     const droppedHere = what.listed === 'droppedAddresses';
     let taken = [];
@@ -137,10 +140,10 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     }
     if (droppedHere) for (const { key } of what.holders) if (!taken.includes(key)) await notes?.clearDropped?.(key);
   };
-  if (out) await takeOut(out);
+  if (out.holders.length) await takeOut(out);
   if (typeof rowsOf === 'function') {
     // no out holder this round: the old addresses of members who are in, whose keys this device granted to them
-    const retired = out ? [] : await oldKeys('retiredAddresses', [...ask, ...past], status);
+    const retired = out.holders.length ? [] : await oldKeys('retiredAddresses', [...ask, ...past], status);
     if (retired.length) await takeOut({ listed: 'retiredAddresses', holders: retired });
     // …and ALL that a person key dropped, in this round, whatever else it did: a lost device can have planted many, and
     // nothing says another round will come

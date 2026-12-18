@@ -2,7 +2,7 @@
  * THE KEY'S AUDIENCE FOLLOWS THE MEMBERSHIP, on real agents. The key owner's round takes out a holder whom THIS device
  * granted and the membership lane now places OUT, when the removal never reached the key file:
  *   - a removed member whose rotation was lost (the removal went through while the producer was not there) → revoked;
- *   - a removed member's DEVICE (enrolled with its owner named) → revoked, one per round;
+ *   - a removed member's DEVICE (enrolled with its owner named) → revoked, together with any other holder who is out;
  *   - a member who is in keeps the key; a key nobody granted here stays and is counted;
  *   - a holder ANOTHER instance granted (no note on this device) is kept and counted: naming it needs a link proof that
  *     binds the person (its own row);
@@ -24,7 +24,7 @@ describe('the key audience follows the membership', () => {
   let A; let B; let C;
   afterAll(async () => { await teardown(A, B, C); });
 
-  it('a lost removal and the removed member\'s device are taken out, one per round; a member keeps the key; an unnoted key stays', async () => {
+  it('a lost removal and the removed member\'s device are taken out together; a member keeps the key; an unnoted key stays', async () => {
     [A, B, C] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C')]);
     await connectNodesOverBus([A, B, C]);
     await createCircle(A, { setId: (id) => { GID = id; }, name: 'Audience' });
@@ -53,7 +53,7 @@ describe('the key audience follows the membership', () => {
 
     const r1 = await runKeyAudienceCheck({ circleId: GID, producer, callSkill: call });
     const r2 = await runKeyAudienceCheck({ circleId: GID, producer, callSkill: call });
-    expect([r1.revoked, r2.revoked], 'one rotation per round').toEqual([1, 1]);
+    expect([r1.revoked, r2.revoked], 'one rotation took both').toEqual([1, 0]);
     expect(await opens(C), 'C is out of the key').toBe(false);
     expect((await file()).recipients, 'C\'s device is out of the key').not.toContain(device.publicKey);
     expect(await opens(B), 'B keeps the key').toBe(true);

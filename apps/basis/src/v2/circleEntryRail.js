@@ -81,6 +81,8 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     : eventLog.query({})).filter((e) => e && e.type === entryKind && e.circleId === circleId && e.payload?.body);
   /** The stored signed statements for one circle (raw — verification is the read side's job). */
   const storedStatements = (circleId) => laneEntries(circleId).map((e) => e.payload);
+  /** The same, oldest ARRIVAL here first (the log reads newest-first). */
+  const statementsAsArrived = (circleId) => storedStatements(circleId).reverse();
   /** The same, with each statement's POSITION on this device's log (`seq`, stamped at append/ingest, never by
    *  a writer). A re-read hands it to the binding: a statement that landed here BEFORE a retirement landed
    *  keeps binding to the address it was signed with — revocation cuts the future, not the past. */
@@ -443,7 +445,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     && checkSigned(entry.circleId, entry.payload);
 
   // `deviceLog`: what a judge keyed per device reads by (the content judge's kept settings changes)
-  return { entryKind, deviceLog: eventLog, append, ingest, verify, readVerified, readVerifiedBodies, storedStatements, compact, checkSigned, checkEntry };
+  return { entryKind, deviceLog: eventLog, append, ingest, verify, readVerified, readVerifiedBodies, storedStatements, statementsAsArrived, compact, checkSigned, checkEntry };
 }
 
 export default makeCircleEntryRail;

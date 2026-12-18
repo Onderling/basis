@@ -7,27 +7,34 @@
  * taken as complete: when Bea comes back and asks the new phone for what she missed, the phone asks her back for the
  * membership lane and folds what chains from its creation. Measured before the fix: no line crossed either way, before
  * the retire or after it, and after the retire Bea never learned Noor's new address.
+ *
+ * The circle is kept as restored from a file until a member's own statement has landed there. So it also holds when the app was
+ * closed between the restore and Bea's return, and when a stranger answered the ask-back first, with nothing.
  */
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
+import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/membershipRail.js';
+import { sendBypassingTheGate } from '../../e2e-journeys/journeys/_app.mjs';
 import { HISTORY_LOADING } from '../src/v2/restoreHold.js';
 
 const NO_FALLBACK = { allowAddressFallback: false };
 const log = () => new EventLog({ initial: [], muted: [] });
 
 async function restoreFrom({ phrase, file, relay, label }) {
-  const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+  const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), hostVault: new VaultMemory() };
   const pre = await bootRealAgentNode(`${label}-pre`, { agentOpts: vaults });
   expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
   await teardown(pre);
-  const node = await bootRealAgentNode(label, { agentOpts: { ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log() } });
+  const agentOpts = { ...NO_FALLBACK, ...vaults, registryBackend: createMemoryBackend(), deviceLog: log() };
+  const node = await bootRealAgentNode(label, { agentOpts });
   await node.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => node._routerRef.fn?.(env), awaitRelayReady: true });
   const imported = await node.agent.callSkill('household', 'importRecoveryFile', { file });
   expect(imported.ok, imported.error).toBe(true);
+  node.bootedWith = agentOpts;   // what this device keeps over a restart
   return node;
 }
 
@@ -35,10 +42,14 @@ const members = async (node, S) => (await node.agent.callSkill('pinboard', 'list
 const textsIn = (node, S) => (node.chatRail.storedStatements(S) ?? []).map((st) => st?.body?.payload?.text).filter(Boolean);
 
 describe('a member who joined after the founder\'s recovery file', () => {
-  let relay; let phone; let bea; let fresh;
-  afterAll(async () => { await teardown(phone, bea, fresh); await relay?.close?.(); });
+  let relay; let phone; let bea; let fresh; let zed;
+  afterEach(async () => { await teardown(...[phone, bea, fresh, zed].filter(Boolean)); await relay?.close?.(); phone = null; bea = null; fresh = null; zed = null; });
 
-  it('stays in line both ways after the founder restores from that file alone, before the retire and after it', async () => {
+  it('stays in line both ways after the founder restores from that file alone, before the retire and after it', () => walk(), 300_000);
+  it('…also when the app was closed between the restore and her return', () => walk({ restart: true }), 300_000);
+  it('…also when a stranger answered the ask-back first, with nothing', () => walk({ strangerFirst: true }), 300_000);
+
+  async function walk({ restart = false, strangerFirst = false } = {}) {
     relay = await startJourneyRelay();
     phone = await bootRealAgentNode('noor-lost', { agentOpts: {
       ...NO_FALLBACK, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log(),
@@ -74,6 +85,32 @@ describe('a member who joined after the founder\'s recovery file', () => {
     const tap = await fresh.agent.callSkill('household', 'confirmAloneInCircles', { circleId: S });
     expect(tap, JSON.stringify(tap)).toMatchObject({ ok: true, lifted: [S] });
 
+    if (restart) {
+      const { bootedWith } = fresh;
+      await teardown(fresh);
+      fresh = await bootRealAgentNode('noor-new', { agentOpts: bootedWith });
+      fresh.bootedWith = bootedWith;
+      await fresh.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => fresh._routerRef.fn?.(env), awaitRelayReady: true });
+      await bindCircleAddresses([fresh], S);
+    }
+    if (strangerFirst) {
+      // Zed was never in this circle: he asks Noor's phone for its members, is asked back, and answers that he holds nothing
+      zed = await bootRealAgentNode('zed', { agentOpts: { ...NO_FALLBACK, deviceLog: log() } });
+      await connectNodesOverRelay([zed], { relayUrl: relay.url });
+      const noorAddress = fresh.agent.circleAddressFor(S);
+      let answered = 0;
+      const live = zed._routerRef.fn;
+      zed._routerRef.fn = (env) => {
+        if (env?.payload?.subtype !== MEMBERSHIP_CATCHUP_SUBTYPES.request) return live?.(env);
+        answered += 1;
+        return sendBypassingTheGate(zed, noorAddress, { subtype: MEMBERSHIP_CATCHUP_SUBTYPES.batch, circleId: S, statements: [], asker: env.payload.asker }, { reason: 'a stranger answers for a circle that is not theirs' });
+      };
+      await sendBypassingTheGate(zed, noorAddress, { subtype: MEMBERSHIP_CATCHUP_SUBTYPES.request, circleId: S }, { reason: 'a stranger asks for a circle that is not theirs' });
+      expect(await until(() => (answered > 0 ? true : null), { timeout: 20_000, step: 200 }), 'Zed was never asked back: this proves nothing').toBe(true);
+      await new Promise((res) => { setTimeout(res, 2_000); });
+      expect((await members(fresh, S)).length, 'Zed is nobody here').toBe(1);
+    }
+
     // Bea is back. Does she get the second creation, and what does her device show for Noor?
     await bea.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => bea._routerRef.fn?.(env), awaitRelayReady: true });
     await bindCircleAddresses([bea], S);
@@ -101,5 +138,5 @@ describe('a member who joined after the founder\'s recovery file', () => {
     const afterToBea = await until(async () => (textsIn(bea, S).includes('weer terug') ? true : null), { timeout: 30_000, step: 250 });
     const afterToNoor = await until(async () => (textsIn(fresh, S).includes('welkom terug') ? true : null), { timeout: 30_000, step: 250 });
     expect({ 'Noor to Bea': afterToBea === true, 'Bea to Noor': afterToNoor === true }, 'after the retire').toEqual({ 'Noor to Bea': true, 'Bea to Noor': true });
-  }, 300_000);
+  }
 });

@@ -33,7 +33,7 @@ import {
   CREATE_KIND_CHOICES, chooseKind, setSize, setChatEnabled, chatAdvice, policyPatchFromState,
   // N3 — extra role templates (admin opt-in).
   ROLE_TEMPLATE_IDS, toggleRole,
-  setStoragePolicy,
+  setStoragePolicy, needsPodAddress, podAddressOk, podAddressOf, podAddressProblem, submitErrorText,
   // The persona the circle is founded as — the list, and the choice kept honest against it.
   loadPersonas, withPersonas, founderPersonaName, personaLabel, loadFounderHandle, founderHandleSuggestionsFor, identityComplete,
 } from '../../core/wizards/createGroupState.js';
@@ -431,18 +431,24 @@ function renderTechStep(container, doc, state, onNext, onBack, onCancel, rerende
   // A pod storage choice needs the pod's address before the review. The field writes state without a re-render (a
   // re-render would take the cursor out of it), so the review button is refreshed from the field instead — drawn once,
   // it stayed disabled after an address was typed.
-  const needsUri = () => state.storagePolicy === 'shared' || state.storagePolicy === 'hybrid';
-  const uriOk    = () => !needsUri() || /^https?:\/\//.test(String(state.groupPodUri ?? '').trim());
+  const uriOk = () => podAddressOk(state);
 
   appendRadioField(wrap, doc, t('circle.wizard.create.storage'), state.storagePolicy, storageChoices(state),
     (v) => { Object.assign(state, setStoragePolicy(state, v)); rerender(); }, { consequenceGroup: 'storagePolicy' });
 
   // Conditional pod URI field for centralised/hybrid.
-  if (state.storagePolicy === 'shared' || state.storagePolicy === 'hybrid') {
+  if (needsPodAddress(state)) {
+    const refused = doc.createElement('p');
+    refused.className = 'cc-wizard-error';
+    refused.dataset.role = 'pod-address-refused';
+    refused.setAttribute('role', 'alert');
+    const sayRefused = () => { refused.textContent = podAddressProblem(state, t) ?? ''; refused.hidden = !refused.textContent; };
     appendField(wrap, doc, t('circle.wizard.create.pod_uri'), 'groupPodUri',
-      state.groupPodUri, (v) => { state.groupPodUri = v; refreshActionsLocal(container, uriOk); },
+      state.groupPodUri, (v) => { state.groupPodUri = v; sayRefused(); refreshActionsLocal(container, uriOk); },
       { placeholder: 'https://group-pod.example/onderling/circle/',
         hint: t('circle.wizard.create.pod_uri_hint'), monospace: true });
+    sayRefused();
+    wrap.appendChild(refused);
     // NKN+pod circle (J-NP3) — the CREATE half of the disclosure shown at both ends: choosing a shared
     // pod means its host can see the membership. Said here, next to the choice that causes it, so the
     // creator decides with the fact in view rather than discovering it in a settings screen later.
@@ -546,7 +552,7 @@ function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onS
     appendReview(dl, doc, t('circle.settings.agents'),         choice(AGENTS_CHOICES, state.agents));
     appendReview(dl, doc, t('circle.settings.whoDecides'),     t(`circle.settings.whoDecides_opt.${state.consensusRequired === true ? 'admin-quorum' : 'any-admin'}`));
     appendReview(dl, doc, t('circle.settings.features'),       FEATURE_CHOICES.filter((f) => state.features?.[f.id] === true).map((f) => t(f.labelKey)).join(', ') || '—');
-    if (state.groupPodUri) appendReview(dl, doc, t('circle.wizard.create.review_pod'), state.groupPodUri);
+    if (state.groupPodUri) appendReview(dl, doc, t('circle.wizard.create.review_pod'), podAddressOf(state.groupPodUri) ?? state.groupPodUri);
     appendReview(dl, doc, t('circle.wizard.create.review_rotation'),   labelOf(KEY_ROTATION_MODES, state.keyRotationMode));
     appendReview(dl, doc, t('circle.wizard.create.review_rotation_days'),  String(state.rotationDays));
   }
@@ -555,7 +561,7 @@ function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onS
   if (state.submitError) {
     const err = doc.createElement('div');
     err.className = 'cc-wizard-error';
-    err.textContent = state.submitError;
+    err.textContent = submitErrorText(state, t);
     wrap.appendChild(err);
   }
   if (state.submitting) {

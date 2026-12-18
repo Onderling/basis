@@ -9771,6 +9771,10 @@
         "text": "Hoe lang de uitnodigingscode bruikbaar blijft. Kort is veiliger voor even delen (standaard 1 uur); lang past bij rustiger aansluiten (168 = een week). Een beheerder kan later een nieuwe code maken.",
         "doc": "Create wizard (web): a field hint."
       },
+      "pod_uri_refused": {
+        "text": "Dit is geen pod-adres dat de app kan gebruiken. Het begint met https:// en er staat geen ? of # in.",
+        "doc": "Create wizard, both shells: under the pod address while it is no usable address, and on the review when the create was stopped for it."
+      },
       "pod_uri_hint": {
         "text": "Nodig voor centrale en gemengde opslag.",
         "doc": "Create wizard (web): a field hint."

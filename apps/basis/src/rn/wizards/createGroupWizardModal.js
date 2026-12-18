@@ -24,7 +24,7 @@ import {
   buildRulesObjectFromState, finalSubmit, encodeMembershipCodeUrl, withinMs, POLICY_WRITE_BOUND_MS,
   newOfferingRow, OFFERING_AXES,
   // N1+E8 — kind picker + neighbourhood size/chat advice + policy patch.
-  CREATE_KIND_CHOICES, chooseKind, setSize, setStoragePolicy, setChatEnabled, chatAdvice, policyPatchFromState,
+  CREATE_KIND_CHOICES, chooseKind, setSize, setStoragePolicy, needsPodAddress, podAddressOk, podAddressOf, podAddressProblem, submitErrorText, setChatEnabled, chatAdvice, policyPatchFromState,
   LLM_TOOL_CHOICES, AGENTS_CHOICES, FEATURE_CHOICES, setLlmTool, setAgents, setConsensus, setFeature,
   // N3 — extra role templates (admin opt-in).
   ROLE_TEMPLATE_IDS, toggleRole,
@@ -417,7 +417,7 @@ export default function CreateGroupWizardModal({
                   onChange={(v) => setState((s) => setStoragePolicy(s, v))}
                   consequenceLabel={t('common.consequences')}
                 />
-                {(state.storagePolicy === 'shared' || state.storagePolicy === 'hybrid') && (
+                {needsPodAddress(state) && (
                   <>
                     <Field
                       label={t('circle.wizard.create.pod_uri')}
@@ -426,7 +426,9 @@ export default function CreateGroupWizardModal({
                       onChangeText={(v) => setState((s) => ({ ...s, groupPodUri: v }))}
                       placeholder="https://group.example/pod/"
                       monospace
+                      testID="create-group-pod-address"
                     />
+                    <ErrorBanner message={podAddressProblem(state, t)} />
                     {/* J-NP3, the CREATE half — web had this and mobile did not (found 2026-07-30).
                         Choosing a shared pod means its host can see the membership, and the fact belongs
                         next to the choice that causes it: a creator deciding here should not meet it
@@ -509,10 +511,10 @@ export default function CreateGroupWizardModal({
                     { label: t('circle.settings.agents'),     value: t(AGENTS_CHOICES.find((o) => o.id === state.agents)?.labelKey ?? 'circle.settings.opt.admin-approval') },
                     { label: t('circle.settings.whoDecides'), value: t(`circle.settings.whoDecides_opt.${state.consensusRequired === true ? 'admin-quorum' : 'any-admin'}`) },
                     { label: t('circle.settings.features'),   value: FEATURE_CHOICES.filter((f) => state.features?.[f.id] === true).map((f) => t(f.labelKey)).join(', ') || '—' },
-                    ...(state.groupPodUri  ? [{ label: t('circle.wizard.create.review_pod'), value: state.groupPodUri, monospace: true }] : []),
+                    ...(state.groupPodUri  ? [{ label: t('circle.wizard.create.review_pod'), value: podAddressOf(state.groupPodUri) ?? state.groupPodUri, monospace: true }] : []),
                     ]),
                   ]} />
-                  <ErrorBanner message={state.submitError} />
+                  <ErrorBanner message={submitErrorText(state, t)} />
                   <Submitting visible={state.submitting} label={t('circle.wizard.create.creating')} />
                 </Body>
               );
@@ -524,11 +526,11 @@ export default function CreateGroupWizardModal({
               { label: t('common.cancel'), onPress: onClose, kind: 'secondary' },
               { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', disabled: !canAdvance1, testID: 'create-group-next' },
             ];
-            // the steps between share Back/Next; the last is the review
+            // the steps between share Back/Next; the last is the review, and it needs the pod's address (web parity)
             if (state.step !== REVIEW_STEP) return [
               { label: t('common.back'),   onPress: () => setStep(prevCreateStep(state)), kind: 'secondary' },
               { label: t('common.cancel'), onPress: onClose, kind: 'secondary' },
-              { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', testID: 'create-group-next' },
+              { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', disabled: nextStep === REVIEW_STEP && !podAddressOk(state), testID: 'create-group-next' },
             ];
             return [
               { label: t('common.back'),   onPress: () => setStep(prevCreateStep(state)), kind: 'secondary', disabled: state.submitting },

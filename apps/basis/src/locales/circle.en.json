@@ -9774,6 +9774,10 @@
         "text": "How long the invite code stays usable. Short is safer for a quick share (1 hour by default); long suits slower joining (168 = a week). An admin can mint a fresh code later.",
         "doc": "Create wizard (web): a field hint."
       },
+      "pod_uri_refused": {
+        "text": "This is not a pod address the app can use. It starts with https:// and has no ? or # in it.",
+        "doc": "Create wizard, both shells: under the pod address while it is no usable address, and on the review when the create was stopped for it."
+      },
       "pod_uri_hint": {
         "text": "Needed for central and mixed storage.",
         "doc": "Create wizard (web): a field hint."

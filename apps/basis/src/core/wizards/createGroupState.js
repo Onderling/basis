@@ -7,7 +7,8 @@
  * keeps the DOM construction (5 steps + success screen);
  * basis-mobile's RN wizard imports these helpers verbatim.
  */
-import { CIRCLE_STORAGE_POSTURE_NAMES, DEFAULT_CIRCLE_STORAGE_POSTURE } from '@onderling/pod-routing';
+import { CIRCLE_STORAGE_POSTURE_NAMES, DEFAULT_CIRCLE_STORAGE_POSTURE, posturePodUriRequired } from '@onderling/pod-routing';
+import { isPodUrl } from '../../v2/connectionPoints.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 
@@ -242,6 +243,32 @@ export const OFFERED_STORAGE_POSTURES = Object.freeze(['none', 'shared']);
 export function setStoragePolicy(state, value) {
   return markAxisTouched({ ...state, storagePolicy: value, pod: value }, 'pod');
 }
+
+/**
+ * THE POD ADDRESS A PERSON TYPED, as every part of the app uses it: encoded, or null when it is no pod address. Checked
+ * here, once, for both wizards. A space went on as typed: the invite drops an address with one (`isPodUrl`), so the circle
+ * was made, showed as a shared-pod circle, and a member's post never arrived. Refused too is what the app takes nowhere
+ * else (plain http beyond this machine), and what names no folder to write in (a question mark, a hash, a sign-in).
+ * @param {string} text
+ * @returns {string|null}
+ */
+export function podAddressOf(text) {
+  let url;
+  try { url = new URL(String(text ?? '').trim()); } catch { return null; }
+  if (url.search || url.hash || url.username || url.password) return null;
+  return isPodUrl(url.href) ? url.href : null;
+}
+
+/** Whether the storage choice needs the circle's pod address. */
+export const needsPodAddress = (state) => posturePodUriRequired(state?.storagePolicy);
+/** Whether the storage choice has the address it needs. */
+export const podAddressOk = (state) => !needsPodAddress(state) || podAddressOf(state.groupPodUri) !== null;
+/** What the field says while it holds something that is no pod address (nothing while it is empty). */
+export const podAddressProblem = (state, t) => (String(state?.groupPodUri ?? '').trim() && !podAddressOk(state) ? t('circle.wizard.create.pod_uri_refused') : null);
+/** `submitError` when the create was stopped for the address; `submitErrorText` words it. */
+const POD_ADDRESS_REFUSED = 'pod-address-refused';
+/** What the review says went wrong. */
+export const submitErrorText = (state, t) => (state?.submitError === POD_ADDRESS_REFUSED ? t('circle.wizard.create.pod_uri_refused') : (state?.submitError ?? null));
 
 /* ─── Every axis the person's to change (a preset is a starting point) ─────── */
 
@@ -680,6 +707,16 @@ export async function finalSubmit({ state, callSkill, shareRelease = null, relea
     state.storagePolicy = 'none';
     state.pod = 'none';
     delete state.groupPodUri;
+  }
+  // the address goes on as the whole app uses it, or the circle is not made
+  if (needsPodAddress(state) && state.groupPodUri) {
+    const address = podAddressOf(state.groupPodUri);
+    if (!address) {
+      state.submitError = POD_ADDRESS_REFUSED;
+      state.submitting  = false;
+      return { state, released: Promise.resolve(false), named: Promise.resolve(false) };
+    }
+    state.groupPodUri = address;
   }
   // FOUNDING AS A PERSONA: the create is handed the persona, and the agent mints the circle's id in that act, for that
   // persona, bound before anything is said (foundingFacts.js `mintAtCreate`) — so the founding statements, the address and

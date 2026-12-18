@@ -3339,6 +3339,11 @@ With it, in the items lane: an add that lands after its removal is not put on th
 after the row was put back does not take it away. The statements' own links say which came later. Where a link is still
 missing, the statement lands as before and is looked at again when the next one arrives.
 
+A late removal is not void because something follows it: it takes away the row that was there before it, and the row is
+then what the statements after it make of it, each judged as it stands after the removal. One that was refused on
+arrival (it changed another's row) can be a new row of its own there; one the circle's switches refuse leaves no row. The
+answer is the same in every order of arrival, live and when the list is opened again.
+
 **Why the second half:** the store keeps no trace of a removed row. A catch-up that fills holes brings adds after their
 removals, and without this each would have put the removed item back.
 

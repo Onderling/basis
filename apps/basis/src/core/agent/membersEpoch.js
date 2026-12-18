@@ -126,7 +126,12 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
               if (!found?.everyone) everyone = false;
               if (found) { highest = Math.max(highest ?? found.epoch, found.epoch); answers.push(...found.at); }
               if (found?.everyone && new Set(round.map((p) => p.circleId)).size === mine.size) break;   // nobody is left who may be further on
-              if (highest !== null) left = left.filter((p) => p.epoch > highest);
+              if (highest === null) continue;
+              // somebody answered: below them only a circle with a member still silent is asked on. That member may be
+              // behind, and nothing is revoked there until they are found, also when the relay split the search
+              const silentIn = new Map();
+              await silentAmong([...mine], answers, silentIn);
+              left = left.filter((p) => p.epoch > highest || silentIn.has(p.circleId));
             }
             return { epoch: highest, everyone: highest !== null && everyone };
           },

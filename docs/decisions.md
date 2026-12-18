@@ -3194,7 +3194,7 @@ above. Only on a device whose own retire went through: an added device has nothi
 later press finds them they admit the older address, and the lost phone counts as the person with them. They are named,
 but their history shows nothing newer, so no card comes back for them. A lost phone that signed nothing on a circle's
 membership lane from the shared address leaves nothing there to see. Where the addresses do not fit in one round,
-the lower epochs of a later round are not asked once somebody answered, so nobody is introduced from those.
+a later round asks the lower epochs only in circles with a member still silent (2026-12-18).
 
 ## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
 
@@ -3258,7 +3258,9 @@ made after a re-key shows that re-key's epoch, and a member who missed it admits
 by a check of the rulings: the retire stopped in that circle at every press). When nobody answered, or a member is still
 silent, a second round asks from all of them, the likely ones again in front, and EVERY epoch below the highest live
 one, down to the first: a member three re-keys behind the file admits none of the likely ones, and with nobody else in
-that circle both presses ended held, nothing revoked anywhere (2026-12-17, measured by a check of the rulings). A greeting
+that circle both presses ended held, nothing revoked anywhere (2026-12-17, measured by a check of the rulings). Where the
+relay splits a round, finding somebody does not end that: the lower epochs go on being asked in every circle with a member
+still silent (2026-12-18, measured: with room for eight, the same circle was held again). A greeting
 that comes just after the first window would else reach a closed address. Both rounds are one search with one id, so an answer to the first that comes
 in the second counts. And a greeting a member
 sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
@@ -3270,7 +3272,8 @@ It never counts as found (ruling of 2026-12-17: it says what was admitted then);
 **Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
 
 **Limits, named:** a member three or more re-keys behind the file is found in the second round only, a window later. With nobody there, or one member away, a
-press takes one window more; with eight circles, one relay round more. An answer to an earlier press does not count in
+press takes one window more; with eight circles, one relay round more, and one more for each time the lower epochs of a
+circle with a silent member do not fit. An answer to an earlier press does not count in
 the next one: a member who answers only after a press ended is found by the next one. A member whose app greets and never answers
 keeps each of its searches open for the full four windows.
 

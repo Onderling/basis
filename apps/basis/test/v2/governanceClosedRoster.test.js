@@ -10,6 +10,8 @@ import { describe, it, expect } from 'vitest';
 import { writeSkippedTheVote } from '../../src/v2/governanceReceiverGate.js';
 import { foldGovernance, proposeEvent, voteEvent, resolveEvent } from '../../src/v2/governanceLog.js';
 import { makeGovernanceOrchestrator } from '../../src/v2/governanceOrchestrator.js';
+import { keptClosesFor } from '../../src/v2/keptCloses.js';
+import { EventLog } from '../../src/eventLog.js';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
 
 const policy = normalizeCirclePolicy({ governance: { changePolicy: 'member-vote' } });
@@ -107,5 +109,36 @@ describe('a closed decision is tallied against the members its admin counted', (
     const resolve = log.find((e) => e.event === 'resolve');
     expect(resolve, 'the decision closed').toBeTruthy();
     expect(resolve.counted, 'the members it counted, with the role each had').toEqual([{ ref: ADMIN, role: 'admin' }]);
+  });
+
+  // What the limits page says under "An old vote whose admin has left"
+  describe('the admin who closed it is gone', () => {
+    const HELD = 'circle-closer-left';
+    const before = [{ ref: ADMIN, role: 'admin' }, { ref: MEMBER, role: 'member' }, { ref: LATE, role: 'member' }];
+    const after = [{ ref: MEMBER, role: 'admin' }, { ref: LATE, role: 'member' }];
+    const foldOn = (log, events, members) => foldGovernance(events, { policy, members, now: 0, kept: keptClosesFor(log, HELD) }).proposals;
+    /** Is the change refused now, on a device that folded the closing while the admin was one, and on one that comes later? */
+    const refused = (events, id) => {
+      const early = new EventLog();
+      expect(writeSkippedTheVote({ action: 'changePolicy', body: body(id), policy, members: before, proposals: foldOn(early, events, before) }), 'it stood while the admin was one').toBe(false);
+      const ask = (log) => writeSkippedTheVote({ action: 'changePolicy', body: body(id), policy, members: after, proposals: foldOn(log, events, after) });
+      return { early: ask(early), later: ask(new EventLog()) };
+    };
+
+    it('a vote decided on the members it counted falls short on every device alike', () => {
+      expect(refused([
+        signed(proposeEvent({ proposalId: 'g1', action: 'changePolicy', subject: change, by: ADMIN, at: 10 })),
+        signed(voteEvent({ proposalId: 'g1', voter: ADMIN, choice: 'yes', at: 11 })),
+        signed(resolveEvent({ proposalId: 'g1', status: 'approved', by: ADMIN, at: 12, counted: [{ ref: ADMIN, role: 'admin' }] })),
+      ], 'g1')).toEqual({ early: true, later: true });
+    });
+
+    it('one pushed through past its deadline stays on the device that folded it then, and is refused on one that comes later', () => {
+      expect(refused([
+        signed(proposeEvent({ proposalId: 'g2', action: 'changePolicy', subject: change, by: ADMIN, at: 10, deadline: 20 })),
+        signed(voteEvent({ proposalId: 'g2', voter: ADMIN, choice: 'yes', at: 11 })),
+        signed(resolveEvent({ proposalId: 'g2', status: 'approved', by: ADMIN, at: 30, counted: before })),
+      ], 'g2')).toEqual({ early: false, later: true });
+    });
   });
 });

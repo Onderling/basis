@@ -3286,7 +3286,8 @@ keeps each of its searches open for the full four windows.
 **Context:** since 2026-11-27 a closed decision is tallied against the members its closing counted, when the admin who
 signed the closing is an admin on the roster now (`tallyRosterOf`, `governanceReceiverGate.js`). When that admin has
 left or lost the role, the decision is tallied against today's roster again, and a change it allowed can be refused on
-every device. That entry named this as open until governed admissions or a provable order of roles.
+every device. Except one an admin pushed through past its deadline: a device that folded the closing while that admin was
+one keeps it (`keptCloses.js`), a new or restored device refuses it. That entry named this as open until governed admissions or a provable order of roles.
 
 **Decision:** no build before the alpha. It stays as it is and is told to the person on the limits page, under "An old
 vote whose admin has left": what happens, and that a change which no longer stands can be voted on again.
@@ -3353,6 +3354,26 @@ points past it. *Pull everything, as the governance lane does*: those lanes are 
 **Limits, named:** a writer's first statements, missed with nothing older of theirs held, are not seen as a hole. A hole
 nobody can fill (an earlier wording of an edited line) is named at every connect. A hole is filled at a connect, not
 before. An answerer on an older build ignores the field.
+
+## 2026-12-18 — A circle restored from a file stays marked until another member's statement lands, also over a restart (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a circle restored from a recovery file may miss a member who joined after it was written, so a stranger
+refused there is asked back for the membership lane. The mark that allows it was kept in memory, and any answer cleared
+it, also one that held nothing.
+
+**Decision:** the mark is kept in the device's own vault, beside the restore's other keys (`restoredCircleAskBack.js`). It
+is cleared only when a statement by another member landed there and the folded roster names its author as a member. At
+most 20 addresses are asked back per circle in ten minutes (`restore.askBackMax`, `restore.askBackWindowMs`).
+
+**Why a window:** a fixed number would let a stranger with that many addresses shut the real member out until the app is
+started again. With a window they can only hold that member up.
+
+**Limits, named:** a member who was in the file and comes back first clears the mark. Someone who joined later and whom
+that member does not know of is then not asked back.
 
 ## 2026-12-18 — A chat line or a list item refused or dropped when the sender gave up on an address is told again too (Fable ruled)
 

@@ -3318,3 +3318,23 @@ next sign of life, to that member.
 kept over a restart (six hours). After a restart in between, the statement reaches the member by the catch-up only. A
 copy dropped because it was held too long, or because the hold was full, is not told again: the catch-up covers it.
 The group-key statements' fan has no such memory.
+
+## 2026-12-18 — A circle restored from a file stays marked until another member's statement lands, also over a restart (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a circle restored from a recovery file may miss a member who joined after it was written, so a stranger
+refused there is asked back for the membership lane. The mark that allows it was kept in memory, and any answer cleared
+it, also one that held nothing.
+
+**Decision:** the mark is kept in the device's own vault, beside the restore's other keys (`restoredCircleAskBack.js`). It
+is cleared only when a statement by another member landed there and the folded roster names its author as a member. At
+most 20 addresses are asked back per circle in ten minutes (`restore.askBackMax`, `restore.askBackWindowMs`).
+
+**Why a window:** a fixed number would let a stranger with that many addresses shut the real member out until the app is
+started again. With a window they can only hold that member up.
+
+**Limits, named:** a member who was in the file and comes back first clears the mark. Someone who joined later and whom
+that member does not know of is then not asked back.

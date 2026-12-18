@@ -48,7 +48,7 @@ import { readTestModel, testModelProviders } from '../../src/v2/testModel.js';
 import { startsWhenFramed } from '../../src/web/ownWindow.js';
 import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
   parseInput, mergeManifests, resolveDispatch, runDispatch, scopeReadyDispatch,
-  scopePinboardCallSkill, scopedWriteFailureKey, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
+  scopePinboardCallSkill, scopedWriteFailureKey, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
   circleStoreMode,
   isNoticeboardPost,
   NOTICEBOARD_REFRESH_EVENTS,
@@ -405,7 +405,7 @@ import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
 // No-pod group-key rotation, RECEIVE side: record a fanned key-event into the local per-circle log +
 // fold the recorded events into the key chain on a content read (the counterpart to the key-event log sink).
 import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey } from '../../src/v2/keyRail.js';
+import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
 import { makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
@@ -2286,6 +2286,7 @@ async function buildCirclePod(circleId, policy) {
       ownsRoot,
       // only a device whose self may admit in the circle mints its first key (the key rail's own rule)
       mayEstablish: () => selfMayEstablishKey({ callSkill: rawCallSkill, circleId, selfRef: (_peerAgent?.circleSelf?.(circleId)?.webid ?? _peerAgent?.identity?.chat?.pubKey ?? null) }),
+      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _peerAgent?.keyRail ?? null, mayChain: _peerAgent?.restoreMayChain ?? null }),
       keyEventLog,
     });
     circlePods.set(circleId, producer);
@@ -2298,6 +2299,8 @@ async function buildCirclePod(circleId, policy) {
       // the agent IS bound and still gives no key pair: a fault, said, not a wait nobody drains again
       processRefusalLog().note({ tag: 'key', lane: 'key', check: 'producer', reason: 'no-sealing-key-pair' });
     }
+    // the roster or the circle's key history is not here yet (a restored phone): built when the hold answers
+    if (err?.code === 'ESTABLISH_NOT_KNOWN') { producerKeyWait.note(circleId, policy); return null; }
     // a key or key copy that is there but cannot be read (the controller key, the group-key copy): nothing was changed
     if (err?.code === 'key-unreadable') processRefusalLog().note({ tag: 'key', lane: 'key', check: 'producer', reason: `key-unreadable:${err.what ?? 'key'}` });
     if (typeof console !== 'undefined') console.warn('[circleApp] ensureCirclePod failed:', err?.message ?? err);
@@ -10784,11 +10787,14 @@ async function boot() {
       });
       _peerAgent = agent; _peerRouter = peerMessageRouter;   // for applyRelayUrl (live relay reconnect)
       // the agent is up, so are its per-circle sealing key pairs: build the producers that waited for them
-      producerKeyWait.drain((id, pol) => {
+      const buildWaitingProducers = () => producerKeyWait.drain((id, pol) => {
         // what was derived while the circle had no producer goes, so the next ask builds it on the producer
         circleSealStrategies.delete(id); circleMediaCompositions.delete(id); _shareEnforcementByCircle.delete(id);
         return ensureCirclePodSeeded(id, pol);
       }).catch(() => {});
+      buildWaitingProducers();
+      // a restored phone: the ones that waited for the circle's key history, and the rotations refused until it answered
+      followRestoreAnswers({ onAnswer: agent.onRestoreAnswer, build: buildWaitingProducers, circles: () => circlePods.keys(), router: circleControlAgentRouter });
       refreshUnreadMyRefs();
       readMarks.refresh().catch(() => {});
       // a sibling's marks landed in the own store: re-read the set

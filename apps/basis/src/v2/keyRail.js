@@ -68,6 +68,25 @@ export async function selfMayEstablishKey({ callSkill, circleId, selfRef }) {
 }
 
 /**
+ * This device's key lane for a circle, as a producer asks it: the key events it holds, and whether that history is here.
+ * The restore's hold says the second (restoreHold.js): true on a device that was not restored, in a circle founded here,
+ * where the lane's catch-up answered, and where the person said they were alone.
+ *
+ * THE EVENTS ARE READ FROM THE LANE ITSELF, through the store's one refresh. A catch-up says "answered" while the refresh
+ * it started still runs: a producer that looked in the store at that moment found nothing, and made a first key beside
+ * the circle's own.
+ * @param {{ circleId: string, store: object, rail: object|null, mayChain: ((circleId: string, lane: string) => Promise<boolean>)|null }} a
+ *   `store` is the shell's key event store, `rail` the agent's key rail, `mayChain` its `restoreMayChain`; without the
+ *   last (an agent without the hold): answered.
+ */
+export function keyLaneOf({ circleId, store, rail = null, mayChain = null }) {
+  return {
+    events: async () => { if (rail) await projectKeyEventsIntoStore({ rail, store, circleId }); return store.list(circleId) ?? []; },
+    answered: async () => (typeof mayChain === 'function' ? (await mayChain(circleId, KEY_LANE)) === true : true),
+  };
+}
+
+/**
  * The key lane's binding — the base roster rule (author key ∈ the ref's proven address set) PLUS
  * the authority rule above. Spineless roster reads, like every binding verifier (no recursion).
  *

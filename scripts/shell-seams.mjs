@@ -183,6 +183,8 @@ export const SEAMS = Object.freeze([
   // only once per start left a device that missed that moment with nothing. The box holds circles by relay catch-up.
   { id: 'pod-read-back', pattern: /createPodReadBack\(/, shells: ['web', 'mobile'], why: 'a device whose one read-back at start found the pod out of reach read none of its pod circles\' messages until the next start' },
   { id: 'producer-waits-for-key-pair', pattern: /createProducerKeyWait\(/, shells: ['web', 'mobile'], why: 'a producer built before the agent opened the circle key with a random key nobody wrapped to, and kept it for the page\'s life: the member could not read the shared pod' },
+  { id: 'producer-asks-key-lane', pattern: /keyLaneOf\(/, shells: ['web', 'mobile'], why: 'an owner restored on a new phone without a pod made a second first key, and a removed member went on reading what the others wrote' },
+  { id: 'producer-built-at-restore-answer', pattern: /followRestoreAnswers\(/, shells: ['web', 'mobile'], why: 'a producer that waits for the circle\'s key history would not be built until the circle is opened again' },
   { id: 'roster-reread-for-unplaced-sender', pattern: /sendersToPlace\(/, shells: ['web', 'mobile'], why: 'without it a member who has just joined shows as "Onbekend lid" on their first line until the circle is reopened' },
   { id: 'second-persona-join-refusal', pattern: /profileIdOf(?:: |=\{)\(cid\)/, shells: ['web', 'mobile'], why: 'without the host\'s persona-of-circle reader the wizard cannot say before the submit that the person is already in the circle as another persona' },
   // A SCREEN'S DATA IS A HEAD: Vandaag's blocks kept current by the circles' changes and the event log (`screenHead.js`),

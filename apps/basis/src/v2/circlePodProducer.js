@@ -25,6 +25,8 @@ import { storageName } from './storageRegister.js';   // every storage name from
 import { createCircleControlAgent } from './circleControlAgent.js';
 import { processRefusalLog } from './refusalLog.js';
 import { circleHasPod } from './circleDataPolicy.js';
+import { foldKeyEvents } from '@onderling/pod-client';
+import { highestKeyVersion } from './sealHold.js';
 
 const SEALED_POSTURES = new Set(['p2', 'p3']);
 
@@ -59,9 +61,10 @@ export class SealingKeyPairMissingError extends Error {
 }
 
 /**
- * The circles whose producer waits for this device's key pair, and the one re-drive: when the shell binds its agent
- * (the moment the key pairs exist), it drains the list through its own `ensureCirclePod`. No timer: the bind is the
- * event. Both shells compose it (the box builds no circle producer).
+ * The circles whose producer waits, for this device's key pair or for an answer (ESTABLISH_NOT_KNOWN: the roster or the
+ * circle's key history is not here yet), and the one re-drive: when the shell binds its agent (the moment the key pairs
+ * exist) and at every answer of the restore's hold, it drains the list through its own `ensureCirclePod`. No timer: the
+ * event does it. Both shells compose it (the box builds no circle producer).
  * @returns {{ note: (circleId:string, policy:object) => void, drain: (ensure:(circleId:string, policy:object)=>Promise<any>) => Promise<number>, size: () => number }}
  */
 export function createProducerKeyWait() {
@@ -79,6 +82,27 @@ export function createProducerKeyWait() {
     },
     size: () => waiting.size,
   };
+}
+
+/**
+ * At every answer of the restore's hold: build the producers that waited for it, and run the round where a producer was
+ * there already (it refused to rotate until now, so who left meanwhile is still in the key). Both shells compose it.
+ * @param {{ onAnswer: ((fn: Function) => any)|null, build: () => Promise<any>, circles: () => Iterable<string>, router: { audienceRound: Function } }} a
+ *   `onAnswer` is the agent's `onRestoreAnswer`; `circles` the circles that have a producer now
+ */
+export function followRestoreAnswers({ onAnswer, build, circles, router }) {
+  let running = null; let again = false;
+  // an answer that lands while the builds run: they may have asked just before it, so they run once more
+  const buildNow = () => {
+    if (running) { again = true; return running; }
+    running = (async () => { try { do { again = false; await build(); } while (again); } finally { running = null; } })();
+    return running;
+  };
+  return onAnswer?.(({ circleId = null } = {}) => {
+    const live = circleId ? [circleId] : [...circles()];
+    buildNow().catch(() => {});
+    for (const c of live) router.audienceRound(c).catch(() => {});
+  });
 }
 
 /** A no-op ACL sharing: an in-memory pseudo-pod has no ACL layer; real grant/revoke is env-gated. */
@@ -114,6 +138,10 @@ async function readJsonCopy(vault, key) {
  *   key-event to the then-current members (self-distributing with no pod). Absent → pod-only, unchanged.
  * @param {(() => ({publicKey:string, privateKey:string}|null))|null} [deps.sealingKeyPairNow]  this device's sealing key
  *   pair for the circle as the agent holds it NOW (after a re-key: the new address's); `sealingKeyPair` is the one at the build.
+ * @param {{ events: () => Promise<Array<object>>, answered: () => (boolean|Promise<boolean>) }|null} [deps.keyLane]  this device's key
+ *   lane for the circle (`keyLaneOf`, keyRail.js): the key events it holds, and whether that history is here (a restored
+ *   device waits for it). Where no key file is found the key comes from it, and a first key is made only when it answered
+ *   and holds nothing; until it answered no key is rotated; a new version is above every one it holds.
  * @param {string} [deps.controllerKeyPrefix]
  * @returns {Promise<{circleId, storagePosture, sealingIdentity, controlAgent:(object|null), podClient:(object|null), circleRootUri:(string|null)}>}
  */
@@ -132,6 +160,7 @@ export async function createCirclePodProducer({
   // allowed, as before (a composition that does not say). A member's device never mints a first key of its own.
   mayEstablish = null,
   keyEventLog = null,
+  keyLane = null,
   sealingKeyPair = null,
   sealingKeyPairNow = null,
   controllerKeyPrefix = storageName('circleControllerKey'),
@@ -281,6 +310,8 @@ export async function createCirclePodProducer({
   // root (its own local store), so a member's producer minted its own first key (at its bootstrap, and in addMember
   // when its key store was empty) and sealed under it, unreadable to the founder (2026-11-14). A member's device takes
   // the key from the key log instead (strategyFromKeyLog).
+  const laneAnswered = async () => { if (!keyLane) return true; try { return (await keyLane.answered()) === true; } catch { return false; } };
+  const notKnownYet = (why) => Object.assign(new Error(`createCirclePodProducer: ${why} (${circleId})`), { code: 'ESTABLISH_NOT_KNOWN' });
   let mayMint = true;
   if (typeof mayEstablish === 'function') {
     let answer = null;
@@ -288,9 +319,7 @@ export async function createCirclePodProducer({
     // CANNOT TELL (the roster not readable, or not holding this self yet): no producer YET, as a missing key pair —
     // the shell keeps nothing and asks again at the next ask (never 'may', never 'may not' kept for good)
     if (answer !== true && answer !== false) {
-      const err = new Error(`createCirclePodProducer: cannot tell yet whether this device may establish circle ${circleId}'s first key`);
-      err.code = 'ESTABLISH_NOT_KNOWN';
-      throw err;
+      throw notKnownYet('cannot tell yet whether this device may establish the circle\'s first key');
     }
     mayMint = answer;
   }
@@ -298,6 +327,7 @@ export async function createCirclePodProducer({
     circleId, storagePosture, podClient,
     sharing: sharing ?? memorySharing(),
     controllerKey, circleRootUri: root, roster: fullRoster, podAgents: savedPodAgents, mayEstablish: mayMint,
+    highestSeen: keyLane ? async () => highestKeyVersion(await keyLane.events()) : null, mayRotate: laneAnswered,
     // No-pod distribution: the control agent fans every versioned key AS a log key-event through this
     // sink (rotation on remove → fanned to the REMAINING members only, backward secrecy). Absent → pod-only.
     keyEventLog,
@@ -327,8 +357,24 @@ export async function createCirclePodProducer({
         throw Object.assign(new Error(`The circle's key copy on this device could not be read; nothing was changed (${circleId})`), { code: 'key-unreadable', what: 'group-key-copy' });
       }
     } else if (saved) { try { await controlAgent.restoreIfEmpty(saved); } catch { /* fresh bootstrap below */ } }
+    // NO KEY FILE AND NO COPY OF IT: a first start, or an owner who restored on a new phone in a circle without a pod.
+    // The circle may have its key all the same, on this device's key lane: a first key made beside it would give two
+    // keys one version number, and a removed member could go on reading. So the lane's, once it answered.
+    if (!saved && mayMint && keyLane && !(await controlAgent.keyStore.read())) {
+      if (!(await laneAnswered())) throw notKnownYet('the circle\'s key history has not answered this device yet');
+      const fromLane = foldKeyEvents(await keyLane.events(), { groupId: circleId });
+      if (fromLane) await controlAgent.restoreIfEmpty(fromLane);
+    }
   }
   if (bootstrap && ownsRoot && controlAgent && mayMint) { await controlAgent.bootstrap(); await persistGroupKey(); }
+  // A controller key made on this phone is not in a key made on the one before it, and every grant opens the key with it:
+  // let in by the key of this device's own address. On the device that owns the root only.
+  if (ownsRoot && controlAgent) {
+    try {
+      const key = await controlAgent.keyStore.read();
+      if (key && !(key.recipients ?? []).includes(controllerKey.publicKey)) { await controlAgent.admitController({ privateKey: pairNow().privateKey }); await persistGroupKey(); }
+    } catch (err) { console.warn(`[circlePods] this device's controller key is not in circle ${circleId}'s key yet:`, err?.message ?? err); }
+  }
 
   // `keyFromLog`: a member's device of a circle whose root it holds locally (no pod) but whose first key it may not
   // establish: its key is the KEY LOG's (strategyFromKeyLog), never a copy in its own store that would not move on
@@ -397,7 +443,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       );
       // a key change that was NOT made says so in the device's log, with its reason (never an id): another device kept
       // changing the key, or the roster could not say whether the member is still a member
-      const reason = { KEY_WRITE_CONTENDED: 'key-write-contended', MEMBER_UNKNOWN: 'member-unknown', KEY_WRITE_UNCONDITIONED: 'key-write-unconditioned' }[err?.code] ?? null;
+      const reason = { KEY_WRITE_CONTENDED: 'key-write-contended', MEMBER_UNKNOWN: 'member-unknown', KEY_WRITE_UNCONDITIONED: 'key-write-unconditioned', KEY_HISTORY_PENDING: 'key-history-pending' }[err?.code] ?? null;
       if (reason) (refusals ?? processRefusalLog()).note({ tag: 'key', lane: 'key', check: String(what).split(' ')[0], reason });
     }
   };

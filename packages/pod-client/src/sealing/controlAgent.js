@@ -17,7 +17,7 @@
 // from this agent's in-memory roster, which knows nothing of a device enrolled by grantRecipient, a canonical-share
 // grantee, or a member another device of the founder added — a rebuild silently took the key from all of them.
 
-import { grantMember, grantMissedVersions, rotateGroupKeyResource, buildGroupKeyResource, banFromHistory, unwrapGroupKey } from './groupKeyResource.js';
+import { grantMember, grantMissedVersions, sealInHolder, rotateGroupKeyResource, buildGroupKeyResource, banFromHistory, unwrapGroupKey } from './groupKeyResource.js';
 import { buildKeyEvent } from './keyEventsLog.js';
 import { generateGroupKey } from './envelope.js';
 import { changeKeyResource } from './keyResourceWrite.js';
@@ -28,6 +28,15 @@ export class MemberUnknownError extends Error {
     super('the roster cannot say yet whether this member is still a member — the group key was not changed');
     this.name = 'MemberUnknownError';
     this.code = 'MEMBER_UNKNOWN';
+  }
+}
+
+/** This device's history of the circle's key has not come back yet (a restored device): the key is NOT changed. */
+export class KeyHistoryPendingError extends Error {
+  constructor() {
+    super('the circle\'s key history has not answered this device yet — the group key was not changed');
+    this.name = 'KeyHistoryPendingError';
+    this.code = 'KEY_HISTORY_PENDING';
   }
 }
 
@@ -68,8 +77,12 @@ const aclAgentOf = (m) => m.podAgent ?? m.webId;
  * @param {Record<string,string>} [a.podAgents]                   roster ref → pod WebID, as the host saved it
  *   (local to this device, never on the roster). A member re-added without one (a reload's roster seed) gets
  *   the saved one back, so a later removal revokes the identity the grant actually named.
+ * @param {() => (number|Promise<number>)} [a.highestSeen]     the highest version this device's key lane holds: a new
+ *   version is above it, as it is above the stored one.
+ * @param {() => (boolean|Promise<boolean>)} [a.mayRotate]       asked before a key is taken away from anyone; anything
+ *   but true → KeyHistoryPendingError, nothing changed. Absent: always.
  */
-export function createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true }) {
+export function createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true, highestSeen = null, mayRotate = null }) {
   if (!sharing || typeof sharing.grant !== 'function' || typeof sharing.revoke !== 'function') {
     throw new Error('createControlAgent: sharing with grant/revoke required');
   }
@@ -97,6 +110,8 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
   const revokeAccess = (agent) => sharing.revoke({ containerUri, agent, modes });
   const withSavedPodAgent = (m) => (m.podAgent || !savedPodAgents[m.webId]) ? m : normalizeMember({ ...m, podAgent: savedPodAgents[m.webId] });
   let members = roster.map(normalizeMember).map(withSavedPodAgent);
+  const above = async () => (typeof highestSeen === 'function' ? (await highestSeen()) ?? 0 : 0);
+  const askMayRotate = async () => { if (typeof mayRotate === 'function' && (await mayRotate()) !== true) throw new KeyHistoryPendingError(); };
   const recipientsWithController = (pubs) => [...new Set([...pubs, controllerKey.publicKey])];
 
   /** Emit the just-written key RESOURCE as a log key-event too, so the SAME versioned key self-distributes with
@@ -133,6 +148,7 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
   /** The one write that takes device keys out (revokeRecipient, revokeRecipients). */
   async function takeOut({ publicKeys, policy, stillOut }) {
     let rotated = false; let taken = [];
+    await askMayRotate();
     const { written, base } = await changeKeyResource(keyStore, async (cur) => {
       const current = new Set(cur?.recipients ?? []);
       const past = new Set(policy === 'ban' ? (cur?.history ?? []).flatMap((h) => h?.recipients ?? []) : []);
@@ -144,7 +160,7 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       if (!taken.length) return null;
       rotated = taken.some((k) => current.has(k));
       for (const k of taken) current.delete(k);
-      const next = rotated ? rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...current]) }) : cur;
+      const next = rotated ? rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...current]), above: await above() }) : cur;
       return policy !== 'ban' ? next
         : taken.reduce((res, k) => banFromHistory(res, { excludePubKey: k, controllerPrivateKey: controllerKey.privateKey }), next);
     });
@@ -159,6 +175,18 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
     /** roster ref → pod WebID for every member who gave one: what the host saves locally (never on the roster). */
     podAgents: () => Object.fromEntries(members.filter((x) => x.podAgent).map((x) => [x.webId, x.podAgent])),
     bootstrap,
+    /**
+     * This agent's controller key sealed into the stored key, by another key of this device that opens it (a restored
+     * device has a new controller key and the old address key): every version that key opens, no rotation. The one
+     * conditional write. Returns whether the controller holds the current version now.
+     */
+    async admitController({ privateKey } = {}) {
+      const { written, base } = await changeKeyResource(keyStore, (cur) => {
+        const next = cur ? sealInHolder(cur, { holder: controllerKey.publicKey, openerPrivateKey: privateKey }) : null;
+        return next === cur ? null : next;
+      });
+      return ((written ?? base)?.recipients ?? []).includes(controllerKey.publicKey);
+    },
     /** Make the key container owner-write-only now, once per agent (the same single write a first grant makes). The key
      *  owner's audience round calls it at its start, so a circle whose members were all granted before the deny existed
      *  gets it on the owner's next start, not only at its next grant. Null when there is no key container or no
@@ -302,6 +330,7 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       if (!force && target.role === 'admin' && adminCount <= 1) {
         throw new Error('control-agent: cannot remove the last admin (≥1-admin invariant)');
       }
+      await askMayRotate();
       await revokeAccess(aclAgentOf(target));
       delete savedPodAgents[target.webId];
       const remaining = members.filter((x) => x.webId !== target.webId);
@@ -315,10 +344,10 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       // a rotation's audience is derived from the CURRENT HOLDERS minus the departing party, never from the
       // roster alone). `cur.recipients` IS that holder set — every prior rotation already pruned it.
       const gone = [...new Set([target.publicKey, ...devices])];
-      const { written: next } = await changeKeyResource(keyStore, (cur) => {
+      const { written: next } = await changeKeyResource(keyStore, async (cur) => {
         const holders = new Set([...(cur?.recipients ?? []), ...remaining.map((x) => x.publicKey)]);
         for (const k of gone) holders.delete(k);   // the one party this rotation is meant to evict, with every device
-        const rotated = rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...holders]) });
+        const rotated = rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...holders]), above: await above() });
         return policy !== 'ban' ? rotated
           : gone.reduce((res, k) => banFromHistory(res, { excludePubKey: k, controllerPrivateKey: controllerKey.privateKey }), rotated);
       });

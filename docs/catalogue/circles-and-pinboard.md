@@ -54,6 +54,10 @@ catalogue baseline until it is.
   its owner named), never when the key was already a recipient, never re-attributed, removed by this device's revoke.
   One exception, for an owner who restored on a new phone and has no notes: a key in the file without a note, whose
   address the current person key of a member who is in vouches for, is noted for that member at the end of the round.
+  **A restored owner keeps the circle's key:** a producer that finds no key file takes the key from this device's key lane
+  (`keyLaneOf`) and makes a first key only when the lane answered and holds nothing; until then there is no producer, and a
+  key that is there is not rotated. A new version is above the highest the file and the lane hold. The new phone's
+  controller key is sealed into the key by the phone's own address key, no rotation.
   An address on a roster row is not used: a link proof does not bind a person. The controller and the device's own key
   are kept; a key no grant here noted ('unmapped': a holder another instance granted) and one it cannot place are kept
   and counted; a read that fails revokes nothing. An address the member's current person key no longer vouches for
@@ -80,6 +84,9 @@ catalogue baseline until it is.
   rotation, graceful and ban; a removal that did not reach the key file, or failed there, is finished by the next round.
 - `apps/basis/test/restoredOwnerNamesWhoseKeys.relay.test.js`: a real restore on a new phone, the key file on the pod: the
   owner's round notes whose the keys are, and a removal takes both devices of a member out.
+- `apps/basis/test/restoredOwnerKeepsTheKey.relay.test.js`: a real restore, with and without a pod: the key stays the
+  circle's own, a new device can be let in, and a member put out after it cannot read what the others write;
+  `circlePodProducerKeyLane.test.js` the same rules one by one.
 - `packages/core/test/causalPlace.test.js`: after / before / concurrent / not held, and the fold's last exit and join
   by statement.
 - `apps/basis/test/sharedPodJoinerOpensKey.relay.test.js`: through the app's join, the joiner opens the stored key.

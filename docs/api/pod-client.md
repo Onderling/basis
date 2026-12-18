@@ -701,7 +701,7 @@ The roster could not say whether the member is still a member: the join's key ch
 **Kind:** function · **Import:** `createControlAgent` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true })
+createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true, highestSeen = null, mayRotate = null })
 ```
 
 Create the household control-agent: applies pod ACL grant/revoke AND group-key rotation together
@@ -721,6 +721,8 @@ remains (`force` bypasses); pure orchestration — pod I/O is injected via `shar
 - `[a.keyEventLog]` `{ append: (event:object) => any }` — optional log sink — when present, every key establishment/grant/rotation ALSO emits the versioned key AS a log key-event (self-distributing, no-pod). The pod key resource is still written (defence-in-depth); the LOG is the source. Absent → pod-only, unchanged.
 - `[a.groupId]` `string` — circle id stamped onto emitted key-events.
 - `[a.podAgents]` `Record<string,string>` — roster ref → pod WebID, as the host saved it (local to this device, never on the roster). A member re-added without one (a reload's roster seed) gets the saved one back, so a later removal revokes the identity the grant actually named.
+- `[a.highestSeen]` `() => (number|Promise<number>)` — the highest version this device's key lane holds: a new version is above it, as it is above the stored one.
+- `[a.mayRotate]` `() => (boolean|Promise<boolean>)` — asked before a key is taken away from anyone; anything but true → KeyHistoryPendingError, nothing changed. Absent: always.
 
 ## `src/sealing/envelope.js`
 
@@ -963,14 +965,15 @@ grant — add a member to the CURRENT version: a current holder unwraps the grou
 **Kind:** function · **Import:** `rotateGroupKeyResource` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-rotateGroupKeyResource({ previous = null, recipients, groupKey } = {})
+rotateGroupKeyResource({ previous = null, recipients, groupKey, above = 0 } = {})
 ```
 
 revoke / rotate — a NEW group key + version, sealed to the given roster (omit the departed member to
  revoke). The OUTGOING version is APPENDED to `history` (retained, still wrapped to its own recipients) so
  remaining recipients can still open pre-rotation content; the revoked recipient — absent from the new
  version — cannot open content sealed under it (forward secrecy). `previous` supplies the version to
- increment AND the history to extend; pass `null` for a fresh v1 (no history).
+ increment AND the history to extend; pass `null` for a fresh v1 (no history). `above`: the highest version the circle
+ is known to have had elsewhere (the key lane); the new version is above that too, never a number already used.
 
 ### `banFromHistory`
 

@@ -179,13 +179,35 @@ export function grantMissedVersions(resource, { recipient, controllerPrivateKey 
   return versions.length ? { resource: { ...resource, history: next }, versions } : { resource, versions };
 }
 
+/**
+ * Seal a holder into every version, current and retained, that `openerPrivateKey` opens: the same keys, the same version
+ * numbers. A version without recorded recipients, or one the opener does not open, is left as it is.
+ * @returns {object} the same resource when nothing changed
+ */
+export function sealInHolder(resource, { holder, openerPrivateKey } = {}) {
+  if (!resource || !holder || !openerPrivateKey) return resource;
+  const sealIn = (row) => {
+    if (!row || typeof row.sealed !== 'string' || !Array.isArray(row.recipients) || row.recipients.includes(holder)) return row;
+    let key;
+    try { key = open(row.sealed, openerPrivateKey); } catch { return row; }
+    const recipients = [...row.recipients, holder];
+    return { ...row, members: recipients.length, recipients, sealed: seal(key, recipients) };
+  };
+  const before = Array.isArray(resource.history) ? resource.history : [];
+  const history = before.map(sealIn);
+  const next = sealIn(resource);
+  if (next === resource && history.every((h, i) => h === before[i])) return resource;
+  return { ...next, ...(before.length ? { history } : {}) };
+}
+
 /** revoke / rotate — a NEW group key + version, sealed to the given roster (omit the departed member to
  *  revoke). The OUTGOING version is APPENDED to `history` (retained, still wrapped to its own recipients) so
  *  remaining recipients can still open pre-rotation content; the revoked recipient — absent from the new
  *  version — cannot open content sealed under it (forward secrecy). `previous` supplies the version to
- *  increment AND the history to extend; pass `null` for a fresh v1 (no history). */
-export function rotateGroupKeyResource({ previous = null, recipients, groupKey } = {}) {
-  const prev = previous && Number.isInteger(previous.version) ? previous.version : 0;
+ *  increment AND the history to extend; pass `null` for a fresh v1 (no history). `above`: the highest version the circle
+ *  is known to have had elsewhere (the key lane); the new version is above that too, never a number already used. */
+export function rotateGroupKeyResource({ previous = null, recipients, groupKey, above = 0 } = {}) {
+  const prev = Math.max(previous && Number.isInteger(previous.version) ? previous.version : 0, Number.isInteger(above) ? above : 0);
   let history;
   if (previous && typeof previous.sealed === 'string') {
     const prior = Array.isArray(previous.history) ? previous.history : [];

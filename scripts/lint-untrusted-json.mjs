@@ -57,13 +57,29 @@ const LINES = [
   { path: 'apps/basis/src/core/agent/realAgent.js', match: /invite:\s*JSON\.parse\(/ },
 ];
 
+/**
+ * A text in one of the files above that this device has ALREADY CHECKED, and parses again: one line each, named here
+ * with why, and each must be found exactly once (a second such line is red, so the exception cannot spread).
+ * The circle store's memory: every text in it passed `parseUntrustedJson` when it was loaded or written (`#change`), and
+ * the store parses it again on every read so a caller's change never reaches what it holds.
+ */
+const CHECKED_BEFORE = [
+  { path: 'packages/item-store/src/CircleItemStore.js', line: 'const item = JSON.parse(text);   // a held text: checked at its load or its write' },
+];
+
 const bad = [];
 for (const path of FILES) {
   const lines = readFileSync(path, 'utf8').split('\n');
+  const allowed = CHECKED_BEFORE.filter((c) => c.path === path).map((c) => c.line);
   lines.forEach((line, i) => {
+    if (allowed.includes(line.trim())) return;
     const code = line.replace(/\/\/.*$/, '');
     if (/\bJSON\.parse\(/.test(code) && !/JSON\.parse\(JSON\.stringify\(/.test(code)) bad.push(`${path}:${i + 1}`);
   });
+}
+for (const { path, line } of CHECKED_BEFORE) {
+  const n = readFileSync(path, 'utf8').split('\n').filter((l) => l.trim() === line).length;
+  if (n !== 1) bad.push(`${path}: the checked-before line is there ${n} times, not once: ${line}`);
 }
 for (const { path, match } of LINES) {
   readFileSync(path, 'utf8').split('\n').forEach((line, i) => { if (match.test(line)) bad.push(`${path}:${i + 1}`); });

@@ -5,7 +5,13 @@
  * was lost. The agent hands in what it composes later as functions, and points its own refs at what comes back.
  */
 import { makeLateRecipientRetell } from '../../v2/membershipLateRecipient.js';
-import { awaitingChatRecipients, ON_ITS_WAY } from '../../v2/chatRail.js';
+import { awaitingChatRecipients, ON_ITS_WAY, CHAT_STATEMENT_BROADCAST } from '../../v2/chatRail.js';
+import { ITEMS_BROADCAST } from '../../v2/itemsRail.js';
+
+const CHAT_FAN = 'broadcastCircleChatStatement';
+/** The content lanes' fans, by the kind of copy each sends: what is remembered for a member it did not reach. */
+const CONTENT_FANS = Object.freeze({ [CHAT_STATEMENT_BROADCAST]: CHAT_FAN, [ITEMS_BROADCAST]: 'broadcastCircleItems' });
+const REFUSED = (out) => (out?.outcomes ?? []).filter((o) => o?.outcome === 'peer-unreachable' && o.addr);
 
 /**
  * @param {object} a
@@ -45,11 +51,15 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
     // the window is the param's; a walk may shorten it to see the "not reachable yet" line without waiting minutes
     ...(Number.isFinite(windowMs) ? { windowMs } : {}),
     // a line whose recipient still waits for an address is kept while the log says so, not for a window
+    retellOf: (payload) => {
+      const op = CONTENT_FANS[payload?.subtype];
+      return op ? retellBy(op, { event: payload.event, msgId: payload.msgId }) : null;
+    },
     rowsOf: rosterRowsOf, keep: (_circleId, msgId) => (waitingByMsg.get(msgId)?.refs?.size ?? 0) > 0,
     retell: (circleId, statement, { only = null } = {}) => callSkill('pinboard', 'broadcastCircleMembership', {
       groupId: circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now(), ...(only ? { only } : {}),
     }).then((r) => { console.info(`[membership-fan] ${statement.body.kind} ${String(statement.body.hash).slice(0, 8)} in ${String(circleId).slice(0, 8)}: retold to a member who arrived after the fan — sent ${r?.sent ?? 0}/${r?.attempted ?? 0}`);
-      lateRecipients.notReached(circleId, statement, (r?.outcomes ?? []).filter((o) => o?.outcome === 'peer-unreachable' && o.addr)); return r; }),   // refused again: wait again
+      lateRecipients.notReached(circleId, statement, REFUSED(r)); return r; }),   // refused again: wait again
   });
   // the current members' circle addresses on this device's roster (never this device's own)
   async function rosterRowsOf(circleId) {
@@ -79,9 +89,24 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
   // hold yet is reached nowhere — not held — so an item or a chat line fanned in that moment never reached them (the
   // household bot writing in a circle it had just joined). Each is remembered like a membership statement and told
   // again, by its own lane's broadcast as the circle, when that member's address lands; never at the global key.
-  const rememberFan = (circleId, statement, retell, meta = null) => rosterAddressesOf(circleId)
-    .then((known) => lateRecipients.fanned(circleId, statement, known, retell, meta))
-    .catch(() => { /* remembering is best-effort: the member's own catch-up remains */ });
+  const retellBy = (op, args) => (cid, st, { only = null } = {}) => callSkill('pinboard', op, { ...args, groupId: cid, event: st, ts: Date.now(), ...(only ? { only } : {}) });
+  const isContentFan = (op, args) => Object.values(CONTENT_FANS).includes(op) && typeof args?.groupId === 'string' && Boolean(args?.event?.body?.hash);
+  /** Before a content fan goes (every shell's send passes here): remembered against the addresses known now. */
+  const contentFanStarts = async (op, args) => {
+    if (!isContentFan(op, args)) return;
+    try {
+      const meta = op === CHAT_FAN && typeof args.msgId === 'string' ? { msgId: args.msgId } : null;
+      lateRecipients.fanned(args.groupId, args.event, await rosterAddressesOf(args.groupId), retellBy(op, args), meta);
+    } catch { /* remembering is best-effort: the member's own catch-up remains */ }
+  };
+  /** After it: a copy REFUSED to an address this device had given up on is told again when the address shows life, to that
+   *  member alone; and a chat line that left members without an address, or a re-tell that reached them, is said on the log. */
+  const contentFanEnded = (op, args, out) => {
+    try {
+      if (isContentFan(op, args)) lateRecipients.notReached(args.groupId, args.event, REFUSED(out), retellBy(op, args));
+      if (op === CHAT_FAN && typeof args?.groupId === 'string' && typeof args?.msgId === 'string') chatFanEnded(args.groupId, args.msgId, out);
+    } catch { /* the fan itself stands */ }
+  };
   // A LINE SOME MEMBERS GOT WHILE OTHERS HAD NO ADDRESS YET: the fan says, on the log, whom the line
   // still waits for — a silent `delivery-state` entry per change, never a store. The re-tell (a fan of the whole
   // circle again, deduped by every receiver) writes the next one; an empty `waiting` ends it. One receipt from
@@ -166,5 +191,5 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
       console.info(`[membership-fan] retold a ${kind} in ${String(circleId).slice(0, 8)} ${amAdmin ? 'as its admin' : 'as the departure emptied its admins'}: sent ${r?.sent ?? 0}/${r?.attempted ?? 0}`);
     })().catch(() => { /* best-effort: the departed's own copy and catch-up remain */ });
   }
-  return { lateRecipients, isDeparture, adminsOf, retellDeparture, tellLateRecipients, rosterAddressesOf, rememberFan, chatFanEnded, seedWaiting, unreachableMembers };
+  return { lateRecipients, isDeparture, adminsOf, retellDeparture, tellLateRecipients, rosterAddressesOf, contentFanStarts, contentFanEnded, seedWaiting, unreachableMembers };
 }

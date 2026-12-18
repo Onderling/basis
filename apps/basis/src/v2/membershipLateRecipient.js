@@ -16,6 +16,11 @@ import { MEMBERSHIP_BROADCAST } from './membershipRail.js';
 
 /** How long a fanned statement is remembered for a late recipient (after that, the catch-up covers it). */
 export const LATE_RECIPIENT_WINDOW_MS = param({ key: 'membership.lateRecipientWindowMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 10 * 60_000 });
+/** How many membership statements are remembered per circle, the newest kept. */
+export const LATE_RECIPIENT_KEEP_MEMBERSHIP = param({ key: 'membership.lateRecipientKeep', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 200 });
+/** …and how many chat lines and items: fewer, as each is a fan of its own when an address comes back, and the member's
+ *  catch-up brings the rest. Counted apart, so a busy chat never pushes out a removal or an address revoke. */
+export const LATE_RECIPIENT_KEEP_CONTENT = param({ key: 'membership.lateRecipientKeepContent', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 50 });
 
 /**
  * What the secure agent reports of an address it gave up on, handed to the memory below (made later than the agent, so by
@@ -31,20 +36,21 @@ export const givenUpHooks = (ref) => ({
  * @param {object} a
  * @param {(circleId: string) => Promise<object[]>} [a.rowsOf]  the circle's roster rows: whose address a dropped copy went to
  * @param {(circleId: string, statement: object) => Promise<any>} a.retell  the broadcast, as the fan sends it
+ * @param {(payload: object) => (Function|null)} [a.retellOf]  another lane's own retell for a dropped copy of it; null: not one that is told again
  * @param {() => number} [a.now]
  * @param {number} [a.windowMs]
  * @returns {{ windowMs: number, noAddress: (circleId: string, webids: string[]) => void, unreachable: (circleId: string, rows: Array<{webid: string, addresses: string[]}>) => string[],
  *             holds: (circleId: string) => boolean, fanned: (circleId: string, statement: object, reached: string[]) => void,
  *             rosterAddresses: (circleId: string, addresses: string[]) => Promise<number> }}
  */
-export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LATE_RECIPIENT_WINDOW_MS, keep = null, rowsOf = null } = {}) {
+export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LATE_RECIPIENT_WINDOW_MS, keep = null, rowsOf = null, retellOf = null } = {}) {
   if (typeof retell !== 'function') throw new Error('makeLateRecipientRetell: `retell` is required');
   const byCircle = new Map();   // circleId → Array<{ statement, reached: Set<string>, at }>
   // members a fan had NO ADDRESS for (circleId → webid → since): past the window with still none, the person is told
   const missing = new Map();
   // a statement is kept for the window — and beyond it while a member the circle's fans had no address for still waits
-  // (their address landing later must still bring them the statement); bounded, newest kept
-  const KEEP_WHILE_WAITING = 200;
+  // (their address landing later must still bring them the statement); bounded per lane, newest kept
+  const isContent = (e) => typeof e.retell === 'function';   // another lane's: it came with its own retell
   // `keep(circleId, msgId)`: the log says a recipient of this line still waits for an address — such a line is
   // kept whatever the window and the bound say; the log's projection decides its life (the hold's 24 h), not this memory
   const kept = (circleId, e) => {
@@ -56,9 +62,9 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
     const all = byCircle.get(circleId) ?? [];
     const held = all.filter((e) => kept(circleId, e));
     // …and while a copy refused to a given-up address still waits for that address to show life (`notReached`)
-    let list = all.filter((e) => !held.includes(e) && (waiting || (e.refused?.size ?? 0) > 0 || now() - e.at <= windowMs));
-    if (list.length > KEEP_WHILE_WAITING) list = list.slice(-KEEP_WHILE_WAITING);
-    list = all.filter((e) => held.includes(e) || list.includes(e));
+    const due = all.filter((e) => !held.includes(e) && (waiting || (e.refused?.size ?? 0) > 0 || now() - e.at <= windowMs));
+    const keeps = new Set([...held, ...due.filter((e) => !isContent(e)).slice(-LATE_RECIPIENT_KEEP_MEMBERSHIP), ...due.filter(isContent).slice(-LATE_RECIPIENT_KEEP_CONTENT)]);
+    const list = all.filter((e) => keeps.has(e));
     if (list.length) byCircle.set(circleId, list); else byCircle.delete(circleId);
     return list;
   };
@@ -107,11 +113,12 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
      * address shows life (`reinstated`); a slow phone is real, and a revoke that never reaches her leaves a lost phone
      * admitted by her.
      */
-    notReached(circleId, statement, refused = []) {
+    notReached(circleId, statement, refused = [], ownRetell = null) {
       if (typeof circleId !== 'string' || !circleId || !statement?.body?.hash) return;
       const list = byCircle.get(circleId) ?? [];
       let e = list.find((x) => x.statement?.body?.hash === statement.body.hash);
-      if (!e) { e = { statement, reached: new Set(), at: now() }; list.push(e); byCircle.set(circleId, list); }
+      if (!e && !refused?.some?.((r) => r?.addr)) return;
+      if (!e) { e = { statement, reached: new Set(), at: now(), ...(typeof ownRetell === 'function' ? { retell: ownRetell } : {}) }; list.push(e); byCircle.set(circleId, list); }
       for (const r of refused ?? []) {
         if (!r?.addr) continue;
         // only `reinstated` tells it again: the address stays among those reached, so a roster that names it again is not
@@ -121,13 +128,14 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
       }
     },
     /**
-     * A membership copy that was already HELD for an address is dropped as the sender gives up on it: the same as one
+     * A copy (membership, or a content lane's `retellOf` knows) that was already HELD for an address is dropped as the sender gives up on it: the same as one
      * refused after that (`notReached`). The fan heard "held" for it, so only the sender's own report says it is gone.
      */
     async heldRefused({ addr, payload } = {}) {
-      if (!addr || payload?.subtype !== MEMBERSHIP_BROADCAST) return;
+      const own = payload?.subtype === MEMBERSHIP_BROADCAST ? null : (retellOf?.(payload) ?? null);
+      if (!addr || (payload?.subtype !== MEMBERSHIP_BROADCAST && !own)) return;
       const { circleId, event } = payload;
-      memory.notReached(circleId, event, [{ addr }]);   // at once: the address may show life before the roster is read
+      memory.notReached(circleId, event, [{ addr }], own);   // at once: the address may show life before the roster is read
       const row = ((await rowsOf?.(circleId)) ?? []).find((m) => [m?.circleAddress, ...(m?.circleAddresses ?? []), m?.webid].includes(addr));
       const e = (byCircle.get(circleId) ?? []).find((x) => x.statement?.body?.hash === event?.body?.hash);
       if (row?.webid && e?.refused?.has(addr)) e.refused.set(addr, row.webid);

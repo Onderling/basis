@@ -3625,12 +3625,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   const keyEmitRef = { current: null };
   /** Tell a circle's remembered statements to a member who arrived after the fan (bound with the membership rail below). */
   const tellLateRecipientsRef = { current: null };
-  // remember a content-lane fan against the addresses known now, with its lane's own retell (bound with the rail below)
-  const rememberFanRef = { current: null };
-  const LATE_TOLD_FANS = new Set(['broadcastCircleItems', 'broadcastCircleChatStatement']);
+  // what a content-lane fan did not reach, remembered before it goes and after (lateRecipientWaits.js, bound with the rail below)
+  const contentFansRef = { current: null };
   /** The members of a circle a fan had no address for, past the re-tell window (bound with the membership rail below). */
   const unreachableMembersRef = { current: null };
-  const chatFanEndedRef = { current: null };   // (circleId, msgId, fanResult) → writes who still waits
   /** The point runs a sibling's KEY act: a current member only (its own roster fold), never a key the act brought. */
   const rotatesAwaitingRoot = [];   // rotations past this point's own address, until it takes the next root
   /** Rotate a circle's key past addresses of this person's that are gone, as the point: through the circle's key PRODUCER
@@ -6546,8 +6544,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       deviceLog: opts.deviceLog, windowMs: opts.lateRecipientWindowMs, callSkill: (...a) => callSkill(...a), circleAddressFor, circleSelfRef,
       myKey: () => chatId.pubKey, canTell: () => Boolean(membershipEmit),
     });
-    addressReinstatedRef.current = lateRecipients; tellLateRecipientsRef.current = tellLateRecipients; rememberFanRef.current = waits.rememberFan;
-    chatFanEndedRef.current = waits.chatFanEnded; seedWaitingRef.current = waits.seedWaiting; unreachableMembersRef.current = waits.unreachableMembers;
+    addressReinstatedRef.current = lateRecipients; tellLateRecipientsRef.current = tellLateRecipients; contentFansRef.current = waits;
+    seedWaitingRef.current = waits.seedWaiting; unreachableMembersRef.current = waits.unreachableMembers;
     // A membership statement that LANDS (fan or catch-up) changes the roster without a write through the
     // waist — clear that circle's roster-read window so the next read sees it (rosterReadCache.js).
     // …and one this device APPENDS (a join, a revoke) is a roster change too, before any fan.
@@ -8771,15 +8769,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       // A CONTENT FAN (an item, a chat line) is remembered against the addresses known now, before it goes — every shell's
       // send passes here (the web composer's fan-out, the box's bot, the lanes' emitters) — and told again, by the same op
       // as the circle, when a member it could not reach yet has an address (`tellLateRecipients` below)
-      if (LATE_TOLD_FANS.has(realOpId) && typeof realArgs?.groupId === 'string' && realArgs?.event?.body?.hash) {
-        await rememberFanRef.current?.(realArgs.groupId, realArgs.event, (cid, st, { only = null } = {}) => callSkill('pinboard', realOpId, { ...realArgs, groupId: cid, event: st, ts: Date.now(), ...(only ? { only } : {}) }),
-          realOpId === 'broadcastCircleChatStatement' && typeof realArgs.msgId === 'string' ? { msgId: realArgs.msgId } : null);
-      }
+      await contentFansRef.current?.contentFanStarts(realOpId, realArgs);
       const out = await runPinboard().then(async (o) => { if (o?.error) await minted?.undo(); return o; }, async (err) => { await minted?.undo(); throw err; });
-      // a chat line's fan that left members without an address — or a re-tell that reached them — is said on the log
-      if (realOpId === 'broadcastCircleChatStatement' && typeof realArgs?.groupId === 'string' && typeof realArgs?.msgId === 'string') {
-        try { chatFanEndedRef.current?.(realArgs.groupId, realArgs.msgId, out); } catch { /* the fan itself stands */ }
-      }
+      contentFansRef.current?.contentFanEnded(realOpId, realArgs, out);
       rosterReads.afterWrite(realOpId);
       // a write that may have grown a roster (an address announced, a seed recorded): a statement this device fanned
       // before that member's address was known is told to them now (only circles with one remembered — cheap otherwise)

@@ -35,6 +35,11 @@ import { causalWinner, reconcileClaim, applyClaimOverlay, claimClusterEqual, mer
 import { defaultResolutionRegistry, RESOLUTION } from './resolutionPolicy.js';
 import { parseUntrustedJson } from '@onderling/core';
 
+/** The one check a held text gets, at the write (a loaded text gets it as it is loaded): held text is then parsed plainly. */
+function heldSafe(text) {
+  try { parseUntrustedJson(text); return true; } catch { return false; }
+}
+
 const ITEMS_DIR = 'items';
 
 /**
@@ -123,6 +128,15 @@ export class CircleItemStore {
     return item;
   }
   /**
+   * Parse a HELD text: one that passed the unsafe-key check when it was loaded (`list`) or written (`#change`), so a
+   * plain parse gives the same item. Memory is read on every list, and the reviver's walk over every key was the cost.
+   */
+  #parseHeld(text) {
+    const item = JSON.parse(text);
+    if (item && typeof item === 'object') this.#observeClock(item.clock);
+    return item;
+  }
+  /**
    * Every write and delete of this store goes through here: what is held follows the store's own change only when the
    * source moved by exactly that one change; anything else beneath it in the meantime drops what is held.
    */
@@ -136,10 +150,11 @@ export class CircleItemStore {
     else await this.#source.write(this.#uri(id), text, writeOpts);
     const after = this.#revision();
     const same = wasFresh && held !== null && this.#held === held && this.#heldAt === before;
-    if (same && after === before + 1) {
+    if (same && after === before + 1 && (text === null || heldSafe(text))) {
       if (text === null) held.delete(id); else held.set(id, { text, type });
       this.#heldAt = after;
     } else if (!(same && after === before)) {
+      // also a text that fails the unsafe-key check: never held, so the next read loads it and refuses it there
       this.#held = null;
     }
   }
@@ -380,7 +395,7 @@ export class CircleItemStore {
 
   /** Read one item by id, or `null` if absent. */
   async get(id) {
-    if (this.#fresh()) { const h = this.#held.get(id); return h ? this.#parse(h.text) : null; }
+    if (this.#fresh()) { const h = this.#held.get(id); return h ? this.#parseHeld(h.text) : null; }
     const raw = await this.#source.read(this.#uri(id));
     if (raw === null || raw === undefined) return null;
     return this.#parse(raw);
@@ -425,7 +440,7 @@ export class CircleItemStore {
     const out = [];
     for (const { text, type } of this.#held.values()) {
       if (!keep(type)) continue;
-      try { out.push(this.#parse(text)); } catch { /* skip malformed */ }
+      try { out.push(this.#parseHeld(text)); } catch { /* skip malformed */ }
     }
     return out;
   }

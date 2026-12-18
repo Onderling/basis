@@ -178,3 +178,23 @@ describe('the settings history is served whole (the content line needs it)', () 
     expect(sent[0].statements.length).toBeLessThanOrEqual(500);
   });
 });
+
+describe('a request that asks for the answering member\'s own address', () => {
+  const rail = { storedStatements: () => [], ingest: async () => ({ ok: true }) };
+  it('is answered with my own announcement beside the statements, only when asked for it', async () => {
+    const wire = [];
+    const own = { circleId: CIRCLE, circleAddress: 'mine', circleAddressProof: 'p' };
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: (addr, payload) => wire.push({ addr, payload }), ownAnnouncementFor: () => own });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, withOwnAddress: true, asker: 'start/ask-back-1' });
+    expect(wire.at(-1).payload).toMatchObject({ circleId: CIRCLE, asker: 'start/ask-back-1', announcement: own });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true });
+    expect(wire.at(-1).payload.announcement, 'not asked: none').toBeUndefined();
+  });
+  it('the ask names its own id and asks for the address', async () => {
+    const wire = [];
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: (addr, payload) => wire.push({ addr, payload }) });
+    await cu.requestFrom('bea', CIRCLE, { asker: 'start/ask-back-1', withOwnAddress: true });
+    expect(wire[0]).toMatchObject({ addr: 'bea', payload: { circleId: CIRCLE, asker: 'start/ask-back-1', withOwnAddress: true } });
+  });
+});
+

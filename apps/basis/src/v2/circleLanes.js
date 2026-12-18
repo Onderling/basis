@@ -26,6 +26,7 @@
  */
 
 import { makeGovernanceCatchUp } from './governanceCatchUp.js';
+import { ownAnnouncementFor } from './circleAddressAnnounce.js';
 import { makeCircleReportPeerHandler } from './circleLogReceiver.js';
 import { narrowReportStatements } from './reportLane.js';
 import { makeMembershipPeerHandler, makeGapAsk, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from './membershipRail.js';
@@ -205,13 +206,18 @@ export function buildCircleLanes({
     ...aim,
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
     onChange: onMembership,
+    ownAnnouncementFor: (circleId) => ownAnnouncementFor({ agent, circleId }),
     ...held,
     ...serve,
     onBatchFrom: (circleId, fromPeerAddr, to, asker) => {
       try { agent.spineBatchArrived?.(circleId); } catch { /* the gate stays as it was */ }
+      // a member's lane folded here: a circle restored from a file is no longer the file's alone (restoredCircleAskBack.js)
+      try { agent.memberLaneFolded?.(circleId); } catch { /* the mark stays: one more ask-back at most */ }
       answered(agent.membershipRail)(circleId, fromPeerAddr, to, asker);
     },
   }) : null;
+  // A circle restored from a file asks a stranger it refused back ONCE, for this lane, with an ask id of its own
+  agent.setRestoredAskBack?.((circleId, address, asker) => membership?.requestFrom(address, circleId, { asker, withOwnAddress: true }));
 
   // Pull-all for keys — one small statement per version, so a long-offline or freshly enrolled device
   // converges on the circle's whole key chain rather than a window of it.

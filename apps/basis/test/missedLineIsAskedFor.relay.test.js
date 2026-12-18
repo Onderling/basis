@@ -87,4 +87,22 @@ describe('what Bea missed while Anna had given up on her', () => {
     await beaConnects();
     expect(await arrives('two', 20_000), 'what Bea missed before them').toEqual(BOTH);
   }, 280_000);
+
+  it('a list Bea missed, taken away since: the late add does not put it back, and she still gets the lines', async () => {
+    await misses('four');
+    await new Promise((res) => { setTimeout(res, 3_000); });
+    const four = (await A.agent.callSkill('lists', 'listLists', { circleId: GROUP }));
+    const id = (four?.lists ?? four?.items ?? []).find((l) => l.label === 'list four')?.id;
+    expect(id, `Anna's own list is not found: ${JSON.stringify(four)}`).toBeTruthy();
+    // the list itself is taken off the store, as an emptied trash does it: a signed removal on the lane
+    await (await A.agent.circleStoreFor(GROUP)).delete(id, { by: A.pubKey });
+    await write('five');
+    expect(await arrives('five', 20_000)).toEqual(BOTH);
+    await beaConnects();
+    await until(async () => ((await holds('four')).line ? true : null), { timeout: 20_000, step: 250 });
+    await new Promise((res) => { setTimeout(res, 3_000); });   // the items answer has landed too
+    const added = B.agent.itemsRail.storedStatements(GROUP).some((s) => s?.body?.kind === 'snapshot' && s.body.payload?.item?.id === id);
+    expect(added, 'the late add never reached Bea: this proves nothing').toBe(true);
+    expect(await holds('four')).toEqual({ line: true, list: false });
+  }, 280_000);
 });

@@ -92,6 +92,9 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     .map((e) => e.payload.statement)
     .reverse();   // the log is most-recent-first; statements chain oldest-first
 
+  /** The same: this lane already reads oldest arrival first (the circle rails do not). */
+  const statementsAsArrived = storedStatements;
+
   const findEntry = (msgId) => eventLog.query({}).find((e) => e && e.id === msgId && e.type === CHAT_LANE) ?? null;
 
   /** verifySpine THROWS on structurally-garbage input — a malicious peer gets a refusal, never an exception. */
@@ -298,7 +301,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     return out;
   }
 
-  return { entryKind: CHAT_LANE, appendMessage, signEntry, signHeld, ingest, verify, storedStatements, hasEntry, checkSigned, checkEntry };
+  return { entryKind: CHAT_LANE, appendMessage, signEntry, signHeld, ingest, verify, storedStatements, statementsAsArrived, hasEntry, checkSigned, checkEntry };
 }
 
 /**

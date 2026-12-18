@@ -145,4 +145,30 @@ describe('serving: nothing missing is an answer too', () => {
     await r.onRequest('asker', { subtype: SUBTYPES.request, circleId: CIRCLE, frontier: ['h0'], limit: 50 });
     expect(sent.map((s) => s.payload)).toEqual([{ subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false }]);
   });
+
+  it('widens once when the answers leave a named hole open, and not again for one nobody can fill', async () => {
+    vi.useFakeTimers();
+    const bodies = [{ author: 'x', hash: 'x1' }, { author: 'x', hash: 'x3', parentHash: 'x2' }];
+    const rail = { ...fakeRail(bodies) }; rail.statementsAsArrived = rail.storedStatements;
+    const { r, sent } = replay({ rail });
+    await r.requestCircle(CIRCLE, { callSkill: callSkillFor(roster()) });
+    expect(sent[0].payload.lacks).toEqual(['x2']);
+    const empty = { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false };
+    await r.onBatch(asked(sent)[1], empty);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(asked(sent).length, 'the first asked lacked it too: three more asked').toBe(7);
+    await r.onBatch(asked(sent)[5], empty);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked(sent).length, 'nobody more at this start').toBe(7);
+  });
+
+  it('does not widen when the first answer fills the named hole', async () => {
+    vi.useFakeTimers();
+    const rail = { ...fakeRail([{ author: 'x', hash: 'x1' }, { author: 'x', hash: 'x3', parentHash: 'x2' }]) }; rail.statementsAsArrived = rail.storedStatements;
+    const { r, sent } = replay({ rail });
+    await r.requestCircle(CIRCLE, { callSkill: callSkillFor(roster()) });
+    await r.onBatch(asked(sent)[1], { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [{ body: { author: 'x', hash: 'x2', parentHash: 'x1' } }], seq: 0, done: true, more: false });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(asked(sent).length).toBe(4);
+  });
 });

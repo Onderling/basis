@@ -252,3 +252,69 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     expect(requests).toHaveLength(0);                                   // no re-request without real progress
   });
 });
+
+// WHAT WAS MISSED IN THE MIDDLE (laneHoles.js): the ask names it, the answer holds it.
+describe('frontierReplay — a statement missed in the middle', () => {
+  /** Ada wrote `n` notes; Bea holds all but those numbered in `without`. */
+  async function pair({ n = 3, without = [2], opts = {} } = {}) {
+    const bindings = new Map();
+    const ada = await device('ada', bindings); const bea = await device('bea', bindings);
+    const said = [];
+    for (let i = 1; i <= n; i += 1) said.push((await ada.rail.append(CIRCLE, { kind: 'note', subject: `n${i}`, payload: { i } })).statement);
+    for (const [i, st] of said.entries()) if (!without.includes(i + 1)) await bea.rail.ingest(CIRCLE, st);
+    return { ada, bea, said, ...connect(bea, ada, opts) };
+  }
+  const numbers = (d) => d.rail.storedStatements(CIRCLE).filter((s) => s.body.author !== d.cid.pubKey).map((s) => s.body.payload.i).sort((x, y) => x - y);
+
+  it('comes when asked, and nothing else with it', async () => {
+    const { bea, ra, wires, drain } = await pair({ n: 5, without: [2, 3] });
+    const asks = []; const answers = [];
+    await ra.requestFrom('peer:b', CIRCLE);
+    asks.push(...wires.b);
+    expect(asks[0].lacks).toHaveLength(1);
+    const push = wires.a.push.bind(wires.a); wires.a.push = (p) => { answers.push(p); return push(p); };
+    await drain();
+    expect(numbers(bea)).toEqual([1, 2, 3, 4, 5]);
+    expect(answers.flatMap((a) => a.statements ?? []).map((s) => s.body.payload.i)).toEqual([2, 3]);
+  });
+
+  it('comes also when the one who missed it has written since', async () => {
+    const { bea, ra, drain } = await pair();
+    await bea.rail.append(CIRCLE, { kind: 'note', subject: 'mine', payload: { i: 99 } });
+    await ra.requestFrom('peer:b', CIRCLE); await drain();
+    expect(numbers(bea)).toEqual([1, 2, 3]);
+  });
+
+  it('a device that lacks nothing names nothing', async () => {
+    const { ra, wires } = await pair({ without: [] });
+    await ra.requestFrom('peer:b', CIRCLE);
+    expect(wires.b[0]).not.toHaveProperty('lacks');
+  });
+
+  it('an answerer that does not know the field answers as before: nothing, and no loop', async () => {
+    const { bea, ra, rb, wires } = await pair();
+    await ra.requestFrom('peer:b', CIRCLE);
+    const { lacks, ...older } = wires.b.shift();
+    expect(lacks).toHaveLength(1);
+    await rb.onRequest('peer:a', older);
+    expect(wires.a.map((p) => p.statements)).toEqual([[]]);
+    await ra.onBatch('peer:b', wires.a.shift());
+    expect(wires.b, 'not asked again').toHaveLength(0);
+    expect(numbers(bea)).toEqual([1, 3]);
+  });
+
+  it('a hole nobody can fill: one short field, an empty answer, never an offer', async () => {
+    const { ada, bea, said, ra, rb, wires } = await pair({ n: 12, without: [6], opts: { offerThreshold: 2 } });
+    // Ada lost it too
+    const at = ada.eventLog.entries.findIndex((e) => e.payload?.body?.hash === said[5].body.hash);
+    ada.eventLog.entries.splice(at, 1);
+    await ra.requestFrom('peer:b', CIRCLE);
+    const ask = wires.b.shift();
+    expect(ask.lacks).toEqual([said[5].body.hash]);
+    await rb.onRequest('peer:a', ask);
+    const answer = wires.a.splice(0);
+    expect(answer.map((p) => p.subtype)).toEqual([SUBTYPES.batch]);
+    expect(answer[0].statements).toEqual([]);
+    expect(numbers(bea)).not.toContain(6);
+  });
+});

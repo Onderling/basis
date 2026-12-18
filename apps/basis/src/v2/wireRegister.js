@@ -83,6 +83,9 @@ const BROADCAST = { circleId: 'string', event: 'object', msgId: 'string?', noWak
 // member holds nothing there; `asker` is its ask id, so its own ask, come back to it, is never answered, and the answer repeats it (ownAsk.js)
 const CATCHUP_REQUEST = { circleId: 'string', frontier: 'list?', limit: 'number?', answerEmpty: 'boolean?', asker: 'string?' };
 const CATCHUP_REQUEST_ROW = { v: 2, additive: 'two optional fields only a restored device that holds its statements sends; an older build ignores them and answers as before (silence when it holds nothing), so that device stays held, never forks' };
+// …and the content lanes' (frontierReplay.js), which names the holes in the middle of what it holds
+const CONTENT_REQUEST = { ...CATCHUP_REQUEST, lacks: 'list?' };
+const CONTENT_REQUEST_ROW = { v: 3, additive: 'one more optional field, lacks: the statements the asker misses in the middle (laneHoles.js); an older build ignores it and answers from the frontier alone, as before' };
 const CATCHUP_BATCH = { circleId: 'string', statements: 'list', seq: 'number?', more: 'boolean?', done: 'boolean?', asker: 'string?' };
 const CATCHUP_BATCH_ROW = { v: 2, additive: 'one optional field, the ask id the question named; an older build ignores it, and does not repeat it, so a restored device counts its member as one that did not answer' };
 const CATCHUP_OFFER = { circleId: 'string', count: 'number', approxBytes: 'number' };
@@ -151,10 +154,10 @@ export const WIRE = Object.freeze({
   'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
   'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true, admits: 'member', writes: ['roster', 'circle-key'] }),
   'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['recipes'], v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
-  'circle-chat-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CATCHUP_REQUEST_ROW }),
+  'circle-chat-catchup-request': row('circle', CONTENT_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CONTENT_REQUEST_ROW }),
   'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch', ...CATCHUP_BATCH_ROW }),
   'circle-chat-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),
-  'circle-items-catchup-request': row('circle', CATCHUP_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CATCHUP_REQUEST_ROW }),
+  'circle-items-catchup-request': row('circle', CONTENT_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CONTENT_REQUEST_ROW }),
   'circle-items-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch', ...CATCHUP_BATCH_ROW }),
   'circle-items-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),
   'circle-key-catchup-request':   row('circle', CATCHUP_REQUEST, { serves: 'member', ...CATCHUP_REQUEST_ROW }),
@@ -184,7 +187,7 @@ export const WIRE = Object.freeze({
   'device-person-key-catchup-request': row('own', { subject: 'string' }, { serves: 'own', v: 2, additive: 'the register now names the one field every build has always sent and read (personKeySync.js: the self whose key is asked); nothing on the wire changes' }),
   'device-profile-facts':    row('own', { properties: 'object', disclosure: 'object', keyTimes: 'object', factsAt: 'number' }),
   'device-profile-facts-catchup-request': row('own', {}, { serves: 'own' }),
-  'own-items-catchup-request': row('own', CATCHUP_REQUEST, { serves: 'own', ...CATCHUP_REQUEST_ROW }),
+  'own-items-catchup-request': row('own', CONTENT_REQUEST, { serves: 'own', ...CONTENT_REQUEST_ROW }),
   'own-items-catchup-batch':   row('own', CATCHUP_BATCH, CATCHUP_BATCH_ROW),
   'own-items-catchup-offer':   row('own', CATCHUP_OFFER),
   'own-spine-act':           row('own', { lane: 'string', act: 'object', actId: 'string' }),

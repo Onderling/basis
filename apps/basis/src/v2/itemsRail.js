@@ -22,7 +22,7 @@ import { itemsManifest, ITEMS_LANE } from './itemsManifest.js';
 import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
 import { forkedActJudge, forkViewOf } from './forkedKeyActs.js';
 import { judgeItemStatement } from './contentJudge.js';
-import { linksIndex } from './contentLine.js';
+import { linksIndex, lineRelation } from './contentLine.js';
 import { keptPolicyChangesOf, onKeptPolicyChanges, requestKeptPolicyChanges } from './keptPolicyChanges.js';
 import { contentJudgmentsOn } from './contentJudgments.js';
 import { processRefusalLog } from './refusalLog.js';
@@ -377,9 +377,10 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
         // the same refusals as a landing (a lane-carried row, an announcement by a non-admin): a rebuild is no back door
         if (item && !(await refusedOnHead(circleId, item, b, held))) {
           const row = fixMaker(circleId, item, b, held);
+          if (!held && await undoneSince(circleId, b, row)) continue;
           try { held = (await store.put(row, { sync: false, origin: true })) ?? row; } catch { /* a type not held here */ }
         }
-      } else if (!(held && await whoseRefusal(circleId, null, b, held, { remove: true }))) {
+      } else if (!(held && await whoseRefusal(circleId, null, b, held, { remove: true })) && !(await undoneSince(circleId, b, null))) {
         try { await store.delete(rowId, { sync: false }); held = null; } catch { /* already gone */ }
       }
     }
@@ -460,6 +461,60 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     return false;
   }
 
+  // ── A LATE STATEMENT DOES NOT UNDO WHAT CAME AFTER IT ───────────────────────────────────────────────────────────────
+  // A catch-up brings what was missed in the middle (laneHoles.js), so an add can land after its removal, and a removal
+  // after the row was put back. The store keeps no trace of a removed row: the statements' own links say which is later.
+  // A place not known yet (a link still missing) lands as it always did, and is looked at again when a statement arrives.
+  const unplaced = new Map();   // circleId → Map<hash, body>: landed while their place beside the row's others was unknown
+  /** Does a held statement that undoes this one (a removal of an added row, a putting back of a removed one) follow it? */
+  async function undoneSince(circleId, body, row) {
+    const id = rowIdOf(circleId, body);
+    const undoes = body.kind === 'snapshot' ? 'remove' : 'snapshot';
+    const stored = base.storedStatements(circleId).map((st) => st?.body);
+    // an own lane's snapshot is sealed: its subject names the row, and no seal is opened for it here
+    const others = stored.filter((b) => b?.kind === undoes && b.hash !== body.hash && (isOwn(circleId) ? b.subject : rowIdOf(circleId, b)) === id);
+    if (others.length === 0) return false;
+    const linksOf = linksIndex(stored);
+    let unknown = false;
+    for (const b of others) {
+      const place = lineRelation(body.hash, [b.hash], linksOf);
+      if (place === 'not-behind') continue;
+      // a removal its author may not make undoes nothing
+      if (undoes === 'remove') {
+        if (await whoseRefusal(circleId, null, b, row, { remove: true })) continue;
+        if ((await verdictFor(circleId, b, { held: row, linksOf })).verdict !== 'apply') continue;
+      }
+      if (place === 'behind') { unplaced.get(circleId)?.delete(body.hash); return true; }
+      unknown = true;
+    }
+    if (unknown) (unplaced.get(circleId) ?? unplaced.set(circleId, new Map()).get(circleId)).set(body.hash, body);
+    else unplaced.get(circleId)?.delete(body.hash);
+    return false;
+  }
+
+  /** A statement arrived: the rows that held one of unknown place are taken again, when its place is known now. */
+  async function placeAgain(circleId) {
+    const waiting = unplaced.get(circleId);
+    const store = waiting?.size ? storeFor(circleId) : null;
+    if (!store) return;
+    for (const body of [...waiting.values()]) {
+      const id = rowIdOf(circleId, body);
+      let row = null;
+      try { row = (await store.get?.(id)) ?? null; } catch { row = null; }
+      if (!(await undoneSince(circleId, body, row ?? itemOf(circleId, body)))) continue;
+      if (body.kind === 'snapshot') {
+        if (!row) continue;
+        await store.delete(id, { sync: false });
+      }
+      // what followed it is taken again, in the order it arrived
+      const rest = inArrivalOrder((await base.readVerifiedBodies(circleId)).bodies ?? []).filter((b) => b.hash !== body.hash && rowIdOf(circleId, b) === id);
+      for (const b of rest) await applyToHead(circleId, b);
+      let after = null;
+      try { after = (await store.get?.(id)) ?? null; } catch { after = null; }
+      if (row && !after && typeof onItemRemoved === 'function') { try { await onItemRemoved(circleId, id); } catch { /* never fails the merge */ } }
+    }
+  }
+
   /** Put a statement the switches allow (or that no switch judges) on the circle's head: the store's causal merge. */
   async function landOnHead(circleId, store, body, { fresh = false } = {}) {
     if (body.kind === 'snapshot') {
@@ -470,6 +525,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       let previous = null;
       try { previous = (await store.get?.(item.id)) ?? null; } catch { previous = null; }
       if (await refusedOnHead(circleId, item, body, previous)) return;
+      if (!previous && await undoneSince(circleId, body, fixMaker(circleId, item, body, null))) return;
       // sync:false — an ingest never re-publishes (the echo loop); origin:true — the causal merge keeps
       // the writer's clock and runs the claim fold, exactly like the legacy mirror's inbound path.
       // whether this device held the row before: a snapshot that is an UPDATE (a claim, an edit) is not a new arrival.
@@ -500,6 +556,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       const id = body.payload?.id ?? body.subject;
       if (typeof id === 'string' && id) {
         if (await removeRefused(circleId, store, id, body)) return;
+        if (await undoneSince(circleId, body, null)) return;
         await store.delete(id, { sync: false });
         if (typeof onItemRemoved === 'function') { try { await onItemRemoved(circleId, id); } catch { /* never fails the merge */ } }
       }
@@ -640,6 +697,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       if (res?.ok && !res.existed) {
         try { await applyToHead(circleId, statement.body, { fresh: true }); }
         catch { /* the entry landed; the head converges on the next snapshot/catch-up */ }
+        if ((unplaced.get(circleId)?.size ?? 0) > 0) { try { await placeAgain(circleId); } catch { /* next arrival */ } }
         // a statement that arrived may be the link a parked one waited for
         if (judging && (parked.get(circleId)?.size ?? 0) > 0) { try { await rejudge(circleId); } catch { /* next arrival */ } }
       }

@@ -8,6 +8,7 @@
  * (the same signed statement, the same message id: every receiver dedupes).
  */
 import { describe, it, expect } from 'vitest';
+import { MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 import { makeLateRecipientRetell } from '../src/v2/membershipLateRecipient.js';
 
 const st = (hash) => ({ body: { hash, kind: 'role' } });
@@ -132,5 +133,32 @@ describe('a refused copy is told again only when its address shows life', () => 
     expect(told, 'the roster told a refused copy again: refused again at every read, without end').toEqual([]);
     await r.reinstated('bea-c1');
     expect(told).toEqual(['c1:s']);
+  });
+});
+
+describe('a copy that was already held when the sender gave up on its address', () => {
+  const memory = (told, rowsOf) => makeLateRecipientRetell({ rowsOf, retell: async (circleId, statement, o = {}) => { told.push(`${circleId}:${statement.body.hash}:${(o.only ?? ['all']).join('+')}`); } });
+  const held = (hash, subtype = MEMBERSHIP_BROADCAST) => ({ addr: 'bea-c1', payload: { subtype, circleId: 'c1', event: st(hash), msgId: `mem:${hash}` } });
+
+  it('is told again when the address shows life, to that member alone, once', async () => {
+    const told = [];
+    const r = memory(told, async () => [{ webid: 'cor', circleAddress: 'cor-c1' }, { webid: 'bea', circleAddresses: ['bea-c1'] }]);
+    r.fanned('c1', st('rev'), ['bea-c1', 'cor-c1']);
+    await r.heldRefused(held('rev'));
+    await r.reinstated('bea-c1');
+    await r.reinstated('bea-c1');
+    expect(told).toEqual(['c1:rev:bea']);
+  });
+
+  it('…also when its fan was forgotten, and when the address is back before the roster was read; another kind of message is not', async () => {
+    const told = [];
+    let read; const r = memory(told, () => new Promise((resolve) => { read = resolve; }));
+    const reading = r.heldRefused(held('rev'));
+    await r.reinstated('bea-c1');
+    read([{ webid: 'bea', circleAddress: 'bea-c1' }]);
+    await reading;
+    await r.heldRefused(held('line', 'circle-chat-statement'));
+    await r.reinstated('bea-c1');
+    expect(told).toEqual(['c1:rev:all']);
   });
 });

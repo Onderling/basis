@@ -1015,6 +1015,10 @@ export async function createSecureAgent(opts = {}) {
   /** An address this agent had GIVEN UP on (`holdMaxDeliveryFailures`) showed life and is tried again. What was refused
    *  `peer-unreachable` meanwhile was never held: the caller that refused it sends it again from here. */
   const onAddressReinstated = typeof opts.onAddressReinstated === 'function' ? opts.onAddressReinstated : null;
+  /** A message that was already HELD for an address is dropped because this agent gives up on that address: `{ addr, payload }`.
+   *  The twin of a send refused `peer-unreachable` after it: that one's caller reads its own answer, this one's was told
+   *  "held" long ago. With the payload, so its sender can send it once more at `onAddressReinstated`. */
+  const onHeldRefused = typeof opts.onHeldRefused === 'function' ? opts.onHeldRefused : null;
   /** A HELD message went out after all (a flush sent it) — the twin of `onHoldDropped`: what lets a "waiting" bubble move on.
    *  `{ addr, msgId }`; never fired for a send that went out the first time (that one was never held). */
   const onHeldSent = typeof opts.onHeldSent === 'function' ? opts.onHeldSent : null;
@@ -1511,8 +1515,12 @@ export async function createSecureAgent(opts = {}) {
         // ONE failure per address per flush: its later messages share its fate, so they are re-held (in order) without
         // each paying another handshake wait (or, written off, all reported) — one attempt per address per flush
         const rest = entries.slice(i);
-        if (countFailures && recordDeliveryFailure(addr)) for (const e of rest) dropHeld(addr, e, 'peer-unreachable');
-        else for (const e of rest) reholdEntry(addr, e);
+        if (countFailures && recordDeliveryFailure(addr)) {
+          for (const e of rest) {
+            dropHeld(addr, e, 'peer-unreachable');
+            try { onHeldRefused?.({ addr, payload: e.payload }); } catch { /* a report hook must never break a flush */ }
+          }
+        } else for (const e of rest) reholdEntry(addr, e);
         break;
       }
     }

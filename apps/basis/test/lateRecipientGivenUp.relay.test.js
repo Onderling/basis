@@ -5,6 +5,7 @@
  * that three deliveries to her timed out, and the sending device gave up on her address. Every statement it signed after
  * that came back `peer-unreachable`: refused, not held, and the fan retold only a copy it had had NO address for. So the
  * restored phone's new address and its revoke of the lost one never reached her, until a catch-up nobody waits for.
+ * The same for a copy already HELD when the sender gives up: a flush drops it, and the fan had heard "held" (second case).
  * Here: Bea's transport drops what arrives for her until Anna gives up on her; Anna signs a role change; Bea comes back
  * and speaks; the statement must reach her.
  */
@@ -67,5 +68,34 @@ describe('a statement whose copy to a member was given up on', () => {
     await announceOwnCircleAddress({ agent: B.agent, circleId: GROUP, logger: { info() {}, warn() {}, log() {} } }).catch(() => null);
     const got = await until(() => (bHas() ? true : null), { timeout: 30_000, step: 250 });
     expect(got, 'Bea spoke again and never received the statement Anna signed while she had given up on her').toBe(true);
+  }, 300_000);
+
+  it('…and the statement that was already held for her when a flush gave up on her', async () => {
+    const hers = new Set([B.pubKey, B.agent.circleAddressFor(GROUP)]);
+    const said = [];
+    vi.spyOn(console, 'warn').mockImplementation((...a) => { said.push(a.join(' ')); });
+    let away = true;
+    const put = RelayTransport.prototype._put;
+    vi.spyOn(RelayTransport.prototype, '_put').mockImplementation(function send(to, ...rest) {
+      if (away && hers.has(to)) return Promise.reject(new Error('relay: the peer did not answer'));
+      return put.call(this, to, ...rest);
+    });
+    const role = (await A.agent.callSkill('pinboard', 'listGroupMembers', { groupId: GROUP })).members.find((m) => m.webid === B.pubKey)?.role;
+    const before = new Set((A.agent.membershipRail.storedStatements(GROUP) ?? []).map((x) => x?.body?.hash));
+    expect((await A.agent.callSkill('pinboard', 'setMemberRole', { groupId: GROUP, memberWebid: B.pubKey, role: role === 'admin' ? 'member' : 'admin' }))?.error ?? null).toBeNull();
+    const mine = A.agent.circleAddressFor(GROUP);
+    const s = await until(() => (A.agent.membershipRail.storedStatements(GROUP) ?? []).find((x) => x?.body?.author === mine && x.body.kind === 'role' && !before.has(x.body.hash)) ?? null, { timeout: 10_000, step: 100 });
+    expect(s, 'Anna signed nothing').toBeTruthy();
+    const dropped = await until(async () => {
+      if (said.some((l) => l.includes('dropping held message') && l.includes('peer-unreachable') && l.includes(`mem:${s.body.hash}`))) return true;
+      await A.agent.sa.flushHeld();
+      return null;
+    }, { timeout: 120_000, step: 500 });
+    expect(dropped, 'no flush dropped the held copy: this proves nothing').toBe(true);
+    away = false;
+    const bHas = () => (B.agent.membershipRail.storedStatements(GROUP) ?? []).some((x) => x?.body?.hash === s.body.hash);
+    expect(bHas()).toBe(false);
+    await announceOwnCircleAddress({ agent: B.agent, circleId: GROUP, logger: { info() {}, warn() {}, log() {} } }).catch(() => null);
+    expect(await until(() => (bHas() ? true : null), { timeout: 30_000, step: 250 }), 'the dropped copy never reached Bea').toBe(true);
   }, 300_000);
 });

@@ -38,4 +38,11 @@ describe('the phone create wizard: the short path', () => {
     expect(src).toMatch(/onChange=\{\(v\) => setState\(\(s\) => setRevealPolicy\(s, v\)\)\}/);
     expect(src).toMatch(/\.\.\.withCreateDefaults\(state, t\), submitting: true/);
   });
+  it('a pod address that is none is refused at its field and holds the review, by the shared check web uses', () => {
+    const field = src.indexOf('testID="create-group-pod-address"');
+    expect(field).toBeGreaterThan(0);
+    expect(src.slice(field)).toMatch(/^[^<]*<ErrorBanner message=\{podAddressProblem\(state, t\)\} \/>/);
+    expect(src).toMatch(/disabled: nextStep === REVIEW_STEP && !podAddressOk\(state\)/);
+    expect(src).toMatch(/<ErrorBanner message=\{submitErrorText\(state, t\)\} \/>/);
+  });
 });

@@ -73,8 +73,9 @@ describe('the circle types, on the phone', () => {
       bram.onJoined = bram.bundle.onCircleJoined;
       if (c.pod) { await signedIn(anna, 'A'); await signedIn(bram, 'B'); }
 
-      // the pod folder is the person's to name (the wizard's field), never made from the id: the create mints that
-      const groupPodUri = c.pod ? `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/types-phone-${c.policy}-${Date.now().toString(36)}/` : null;
+      // the pod folder is the person's to name (the wizard's field), never made from the id: the create mints that. With a
+      // space, as a person types one: it goes on encoded, the same for Anna's writes, the invite and Bram's reads
+      const groupPodUri = c.pod ? `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/soort ${c.type}-${Date.now().toString(36)}/` : null;
       const { created, groupId: circle, state: made } = await createCircle(anna, { name: `Soort ${c.type}`, storage: c.storage, groupPodUri, handle: 'anna' });
       await anna.persistPolicy(circle, policyPatchFromState(made));
       await anna.openCircle(circle);

@@ -211,8 +211,6 @@ export function buildCircleLanes({
     ...serve,
     onBatchFrom: (circleId, fromPeerAddr, to, asker) => {
       try { agent.spineBatchArrived?.(circleId); } catch { /* the gate stays as it was */ }
-      // a member's lane folded here: a circle restored from a file is no longer the file's alone (restoredCircleAskBack.js)
-      try { agent.memberLaneFolded?.(circleId); } catch { /* the mark stays: one more ask-back at most */ }
       answered(agent.membershipRail)(circleId, fromPeerAddr, to, asker);
     },
   }) : null;

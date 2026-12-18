@@ -5,7 +5,10 @@
  * holder and takes it out. It runs on the KEY OWNER's device only (the producer that holds the circle's root), when the
  * producer starts and after each membership event the router handles.
  *
- * One round, revoke-only, fail-safe:
+ * It also GRANTS what the announce door could not yet: a member's address that arrived before the person key that vouches
+ * for it is kept on the row as waiting, and gets the key here, once that key folds.
+ *
+ * One round, fail-safe:
  *   - the controller key and this device's own key are always kept;
  *   - every other recipient is looked up in THIS device's grant notes (the producer's `keyHolders`: written only when
  *     this device's grant added that key, never re-attributed, removed by its revoke); a link proof does not bind a
@@ -19,16 +22,26 @@
  *     longer writes the key file, so its own ban reaches the key this way. Only when THIS device's grant note holds that
  *     key for THAT SAME member, never by the row alone: a member's address revoke can put any address on its own row,
  *     and by the row alone it could rotate another member out. Never an address the row still lists as current. It is
- *     the round's one rotation when no out holder took it, and is asked again inside the write;
- *   - a recipient-sealed (p3) circle is skipped OUT LOUD, once per circle per start: its outside grantees have no record
- *     to tell them from a lost removal.
+ *     the round's rotation when no out holder took it (all of them in one), and is asked again inside the write;
+ *   - an address the member's CURRENT person key no longer vouches for (`droppedAddresses`: every word for it is of an
+ *     older key, which a lost device held too) has its key taken out, under the same conditions, once ANOTHER address of
+ *     that member is vouched for. By a forward rotation, not a ban: a good second device that has not said its new word
+ *     yet keeps what it could read and is granted again at that word, then with the versions it missed, as long as the
+ *     member did not leave in between (the mark names their stay). Its note stays, so that a retirement which lands later
+ *     still bans it from the history. ALL of them go in one rotation, in every round that finds any: a lost device can
+ *     have planted many, and no later round is promised;
+ *   - granted: an address on a member's row that a word of their current person key vouches for (`vouchedAddresses`),
+ *     the member IN, the key not one this device banned; all asked again inside the write. An address that came without a
+ *     word is not the round's to grant;
+ *   - in a recipient-sealed (p3) circle only the granting half runs; the rest is skipped OUT LOUD, once per circle per
+ *     start: its outside grantees have no record to tell them from a lost removal.
  * The round's line carries counts only (no keys, no names): found, kept, revoked, unmapped, cannot-place.
  * Holders another instance granted stay unmapped until the link proof binds the person (its own row).
  */
 import { log as structuredLog } from '@onderling/logger';
 import { processRefusalLog } from './refusalLog.js';
 import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
-import { memberStatusReader } from './circlePodProducer.js';
+import { memberStatusReader, memberStayReader } from './circlePodProducer.js';
 
 const skippedOutLoud = new Set();   // circles whose p3 skip was said this start
 
@@ -40,12 +53,14 @@ const skippedOutLoud = new Set();   // circles whose p3 skip was said this start
  * @param {(circleId: string, webid: string) => Promise<'in'|'out'|null>} a.memberStatusOf  the lane's answer (pinboard memberStatus)
  * @param {(circleId: string) => Promise<object[]>} [a.rowsOf]  the circle's member rows (pinboard listGroupMembers): their
  *   `retiredAddresses`; absent → no retired address is looked at
+ * @param {(circleId: string, webid: string) => Promise<{admission: (string|null)}|null>} [a.stayOf]  which stay a member is
+ *   in; absent → a device that comes back gets the current version only
  * @param {(address: string) => string} [a.keyOfAddress]  a circle address's sealing key
  * @param {{note: Function}} [a.refusals]
  * @param {{info: Function, warn: Function}} [a.log]
  * @returns {Promise<{checked: boolean, revoked: number, reason?: string, counts?: object}>}
  */
-export async function checkKeyAudience({ circleId, producer, storagePosture, memberStatusOf, rowsOf = null, keyOfAddress = sealingPublicKeyFromNetworkKey, refusals = null, log = structuredLog } = {}) {
+export async function checkKeyAudience({ circleId, producer, storagePosture, memberStatusOf, rowsOf = null, stayOf = null, keyOfAddress = sealingPublicKeyFromNetworkKey, refusals = null, log = structuredLog } = {}) {
   const ca = producer?.controlAgent;
   if (!circleId || !ca || producer?.ownsRoot !== true) return { checked: false, revoked: 0, reason: 'not-the-key-owner' };
   // the key container is the owner's alone to write (L1371): a circle whose members were granted before that deny
@@ -57,6 +72,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
       skippedOutLoud.add(circleId);
       (refusals ?? processRefusalLog()).note({ tag: 'key', lane: 'key', check: 'audience', reason: 'audience-not-checked' });
     }
+    await grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log });
     return { checked: false, revoked: 0, reason: 'recipient-sealed' };
   }
   if (storagePosture !== 'p2') return { checked: false, revoked: 0, reason: 'not-group-key' };
@@ -68,8 +84,9 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
   try { own = (await producer.sealingIdentity?.publicKey?.()) ?? null; } catch { own = null; }
   const keep = new Set([producer.controllerPublicKey, own].filter(Boolean));
   const ask = recipients.filter((k) => !keep.has(k));
-  const counts = { found: recipients.length, kept: recipients.length - ask.length, revoked: 0, retired: 0, unmapped: 0, cannotPlace: 0 };
-  if (!ask.length) { log?.info?.('key', 'audience-round', counts); return { checked: true, revoked: 0, counts }; }
+  // …and the keys that left the current version but are still in the history: a retired one among them is banned there
+  const past = [...new Set((cur.history ?? []).flatMap((h) => h?.recipients ?? []))].filter((k) => !keep.has(k) && !ask.includes(k));
+  const counts = { found: recipients.length, kept: recipients.length - ask.length, revoked: 0, retired: 0, dropped: 0, granted: 0, unmapped: 0, cannotPlace: 0 };
   // the person each key was granted for, by this device; a person asked once per round
   const notes = producer.keyHolders;
   const people = [...new Set(ask.map((k) => notes?.of?.(k)).filter(Boolean))];
@@ -80,68 +97,133 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     log?.warn?.('key', 'audience-round-unread', { found: counts.found });
     return { checked: false, revoked: 0, reason: 'cannot-read' };
   }
-  let toRevoke = null;
+  let out = null;
   for (const k of ask) {
     const person = notes?.of?.(k) ?? null;
     const st = person ? status.get(person) : null;
-    if (!person) { counts.kept += 1; counts.unmapped += 1; continue; }
-    if (st === 'out' && !toRevoke) { toRevoke = { key: k, person }; continue; }   // one rotation per round
     counts.kept += 1;
-    if (st !== 'in' && st !== 'out') counts.cannotPlace += 1;
+    if (!person) { counts.unmapped += 1; continue; }
+    if (st === 'out') out ??= { holders: [{ key: k, person }] };   // one out holder per round
+    else if (st !== 'in') counts.cannotPlace += 1;
   }
-  // no out holder this round: an old address of a member who is in, whose key this device granted to that member
-  if (!toRevoke && typeof rowsOf === 'function') {
-    const stale = await retiredKeyOf({ circleId, rowsOf, memberStatusOf, keyOfAddress, notes, ask, status });
-    if (stale) { toRevoke = stale; counts.kept -= 1; }   // counted as kept above; the write below says what it became
-  }
-  if (toRevoke) {
+  const oldKeys = (listed, among, known) => oldKeysOf({ circleId, rowsOf, memberStatusOf, keyOfAddress, notes, ask: among, status: known, listed });
+  // asked again on every compute of the write: a holder re-admitted since the read is not rotated out; an old address is
+  // still the same member's, still retired or dropped, and that member still in
+  const stillOut = ({ listed, holders }) => async (keys) => (listed
+    ? (await oldKeys(listed, keys, new Map())).map((h) => h.key)
+    : (await memberStatusOf(circleId, holders[0].person)) === 'out' ? keys : []);
+  const takeOut = async (what) => {
+    const droppedHere = what.listed === 'droppedAddresses';
+    let taken = [];
     try {
-      const r = await ca.revokeRecipient({
-        publicKey: toRevoke.key, policy: 'ban',
-        // asked again on every compute of the write: a holder re-admitted since the read is not rotated out; an old
-        // address is still the same member's, still retired, and that member still in
-        stillOut: toRevoke.retired
-          ? async () => !!(await retiredKeyOf({ circleId, rowsOf, memberStatusOf, keyOfAddress, notes, ask: [toRevoke.key], status: new Map() }))
-          : async () => (await memberStatusOf(circleId, toRevoke.person)) === 'out',
-      });
-      if (r?.rotated) { counts.revoked = 1; if (toRevoke.retired) counts.retired = 1; await notes?.forget?.(toRevoke.key); await producer.persist?.(); }
-      else counts.kept += 1;
+      // marked before the write: a device taken out and not marked would come back without what it missed
+      const stays = new Map();
+      if (droppedHere && typeof stayOf === 'function') {
+        for (const { key, person } of what.holders) {
+          if (!stays.has(person)) stays.set(person, await stayOf(circleId, person));
+          if (stays.get(person)) await notes?.markDropped?.(key, person, stays.get(person).admission);
+        }
+      }
+      const r = await ca.revokeRecipients({ publicKeys: what.holders.map((h) => h.key), policy: droppedHere ? 'graceful' : 'ban', stillOut: stillOut(what) });
+      taken = r?.taken ?? [];
+      if (r?.rotated) counts.revoked += 1;
+      counts.kept -= taken.filter((k) => ask.includes(k)).length;
+      if (what.listed === 'retiredAddresses') counts.retired = taken.length;
+      if (droppedHere) counts.dropped = taken.length;
+      else for (const k of taken) await notes?.forget?.(k);
+      if (taken.length) await producer.persist?.();
     } catch (err) {
-      counts.kept += 1;
       log?.warn?.('key', 'audience-revoke-failed', { code: String(err?.code ?? 'error') });
     }
+    if (droppedHere) for (const { key } of what.holders) if (!taken.includes(key)) await notes?.clearDropped?.(key);
+  };
+  if (out) await takeOut(out);
+  if (typeof rowsOf === 'function') {
+    // no out holder this round: the old addresses of members who are in, whose keys this device granted to them
+    const retired = out ? [] : await oldKeys('retiredAddresses', [...ask, ...past], status);
+    if (retired.length) await takeOut({ listed: 'retiredAddresses', holders: retired });
+    // …and ALL that a person key dropped, in this round, whatever else it did: a lost device can have planted many, and
+    // nothing says another round will come
+    const dropped = await oldKeys('droppedAddresses', ask, status);
+    if (dropped.length) await takeOut({ listed: 'droppedAddresses', holders: dropped });
   }
+  counts.granted = await grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log });
   log?.info?.('key', 'audience-round', counts);
   return { checked: true, revoked: counts.revoked, counts };
 }
 
 /**
- * The first key among `ask` that is an old address of a member who is IN: on that member's own row as retired, not
- * listed there as current, and granted by this device to that same member (its grant note). Null when none, or when a
- * read cannot answer (nothing is banned on a guess).
+ * The granting half: every address a member's current person key vouches for, whose key is not in the file yet, or whose
+ * device this round took out before and has not given what it missed since (the announce door may have granted it first).
+ * @returns {Promise<number>} how many keys were added
  */
-async function retiredKeyOf({ circleId, rowsOf, memberStatusOf, keyOfAddress, notes, ask, status }) {
+async function grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log }) {
+  const ca = producer.controlAgent; const notes = producer.keyHolders;
+  if (typeof rowsOf !== 'function' || typeof ca.grantRecipient !== 'function') return 0;
+  let added = 0;
+  try {
+    const holds = new Set((await ca.keyStore?.read?.())?.recipients ?? []);
+    if (!holds.size) return 0;   // no key yet: its first version is not this round's to make
+    for (const row of (await rowsOf(circleId)) ?? []) {
+      for (const address of row?.vouchedAddresses ?? []) {
+        let key = null;
+        try { key = keyOfAddress(address); } catch { key = null; }
+        const out = key ? notes?.droppedIn?.(key) ?? null : null;
+        if (!key || (holds.has(key) && !out) || notes?.isBanned?.(key)) continue;
+        // asked on every compute of the write: still vouched for, not banned meanwhile, the member still in
+        const isMember = async () => {
+          if (notes?.isBanned?.(key)) return false;
+          const now = ((await rowsOf(circleId)) ?? []).find((r) => r?.webid === row.webid);
+          if (!now?.vouchedAddresses?.includes(address)) return false;
+          const st = await memberStatusOf(circleId, row.webid);
+          return st === 'in' ? true : st === 'out' ? false : null;
+        };
+        // …and, for a device taken out before: still this member's, in the same stay
+        const missed = out && out.person === row.webid && typeof stayOf === 'function'
+          ? async () => { const stay = await stayOf(circleId, row.webid); return !!stay && stay.admission === out.admission; }
+          : null;
+        try {
+          const r = await ca.grantRecipient({ publicKey: key, isMember, missed });
+          if (r?.granted || r?.missed) { added += 1; await notes?.note?.(key, row.webid); }
+          if (out && !r?.dropped) await notes?.clearDropped?.(key);
+        } catch (err) { log?.warn?.('key', 'audience-grant-failed', { code: String(err?.code ?? 'error') }); }
+      }
+    }
+  } catch { log?.warn?.('key', 'audience-grant-unread', {}); }
+  if (added) await producer.persist?.();
+  return added;
+}
+
+/**
+ * The keys among `ask` that are an old address of a member who is IN: on that member's own row as `listed` says
+ * (retired, or dropped by their current person key while another address is vouched for), not listed there as current,
+ * and granted by this device to that same member (its grant note). None when a read cannot answer (nothing is taken out
+ * on a guess).
+ * @returns {Promise<Array<{key: string, person: string}>>}
+ */
+async function oldKeysOf({ circleId, rowsOf, memberStatusOf, keyOfAddress, notes, ask, status, listed }) {
   let rows;
-  try { rows = await rowsOf(circleId); } catch { return null; }
-  const asking = new Set(ask);
+  try { rows = await rowsOf(circleId); } catch { return []; }
+  const asking = new Set(ask); const found = [];
   for (const row of Array.isArray(rows) ? rows : []) {
     const person = row?.webid;
-    if (!person || !Array.isArray(row.retiredAddresses) || !row.retiredAddresses.length) continue;
+    if (!person || !Array.isArray(row[listed]) || !row[listed].length) continue;
+    if (listed === 'droppedAddresses' && !row.vouchedAddresses?.length) continue;
     const current = new Set([row.circleAddress, ...(row.circleAddresses ?? [])].filter(Boolean));
-    for (const r of row.retiredAddresses) {
-      const address = r?.address;
+    for (const r of row[listed]) {
+      const address = typeof r === 'string' ? r : r?.address;
       if (typeof address !== 'string' || current.has(address)) continue;
       let key = null;
       try { key = keyOfAddress(address); } catch { key = null; }
       if (!key || !asking.has(key) || notes?.of?.(key) !== person) continue;
       if (!status.has(person)) {
-        try { status.set(person, await memberStatusOf(circleId, person)); } catch { return null; }
+        try { status.set(person, await memberStatusOf(circleId, person)); } catch { return []; }
       }
       if (status.get(person) !== 'in') continue;
-      return { key, person, retired: true };
+      found.push({ key, person }); asking.delete(key);
     }
   }
-  return null;
+  return found;
 }
 
 /**
@@ -152,6 +234,6 @@ export function runKeyAudienceCheck({ circleId, producer, callSkill }) {
   const rowsOf = typeof callSkill === 'function'
     ? async (groupId) => (await callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? []
     : null;
-  return checkKeyAudience({ circleId, producer, storagePosture: producer?.storagePosture, memberStatusOf: memberStatusReader(callSkill), rowsOf })
+  return checkKeyAudience({ circleId, producer, storagePosture: producer?.storagePosture, memberStatusOf: memberStatusReader(callSkill), rowsOf, stayOf: memberStayReader(callSkill) })
     .catch(() => ({ checked: false, revoked: 0, reason: 'threw' }));
 }

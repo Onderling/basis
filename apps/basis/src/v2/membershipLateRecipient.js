@@ -16,6 +16,11 @@ import { MEMBERSHIP_BROADCAST } from './membershipRail.js';
 
 /** How long a fanned statement is remembered for a late recipient (after that, the catch-up covers it). */
 export const LATE_RECIPIENT_WINDOW_MS = param({ key: 'membership.lateRecipientWindowMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 10 * 60_000 });
+/** How many membership statements are remembered per circle, the newest kept. */
+export const LATE_RECIPIENT_KEEP_MEMBERSHIP = param({ key: 'membership.lateRecipientKeep', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 200 });
+/** …and how many chat lines and items: fewer, as each is a fan of its own when an address comes back, and the member's
+ *  catch-up brings the rest. Counted apart, so a busy chat never pushes out a removal or an address revoke. */
+export const LATE_RECIPIENT_KEEP_CONTENT = param({ key: 'membership.lateRecipientKeepContent', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 50 });
 
 /**
  * What the secure agent reports of an address it gave up on, handed to the memory below (made later than the agent, so by
@@ -44,8 +49,8 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
   // members a fan had NO ADDRESS for (circleId → webid → since): past the window with still none, the person is told
   const missing = new Map();
   // a statement is kept for the window — and beyond it while a member the circle's fans had no address for still waits
-  // (their address landing later must still bring them the statement); bounded, newest kept
-  const KEEP_WHILE_WAITING = 200;
+  // (their address landing later must still bring them the statement); bounded per lane, newest kept
+  const isContent = (e) => typeof e.retell === 'function';   // another lane's: it came with its own retell
   // `keep(circleId, msgId)`: the log says a recipient of this line still waits for an address — such a line is
   // kept whatever the window and the bound say; the log's projection decides its life (the hold's 24 h), not this memory
   const kept = (circleId, e) => {
@@ -57,9 +62,9 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
     const all = byCircle.get(circleId) ?? [];
     const held = all.filter((e) => kept(circleId, e));
     // …and while a copy refused to a given-up address still waits for that address to show life (`notReached`)
-    let list = all.filter((e) => !held.includes(e) && (waiting || (e.refused?.size ?? 0) > 0 || now() - e.at <= windowMs));
-    if (list.length > KEEP_WHILE_WAITING) list = list.slice(-KEEP_WHILE_WAITING);
-    list = all.filter((e) => held.includes(e) || list.includes(e));
+    const due = all.filter((e) => !held.includes(e) && (waiting || (e.refused?.size ?? 0) > 0 || now() - e.at <= windowMs));
+    const keeps = new Set([...held, ...due.filter((e) => !isContent(e)).slice(-LATE_RECIPIENT_KEEP_MEMBERSHIP), ...due.filter(isContent).slice(-LATE_RECIPIENT_KEEP_CONTENT)]);
+    const list = all.filter((e) => keeps.has(e));
     if (list.length) byCircle.set(circleId, list); else byCircle.delete(circleId);
     return list;
   };

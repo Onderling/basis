@@ -653,6 +653,18 @@ export function deriveRoster({
     }
     if (addressSet.length) merged.circleAddresses = addressSet;
     else delete merged.circleAddresses;
+    // WHAT THE SEALED CIRCLE'S KEY FOLLOWS (keyAudienceCheck.js). `vouchedAddresses`: the current addresses a word of the
+    // current person key stands for (one that came without a word is not among them). `droppedAddresses`: those with
+    // words of which none does. Apart from `retiredAddresses`: no signed cut, so nothing signed by one binds through it.
+    if (pk && words?.size) {
+      const stands = ([a, list]) => list.some((w) => memberProofVersion(w.memberProof) === pk.version
+        && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk));
+      const byWord = new Set([...words].filter(stands).map(([a]) => a));
+      const vouched = addressSet.filter((a) => byWord.has(a));
+      const dropped = [...words.keys()].filter((a) => !byWord.has(a) && !addressSet.includes(a) && !revoked?.has(a));
+      if (vouched.length) merged.vouchedAddresses = vouched;
+      if (dropped.length) merged.droppedAddresses = dropped;
+    }
     if (pk) merged.personKey = { version: pk.version, pubKey: pk.pubKey };
     out.push(merged);
   }

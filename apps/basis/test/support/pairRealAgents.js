@@ -395,7 +395,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
   const onMembershipLanded = membershipLanded(agent);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); agent.memberLaneFolded?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
     : null;
   pairSeams.membershipCatchUp = membershipCatchUp;
   // a circle restored from a file asks a stranger back once: the same registration the shared lane table makes

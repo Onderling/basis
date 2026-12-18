@@ -7,24 +7,42 @@
  * cut off before the retire and after it). The restored device cannot learn of them from anyone else either: it may
  * know nobody else in the circle.
  *
- * So, only while a circle is marked restored-from-file (until the first member lane folds there):
- *   • a stranger refused in it is asked back ONCE, per address, for the membership lane;
+ * So, only while a circle is marked restored-from-file (until a statement of another member of it has landed here):
+ *   • a stranger refused in it is asked back ONCE, per address, for the membership lane, and at most `ASK_BACK_MAX`
+ *     addresses in a circle in any `ASK_BACK_WINDOW_MS`: a window, not a fixed number, so someone with many addresses
+ *     can hold the real member up but never shut them out;
  *   • that ask names an id of its own, and the one envelope let through from that address is the membership answer
  *     naming it, for that circle. Everything else from a stranger is refused as before;
  *   • what the answer carries proves itself: the lane folds only what chains from the circle's creation.
  *
- * Kept in memory: the mark is set by the recovery file's import and cleared by the first member lane that folds.
+ * The mark is set by the recovery file's import and kept in the device's own vault, beside the restore's other keys: the
+ * app may be closed long before the member comes back. An answer that lands nothing clears nothing (a stranger can answer
+ * empty), and a landed statement only proves who signed it: its author has to be a member on the folded roster too. What
+ * was asked is this start's alone.
  *
  * @param {object} a
  * @param {() => (string|null)} a.askerId   this start's ask id (ownAsk.js)
  * @param {string} a.batchSubtype           the membership lane's answer subtype
+ * @param {{get: Function, set: Function}} [a.vault]  where the mark is kept; none: this run only
+ * @param {() => number} [a.now]
  */
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { searchAskId, askerOf } from './ownAsk.js';
 
-export function createRestoredCircleAskBack({ askerId, batchSubtype } = {}) {
+/** The most addresses asked back in one circle within the window. */
+export const ASK_BACK_MAX = param({ key: 'restore.askBackMax', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 20 });
+/** The window that ceiling counts in. */
+export const ASK_BACK_WINDOW_MS = param({ key: 'restore.askBackWindowMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 10 * 60_000 });
+const MARKED_KEY = 'restored-from-file-circles';
+
+export function createRestoredCircleAskBack({ askerId, batchSubtype, vault = null, now = Date.now } = {}) {
   const marked = new Set();
   const asked = new Map();   // circleId → Map(address → the ask's id)
   const askedIn = (circleId) => { let m = asked.get(circleId); if (!m) asked.set(circleId, (m = new Map())); return m; };
+  const askedAt = new Map();   // circleId → when its last addresses were asked (within the window)
+  const authors = new Map();   // circleId → the others whose statements landed while it is marked
+  let saving = Promise.resolve();   // one write at a time, each of the marks as they are then
+  const save = () => { saving = saving.then(() => vault?.set?.(MARKED_KEY, JSON.stringify([...marked]))).catch(() => { /* kept for this run */ }); return saving; };
   let seq = 0;
   let send = null;   // the membership ask with an id of its own, handed by the shared lane table (circleLanes.js)
   return {
@@ -52,13 +70,35 @@ export function createRestoredCircleAskBack({ askerId, batchSubtype } = {}) {
       })).then(() => v)));
     },
     /** The circles a recovery file was just imported for. */
-    mark(circleIds) { for (const c of circleIds ?? []) if (typeof c === 'string' && c) marked.add(c); },
+    mark(circleIds) { for (const c of circleIds ?? []) if (typeof c === 'string' && c) marked.add(c); return save(); },
+    /** The marks an earlier run kept: read at boot, before anything is received. */
+    async load() {
+      try { const kept = JSON.parse((await vault?.get?.(MARKED_KEY)) ?? '[]'); for (const c of Array.isArray(kept) ? kept : []) if (typeof c === 'string' && c) marked.add(c); } catch { /* none readable: as a circle that was never restored */ }
+    },
     isMarked: (circleId) => marked.has(circleId),
-    /** A member lane folded in this circle: it is no longer the file's alone, and nothing is asked back or awaited. */
-    memberLaneFolded(circleId) { marked.delete(circleId); asked.delete(circleId); },
+    /**
+     * A membership statement landed in this circle. One by another member of it, on the roster as it folds now, and the
+     * circle is no longer the file's alone: nothing is asked back or awaited there. Every author so far is looked at, since
+     * a member's own statement may land before the one that makes them a member.
+     * @param {string} circleId
+     * @param {object} statement
+     * @param {{ selfRef: string|null, membersOf: (circleId: string) => Promise<Array<{webid: string}>> }} a
+     */
+    async landed(circleId, statement, { selfRef, membersOf }) {
+      const author = statement?.body?.payload?.authorRef;
+      if (!marked.has(circleId) || !selfRef) return;
+      const seen = authors.get(circleId) ?? authors.set(circleId, new Set()).get(circleId);
+      if (typeof author === 'string' && author && author !== selfRef) seen.add(author);
+      if (!seen.size) return;
+      let members = [];
+      try { members = (await membersOf(circleId)) ?? []; } catch { return; }   // not readable now: the mark stays
+      if (!members.some((m) => seen.has(m?.webid))) return;
+      marked.delete(circleId); asked.delete(circleId); askedAt.delete(circleId); authors.delete(circleId);
+      await save();
+    },
     /**
      * A stranger was refused in this circle. Returns the id to ask them back with, or null: not marked, or this
-     * address was asked already.
+     * address was asked already, or the circle asked as many as it may for now (that address is asked when it next writes).
      */
     strangerRefused(circleId, from) {
       if (!marked.has(circleId) || typeof from !== 'string' || !from) return null;
@@ -66,6 +106,10 @@ export function createRestoredCircleAskBack({ askerId, batchSubtype } = {}) {
       if (m.has(from)) return null;
       const start = (() => { try { return askerId?.() ?? null; } catch { return null; } })();
       if (typeof start !== 'string' || !start) return null;
+      const recent = (askedAt.get(circleId) ?? []).filter((t) => now() - t < Number(ASK_BACK_WINDOW_MS));
+      askedAt.set(circleId, recent);
+      if (recent.length >= Number(ASK_BACK_MAX)) return null;
+      recent.push(now());
       seq += 1;
       const id = searchAskId(start, `ask-back-${seq}`);
       m.set(from, id);

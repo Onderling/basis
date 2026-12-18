@@ -3,11 +3,12 @@
  * is asked back once for the membership lane, and only that lane's answer to that ask passes.
  */
 import { describe, it, expect } from 'vitest';
-import { createRestoredCircleAskBack } from '../../src/v2/restoredCircleAskBack.js';
+import { createRestoredCircleAskBack, ASK_BACK_MAX, ASK_BACK_WINDOW_MS } from '../../src/v2/restoredCircleAskBack.js';
 
 const BATCH = 'membership-catchup-batch';
 const S = 'circle-s';
 const BEA = 'addr-bea';
+const by = (authorRef) => ({ body: { payload: { authorRef } } });
 
 describe('the ask-back of a circle restored from a file', () => {
   it('asks a stranger back once, and a second request from the same stranger asks nothing', () => {
@@ -19,12 +20,12 @@ describe('the ask-back of a circle restored from a file', () => {
     expect(ab.strangerRefused(S, 'addr-cas'), 'another address: its own one ask').toBeTruthy();
   });
 
-  it('asks nothing in a circle that is not marked, or after the first member lane folded there', () => {
+  it('asks nothing in a circle that is not marked, or after a member\'s statement landed there', async () => {
     const ab = createRestoredCircleAskBack({ askerId: () => 'start-1', batchSubtype: BATCH });
     expect(ab.strangerRefused(S, BEA), 'not restored from a file').toBeNull();
     ab.mark([S]);
-    ab.memberLaneFolded(S);
-    expect(ab.strangerRefused(S, BEA), 'cleared at the first member lane folded').toBeNull();
+    await ab.landed(S, by('bea'), { selfRef: 'me', membersOf: async () => [{ webid: 'bea' }] });
+    expect(ab.strangerRefused(S, BEA), 'cleared at the first statement of another member').toBeNull();
   });
 
   it('lets through only the membership answer from that address, naming that ask', () => {
@@ -40,11 +41,11 @@ describe('the ask-back of a circle restored from a file', () => {
     expect(ab.admits(S, 'addr-cas', { subtype: BATCH, circleId: S, asker }), 'another address').toBe(false);
   });
 
-  it('awaits nothing more once the circle is cleared', () => {
+  it('awaits nothing more once the circle is cleared', async () => {
     const ab = createRestoredCircleAskBack({ askerId: () => 'start-1', batchSubtype: BATCH });
     ab.mark([S]);
     const asker = ab.strangerRefused(S, BEA);
-    ab.memberLaneFolded(S);
+    await ab.landed(S, by('bea'), { selfRef: 'me', membersOf: async () => [{ webid: 'bea' }] });
     expect(ab.awaits(S, BEA)).toBe(false);
     expect(ab.admits(S, BEA, { subtype: BATCH, circleId: S, asker })).toBe(false);
   });
@@ -60,5 +61,46 @@ describe('the ask-back of a circle restored from a file', () => {
     expect(ab.received({ from: BEA, to: 'my-device', payload: { subtype: 'hello' } }, mine, notMember), 'not to the circle address').toBeNull();
     expect(ab.received({ from: 'addr-cas', to: 'my-s', payload: { subtype: BATCH, circleId: S, asker } }, mine, notMember), 'not asked back').toBeNull();
     expect(ab.received({ from: BEA, to: 'my-s', payload: { subtype: 'chat-line', circleId: S } }, mine, () => true), 'a member now: as any member').toBeNull();
+  });
+
+  it('stays marked for anything but a member\'s own landed statement', async () => {
+    const ab = createRestoredCircleAskBack({ askerId: () => 'start-1', batchSubtype: BATCH });
+    ab.mark([S]);
+    const members = [{ webid: 'me' }, { webid: 'bea' }];
+    await ab.landed(S, by('me'), { selfRef: 'me', membersOf: async () => members });
+    expect(ab.isMarked(S), 'my own statement').toBe(true);
+    await ab.landed(S, by('zed'), { selfRef: 'me', membersOf: async () => members });
+    expect(ab.isMarked(S), 'signed by someone who is no member').toBe(true);
+    await ab.landed(S, by('bea'), { selfRef: 'me', membersOf: async () => { throw new Error('no roster'); } });
+    expect(ab.isMarked(S), 'the roster cannot be read').toBe(true);
+    await ab.landed(S, by('me'), { selfRef: 'me', membersOf: async () => members });
+    expect(ab.isMarked(S), 'Bea\'s landed before the one that made her a member').toBe(false);
+  });
+
+  it('keeps the mark over a restart, and its clearing too; an unreadable one marks nothing', async () => {
+    const m = new Map();
+    const vault = { get: async (k) => m.get(k) ?? null, set: async (k, v) => { m.set(k, v); } };
+    const start = async () => { const ab = createRestoredCircleAskBack({ askerId: () => 'start', batchSubtype: BATCH, vault }); await ab.load(); return ab; };
+    await (await start()).mark([S, 'circle-t']);
+    const second = await start();
+    expect([second.isMarked(S), second.isMarked('circle-t')]).toEqual([true, true]);
+    await second.landed(S, by('bea'), { selfRef: 'me', membersOf: async () => [{ webid: 'bea' }] });
+    const third = await start();
+    expect([third.isMarked(S), third.isMarked('circle-t')]).toEqual([false, true]);
+    for (const k of m.keys()) m.set(k, '{not json');
+    expect((await start()).isMarked('circle-t')).toBe(false);
+  });
+
+  it('asks at most so many addresses in a window, per circle; one not asked then is asked later', () => {
+    let t = 0;
+    const ab = createRestoredCircleAskBack({ askerId: () => 'start-1', batchSubtype: BATCH, now: () => t });
+    ab.mark([S, 'circle-t']);
+    const max = Number(ASK_BACK_MAX);
+    for (let i = 0; i < max; i += 1) expect(ab.strangerRefused(S, `zed-${i}`)).toBeTruthy();
+    expect(ab.strangerRefused(S, BEA), 'the circle asked as many as it may').toBeNull();
+    expect(ab.strangerRefused('circle-t', BEA), 'another circle has its own').toBeTruthy();
+    t = Number(ASK_BACK_WINDOW_MS);
+    expect(ab.strangerRefused(S, BEA), 'the window has passed: Bea is not shut out').toBeTruthy();
+    expect(ab.strangerRefused(S, 'zed-0'), 'asked once per start').toBeNull();
   });
 });

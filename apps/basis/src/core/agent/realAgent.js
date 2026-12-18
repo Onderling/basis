@@ -1376,7 +1376,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // a key (catchUpAfterRefusal.js): the refused envelope is not kept, the line comes back by the lanes' own catch-up.
   const refusalCatchUp = createCatchUpAfterRefusal();
   // a circle restored from a file asks a stranger refused there back, once (restoredCircleAskBack.js)
-  const restoredAskBack = createRestoredCircleAskBack({ askerId: () => restoreAskId, batchSubtype: MEMBERSHIP_CATCHUP_SUBTYPES.batch });
+  const restoredAskBack = createRestoredCircleAskBack({ askerId: () => restoreAskId, batchSubtype: MEMBERSHIP_CATCHUP_SUBTYPES.batch, vault: hostVault });
+  await restoredAskBack.load();
   // which of my circle addresses each member admits — a member is spoken to from the newest it has written to (speakAsHeard.js)
   const speakAsHeard = createSpeakAsHeard();
   const circleSenders = createCircleSenderAuthorization({
@@ -5728,7 +5729,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE ROSTERS the file carried land through the seed's own ingest (id-preserved, first-write-wins),
       // so the circles have members before anything is asked of anyone.
       const landed = await landCircleSnapshots(rostersOf(body));
-      restoredAskBack.mark(Object.keys(rostersOf(body)));   // none of them is taken as complete
+      await restoredAskBack.mark(Object.keys(rostersOf(body)));   // none of them is taken as complete
       // the circles this file lists with only this person: the retire's finish screen proposes them if they stay held
       try {
         const selfRefs = [chatId.pubKey, ...[...personas.values()].map((p) => p?.chatId?.pubKey)];
@@ -6558,8 +6559,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         const r = await raw(...a);
         if (cid) rosterReads.invalidate(cid); else rosterReads.invalidateAll();
         if (fn === 'ingest' && r?.ok && !r.existed) {
-          retellDeparture(cid, a[1], adminsBefore);
-          tellLateRecipients(cid);
+          retellDeparture(cid, a[1], adminsBefore); tellLateRecipients(cid);
+          if (cid) await restoredAskBack.landed(cid, a[1], { selfRef: circleSelfRef(cid), membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members });
           // An exit naming THIS DEVICE'S OWN SELF landed (an admin's evict; a sibling's leave when the lane brings it):
           // `foldedOut` asks the fold whether it holds — landing proves a signature, not authority — and if so the local
           // leave runs in the same tick: the circle's address off the relays, its authorize snapshot and member keys
@@ -6570,10 +6571,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           }
           // A MEMBER RETIRED ONE OF ITS ADDRESSES (a re-key, a lost device): only the key's owner writes the key file, and
           // after a lost device no announce follows, so no other key call would start the owner's audience round. The
-          // round starts here; it runs only on the device that owns the circle's root and bans only what its own grant
-          // notes tie to that member (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
-          if (cid && k === 'address-revoke') {
-            if (a[1].body.payload?.authorRef === circleSelfRef(cid)) speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
+          // round starts here, also when a PERSON KEY lands (which addresses it vouches for decides who holds the key); only
+          // on the device that owns the circle's root (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
+          if (cid && (k === 'address-revoke' || k === PERSON_KEY_KIND)) {
+            if (k === 'address-revoke' && a[1].body.payload?.authorRef === circleSelfRef(cid)) speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
             Promise.resolve(opts.pinboardControlAgent?.audienceRound?.(cid)).catch(() => { /* the next round tries again */ });
           }
         }
@@ -11273,7 +11274,6 @@ export async function createRealHouseholdAgent(opts = {}) {
      *  member's envelope gains a key on its roster (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn),   // the shared lane table's membership ask (restoredCircleAskBack.js)
-    memberLaneFolded: (circleId) => restoredAskBack.memberLaneFolded(circleId),   // a member's lane folded: no longer the file's alone
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,
     circleRootSubtype: CIRCLE_ROOT_SUBTYPE,

@@ -109,6 +109,7 @@ export function createCircleControlAgent({
     // the key-event sink like any membership change.
     grantRecipient:  (a) => agent.grantRecipient(a),
     revokeRecipient: (a) => agent.revokeRecipient(a),
+    revokeRecipients: (a) => agent.revokeRecipients(a),
 
     /**
      * Resolve the circle's CONTENT seal/open strategy once the caller's group key

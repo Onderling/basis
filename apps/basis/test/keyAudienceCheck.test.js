@@ -17,11 +17,11 @@ function fakeProducer(recipients, notes = {}, { ownsRoot = true, stillOutSeen = 
     keyHolders: { of: (k) => n[k] ?? null, forget: async (k) => { delete n[k]; } },
     controlAgent: {
       keyStore: { read: async () => file },
-      revokeRecipient: async ({ publicKey, stillOut }) => {
-        const go = typeof stillOut === 'function' ? await stillOut() : true;
-        stillOutSeen.push(go);
-        if (go !== true) return { rotated: false };
-        revoked.push(publicKey); file.recipients = file.recipients.filter((k) => k !== publicKey); return { rotated: true };
+      revokeRecipients: async ({ publicKeys, stillOut }) => {
+        const taken = typeof stillOut === 'function' ? await stillOut(publicKeys) : publicKeys;
+        stillOutSeen.push(taken.length > 0);
+        revoked.push(...taken); file.recipients = file.recipients.filter((k) => !taken.includes(k));
+        return { rotated: taken.length > 0, taken };
       },
     },
     revoked, file, notes: n,
@@ -152,13 +152,13 @@ describe('the audience round: the word of the current person key', () => {
   const producerOf = (recipients, notes, { history = [], banned = [] } = {}) => {
     const p = fakeProducer(recipients, notes);
     p.file.history = history; p.how = []; p.granted = [];
-    const revoke = p.controlAgent.revokeRecipient;
-    p.controlAgent.revokeRecipient = async (a) => {
-      p.how.push(`${a.policy}:${a.publicKey}`);
-      if (p.file.recipients.includes(a.publicKey)) return revoke(a);
-      if ((await a.stillOut()) !== true) return { rotated: false };
-      for (const h of p.file.history) h.recipients = h.recipients.filter((k) => k !== a.publicKey);
-      return { rotated: false, resealed: true };
+    const revoke = p.controlAgent.revokeRecipients;
+    p.controlAgent.revokeRecipients = async (a) => {
+      p.how.push(`${a.policy}:${a.publicKeys.join()}`);
+      if (a.publicKeys.some((k) => p.file.recipients.includes(k))) return revoke(a);
+      const taken = await a.stillOut(a.publicKeys);
+      for (const h of p.file.history) h.recipients = h.recipients.filter((k) => !taken.includes(k));
+      return { rotated: false, resealed: taken.length > 0, taken };
     };
     p.controlAgent.grantRecipient = async ({ publicKey, isMember }) => {
       if ((await isMember()) !== true) return { granted: false };
@@ -242,5 +242,16 @@ describe('the audience round: the word of the current person key', () => {
     p.file.recipients.push('key:b-old');
     await go(back);
     expect(asked[2]).toEqual(['key:b-old', true]);
+  });
+
+  it('everything a person key dropped goes in ONE rotation, each marked, also in a round that had a retired address to ban', async () => {
+    const marks = [];
+    const p = producerOf(['controller', 'own', 'key:b', 'key:lost', 'key:p1', 'key:p2', 'key:p3'], { 'key:b': 'bea', 'key:lost': 'bea', 'key:p1': 'bea', 'key:p2': 'bea', 'key:p3': 'bea' });
+    Object.assign(p.keyHolders, { markDropped: async (key) => { marks.push(key); }, clearDropped: async () => {}, droppedIn: () => null });
+    const r = await run(p, [{ webid: 'bea', circleAddress: 'b', vouchedAddresses: ['b'], retiredAddresses: [{ address: 'lost' }], droppedAddresses: ['p1', 'p2', 'p3'] }], { bea: 'in' }, { stayOf: async () => ({ admission: null }) });
+    expect(p.how).toEqual(['ban:key:lost', 'graceful:key:p1,key:p2,key:p3']);
+    expect(p.file.recipients).toEqual(['controller', 'own', 'key:b']);
+    expect(marks).toEqual(['key:p1', 'key:p2', 'key:p3']);
+    expect(r.counts).toMatchObject({ found: 7, kept: 3, revoked: 2, retired: 1, dropped: 3 });
   });
 });

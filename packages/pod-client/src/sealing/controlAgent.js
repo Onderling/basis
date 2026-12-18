@@ -130,6 +130,30 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
     return written;
   }
 
+  /** The one write that takes device keys out (revokeRecipient, revokeRecipients). */
+  async function takeOut({ publicKeys, policy, stillOut }) {
+    let rotated = false; let taken = [];
+    const { written, base } = await changeKeyResource(keyStore, async (cur) => {
+      const current = new Set(cur?.recipients ?? []);
+      const past = new Set(policy === 'ban' ? (cur?.history ?? []).flatMap((h) => h?.recipients ?? []) : []);
+      taken = [...new Set(publicKeys ?? [])].filter((k) => current.has(k) || past.has(k));
+      if (taken.length && typeof stillOut === 'function') {
+        const still = await stillOut(taken);
+        taken = Array.isArray(still) ? taken.filter((k) => still.includes(k)) : [];
+      }
+      if (!taken.length) return null;
+      rotated = taken.some((k) => current.has(k));
+      for (const k of taken) current.delete(k);
+      const next = rotated ? rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...current]) }) : cur;
+      return policy !== 'ban' ? next
+        : taken.reduce((res, k) => banFromHistory(res, { excludePubKey: k, controllerPrivateKey: controllerKey.privateKey }), next);
+    });
+    if (!written) return { keyResource: base ?? null, rotated: false, taken: [] };
+    if (!rotated) return { keyResource: written, rotated: false, resealed: true, taken };
+    await emitKeyEvent(written);
+    return { keyResource: written, rotated: true, taken };
+  }
+
   return {
     members: () => members.slice(),
     /** roster ref → pod WebID for every member who gave one: what the host saves locally (never on the roster). */
@@ -241,24 +265,16 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
      */
     async revokeRecipient({ publicKey, policy = 'ban', stillOut = null } = {}) {
       if (typeof publicKey !== 'string' || !publicKey) throw new Error('revokeRecipient: publicKey required');
-      // `stillOut` (the audience round): asked on EVERY compute, so a holder re-admitted between the round's read and this
-      // write is not rotated out: anything but a plain true drops the change
-      let rotated = false;
-      const { written, base } = await changeKeyResource(keyStore, async (cur) => {
-        rotated = !!cur && (cur.recipients ?? []).includes(publicKey);
-        const inHistory = policy === 'ban' && (cur?.history ?? []).some((h) => h?.recipients?.includes?.(publicKey));
-        if (!rotated && !inHistory) return null;
-        if (typeof stillOut === 'function' && (await stillOut()) !== true) return null;
-        if (!rotated) return banFromHistory(cur, { excludePubKey: publicKey, controllerPrivateKey: controllerKey.privateKey });
-        const holders = new Set(cur.recipients ?? []);
-        holders.delete(publicKey);
-        const next = rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...holders]) });
-        return policy === 'ban' ? banFromHistory(next, { excludePubKey: publicKey, controllerPrivateKey: controllerKey.privateKey }) : next;
-      });
-      if (!written) return { keyResource: base ?? null, rotated: false };
-      if (!rotated) return { keyResource: written, rotated: false, resealed: true };
-      await emitKeyEvent(written);
-      return { keyResource: written, rotated: true };
+      return takeOut({ publicKeys: [publicKey], policy, stillOut: typeof stillOut === 'function' ? async (keys) => ((await stillOut()) === true ? keys : []) : null });
+    },
+
+    /**
+     * Revoke several devices in ONE rotation: the group key moves once, to every holder minus all of them.
+     * `stillOut(keys)`, asked on EVERY compute, answers which of them are still to go: one re-admitted between the
+     * caller's read and this write is not rotated out. `taken` names the keys that left.
+     */
+    async revokeRecipients({ publicKeys, policy = 'ban', stillOut = null } = {}) {
+      return takeOut({ publicKeys, policy, stillOut });
     },
 
     /**

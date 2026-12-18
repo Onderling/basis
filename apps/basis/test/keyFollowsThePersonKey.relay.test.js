@@ -37,12 +37,12 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
   /** A device of M's, by its own seed: its address here and its sealing key. */
   const device = (n) => { const seed = new Uint8Array(32).fill(n); const address = deriveCircleAddress(seed, G); return { seed, address, key: sealingPublicKeyFromNetworkKey(address) }; };
   const trueKey = (version) => ({ version, seed: derivePersonKeySeed(profileSeed, version) });
-  /** M's phone tells the owner of a device's address, with a word by `personKey`. */
-  const announce = async (d, personKey) => O._routerRef.fn({
+  /** M's phone tells the owner of a device's address (M's own, or another member's `who`), with a word by `personKey`. */
+  const announce = async (d, personKey, who = M.pubKey) => O._routerRef.fn({
     from: M.agent.circleAddressFor(G), to: O.agent.circleAddressFor(G), ts: Date.now(),
     payload: { subtype: 'circle-address-announce', circleId: G, msgId: `a-${d.address}-${personKey.version}`, ts: Date.now(), announcements: [{
-      memberWebid: M.pubKey, circleId: G, circleAddress: d.address, circleAddressProof: signCircleLinkFromSeed(d.seed, G, G, d.address, M.pubKey),
-      memberProof: signMemberProof(personKey, G, d.address, M.pubKey),
+      memberWebid: who, circleId: G, circleAddress: d.address, circleAddressProof: signCircleLinkFromSeed(d.seed, G, G, d.address, who),
+      memberProof: signMemberProof(personKey, G, d.address, who),
     }] },
   });
   /** M revokes some device, which moves its person key on; resolves once the owner has folded the new one. */
@@ -86,6 +86,25 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     const f = await file();
     expect(f.version).toBeGreaterThan(before);
     expect(f.history.find((h) => h.version === before).recipients, 'the history is left as it was').toContain(x.key);
+  }, 90_000);
+
+  it('ten addresses a lost device planted all leave with the person key that moves on, with no other call: a member\'s, and the owner\'s own', async () => {
+    const planted = Array.from({ length: 10 }, (_, i) => device(101 + i));
+    for (const x of planted) await announce(x, trueKey(base));
+    const held = async (all) => { const f = await file(); return all.filter((x) => f.recipients.includes(x.key)).length; };
+    expect(await held(planted)).toBe(10);
+    await nextPersonKey('lost-device-of-m');
+    expect(await until(async () => ((await held(planted)) === 0 ? true : null), { timeout: 8_000, step: 100 }), `${await held(planted)} of the member's still hold the key`).toBe(true);
+
+    const ownPhrase = (await O.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    const ownSeed = Bootstrap.fromMnemonic(ownPhrase).deriveAgentSeed('default');
+    const ownRow = async () => (await O.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === O.pubKey);
+    const version = (await ownRow()).personKey.version;
+    const onOwner = Array.from({ length: 10 }, (_, i) => device(121 + i));
+    for (const x of onOwner) await announce(x, { version, seed: derivePersonKeySeed(ownSeed, version) }, O.pubKey);
+    expect(await held(onOwner)).toBe(10);
+    expect((await O.agent.callSkill('household', 'revokeDevice', { mnemonic: ownPhrase, deviceId: 'lost-device-of-o', circleIds: [G] }))?.ok).toBe(true);
+    expect(await until(async () => ((await held(onOwner)) === 0 ? true : null), { timeout: 8_000, step: 100 }), `${await held(onOwner)} of the owner's still hold the key`).toBe(true);
   }, 90_000);
 
   it('an address the owner banned is not granted back by the round while the roster still shows it', async () => {

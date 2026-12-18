@@ -3394,7 +3394,8 @@ key lands, does the rest:
   in a recipient-sealed circle too. An address that came without a word is not given it there, and neither is a
   device this device banned itself;
 - it takes the key from a dropped address, once another address of that member is vouched for, where this device's own
-  grant note ties the key to that member.
+  grant note ties the key to that member. All dropped ones go in one rotation, in every round that finds
+  any: a lost device can have planted many, and no later round is promised.
 
 **Why a rotation and not a ban for a dropped address:** it may be a good second device that has not said its new word
 yet. A ban takes it out of the history as well, and it would lose what it could read. When the address is retired after

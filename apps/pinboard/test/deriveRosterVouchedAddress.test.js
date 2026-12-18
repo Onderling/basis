@@ -122,4 +122,15 @@ describe('a remembered word never keeps an address that stopped', () => {
     });
     expect(addressesOf(b)).toEqual([addrOf(3)]);
   });
+
+  it('names the addresses the current key stands for and those it dropped: one with no word is neither, a retired one only retired', () => {
+    const b = rowOf({ redemptions: [bram({ 1: wordFor(1, 2), 2: wordFor(2, 1) })], spineStatements: [rotation(2)] });
+    expect(b.vouchedAddresses).toEqual([addrOf(1)]);
+    expect(b.droppedAddresses).toEqual([addrOf(2)]);
+    expect(addressesOf(b)).toContain(addrOf(3));
+    // a word above the current version stands for nothing yet
+    const waits = rowOf({ redemptions: [bram({ 1: wordFor(1, 1), 2: wordFor(2, 2) })], spineStatements: [rotation(1)] });
+    expect(waits.vouchedAddresses).toEqual([addrOf(1)]);
+    expect(rowOf({ redemptions: [bram()] }).vouchedAddresses).toBeUndefined();
+  });
 });

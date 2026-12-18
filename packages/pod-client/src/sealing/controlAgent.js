@@ -17,7 +17,7 @@
 // from this agent's in-memory roster, which knows nothing of a device enrolled by grantRecipient, a canonical-share
 // grantee, or a member another device of the founder added — a rebuild silently took the key from all of them.
 
-import { grantMember, rotateGroupKeyResource, buildGroupKeyResource, banFromHistory, unwrapGroupKey } from './groupKeyResource.js';
+import { grantMember, grantMissedVersions, rotateGroupKeyResource, buildGroupKeyResource, banFromHistory, unwrapGroupKey } from './groupKeyResource.js';
 import { buildKeyEvent } from './keyEventsLog.js';
 import { generateGroupKey } from './envelope.js';
 import { changeKeyResource } from './keyResourceWrite.js';
@@ -130,6 +130,30 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
     return written;
   }
 
+  /** The one write that takes device keys out (revokeRecipient, revokeRecipients). */
+  async function takeOut({ publicKeys, policy, stillOut }) {
+    let rotated = false; let taken = [];
+    const { written, base } = await changeKeyResource(keyStore, async (cur) => {
+      const current = new Set(cur?.recipients ?? []);
+      const past = new Set(policy === 'ban' ? (cur?.history ?? []).flatMap((h) => h?.recipients ?? []) : []);
+      taken = [...new Set(publicKeys ?? [])].filter((k) => current.has(k) || past.has(k));
+      if (taken.length && typeof stillOut === 'function') {
+        const still = await stillOut(taken);
+        taken = Array.isArray(still) ? taken.filter((k) => still.includes(k)) : [];
+      }
+      if (!taken.length) return null;
+      rotated = taken.some((k) => current.has(k));
+      for (const k of taken) current.delete(k);
+      const next = rotated ? rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...current]) }) : cur;
+      return policy !== 'ban' ? next
+        : taken.reduce((res, k) => banFromHistory(res, { excludePubKey: k, controllerPrivateKey: controllerKey.privateKey }), next);
+    });
+    if (!written) return { keyResource: base ?? null, rotated: false, taken: [] };
+    if (!rotated) return { keyResource: written, rotated: false, resealed: true, taken };
+    await emitKeyEvent(written);
+    return { keyResource: written, rotated: true, taken };
+  }
+
   return {
     members: () => members.slice(),
     /** roster ref → pod WebID for every member who gave one: what the host saves locally (never on the roster). */
@@ -204,10 +228,12 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
      * or the ACL — the MEMBER stays; one of their readers appears or disappears.
      */
 
-    /** Enroll a device: wrap the current group key to one more recipient (no member-roster change). */
-    async grantRecipient({ publicKey, isMember = null } = {}) {
+    /** Enroll a device: wrap the current group key to one more recipient (no member-roster change). `missed`, asked on
+     *  every compute: a plain true also gives it the versions since it last was a recipient (grantMissedVersions), each
+     *  of them as a key event too. */
+    async grantRecipient({ publicKey, isMember = null, missed = null } = {}) {
       if (typeof publicKey !== 'string' || !publicKey) throw new Error('grantRecipient: publicKey required');
-      let dropped = false;
+      let dropped = false; let granted = false; let versions = [];
       const { written, base } = await changeKeyResource(keyStore, async (cur) => {
         if (!cur) throw new Error('grantRecipient: no group key yet (bootstrap the circle first)');
         // the device's owner, asked on every compute (as a join is): out → no enrolment; no answer → nothing written
@@ -217,35 +243,38 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
           if (answer !== true) throw new MemberUnknownError();
           dropped = false;
         }
-        if ((cur.recipients ?? []).includes(publicKey)) return null;
-        return grantMember(cur, { newRecipient: publicKey, granterPrivateKey: controllerKey.privateKey, currentRecipients: cur.recipients ?? [] });
+        granted = !(cur.recipients ?? []).includes(publicKey);
+        const next = granted ? grantMember(cur, { newRecipient: publicKey, granterPrivateKey: controllerKey.privateKey, currentRecipients: cur.recipients ?? [] }) : cur;
+        const back = typeof missed === 'function' && (await missed()) === true
+          ? grantMissedVersions(next, { recipient: publicKey, controllerPrivateKey: controllerKey.privateKey }) : { resource: next, versions: [] };
+        versions = back.versions;
+        return granted || versions.length ? back.resource : null;
       });
       if (!written) return { keyResource: base, granted: false, ...(dropped ? { dropped: true } : {}) };
-      await emitKeyEvent(written);
-      return { keyResource: written, granted: true };
+      for (const row of versions) await emitKeyEvent(row);
+      if (granted) await emitKeyEvent(written);
+      return { keyResource: written, granted, ...(versions.length ? { missed: versions.length } : {}) };
     },
 
     /**
      * Revoke a device: rotate the group key to every current holder MINUS the device's sealing
      * key. `policy: 'ban'` additionally re-seals history to exclude it (the stolen-device
      * default — nothing pod-fetchable remains for the island; what it already downloaded cannot
-     * be clawed back, by any system).
+     * be clawed back, by any system). A ban of a key that is in no current audience but still in the history (a
+     * graceful rotation took it out first) re-seals the history without it: no rotation, no key event.
      */
     async revokeRecipient({ publicKey, policy = 'ban', stillOut = null } = {}) {
       if (typeof publicKey !== 'string' || !publicKey) throw new Error('revokeRecipient: publicKey required');
-      // `stillOut` (the audience round): asked on EVERY compute, so a holder re-admitted between the round's read and this
-      // write is not rotated out: anything but a plain true drops the change
-      const { written, base } = await changeKeyResource(keyStore, async (cur) => {
-        if (!cur || !(cur.recipients ?? []).includes(publicKey)) return null;
-        if (typeof stillOut === 'function' && (await stillOut()) !== true) return null;
-        const holders = new Set(cur.recipients ?? []);
-        holders.delete(publicKey);
-        const next = rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...holders]) });
-        return policy === 'ban' ? banFromHistory(next, { excludePubKey: publicKey, controllerPrivateKey: controllerKey.privateKey }) : next;
-      });
-      if (!written) return { keyResource: base ?? null, rotated: false };
-      await emitKeyEvent(written);
-      return { keyResource: written, rotated: true };
+      return takeOut({ publicKeys: [publicKey], policy, stillOut: typeof stillOut === 'function' ? async (keys) => ((await stillOut()) === true ? keys : []) : null });
+    },
+
+    /**
+     * Revoke several devices in ONE rotation: the group key moves once, to every holder minus all of them.
+     * `stillOut(keys)`, asked on EVERY compute, answers which of them are still to go: one re-admitted between the
+     * caller's read and this write is not rotated out. `taken` names the keys that left.
+     */
+    async revokeRecipients({ publicKeys, policy = 'ban', stillOut = null } = {}) {
+      return takeOut({ publicKeys, policy, stillOut });
     },
 
     /**

@@ -4576,9 +4576,9 @@ the answer is null, not 'out' (there is no admission to place the exit after): s
 
 **Parameters**
 
-- `a` `{ folded: object, statements: Array<object>, webid: string, after?: (string|null) }`
+- `a` `{ folded: object, statements: Array<object>, webid: string, after?: (string|null) }` — An 'in' names the admission it was judged by (`admission`, the join's hash; null where there is none), so a caller can tell one stay of a member from the next.
 
-**Returns:** `{ status: ('in'|'out'|null), reason?: string }`
+**Returns:** `{ status: ('in'|'out'|null), admission?: (string|null), reason?: string }`
 
 ### `foldRoster`
 

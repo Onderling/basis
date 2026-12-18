@@ -17,11 +17,11 @@ function fakeProducer(recipients, notes = {}, { ownsRoot = true, stillOutSeen = 
     keyHolders: { of: (k) => n[k] ?? null, forget: async (k) => { delete n[k]; } },
     controlAgent: {
       keyStore: { read: async () => file },
-      revokeRecipient: async ({ publicKey, stillOut }) => {
-        const go = typeof stillOut === 'function' ? await stillOut() : true;
-        stillOutSeen.push(go);
-        if (go !== true) return { rotated: false };
-        revoked.push(publicKey); file.recipients = file.recipients.filter((k) => k !== publicKey); return { rotated: true };
+      revokeRecipients: async ({ publicKeys, stillOut }) => {
+        const taken = typeof stillOut === 'function' ? await stillOut(publicKeys) : publicKeys;
+        stillOutSeen.push(taken.length > 0);
+        revoked.push(...taken); file.recipients = file.recipients.filter((k) => !taken.includes(k));
+        return { rotated: taken.length > 0, taken };
       },
     },
     revoked, file, notes: n,
@@ -142,5 +142,116 @@ describe('the audience round: an old address of a member who is in', () => {
     const r = await run(p, null, { bea: 'in' }, { rowsOf });
     expect(p.revoked).toEqual([]);
     expect(r.revoked).toBe(0);
+  });
+});
+
+// What the member's CURRENT person key vouches for (the roster's `vouchedAddresses`), and what it no longer does.
+describe('the audience round: the word of the current person key', () => {
+  const keyOf = (a) => `key:${a}`;
+  /** The fake with its granting half and a history, recording how each key left. */
+  const producerOf = (recipients, notes, { history = [], banned = [] } = {}) => {
+    const p = fakeProducer(recipients, notes);
+    p.file.history = history; p.how = []; p.granted = [];
+    const revoke = p.controlAgent.revokeRecipients;
+    p.controlAgent.revokeRecipients = async (a) => {
+      p.how.push(`${a.policy}:${a.publicKeys.join()}`);
+      if (a.publicKeys.some((k) => p.file.recipients.includes(k))) return revoke(a);
+      const taken = await a.stillOut(a.publicKeys);
+      for (const h of p.file.history) h.recipients = h.recipients.filter((k) => !taken.includes(k));
+      return { rotated: false, resealed: taken.length > 0, taken };
+    };
+    p.controlAgent.grantRecipient = async ({ publicKey, isMember }) => {
+      if ((await isMember()) !== true) return { granted: false };
+      p.granted.push(publicKey); p.file.recipients.push(publicKey); return { granted: true };
+    };
+    p.keyHolders.isBanned = (k) => banned.includes(k);
+    p.keyHolders.note = async (k, who) => { p.notes[k] ??= who; };
+    return p;
+  };
+  const run = (p, rows, status = { bea: 'in' }, extra = {}) => checkKeyAudience({
+    circleId: 'c', producer: p, storagePosture: 'p2', log: quiet, keyOfAddress: keyOf,
+    memberStatusOf: async (_c, who) => status[who] ?? null, rowsOf: async () => rows, ...extra,
+  });
+
+  it('a dropped address leaves by a forward rotation, its note stays, and only once another address is vouched for', async () => {
+    const p = producerOf(['controller', 'own', 'key:b-old'], { 'key:b-old': 'bea' });
+    await run(p, [{ webid: 'bea', droppedAddresses: ['b-old'] }]);
+    expect(p.how, 'the member has no other address that stands').toEqual([]);
+    const r = await run(p, [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }]);
+    expect(p.how).toEqual(['graceful:key:b-old']);
+    expect(r.counts).toMatchObject({ revoked: 1, dropped: 1, granted: 1 });
+    expect(p.notes['key:b-old']).toBe('bea');
+  });
+
+  it('retired after it was dropped: its key is banned from the history it is still in', async () => {
+    const p = producerOf(['controller', 'own', 'key:b-new'], { 'key:b-old': 'bea', 'key:b-new': 'bea' }, { history: [{ version: 1, recipients: ['controller', 'key:b-old'] }] });
+    const rows = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], retiredAddresses: [{ address: 'b-old' }] }];
+    const r = await run(p, rows);
+    expect(p.how).toEqual(['ban:key:b-old']);
+    expect(r.counts).toMatchObject({ revoked: 0, retired: 1 });
+    await run(p, rows);
+    expect(p.how, 'once').toHaveLength(1);
+  });
+
+  it('another member\'s key named as dropped stays where it is', async () => {
+    const p = producerOf(['controller', 'own', 'key:x', 'key:m'], { 'key:x': 'xan', 'key:m': 'mia' });
+    await run(p, [{ webid: 'mia', circleAddress: 'm', vouchedAddresses: ['m'], droppedAddresses: ['x'] }], { mia: 'in', xan: 'in' });
+    expect(p.how).toEqual([]);
+  });
+
+  it('grants only a vouched address of a member who is in, never a banned key, and asks again inside the write', async () => {
+    const rows = [
+      { webid: 'bea', circleAddress: 'b', circleAddresses: ['b', 'wordless'], vouchedAddresses: ['b', 'banned'] },
+      { webid: 'cas', circleAddress: 'c', vouchedAddresses: ['c'] },
+      { webid: 'dan', circleAddress: 'd', vouchedAddresses: ['d'] },
+    ];
+    const p = producerOf(['controller', 'own'], {}, { banned: ['key:banned'] });
+    const r = await run(p, rows, { bea: 'in', cas: 'out', dan: null });
+    expect(p.granted).toEqual(['key:b']);
+    expect(r.counts.granted).toBe(1);
+    expect(p.notes['key:b']).toBe('bea');
+    const q = producerOf(['controller', 'own'], {});
+    let reads = 0;
+    await run(q, null, { bea: 'in' }, { rowsOf: async () => (reads++ === 0 ? [rows[0]] : [{ webid: 'bea' }]) });
+    expect(q.granted, 'its word no longer stood at the write').toEqual([]);
+  });
+
+  it('a device taken out is marked with its member\'s stay; back in the same stay it gets what it missed, in another one it does not', async () => {
+    const marks = new Map(); const asked = [];
+    const p = producerOf(['controller', 'own', 'key:b-new', 'key:b-old'], { 'key:b-old': 'bea', 'key:b-new': 'bea' });
+    Object.assign(p.keyHolders, { markDropped: async (k, person, admission) => { marks.set(k, { person, admission }); }, droppedIn: (k) => marks.get(k) ?? null, clearDropped: async (k) => { marks.delete(k); } });
+    const grant = p.controlAgent.grantRecipient;
+    p.controlAgent.grantRecipient = async (a) => { asked.push([a.publicKey, a.missed ? await a.missed() : null]); return grant(a); };
+    let stay = { admission: 'join-1' };
+    const go = (rows) => run(p, rows, { bea: 'in' }, { stayOf: async () => stay });
+    const dropped = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }];
+    const back = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new', 'b-old'] }];
+    await go(dropped);
+    expect(marks.get('key:b-old')).toEqual({ person: 'bea', admission: 'join-1' });
+    await go(back);
+    expect(asked).toEqual([['key:b-old', true]]);
+    expect(marks.size, 'once').toBe(0);
+    await go(dropped);
+    stay = { admission: 'join-2' };
+    await go(back);
+    expect(asked[1], 'left and joined again').toEqual(['key:b-old', false]);
+    expect(marks.size).toBe(0);
+    // the announce door granted it first: the round still brings what it missed
+    stay = { admission: 'join-2' };
+    await go(dropped);
+    p.file.recipients.push('key:b-old');
+    await go(back);
+    expect(asked[2]).toEqual(['key:b-old', true]);
+  });
+
+  it('everything a person key dropped goes in ONE rotation, each marked, also in a round that had a retired address to ban', async () => {
+    const marks = [];
+    const p = producerOf(['controller', 'own', 'key:b', 'key:lost', 'key:p1', 'key:p2', 'key:p3'], { 'key:b': 'bea', 'key:lost': 'bea', 'key:p1': 'bea', 'key:p2': 'bea', 'key:p3': 'bea' });
+    Object.assign(p.keyHolders, { markDropped: async (key) => { marks.push(key); }, clearDropped: async () => {}, droppedIn: () => null });
+    const r = await run(p, [{ webid: 'bea', circleAddress: 'b', vouchedAddresses: ['b'], retiredAddresses: [{ address: 'lost' }], droppedAddresses: ['p1', 'p2', 'p3'] }], { bea: 'in' }, { stayOf: async () => ({ admission: null }) });
+    expect(p.how).toEqual(['ban:key:lost', 'graceful:key:p1,key:p2,key:p3']);
+    expect(p.file.recipients).toEqual(['controller', 'own', 'key:b']);
+    expect(marks).toEqual(['key:p1', 'key:p2', 'key:p3']);
+    expect(r.counts).toMatchObject({ found: 7, kept: 3, revoked: 2, retired: 1, dropped: 3 });
   });
 });

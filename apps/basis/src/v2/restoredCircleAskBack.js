@@ -26,7 +26,31 @@ export function createRestoredCircleAskBack({ askerId, batchSubtype } = {}) {
   const asked = new Map();   // circleId → Map(address → the ask's id)
   const askedIn = (circleId) => { let m = asked.get(circleId); if (!m) asked.set(circleId, (m = new Map())); return m; };
   let seq = 0;
+  let send = null;   // the membership ask with an id of its own, handed by the shared lane table (circleLanes.js)
   return {
+    setSend(fn) { send = typeof fn === 'function' ? fn : null; },
+    /** A stranger was refused in this circle: asked back once, when the circle is marked and a send is set. */
+    askBack(circleId, from) {
+      const asker = this.strangerRefused(circleId, from);
+      if (!asker || typeof send !== 'function') return;
+      Promise.resolve().then(() => send(circleId, from, asker)).catch(() => { /* asked once: another address is asked on its own */ });
+    },
+    /**
+     * THE RECEIVE, for an envelope the sender check let in: null when it is none of this (it goes on as any other).
+     * Anything but the answer from an asked address is refused. The answer's statements fold first (the lane takes only
+     * what chains from the creation); then the answering member's OWN announcement, and only that, goes to the announce
+     * door with all its usual checks. Nothing else in the envelope is taken.
+     */
+    receive(env, { ownAddressOf, isMember, deliver, onDropped = null }) {
+      const verdict = this.received(env, ownAddressOf, isMember);
+      if (verdict === null) return null;
+      if (verdict === 'drop') { try { onDropped?.(); } catch { /* a count only */ } return { refused: true }; }
+      const { announcement, ...answer } = env.payload ?? {};
+      const own = this.ownAnnouncementOf(env, announcement);
+      return Promise.resolve(deliver({ ...env, payload: answer })).then((v) => (!own ? v : Promise.resolve(deliver({
+        ...env, payload: { subtype: 'circle-address-announce', circleId: answer.circleId, msgId: `ask-back-${answer.asker}`, ts: Date.now(), announcements: [own] },
+      })).then(() => v)));
+    },
     /** The circles a recovery file was just imported for. */
     mark(circleIds) { for (const c of circleIds ?? []) if (typeof c === 'string' && c) marked.add(c); },
     isMarked: (circleId) => marked.has(circleId),

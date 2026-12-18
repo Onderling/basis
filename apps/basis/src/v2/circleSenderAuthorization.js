@@ -75,6 +75,20 @@ import { circleSigningKeyOf, hasProvenCircleAddress } from './circleAddressKeys.
 import { allowSender, refuseSender, staleSender } from '@onderling/core';
 
 /** Verdict reasons. Diagnostics only — nothing branches on these but a human reading a log. */
+/**
+ * The line a refusal says, naming the address it came FROM and the one it was sent TO: a refusal that named only the
+ * key sent a diagnosis the wrong way twice (2026-09-19).
+ */
+export function refusalLine({ circleId, senderKey, from, ownAddress, pattern, answering, reason } = {}) {
+  return (reason === SENDER_REASON.CANONICAL_REFUSED
+    ? `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
+      + `${String(senderKey).slice(0, 12)}… is a MEMBER's canonical identity, and that member has `
+      + 'proved a per-circle address — inside a circle only the per-circle key may speak.'
+    : `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
+      + `${String(senderKey).slice(0, 12)}… is not on its roster.`)
+    + ` (${pattern ?? 'a message'}${answering ? ' answering ours' : ''} from ${String(from ?? '?').slice(0, 12)}… to ${String(ownAddress ?? '?').slice(0, 12)}…)`;
+}
+
 export const SENDER_REASON = Object.freeze({
   NOT_CIRCLE_SCOPED: 'not-circle-scoped',
   ROSTER_UNKNOWN:    'no-roster-recorded-for-this-address',

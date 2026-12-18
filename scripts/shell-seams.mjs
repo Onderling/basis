@@ -107,6 +107,12 @@ export const SEAMS = Object.freeze([
   { id: 'card-point-take-up', pattern: /takeUpPoint: /, shells: ['web', 'mobile'], why: 'a card\'s point on the own machine or network is left out; without her own take-up on the sheet a housemate\'s card naming the box at home can never be used' },
   { id: 'card-point-answers-at-add', pattern: /cardPointAnswers/, shells: ['web', 'mobile'], why: 'the card\'s point is tried right after the add; without it a dead address shows only when the first message does not arrive' },
   { id: 'contacts-list-rereads-after-add', pattern: /onContactAdded\(/, shells: ['web', 'mobile'], why: 'an add through the sheet happens outside the Contacts list; without this the open list keeps showing the book as it was and a search does not find the new contact' },
+  // THE CIRCLE MEMBRANE: a circle the person silenced (the `chatOff` override) drops that circle's traffic on arrival.
+  // The override is this DEVICE's choice, sealed in its own storage and written only from a screen; it never travels
+  // to a sibling. The box has no screen and no such store, so a membrane there would read nothing and drop nothing:
+  // enforcement in name only. The box is exempt. Its contact block bites already: both
+  // contact-channel handlers run behind `blockedFirst(messageRequests.isBlocked)` in device-runner.mjs.
+  { id: 'circle-membrane', pattern: /makeCircleMembraneOpts\(/, shells: ['web', 'mobile'], why: 'without it a silenced circle\'s messages still arrive: the toggle writes an override nothing on the receive path reads' },
   { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   // THE INVITE'S NKN ADDRESS IS THE AGENT'S ANSWER: the invite sheet hands the agent's `inviteNkn` to the shared builder,
   // which asks it for the admin persona's address and, with no connection point, keeps that persona's NKN on until the

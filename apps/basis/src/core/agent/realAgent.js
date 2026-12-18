@@ -6573,10 +6573,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           }
           // A MEMBER RETIRED ONE OF ITS ADDRESSES (a re-key, a lost device): only the key's owner writes the key file, and
           // after a lost device no announce follows, so no other key call would start the owner's audience round. The
-          // round starts here; it runs only on the device that owns the circle's root and bans only what its own grant
-          // notes tie to that member (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
-          if (cid && k === 'address-revoke') {
-            if (a[1].body.payload?.authorRef === circleSelfRef(cid)) speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
+          // round starts here, also when a PERSON KEY lands (which addresses it vouches for decides who holds the key); only
+          // on the device that owns the circle's root (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
+          if (cid && (k === 'address-revoke' || k === PERSON_KEY_KIND)) {
+            if (k === 'address-revoke' && a[1].body.payload?.authorRef === circleSelfRef(cid)) speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
             Promise.resolve(opts.pinboardControlAgent?.audienceRound?.(cid)).catch(() => { /* the next round tries again */ });
           }
         }

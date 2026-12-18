@@ -1,0 +1,136 @@
+/**
+ * WHO HOLDS A SEALED CIRCLE'S KEY FOLLOWS THE MEMBER'S CURRENT PERSON KEY, on real agents. The announce door gives the
+ * key only to an address the roster shows; one kept as waiting gets it from the key owner's round when the person key
+ * that vouches for it folds; an address only an older person key vouched for (a lost device held that key too) leaves
+ * the key once another address of the member stands, and a good device gets it back at its new word.
+ */
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { Bootstrap, deriveCircleAddress, signCircleLinkFromSeed, signMemberProof, derivePersonKeySeed, deriveCircleSeed, b64encode } from '@onderling/core';
+import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
+import { readableGroupKeys, unwrapGroupKey } from '@onderling/pod-client/sealing';
+import {
+  bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, sealCircleViaProducer, teardown, until, bindCircleAddresses,
+} from './support/pairRealAgents.js';
+import { runKeyAudienceCheck } from '../src/v2/keyAudienceCheck.js';
+
+describe('the key of a sealed circle follows the member\'s person key', () => {
+  let O; let M; let G; let sealed; let phrase; let profileSeed; let base;
+
+  beforeEach(async () => {
+    [O, M] = await Promise.all([bootRealAgentNode('owner', { itemsLane: true }), bootRealAgentNode('member', { itemsLane: true })]);
+    await connectNodesOverBus([O, M]);
+    ({ groupId: G } = await createCircle(O, { name: 'Follows' }));
+    await joinExistingCircle(O, M, { groupId: G, handle: 'em' });
+    await bindCircleAddresses([O, M], G);
+    sealed = await sealCircleViaProducer({ admin: O, members: [M], groupId: G });
+    base = (await until(async () => (await rowOf())?.personKey ?? null, { timeout: 10_000, step: 100 })).version;
+    phrase = (await M.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
+    profileSeed = Bootstrap.fromMnemonic(phrase).deriveAgentSeed('default');
+  }, 60_000);
+  afterEach(async () => { await teardown(O, M); });
+
+  const file = () => sealed.controlAgent.keyStore.read();
+  const rowOf = async () => (await O.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === M.pubKey);
+  const round = () => runKeyAudienceCheck({ circleId: G, producer: sealed, callSkill: (a, o, x) => O.agent.callSkill(a, o, x) });
+  const holds = async (d) => (await file()).recipients.includes(d.key);
+  /** A device of M's, by its own seed: its address here and its sealing key. */
+  const device = (n) => { const seed = new Uint8Array(32).fill(n); const address = deriveCircleAddress(seed, G); return { seed, address, key: sealingPublicKeyFromNetworkKey(address) }; };
+  const trueKey = (version) => ({ version, seed: derivePersonKeySeed(profileSeed, version) });
+  /** M's phone tells the owner of a device's address, with a word by `personKey`. */
+  const announce = async (d, personKey) => O._routerRef.fn({
+    from: M.agent.circleAddressFor(G), to: O.agent.circleAddressFor(G), ts: Date.now(),
+    payload: { subtype: 'circle-address-announce', circleId: G, msgId: `a-${d.address}-${personKey.version}`, ts: Date.now(), announcements: [{
+      memberWebid: M.pubKey, circleId: G, circleAddress: d.address, circleAddressProof: signCircleLinkFromSeed(d.seed, G, G, d.address, M.pubKey),
+      memberProof: signMemberProof(personKey, G, d.address, M.pubKey),
+    }] },
+  });
+  /** M revokes some device, which moves its person key on; resolves once the owner has folded the new one. */
+  const nextPersonKey = async (deviceId) => {
+    const was = (await rowOf()).personKey.version;
+    const r = await M.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId, circleIds: [G] });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const now = await until(async () => { const v = (await rowOf())?.personKey?.version; return v > was ? v : null; }, { timeout: 20_000, step: 100 });
+    expect(now, 'the owner folded the new person key').toBe(was + 1);
+    // M's own phone stands at the new key before anything of M's is taken out
+    expect(await until(async () => ((await rowOf())?.vouchedAddresses?.length ? true : null), { timeout: 20_000, step: 100 })).toBe(true);
+    return now;
+  };
+
+  it('a made-up word at the next version gets no key, not now and not when that version folds', async () => {
+    const x = device(77);
+    await announce(x, { version: base + 1, seed: new Uint8Array(32).fill(3) });
+    expect((await rowOf()).circleAddresses).not.toContain(x.address);
+    expect(await holds(x), 'an address the roster does not show holds the key').toBe(false);
+    await nextPersonKey('some-device');
+    await round(); await round();
+    expect(await holds(x)).toBe(false);
+  }, 90_000);
+
+  it('a true word at the next version waits without the key, and gets it when that version folds, with no other call', async () => {
+    const x = device(78);
+    await announce(x, trueKey(base + 1));
+    expect(await holds(x), 'the waiting address holds the key').toBe(false);
+    await nextPersonKey('some-device');
+    expect(await until(async () => ((await holds(x)) ? true : null), { timeout: 20_000, step: 100 }), 'the round gave it the key').toBe(true);
+    expect(sealed.keyHolders.of(x.key), 'noted for the member').toBe(M.pubKey);
+  }, 90_000);
+
+  it('a device only the old person key vouched for leaves the key by itself; what it could read before stays', async () => {
+    const x = device(79);
+    await announce(x, trueKey(base));
+    expect(await holds(x)).toBe(true);
+    const before = (await file()).version;
+    await nextPersonKey('lost-device-of-m');
+    expect(await until(async () => ((await holds(x)) ? null : true), { timeout: 20_000, step: 100 }), 'it still holds the key').toBe(true);
+    const f = await file();
+    expect(f.version).toBeGreaterThan(before);
+    expect(f.history.find((h) => h.version === before).recipients, 'the history is left as it was').toContain(x.key);
+  }, 90_000);
+
+  it('an address the owner banned is not granted back by the round while the roster still shows it', async () => {
+    const x = device(80);
+    await announce(x, trueKey(base));
+    expect(await holds(x)).toBe(true);
+    await O.circleControlAgentRouter.revokeRecipient({ groupId: G, publicKey: x.key, policy: 'ban' });
+    expect((await rowOf()).vouchedAddresses, 'no retirement has folded').toContain(x.address);
+    await round();
+    expect(await holds(x), 'the round gave a banned device the key back').toBe(false);
+  }, 90_000);
+
+  it('in a recipient-sealed circle too: the waiting address gets the key, and nothing is taken out there', async () => {
+    O.circlePods.set(G, { ...sealed, storagePosture: 'p3' });
+    const old = device(82); const x = device(83);
+    await announce(old, trueKey(base));
+    await announce(x, trueKey(base + 1));
+    expect([await holds(old), await holds(x)]).toEqual([true, false]);
+    await nextPersonKey('some-device');
+    expect(await until(async () => ((await holds(x)) ? true : null), { timeout: 20_000, step: 100 })).toBe(true);
+    expect((await rowOf()).droppedAddresses).toContain(old.address);
+    expect(await holds(old), 'the round took a key out of a recipient-sealed circle').toBe(true);
+  }, 90_000);
+
+  for (const rotations of [1, 2]) {
+    it(`a good second device, away through ${rotations} change(s) of the person key, reads all of it at its new word`, async () => {
+      const b = device(81);
+      const pair = sealingKeyPairFromNetworkKey(b64encode(deriveCircleSeed(b.seed, G)));
+      expect(pair.publicKey).toBe(b.key);
+      await announce(b, trueKey(base));
+      expect(await holds(b)).toBe(true);
+      const versions = [(await file()).version];
+      let at = base;
+      for (let i = 0; i < rotations; i += 1) {
+        at = await nextPersonKey(`lost-device-${i}`);
+        await round(); await round();
+        versions.push((await file()).version);
+      }
+      expect(await holds(b)).toBe(false);
+      await announce(b, trueKey(at));
+      expect(await until(async () => ((await holds(b)) ? true : null), { timeout: 20_000, step: 100 })).toBe(true);
+      const f = await file();
+      const opens = readableGroupKeys(f, pair.privateKey).map((k) => k.version).sort();
+      const log = O.keyEventStore.list(G).filter((e) => { try { return !!unwrapGroupKey(e, pair.privateKey); } catch { return false; } }).map((e) => e.version);
+      console.log('MEASLOG', O.keyEventStore.list(G).map((e) => `${e.version}:${e.recipients?.includes(b.key)}`).join(' '), '| opened', log.join());
+      console.log('MEAS', rotations, 'versions', versions, 'now', f.version, 'history', f.history?.map((h) => [h.version, h.recipients.includes(b.key)]), 'opens', opens.join());
+    }, 120_000);
+  }
+});

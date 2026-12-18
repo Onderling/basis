@@ -54,8 +54,11 @@ catalogue baseline until it is.
   its owner named), never when the key was already a recipient, never re-attributed, removed by this device's revoke.
   An address on a roster row is not used: a link proof does not bind a person. The controller and the device's own key
   are kept; a key no grant here noted ('unmapped': a holder another instance granted) and one it cannot place are kept
-  and counted; a read that fails revokes nothing. A recipient-sealed (p3) circle is skipped out loud, once per circle
-  per start. The round's line carries counts only. Holders another instance granted wait for a link proof that binds
+  and counted; a read that fails revokes nothing. An address the member's current person key no longer vouches for
+  (`droppedAddresses` on the row) leaves the key by a forward rotation once another address of theirs is vouched for; a
+  vouched address without the key (`vouchedAddresses`; it arrived before the person key did) is granted it. The round
+  also runs when a person key lands. In a recipient-sealed (p3) circle only that grant runs; the rest is skipped out
+  loud, once per circle per start. The round's line carries counts only. Holders another instance granted wait for a link proof that binds
   the person.
 - **One invite's state** (`pinboard` op `getCurrentMembershipCode {groupId, code?}`): without `code`, the circle's
   current code (admins, and members when the circle's mode is peer-distributable); with `code`, that code's `state`

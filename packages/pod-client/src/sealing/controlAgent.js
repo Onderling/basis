@@ -229,21 +229,27 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
      * Revoke a device: rotate the group key to every current holder MINUS the device's sealing
      * key. `policy: 'ban'` additionally re-seals history to exclude it (the stolen-device
      * default — nothing pod-fetchable remains for the island; what it already downloaded cannot
-     * be clawed back, by any system).
+     * be clawed back, by any system). A ban of a key that is in no current audience but still in the history (a
+     * graceful rotation took it out first) re-seals the history without it: no rotation, no key event.
      */
     async revokeRecipient({ publicKey, policy = 'ban', stillOut = null } = {}) {
       if (typeof publicKey !== 'string' || !publicKey) throw new Error('revokeRecipient: publicKey required');
       // `stillOut` (the audience round): asked on EVERY compute, so a holder re-admitted between the round's read and this
       // write is not rotated out: anything but a plain true drops the change
+      let rotated = false;
       const { written, base } = await changeKeyResource(keyStore, async (cur) => {
-        if (!cur || !(cur.recipients ?? []).includes(publicKey)) return null;
+        rotated = !!cur && (cur.recipients ?? []).includes(publicKey);
+        const inHistory = policy === 'ban' && (cur?.history ?? []).some((h) => h?.recipients?.includes?.(publicKey));
+        if (!rotated && !inHistory) return null;
         if (typeof stillOut === 'function' && (await stillOut()) !== true) return null;
+        if (!rotated) return banFromHistory(cur, { excludePubKey: publicKey, controllerPrivateKey: controllerKey.privateKey });
         const holders = new Set(cur.recipients ?? []);
         holders.delete(publicKey);
         const next = rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...holders]) });
         return policy === 'ban' ? banFromHistory(next, { excludePubKey: publicKey, controllerPrivateKey: controllerKey.privateKey }) : next;
       });
       if (!written) return { keyResource: base ?? null, rotated: false };
+      if (!rotated) return { keyResource: written, rotated: false, resealed: true };
       await emitKeyEvent(written);
       return { keyResource: written, rotated: true };
     },

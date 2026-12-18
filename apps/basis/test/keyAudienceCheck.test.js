@@ -144,3 +144,75 @@ describe('the audience round: an old address of a member who is in', () => {
     expect(r.revoked).toBe(0);
   });
 });
+
+// What the member's CURRENT person key vouches for (the roster's `vouchedAddresses`), and what it no longer does.
+describe('the audience round: the word of the current person key', () => {
+  const keyOf = (a) => `key:${a}`;
+  /** The fake with its granting half and a history, recording how each key left. */
+  const producerOf = (recipients, notes, { history = [], banned = [] } = {}) => {
+    const p = fakeProducer(recipients, notes);
+    p.file.history = history; p.how = []; p.granted = [];
+    const revoke = p.controlAgent.revokeRecipient;
+    p.controlAgent.revokeRecipient = async (a) => {
+      p.how.push(`${a.policy}:${a.publicKey}`);
+      if (p.file.recipients.includes(a.publicKey)) return revoke(a);
+      if ((await a.stillOut()) !== true) return { rotated: false };
+      for (const h of p.file.history) h.recipients = h.recipients.filter((k) => k !== a.publicKey);
+      return { rotated: false, resealed: true };
+    };
+    p.controlAgent.grantRecipient = async ({ publicKey, isMember }) => {
+      if ((await isMember()) !== true) return { granted: false };
+      p.granted.push(publicKey); p.file.recipients.push(publicKey); return { granted: true };
+    };
+    p.keyHolders.isBanned = (k) => banned.includes(k);
+    p.keyHolders.note = async (k, who) => { p.notes[k] ??= who; };
+    return p;
+  };
+  const run = (p, rows, status = { bea: 'in' }, extra = {}) => checkKeyAudience({
+    circleId: 'c', producer: p, storagePosture: 'p2', log: quiet, keyOfAddress: keyOf,
+    memberStatusOf: async (_c, who) => status[who] ?? null, rowsOf: async () => rows, ...extra,
+  });
+
+  it('a dropped address leaves by a forward rotation, its note stays, and only once another address is vouched for', async () => {
+    const p = producerOf(['controller', 'own', 'key:b-old'], { 'key:b-old': 'bea' });
+    await run(p, [{ webid: 'bea', droppedAddresses: ['b-old'] }]);
+    expect(p.how, 'the member has no other address that stands').toEqual([]);
+    const r = await run(p, [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }]);
+    expect(p.how).toEqual(['graceful:key:b-old']);
+    expect(r.counts).toMatchObject({ revoked: 1, dropped: 1, granted: 1 });
+    expect(p.notes['key:b-old']).toBe('bea');
+  });
+
+  it('retired after it was dropped: its key is banned from the history it is still in', async () => {
+    const p = producerOf(['controller', 'own', 'key:b-new'], { 'key:b-old': 'bea', 'key:b-new': 'bea' }, { history: [{ version: 1, recipients: ['controller', 'key:b-old'] }] });
+    const rows = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], retiredAddresses: [{ address: 'b-old' }] }];
+    const r = await run(p, rows);
+    expect(p.how).toEqual(['ban:key:b-old']);
+    expect(r.counts).toMatchObject({ revoked: 0, retired: 1 });
+    await run(p, rows);
+    expect(p.how, 'once').toHaveLength(1);
+  });
+
+  it('another member\'s key named as dropped stays where it is', async () => {
+    const p = producerOf(['controller', 'own', 'key:x', 'key:m'], { 'key:x': 'xan', 'key:m': 'mia' });
+    await run(p, [{ webid: 'mia', circleAddress: 'm', vouchedAddresses: ['m'], droppedAddresses: ['x'] }], { mia: 'in', xan: 'in' });
+    expect(p.how).toEqual([]);
+  });
+
+  it('grants only a vouched address of a member who is in, never a banned key, and asks again inside the write', async () => {
+    const rows = [
+      { webid: 'bea', circleAddress: 'b', circleAddresses: ['b', 'wordless'], vouchedAddresses: ['b', 'banned'] },
+      { webid: 'cas', circleAddress: 'c', vouchedAddresses: ['c'] },
+      { webid: 'dan', circleAddress: 'd', vouchedAddresses: ['d'] },
+    ];
+    const p = producerOf(['controller', 'own'], {}, { banned: ['key:banned'] });
+    const r = await run(p, rows, { bea: 'in', cas: 'out', dan: null });
+    expect(p.granted).toEqual(['key:b']);
+    expect(r.counts.granted).toBe(1);
+    expect(p.notes['key:b']).toBe('bea');
+    const q = producerOf(['controller', 'own'], {});
+    let reads = 0;
+    await run(q, null, { bea: 'in' }, { rowsOf: async () => (reads++ === 0 ? [rows[0]] : [{ webid: 'bea' }]) });
+    expect(q.granted, 'its word no longer stood at the write').toEqual([]);
+  });
+});

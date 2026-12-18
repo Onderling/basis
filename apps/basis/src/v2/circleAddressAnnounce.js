@@ -522,6 +522,14 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         // whatever proof the teller holds, and an unchecked one must not replace the word the row keeps (part 3)
         if (verifyMemberProof(one, row?.personKey ?? null)) admitted.push({ ...one, wordChecked: true });
         else if (addressesOf(row).includes(one.circleAddress)) admitted.push(one);
+        // FROM THE MEMBER THEMSELF, one version ahead: a re-key said before the member's own lane held the statement, and
+        // nothing says it again. The row holds it until that key folds: kept with its word and never as the primary, the
+        // roster shows an address only on a word at the member's current version (deriveRoster), so it appears when the
+        // statement folds and never before; dropped with the member. Only the next version and only from an address the
+        // row already gives the member, so nobody else can fill a member's row with words this device cannot check.
+        else if (ahead() && memberProofVersion(one.memberProof) === row.personKey.version + 1 && addressesOf(row).includes(fromPeerAddr)) {
+          admitted.push({ ...one, primary: false, wordWaits: true });
+        }
         else if (ahead() || keyNotHere()) notYet += 1;
         else newWithoutMember += 1;
         continue;
@@ -553,7 +561,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           circleAddressProof: one.circleAddressProof,
           // the member's choice of primary rides the announcement (sync-policy §12)
           ...(one.primary ? { primary: true } : {}),
-          ...(one.wordChecked ? { memberProof: one.memberProof } : {}),
+          ...((one.wordChecked || one.wordWaits) ? { memberProof: one.memberProof } : {}),
           // somebody not on the roster here: kept apart from any row of a join they made before (circleAddress.js)
           ...(one.notYetMember ? { notOnRoster: true } : {}),
           // The member's release rides along, completing the roster projection (a released name

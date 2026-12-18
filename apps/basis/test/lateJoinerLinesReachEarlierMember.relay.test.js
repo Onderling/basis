@@ -15,6 +15,9 @@
  *
  * The shape is the seed's own calls (bootPeople, the founder's invites); P is helped by nothing the product does not do
  * at a join: it registers its circle address, as the app does after every join, and no harness key binding.
+ * A line may come late, and that is not this test's subject: the last to join learns the other addresses from the founder
+ * alone, after everyone who joined before, and its line waits for that (7 to 25 s measured, 2026-12-18). Hence the wait; a
+ * line still missing after it is lost, and the failure says what its sender last knew of P.
  * Sizes for a one-off run at the seed's size: LATE_JOINER_MEMBERS=14 LATE_JOINER_LINES=200.
  */
 import { describe, it, expect, afterAll } from 'vitest';
@@ -23,6 +26,7 @@ import { bootPeople, rosterOf, untilTrue } from '../../e2e-journeys/journeys/_ap
 import { createCircle, joinExistingCircle, bindCircleAddresses, sendCircleChat } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { CHAT_LANE } from '../src/v2/chatManifest.js';
+import { ON_ITS_WAY } from '../src/v2/chatRail.js';
 import { createRequire } from 'node:module';
 
 // the relay's OWN copy of `ws` (it resolves its own; the app's copy never sees a relay frame)
@@ -43,10 +47,19 @@ WebSocket.prototype.send = function countOverRate(data, ...rest) {
 let GROUP;
 const MEMBERS = Number(process.env.LATE_JOINER_MEMBERS ?? 12);
 const LINES = Number(process.env.LATE_JOINER_LINES ?? MEMBERS + 1);   // by default one line from each writer
+const WAIT_MS = 60_000;   // past the slowest line measured (24.5 s)
 let relay = null;
 afterAll(async () => { await relay?.stop?.(); WebSocket.prototype.send = wsSend; });
 
 const heldBy = (node) => new Set(node.chatEventLog.query({}).filter((e) => e?.type === CHAT_LANE && e?.payload?.circleId === GROUP).map((e) => e.id));
+
+/** What the sender last knew of `who` for this line: its first fan's answer, and whether its log says the line still waits for them. */
+const lastSaidOf = (sender, msgId, firstFan, who) => {
+  const first = (firstFan?.outcomes ?? []).find((o) => o?.webid === who.pubKey)?.outcome ?? 'not named';
+  const newest = sender.chatEventLog.query({}).find((e) => e?.type === 'delivery-state' && e.payload?.state === ON_ITS_WAY && e.payload?.msgId === msgId);
+  if (!newest) return `${first}, no wait on the sender's log`;
+  return `${first}, then ${(newest.payload.waiting ?? []).includes(who.pubKey) ? 'still waiting for an address' : 'told again'}`;
+};
 
 describe('lines of a member who joins after you', () => {
   it('the member who joined first holds the lines of every member who joined after it', async () => {
@@ -68,17 +81,19 @@ describe('lines of a member who joins after you', () => {
     await Promise.all(writers.map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GROUP })));
     expect((await rosterOf(F, GROUP)).length).toBe(MEMBERS + 2);
     // as the seed: line i from writer i % writers, a breath every 20
+    const firstFan = [];
     for (let i = 0; i < LINES; i += 1) {
       const r = await sendCircleChat(writers[i % writers.length], { groupId: GROUP, msgId: `${GROUP}-m${i}`, text: `regel ${i}`, ts: Date.now() });
       expect(r?.error ?? null, `line ${i} left`).toBeNull();
+      firstFan.push(r);
       if (i % 20 === 19) await new Promise((res) => setTimeout(res, 300));
     }
     const want = Array.from({ length: LINES }, (_, i) => `${GROUP}-m${i}`);
-    await untilTrue(() => want.every((id) => heldBy(P).has(id)), 20000, 250);
+    await untilTrue(() => want.every((id) => heldBy(P).has(id)), WAIT_MS, 250);
     console.info(`[late-joiner] ${MEMBERS} members, ${LINES} lines: the relay refused ${overRate} frame(s) as over-rate (of ${framesSeen} frames seen)`);
     const held = heldBy(P);
-    const missingByWriter = {};
-    for (const [i, id] of want.entries()) if (!held.has(id)) missingByWriter[`w${i % writers.length}`] = (missingByWriter[`w${i % writers.length}`] ?? 0) + 1;
-    expect(missingByWriter, 'lines P does not hold, by writer (w0 = the founder)').toEqual({});
+    const missing = Object.fromEntries(want.map((id, i) => [id, i]).filter(([id]) => !held.has(id))
+      .map(([id, i]) => [`line ${i} of w${i % writers.length}`, lastSaidOf(writers[i % writers.length], id, firstFan[i], P)]));
+    expect(missing, `lines P does not hold (w0 = the founder), and what their sender last knew of P: ${JSON.stringify(missing)}`).toEqual({});
   }, 600000);
 });

@@ -97,6 +97,10 @@ describe('a circle left on one device is left on the person\'s others', () => {
     expect(sharesX(A), 'A\'s own index still counts B as sharing X: its person-key chain is still served to B').toBe(false);
     await reindexCircle({ agent: A.agent, circleId: X });   // what A's lane does when its own leave lands there
     expect(sharesX(A), 'the leave landing on A\'s own lane put X back in its index').toBe(false);
+    await bindCircleAddressKeysFor({ agent: A.agent, circleId: X });   // what a member of X who writes to A makes A do
+    expect(sharesX(A), 'binding the addresses of X put it back in A\'s index').toBe(false);
+    await feedHouseholdRoster({ agent: A.agent, circleId: X });
+    expect(sharesX(A), 'feeding the roster of X put it back in A\'s index').toBe(false);
 
     // A2 FOLLOWS: X leaves its list, its registry, its rosters — and it says nothing on the lane
     // the follow is done when BOTH halves are: the marker takes the circle off the list first and the registry record

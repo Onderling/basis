@@ -5,7 +5,7 @@
  * circle's peers; else a removed member is served as if still in the circle until the next start.
  */
 import { describe, it, expect } from 'vitest';
-import { feedHouseholdRoster, bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
+import { feedHouseholdRoster, bindCircleAddressKeysFor, reindexCircle } from '../src/v2/householdRosterPairing.js';
 import { GroupsIndex } from '../src/v2/groupsIndex.js';
 import { membershipLanded } from '../src/v2/circleLanes.js';
 
@@ -76,5 +76,42 @@ describe('the groups index follows the roster down, as the circle peers do', () 
     membersRead = 'fails';   // the feed's own full read fails this time
     await feedHouseholdRoster({ agent, circleId: 'c1' });
     expect(agent._circleGroupsIndex.groupsFor('bea'), 'the narrow read took out a key it does not carry').toEqual(['c1']);
+  });
+});
+
+describe('whether this person is out of the circle is asked only when the read does not show them in it', () => {
+  // `listMyCircles` folds every circle; at start every circle is written, so asking it each time folded circles squared
+  const withCircles = (mine, rows) => {
+    const agent = agentWith({ current: rows });
+    const read = agent.callSkill;
+    agent.asked = 0;
+    agent.callSkill = async (app, op, args) => { if (op === 'listMyCircles') { agent.asked += 1; return mine; } return read(app, op, args); };
+    return agent;
+  };
+  const bea = { addr: 'bea', webid: 'bea' };
+
+  it('eight circles this person is in: none of the writers asks', async () => {
+    const agent = withCircles({ circles: [], left: [], removed: [] }, [{ addr: 'me-c', webid: 'me' }, bea]);
+    const circles = Array.from({ length: 8 }, (_, i) => `c${i}`);
+    for (const circleId of circles) { await bindCircleAddressKeysFor({ agent, circleId }); await feedHouseholdRoster({ agent, circleId }); await reindexCircle({ agent, circleId }); }
+    expect(agent._circleGroupsIndex.groupsFor('bea')).toEqual(circles);
+    expect(agent.asked).toBe(0);
+  });
+
+  for (const [how, mine] of [['left', { left: ['c1'] }], ['was removed from', { left: [], removed: [{ id: 'c1', name: null }] }]]) {
+    it(`a circle this person ${how} stays out, whichever read writes it`, async () => {
+      const agent = withCircles(mine, [bea]);
+      for (const write of [bindCircleAddressKeysFor, feedHouseholdRoster, reindexCircle]) {
+        agent._circleGroupsIndex.add('c1', 'bea');
+        await write({ agent, circleId: 'c1' });
+        expect(agent._circleGroupsIndex.groupsFor('bea'), write.name).toEqual([]);
+      }
+    });
+  }
+
+  it('a joiner whose own row has not landed yet is in it', async () => {
+    const agent = withCircles({ circles: ['c1'], left: [], removed: [] }, [bea]);
+    await bindCircleAddressKeysFor({ agent, circleId: 'c1' });
+    expect(agent._circleGroupsIndex.groupsFor('bea')).toEqual(['c1']);
   });
 });

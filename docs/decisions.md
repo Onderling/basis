@@ -3368,5 +3368,9 @@ waited for a catch-up.
 its own lane's fan, under the same message id, once, to that member alone. No new store.
 
 **Limits, named:** the memory is this run's alone: after a restart of the sender in between, the member's catch-up brings
-it (the entry above). The bubble keeps saying the line failed, also once it was told again: a failure is final on the
-bubble until the person retries, and a retry lands once, by its id.
+it (the entry above).
+
+**The bubble (Fable ruled, the same day):** telling a line again is a retry, so its bubble does what a tap on retry does:
+from failed, through sending, to maybe-received, and never further without a receipt. Only when nobody's copy is refused
+or failed any more; a copy this device let go because its time ran out or the hold was full keeps the bubble on failed.
+The sender's memory says it on the log (`delivery-state`) and the bubble follows the log, on every shell.

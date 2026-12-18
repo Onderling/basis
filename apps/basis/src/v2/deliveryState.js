@@ -95,6 +95,10 @@ export const DELIVERY_REASON_LABELS = Object.freeze({
   'wire-peer-older': 'circle.chat.delivery.wire_peer_older',
 });
 
+/** Beside a failure: this device let a held copy go (its time ran out, or the hold was full), and nothing sends that one
+ *  again but a retry. It has no words of its own; it keeps another member's re-tell from calling the line sent. */
+export const HOLD_LET_GO = 'hold-let-go';
+
 /**
  * WHO A LINE STILL WAITS FOR: the `state` of the silent `delivery-state` log entry a circle fan writes when some members
  * had no address yet (`{ msgId, state: 'on-its-way', waiting, reached, of }`). NOT a rung of the ladder — a side fact

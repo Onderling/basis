@@ -3295,3 +3295,23 @@ Both belong with governed admissions, after the alpha.
 **Alternatives:** *keep the closing of any admin who was one when they closed it*: the device cannot prove when a role
 ended, so a removed admin could still close on a roster of their choosing. *Ask the remaining admins to confirm old
 closings*: a new act and screen, after the alpha with governed admissions.
+
+## 2026-12-18 — A membership copy that was already held when the sender gave up on its address is told again too (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** after some deliveries unanswered a device gives up on an address until it shows life. Since 2026-12-17 a
+membership statement refused in that time is remembered and told again when the address is back. A copy that was held
+just before it was not: the flush that gave up dropped it, and the fan had heard "held". A slow member then never got
+that statement, a lost phone's revoke for one, until a catch-up.
+
+**Decision:** the secure agent hands a held message it drops for this reason back with its payload (`onHeldRefused`), and a
+membership copy is remembered like a refused one (`membershipLateRecipient.js` `heldRefused`): told again at the address's
+next sign of life, to that member.
+
+**Limits, named:** the memory of what to tell again is this run's alone, while the verdict that an address is given up on is
+kept over a restart (six hours). After a restart in between, the statement reaches the member by the catch-up only. A
+copy dropped because it was held too long, or because the hold was full, is not told again: the catch-up covers it.
+The group-key statements' fan has no such memory.

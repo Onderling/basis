@@ -12,12 +12,24 @@
  * of another lane (an item, a chat line) is remembered with its own retell — its lane's broadcast — beside the default one.
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { MEMBERSHIP_BROADCAST } from './membershipRail.js';
 
 /** How long a fanned statement is remembered for a late recipient (after that, the catch-up covers it). */
 export const LATE_RECIPIENT_WINDOW_MS = param({ key: 'membership.lateRecipientWindowMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 10 * 60_000 });
 
 /**
+ * What the secure agent reports of an address it gave up on, handed to the memory below (made later than the agent, so by
+ * reference): a held copy it dropped, and the address showing life.
+ * @param {{current: object|null}} ref
+ */
+export const givenUpHooks = (ref) => ({
+  onHeldRefused: (dropped) => { ref.current?.heldRefused(dropped).catch(() => { /* the catch-up remains */ }); },
+  onAddressReinstated: (addr) => { ref.current?.reinstated(addr).catch(() => { /* the catch-up remains */ }); },
+});
+
+/**
  * @param {object} a
+ * @param {(circleId: string) => Promise<object[]>} [a.rowsOf]  the circle's roster rows: whose address a dropped copy went to
  * @param {(circleId: string, statement: object) => Promise<any>} a.retell  the broadcast, as the fan sends it
  * @param {() => number} [a.now]
  * @param {number} [a.windowMs]
@@ -25,7 +37,7 @@ export const LATE_RECIPIENT_WINDOW_MS = param({ key: 'membership.lateRecipientWi
  *             holds: (circleId: string) => boolean, fanned: (circleId: string, statement: object, reached: string[]) => void,
  *             rosterAddresses: (circleId: string, addresses: string[]) => Promise<number> }}
  */
-export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LATE_RECIPIENT_WINDOW_MS, keep = null } = {}) {
+export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LATE_RECIPIENT_WINDOW_MS, keep = null, rowsOf = null } = {}) {
   if (typeof retell !== 'function') throw new Error('makeLateRecipientRetell: `retell` is required');
   const byCircle = new Map();   // circleId → Array<{ statement, reached: Set<string>, at }>
   // members a fan had NO ADDRESS for (circleId → webid → since): past the window with still none, the person is told
@@ -50,7 +62,7 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
     if (list.length) byCircle.set(circleId, list); else byCircle.delete(circleId);
     return list;
   };
-  return {
+  const memory = {
     /** The window this memory keeps (the caller schedules its own look once it has passed). */
     windowMs,
     /** The fan reached these current members nowhere: they have no circle address on this device's roster yet. */
@@ -108,6 +120,18 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
         (e.refused ??= new Map()).set(r.addr, r.webid ?? null);
       }
     },
+    /**
+     * A membership copy that was already HELD for an address is dropped as the sender gives up on it: the same as one
+     * refused after that (`notReached`). The fan heard "held" for it, so only the sender's own report says it is gone.
+     */
+    async heldRefused({ addr, payload } = {}) {
+      if (!addr || payload?.subtype !== MEMBERSHIP_BROADCAST) return;
+      const { circleId, event } = payload;
+      memory.notReached(circleId, event, [{ addr }]);   // at once: the address may show life before the roster is read
+      const row = ((await rowsOf?.(circleId)) ?? []).find((m) => [m?.circleAddress, ...(m?.circleAddresses ?? []), m?.webid].includes(addr));
+      const e = (byCircle.get(circleId) ?? []).find((x) => x.statement?.body?.hash === event?.body?.hash);
+      if (row?.webid && e?.refused?.has(addr)) e.refused.set(addr, row.webid);
+    },
     /** An address the sender had given up on shows life: every statement whose copy to it was refused is told again,
      *  to that member alone (`{ only: [webid] }`), once. */
     async reinstated(addr) {
@@ -141,4 +165,5 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
       return told;
     },
   };
+  return memory;
 }

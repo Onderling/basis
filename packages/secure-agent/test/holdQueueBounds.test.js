@@ -125,6 +125,21 @@ describe('hold queue — giving up on a dead address', () => {
     await a.shutdown();
   }, 15_000);
 
+  it('a message already held when a flush gives up is handed back with its payload, so its sender can send it again', async () => {
+    const refused = []; const dropped = [];
+    const a = await agent({ holdMaxDeliveryFailures: 2, onHeldRefused: (r) => refused.push(r), onHoldDropped: (d) => dropped.push(d.reason) });
+    await a.addSecureTransport('relay', new BlackHoleTransport(new InternalBus(), a.identity.pubKey));
+    await a.presenceSignal(DEAD);                                  // it answered once, then went silent
+    const payload = { msgId: 'g1', subtype: 'some-statement' };
+    expect((await a.peer.sendTo(DEAD, payload, HOLD)).held).toBe(true);
+    expect(refused, 'held, not given up on yet').toEqual([]);
+    await a.flushHeld();                                           // the second failure: given up, in the flush
+    expect(a.holdStats().givenUpOn).toBe(1);
+    expect(dropped).toEqual(['peer-unreachable']);
+    expect(refused).toEqual([{ addr: DEAD, payload: expect.objectContaining(payload) }]);
+    await a.shutdown();
+  }, 15_000);
+
   it('once given up, a send is refused WITHOUT touching the wire', async () => {
     const a = await agent({ holdMaxDeliveryFailures: 1 });
     const relay = new BlackHoleTransport(new InternalBus(), a.identity.pubKey);

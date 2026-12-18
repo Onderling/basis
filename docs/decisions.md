@@ -3400,6 +3400,17 @@ key lands, does the rest:
 yet. A ban takes it out of the history as well, and it would lose what it could read. When the address is retired after
 all, the ban still reaches the history.
 
+**When such a device comes back** with a word of the current person key, it also gets the versions since it last held the
+key, in the key file and on the key lane. Only a device this round took out itself, and only in the same stay of its
+member: the mark beside the grant note names the join that stay began with, so a member who left and joined again never
+gets what was sealed while they were out. A newcomer, and a device that was banned, get the current version only. The
+device is put among each version's recipients, not in an extra envelope beside them: a later ban looks for it there,
+and a ban of somebody else drops the extras.
+
+**On the key lane** two wraps of one key are now both kept when each reaches somebody the other does not (at most 8).
+Before, the larger one won: a version sealed again for a returning device, after a lost device was banned from it, is as
+large as the first, and which of the two stayed was chance.
+
 **Why apart from `retiredAddresses`:** a retirement is signed and has a place in the lane; what a retired address signed
 before it still counts. A dropped address has neither.
 

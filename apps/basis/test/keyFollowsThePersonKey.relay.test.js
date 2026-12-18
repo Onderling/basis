@@ -2,16 +2,17 @@
  * WHO HOLDS A SEALED CIRCLE'S KEY FOLLOWS THE MEMBER'S CURRENT PERSON KEY, on real agents. The announce door gives the
  * key only to an address the roster shows; one kept as waiting gets it from the key owner's round when the person key
  * that vouches for it folds; an address only an older person key vouched for (a lost device held that key too) leaves
- * the key once another address of the member stands, and a good device gets it back at its new word.
+ * the key once another address of the member stands, and a good device gets it back at its new word, with what it missed.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Bootstrap, deriveCircleAddress, signCircleLinkFromSeed, signMemberProof, derivePersonKeySeed, deriveCircleSeed, b64encode } from '@onderling/core';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
-import { readableGroupKeys, unwrapGroupKey } from '@onderling/pod-client/sealing';
+import { readableGroupKeys, readKeyChain, makeOpener } from '@onderling/pod-client/sealing';
 import {
   bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, sealCircleViaProducer, teardown, until, bindCircleAddresses,
 } from './support/pairRealAgents.js';
 import { runKeyAudienceCheck } from '../src/v2/keyAudienceCheck.js';
+import { leaveCircleLocally } from '../src/v2/circleMembershipHygiene.js';
 
 describe('the key of a sealed circle follows the member\'s person key', () => {
   let O; let M; let G; let sealed; let phrase; let profileSeed; let base;
@@ -109,28 +110,52 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     expect(await holds(old), 'the round took a key out of a recipient-sealed circle').toBe(true);
   }, 90_000);
 
+  /** The versions a device opens: from the key file, and from the key events as they reached M over the signed lane. */
+  const opens = async (d) => {
+    const pair = sealingKeyPairFromNetworkKey(b64encode(deriveCircleSeed(d.seed, G)));
+    expect(pair.publicKey).toBe(d.key);
+    const byLane = () => [...new Set(readKeyChain(M.keyEventStore.list(G), { groupId: G, opener: makeOpener(pair.privateKey) }).map((k) => k.version))].sort();
+    return { byFile: readableGroupKeys(await file(), pair.privateKey).map((k) => k.version).sort(), byLane };
+  };
+  const everyVersion = async () => Array.from({ length: (await file()).version }, (_, i) => i + 1);
+
   for (const rotations of [1, 2]) {
     it(`a good second device, away through ${rotations} change(s) of the person key, reads all of it at its new word`, async () => {
       const b = device(81);
-      const pair = sealingKeyPairFromNetworkKey(b64encode(deriveCircleSeed(b.seed, G)));
-      expect(pair.publicKey).toBe(b.key);
       await announce(b, trueKey(base));
       expect(await holds(b)).toBe(true);
-      const versions = [(await file()).version];
       let at = base;
-      for (let i = 0; i < rotations; i += 1) {
-        at = await nextPersonKey(`lost-device-${i}`);
-        await round(); await round();
-        versions.push((await file()).version);
-      }
+      for (let i = 0; i < rotations; i += 1) { at = await nextPersonKey(`lost-device-${i}`); await round(); await round(); }
       expect(await holds(b)).toBe(false);
+      expect((await opens(b)).byFile).toEqual([1]);
       await announce(b, trueKey(at));
-      expect(await until(async () => ((await holds(b)) ? true : null), { timeout: 20_000, step: 100 })).toBe(true);
-      const f = await file();
-      const opens = readableGroupKeys(f, pair.privateKey).map((k) => k.version).sort();
-      const log = O.keyEventStore.list(G).filter((e) => { try { return !!unwrapGroupKey(e, pair.privateKey); } catch { return false; } }).map((e) => e.version);
-      console.log('MEASLOG', O.keyEventStore.list(G).map((e) => `${e.version}:${e.recipients?.includes(b.key)}`).join(' '), '| opened', log.join());
-      console.log('MEAS', rotations, 'versions', versions, 'now', f.version, 'history', f.history?.map((h) => [h.version, h.recipients.includes(b.key)]), 'opens', opens.join());
+      const all = await everyVersion();
+      expect(all.length, 'versions came and went while it was away').toBeGreaterThan(2);
+      expect(await until(async () => ((await opens(b)).byFile.length === all.length ? true : null), { timeout: 20_000, step: 100 }), 'the key file').toBe(true);
+      const { byLane } = await opens(b);
+      expect(await until(() => (byLane().length === all.length ? true : null), { timeout: 20_000, step: 100 }), `the key lane gives ${byLane()}`).toBe(true);
     }, 120_000);
   }
+
+  it('a member who left and joined again, unseen by the key: their device gets nothing of what was sealed while they were out', async () => {
+    const b = device(84);
+    await announce(b, trueKey(base));
+    const at = await nextPersonKey('lost-device');
+    await round(); await round();
+    expect(await holds(b)).toBe(false);
+    expect(sealed.keyHolders.droppedIn(b.key)?.person).toBe(M.pubKey);
+    // M leaves and is let in again while this device has no producer: no key call hears either
+    O.circlePods.delete(G);
+    expect((await leaveCircleLocally({ agent: M.agent, circleId: G }))?.ok ?? true).toBeTruthy();
+    expect(await until(async () => ((await rowOf()) ? null : true), { timeout: 20_000, step: 100 }), 'the owner sees M gone').toBe(true);
+    const back = await joinExistingCircle(O, M, { groupId: G, handle: 'em' });
+    expect(back.joined?.ok, JSON.stringify(back.joined)).toBe(true);
+    await until(async () => ((await rowOf())?.personKey?.version >= at ? true : null), { timeout: 20_000, step: 100 });
+    O.circlePods.set(G, sealed);
+    await announce(b, trueKey((await rowOf()).personKey.version));
+    await round(); await round();
+    const { byFile } = await opens(b); const nowAt = (await file()).version;
+    expect(byFile.filter((v) => v > 1 && v < nowAt), `it opens ${byFile} of ${nowAt}`).toEqual([]);
+    expect(await holds(b), 'the current key it does get').toBe(true);
+  }, 120_000);
 });

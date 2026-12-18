@@ -17,7 +17,7 @@
 // from this agent's in-memory roster, which knows nothing of a device enrolled by grantRecipient, a canonical-share
 // grantee, or a member another device of the founder added — a rebuild silently took the key from all of them.
 
-import { grantMember, rotateGroupKeyResource, buildGroupKeyResource, banFromHistory, unwrapGroupKey } from './groupKeyResource.js';
+import { grantMember, grantMissedVersions, rotateGroupKeyResource, buildGroupKeyResource, banFromHistory, unwrapGroupKey } from './groupKeyResource.js';
 import { buildKeyEvent } from './keyEventsLog.js';
 import { generateGroupKey } from './envelope.js';
 import { changeKeyResource } from './keyResourceWrite.js';
@@ -204,10 +204,12 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
      * or the ACL — the MEMBER stays; one of their readers appears or disappears.
      */
 
-    /** Enroll a device: wrap the current group key to one more recipient (no member-roster change). */
-    async grantRecipient({ publicKey, isMember = null } = {}) {
+    /** Enroll a device: wrap the current group key to one more recipient (no member-roster change). `missed`, asked on
+     *  every compute: a plain true also gives it the versions since it last was a recipient (grantMissedVersions), each
+     *  of them as a key event too. */
+    async grantRecipient({ publicKey, isMember = null, missed = null } = {}) {
       if (typeof publicKey !== 'string' || !publicKey) throw new Error('grantRecipient: publicKey required');
-      let dropped = false;
+      let dropped = false; let granted = false; let versions = [];
       const { written, base } = await changeKeyResource(keyStore, async (cur) => {
         if (!cur) throw new Error('grantRecipient: no group key yet (bootstrap the circle first)');
         // the device's owner, asked on every compute (as a join is): out → no enrolment; no answer → nothing written
@@ -217,12 +219,17 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
           if (answer !== true) throw new MemberUnknownError();
           dropped = false;
         }
-        if ((cur.recipients ?? []).includes(publicKey)) return null;
-        return grantMember(cur, { newRecipient: publicKey, granterPrivateKey: controllerKey.privateKey, currentRecipients: cur.recipients ?? [] });
+        granted = !(cur.recipients ?? []).includes(publicKey);
+        const next = granted ? grantMember(cur, { newRecipient: publicKey, granterPrivateKey: controllerKey.privateKey, currentRecipients: cur.recipients ?? [] }) : cur;
+        const back = typeof missed === 'function' && (await missed()) === true
+          ? grantMissedVersions(next, { recipient: publicKey, controllerPrivateKey: controllerKey.privateKey }) : { resource: next, versions: [] };
+        versions = back.versions;
+        return granted || versions.length ? back.resource : null;
       });
       if (!written) return { keyResource: base, granted: false, ...(dropped ? { dropped: true } : {}) };
-      await emitKeyEvent(written);
-      return { keyResource: written, granted: true };
+      for (const row of versions) await emitKeyEvent(row);
+      if (granted) await emitKeyEvent(written);
+      return { keyResource: written, granted, ...(versions.length ? { missed: versions.length } : {}) };
     },
 
     /**

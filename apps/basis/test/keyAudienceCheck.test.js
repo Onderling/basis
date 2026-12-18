@@ -215,4 +215,32 @@ describe('the audience round: the word of the current person key', () => {
     await run(q, null, { bea: 'in' }, { rowsOf: async () => (reads++ === 0 ? [rows[0]] : [{ webid: 'bea' }]) });
     expect(q.granted, 'its word no longer stood at the write').toEqual([]);
   });
+
+  it('a device taken out is marked with its member\'s stay; back in the same stay it gets what it missed, in another one it does not', async () => {
+    const marks = new Map(); const asked = [];
+    const p = producerOf(['controller', 'own', 'key:b-new', 'key:b-old'], { 'key:b-old': 'bea', 'key:b-new': 'bea' });
+    Object.assign(p.keyHolders, { markDropped: async (k, person, admission) => { marks.set(k, { person, admission }); }, droppedIn: (k) => marks.get(k) ?? null, clearDropped: async (k) => { marks.delete(k); } });
+    const grant = p.controlAgent.grantRecipient;
+    p.controlAgent.grantRecipient = async (a) => { asked.push([a.publicKey, a.missed ? await a.missed() : null]); return grant(a); };
+    let stay = { admission: 'join-1' };
+    const go = (rows) => run(p, rows, { bea: 'in' }, { stayOf: async () => stay });
+    const dropped = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }];
+    const back = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new', 'b-old'] }];
+    await go(dropped);
+    expect(marks.get('key:b-old')).toEqual({ person: 'bea', admission: 'join-1' });
+    await go(back);
+    expect(asked).toEqual([['key:b-old', true]]);
+    expect(marks.size, 'once').toBe(0);
+    await go(dropped);
+    stay = { admission: 'join-2' };
+    await go(back);
+    expect(asked[1], 'left and joined again').toEqual(['key:b-old', false]);
+    expect(marks.size).toBe(0);
+    // the announce door granted it first: the round still brings what it missed
+    stay = { admission: 'join-2' };
+    await go(dropped);
+    p.file.recipients.push('key:b-old');
+    await go(back);
+    expect(asked[2]).toEqual(['key:b-old', true]);
+  });
 });

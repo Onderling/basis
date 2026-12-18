@@ -1034,7 +1034,9 @@ TWO rules, not one, because "same version" covers two different situations:
   · **the same key, wrapped again** — a v1 re-sealed to one more recipient as the roster grows. One must
     win, and it must be the wrap that reaches MORE people: a superset always serves everyone the subset
     served, while "last read" can drop the wrap that added the newcomer on a device that read the two in the
-    other order. Ties break on the lower `sealed`, so every device picks the same one.
+    other order. Equal audiences break on the lower `sealed`, so every device picks the same one. When NEITHER
+    reaches everyone the other does (one still names a banned device, the later one a device that came back),
+    both are kept, up to `MAX_WRAPS_PER_KEY`: the reader trials them, and dropping one would cut somebody off.
   · **two different keys** — two admins rotating at once. Both are kept. The reader trials the whole chain
     (`openAcrossKeyChain`), so content sealed under either opens; discarding one would lose it silently.
 

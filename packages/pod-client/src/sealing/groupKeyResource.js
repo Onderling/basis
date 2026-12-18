@@ -155,6 +155,30 @@ export function grantMember(resource, { newRecipient, granterPrivateKey, current
   return buildGroupKeyResource({ version: resource.version, groupKey, recipients, history });
 }
 
+/**
+ * The versions a returning recipient missed: every retained version after the newest one it is a recipient of, sealed
+ * again with it IN that version's recipients (never an `extra` envelope: a later ban looks for it among the recipients,
+ * and a ban of somebody else drops the extras). One that is in no retained version has missed nothing here: a newcomer
+ * never gets the past. A version without recorded recipients, or one the controller cannot open, is left as it is.
+ * @returns {{ resource: object, versions: Array<object> }}  the resource and the history rows that changed
+ */
+export function grantMissedVersions(resource, { recipient, controllerPrivateKey } = {}) {
+  const history = Array.isArray(resource?.history) ? resource.history : [];
+  const held = Math.max(-1, ...history.filter((h) => h?.recipients?.includes?.(recipient)).map((h) => h.version));
+  const versions = [];
+  if (held < 0) return { resource, versions };
+  const next = history.map((h) => {
+    if (!h || typeof h.sealed !== 'string' || !Array.isArray(h.recipients) || h.version <= held || h.recipients.includes(recipient)) return h;
+    let key;
+    try { key = open(h.sealed, controllerPrivateKey); } catch { return h; }
+    const recipients = [...h.recipients, recipient];
+    const row = { ...h, members: recipients.length, recipients, sealed: seal(key, recipients) };
+    versions.push(row);
+    return row;
+  });
+  return versions.length ? { resource: { ...resource, history: next }, versions } : { resource, versions };
+}
+
 /** revoke / rotate — a NEW group key + version, sealed to the given roster (omit the departed member to
  *  revoke). The OUTGOING version is APPENDED to `history` (retained, still wrapped to its own recipients) so
  *  remaining recipients can still open pre-rotation content; the revoked recipient — absent from the new

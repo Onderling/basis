@@ -78,6 +78,17 @@ export function keyIdOf(groupKey) {
  */
 export const MAX_KEYS_PER_VERSION = 3;
 
+/** The most wraps of ONE key kept beside each other, each reaching somebody the others do not. A version sealed again
+ *  for a returning device after a lost one was banned makes two; the widest are kept. */
+export const MAX_WRAPS_PER_KEY = 8;
+
+/** How many a wrap reaches. */
+const reach = (e) => (Array.isArray(e.recipients) ? e.recipients.length : (e.members ?? 0));
+const widestFirst = (a, b) => (reach(b) - reach(a)) || (String(a.sealed) < String(b.sealed) ? -1 : 1);
+/** Does `wide` reach everyone `e` does? Where either names no recipients, the count decides. */
+const servesAllOf = (wide, e) => !Array.isArray(wide.recipients) || !Array.isArray(e.recipients)
+  || e.recipients.every((r) => wide.recipients.includes(r));
+
 /**
  * Collapse a list of key-events for one circle into the events that must be kept.
  *
@@ -86,7 +97,9 @@ export const MAX_KEYS_PER_VERSION = 3;
  *   · **the same key, wrapped again** — a v1 re-sealed to one more recipient as the roster grows. One must
  *     win, and it must be the wrap that reaches MORE people: a superset always serves everyone the subset
  *     served, while "last read" can drop the wrap that added the newcomer on a device that read the two in the
- *     other order. Ties break on the lower `sealed`, so every device picks the same one.
+ *     other order. Equal audiences break on the lower `sealed`, so every device picks the same one. When NEITHER
+ *     reaches everyone the other does (one still names a banned device, the later one a device that came back),
+ *     both are kept, up to `MAX_WRAPS_PER_KEY`: the reader trials them, and dropping one would cut somebody off.
  *   · **two different keys** — two admins rotating at once. Both are kept. The reader trials the whole chain
  *     (`openAcrossKeyChain`), so content sealed under either opens; discarding one would lose it silently.
  *
@@ -94,7 +107,7 @@ export const MAX_KEYS_PER_VERSION = 3;
  * every device drops the same ones.
  */
 export function collapseKeyEvents(events) {
-  const byKey = new Map();                       // `${version}:${keyId}` → the winning wrap
+  const byKey = new Map();                       // `${version}:${keyId}` → the wraps kept, widest first
   // An event minted BEFORE keyIds existed carries none. All such events at one version are treated as ONE key
   // (`legacy`), collapsed by the re-wrap rule — because on every circle that exists today they ARE one key
   // (v1, re-wrapped as the roster grew). Treating each old wrap as its own key would count them toward the cap
@@ -102,24 +115,23 @@ export function collapseKeyEvents(events) {
   const LEGACY = 'legacy';
   for (const e of events) {
     const id = `${e.version}:${e.keyId ?? LEGACY}`;
-    const held = byKey.get(id);
-    if (!held) { byKey.set(id, e); continue; }
-    const mine = Array.isArray(e.recipients) ? e.recipients.length : (e.members ?? 0);
-    const theirs = Array.isArray(held.recipients) ? held.recipients.length : (held.members ?? 0);
-    if (mine > theirs || (mine === theirs && String(e.sealed) < String(held.sealed))) byKey.set(id, e);
+    byKey.set(id, [...(byKey.get(id) ?? []), e]);
   }
   const perVersion = new Map();
-  for (const e of byKey.values()) {
-    const list = perVersion.get(e.version) ?? [];
-    list.push(e); perVersion.set(e.version, list);
+  for (const wraps of byKey.values()) {
+    const kept = [];
+    for (const e of wraps.sort(widestFirst)) if (!kept.some((k) => servesAllOf(k, e))) kept.push(e);
+    const list = perVersion.get(wraps[0].version) ?? [];
+    list.push(...kept.slice(0, MAX_WRAPS_PER_KEY)); perVersion.set(wraps[0].version, list);
   }
   const out = [];
   for (const [, list] of perVersion) {
     // Stable everywhere: by keyId, so the cap drops the same events on every device. The legacy row (no keyId)
     // never counts toward the cap: it is the key every existing circle already holds, not a minted one.
     const legacy = list.filter((e) => e.keyId == null);
-    const named = list.filter((e) => e.keyId != null).sort((x, y) => (String(x.keyId) < String(y.keyId) ? -1 : 1));
-    out.push(...legacy, ...named.slice(0, MAX_KEYS_PER_VERSION));
+    const named = list.filter((e) => e.keyId != null);
+    const ids = [...new Set(named.map((e) => String(e.keyId)))].sort().slice(0, MAX_KEYS_PER_VERSION);
+    out.push(...legacy, ...ids.flatMap((id) => named.filter((e) => String(e.keyId) === id)));
   }
   return out.sort((a, b) => a.version - b.version);
 }
@@ -205,7 +217,9 @@ export function foldKeyEvents(events, { groupId } = {}) {
   // CURRENT is still exactly one event, and every device picks the same one: the lowest `keyId` at the newest
   // version. That is not an election over what is TRUE — both keys are true and both are kept below — it is an
   // agreement about what to SEAL WITH next, so the race heals on the following write instead of forking again.
-  const current = [...atNewest].sort((a, b) => (String(a.keyId ?? a.sealed) < String(b.keyId ?? b.sealed) ? -1 : 1))[0];
+  // (of two wraps of that one key: the widest)
+  const idOf = (e) => String(e.keyId ?? e.sealed);
+  const current = [...atNewest].sort((a, b) => (idOf(a) === idOf(b) ? widestFirst(a, b) : idOf(a) < idOf(b) ? -1 : 1))[0];
   const resource = {
     v: 1, version: current.version, members: current.members,
     recipients: current.recipients ?? null, sealed: current.sealed,
@@ -238,7 +252,10 @@ export function readKeyChain(events, { groupId, opener } = {}) {
   for (const h of [...(resource.history ?? [])].reverse()) envs.push({ version: h.version, sealed: h.sealed });
   const chain = [];
   for (const env of envs) {
-    try { chain.push({ version: env.version, groupKey: opener(env.sealed) }); }
+    try {
+      const groupKey = opener(env.sealed);
+      if (!chain.some((k) => k.groupKey === groupKey)) chain.push({ version: env.version, groupKey });   // two wraps of one key: once
+    }
     catch { /* not a recipient of this version — the forward/backward-secrecy denial; omit it */ }
   }
   return chain;

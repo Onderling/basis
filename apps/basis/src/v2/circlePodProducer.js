@@ -236,7 +236,18 @@ export async function createCirclePodProducer({
   const bannedRead = await readJsonCopy(vault, bannedVaultKey);
   const bannedUnreadable = bannedRead === UNREADABLE;
   const bannedKeys = new Set(!bannedUnreadable && Array.isArray(bannedRead) ? bannedRead : []);
+  // THE KEYS THE AUDIENCE ROUND TOOK OUT because their member's current person key no longer vouched for them: whose, and
+  // in which stay of that member (the hash of the join it was). Granted again in the SAME stay, such a device also gets
+  // the versions it missed; a member who left and joined again is in another stay, so never what was sealed while out.
+  const droppedVaultKey = `${groupKeyPrefix}:dropped-holders:${circleId}`;
+  const droppedRead = await readJsonCopy(vault, droppedVaultKey);
+  const droppedUnreadable = droppedRead === UNREADABLE;
+  const droppedHolders = new Map(!droppedUnreadable && droppedRead && typeof droppedRead === 'object' ? Object.entries(droppedRead) : []);
+  const saveDropped = async () => { if (droppedUnreadable) return; try { await vault.set(droppedVaultKey, JSON.stringify(Object.fromEntries(droppedHolders))); } catch { /* best-effort */ } };
   const keyHolders = {
+    droppedIn: (key) => droppedHolders.get(key) ?? null,
+    async markDropped(key, person, admission) { droppedHolders.set(key, { person, admission: admission ?? null }); await saveDropped(); },
+    async clearDropped(key) { if (droppedHolders.delete(key)) await saveDropped(); },
     isBanned: (key) => bannedUnreadable || bannedKeys.has(key),
     async ban(key) {
       if (typeof key !== 'string' || !key || bannedKeys.has(key)) return;
@@ -249,8 +260,11 @@ export async function createCirclePodProducer({
       if (typeof key !== 'string' || !key || typeof person !== 'string' || !person || holderNotes[key]) return false;
       holderNotes[key] = person; await saveHolderNotes(); return true;
     },
-    async forget(key) { if (holdersUnreadable || !(key in holderNotes)) return false; delete holderNotes[key]; await saveHolderNotes(); return true; },
-    forgetPerson: async (person) => { if (holdersUnreadable) return 0; let n = 0; for (const [k, p] of Object.entries(holderNotes)) if (p === person) { delete holderNotes[k]; n += 1; } if (n) await saveHolderNotes(); return n; },
+    async forget(key) { await keyHolders.clearDropped(key); if (holdersUnreadable || !(key in holderNotes)) return false; delete holderNotes[key]; await saveHolderNotes(); return true; },
+    forgetPerson: async (person) => {
+      for (const [k, d] of [...droppedHolders]) if (d?.person === person) await keyHolders.clearDropped(k);
+      if (holdersUnreadable) return 0; let n = 0; for (const [k, p] of Object.entries(holderNotes)) if (p === person) { delete holderNotes[k]; n += 1; } if (n) await saveHolderNotes(); return n;
+    },
   };
   const podAgentsRead = await readJsonCopy(vault, podAgentsVaultKey);
   const podAgentsUnreadable = podAgentsRead === UNREADABLE;   // kept as it is: never written back from an empty start
@@ -496,6 +510,21 @@ export function memberStatusReader(callSkill) {
     try {
       const r = await callSkill('pinboard', 'memberStatus', { groupId, webid, ...(after ? { after } : {}) });
       return r?.status === 'in' || r?.status === 'out' ? r.status : null;
+    } catch { return null; }
+  };
+}
+
+/**
+ * Which STAY a member is in, over the waist: `{ admission }` (the join it began with; null for a founder) while they are
+ * in, null when they are not or it cannot be said.
+ * @param {(app:string, op:string, args:object) => Promise<any>} callSkill
+ * @returns {(groupId:string, webid:string) => Promise<{admission:(string|null)}|null>}
+ */
+export function memberStayReader(callSkill) {
+  return async (groupId, webid) => {
+    try {
+      const r = await callSkill('pinboard', 'memberStatus', { groupId, webid });
+      return r?.status === 'in' ? { admission: r.admission ?? null } : null;
     } catch { return null; }
   };
 }

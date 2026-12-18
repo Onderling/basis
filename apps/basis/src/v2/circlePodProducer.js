@@ -255,6 +255,8 @@ export async function createCirclePodProducer({
       if (!bannedUnreadable) { try { await vault.set(bannedVaultKey, JSON.stringify([...bannedKeys])); } catch { /* held for this session */ } }
     },
     of: (key) => (typeof holderNotes[key] === 'string' ? holderNotes[key] : null),
+    /** Every key noted for this person: each of their devices this device let in. */
+    keysOf: (person) => Object.keys(holderNotes).filter((k) => holderNotes[k] === person),
     async note(key, person) {
       if (holdersUnreadable) return false;
       if (typeof key !== 'string' || !key || typeof person !== 'string' || !person || holderNotes[key]) return false;
@@ -457,8 +459,11 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
     async removeMember({ webId, force, policy, groupId }) {
       if (!webId) return;
       await route(groupId, async (ca) => {
-        const out = await ca.removeMember({ webId, force, policy });
-        if (out?.removed) { const prod = await getProducer(groupId); await prod?.keyHolders?.forgetPerson?.(webId); }
+        // the member's list entry names one key; the notes name every device's. They go only after the write: when it
+        // failed, the audience round still knows whose the keys are
+        const notes = (await getProducer(groupId))?.keyHolders;
+        const out = await ca.removeMember({ webId, force, policy, publicKeys: notes?.keysOf?.(webId) ?? [] });
+        if (out?.removed || out?.taken?.length) await notes?.forgetPerson?.(webId);
         return out;
       }, `revoking ${webId}`, { ownerOnly: true });
     },

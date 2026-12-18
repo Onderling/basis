@@ -30,19 +30,28 @@ function fakeProducer(recipients, notes = {}, { ownsRoot = true, stillOutSeen = 
 const quiet = { info: () => {}, warn: () => {} };
 
 describe('the audience round', () => {
-  it('revokes ONE noted holder who is out per round; keeps the controller, its own key and members who are in', async () => {
+  it('revokes every noted holder who is out, in ONE rotation; keeps the controller, its own key and members who are in', async () => {
     const p = fakeProducer(['controller', 'own', 'kb', 'kc', 'kd'], { kb: 'bea', kc: 'cas', kd: 'dan' });
     const asked = [];
     const status = { bea: 'in', cas: 'out', dan: 'out' };
     const memberStatusOf = async (_c, w) => { asked.push(w); return status[w]; };
     const r = await checkKeyAudience({ circleId: 'c', producer: p, storagePosture: 'p2', memberStatusOf, log: quiet });
-    expect(p.revoked).toEqual(['kc']);
-    expect(p.notes.kc, 'the revoke removes its note').toBeUndefined();
-    expect(r.counts).toMatchObject({ found: 5, revoked: 1 });
+    expect(p.revoked).toEqual(['kc', 'kd']);
+    expect([p.notes.kc, p.notes.kd], 'the revoke removes their notes').toEqual([undefined, undefined]);
+    expect(r.counts).toMatchObject({ found: 5, kept: 3, revoked: 1 });
     expect(asked).not.toContain('controller');
     const r2 = await checkKeyAudience({ circleId: 'c', producer: p, storagePosture: 'p2', memberStatusOf, log: quiet });
-    expect(p.revoked, 'the next one on the next round').toEqual(['kc', 'kd']);
-    expect(r2.revoked).toBe(1);
+    expect(p.revoked, 'nothing left for a next round').toEqual(['kc', 'kd']);
+    expect(r2.revoked).toBe(0);
+  });
+
+  it('of two holders who were out at the read, the one re-admitted before the write stays, the other goes', async () => {
+    const p = fakeProducer(['controller', 'own', 'kc', 'kd'], { kc: 'cas', kd: 'dan' });
+    let reads = 0;
+    const memberStatusOf = async (_c, w) => { reads += 1; return w === 'cas' && reads > 2 ? 'in' : 'out'; };
+    await checkKeyAudience({ circleId: 'c', producer: p, storagePosture: 'p2', memberStatusOf, log: quiet });
+    expect(p.revoked).toEqual(['kd']);
+    expect(p.notes.kc, 'and keeps its note').toBe('cas');
   });
 
   it('asks again inside the write: a holder re-admitted between the read and the write is not rotated out', async () => {

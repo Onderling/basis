@@ -132,7 +132,7 @@ export class CircleItemStore {
    * plain parse gives the same item. Memory is read on every list, and the reviver's walk over every key was the cost.
    */
   #parseHeld(text) {
-    const item = JSON.parse(text);
+    const item = JSON.parse(text);   // a held text: checked at its load or its write
     if (item && typeof item === 'object') this.#observeClock(item.clock);
     return item;
   }

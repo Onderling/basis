@@ -30,11 +30,6 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
   // relay-only deployments expose the address as relay.address; NKN as peer.address; fall back to the
   // household self-address (the pubKey peers route to). Never pair with ourselves.
   const self = agent.peer?.address ?? agent.relay?.address ?? agent.householdSelfAddr ?? null;
-  // The mute membrane's index rides the SAME roster read (one read, two consumers). The rows' `addr`
-  // field is `redeemedBy`/`confirmedBy` — documented in deriveRoster as the WEBID (the person's stable
-  // id; in basis it equals the canonical pubKey). It is NOT a per-circle address — those live in a
-  // separate field and must never enter an alias index. The index is host-attached
-  // (`agent._circleGroupsIndex`) so every existing call site feeds it without a signature change.
   let added = 0;
   const want = new Set();
   const rows = Array.isArray(r?.members) ? r.members : [];
@@ -42,11 +37,6 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
     // Per-circle (OBJ-2 Phase 6): pair the member into THIS circle's mirror, not a global roster.
     if (m?.addr && m.addr !== self) { want.add(m.addr); try { agent.addCirclePeer(circleId, m.addr); added += 1; } catch { /* */ } }
   }
-  // ADDS only: this is the narrow read, flat `{addr, role}` rows over the same fold, the caller left out; only the
-  // members read below (`bindCircleAddressKeysFor`) carries every key a member is known by, so only it sets the
-  // circle exactly, and a key it gave is never taken out here
-  await writeIndex(agent, circleId, (gidx) => { for (const m of rows) for (const key of [m?.addr, m?.webid, m?.pubKey]) gidx.add(circleId, key); });
-
   // ── AND UNPAIR WHOEVER THE ROSTER NO LONGER NAMES ───────────────────────────────────────────────
   // This loop used to only ADD. The recipient set could therefore never shrink, so a removed member
   // went on receiving everything the circle published — the removal reached the roster, the keys and
@@ -124,28 +114,29 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
  * either. Idempotent, and the index never breaks priming or pairing.
  */
 /**
- * THE ONE DOOR TO THE GROUPS INDEX: every writer here passes it. A circle this device LEFT is taken out instead of
- * written: the fold still names its members after the leave, so each read of it (the leave landing on its own lane, a
- * message from a member whose binding the leave forgot, a roster batch) put the circle back, and this person's key
- * chain was served to them again. The exit marker says it, as the box's still-in check reads it. Asked after the roster
- * read and right before the write, so a leave in between is seen.
- * @returns {Promise<boolean>} whether `write` ran
+ * THE ONE WRITE OF THE GROUPS INDEX: the circle's members are exactly the rows of a FULL members read
+ * (`listGroupMembers`), by every key a row names; who left, leaves. An empty read changes nothing: far likelier a failed
+ * read than an empty circle.
+ *
+ * A circle this person is OUT of (left, or removed by an admin) is taken out instead: the fold still names its members,
+ * so each read of it (the exit landing on this device's own lane, a message from a member whose binding the exit forgot,
+ * a roster batch) put the circle back, and this person's key chain was served to them again. Whether they are out is
+ * asked only when the rows lack their own: that question (`listMyCircles`) folds every circle, and at start every circle
+ * is written here. A row of one's own answers it; a joiner whose row has not landed yet is neither left nor removed.
+ * @returns {Promise<boolean>} whether the members were written
  */
-async function writeIndex(agent, circleId, write) {
-  const gidx = agent?._circleGroupsIndex ?? null;
-  if (!gidx) return false;
-  try {
-    if (((await agent.callSkill('pinboard', 'listMyCircles', {}))?.left ?? []).includes(circleId)) { gidx.removeCircle?.(circleId); return false; }
-  } catch { /* unread: write as read */ }
-  try { write(gidx); } catch { /* never fatal */ }
-  return true;
-}
-
-/** The circle's members in the index are exactly the rows of a FULL members read (`listGroupMembers`), by every key a
- *  row names; who left, leaves. An empty read changes nothing: far likelier a failed read than an empty circle. */
 async function indexCircle(agent, circleId, rows) {
-  if (!rows.length) return false;
-  return writeIndex(agent, circleId, (gidx) => gidx.setCircle(circleId, rows.flatMap((m) => [m?.addr, m?.webid, m?.pubKey])));
+  const gidx = agent?._circleGroupsIndex ?? null;
+  if (!gidx || !rows.length) return false;
+  const me = agent.circleSelf?.(circleId)?.webid ?? agent.identity?.pubKey ?? agent.peer?.address ?? null;
+  try {
+    if (!me || !rows.some((m) => (m?.webid ?? m?.addr) === me)) {
+      const mine = await agent.callSkill('pinboard', 'listMyCircles', {});
+      if ((mine?.left ?? []).includes(circleId) || (mine?.removed ?? []).some((r) => r?.id === circleId)) { gidx.removeCircle?.(circleId); return false; }
+    }
+  } catch { /* unread: write as read */ }
+  try { gidx.setCircle(circleId, rows.flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }
+  return true;
 }
 
 /**

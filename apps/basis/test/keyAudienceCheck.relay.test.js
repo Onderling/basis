@@ -68,12 +68,13 @@ describe('the key audience follows the membership', () => {
     expect((await file()).recipients).toContain(stranger.publicKey);
   }, 120_000);
 
-  it('a holder another instance granted (no note here) is kept and counted, even once they are removed', async () => {
+  it('a holder another instance granted (no note here) is kept and counted by the round, even once a removal that never reached the key put them out', async () => {
     const { groupId: GID2 } = await createCircle(A, { name: 'Audience two' });
     const sealed = await sealCircleViaProducer({ admin: A, members: [], groupId: GID2 });
     A.circlePods.delete(GID2);
     await joinExistingCircle(A, B, { groupId: GID2, handle: 'bee' });
-    // out of the router's reach until after the removal, so no round here notes her while she is in
+    // out of the router's reach until after the removal, so no round here notes her while she is in; a removal that finds
+    // the producer takes the key on her row out itself
     await sealed.controlAgent.grantRecipient({ publicKey: memberSealingPubKey(B, GID2) });   // another instance's grant
     expect(sealed.keyHolders.of(memberSealingPubKey(B, GID2)), 'no note: this device did not grant it').toBeNull();
     const res = await A.agent.callSkill('pinboard', 'removeMember', { groupId: GID2, memberWebid: B.pubKey });

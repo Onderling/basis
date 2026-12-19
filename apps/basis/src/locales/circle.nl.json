@@ -6088,6 +6088,7 @@
     "menu_agenda": "Agenda-link",
     "household_circle_name": "Huishouden",
     "revoked_circle": "Uit het huishouden in de app gehaald.",
+    "revoked_key_kept": "Diegene kan misschien nog lezen wat daar komt tot de sleutel is vervangen; dat lukte nu niet.",
     "inapp_invite_link": "Je uitnodiging voor het huishouden in je eigen app. Alleen jij kunt hem gebruiken, één keer, binnen 24 uur. Tik op deze link op je telefoon; de app opent met de uitnodiging:\n{{link}}\n\nOpent hij niet, plak dan dit in de app bij Kringen → Lid worden:\n{{invite}}",
     "menu_roles": "Rollen",
     "value_standard": "standaard (de beheerder beslist meer)",
@@ -8244,6 +8245,9 @@
       "text": "{{name}} zit niet meer in deze kring. Andere kringen die jullie delen blijven ongewijzigd.",
       "doc": "B4 — confirmation after removing a member; states the per-circle scope, which is the thing that used to be untrue."
     },
+    "removed_key_kept": {
+      "text": "{{name}} zit niet meer in deze kring, maar kan misschien nog lezen wat er komt tot de sleutel van de kring is vervangen. Dat lukte nu niet."
+    },
     "remove_proposed": {
       "text": "Er staat een voorstel open om {{name}} te verwijderen: deze kring beslist dat samen. Je ziet het als er besloten is.",
       "doc": "Na Verwijderen in een kring die samen over verwijderen beslist: er is nog niets gebeurd, er staat een voorstel open."
@@ -8687,6 +8691,9 @@
     },
     "enacted": {
       "text": "Gedaan: het besluit is uitgevoerd."
+    },
+    "enacted_key_kept": {
+      "text": "Gedaan: die persoon is uit de kring, maar kan misschien nog lezen wat er komt tot de sleutel van de kring is vervangen. Dat lukte nu niet."
     },
     "enact_failed": {
       "text": "Dit kon niet worden uitgevoerd. Probeer het nog eens."

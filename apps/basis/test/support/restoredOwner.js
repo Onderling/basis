@@ -28,7 +28,7 @@ const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k
 const log = () => new EventLog({ initial: [], muted: [] });
 const binding = (ref) => rosterBindingVerifier((a, o, x) => ref.node.agent.callSkill(a, o, x));
 /** The founder's producer, seed and round, as the web shell composes them (ensureCirclePodSeeded). */
-export async function openSealed(node, groupId, { vault, pod, ...more }) {
+export async function openSealed(node, groupId, { vault, pod, seeded = true, ...more }) {
   const call = (a, o, x) => node.agent.callSkill(a, o, x);
   const keyEventLog = makeKeyEventLogSink({
     groupId, recordLocal: (e) => { node.keyEventStore.record(groupId, e); },
@@ -46,6 +46,7 @@ export async function openSealed(node, groupId, { vault, pod, ...more }) {
     keyLane: keyLaneOf({ circleId: groupId, store: node.keyEventStore, rail: node.agent.keyRail, mayChain: node.agent.restoreMayChain }),
   });
   node.circlePods.set(groupId, p);
+  if (!seeded) return p;   // as a removal builds it, before the circle was opened: no seed and no round yet
   await seedCircleRoster({ callSkill: call, circleId: groupId, router: node.circleControlAgentRouter, deriveSealingKey: sealingPublicKeyFromNetworkKey });
   await runKeyAudienceCheck({ circleId: groupId, producer: p, callSkill: call });
   return p;

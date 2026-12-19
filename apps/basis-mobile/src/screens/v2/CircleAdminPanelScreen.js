@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, lang } from '../../core/localisation.js';
-import { removeMemberDoor, doorNoticeKey, changeRoleDoor } from '../../../../basis/src/v2/governanceDoors.js';
+import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRoleDoor } from '../../../../basis/src/v2/governanceDoors.js';
 import { stopShareWords, memberRevokeWords } from '../../../../basis/src/v2/circleShare.js';
 // The rows here are RAW `listGroupMembers` rows, so the admin provenance is read off the row
 // through the SAME shared compute web's panel and both members tabs paint — one answer to "how is
@@ -90,11 +90,12 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
       // a proposal opens and nobody is removed yet.
       const name = rosterRowShown(m, { viewerId: myWebid, policy: revealPolicy, t });
       const r = await removeMemberDoor({ governance, circleId: groupId, memberWebid: m.webid, actorRef: myWebid || null });
-      setNotice(t(doorNoticeKey(r, { done: 'circle.admin.removed', proposed: 'circle.admin.remove_proposed' }), { name }));
+      const said = t(doorNoticeKey(r, { done: 'circle.admin.removed', proposed: 'circle.admin.remove_proposed' }), { name });
+      setNotice(said);
       // a removed member loses what this circle shared out (best-effort: the removal already stands)
       if (r.outcome === 'done' && m.webid && typeof revokeForRemoved === 'function') {
         const w = memberRevokeWords(await Promise.resolve(revokeForRemoved(m.webid)).catch(() => null));
-        if (w) setNotice(t(w.key, w.params));
+        setNotice(afterRemovalNotice(r, said, w ? t(w.key, w.params) : null));
       }
     } catch { setNotice(t('circle.admin.refused')); }
     load();

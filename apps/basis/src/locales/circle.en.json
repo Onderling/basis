@@ -6083,6 +6083,7 @@
     "menu_agenda": "Agenda link",
     "household_circle_name": "Household",
     "revoked_circle": "Removed from the household in the app.",
+    "revoked_key_kept": "They may still read what comes there until its key changes; that did not work just now.",
     "inapp_invite_link": "Your invite to the household in your own app. Only you can use it, once, within 24 hours. Tap this link on your phone; the app opens with the invite:\n{{link}}\n\nIf it does not open, paste this in the app under Circles → Join:\n{{invite}}",
     "menu_roles": "Roles",
     "value_standard": "standard (the admin decides more)",
@@ -8241,6 +8242,10 @@
       "text": "{{name}} is no longer in this circle. They keep any other circle you share.",
       "doc": "B4 — confirmation after removing a member; states the per-circle scope, which is the thing that used to be untrue."
     },
+    "removed_key_kept": {
+      "text": "{{name}} is no longer in this circle, but may still read what comes until the circle's key changes. That did not work just now.",
+      "doc": "After removing a member: the removal stands, but the circle's key could not be changed (the pod away, or this device does not hold the key). Takes the place of `removed`."
+    },
     "remove_proposed": {
       "text": "A proposal to remove {{name}} is open: this circle decides that together. You will see when it is decided.",
       "doc": "After an admin taps Remove in a circle that decides removals together: nothing happened yet, a proposal is open."
@@ -8687,6 +8692,10 @@
     "enacted": {
       "text": "Done: the decision is carried out.",
       "doc": "Shown after an admin enacted an approved decision."
+    },
+    "enacted_key_kept": {
+      "text": "Done: they are out of the circle, but may still read what comes until the circle's key changes. That did not work just now.",
+      "doc": "After an admin enacted a decided removal whose key could not be changed. Takes the place of `enacted`."
     },
     "enact_failed": {
       "text": "This could not be carried out. Try again.",

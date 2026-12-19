@@ -25,7 +25,7 @@ import { storageName } from './storageRegister.js';   // every storage name from
 import { createCircleControlAgent } from './circleControlAgent.js';
 import { processRefusalLog } from './refusalLog.js';
 import { circleHasPod } from './circleDataPolicy.js';
-import { foldKeyEvents } from '@onderling/pod-client';
+import { foldKeyEvents, sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { highestKeyVersion } from './sealHold.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
@@ -521,6 +521,18 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
     })();
     return state.done;
   };
+  // a circle that seals or has a pod, whose producer is not built yet: built now. Answers whether the circle SEALS (a
+  // policy that could not be read: yes, it cannot be told); false where nothing had to be built or nobody can say
+  const buildFirst = async (groupId) => {
+    if (!groupId || typeof ensureCirclePod !== 'function' || typeof policyOf !== 'function' || (await getProducer(groupId))?.controlAgent) return false;
+    let seals = true;
+    try {
+      const policy = await policyOf(groupId);
+      seals = policy?.policyPending === true || isSealedPosture(policy?.storagePosture);
+      if (policy && (seals || circleHasPod(policy.pod))) await ensureCirclePod(groupId, policy);
+    } catch { /* still none: the caller sees it */ }
+    return seals;
+  };
   return {
     /**
      * One audience round for a circle, now, on the device that owns its root (elsewhere nothing): what the membership
@@ -537,10 +549,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       // key (and on a pod circle the joiner's pod WebID, which travels only to this grant, was lost). So: build the
       // producer now for any circle that seals or has a pod; with still none, keep the WebID in this
       // device's pod-agents note for the seed to use when the producer is built.
-      if (groupId && typeof ensureCirclePod === 'function' && typeof policyOf === 'function' && !(await getProducer(groupId))?.controlAgent) {
-        try { const policy = await policyOf(groupId); if (policy && (isSealedPosture(policy.storagePosture) || circleHasPod(policy.pod))) await ensureCirclePod(groupId, policy); }
-        catch { /* the note below keeps the WebID */ }
-      }
+      await buildFirst(groupId);
       if (podAgent && typeof notePodAgent === 'function' && !(await getProducer(groupId))?.controlAgent) {
         try { await notePodAgent(groupId, webId, podAgent); } catch { /* nothing more to keep */ }
         return;
@@ -557,17 +566,41 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         return out;
       }, `granting ${webId}`, { ownerOnly: true });
     },
-    async removeMember({ webId, force, policy, groupId }) {
-      if (!webId) return;
-      await route(groupId, async (ca) => {
-        // the member's list entry names one key; the notes name every device's. They go only after the write: when it
-        // failed, the audience round still knows whose the keys are
-        const notes = (await getProducer(groupId))?.keyHolders;
-        const out = await ca.removeMember({ webId, force, policy, publicKeys: notes?.keysOf?.(webId) ?? [] });
-        await notes?.markTakenOut?.(out?.taken);
-        if (out?.removed || out?.taken?.length) await notes?.forgetPerson?.(webId);
-        return out;
+    /**
+     * Answers `keyChange` beside the control agent's own answer: 'changed' (the key file lists none of their keys any
+     * more); 'not-changed' (it was this device's to do, or nobody can say whose, and a key of theirs still opens what is
+     * sealed until a later round gets through); 'not-here' (no key in this circle, or the owner's device changes it).
+     * `addresses`: those the member's row named before they were removed; `othersAddresses`: those of who stays.
+     */
+    async removeMember({ webId, force, policy, groupId, addresses = [], othersAddresses = [] }) {
+      if (!webId) return undefined;
+      const seals = await buildFirst(groupId);
+      const prod = typeof getProducer === 'function' && groupId ? await getProducer(groupId) : null;
+      if (!prod?.controlAgent) return { keyChange: seals ? 'not-changed' : 'not-here' };
+      const keysAt = (list) => (list ?? []).flatMap((a) => { try { return [sealingPublicKeyFromNetworkKey(a)]; } catch { return []; } });
+      const notes = prod.keyHolders;
+      const noted = notes?.keysOf?.(webId) ?? [];
+      const theirs = keysAt(addresses);
+      // A member writes their own row and can name an address that is somebody else's there. So by the row alone a key
+      // goes out only when nobody who stays stands under it, it is not noted for another person, and it is not our own.
+      const others = new Set(keysAt(othersAddresses));
+      let own = null; try { own = (await prod.sealingIdentity?.publicKey?.()) ?? null; } catch { own = null; }
+      const byRow = theirs.filter((k) => k !== own && !others.has(k) && (notes?.of?.(k) ?? webId) === webId);
+      const out = await route(groupId, async (ca) => {
+        // the member's list entry names one key; the notes and the row name every device's. The notes go only after the
+        // write: when it failed, the audience round still knows whose the keys are
+        const r = await ca.removeMember({ webId, force, policy, publicKeys: [...new Set([...noted, ...byRow])] });
+        await notes?.markTakenOut?.(r?.taken);
+        if (r?.removed || r?.taken?.length) await notes?.forgetPerson?.(webId);
+        return r;
       }, `revoking ${webId}`, { ownerOnly: true });
+      // route: null = nothing to route to, undefined = it threw. A device that takes its key from the log has none to change
+      if (!out) return { keyChange: out === undefined && prod.keyFromLog !== true ? 'not-changed' : 'not-here' };
+      // by the file, not by the act: one of their keys may be in it that nothing here took out
+      const known = new Set([...noted, ...byRow, ...theirs.filter((k) => k !== own && !others.has(k)), ...(out.taken ?? [])]);
+      let file = out.keyResource ?? null; try { file = (await prod.controlAgent.keyStore?.read?.()) ?? file; } catch { /* as the act left it */ }
+      const still = (file?.recipients ?? []).some((k) => known.has(k));
+      return { ...out, keyChange: !still && (out.removed === true || known.size > 0) ? 'changed' : 'not-changed' };
     },
     // Device-grained audience surgery (the custody arc): the member stays; one of their devices'
     // sealing keys joins or leaves the group key's audience. Owner-only like a join or a leave: the key container is

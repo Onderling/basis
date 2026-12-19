@@ -9822,7 +9822,7 @@ async function showAdmin(id) {
             // THE DOOR (governanceDoors.js): a role change follows this circle's settings rule; an admin stepping down
             // from their own role goes at once
             const r = await changeRoleDoor({ governance: shellGovernance({ myWebid }), callSkill: rawCallSkill, circleId: id, memberWebid: m.webid, role: control.role, actorRef: mySelfIn(id) ?? myWebid });
-            notice = t(r.outcome === 'done' ? roleChangeNoticeWords(r.result, control).key : doorNoticeKey(r, { proposed: 'circle.admin.role_proposed' }), { name });
+            notice = r.outcome === 'done' ? t(roleChangeNoticeWords(r.result, control).key, { name }) : t(doorNoticeKey(r, { proposed: 'circle.admin.role_proposed' }), { name });
           } catch { notice = t('circle.admin.refused'); }
           busy = false; await load();
         },

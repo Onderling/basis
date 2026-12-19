@@ -273,7 +273,16 @@ export async function createCirclePodProducer({
   const droppedUnreadable = droppedRead === UNREADABLE;
   const droppedHolders = new Map(!droppedUnreadable && droppedRead && typeof droppedRead === 'object' ? Object.entries(droppedRead) : []);
   const saveDropped = async () => { if (droppedUnreadable) return; try { await vault.set(droppedVaultKey, JSON.stringify(Object.fromEntries(droppedHolders))); } catch { /* best-effort */ } };
+  // THE KEYS TAKEN OUT HERE, whosever they were: a removal drops the notes about the person, and a key of the circle that
+  // comes by the lane after it must still be seen to reach them. One let in again leaves the list.
+  const takenVaultKey = `${groupKeyPrefix}:taken-out:${circleId}`;
+  const takenRead = await readJsonCopy(vault, takenVaultKey);
+  const takenUnreadable = takenRead === UNREADABLE;
+  const takenKeys = new Set(!takenUnreadable && Array.isArray(takenRead) ? takenRead : []);
+  const saveTaken = async () => { if (takenUnreadable) return; try { await vault.set(takenVaultKey, JSON.stringify([...takenKeys])); } catch { /* held for this session */ } };
   const keyHolders = {
+    wasTakenOut: (key) => takenKeys.has(key) || bannedKeys.has(key),
+    async markTakenOut(keys) { const n = takenKeys.size; for (const k of keys ?? []) takenKeys.add(k); if (takenKeys.size > n) await saveTaken(); },
     droppedIn: (key) => droppedHolders.get(key) ?? null,
     async markDropped(key, person, admission) { droppedHolders.set(key, { person, admission: admission ?? null }); await saveDropped(); },
     async clearDropped(key) { if (droppedHolders.delete(key)) await saveDropped(); },
@@ -287,6 +296,7 @@ export async function createCirclePodProducer({
     /** Every key noted for this person: each of their devices this device let in. */
     keysOf: (person) => Object.keys(holderNotes).filter((k) => holderNotes[k] === person),
     async note(key, person) {
+      if (takenKeys.delete(key)) await saveTaken();
       if (holdersUnreadable) return false;
       if (typeof key !== 'string' || !key || typeof person !== 'string' || !person || holderNotes[key]) return false;
       holderNotes[key] = person; await saveHolderNotes(); return true;
@@ -378,7 +388,7 @@ export async function createCirclePodProducer({
 
   // `keyFromLog`: a member's device of a circle whose root it holds locally (no pod) but whose first key it may not
   // establish: its key is the KEY LOG's (strategyFromKeyLog), never a copy in its own store that would not move on
-  return { circleId, storagePosture, sealingIdentity, controlAgent, podClient, circleRootUri: root, persist: persistGroupKey, ownsRoot, keyFromLog: ownsRoot && !mayMint, controllerPublicKey: controllerKey.publicKey, keyHolders };
+  return { circleId, storagePosture, sealingIdentity, controlAgent, podClient, circleRootUri: root, persist: persistGroupKey, ownsRoot, keyFromLog: ownsRoot && !mayMint, controllerPublicKey: controllerKey.publicKey, keyHolders, keyLane, openerKey: () => pairNow().privateKey };
 }
 
 /**
@@ -509,6 +519,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         // failed, the audience round still knows whose the keys are
         const notes = (await getProducer(groupId))?.keyHolders;
         const out = await ca.removeMember({ webId, force, policy, publicKeys: notes?.keysOf?.(webId) ?? [] });
+        await notes?.markTakenOut?.(out?.taken);
         if (out?.removed || out?.taken?.length) await notes?.forgetPerson?.(webId);
         return out;
       }, `revoking ${webId}`, { ownerOnly: true });

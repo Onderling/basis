@@ -9,6 +9,7 @@ import { PodClient, generateKeypair, generateGroupKey, buildKeyEvent, makeOpener
 import { createCirclePodProducer, followRestoreAnswers } from '../src/v2/circlePodProducer.js';
 import { createKeyEventStore } from '../src/v2/keyEventStore.js';
 import { keyLaneOf } from '../src/v2/keyRail.js';
+import { checkKeyAudience } from '../src/v2/keyAudienceCheck.js';
 
 const vaultOf = () => { const m = new Map(); return { get: async (k) => m.get(k) ?? null, set: async (k, v) => { m.set(k, v); } }; };
 const own = generateKeypair(); const bea = generateKeypair(); const lost = generateKeypair();
@@ -103,5 +104,52 @@ describe('the answers of the restore hold', () => {
     expect(builds).toBe(2);
     tell({ all: true });
     expect(rounds).toEqual(['c1', 'c1', 'c1', 'c2']);
+  });
+});
+
+describe('a key on the lane that the file does not hold', () => {
+  const other = generateGroupKey();
+  const late = (recipients, version = 1) => buildKeyEvent({ groupId: 'c1', version, groupKey: other, recipients: recipients.map((k) => k.publicKey) });
+  const start = async () => { const events = [event(1)]; const p = await build({ events }); return { events, p }; };
+  const run = (p, rows = [], status = {}) => checkKeyAudience({ circleId: 'c1', producer: p, storagePosture: 'p2', memberStatusOf: async (_c, w) => status[w] ?? null, rowsOf: async () => rows, keyOfAddress: (a) => a });
+  const held = async (p) => { const f = await file(p); return [f, ...(f.history ?? [])].map((r) => makeOpener(own.privateKey)(r.sealed)); };
+
+  it('is taken into the file when it reaches nobody who is out, once, and this controller is let in', async () => {
+    const { events, p } = await start(); events.push(late([own, bea], 2));
+    expect((await run(p)).counts).toMatchObject({ takenOver: 1, rotatedPast: 0 });
+    expect(await file(p)).toMatchObject({ version: 2 });
+    expect((await file(p)).recipients).toContain(p.controllerPublicKey);
+    expect((await held(p))[0]).toBe(other);
+    expect((await run(p)).counts).toMatchObject({ takenOver: 0, rotatedPast: 0 });
+  });
+
+  it('is rotated past when it reaches a key taken out here, or one noted for a person who is out', async () => {
+    const a = await start(); await a.p.keyHolders.markTakenOut([bea.publicKey]); a.events.push(late([own, bea]));
+    expect((await run(a.p)).counts).toMatchObject({ takenOver: 0, rotatedPast: 1 });
+    expect((await file(a.p)).version).toBe(2);
+    const b = await start(); await b.p.keyHolders.note(bea.publicKey, 'bea'); b.events.push(late([own, bea], 4));
+    await run(b.p, [], { bea: 'out' });
+    expect((await file(b.p)).version, 'above both').toBeGreaterThan(4);
+    expect((await file(b.p)).recipients).not.toContain(bea.publicKey);
+  });
+
+  it('is taken when the one taken out is a member again, also when the roster knows it before the grant', async () => {
+    const { events, p } = await start(); await p.keyHolders.markTakenOut([bea.publicKey]); events.push(late([own, bea], 2));
+    expect((await run(p, [{ webid: 'bea', circleAddress: bea.publicKey }], { bea: 'in' })).counts).toMatchObject({ takenOver: 1, rotatedPast: 0 });
+    await p.keyHolders.note(bea.publicKey, 'bea');
+    expect(p.keyHolders.wasTakenOut(bea.publicKey), 'let in again, it leaves the list').toBe(false);
+  });
+
+  it('NAMED LIMIT: one that reaches a removed person\'s device nobody noted here is taken, as a holder another admin let in', async () => {
+    const { events, p } = await start(); events.push(late([own, lost], 2));
+    expect((await run(p)).counts).toMatchObject({ takenOver: 1, rotatedPast: 0 });
+  });
+
+  it('is left alone when this device cannot open it, and while the lane has not answered', async () => {
+    const { events, p } = await start(); events.push(late([bea], 2));
+    expect((await run(p)).counts).toMatchObject({ takenOver: 0, rotatedPast: 0 });
+    let answered = true; const q = await build({ events: [event(1)], answered: () => answered }); const lane = await q.keyLane.events();
+    lane.push(late([own, bea], 2)); answered = false;
+    expect((await run(q)).counts).toMatchObject({ takenOver: 0, rotatedPast: 0 });
   });
 });

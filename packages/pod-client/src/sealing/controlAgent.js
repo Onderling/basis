@@ -18,7 +18,7 @@
 // grantee, or a member another device of the founder added — a rebuild silently took the key from all of them.
 
 import { grantMember, grantMissedVersions, sealInHolder, rotateGroupKeyResource, buildGroupKeyResource, banFromHistory, unwrapGroupKey } from './groupKeyResource.js';
-import { buildKeyEvent } from './keyEventsLog.js';
+import { buildKeyEvent, keysNotIn, withKeys } from './keyEventsLog.js';
 import { generateGroupKey } from './envelope.js';
 import { changeKeyResource } from './keyResourceWrite.js';
 
@@ -186,6 +186,31 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
         return next === cur ? null : next;
       });
       return ((written ?? base)?.recipients ?? []).includes(controllerKey.publicKey);
+    },
+    /** The keys this device's key lane holds and the stored key does not (keysNotIn); `privateKey` is the device's own. */
+    async lateKeys({ events, privateKey }) {
+      const cur = await keyStore.read();
+      return cur ? keysNotIn(cur, events, [controllerKey.privateKey, privateKey]) : [];
+    },
+    /** Take them into the stored key, this controller sealed in: no rotation, no key event (they came from the lane). */
+    async takeLateKeys({ events, privateKey }) {
+      const keys = [controllerKey.privateKey, privateKey];
+      const { written } = await changeKeyResource(keyStore, (cur) => {
+        const rows = cur ? keysNotIn(cur, events, keys) : [];
+        return rows.length ? sealInHolder(withKeys(cur, rows, keys), { holder: controllerKey.publicKey, openerPrivateKey: privateKey }) : null;
+      });
+      return written ? 1 : 0;
+    },
+    /**
+     * One rotation to the current holders, above the lane's highest version: a key at or above the stored one reaches
+     * somebody who must not read on. Nothing when the stored key is past `version` already.
+     */
+    async rotateAbove({ version }) {
+      await askMayRotate();
+      const { written } = await changeKeyResource(keyStore, async (cur) => (!cur || cur.version > version ? null
+        : rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController(cur.recipients ?? []), above: Math.max(version, await above()) })));
+      if (written) await emitKeyEvent(written);
+      return !!written;
     },
     /** Make the key container owner-write-only now, once per agent (the same single write a first grant makes). The key
      *  owner's audience round calls it at its start, so a circle whose members were all granted before the deny existed

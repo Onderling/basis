@@ -405,7 +405,7 @@ import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
 // No-pod group-key rotation, RECEIVE side: record a fanned key-event into the local per-circle log +
 // fold the recorded events into the key chain on a content read (the counterpart to the key-event log sink).
 import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
+import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
 import { makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
@@ -10725,7 +10725,7 @@ async function boot() {
         ],
         on: {
           govChange: govChanged,
-          keyChange: (cid) => projectKeyEventsIntoStore({ rail: agent.keyRail, store: circleKeyEventStore, circleId: cid }).catch(() => {}),
+          keyChange: (cid) => keyLaneLanded({ rail: agent.keyRail, store: circleKeyEventStore, router: circleControlAgentRouter })(cid).catch(() => {}),
           // …and the circles list: a leave made on a device that is not the point is signed there and lands back here
           // seconds after the launcher re-read, so the left circle's tile would stay until a reload
           membershipChange: (cid) => { pullRosterForCircle({ circleId: cid }).catch(() => { /* best-effort */ }); circlesChangedUnderneath().catch(() => {}); },

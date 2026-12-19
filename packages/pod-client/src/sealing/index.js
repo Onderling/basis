@@ -18,7 +18,7 @@ export {
 export {
   KEY_EVENT_KIND, buildKeyEvent, establishKeyEvent, rotateKeyEvent,   // key establishment + rotation carried in the log
   foldKeyEvents, readKeyChain, currentGroupKey, openAcrossKeyChain,   // fold(log) → key chain; read/open across versions
-  keyIdOf, collapseKeyEvents, MAX_KEYS_PER_VERSION,                   // the ONE collapse rule the store and the fold share
+  keyIdOf, keysNotIn, withKeys, collapseKeyEvents, MAX_KEYS_PER_VERSION,                   // the ONE collapse rule the store and the fold share
 } from './keyEventsLog.js';
 export { createControlAgent, MemberUnknownError } from './controlAgent.js';
 export { changeKeyResource, KeyWriteContendedError } from './keyResourceWrite.js';

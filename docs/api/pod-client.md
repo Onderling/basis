@@ -1046,6 +1046,44 @@ TWO rules, not one, because "same version" covers two different situations:
 Beyond `MAX_KEYS_PER_VERSION` distinct keys at one version, the extra ones are dropped in a stable order so
 every device drops the same ones.
 
+### `keysNotIn`
+
+**Kind:** function · **Import:** `keysNotIn` from `'@onderling/pod-client/sealing'`
+
+```js
+keysNotIn(resource, events, privateKeys)
+```
+
+The keys the log holds that a key resource does not: at the resource's version or above, and opened by one of
+`privateKeys`. Told apart by the KEY itself, never by the name an event claims. A row nobody here opens is left out (it
+cannot be taken over); so is one at the resource's own version when the resource itself does not open (nothing to
+compare it with).
+
+**Parameters**
+
+- `resource` `object`
+- `events` `Array<object>`
+- `privateKeys` `string[]`
+
+**Returns:** `Array<{version: number, keyId: string, members: number, recipients: string[], sealed: string}>`
+
+### `withKeys`
+
+**Kind:** function · **Import:** `withKeys` from `'@onderling/pod-client/sealing'`
+
+```js
+withKeys(resource, rows, privateKeys)
+```
+
+The resource with those keys in it: the highest version is the current one, the lowest named of several there (the
+fold's rule, so every holder rests on the same key), everything else is history.
+
+**Parameters**
+
+- `resource` `object`
+- `rows` `ReturnType<typeof keysNotIn>`
+- `privateKeys` `string[]`
+
 ### `buildKeyEvent`
 
 **Kind:** function · **Import:** `buildKeyEvent` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`

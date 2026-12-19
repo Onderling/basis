@@ -66,7 +66,7 @@ import { makeCircleGroupsIndex } from '../../src/v2/circleMembrane.js';
 import { makeCircleReachable } from '../../src/v2/householdRosterPairing.js';
 import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import {
-  makeKeyPeerHandler, KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, projectKeyEventsIntoStore,
+  makeKeyPeerHandler, KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, projectKeyEventsIntoStore, keyLaneLanded,
 } from '../../src/v2/keyRail.js';
 import { makeGovernanceCatchUp } from '../../src/v2/governanceCatchUp.js';
 import {
@@ -479,7 +479,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // (signature + chain + rotateKey authority) and the node's key-event store refreshes as the
     // lane's projection — the production shells' exact wiring.
     ...(agent.keyRail ? (() => {
-      const refresh = (cid) => projectKeyEventsIntoStore({ rail: agent.keyRail, store: keyEventStore, circleId: cid }).catch(() => {});
+      const refresh = (cid) => keyLaneLanded({ rail: agent.keyRail, store: keyEventStore, router: circleControlAgentRouter })(cid).catch(() => {});
       agent.onOwnKeyStatement?.(refresh);   // as buildCircleLanes does for the shells: a statement written here, too
       const keyCU = makeGovernanceCatchUp({
         rail: agent.keyRail,

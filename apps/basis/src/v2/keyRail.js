@@ -87,6 +87,21 @@ export function keyLaneOf({ circleId, store, rail = null, mayChain = null }) {
 }
 
 /**
+ * What a key statement that landed does, on every shell: the store is refreshed from the lane, and the device that owns
+ * the circle's key runs its round, so a key that came late is taken over or rotated past at once, not at the next start.
+ * @param {{ rail: object|null, store: object, router: { audienceRound: Function } }} a
+ * @returns {(circleId: string) => Promise<number>}
+ */
+export function keyLaneLanded({ rail, store, router }) {
+  return async (circleId) => {
+    const n = await projectKeyEventsIntoStore({ rail, store, circleId });
+    // started, never waited for: the round's own rotation lands here too, and would wait for itself
+    Promise.resolve(router?.audienceRound?.(circleId)).catch(() => {});
+    return n;
+  };
+}
+
+/**
  * The key lane's binding — the base roster rule (author key ∈ the ref's proven address set) PLUS
  * the authority rule above. Spineless roster reads, like every binding verifier (no recursion).
  *

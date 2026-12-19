@@ -35,7 +35,7 @@ const keyFanRoster = async (circleId) => {
   } catch { return []; }
 };
 import { createKeyEventStore, circleContentStrategy } from '../../../basis/src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey, keyLaneOf } from '../../../basis/src/v2/keyRail.js';
+import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../../basis/src/v2/keyRail.js';
 import { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, memberStatusReader } from '../../../basis/src/v2/circlePodProducer.js';
 import { createSingleFlight } from '../../../basis/src/v2/singleFlight.js';
 import { realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot } from '../../../basis/src/v2/circleRealPod.js';
@@ -124,7 +124,7 @@ circleKeyEventStore.onNewerVersion((circleId) => {
 // verified, dispute-discounted statement set — called by the statement handler and the lane
 // catch-up's onChange in ChatScreen.
 export function refreshCircleKeyEventsFromLane(rail, groupId) {
-  return projectKeyEventsIntoStore({ rail, store: circleKeyEventStore, circleId: groupId })
+  return keyLaneLanded({ rail, store: circleKeyEventStore, router: circleControlAgentRouter })(groupId)
     .then((n) => { if (n) circleSealStrategies.delete(groupId); return n; });
 }
 

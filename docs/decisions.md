@@ -3508,11 +3508,18 @@ in it, and every grant opens the key with that one: nobody could be let in until
 - While the hold stands no version is changed where the file is there either (`KEY_HISTORY_PENDING`); the round that runs
   when the circle answers takes out who left.
 - A new version is above the highest the file AND the lane hold.
+- A key that the lane holds at or above the file's version and the file does not (it came late, or another admin without a
+  pod made it in their own file) is taken INTO the file, no rotation. When it reaches a key this device took out, or one
+  noted for a person who is out, the owner's round rotates once, above both. The round also runs when a key statement
+  lands.
 - The device's current own address key opens the key and seals the new controller key in, in every version it opens. No
   rotation, one conditional write, only on the device that owns the root.
 
 **Limits, named:** the hold also lifts when the person's own history was read back from a pod and the answer window ended;
-a circle whose members were all offline then counts as answered. The lost phone's controller key stays in the key.
+a circle whose members were all offline then counts as answered. A late key that reaches a removed person's device which
+this device never noted is taken, not rotated past: nothing tells it from a holder another admin let in. Until the round
+has run, a member can seal under a late key that a removed person holds. The lost phone's controller key stays in the key.
 
-**Alternative:** *carry the key in the recovery file*: the file would then open the circle for whoever finds it, and it is
+**Alternative:** *rotate past every key the file does not know*: two admins without a pod would go on above each other for
+ever. *Carry the key in the recovery file*: the file would then open the circle for whoever finds it, and it is
 as old as its last export.

@@ -92,6 +92,9 @@ export function createCircleControlAgent({
     keyStore,
     bootstrap:    () => agent.bootstrap(),
     admitController: (a) => agent.admitController(a),
+    lateKeys:     (a) => agent.lateKeys(a),
+    takeLateKeys: (a) => agent.takeLateKeys(a),
+    rotateAbove:  (a) => agent.rotateAbove(a),
     /** The key container made owner-write-only, once per agent: what the key owner's audience round asks at its start. */
     keysOwnerOnly: () => agent.keysOwnerOnly(),
     /**

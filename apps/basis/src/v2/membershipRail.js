@@ -452,7 +452,7 @@ export function makeMembershipPeerHandler({ rail, onChange = null, onLanded = nu
       // …and a leave or an evict that LANDED says so too: with the leaver's line (where each copy went), the two ends of
       // one statement can be read side by side
       if (res?.ok && !res.existed && (statement?.body?.kind === 'leave' || statement?.body?.kind === 'evict')) console.info(`[membership] landed a ${statement.body.kind} from ${String(fromPeerAddr ?? '').slice(0, 8)} in ${String(circleId).slice(0, 8)}`);
-      if (res?.ok && typeof onChange === 'function') { try { onChange(circleId); } catch { /* best-effort */ } }
+      if (res?.ok && !res.existed && typeof onChange === 'function') { try { onChange(circleId); } catch { /* best-effort */ } }
       if (res?.ok && !res.existed && typeof onLanded === 'function') {
         try { await onLanded(circleId, statement, fromPeerAddr); } catch { /* side effects are best-effort */ }
       }

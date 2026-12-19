@@ -368,10 +368,12 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       // — a silent loss of access for someone unrelated to the removal (the same class as the grant-side drop
       // fixed in item-store/circleShareEnforcement; this is the third place it appeared, so the rule is:
       // a rotation's audience is derived from the CURRENT HOLDERS minus the departing party, never from the
-      // roster alone). `cur.recipients` IS that holder set — every prior rotation already pruned it.
+      // roster alone). `cur.recipients` IS that holder set — every prior rotation already pruned it. And nothing
+      // beside it: this agent's member list still names a device taken out since it was built, and adding the list
+      // gave a lost phone the key back at the next removal of anybody.
       const gone = [...new Set([target.publicKey, ...devices])];
       const { written: next } = await changeKeyResource(keyStore, async (cur) => {
-        const holders = new Set([...(cur?.recipients ?? []), ...remaining.map((x) => x.publicKey)]);
+        const holders = new Set(cur ? (cur.recipients ?? []) : remaining.map((x) => x.publicKey));
         for (const k of gone) holders.delete(k);   // the one party this rotation is meant to evict, with every device
         const rotated = rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController([...holders]), above: await above() });
         return policy !== 'ban' ? rotated

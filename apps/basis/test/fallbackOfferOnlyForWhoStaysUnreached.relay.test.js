@@ -34,6 +34,10 @@ async function evaJoins() {
   nodes = [];
   for (const n of ['ann', 'bo', 'cas', 'dee', 'eva']) nodes.push(await person(n));
   const [ann, bo, cas, dee, eva] = nodes;
+  // A member is reported once per PROCESS, and here five people share one: what another's send already used up would never
+  // be told about Eva's. So it is heard from the start, and the offer gets it all at Eva's own first send.
+  const reports = []; let hers = null;
+  setAddressFallbackReportHook((info) => { reports.push(info); hers?.report(info); });
   await connectNodesOverRelay(nodes, { relayUrl: relay.url });
   const { groupId: c } = await createCircle(ann, { name: 'Five', handle: 'ann' });
   for (const [n, handle] of [[bo, 'bo'], [cas, 'cas'], [dee, 'dee']]) await joinExistingCircle(ann, n, { groupId: c, handle });
@@ -60,13 +64,16 @@ async function evaJoins() {
   // the addresses come in as they do in a shell: by the inbound table, which tells the offer
   const { handlers } = buildInboundWiring({ agent: eva.agent, callSkill: (...a) => eva.agent.callSkill(...a), addressesLearned: () => offer.recheck() });
   const hear = async () => { on = false; for (const env of kept) await handlers[CIRCLE_ADDRESS_ANNOUNCE_KIND](env.from, env.payload); };
-  const reports = [];
-  setAddressFallbackReportHook((info) => { if (info.circleId === c) { reports.push(info); offer.report(info); } });
   expect((await joinExistingCircle(ann, eva, { groupId: c, handle: 'eva' })).joined?.ok).toBe(true);
   // Eva knows the others by name, and says something before their addresses are here
   expect(await until(async () => ((await readRoster(eva, c)).length === 5 ? true : null), { timeout: 20_000, step: 100 })).toBe(true);
+  const others = [bo, cas, dee].map((n) => n.pubKey).sort();
+  const without = (await readRoster(eva, c)).filter((m) => others.includes(m.webid) && !m.circleAddress).map((m) => m.webid).sort();
+  expect(without, 'Eva has no address of three members').toEqual(others);
+  for (const info of reports) if (info.circleId === c && others.includes(info.webid)) offer.report(info);
+  hers = offer;
   await sendCircleChat(eva, { groupId: c, msgId: 'm-hello', text: 'hello' });
-  expect(await until(() => (new Set(reports.filter((r) => r.blocked).map((r) => r.webid)).size === 3 ? true : null), { timeout: 10_000, step: 50 }), 'three members had no address at that send').toBe(true);
+  expect(await until(() => (others.every((w) => reports.some((r) => r.blocked && r.webid === w)) ? true : null), { timeout: 10_000, step: 50 }), 'each of the three was reported').toBe(true);
   return { c, eva, hear, offer, offers, bubbles };
 }
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });

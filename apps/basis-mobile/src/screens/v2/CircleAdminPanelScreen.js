@@ -128,7 +128,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
           // THE DOOR (governanceDoors.js): a role change follows this circle's settings rule; an admin stepping down
           // from their own role goes at once
           const r = await changeRoleDoor({ governance, callSkill, circleId: groupId, memberWebid: m.webid, role: control.role, actorRef: myWebid || null });
-          setNotice(t(r.outcome === 'done' ? roleChangeNoticeWords(r.result, control).key : doorNoticeKey(r, { proposed: 'circle.admin.role_proposed' }), { name }));
+          setNotice(r.outcome === 'done' ? t(roleChangeNoticeWords(r.result, control).key, { name }) : t(doorNoticeKey(r, { proposed: 'circle.admin.role_proposed' }), { name }));
         } catch { setNotice(t('circle.admin.refused')); }
         load();
       },

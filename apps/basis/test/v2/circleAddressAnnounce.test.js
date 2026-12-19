@@ -345,6 +345,22 @@ describe('receiving an announcement', () => {
     }
   });
 
+  it('a member whose join folds while the message is being read: taken from that same message, for it is said only once', async () => {
+    const rows = [{ webid: ME, pubKey: ME }, { webid: CATO, pubKey: CATO, circleAddress: addressOf(4), circleAddressProof: proofOf(4) }];
+    const { agent, log } = fakeAgent({ rows });
+    const listed = agent.callSkill;
+    // the roster as the store gives it: a copy of that moment. Bram's join folds right after the first read of it.
+    agent.callSkill = async (app, op, args) => {
+      if (op !== 'listGroupMembers') return listed(app, op, args);
+      const members = [...rows];
+      if (!rows.some((r) => r.webid === BRAM)) rows.push({ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY });
+      return { members };
+    };
+    const cato = { circleId: CIRCLE, memberWebid: CATO, circleAddress: addressOf(4), circleAddressProof: proofOf(4) };
+    const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([cato, bramAnnouncement]));
+    expect(res).toEqual({ recorded: 2, unproven: 0 });
+    expect(log.skills.filter((x) => x.op === 'recordCircleAddressAnnouncement').map((x) => x.args.memberWebid)).toEqual([CATO, BRAM]);
+  });
   it('an address ALREADY on the member\'s row passes without the signature (a re-announce changes nothing)', async () => {
     const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: addressOf(3), circleAddressProof: proofOf(3) }];
     const { agent } = fakeAgent({ rows });

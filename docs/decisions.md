@@ -3546,6 +3546,9 @@ under it, with and without a pod; a revoked tablet that had opened the circle on
   in its vault the pair the key was last SEEN to list for it. Every change of the key first seals the own key in by that
   pair, every version, in the same write; the pair is let go when the key is seen to list the new one. Also at the start.
   A kept pair that cannot be read is not written over while the key lists no other address of this device.
+- **Only a device the key lists changes it.** A device that was put out may still reach the pod. It is not let in by the
+  random key of an older build, and it makes no rotation, which would list its own key again. The price: a device whose
+  address was left out of the key cannot rotate itself back in; a device that is listed lets it in.
 - The rotation a cut-off re-key still owes is tried again on a restored device when its history there answered.
 - A key file of an older build: each device takes its OWN controller key out, once, with one rotation, history too, and
   then deletes it from its vault.

@@ -48,13 +48,13 @@ describe('a producer that finds no key file', () => {
     await expect(build({ keyLane: keyLaneOf({ circleId: 'c1', store: createKeyEventStore(), rail: { readVerifiedBodies: async () => { throw new Error('unreadable'); } }, mayChain: async () => true }) }), 'a lane that cannot be read is not an empty one').rejects.toThrow('unreadable');
   });
 
-  it('a version the own address key does not open is taken as it is: the next rotation still goes above it', async () => {
+  it('a version that does not list the own address is taken as it is, and this device changes nothing in it', async () => {
     const p = await build({ events: [event(1), event(2, [lost, bea])] });
     const f = await file(p);
     expect(f.version).toBe(2);
     expect(f.recipients).not.toContain(own.publicKey);
-    await p.controlAgent.revokeRecipient({ publicKey: bea.publicKey, policy: 'graceful' });
-    expect((await file(p)).version).toBe(3);
+    await expect(p.controlAgent.revokeRecipient({ publicKey: bea.publicKey, policy: 'graceful' })).rejects.toMatchObject({ code: 'NOT_A_KEY_HOLDER' });
+    expect(await file(p)).toEqual(f);
   });
 });
 

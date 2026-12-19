@@ -715,7 +715,7 @@ remains (`force` bypasses); pure orchestration — pod I/O is injected via `shar
 - `a.containerUri` `string` — the circle's shared container
 - `a.keyStore` `{ read: () => any, write: (res:any) => any }` — reads/writes the key resource on the pod
 - `a.controllerKey` `{ publicKey: string, privateKey: string }` — the agent's own keypair, always a recipient: the one of this device's address in the circle. Read at every use, so a host may hand in one that follows a re-key.
-- `[a.formerKeys]` `() => Array<{publicKey, privateKey}>` — pairs this device was listed under before. A key that lists one of them and not `controllerKey` gets `controllerKey` sealed in at the next write: a re-key moves the address first.
+- `[a.formerKeys]` `(key: object|null) => Array<{publicKey, privateKey}>` — pairs of this device that may open that stored key beside `controllerKey`: the one it was listed under before a re-key. A key that lists one of them and not `controllerKey` gets `controllerKey` sealed in at the next write: a re-key moves the address first.
 - `[a.onListed]` `(pair: {publicKey, privateKey}) => any` — told after each write or read here that the key lists this pair: from then on the host may let the former ones go.
 - `[a.modes]` `string[]` — ACL modes granted to members (default read+write)
 - `[a.keyContainerUri]` `string` — the container holding the key resource. When given, it is made writable by the pod's owner alone (`sharing.ownerOnly`, once, before the first grant): a member reads the key through the container's grant but cannot write it, so another app version on a member's device cannot wrap the key to a key of its choosing or rotate a holder out. The pod refuses the write; nothing here has to.

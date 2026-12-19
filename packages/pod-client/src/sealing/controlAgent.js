@@ -40,6 +40,15 @@ export class KeyHistoryPendingError extends Error {
   }
 }
 
+/** The stored key does not list this device's own key: it was put out, or never let in. It changes nothing in that key. */
+export class NotAKeyHolderError extends Error {
+  constructor() {
+    super('the circle\'s key does not list this device — the group key was not changed');
+    this.name = 'NotAKeyHolderError';
+    this.code = 'NOT_A_KEY_HOLDER';
+  }
+}
+
 function normalizeMember(m) {
   if (!m || !m.webId || !m.publicKey) throw new Error('control-agent: member needs { webId, publicKey }');
   const out = { webId: String(m.webId), publicKey: String(m.publicKey), role: m.role === 'admin' ? 'admin' : 'member' };
@@ -65,8 +74,8 @@ const aclAgentOf = (m) => m.podAgent ?? m.webId;
  * @param {{ read: () => any, write: (res:any) => any }} a.keyStore  reads/writes the key resource on the pod
  * @param {{ publicKey: string, privateKey: string }} a.controllerKey  the agent's own keypair, always a recipient: the one
  *   of this device's address in the circle. Read at every use, so a host may hand in one that follows a re-key.
- * @param {() => Array<{publicKey, privateKey}>} [a.formerKeys]   pairs this device was listed under before. A key that lists
- *   one of them and not `controllerKey` gets `controllerKey` sealed in at the next write: a re-key moves the address first.
+ * @param {(key: object|null) => Array<{publicKey, privateKey}>} [a.formerKeys]   pairs of this device that may open that stored
+ *   key beside `controllerKey`: the one it was listed under before a re-key. A key that lists one of them and not `controllerKey` gets `controllerKey` sealed in at the next write: a re-key moves the address first.
  * @param {(pair: {publicKey, privateKey}) => any} [a.onListed]   told after each write or read here that the key lists this
  *   pair: from then on the host may let the former ones go.
  * @param {string[]} [a.modes]                                    ACL modes granted to members (default read+write)
@@ -117,20 +126,28 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
   let members = roster.map(normalizeMember).map(withSavedPodAgent);
   const above = async () => (typeof highestSeen === 'function' ? (await highestSeen()) ?? 0 : 0);
   const askMayRotate = async () => { if (typeof mayRotate === 'function' && (await mayRotate()) !== true) throw new KeyHistoryPendingError(); };
-  const formers = () => (typeof formerKeys === 'function' ? formerKeys() ?? [] : []).filter((k) => k?.privateKey && k.publicKey !== controllerKey.publicKey);
+  const formers = (key) => (typeof formerKeys === 'function' ? formerKeys(key) ?? [] : []).filter((k) => k?.privateKey && k.publicKey !== controllerKey.publicKey);
   /** Every private key of this device that may open the stored key: its own now first, then the ones before it. */
-  const openers = () => [controllerKey.privateKey, ...formers().map((k) => k.privateKey)];
+  const openers = (key) => [controllerKey.privateKey, ...formers(key).map((k) => k.privateKey)];
   /**
    * EVERY WRITE OF THE KEY GOES THROUGH HERE. The change is computed on the key with this device's own pair in it: sealed
    * in by a former pair where the key lists only that one, in the same write, every version that pair opens. So no change
    * depends on the steps of a re-key having been finished. When the change itself is nothing, the sealing in is still
    * written and goes out as a key event, and the caller reads "nothing written", with the key as it is now as `base`.
+   *
+   * ONLY A DEVICE THE KEY LISTS CHANGES IT. A device that was put out may still reach the pod, and a rotation opens
+   * nothing: it would list its own key in the new version and be back in. So a change by a device that is not listed
+   * after the sealing in throws (NotAKeyHolderError) and writes nothing.
    */
   async function change(compute) {
     let letIn = null;
     const { written, base } = await changeKeyResource(keyStore, async (raw) => {
-      const cur = raw ? formers().reduce((res, k) => sealInHolder(res, { holder: controllerKey.publicKey, openerPrivateKey: k.privateKey }), raw) : raw;
-      const next = await compute(cur);
+      const cur = raw ? formers(raw).reduce((res, k) => sealInHolder(res, { holder: controllerKey.publicKey, openerPrivateKey: k.privateKey }), raw) : raw;
+      const listed = !raw || (cur.recipients ?? []).includes(controllerKey.publicKey);
+      let next;
+      // a grant opens the key to wrap it, which fails by itself where this device is not listed: the same answer
+      try { next = await compute(cur); } catch (err) { throw listed || err?.code ? err : new NotAKeyHolderError(); }
+      if (next && !listed) throw new NotAKeyHolderError();
       letIn = !next && cur !== raw ? cur : null;
       return next ?? letIn;
     });
@@ -212,13 +229,13 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
     /** The keys this device's key lane holds and the stored key does not (keysNotIn). */
     async lateKeys({ events }) {
       const cur = await keyStore.read();
-      return cur ? keysNotIn(cur, events, openers()) : [];
+      return cur ? keysNotIn(cur, events, openers(cur)) : [];
     },
     /** Take them into the stored key: no rotation, no key event (they came from the lane). */
     async takeLateKeys({ events }) {
       const { written } = await change((cur) => {
-        const keys = openers(); const rows = cur ? keysNotIn(cur, events, keys) : [];
-        return rows.length ? formers().reduce((res, k) => sealInHolder(res, { holder: controllerKey.publicKey, openerPrivateKey: k.privateKey }), withKeys(cur, rows, keys)) : null;
+        const keys = openers(cur); const rows = cur ? keysNotIn(cur, events, keys) : [];
+        return rows.length ? formers(cur).reduce((res, k) => sealInHolder(res, { holder: controllerKey.publicKey, openerPrivateKey: k.privateKey }), withKeys(cur, rows, keys)) : null;
       });
       return written ? 1 : 0;
     },

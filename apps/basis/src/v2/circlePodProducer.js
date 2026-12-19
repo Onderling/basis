@@ -355,7 +355,9 @@ export async function createCirclePodProducer({
     sharing: sharing ?? memorySharing(),
     controllerKey, circleRootUri: root, roster: fullRoster, podAgents: savedPodAgents, mayEstablish: mayMint,
     highestSeen: keyLane ? async () => highestKeyVersion(await keyLane.events()) : null, mayRotate: laneAnswered,
-    formerKeys: () => [keptPair, olderPair].filter(Boolean), onListed,
+    // the older random key never lets this device in: where the own address was put out it may still be listed. Only where
+    // the own address is listed does it open what else it opened (the versions before, for taking it out of them)
+    formerKeys: (key) => [keptPair, (key?.recipients ?? []).includes(pairNow().publicKey) ? olderPair : null].filter(Boolean), onListed,
     // No-pod distribution: the control agent fans every versioned key AS a log key-event through this
     // sink (rotation on remove → fanned to the REMAINING members only, backward secrecy). Absent → pod-only.
     keyEventLog,
@@ -397,7 +399,7 @@ export async function createCirclePodProducer({
     // when that is seen). Where it does not, that pair was the way back in: not built, nothing written over it.
     if (keptRead === UNREADABLE || (keptRead && !keptPair)) {
       const lists = (await controlAgent.keyStore.read())?.recipients ?? null;
-      if (lists && ![pairNow(), olderPair].some((k) => k && lists.includes(k.publicKey))) {
+      if (lists && !lists.includes(pairNow().publicKey)) {
         throw Object.assign(new Error(`The key this device holds in the circle could not be read; nothing was changed (${circleId})`), { code: 'key-unreadable', what: 'own-key' });
       }
     }
@@ -417,7 +419,7 @@ export async function createCirclePodProducer({
     try {
       const lists = (f) => [f, ...(f?.history ?? [])].some((v) => (v?.recipients ?? []).includes(olderPair.publicKey));
       const key = await controlAgent.keyStore.read();
-      if (mayMint && lists(key)) {
+      if (mayMint && lists(key) && (key.recipients ?? []).includes(pairNow().publicKey)) {
         await controlAgent.revokeRecipient({ publicKey: olderPair.publicKey, policy: 'ban' });
         await keyHolders.markTakenOut([olderPair.publicKey]);
         await persistGroupKey();
@@ -496,7 +498,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       );
       // a key change that was NOT made says so in the device's log, with its reason (never an id): another device kept
       // changing the key, or the roster could not say whether the member is still a member
-      const reason = { KEY_WRITE_CONTENDED: 'key-write-contended', MEMBER_UNKNOWN: 'member-unknown', KEY_WRITE_UNCONDITIONED: 'key-write-unconditioned', KEY_HISTORY_PENDING: 'key-history-pending' }[err?.code] ?? null;
+      const reason = { KEY_WRITE_CONTENDED: 'key-write-contended', MEMBER_UNKNOWN: 'member-unknown', KEY_WRITE_UNCONDITIONED: 'key-write-unconditioned', KEY_HISTORY_PENDING: 'key-history-pending', NOT_A_KEY_HOLDER: 'not-a-key-holder' }[err?.code] ?? null;
       if (reason) (refusals ?? processRefusalLog()).note({ tag: 'key', lane: 'key', check: String(what).split(' ')[0], reason });
     }
   };

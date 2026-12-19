@@ -80,3 +80,28 @@ for (const withPod of [true, false]) describe(`the owner's own key in the circle
     expect((await file(await s.start())).version, 'once').toBe(before + 1);
   });
 });
+
+// A DEVICE THAT WAS PUT OUT WRITES NOTHING IN THE KEY FILE, though it still reaches the pod: not by the random key an
+// older build gave it, which may still be listed, and not by a rotation, which opens nothing and would list its own key.
+describe('a tablet that was put out, with the pod still open to it', () => {
+  for (const withOlder of [true, false]) for (const admin of [true, false]) it(`${withOlder ? 'its older key still listed' : 'no older key'}, ${admin ? 'an admin by its own roster' : 'no admin'}: the file stays as it was`, async () => {
+    const pod = newPod(); const older = generateKeypair(); const events = [];
+    const main = phone({ withPod: true, pod, lane: events }); const p = await main.start({ roster: [{ webId: 'bea', publicKey: bea.publicKey }] });
+    const tablet = phone({ withPod: true, pod, lane: events });
+    await p.controlAgent.grantRecipient({ publicKey: tablet.at.publicKey });
+    if (withOlder) { await p.controlAgent.grantRecipient({ publicKey: older.publicKey }); tablet.vault.m.set(slot, JSON.stringify(older)); }
+    // it had the app open while it was in: its vault holds the pair the key listed
+    else await tablet.start({ mayEstablish: () => admin });
+    await p.controlAgent.revokeRecipient({ publicKey: tablet.at.publicKey });
+    const before = await file(p); const sent = events.length;
+
+    const t = await tablet.start({ mayEstablish: () => admin, roster: [{ webId: 'bea', publicKey: bea.publicKey }] });
+    const ca = t.controlAgent;
+    for (const act of [() => ca.removeMember({ webId: 'bea' }), () => ca.revokeRecipient({ publicKey: bea.publicKey }), () => ca.rotateAbove({ version: before.version }), () => ca.grantRecipient({ publicKey: tablet.at.publicKey }), () => ca.addMember({ webId: 'dan', publicKey: dan.publicKey })]) {
+      await expect(act()).rejects.toMatchObject({ code: 'NOT_A_KEY_HOLDER' });
+    }
+    expect(await file(p)).toEqual(before);
+    expect(events.length, 'and no key event went out').toBe(sent);
+    if (withOlder) expect(tablet.vault.m.has(slot), 'its older key is not forgotten while it is listed').toBe(true);
+  });
+});

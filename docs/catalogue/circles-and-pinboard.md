@@ -81,6 +81,9 @@ catalogue baseline until it is.
 - `apps/basis/test/keyGrantFollowsMembership.test.js`: three real agents, the real join and removeMember: a stale grant
   after a removal is dropped; a removed member's device is not enrolled while a member's is; the founder is in; a
   removed member re-invited on a new code gets the key; a status that cannot be read writes nothing.
+- `apps/basis/test/retiredPhoneStaysOut.relay.test.js`: a lost phone that was retired does not get the key back when
+  another member is put out; `packages/pod-client/test/controlAgentRemovalGivesNothingBack.test.js` the same for any
+  device taken out before.
 - `apps/basis/test/removedMemberLosesEveryKey.relay.test.js`: a removed member's every device loses the key in one
   rotation, graceful and ban; a removal that did not reach the key file, or failed there, is finished by the next round.
 - `apps/basis/test/restoredOwnerNamesWhoseKeys.relay.test.js`: a real restore on a new phone, the key file on the pod: the

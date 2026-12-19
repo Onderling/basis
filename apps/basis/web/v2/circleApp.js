@@ -77,7 +77,7 @@ import { DEFAULT_PERSONA, personaOfContact } from '../../src/v2/contactPersona.j
 import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor, onContactAdded } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
-import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow } from '../../src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow, flowWorkingKey } from '../../src/v2/restoreFinishView.js';
 import { createHistoryPodMedium } from '../../src/v2/historyMirror.js';
 import { createRegistryPodMedium } from '../../src/v2/registryCarrier.js';
 import { createPseudoPod } from '@onderling/pseudo-pod';
@@ -7083,7 +7083,7 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
     card.appendChild(h);
     if (busy) {
       const w = document.createElement('p'); w.className = 'muted'; w.dataset.flowWorking = '1';
-      w.textContent = t('circle.act.pending'); card.appendChild(w);
+      w.textContent = t(flowWorkingKey(FLOW, inst)); card.appendChild(w);
       return;
     }
 
@@ -7219,7 +7219,7 @@ function showRestoreFinishFlow() {
     const view = renderFlow(FLOW, inst, { ops: OPS });
     card.innerHTML = '';
     const h = document.createElement('h3'); h.textContent = t('circle.restore_finish.title'); card.appendChild(h);
-    if (busy) { const w = para(t('circle.act.pending'), 'muted'); w.dataset.flowWorking = '1'; card.appendChild(w); return; }
+    if (busy) { const w = para(t(flowWorkingKey(FLOW, inst)), 'muted'); w.dataset.flowWorking = '1'; card.appendChild(w); return; }
     const status = inst?.steps?.status?.out ?? {};
 
     if (view.status === 'awaiting-input' && view.form) {

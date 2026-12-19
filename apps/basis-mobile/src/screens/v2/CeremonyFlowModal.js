@@ -13,7 +13,7 @@ import { householdManifest } from '../../../../household/manifest.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
 import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../../../basis/src/v2/ceremonyOutcome.js';
-import { confirmAloneIn, replayFlow } from '../../../../basis/src/v2/restoreFinishView.js';
+import { confirmAloneIn, replayFlow, flowWorkingKey } from '../../../../basis/src/v2/restoreFinishView.js';
 import { ceremonyChoices, makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -79,7 +79,7 @@ export default function CeremonyFlowModal({ visible, deviceId, callSkill, onClos
         <View style={styles.card}>
           <Text style={styles.title}>{t(`circle.${keyPrefix}.title`)}</Text>
           {busy ? (
-            <Text style={styles.body} testID="flow-working">{t('circle.act.pending')}</Text>
+            <Text style={styles.body} testID="flow-working">{t(flowWorkingKey(FLOW, inst))}</Text>
           ) : view?.status === 'awaiting-input' ? (
             <View>
               <Text style={styles.body}>{t(`circle.${keyPrefix}.body`)}</Text>

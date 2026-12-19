@@ -170,7 +170,11 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     await announce(b, trueKey(base));
     if (together) O.circlePods.delete(G);   // no round until both are there to find
     const at = await nextPersonKey('lost-device');
-    if (together) O.circlePods.set(G, sealed);
+    if (together) {
+      const both = await until(async () => { const r = await rowOf(); return r?.droppedAddresses?.includes(b.address) && r?.retiredAddresses?.length ? true : null; }, { timeout: 20_000, step: 100 });
+      expect(both, 'a retired and a dropped address, both there to find').toBe(true);
+      O.circlePods.set(G, sealed);
+    }
     await round(); await round();
     const held = (await opens(b)).byFile;
     if (together) expect(held).toEqual([1, 2]);
@@ -184,9 +188,11 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     expect(back.joined?.ok, JSON.stringify(back.joined)).toBe(true);
     await until(async () => ((await rowOf())?.personKey?.version >= at ? true : null), { timeout: 20_000, step: 100 });
     O.circlePods.set(G, sealed);
+    // the key as it stands at the return is theirs; what it does after that too (an old address banned only now)
+    const nowAt = (await file()).version;
     await announce(b, trueKey((await rowOf()).personKey.version));
     await round(); await round();
-    const { byFile } = await opens(b); const nowAt = (await file()).version;
+    const { byFile } = await opens(b);
     expect(byFile.filter((v) => !held.includes(v) && v < nowAt), `it opens ${byFile} of ${nowAt}, and held ${held}`).toEqual([]);
     expect(await holds(b), 'the current key it does get').toBe(true);
   }, 120_000);
@@ -199,6 +205,7 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     const held = (await opens(b)).byFile;
     const missedOne = await sealed.controlAgent.rotateAbove({ version: (await file()).version });   // a version sealed while it is out
     expect(missedOne).toBe(true);
+    expect(await sealed.controlAgent.rotateAbove({ version: (await file()).version })).toBe(true);   // …and the one they return to
     O.circlePods.delete(G);
     expect((await leaveCircleLocally({ agent: M.agent, circleId: G }))?.ok ?? true).toBeTruthy();
     expect(await until(async () => ((await rowOf()) ? null : true), { timeout: 20_000, step: 100 }), 'the owner sees M gone').toBe(true);
@@ -207,6 +214,7 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     const rowsBefore = await O.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G });
     expect(rowsBefore.members.find((m) => m.webid === M.pubKey).droppedAddresses, 'its old word is still the only one').toContain(b.address);
     O.circlePods.set(G, sealed);
+    const nowAt = (await file()).version;   // the key as it stands at the return is theirs
     await announce(b, trueKey((await rowOf()).personKey.version));
     expect(await holds(b), 'the door gave it the current key').toBe(true);
 
@@ -223,8 +231,29 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
       } });
     } finally { ca.revokeRecipients = write; }
     expect(overlapped, 'the rounds overlapped').toBe(true);
-    const { byFile } = await opens(b); const nowAt = (await file()).version;
+    const { byFile } = await opens(b);
     expect(byFile.filter((v) => !held.includes(v) && v < nowAt), `it opens ${byFile} of ${nowAt}, and held ${held}`).toEqual([]);
     expect(await holds(b)).toBe(true);
+  }, 120_000);
+
+  it('a good device the door granted still gets what it missed when a round on rows from before its word takes it out again', async () => {
+    const b = device(86);
+    await announce(b, trueKey(base));
+    const at = await nextPersonKey('lost-device');
+    await round(); await round();
+    expect(await holds(b)).toBe(false);
+    expect(await sealed.controlAgent.rotateAbove({ version: (await file()).version })).toBe(true);   // a version it misses
+    const missed = (await file()).version;
+    const rowsBefore = await O.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G });
+    expect(await sealed.controlAgent.rotateAbove({ version: missed })).toBe(true);
+    // the door gives it the current key; no round of its own yet
+    await sealed.controlAgent.grantRecipient({ publicKey: b.key });
+    expect((await opens(b)).byFile).not.toContain(missed);
+    await runKeyAudienceCheck({ circleId: G, producer: sealed, callSkill: async (a, o, x) => (o === 'listGroupMembers' ? rowsBefore : O.agent.callSkill(a, o, x)) });
+    expect(await holds(b), 'taken out again').toBe(false);
+    await announce(b, trueKey(at));
+    await round(); await round();
+    const { byFile } = await opens(b);
+    expect(byFile, `it opens ${byFile}`).toContain(missed);
   }, 120_000);
 });

@@ -275,12 +275,36 @@ describe('the audience round: the word of the current person key', () => {
     expect(marks.get('key:b-old'), 'out, and nobody knows it missed anything').toEqual({ person: 'bea', admission: 'join-1' });
   });
 
-  it('a device that was not taken out after all keeps no mark', async () => {
+  for (const taken of [true, false]) it(`granted at the door, then a round on rows from before its word ${taken ? 'takes it out again' : 'takes nothing'}: the mark keeps the version it was first taken out of`, async () => {
+    const marks = new Map([['key:b-old', { person: 'bea', admission: 'join-1', version: 4 }]]); const asked = [];
+    const p = producerOf(['own', 'key:b-new', 'key:b-old'], { 'key:b-old': 'bea', 'key:b-new': 'bea' });
+    Object.assign(p.keyHolders, { markDropped: async (k, person, admission, version) => { marks.set(k, { person, admission, version }); }, droppedIn: (k) => marks.get(k) ?? null, clearDropped: async (k) => { marks.delete(k); } });
+    p.file.version = 7;
+    if (!taken) p.controlAgent.revokeRecipients = async () => ({ rotated: false, taken: [] });
+    p.controlAgent.grantRecipient = async (a) => { asked.push(a.missed ? await a.missed() : null); return { granted: true }; };
+    const go = (rows, admission) => run(p, rows, { bea: 'in' }, { stayOf: async () => ({ admission }) });
+    const dropped = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }];
+    const back = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new', 'b-old'] }];
+    await go(dropped, 'join-1');
+    await go(back, 'join-1');
+    expect(asked).toEqual([4]);
+    expect(marks.size, 'the grant clears it').toBe(0);
+    // another stay is another mark: nothing of the stay before comes with it
+    marks.set('key:b-old', { person: 'bea', admission: 'join-1', version: 4 });
+    if (!p.file.recipients.includes('key:b-old')) p.file.recipients.push('key:b-old');
+    p.file.version = 9;
+    await go(dropped, 'join-2');
+    expect(marks.get('key:b-old')).toEqual({ person: 'bea', admission: 'join-2', version: 9 });
+  });
+
+  it('a device that was not taken out after all: its mark asks for nothing and goes at the next look', async () => {
     const marks = new Map();
     const p = producerOf(['own', 'key:b-new', 'key:b-old'], { 'key:b-old': 'bea', 'key:b-new': 'bea' });
     Object.assign(p.keyHolders, { markDropped: async (k, person, admission, version) => { marks.set(k, { person, admission, version }); }, droppedIn: (k) => marks.get(k) ?? null, clearDropped: async (k) => { marks.delete(k); } });
     p.controlAgent.revokeRecipients = async () => ({ rotated: false, taken: [] });
     await run(p, [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }], { bea: 'in' }, { stayOf: async () => ({ admission: 'join-1' }) });
+    expect(marks.size, 'marked, and still in the key').toBe(1);
+    await run(p, [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new', 'b-old'] }], { bea: 'in' }, { stayOf: async () => ({ admission: 'join-1' }) });
     expect(marks.size).toBe(0);
   });
 

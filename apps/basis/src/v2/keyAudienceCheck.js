@@ -141,7 +141,13 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
         // round took it out, under its own mark.
         const f = await ca.keyStore.read();
         for (const { key, person } of what.holders) {
-          if (stays.get(person) && f?.recipients?.includes(key)) await notes?.markDropped?.(key, person, stays.get(person).admission, f.version);
+          const stay = stays.get(person);
+          if (!stay || !f?.recipients?.includes(key)) continue;
+          // A MARK OF THE SAME STAY STANDS, with its earlier version: the device was granted at the door meanwhile and has
+          // not had what it missed yet. Only the grant that brings it those versions clears the mark (grantVouched).
+          const was = notes?.droppedIn?.(key) ?? null;
+          if (was?.person === person && was.admission === (stay.admission ?? null) && was.version <= f.version) continue;
+          await notes?.markDropped?.(key, person, stay.admission, f.version);
         }
       }
       const r = await ca.revokeRecipients({ publicKeys: what.holders.map((h) => h.key), policy: droppedHere ? 'graceful' : 'ban', stillOut: stillOut(what) });
@@ -156,15 +162,9 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     } catch (err) {
       log?.warn?.('key', 'audience-revoke-failed', { code: String(err?.code ?? 'error') });
     }
-    // NOT TAKEN HERE IS NOT STILL IN. Rounds overlap (each membership event starts one): another may have taken the same
-    // device out between this round's read and its write, and its mark is what brings the device the versions it missed.
-    // So a mark goes only where the key still lists the device; with the file unread it stays, which costs one look more.
-    const left = droppedHere ? what.holders.filter((h) => !taken.includes(h.key)) : [];
-    if (left.length) {
-      let listed = [];
-      try { listed = (await ca.keyStore?.read?.())?.recipients ?? []; } catch { listed = []; }
-      for (const { key } of left) if (listed.includes(key)) await notes?.clearDropped?.(key);
-    }
+    // A mark of a device that was not taken here stays: rounds overlap (each membership event starts one), another may have
+    // taken it out, and the mark is what brings it the versions it missed. One that was never out has missed none: its
+    // next look gives nothing and clears the mark.
   };
   if (out.holders.length) await takeOut(out);
   if (typeof rowsOf === 'function') {

@@ -156,19 +156,21 @@ export function grantMember(resource, { newRecipient, granterPrivateKey, current
 }
 
 /**
- * The versions a returning recipient missed: every retained version after the newest one it is a recipient of, sealed
+ * The versions a returning recipient missed: every retained version past `after`, the one it was taken out of, that it is
+ * no recipient of. It can be one of a later version already: granted at the door, then taken out again. Each is sealed
  * again with it IN that version's recipients (never an `extra` envelope: a later ban looks for it among the recipients,
  * and a ban of somebody else drops the extras). One that is in no retained version has missed nothing here: a newcomer
  * never gets the past. A version without recorded recipients, or one the controller cannot open, is left as it is.
+ * The caller knows the device's member was in for every version past `after`.
  * @returns {{ resource: object, versions: Array<object> }}  the resource and the history rows that changed
  */
-export function grantMissedVersions(resource, { recipient, controllerPrivateKey } = {}) {
+export function grantMissedVersions(resource, { recipient, controllerPrivateKey, after } = {}) {
   const history = Array.isArray(resource?.history) ? resource.history : [];
   const held = Math.max(-1, ...history.filter((h) => h?.recipients?.includes?.(recipient)).map((h) => h.version));
   const versions = [];
-  if (held < 0) return { resource, versions };
+  if (held < 0 || !Number.isFinite(after)) return { resource, versions };
   const next = history.map((h) => {
-    if (!h || typeof h.sealed !== 'string' || !Array.isArray(h.recipients) || h.version <= held || h.recipients.includes(recipient)) return h;
+    if (!h || typeof h.sealed !== 'string' || !Array.isArray(h.recipients) || h.version <= after || h.recipients.includes(recipient)) return h;
     let key;
     try { key = open(h.sealed, controllerPrivateKey); } catch { return h; }
     const recipients = [...h.recipients, recipient];

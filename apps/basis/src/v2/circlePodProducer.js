@@ -283,8 +283,9 @@ export async function createCirclePodProducer({
   const bannedUnreadable = bannedRead === UNREADABLE;
   const bannedKeys = new Set(!bannedUnreadable && Array.isArray(bannedRead) ? bannedRead : []);
   // THE KEYS THE AUDIENCE ROUND TOOK OUT because their member's current person key no longer vouched for them: whose, and
-  // in which stay of that member (the hash of the join it was). Granted again in the SAME stay, such a device also gets
-  // the versions it missed; a member who left and joined again is in another stay, so never what was sealed while out.
+  // in which stay of that member (the hash of the join it was), and out of which version. Granted again in the SAME stay,
+  // such a device also gets the versions after that one; a member who left and joined again is in another stay, so never
+  // what was sealed while out.
   const droppedVaultKey = `${groupKeyPrefix}:dropped-holders:${circleId}`;
   const droppedRead = await readJsonCopy(vault, droppedVaultKey);
   const droppedUnreadable = droppedRead === UNREADABLE;
@@ -301,7 +302,7 @@ export async function createCirclePodProducer({
     wasTakenOut: (key) => takenKeys.has(key) || bannedKeys.has(key),
     async markTakenOut(keys) { const n = takenKeys.size; for (const k of keys ?? []) takenKeys.add(k); if (takenKeys.size > n) await saveTaken(); },
     droppedIn: (key) => droppedHolders.get(key) ?? null,
-    async markDropped(key, person, admission) { droppedHolders.set(key, { person, admission: admission ?? null }); await saveDropped(); },
+    async markDropped(key, person, admission, version) { droppedHolders.set(key, { person, admission: admission ?? null, version }); await saveDropped(); },
     async clearDropped(key) { if (droppedHolders.delete(key)) await saveDropped(); },
     isBanned: (key) => bannedUnreadable || bannedKeys.has(key),
     async ban(key) {

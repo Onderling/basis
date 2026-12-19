@@ -151,7 +151,15 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     } catch (err) {
       log?.warn?.('key', 'audience-revoke-failed', { code: String(err?.code ?? 'error') });
     }
-    if (droppedHere) for (const { key } of what.holders) if (!taken.includes(key)) await notes?.clearDropped?.(key);
+    // NOT TAKEN HERE IS NOT STILL IN. Rounds overlap (each membership event starts one): another may have taken the same
+    // device out between this round's read and its write, and its mark is what brings the device the versions it missed.
+    // So a mark goes only where the key still lists the device; with the file unread it stays, which costs one look more.
+    const left = droppedHere ? what.holders.filter((h) => !taken.includes(h.key)) : [];
+    if (left.length) {
+      let listed = [];
+      try { listed = (await ca.keyStore?.read?.())?.recipients ?? []; } catch { listed = []; }
+      for (const { key } of left) if (listed.includes(key)) await notes?.clearDropped?.(key);
+    }
   };
   if (out.holders.length) await takeOut(out);
   if (typeof rowsOf === 'function') {

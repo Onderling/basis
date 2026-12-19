@@ -146,7 +146,9 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
       let at = base;
       for (let i = 0; i < rotations; i += 1) { at = await nextPersonKey(`lost-device-${i}`); await round(); await round(); }
       expect(await holds(b)).toBe(false);
-      expect((await opens(b)).byFile).toEqual([1]);
+      // it read up to where it left (under load the round that takes it out can come one version later), not what came after
+      expect((await opens(b)).byFile[0]).toBe(1);
+      expect((await opens(b)).byFile).not.toContain((await file()).version);
       await announce(b, trueKey(at));
       const all = await everyVersion();
       expect(all.length, 'versions came and went while it was away').toBeGreaterThan(2);

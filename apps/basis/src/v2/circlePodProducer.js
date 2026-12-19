@@ -27,8 +27,22 @@ import { processRefusalLog } from './refusalLog.js';
 import { circleHasPod } from './circleDataPolicy.js';
 import { foldKeyEvents } from '@onderling/pod-client';
 import { highestKeyVersion } from './sealHold.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 const SEALED_POSTURES = new Set(['p2', 'p3']);
+
+/** How often, in one window, the round rotates past a late key because of the SAME key taken out: two admins whose rosters
+ *  differ for a while would otherwise go on above each other. */
+export const ROTATE_PAST_MAX = param({ key: 'keys.rotatePastMax', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3 });
+/** …and how long that window is. */
+export const ROTATE_PAST_WINDOW_MS = param({ key: 'keys.rotatePastWindowMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 10 * 60_000 });
+
+/** The brake on rotating past a late key, per key taken out, for one producer: `may(keys)` asks, `did(keys)` counts. */
+function createRotatePastBrake({ max = ROTATE_PAST_MAX, windowMs = ROTATE_PAST_WINDOW_MS, now = () => Date.now() } = {}) {
+  const times = new Map();   // key → when the round rotated past a late key because of it
+  const recent = (k) => (times.get(k) ?? []).filter((t) => now() - t < windowMs);
+  return { may: (keys) => keys.every((k) => recent(k).length < max), did: (keys) => { for (const k of keys) times.set(k, [...recent(k), now()]); } };
+}
 
 /** Does this storage posture seal content on the device (p2 group key, p3 recipient seal)? */
 export function isSealedPosture(posture) { return SEALED_POSTURES.has(posture); }
@@ -161,6 +175,7 @@ export async function createCirclePodProducer({
   mayEstablish = null,
   keyEventLog = null,
   keyLane = null,
+  rotatePast = {},   // the brake's numbers (createRotatePastBrake); a shell gives none
   sealingKeyPair = null,
   sealingKeyPairNow = null,
   controllerKeyPrefix = storageName('circleControllerKey'),
@@ -388,7 +403,10 @@ export async function createCirclePodProducer({
 
   // `keyFromLog`: a member's device of a circle whose root it holds locally (no pod) but whose first key it may not
   // establish: its key is the KEY LOG's (strategyFromKeyLog), never a copy in its own store that would not move on
-  return { circleId, storagePosture, sealingIdentity, controlAgent, podClient, circleRootUri: root, persist: persistGroupKey, ownsRoot, keyFromLog: ownsRoot && !mayMint, controllerPublicKey: controllerKey.publicKey, keyHolders, keyLane, openerKey: () => pairNow().privateKey };
+  return { circleId, storagePosture, sealingIdentity, controlAgent, podClient, circleRootUri: root, persist: persistGroupKey, ownsRoot, keyFromLog: ownsRoot && !mayMint, controllerPublicKey: controllerKey.publicKey, keyHolders, keyLane, openerKey: () => pairNow().privateKey,
+    // asked now, not as it was at the build: an admin who was demoted keeps a key file
+    mayEstablishNow: async () => { if (typeof mayEstablish !== 'function') return true; try { return await mayEstablish(); } catch { return null; } },
+    rotatePast: createRotatePastBrake(rotatePast) };
 }
 
 /**

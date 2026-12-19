@@ -414,7 +414,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // a circle that refused a member's envelope is pulled once when its roster gains a key: the same registration the
   // shared lane table makes, over the catch-ups this harness composes (the refs fill in below)
   const pullLanes = (circleId) => pullCircleLanes(   // …and what a shell asks for each circle at its start
-    { membership: membershipCatchUp, gov: govCatchUpRef.current, key: keyCatchUpRef.current, task: itemsCatchUpRef.current, chat: chatCatchUp },
+    { membership: hold.sayingAsked(membershipCatchUp), gov: govCatchUpRef.current, key: keyCatchUpRef.current, task: itemsCatchUpRef.current, chat: chatCatchUp },
     circleId, { callSkill: (...x) => agent.callSkill(...x) },
   );
   agent.setCatchUpAfterRefusal?.(pullLanes);

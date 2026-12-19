@@ -290,6 +290,11 @@ export function createRestoreHold({ held = false, hadHistory = async () => true,
       }
       return out;
     },
+    /** Those of `lanes` held in this circle now: one answered while this looked is not among them. */
+    async heldLanes(circleId, lanes) {
+      const may = await Promise.all((lanes ?? []).map((lane) => this.mayChain(circleId, lane)));
+      return on ? lanes.filter((lane, i) => !may[i] && !laneAnswered(circleId, lane)) : [];
+    },
     /** Resolves true when the hold lifts everywhere, false after `ms` (never rejects). */
     whenLifted(ms = 0) {
       if (!on) return Promise.resolve(true);

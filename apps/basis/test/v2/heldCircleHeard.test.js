@@ -15,7 +15,7 @@ describe('a held circle asks again when someone in it is heard', () => {
     const asked = [];
     const h = createHeldCircleAsk({
       held: () => deviceHeld,
-      heldOf: async (ids) => ids.filter((c) => heldCircles.has(c)),
+      heldLanes: async (c, lanes) => (heldCircles.has(c) ? lanes : []),
       lanes: () => ['membership', 'governance'],
       ask: (c, lanes) => { asked.push([c, lanes]); },
       quietMs: 1000, now: () => t,
@@ -36,7 +36,7 @@ describe('a held circle asks again when someone in it is heard', () => {
     let lookups = 0;
     const h = createHeldCircleAsk({
       held: () => true,
-      heldOf: async (ids) => { lookups += 1; return ids.filter((c) => c === 'held'); },
+      heldLanes: async (c, lanes) => { lookups += 1; return c === 'held' ? lanes : []; },
       lanes: () => ['membership'], ask: () => {}, quietMs: 1000, now: () => 0,
     });
     for (let i = 0; i < 3; i++) expect(await h.heard('nobody-holds-this')).toBe(false);
@@ -46,10 +46,79 @@ describe('a held circle asks again when someone in it is heard', () => {
     expect(h.remembered()).toEqual(['held']);
   });
 
+  /** A held circle with a clock and timers of its own, and a look that waits until it is let go. */
+  const bench = ({ still = ['membership', 'governance'], wait = false } = {}) => {
+    let t = 0; const timers = []; const asked = []; const b = { still, asked };
+    let go = () => {}; const looked = wait ? new Promise((r) => { go = r; }) : null;
+    const h = createHeldCircleAsk({
+      held: () => true,
+      heldLanes: async () => { await looked; return [...b.still]; },
+      lanes: () => ['membership', 'governance'], ask: (_c, lanes) => { asked.push(lanes); }, quietMs: 1000, now: () => t,
+      setTimer: (fn, ms) => { timers.push({ at: t + ms, fn }); },
+    });
+    const pass = async (ms) => {
+      t += ms;
+      for (const x of timers.filter((y) => y.at <= t)) { timers.splice(timers.indexOf(x), 1); x.fn(); }
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    return Object.assign(b, { h, go, pass });
+  };
+
+  it('a burst that comes in while it looks whether the circle is held is one round', async () => {
+    const b = bench({ wait: true });
+    const all = Promise.all([b.h.heard('c', 'x'), b.h.heard('c', 'x'), b.h.heard('c', 'y')]);
+    b.go(); await all;
+    expect(b.asked.length).toBe(1);
+    b.still = []; await b.pass(1000);
+    expect(b.asked.length).toBe(1);
+  });
+
+  it('someone heard inside the window while a lane stays held: once more at its end, for that lane only', async () => {
+    const b = bench();
+    await b.h.heard('c', 'x');
+    await b.pass(300);
+    b.still = ['governance'];
+    expect(await b.h.heard('c', 'y')).toBe(false);
+    expect(b.asked.length).toBe(1);
+    await b.pass(700);
+    expect(b.asked).toEqual([['membership', 'governance'], ['governance']]);
+  });
+
+  it('nobody heard inside the window, or every lane answered by its end: nothing more, and nothing kept', async () => {
+    const quiet = bench(); await quiet.h.heard('c', 'x'); await quiet.pass(1000);
+    expect([quiet.asked.length, quiet.h.remembered()]).toEqual([1, []]);
+    const done = bench(); await done.h.heard('c', 'x'); await done.h.heard('c', 'y'); done.still = []; await done.pass(1000);
+    expect([done.asked.length, done.h.remembered()]).toEqual([1, []]);
+  });
+
+  it('members whose answers free nothing do not keep it asking; someone new is still asked', async () => {
+    const b = bench();
+    await b.h.heard('c', 'x');
+    const bothAnswer = async () => { await b.h.heard('c', 'x'); await b.h.heard('c', 'y'); };
+    await bothAnswer(); await b.pass(1000);
+    expect(b.asked.length).toBe(2);    // heard inside the window, still held: once more
+    await bothAnswer(); await b.h.heard('c', 'new'); await b.pass(1000);
+    expect(b.asked.length).toBe(3);    // only for the one not heard before
+    await bothAnswer(); await b.h.heard('c', 'new'); await b.pass(1000);
+    expect(b.asked.length).toBe(3);    // nobody new: it stops
+    expect(b.h.remembered()).toEqual([]);
+  });
+
+  it('the pull of a join or a start opens the window; one that reached nobody gives it back', async () => {
+    const b = bench();
+    b.h.asked('c');
+    expect(await b.h.heard('c', 'x')).toBe(false);
+    expect(b.asked.length).toBe(0);
+    await b.pass(1000);
+    expect(b.asked.length).toBe(1);   // x was heard in it and the circle is held still
+    const n = bench(); const giveBack = n.h.asked('c'); giveBack();
+    expect(await n.h.heard('c', 'x')).toBe(true);
+  });
+
   it('the agent hands it every inbound frame that names a circle, before the shell router', () => {
     const src = readFileSync(fileURLToPath(new URL('../../src/core/agent/realAgent.js', import.meta.url)), 'utf8');
     const at = src.indexOf('const verdict = onPeerMessage?.(env);');
     expect(at).toBeGreaterThan(0);
-    expect(src.slice(at - 600, at)).toMatch(/heldCircleAsk\.heard\(/);
+    expect(src.slice(at - 600, at)).toMatch(/heldCircleAsk\.heard\(named, env/);
   });
 });

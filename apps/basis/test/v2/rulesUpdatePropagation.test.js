@@ -65,6 +65,13 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
   let A; let B; let C; let bus;
   afterAll(async () => { await teardown(A, B, C); });
 
+  /** This device answers no ask for the governance lane: what a member holds who joined while nobody could answer it. */
+  const answersNoGovernance = (node) => {
+    const live = node._routerRef.fn;
+    node._routerRef.fn = (env) => (env?.payload?.subtype === 'circle-governance-catchup-request' ? undefined : live(env));
+    return () => { node._routerRef.fn = live; };
+  };
+
   it('an admin edit reaches the member live: their local head advances and their OWN stale banner lights', async () => {
     [A, B] = await Promise.all([
       bootRealAgentNode('A', { itemsLane: true }),
@@ -173,6 +180,8 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     await C.agent.sa.addSecureTransport('relay', tx);
     C._busTransport = tx;
     wireMembershipReceiver(C);
+    // neither member answers C's one ask for the governance lane at the join: the lane has aged out
+    for (const n of [A, B]) onTestFinished(answersNoGovernance(n));
     const okJoin = await joinExistingCircle(A, C, { groupId: CIRCLE, handle: 'cee' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([A, C], CIRCLE);
@@ -230,13 +239,6 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     const onC = await cCall('pinboard', 'getGroupRulesUpdateStatement', { groupId: CIRCLE });
     expect(onC?.statement?.body?.hash).toBe(preserved.statement.body.hash);
   }, 90_000);
-
-  /** The founder answers no ask for the governance lane: what a member holds who joined while nobody could answer it. */
-  const answersNoGovernance = (node) => {
-    const live = node._routerRef.fn;
-    node._routerRef.fn = (env) => (env?.payload?.subtype === 'circle-governance-catchup-request' ? undefined : live(env));
-    return () => { node._routerRef.fn = live; };
-  };
 
   it('THE MAKING SIGNS v1 (L1313): a member holding only the invite\'s copy gets the founder\'s signed v1 by the catch-up, and the signed one wins', async () => {
     let CIRCLE2;

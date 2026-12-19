@@ -64,6 +64,7 @@ export const inboundRefusal = (lane) => (code) => processRefusalLog().note({ tag
  * @param {object|null} [o.sharedWithMeStore] the shared-with-me store; null → no `shared-copy`
  * @param {boolean} [o.noticeboardLanded]  a noticeboard post another member made, landed through the items lane, resonates
  *   here (the circle-post handler, for the self this device is in that circle)
+ * @param {(circleId: string) => any} [o.addressesLearned]  a member's address was recorded here (the fallback offer looks again)
  * @param {object} [o.logger]
  * @returns {{handlers: object, lanes: object}}  the router's handler map, and the lane table (its catch-ups, carriers)
  */
@@ -75,7 +76,7 @@ export function buildInboundWiring({
   applyIncomingReceipt = null, nearbyRoom = null,
   recipe = null, calendar = null,
   deliverToContactThread = null, notePeer = () => {},
-  sharedWithMeStore = null, noticeboardLanded = false,
+  sharedWithMeStore = null, noticeboardLanded = false, addressesLearned = null,
   logger = console,
 } = {}) {
   if (noticeboardLanded) {
@@ -127,6 +128,7 @@ export function buildInboundWiring({
     // a member's proven per-circle address (every announcement carries its own proof, so the sender is not trusted)
     'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
       agent, logger, onRefused: inboundRefusal('circle-address-announce'), ...(typeof grantSealedAudience === 'function' ? { grantSealedAudience } : {}),
+      onRecorded: addressesLearned,
     }),
     // delivery honesty — the peer's app stored our message (the room confirms with the same receipt)
     ...(typeof applyIncomingReceipt === 'function' ? {

@@ -226,7 +226,8 @@ import { createAppScreenPairing } from '../../src/v2/appScreenPairing.js';
 import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
 } from '../../src/v2/deliverySettings.js';
-import { createFallbackOffer, fallbackOfferStateIo } from '../../src/v2/addressFallback.js';
+import { createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION } from '../../src/v2/addressFallback.js';
+import { membersStillWithoutAddress } from '../../src/v2/missingAddresses.js';
 import { setAddressFallbackReportHook } from '@onderling-app/pinboard';
 import { conversationKindsOf, knownConversationKindsOf, showsInConversation } from '../../src/v2/conversationKinds.js';
 // key management: reuse the existing restore wizard
@@ -1667,12 +1668,15 @@ const deliveryByMessageId  = { get: (id) => deliveryStateMap.get(id) };
 const fallbackOffer = createFallbackOffer({
   // Its memory across restarts: a declined offer stays declined for its cooldown, not until the next reload.
   io: fallbackOfferStateIo(sealedKeyValue(globalThis.localStorage, { name: 'the fallback offer', overwritable: true })),   // a remembered 'no': lost, the offer is simply made again (L1115)
+  // only about members who stay without an address, and gone again when they have one
+  stillWithout: membersStillWithoutAddress((...a) => rawCallSkill(...a)),
+  onReached: () => { if (takeBackFallbackOffer(eventLog)) _circleRender?.rerender?.(); },
   onOffer: () => {
     // One-tap accept: the button flips the setting IN the bubble. The cooldown still arms on showing
     // (`decline()`), so an ignored offer stays quiet for a week; a tapped one clears the evidence instead.
     _circleRender?.botBubble(
       `${t('circle.nearbyScreen.delivery_fallback_hint')} ${t('circle.nearbyScreen.delivery_fallback_cost')}`,
-      { buttons: [{ id: 'delivery:allow-fallback', action: 'delivery:allow-fallback', label: t('circle.nearbyScreen.delivery_fallback_enable') }] },
+      { buttons: [{ id: FALLBACK_OFFER_ACTION, action: FALLBACK_OFFER_ACTION, label: t('circle.nearbyScreen.delivery_fallback_enable') }] },
     );
     fallbackOffer.decline();
   },
@@ -8743,7 +8747,7 @@ function showCircle(id, circle, policy) {
         const help = parseHelpAction(b?.action);
         if (help) { handleHelpAction(id, help); return; }
         // One-tap fallback accept (the offer bubble's button).
-        if (b?.action === 'delivery:allow-fallback') { acceptFallbackOffer(); return; }
+        if (b?.action === FALLBACK_OFFER_ACTION) { acceptFallbackOffer(); return; }
         // The caretaker signing for the appointment nobody made (the notice bubble's button).
         if (b?.action === 'caretaker:acknowledge') { acknowledgeCaretakerNotice(); return; }
         // "A decision opened" leads in: the Decisions screen, the same call the circle menu's entry makes
@@ -10709,6 +10713,7 @@ async function boot() {
         sharedWithMeStore,
         // a noticeboard post from another member lands through the items lane; the hook bridges it into pinboard's index
         noticeboardLanded: true,
+        addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
         logger: console,
         lanes: {
         govRail: govShellRail,

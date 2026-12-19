@@ -445,6 +445,23 @@ export class EventLog {
   }
 
   /**
+   * TAKE BACK lines of the conversation that this device said to its own person and that are no longer true (the offer
+   * to fall back on the main address, once everybody is reached). Conversation kinds by the app itself only, never a
+   * person's words and never the record. Persists the shrunk log; returns how many went.
+   *
+   * @param {(entry: LoggedEvent) => boolean} match
+   * @returns {number}
+   */
+  takeBack(match) {
+    if (typeof match !== 'function') return 0;
+    const before = this.#events.length;
+    this.#events = this.#events.filter((e) => !(PURGEABLE_KINDS.has(e.type) && e.actor === 'bot' && match(e)));
+    const gone = before - this.#events.length;
+    if (gone) { this.#changed(); this.#persist(this.#events.slice()).catch(() => {}); }
+    return gone;
+  }
+
+  /**
    * FORGET one circle on this device: every entry it carries — the record kinds included (the conversation, the roster's
    * statements, the trail). Not retention and not a user's purge: this is a device letting go of a circle it is no
    * longer in and has no reason to keep (a household bot that left, or was removed from, a circle it joined). Nothing is

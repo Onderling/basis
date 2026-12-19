@@ -488,12 +488,16 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     const ask = async (fn, ...a) => { try { return typeof fn === 'function' && (await fn(...a)) === true; } catch { return false; } };
     let senderMayRelay = null;   // asked once, only when needed
     let early = 0;               // kept for someone whose join has not folded here
-    let rows = null;                 // this circle's roster here, read once, only when needed
+    let rows = null;                 // this circle's roster here, read only when needed
+    // Read again for a member the last read does not show: membership is asked live, so a join that folded since (a
+    // newcomer's lanes land while the admin's list of everyone is being read) is a member with no row in the older copy,
+    // and their address, told once, was set aside for good: neither could reach the other in this circle.
     const rowOf = async (webid) => {
-      if (rows == null) {
+      const shown = () => rows?.find((r) => r?.webid === webid) ?? null;
+      if (!shown()) {
         try { rows = (await agent?.callSkill?.('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
       }
-      return rows.find((r) => r?.webid === webid) ?? null;
+      return shown();
     };
     const addressesOf = (row) => (row ? [row.circleAddress, ...(Array.isArray(row.circleAddresses) ? row.circleAddresses.map((x) => (typeof x === 'string' ? x : x?.address)) : [])].filter(Boolean) : []);
     const admitted = [];

@@ -8708,6 +8708,10 @@
       "text": "Er is een besluit geopend: {{action}} — je stem is misschien nodig",
       "doc": "Governance — in-app nudge when a decision opens on another device (governanceWakeHint gates to propose)."
     },
+    "notify_about_you": {
+      "text": "Er is een besluit over jou geopend: {{action}}",
+      "doc": "The same line, to the person the opened decision would remove: it asks them for no vote."
+    },
     "reports_title": {
       "text": "Meldingen",
       "doc": "Governance §8 — heading over the member-to-admin report lane (admin-only)."

@@ -8713,6 +8713,10 @@
       "text": "A decision opened: {{action}} — your vote may be needed",
       "doc": "Governance — in-app nudge when a decision opens on another device (governanceWakeHint gates to propose)."
     },
+    "notify_about_you": {
+      "text": "A decision opened about you: {{action}}",
+      "doc": "The same line, to the person the opened decision would remove: it asks them for no vote."
+    },
     "reports_title": {
       "text": "Reports",
       "doc": "Governance §8 — heading over the member-to-admin report lane (admin-only)."

@@ -10,6 +10,7 @@
 import { momentWords } from './whenWords.js';
 import { DECISION_STATUS } from './governanceDecision.js';
 import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
+import { isKeyLike } from './personLabel.js';
 
 /**
  * Build a subject → human-NAME resolver from a circle roster (listGroupMembers rows,
@@ -41,17 +42,18 @@ export function buildSubjectLabeler(members) {
 const PERSON_SUBJECTS = new Set(['removeMember', 'changeRole', 'member']);
 
 /**
- * THE DECISIONS SCREEN'S ONE LABELER (L897, 2026-11-14): a person subject is named from this device's own roster, or
- * "a member who has left" when the roster no longer holds them, never by the key; a subject that is not a person keeps
+ * THE DECISIONS SCREEN'S ONE LABELER (L897, 2026-11-14): a person subject is named from this device's own roster; once
+ * the roster no longer holds them, by the name they joined with (`formerName`, which the view reads off the membership
+ * lane), or "a member who has left" when that is not known; never by the key; a subject that is not a person keeps
  * its value. Both shells hand it to the view (`labelForSubject`), so a proposal's subject, a disputed author and whoever
  * made a change without the vote are named the same way everywhere.
  * @param {Array<object>} members  the roster rows (`listGroupMembers`)
  * @param {Function} t
- * @returns {(subject: unknown, action?: string) => string}
+ * @returns {(subject: unknown, action?: string, more?: {formerName?: string|null}) => string}
  */
 export function subjectLabelerFor(members, t) {
   const nameOf = buildSubjectLabeler(members);
-  return (s, action) => {
+  return (s, action, { formerName = null } = {}) => {
     if (s == null) return '';
     // a SETTINGS change names what it changes, in the settings screen's own words (policyChangeWords.js); when it can
     // name none of them, how many settings it changes (the describer's 'and N more' only follows a named change)
@@ -66,9 +68,25 @@ export function subjectLabelerFor(members, t) {
     if (typeof s === 'object') return '';   // never an object printed as text
     const name = typeof s === 'string' ? nameOf(s) : null;
     if (name) return name;
-    if (PERSON_SUBJECTS.has(action)) return t('circle.governance.member_left');
+    if (PERSON_SUBJECTS.has(action)) return formerName || t('circle.governance.member_left');
     return String(s);
   };
+}
+
+/**
+ * The name each person JOINED with, off the circle's verified membership statements: what names somebody the roster no
+ * longer holds. Every member's device holds these statements and named them by it while they were in, so it tells
+ * nothing new. The last one they joined with wins; a name that is a key is no name.
+ * @param {Array<{kind:string, subject?:string, author?:string, payload?:object}>|null} bodies
+ * @returns {(ref: unknown) => (string|null)}
+ */
+export function joinedNameReader(bodies) {
+  const names = new Map();
+  for (const b of Array.isArray(bodies) ? bodies : []) {
+    const name = b?.kind === 'join' && typeof b.payload?.peerDisplay === 'string' ? b.payload.peerDisplay.trim() : '';
+    if (name && typeof b.subject === 'string' && !isKeyLike(name)) names.set(b.subject, name);
+  }
+  return (ref) => names.get(ref) ?? null;
 }
 
 /** This voter's last choice on a proposal ('yes' | 'no' | null). */

@@ -316,7 +316,12 @@ export function createCircleAddressIndex() {
       }
       return next.size;
     },
-    forget(circleId) { drop(circleId); },
+    /** @returns {string[]} the addresses that were that circle's alone (another circle's stay in use) */
+    forget(circleId) {
+      const had = [...(byCircle.get(circleId) ?? [])];
+      drop(circleId);
+      return had.filter((a) => !byAddress.has(a));
+    },
     /**
      * What this device knows about `address`: `{ circleId }` (a member's circle address in exactly one of my circles),
      * `{ ambiguous: true }` (two or more of my circles claim it: KNOWN to be a circle address, so never the person

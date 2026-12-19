@@ -125,18 +125,24 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
  * is written here. A row of one's own answers it; a joiner whose row has not landed yet is neither left nor removed.
  * @returns {Promise<boolean>} whether the members were written
  */
-async function indexCircle(agent, circleId, rows) {
+async function indexCircle(agent, circleId, rows, out = undefined) {
   const gidx = agent?._circleGroupsIndex ?? null;
   if (!gidx || !rows.length) return false;
-  const me = agent.circleSelf?.(circleId)?.webid ?? agent.identity?.pubKey ?? agent.peer?.address ?? null;
-  try {
-    if (!me || !rows.some((m) => (m?.webid ?? m?.addr) === me)) {
-      const mine = await agent.callSkill('pinboard', 'listMyCircles', {});
-      if ((mine?.left ?? []).includes(circleId) || (mine?.removed ?? []).some((r) => r?.id === circleId)) { gidx.removeCircle?.(circleId); return false; }
-    }
-  } catch { /* unread: write as read */ }
+  if (out === undefined ? await outOfCircle(agent, circleId, rows) : out) { gidx.removeCircle?.(circleId); return false; }
   try { gidx.setCircle(circleId, rows.flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }
   return true;
+}
+
+/** Is this person OUT of the circle these rows are of: 'left', 'removed', or null (in it, or not known). */
+async function outOfCircle(agent, circleId, rows) {
+  const me = agent.circleSelf?.(circleId)?.webid ?? agent.identity?.pubKey ?? agent.peer?.address ?? null;
+  if (!rows.length || (me && rows.some((m) => (m?.webid ?? m?.addr) === me))) return null;
+  try {
+    const mine = await agent.callSkill('pinboard', 'listMyCircles', {});
+    if ((mine?.left ?? []).includes(circleId)) return 'left';
+    if ((mine?.removed ?? []).some((r) => r?.id === circleId)) return 'removed';
+  } catch { /* unread: taken as in it */ }
+  return null;
 }
 
 /**
@@ -159,6 +165,14 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
   try { res = await agent.callSkill('pinboard', 'listGroupMembers', { groupId: circleId }); }
   catch { return { bound: 0, skipped: 0, members: [] }; }
   const members = Array.isArray(res?.members) ? res.members : [];
+  // A circle this person LEFT binds nobody: an announcement from a member still on its way when they left asked for this
+  // refresh, and put back the addresses and the sender list the leave had just taken off the device.
+  const out = await outOfCircle(agent, circleId, members);
+  if (out === 'left') {
+    try { agent.forgetCircleSenders?.(circleId); } catch { /* best-effort */ }
+    await indexCircle(agent, circleId, members, out);
+    return { bound: 0, skipped: members.length, members };
+  }
   // Decision 1 step 3 — the SAME rows also say who may speak in this circle. Recorded here rather
   // than from a second read, because the sealing binding and the authorize snapshot are two uses of
   // one fact, and a second read is how they come to disagree. Best-effort and never fatal: a device
@@ -171,7 +185,7 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
   // a direct message could not be routed over a relay the recipient's kring rides until you had visited
   // that kring. This runs for every circle at boot (`primeCircleSecurity`), off a read that already
   // happened, so the map is complete before anyone taps anything.
-  await indexCircle(agent, circleId, members);
+  await indexCircle(agent, circleId, members, out);
   return {
     ...bindCircleAddressKeys({
       members,

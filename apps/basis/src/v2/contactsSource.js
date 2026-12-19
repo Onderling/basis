@@ -16,6 +16,7 @@ import { storageName } from './storageRegister.js';   // every storage name from
 import { isPairCircleId } from './pairCircleId.js';
 import { personLabel, isKeyLike } from './personLabel.js';
 import { sealedKeyValue, jsonKv } from './localStoreSeal.js';
+import { isCircleAddressRecord } from './circleAddressPeers.js';
 
 /** A peer is a bot/agent when it's an A2A/hybrid agent or exposes skills. */
 function isBot(peer) {
@@ -240,7 +241,8 @@ export function mergeContacts(peerRows = [], pinboardRows = []) {
  * seen in the trace as `refused a validly-signed envelope … canonical identity`. The shell hands in
  * the device's own address→person read (`agent.identityOfAddress`, the one place that links a
  * person's per-circle addresses back to one person — Frits, 2026-09-03: a surface that names a person
- * keys on it); an address that resolves to someone else is skipped.
+ * keys on it); an address that resolves to someone else is skipped. That answer goes when the circle is left or the
+ * member moves to another address, so the record says it too (`circleAddressPeers.js`) and is skipped for good.
  *
  * I AM NOT MY OWN CONTACT (2026-09-19). The graph also collects the addresses MY OWN DEVICES speak as: the person-key
  * address every device of mine shares (the box greets the phone with it on enrol; the carried turns ride it), the
@@ -268,7 +270,7 @@ export async function listContacts(peerGraph, { identityOf = null, ownAddresses 
   let mine = new Set();
   if (typeof ownAddresses === 'function') { try { mine = new Set(((await ownAddresses()) ?? []).filter((a) => typeof a === 'string' && a)); } catch { mine = new Set(); } }
   const isMe = (peer) => mine.has(peer?.pubKey) || mine.has(peer?.url);
-  const rows = peers.filter((p) => !isMe(p) && !isAlias(p)).map(peerToContactRow).filter(Boolean);
+  const rows = peers.filter((p) => !isMe(p) && !isCircleAddressRecord(p) && !isAlias(p)).map(peerToContactRow).filter(Boolean);
   return sortContactRows(rows);
 }
 

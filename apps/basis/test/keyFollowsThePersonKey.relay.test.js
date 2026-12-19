@@ -73,7 +73,8 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     expect(await holds(x), 'the waiting address holds the key').toBe(false);
     await nextPersonKey('some-device');
     expect(await until(async () => ((await holds(x)) ? true : null), { timeout: 20_000, step: 100 }), 'the round gave it the key').toBe(true);
-    expect(sealed.keyHolders.of(x.key), 'noted for the member').toBe(M.pubKey);
+    // the note is written just after the key file
+    expect(await until(async () => sealed.keyHolders.of(x.key), { timeout: 20_000, step: 100 }), 'noted for the member').toBe(M.pubKey);
   }, 90_000);
 
   it('a device only the old person key vouched for leaves the key by itself; what it could read before stays', async () => {
@@ -149,6 +150,9 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
       // it read up to where it left (under load the round that takes it out can come one version later), not what came after
       expect((await opens(b)).byFile[0]).toBe(1);
       expect((await opens(b)).byFile).not.toContain((await file()).version);
+      // one more while it is away, made here: how many the rounds make depends on what lands together (an old address
+      // that is dropped with the device goes in the same rotation, and its ban later makes no version)
+      expect(await sealed.controlAgent.rotateAbove({ version: (await file()).version })).toBe(true);
       await announce(b, trueKey(at));
       const all = await everyVersion();
       expect(all.length, 'versions came and went while it was away').toBeGreaterThan(2);
@@ -158,11 +162,18 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     }, 120_000);
   }
 
-  it('a member who left and joined again, unseen by the key: their device gets nothing of what was sealed while they were out', async () => {
+  // ONE ROUND OR TWO: a round that finds a retired address and a dropped one bans the first and then drops the second, two
+  // rotations, and the version between them still has the device in it, its member being in. So what may not be handed over
+  // is measured from what the device held when it was dropped, never from version 1.
+  for (const together of [false, true]) it(`a member who left and joined again, unseen by the key: their device gets nothing of what was sealed while they were out (${together ? 'dropped in the round that also banned' : 'as the rounds come'})`, async () => {
     const b = device(84);
     await announce(b, trueKey(base));
+    if (together) O.circlePods.delete(G);   // no round until both are there to find
     const at = await nextPersonKey('lost-device');
+    if (together) O.circlePods.set(G, sealed);
     await round(); await round();
+    const held = (await opens(b)).byFile;
+    if (together) expect(held).toEqual([1, 2]);
     expect(await holds(b)).toBe(false);
     expect(sealed.keyHolders.droppedIn(b.key)?.person).toBe(M.pubKey);
     // M leaves and is let in again while this device has no producer: no key call hears either
@@ -176,7 +187,44 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     await announce(b, trueKey((await rowOf()).personKey.version));
     await round(); await round();
     const { byFile } = await opens(b); const nowAt = (await file()).version;
-    expect(byFile.filter((v) => v > 1 && v < nowAt), `it opens ${byFile} of ${nowAt}`).toEqual([]);
+    expect(byFile.filter((v) => !held.includes(v) && v < nowAt), `it opens ${byFile} of ${nowAt}, and held ${held}`).toEqual([]);
     expect(await holds(b), 'the current key it does get').toBe(true);
+  }, 120_000);
+
+  it('…nor when two rounds overlap just after the return, one of them on rows from before the device\'s new word', async () => {
+    const b = device(85);
+    await announce(b, trueKey(base));
+    const at = await nextPersonKey('lost-device');
+    await round(); await round();
+    const held = (await opens(b)).byFile;
+    const missedOne = await sealed.controlAgent.rotateAbove({ version: (await file()).version });   // a version sealed while it is out
+    expect(missedOne).toBe(true);
+    O.circlePods.delete(G);
+    expect((await leaveCircleLocally({ agent: M.agent, circleId: G }))?.ok ?? true).toBeTruthy();
+    expect(await until(async () => ((await rowOf()) ? null : true), { timeout: 20_000, step: 100 }), 'the owner sees M gone').toBe(true);
+    expect((await joinExistingCircle(O, M, { groupId: G, handle: 'em' })).joined?.ok).toBe(true);
+    await until(async () => ((await rowOf())?.personKey?.version >= at ? true : null), { timeout: 20_000, step: 100 });
+    const rowsBefore = await O.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G });
+    expect(rowsBefore.members.find((m) => m.webid === M.pubKey).droppedAddresses, 'its old word is still the only one').toContain(b.address);
+    O.circlePods.set(G, sealed);
+    await announce(b, trueKey((await rowOf()).personKey.version));
+    expect(await holds(b), 'the door gave it the current key').toBe(true);
+
+    // round A reads those rows (a roster read is shared for a moment) and stands at its write while round B runs
+    const ca = sealed.controlAgent; const write = ca.revokeRecipients; let stale = true; let overlapped = false;
+    ca.revokeRecipients = async (a) => {
+      if (!overlapped && a.publicKeys.includes(b.key)) { overlapped = true; stale = false; await round(); }
+      return write.call(ca, a);
+    };
+    try {
+      await runKeyAudienceCheck({ circleId: G, producer: sealed, callSkill: async (a, o, x) => {
+        if (o === 'listGroupMembers' && stale) return rowsBefore;
+        return O.agent.callSkill(a, o, x);
+      } });
+    } finally { ca.revokeRecipients = write; }
+    expect(overlapped, 'the rounds overlapped').toBe(true);
+    const { byFile } = await opens(b); const nowAt = (await file()).version;
+    expect(byFile.filter((v) => !held.includes(v) && v < nowAt), `it opens ${byFile} of ${nowAt}, and held ${held}`).toEqual([]);
+    expect(await holds(b)).toBe(true);
   }, 120_000);
 });

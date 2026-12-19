@@ -38,8 +38,8 @@
  *     older key, which a lost device held too) has its key taken out, under the same conditions, once ANOTHER address of
  *     that member is vouched for. By a forward rotation, not a ban: a good second device that has not said its new word
  *     yet keeps what it could read and is granted again at that word, then with the versions it missed, as long as the
- *     member did not leave in between (the mark names their stay). Its note stays, so that a retirement which lands later
- *     still bans it from the history. ALL of them go in one rotation, in every round that finds any: a lost device can
+ *     member did not leave in between (the mark names their stay, and the version the device was taken out of). Its note
+ *     stays, so that a retirement which lands later still bans it from the history. ALL of them go in one rotation, in every round that finds any: a lost device can
  *     have planted many, and no later round is promised;
  *   - granted: an address on a member's row that a word of their current person key vouches for (`vouchedAddresses`),
  *     the member IN, the key not one this device banned; all asked again inside the write. An address that came without a
@@ -134,9 +134,14 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
       // marked before the write: a device taken out and not marked would come back without what it missed
       const stays = new Map();
       if (droppedHere && typeof stayOf === 'function') {
+        for (const { person } of what.holders) if (!stays.has(person)) stays.set(person, await stayOf(circleId, person));
+        // …with the version it is taken out of, read AFTER the stay: every version past it was then made in that stay. A
+        // round on rows from a moment ago can mark a device that just came back, in the member's NEW stay; without the
+        // version, a round beside it handed over what was sealed while the member was out. Not listed any more: another
+        // round took it out, under its own mark.
+        const f = await ca.keyStore.read();
         for (const { key, person } of what.holders) {
-          if (!stays.has(person)) stays.set(person, await stayOf(circleId, person));
-          if (stays.get(person)) await notes?.markDropped?.(key, person, stays.get(person).admission);
+          if (stays.get(person) && f?.recipients?.includes(key)) await notes?.markDropped?.(key, person, stays.get(person).admission, f.version);
         }
       }
       const r = await ca.revokeRecipients({ publicKeys: what.holders.map((h) => h.key), policy: droppedHere ? 'graceful' : 'ban', stillOut: stillOut(what) });
@@ -263,9 +268,9 @@ async function grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf
           const st = await memberStatusOf(circleId, row.webid);
           return st === 'in' ? true : st === 'out' ? false : null;
         };
-        // …and, for a device taken out before: still this member's, in the same stay
+        // …and, for a device taken out before: still this member's, in the same stay → the version it was taken out of
         const missed = out && out.person === row.webid && typeof stayOf === 'function'
-          ? async () => { const stay = await stayOf(circleId, row.webid); return !!stay && stay.admission === out.admission; }
+          ? async () => { const stay = await stayOf(circleId, row.webid); return !!stay && stay.admission === out.admission ? out.version : null; }
           : null;
         try {
           const r = await ca.grantRecipient({ publicKey: key, isMember, missed });

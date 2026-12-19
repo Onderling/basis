@@ -321,8 +321,8 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
      */
 
     /** Enroll a device: wrap the current group key to one more recipient (no member-roster change). `missed`, asked on
-     *  every compute: a plain true also gives it the versions since it last was a recipient (grantMissedVersions), each
-     *  of them as a key event too. */
+     *  every compute: a version number also gives it the versions after that one (grantMissedVersions), each of them as
+     *  a key event too; any other answer gives none. */
     async grantRecipient({ publicKey, isMember = null, missed = null } = {}) {
       if (typeof publicKey !== 'string' || !publicKey) throw new Error('grantRecipient: publicKey required');
       let dropped = false; let granted = false; let versions = [];
@@ -337,8 +337,9 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
         }
         granted = !(cur.recipients ?? []).includes(publicKey);
         const next = granted ? grantMember(cur, { newRecipient: publicKey, granterPrivateKey: controllerKey.privateKey, currentRecipients: cur.recipients ?? [] }) : cur;
-        const back = typeof missed === 'function' && (await missed()) === true
-          ? grantMissedVersions(next, { recipient: publicKey, controllerPrivateKey: controllerKey.privateKey }) : { resource: next, versions: [] };
+        const after = typeof missed === 'function' ? await missed() : null;
+        const back = Number.isFinite(after)
+          ? grantMissedVersions(next, { recipient: publicKey, controllerPrivateKey: controllerKey.privateKey, after }) : { resource: next, versions: [] };
         versions = back.versions;
         return granted || versions.length ? back.resource : null;
       });

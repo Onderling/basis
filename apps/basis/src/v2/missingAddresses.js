@@ -20,6 +20,24 @@ const addressesOf = (row) => [row?.circleAddress, ...(Array.isArray(row?.circleA
 const namesIn = (list) => [...new Set((Array.isArray(list) ? list : []).filter((w) => typeof w === 'string' && w))].slice(0, MISSING_ADDRESSES_MAX);
 
 /**
+ * Which of these members still have no address on this device: what the offer to fall back on the main address asks
+ * (addressFallback.js). Somebody who is no longer in the circle is not missing one.
+ * @param {(app: string, op: string, args: object) => Promise<any>} callSkill
+ * @returns {(members: Array<{circleId: string, webid: string}>) => Promise<Array<{circleId: string, webid: string}>|null>}
+ *   null when a roster could not be read
+ */
+export const membersStillWithoutAddress = (callSkill) => async (members) => {
+  const left = [];
+  for (const circleId of new Set(members.map((m) => m.circleId))) {
+    const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members;
+    if (!Array.isArray(rows)) return null;
+    const without = new Set(rows.filter((r) => !addressesOf(r).length).map((r) => r?.webid));
+    left.push(...members.filter((m) => m.circleId === circleId && without.has(m.webid)));
+  }
+  return left;
+};
+
+/**
  * The two halves, as the membership catch-up takes them.
  * @param {object} a
  * @param {object} a.agent

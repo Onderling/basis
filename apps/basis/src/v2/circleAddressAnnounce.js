@@ -460,11 +460,12 @@ export function isValidCircleAddressAnnounceEnvelope(p) {
  * @param {object} a.agent
  * @param {{warn?: Function, info?: Function}} [a.logger]
  * @param {(code: string) => void} [a.onRefused]  the refusal log (a sender not on the circle's roster here)
+ * @param {(circleId: string) => any} [a.onRecorded]  told once per envelope that recorded any, also by the second look
  * @returns {(fromPeerAddr: string, payload: object) => Promise<{recorded: number, unproven: number, refused?: true}>}
  *   `refused: true` (the receive record's verdict) when a PROVEN announcement could not be recorded yet — its member
  *   not on this device's roster yet, or the person key that vouches for it not folded here — so the copy that comes again after the fold is handed on, not dropped.
  */
-export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null, onRefused = null } = {}) {
+export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null, onRefused = null, onRecorded = null } = {}) {
   const take = async function onCircleAddressAnnounce(fromPeerAddr, payload, { again = false } = {}) {
     if (!isValidCircleAddressAnnounceEnvelope(payload)) {
       logger?.warn?.('[circle-address] dropping malformed announcement envelope');
@@ -605,6 +606,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           + `binding — those members may be unreachable until the next circle open: ${err?.message ?? err}`,
         );
       }
+      try { Promise.resolve(onRecorded?.(circleId)).catch(() => {}); } catch { /* a listener never breaks a receive */ }
       // SEALED-CIRCLE AUDIENCE (the custody arc): a freshly proven device address joins the
       // group key's readers on the device that holds this circle's producer. REQUIRED under
       // delegation custody — an enrolled device cannot derive the member sealing key, so without

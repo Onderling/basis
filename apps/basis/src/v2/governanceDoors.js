@@ -8,6 +8,7 @@
  * is an outcome a screen can say in words.
  */
 import { DECISION_STATUS } from './governanceDecision.js';
+import { HISTORY_LOADING } from './restoreHold.js';
 import { normalizeRulesDoc, rulesDocFromAnswer } from './circleRules.js';
 
 /**
@@ -19,6 +20,20 @@ export function doorOutcome(r) {
   if (r.status === DECISION_STATUS.APPROVED && r.enacted !== false) return { outcome: 'done', proposalId: r.proposalId };
   if (r.status === DECISION_STATUS.PENDING) return { outcome: 'proposed', proposalId: r.proposalId };
   return { outcome: 'refused', proposalId: r.proposalId, reason: r.reason ?? r.status ?? 'refused' };
+}
+
+/**
+ * The locale key a screen says a door's answer with: the caller's own words for done and proposed, and one wording for a
+ * refusal. A restored device whose history has not answered (`history-loading`) is told to wait and try again, never
+ * that the act is not theirs to do.
+ * @param {{outcome: string, reason?: string}} r  what a door answered
+ * @param {{done?: string, proposed?: string}} words
+ * @returns {string}
+ */
+export function doorNoticeKey(r, { done = null, proposed = null } = {}) {
+  if (r?.outcome === 'done' && done) return done;
+  if (r?.outcome === 'proposed' && proposed) return proposed;
+  return r?.reason === HISTORY_LOADING ? 'circle.act.held_history' : 'circle.admin.refused';
 }
 
 /**

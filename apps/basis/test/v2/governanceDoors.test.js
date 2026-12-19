@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { makeCircleGovernance } from '../../src/v2/governanceHost.js';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
-import { removeMemberDoor } from '../../src/v2/governanceDoors.js';
+import { removeMemberDoor, doorNoticeKey } from '../../src/v2/governanceDoors.js';
 
 const members = [{ ref: 'a0', role: 'admin' }, { ref: 'a1', role: 'admin' }, { ref: 'm0', role: 'member' }];
 
@@ -25,6 +25,18 @@ function host(governance) {
   });
   return { gov, removed, events };
 }
+
+describe('what the members panel says after a door answered', () => {
+  const say = (r) => doorNoticeKey(r, { done: 'circle.admin.removed', proposed: 'circle.admin.remove_proposed' });
+  it('done and proposed in the caller\'s words, a refusal as one', () => {
+    expect([say({ outcome: 'done' }), say({ outcome: 'proposed' }), say({ outcome: 'refused', reason: 'x' }), say(null)])
+      .toEqual(['circle.admin.removed', 'circle.admin.remove_proposed', 'circle.admin.refused', 'circle.admin.refused']);
+  });
+  it('held by the restore: wait and try again, never "admin-only"', async () => {
+    const governance = { propose: async () => ({ ok: false, outcome: 'history-loading', error: 'history-loading' }) };
+    expect(say(await removeMemberDoor({ governance, circleId: 'c1', memberWebid: 'm0', actorRef: 'a0' }))).toBe('circle.act.held_history');
+  });
+});
 
 describe('the members panel removes through the circle\'s rule', () => {
   it('any admin may remove: removed at once, with the propose + resolve trail', async () => {

@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, lang } from '../../core/localisation.js';
-import { removeMemberDoor, changeRoleDoor } from '../../../../basis/src/v2/governanceDoors.js';
+import { removeMemberDoor, doorNoticeKey, changeRoleDoor } from '../../../../basis/src/v2/governanceDoors.js';
 import { stopShareWords, memberRevokeWords } from '../../../../basis/src/v2/circleShare.js';
 // The rows here are RAW `listGroupMembers` rows, so the admin provenance is read off the row
 // through the SAME shared compute web's panel and both members tabs paint — one answer to "how is
@@ -90,9 +90,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
       // a proposal opens and nobody is removed yet.
       const name = rosterRowShown(m, { viewerId: myWebid, policy: revealPolicy, t });
       const r = await removeMemberDoor({ governance, circleId: groupId, memberWebid: m.webid, actorRef: myWebid || null });
-      setNotice(r.outcome === 'done' ? t('circle.admin.removed', { name })
-        : r.outcome === 'proposed' ? t('circle.admin.remove_proposed', { name })
-          : t('circle.admin.refused'));
+      setNotice(t(doorNoticeKey(r, { done: 'circle.admin.removed', proposed: 'circle.admin.remove_proposed' }), { name }));
       // a removed member loses what this circle shared out (best-effort: the removal already stands)
       if (r.outcome === 'done' && m.webid && typeof revokeForRemoved === 'function') {
         const w = memberRevokeWords(await Promise.resolve(revokeForRemoved(m.webid)).catch(() => null));
@@ -130,7 +128,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
           // THE DOOR (governanceDoors.js): a role change follows this circle's settings rule; an admin stepping down
           // from their own role goes at once
           const r = await changeRoleDoor({ governance, callSkill, circleId: groupId, memberWebid: m.webid, role: control.role, actorRef: myWebid || null });
-          setNotice(r.outcome === 'proposed' ? t('circle.admin.role_proposed', { name }) : t(roleChangeNoticeWords(r.outcome === 'done' ? r.result : null, control).key, { name }));
+          setNotice(t(r.outcome === 'done' ? roleChangeNoticeWords(r.result, control).key : doorNoticeKey(r, { proposed: 'circle.admin.role_proposed' }), { name }));
         } catch { setNotice(t('circle.admin.refused')); }
         load();
       },

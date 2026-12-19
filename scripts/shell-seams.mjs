@@ -21,6 +21,9 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
+  // that an address was learned. The box makes no such offer (its person is not there to answer it).
+  { id: 'fallback-offer-looks-again', shells: ['web', 'mobile'], pattern: /addressesLearned[:=]/, why: 'without it the offer to allow the main address stays in the conversation after everybody is reached' },
   // WHAT IS OVER IS NOT TOLD AS NEWS: the conversation says "A decision opened" only for the ids this read gives it; a
   // shell that does not hand them over says the line for no decision at all. No conversation is painted on the box.
   { id: 'open-decisions', shells: ['web', 'mobile'], pattern: /createOpenDecisions\(/, why: 'without the ids still open a conversation never says that a decision opened' },

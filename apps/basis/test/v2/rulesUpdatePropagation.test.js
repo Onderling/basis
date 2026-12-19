@@ -20,7 +20,7 @@
  * that matters is the RECEIVER's — a member-authored update, however delivered, never applies on
  * anyone else's device.
  */
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, onTestFinished } from 'vitest';
 import { signSpine, InternalTransport } from '@onderling/core';
 import {
   bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses,
@@ -231,9 +231,17 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     expect(onC?.statement?.body?.hash).toBe(preserved.statement.body.hash);
   }, 90_000);
 
+  /** The founder answers no ask for the governance lane: what a member holds who joined while nobody could answer it. */
+  const answersNoGovernance = (node) => {
+    const live = node._routerRef.fn;
+    node._routerRef.fn = (env) => (env?.payload?.subtype === 'circle-governance-catchup-request' ? undefined : live(env));
+    return () => { node._routerRef.fn = live; };
+  };
+
   it('THE MAKING SIGNS v1 (L1313): a member holding only the invite\'s copy gets the founder\'s signed v1 by the catch-up, and the signed one wins', async () => {
     let CIRCLE2;
     await createCircle(A, { setId: (id) => { CIRCLE2 = id; }, name: 'Laat' });
+    onTestFinished(answersNoGovernance(A));
     const okJoin = await joinExistingCircle(A, B, { groupId: CIRCLE2, handle: 'bee' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE2);
@@ -264,6 +272,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
   it('THE REPAIR (L1313): a device of the circle with NO rules row at all gets the name and rules back from a peer\'s signed head', async () => {
     let CIRCLE3;
     await createCircle(A, { setId: (id) => { CIRCLE3 = id; }, name: 'Laat' });
+    onTestFinished(answersNoGovernance(A));
     const aCall = (app, op, args) => A.agent.callSkill(app, op, args);
     // D holds the circle with NO rules row: it joins with the founder's real invite, its rules and name taken out (the
     // shape of a device that followed the circle or was rebuilt by a seed: in the circle, no rules row)

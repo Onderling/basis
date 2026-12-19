@@ -34,10 +34,17 @@ describe('a central-pod-only circle: one shared pod, nothing fanned', () => {
     })));
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
     await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Centrale Pod' });
+    // Bram's join asks Anna for the chat lane once, as in every shell (a pod-only circle never FANS; a member may still
+    // answer an ask, circleDataPolicy `catchUp: 'peer'`). Answered before the first line is written, so what arrives
+    // afterwards without the pod can only have been fanned.
+    let asked = false; const live = A._routerRef.fn;
+    A._routerRef.fn = async (env) => { const r = await live(env); if (env?.payload?.subtype === 'circle-chat-catchup-request') asked = true; return r; };
     const joined = await joinExistingCircle(A, B, { groupId: CIRCLE, handle: 'bram' });
     expect(joined.joined?.ok, JSON.stringify(joined.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE);
     await Promise.all([A, B].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: CIRCLE })));
+    expect(await until(() => (asked ? true : null), { timeout: 30_000, step: 100 }), 'the join never asked for the chat lane').toBe(true);
+    A._routerRef.fn = live;
   }, 120_000);
 
   afterAll(async () => {

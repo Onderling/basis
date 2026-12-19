@@ -609,10 +609,11 @@ export async function leaveGroup({
  *   the admin. The removal itself is the admin-signed `evict` statement on the circle's membership lane (below):
  *   every reader asks the fold.
  *
- * @returns {Promise<{revoked, policy}|{error}>}
+ * @returns {Promise<{revoked, policy, told, keyChange?}|{error}>}  `keyChange`, where the key side knows: 'changed',
+ *   'not-changed' (the removal stands, the key did not move) or 'not-here' (another device's to change, or no key)
  */
 export async function removeMember({
-  store, members, revokeKey, isCircleAdmin, emitSpine, defaultGroupId = null, circleRoleOf = null,
+  store, members, revokeKey, isCircleAdmin, emitSpine, defaultGroupId = null, circleRoleOf = null, addressesOf = null,
 }, { a, from } = {}) {
   const _groupId = a.groupId ?? defaultGroupId;
   if (!_groupId) return { error: 'groupId required' };
@@ -650,7 +651,10 @@ export async function removeMember({
   // order — see why immediately inside.
   let revoked = false;
   let told = false;
+  let keyChange = null;
   if (memberWebid) {
+    // read before the evict: after it the row is gone, and with it what names the keys of her devices
+    const known = typeof addressesOf === 'function' ? await Promise.resolve(addressesOf({ circleId: _groupId, webid: memberWebid })).catch(() => null) : null;
     // TELL THEM FIRST, THEN CLOSE THE DOOR. The EVICT statement is recorded on the circle's membership
     // spine — the admin authored the removal (their admin gate above is the authority) and signs it with
     // their own identity (author = admin, subject = the removed member); every device's roster fold
@@ -679,10 +683,10 @@ export async function removeMember({
     // Now close it: rotate the key + drop them from the MemberMap, so the fan-out stops and what comes
     // next is unreadable to them. `force` — an admin removal overrides the ≥1-admin guard for a
     // non-self target; the op's own admin gate above is the authority.
-    await revokeKey({ webId: memberWebid, force: true, policy, groupId: _groupId });
+    keyChange = (await revokeKey({ webId: memberWebid, force: true, policy, groupId: _groupId, ...(known ?? {}) }))?.keyChange ?? null;
     revoked = true;
   }
-  return { revoked, policy, told };
+  return { revoked, policy, told, ...(keyChange ? { keyChange } : {}) };
 }
 
 /**

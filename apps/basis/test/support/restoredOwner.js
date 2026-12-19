@@ -28,7 +28,7 @@ const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k
 const log = () => new EventLog({ initial: [], muted: [] });
 const binding = (ref) => rosterBindingVerifier((a, o, x) => ref.node.agent.callSkill(a, o, x));
 /** The founder's producer, seed and round, as the web shell composes them (ensureCirclePodSeeded). */
-export async function openSealed(node, groupId, { vault, pod, ...more }) {
+export async function openSealed(node, groupId, { vault, pod, seeded = true, ...more }) {
   const call = (a, o, x) => node.agent.callSkill(a, o, x);
   const keyEventLog = makeKeyEventLogSink({
     groupId, recordLocal: (e) => { node.keyEventStore.record(groupId, e); },
@@ -46,6 +46,7 @@ export async function openSealed(node, groupId, { vault, pod, ...more }) {
     keyLane: keyLaneOf({ circleId: groupId, store: node.keyEventStore, rail: node.agent.keyRail, mayChain: node.agent.restoreMayChain }),
   });
   node.circlePods.set(groupId, p);
+  if (!seeded) return p;   // as a removal builds it, before the circle was opened: no seed and no round yet
   await seedCircleRoster({ callSkill: call, circleId: groupId, router: node.circleControlAgentRouter, deriveSealingKey: sealingPublicKeyFromNetworkKey });
   await runKeyAudienceCheck({ circleId: groupId, producer: p, callSkill: call });
   return p;
@@ -57,8 +58,10 @@ export const newPod = () => createPseudoPod({ backend: createMemoryBackend(), mo
  * @param {string[]} [a.others]   who joins beside Bea
  * @param {(c: object) => Promise<any>} [a.beforeLoss]   what happens in the circle before the recovery file is made
  * @param {string[]} [a.lanes]   the lanes that must have answered the new phone
+ * @param {boolean} [a.sealed]   false: a circle with no key at all
+ * @param {object} [a.firstOpens]   what the old phone's `openSealed` is composed with besides
  */
-export async function restoredOwnerCircle({ others = ['cor'], beforeLoss = null, lanes = [MEMBERSHIP_LANE, KEY_LANE] } = {}) {
+export async function restoredOwnerCircle({ others = ['cor'], beforeLoss = null, lanes = [MEMBERSHIP_LANE, KEY_LANE], sealed = true, firstOpens = {} } = {}) {
   const relay = await startJourneyRelay(); const nodes = [];
   const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
   const boot = async (name, opts = {}) => {
@@ -75,7 +78,7 @@ export async function restoredOwnerCircle({ others = ['cor'], beforeLoss = null,
     await bindCircleAddresses(all, G);
     const rowAt = async (node, w) => (await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === w);
     const pod = newPod();
-    const first = await openSealed(anna, G, { vault: new VaultMemory(), pod });
+    const first = sealed ? await openSealed(anna, G, { vault: new VaultMemory(), pod, ...firstOpens }) : null;
     // Bea's second device, announced to the owner with a word of her person key
     const version = (await until(async () => (await rowAt(anna, bea.pubKey))?.personKey ?? null, { timeout: 20_000, step: 200 })).version;
     const beaPhrase = (await bea.agent.callSkill('household', 'revealOwnerPhrase', {})).mnemonic;
@@ -88,10 +91,10 @@ export async function restoredOwnerCircle({ others = ['cor'], beforeLoss = null,
       }] },
     });
     const beaKeys = [memberSealingPubKey(bea, G), sealingPublicKeyFromNetworkKey(address)];
-    const held = await first.controlAgent.keyStore.read();
-    expect(beaKeys.map((k) => held.recipients.includes(k)), 'both her devices hold the key before the loss').toEqual([true, true]);
+    const held = await first?.controlAgent.keyStore.read();
+    if (first) expect(beaKeys.map((k) => held.recipients.includes(k)), 'both her devices hold the key before the loss').toEqual([true, true]);
     await beforeLoss?.({ anna, people, G, first, pod, relay });
-    const before = await first.controlAgent.keyStore.read();
+    const before = await first?.controlAgent.keyStore.read();
     const phrase = (await anna.agent.callSkill('household', 'revealOwnerPhrase', {})).mnemonic;
     const exported = await anna.agent.callSkill('household', 'exportRecoveryFile', {});
     expect(exported.ok, JSON.stringify(exported)).toBe(true);

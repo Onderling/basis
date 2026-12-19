@@ -114,6 +114,7 @@ export async function removeCircleMember({
   } catch (err) { res = { error: err?.message ?? 'remove-failed' }; }
   if (res?.error) { out.error = res.error; return out; }
   out.ok = true;
+  if (res?.keyChange) out.keyChange = res.keyChange;   // whether the circle's key moved with it (the op's own answer)
 
   // 3 — stop being able to seal to their per-circle address. Hygiene, not the protection.
   if (goneAddress && agent) {

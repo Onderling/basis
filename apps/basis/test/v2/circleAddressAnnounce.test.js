@@ -292,8 +292,10 @@ describe('receiving an announcement', () => {
     }
   });
 
-  it('a LATER version that carries the statement that made it current: the lane takes the statement, and the address is recorded', async () => {
-    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
+  // the row shows an older key, or none: a re-key's withdrawal came and the statement it stops at did not, so the old
+  // address and all it signed are gone from the row (addressChangeTable.relay.test.js, over the relay)
+  for (const [shows, had] of [['an older key', { personKey: BRAM_KEY }], ['no key at all', {}]]) it(`${shows} on the row: a LATER version that carries the statement that made it current: the lane takes the statement, and the address is recorded`, async () => {
+    const rows = [{ webid: BRAM, pubKey: BRAM, ...had }];
     const { agent, log } = fakeAgent({ rows });
     const next = { version: 3, seed: new Uint8Array(32).fill(10) };
     const statement = { body: { kind: 'person-key', subject: BRAM, payload: { version: 3 } }, sig: 'signed' };
@@ -305,14 +307,14 @@ describe('receiving an announcement', () => {
     expect(res.recorded).toBe(1);
     expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(true);
     // the lane REFUSES it (it does not fold): not taken, answered refused as before
-    const fresh = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }] });
+    const fresh = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, ...had }] });
     fresh.agent.membershipRail = { ingest: async () => ({ ok: false, reason: 'no reveal' }) };
     const again = await makeCircleAddressAnnouncePeerHandler({ agent: fresh.agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next), personKeyStatement: statement }]));
     expect(again).toEqual({ recorded: 0, unproven: 0, refused: true });
     expect(fresh.log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
   });
 
-  it('a carried statement reaches the lane ONLY when it is the announced member\'s person key at the proof\'s version', async () => {
+  for (const [shows, had] of [['an older key', { personKey: BRAM_KEY }], ['no key at all', {}]]) it(`${shows} on the row: a carried statement reaches the lane ONLY when it is the announced member's person key at the proof's version`, async () => {
     const next = { version: 3, seed: new Uint8Array(32).fill(10) };
     const carried = [
       ['another kind', { body: { kind: 'member-props', subject: BRAM, payload: { version: 3 } }, sig: 'signed' }],
@@ -321,7 +323,7 @@ describe('receiving an announcement', () => {
       ['no body', { sig: 'signed' }],
     ];
     for (const [what, statement] of carried) {
-      const { agent, log } = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }] });
+      const { agent, log } = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, ...had }] });
       const ingested = [];
       agent.membershipRail = { ingest: async (cid, st) => { ingested.push(st); return { ok: true }; } };
       const res = await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([{ ...bramAnnouncement, memberProof: bramSigns(addressOf(3), CIRCLE, next), personKeyStatement: statement }]));

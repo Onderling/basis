@@ -36,6 +36,19 @@ describe('a key change that was not made is logged', () => {
     await router.grantRecipient({ publicKey: 'pk', groupId: 'c1', ownerWebId: 'ref:bea' });
     expect(refusals.note).toHaveBeenCalledWith(expect.objectContaining({ check: 'enrolling', reason: 'key-write-contended' }));
   });
+  it('a removal answers whether the key changed: changed, not changed, or not this device\'s to change', async () => {
+    const answer = async (producer) => (await createCircleControlAgentRouter(() => producer, { refusals: { note: () => {} } }).removeMember({ webId: 'ref:bea', groupId: 'c1' }))?.keyChange;
+    const says = (removeMember, more = {}) => answer({ controlAgent: { removeMember }, ownsRoot: true, ...more });
+    const fails = (code) => async () => { throw Object.assign(new Error('x'), { code }); };
+    expect(await says(async () => ({ removed: true, taken: ['k'] }))).toBe('changed');
+    expect(await says(fails('KEY_WRITE_CONTENDED'))).toBe('not-changed');
+    expect(await says(fails(undefined)), 'the pod away').toBe('not-changed');
+    expect(await says(fails('NOT_A_KEY_HOLDER')), 'the owner\'s own phone, not listed').toBe('not-changed');
+    // no failure: another admin, whose key is the owner's to change; a circle without a key
+    expect(await says(async () => ({ removed: true }), { ownsRoot: false })).toBe('not-here');
+    expect(await says(fails('NOT_A_KEY_HOLDER'), { keyFromLog: true })).toBe('not-here');
+    expect(await answer(null)).toBe('not-here');
+  });
   it('any other failure stays a warning only, and no id reaches the refusal log', async () => {
     const { router, refusals } = routerThrowing(new Error('pod down'));
     await router.addMember({ webId: 'ref:bea', publicKey: 'pk', groupId: 'c1' });

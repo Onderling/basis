@@ -2473,6 +2473,11 @@ already lists is held like the rest. From the founding on, every lane of that ci
 in the hold's own mark, so a restart between the founding and the first invite does not hold the founder again. A
 statement the hold refuses is logged, never dropped in silence.
 
+A vote or a proposal can decide at once, and what it enacts is signed on other lanes (added 2026-12-19): a removal and a
+role on the membership lane, the key change on the key lane. So a governance act waits until all three answered, or says
+the history is still loading. A decision enacted when it is seen stays open until then. Before, it waited for the
+governance lane alone: a removal said "done" while nobody was removed.
+
 **Why:** before this, the creation slipped through (the registry row is written right after it) and the founder's next
 statements, the newcomer's join and role, were held for good. A box enrolled by phrase that made a pair circle with a
 contact never admitted the contact, and the contact's reply reached none of the person's devices.

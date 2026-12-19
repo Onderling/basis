@@ -140,7 +140,8 @@ describe('createCirclePodProducer', () => {
   it('router no-ops for an unknown / unsealed circle', async () => {
     const router = createCircleControlAgentRouter(() => null);
     await expect(router.addMember({ webId: 'x', publicKey: 'k', groupId: 'none' })).resolves.toBeUndefined();
-    await expect(router.removeMember({ webId: 'x', groupId: 'none' })).resolves.toBeUndefined();
+    // …and a removal says there was no key here to change
+    await expect(router.removeMember({ webId: 'x', groupId: 'none' })).resolves.toEqual({ keyChange: 'not-here' });
   });
 
   it('scopes by circle: two sealed circles get different sealing identities', async () => {

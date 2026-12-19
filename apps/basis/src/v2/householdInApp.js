@@ -64,12 +64,12 @@ export function createHouseholdInApp({ callSkill, circleId, selfWebid, name, rel
     if (typeof personKey !== 'string' || !personKey) return { removed: 0 };
     const r = await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }).catch(() => null);
     const theirs = (r?.members ?? []).map((m) => m?.webid).filter((w) => typeof w === 'string' && w && w !== selfWebid && (w === personKey || identityOf(w) === personKey));
-    let removed = 0;
+    let removed = 0; let keyKept = false;
     for (const memberWebid of theirs) {
       const out = await callSkill('pinboard', 'removeMember', { groupId: circleId, memberWebid, policy: 'graceful' }).catch(() => null);
-      if (out && !out.error && out.ok !== false) removed += 1;
+      if (out && !out.error && out.ok !== false) { removed += 1; keyKept ||= out.keyChange === 'not-changed'; }
     }
-    return { removed };
+    return { removed, ...(keyKept ? { keyKept } : {}) };   // out, but the circle's key did not change
   }
 
   return { ensureCircle, inviteFor, evict };

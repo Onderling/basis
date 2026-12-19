@@ -840,11 +840,12 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
     const dropped = typeof admin.screens?.dropAll === 'function' ? await admin.screens.dropAll(row.id) : 0;
     // …and is no longer in the household's circle on their own app (by the key they linked)
     const evicted = linkedKeyOf(row) && typeof admin.householdInApp?.evict === 'function'
-      ? ((await admin.householdInApp.evict(linkedKeyOf(row)).catch(() => null))?.removed ?? 0) : 0;
+      ? await admin.householdInApp.evict(linkedKeyOf(row)).catch(() => null) : null;
     // …and their agenda link goes dark (the file dropped from the companion)
     if (typeof admin.feeds?.end === 'function') await admin.feeds.end(row.id).catch(() => {});
     const said = t('circle.bot.revoked', { who: row.displayName ?? row.id });
-    const parts = [said, ...(dropped ? [t('circle.bot.revoked_screens', { n: dropped })] : []), ...(evicted ? [t('circle.bot.revoked_circle')] : [])];
+    const parts = [said, ...(dropped ? [t('circle.bot.revoked_screens', { n: dropped })] : []), ...(evicted?.removed ? [t('circle.bot.revoked_circle')] : []),
+      ...(evicted?.keyKept ? [t('circle.bot.revoked_key_kept')] : [])];
     return { ok: true, message: parts.join(' ') };
   }
 

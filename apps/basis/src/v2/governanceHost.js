@@ -45,6 +45,9 @@ export function makeCircleGovernance({
   // the settings version this device holds for a circle: a rules change it enacts is stamped with it, and every
   // receiving device judges that change by THAT version's rule (the receiver gate)
   policyVersionOf = null,
+  // may this device sign what it enacts in a circle now? A restored device whose history has not answered may not: an
+  // approved decision stays open and is enacted at a later look (restoreHold.js)
+  mayEnactNow = async () => true,
 }) {
   if (typeof readGovernanceState !== 'function') {
     throw new Error('makeCircleGovernance: readGovernanceState is required (the rail\'s verified events + disputed set)');
@@ -136,6 +139,7 @@ export function makeCircleGovernance({
    * @returns {Promise<{enacted: number, results: object[]}>}
    */
   async function settle(circleId) {
+    if (!(await mayEnactNow(circleId))) return { enacted: 0, results: [] };
     const ctx = await getContext(circleId);
     const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed, kept: ctx.kept });
     const open = (fold.proposals ?? []).filter((p) => p && !p.closed);

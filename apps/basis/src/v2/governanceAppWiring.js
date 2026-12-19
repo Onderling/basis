@@ -20,6 +20,7 @@ import { entryKindRegistryFromManifests } from '@onderling/item-store';
 import { governanceManifest, GOVERNANCE_LANE } from './governanceManifest.js';
 import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
 import { MEMBERSHIP_LANE } from './membershipManifest.js';
+import { KEY_LANE } from './keyManifest.js';
 import { ITEMS_LANE } from './itemsManifest.js';
 import { forkViewOf } from './forkedKeyActs.js';
 import { memberLabel } from './mandate.js';
@@ -28,6 +29,13 @@ import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
 import { trackGovernanceActs } from './governanceActs.js';
 // the words for a policy change live in one small pure module ("Nieuw voor jou" reads them too); re-exported here
 export { policyChangeLines, policyChangeText };
+
+/**
+ * The lanes a governance act may sign on. A vote or a proposal can decide at once, and what it enacts is signed elsewhere:
+ * a removal and a role on the membership lane, the key change on the key lane. An act waits for all of them, or it would
+ * answer "done" and close its proposal over a change that was never signed.
+ */
+const ENACTS_ON = Object.freeze([GOVERNANCE_KIND, MEMBERSHIP_LANE, KEY_LANE]);
 
 /** The statement kinds the governance lane carries — DERIVED from the manifest's declared `appends` rows
  *  (the declared route: the manifest is the source; the rail enforces it at append AND ingest). They are the
@@ -230,9 +238,18 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
     return res.entry;
   };
   const getMembers = (circleId) => readCircleMembers({ callSkill, circleId, myRef, getPolicy });
+  // The lanes the restore's hold still stops THIS device on in a circle; none on a device that is not the point
+  const holdOn = mayChain ?? agent?.restoreMayChain ?? null;
+  const heldLanes = async (circleId, lanes) => {
+    if (typeof holdOn !== 'function' || typeof circleId !== 'string' || !circleId) return [];
+    if (spineGate && typeof spineGate.isPoint === 'function' && !spineGate.isPoint(circleId)) return [];
+    const open = await Promise.all(lanes.map((lane) => holdOn(circleId, lane)));
+    return lanes.filter((_, i) => !open[i]);
+  };
 
   const governance = makeCircleGovernance({
     callSkill, appendGovernanceEvent, getPolicy, getMembers,
+    mayEnactNow: async (circleId) => !(await heldLanes(circleId, ENACTS_ON)).length,
     localActorRef: refIn, newProposalId: genId, now, setPolicy: policyEnactor({ setPolicy, statePolicy, saveSettings }), policyVersionOf,
     // with this device's agent, an enacted removal is the WHOLE removal the members panel makes (unbind the member's
     // circle address, re-record the authorize snapshot), not the bare substrate op
@@ -318,20 +335,19 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
   // device would be held by the rail in silence, and the act ended in the strip's bare failure. It asks that circle's
   // history now and waits its window, as the retire ceremony does; still held, it signs nothing and answers
   // `history-loading`, which the strip words. A device that is not the point signs nothing here: its act goes on to the point.
-  const holdOn = mayChain ?? agent?.restoreMayChain ?? null;
-  const heldAnswer = async (circleId) => {
-    if (typeof holdOn !== 'function' || typeof circleId !== 'string' || !circleId) return null;
-    if (spineGate && typeof spineGate.isPoint === 'function' && !spineGate.isPoint(circleId)) return null;
-    if (await holdOn(circleId, GOVERNANCE_KIND)) return null;
+  const heldAnswer = async (circleId, lanes) => {
+    const held = await heldLanes(circleId, lanes);
+    if (!held.length) return null;
     let still = [circleId];
-    try { if (typeof agent?.restoreAwaitAnswers === 'function') still = await agent.restoreAwaitAnswers([circleId], [GOVERNANCE_KIND]); } catch { still = [circleId]; }
+    try { if (typeof agent?.restoreAwaitAnswers === 'function') still = await agent.restoreAwaitAnswers([circleId], held); } catch { still = [circleId]; }
     return Array.isArray(still) && still.length ? { ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING } : null;
   };
-  const unlessHeld = (fn) => (typeof fn === 'function' ? async (args = {}, ...rest) => (await heldAnswer(args?.circleId)) ?? fn(args, ...rest) : fn);
+  const unlessHeld = (fn, lanes = ENACTS_ON) => (typeof fn === 'function' ? async (args = {}, ...rest) => (await heldAnswer(args?.circleId, lanes)) ?? fn(args, ...rest) : fn);
   const acts = { ...governance };
   for (const k of ['propose', 'vote', 'override', 'tally']) acts[k] = unlessHeld(governance[k]);
   const heldReports = reports ? { ...reports } : reports;
-  if (heldReports) for (const k of ['file', 'dismiss', 'act']) heldReports[k] = unlessHeld(reports[k]);
+  // filing and dismissing a report are statements on the governance lane alone; acting on one can remove a member
+  if (heldReports) for (const k of ['file', 'dismiss', 'act']) heldReports[k] = unlessHeld(reports[k], k === 'act' ? ENACTS_ON : [GOVERNANCE_KIND]);
   return trackGovernanceActs({ ...acts, view, refusedChanges, reports: heldReports, rail, appendGovernanceEvent, appendReportEvent }, actState);
 }
 

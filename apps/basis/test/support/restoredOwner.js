@@ -25,7 +25,7 @@ const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k
 const log = () => new EventLog({ initial: [], muted: [] });
 const binding = (ref) => rosterBindingVerifier((a, o, x) => ref.node.agent.callSkill(a, o, x));
 /** The founder's producer, seed and round, as the web shell composes them (ensureCirclePodSeeded). */
-export async function openSealed(node, groupId, { vault, pod }) {
+export async function openSealed(node, groupId, { vault, pod, ...more }) {
   const call = (a, o, x) => node.agent.callSkill(a, o, x);
   const keyEventLog = makeKeyEventLogSink({
     groupId, recordLocal: (e) => { node.keyEventStore.record(groupId, e); },
@@ -39,6 +39,7 @@ export async function openSealed(node, groupId, { vault, pod }) {
     makePodClient: () => new PodClient({ podRoot: 'pseudo-pod://shared/', auth: { getAuthHeaders: async () => ({}) }, pseudoPod: pod }),
     sealingKeyPair: node.agent.circleSealingKeyPairFor(groupId), sealingKeyPairNow: () => node.agent.circleSealingKeyPairFor(groupId),
     mayEstablish: () => selfMayEstablishKey({ callSkill: call, circleId: groupId, selfRef: node.agent.circleSelf?.(groupId)?.webid ?? node.pubKey }),
+    ...more,
     keyLane: keyLaneOf({ circleId: groupId, store: node.keyEventStore, rail: node.agent.keyRail, mayChain: node.agent.restoreMayChain }),
   });
   node.circlePods.set(groupId, p);

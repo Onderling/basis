@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
-import { readKeyChain, openAcrossKeyChain, makeOpener, buildKeyEvent, generateGroupKey, keyIdOf } from '@onderling/pod-client';
+import { readKeyChain, openAcrossKeyChain, makeOpener, buildKeyEvent, generateGroupKey, generateKeypair, keyIdOf } from '@onderling/pod-client';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, memberSealingPubKey, until, teardown } from './support/pairRealAgents.js';
@@ -49,7 +49,8 @@ describe('a key that reaches the key owner late', () => {
 
   it('one that a removed member holds: the round rotates once above it, whichever of the two has the lower name', async () => {
     const { bea, dan } = people; const G = await circle('Huis');
-    const p = await openSealed(anna, G, { vault: new VaultMemory(), pod: newPod() });
+    // ten in a row is more than the brake lets past: its own numbers here
+    const p = await openSealed(anna, G, { vault: new VaultMemory(), pod: newPod(), rotatePast: { max: 20, windowMs: 60_000 } });
     const beaKey = memberSealingPubKey(bea, G);
     await anna.agent.callSkill('pinboard', 'removeMember', { groupId: G, memberWebid: bea.pubKey });
     expect(await until(() => (dan.keyEventStore.list(G).some((e) => e.version === 2) ? true : null), { timeout: 15_000, step: 100 })).toBe(true);
@@ -102,4 +103,25 @@ describe('a key that reaches the key owner late', () => {
     const sealed = await sealAt(anna, G, 'samen');
     expect(reads(dan, G, sealed)).toBe('samen');
   }, 90_000);
+
+  it('two admins without a pod who take out a DIFFERENT device at the same moment: at rest within two versions, both devices out of both files', async () => {
+    const { dan } = people; const G = await circle('Twee');
+    const pa = await openSealed(anna, G, { vault: new VaultMemory(), pod: newPod() });
+    const x = generateKeypair().publicKey; const y = generateKeypair().publicKey;
+    for (const publicKey of [x, y]) await pa.controlAgent.grantRecipient({ publicKey });
+    await anna.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: dan.pubKey, role: 'admin' });
+    expect(await until(async () => ((await dan.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === dan.pubKey)?.role === 'admin' ? true : null), { timeout: 15_000, step: 100 })).toBe(true);
+    await settle();
+    const pd = await openSealed(dan, G, { vault: new VaultMemory(), pod: newPod() });
+    const start = (await file(pa)).version;
+    expect((await file(pd)).recipients).toEqual(expect.arrayContaining([x, y]));
+    await Promise.all([[pa, x], [pd, y]].map(async ([p, k]) => { await p.controlAgent.revokeRecipient({ publicKey: k, policy: 'graceful' }); await p.keyHolders.markTakenOut([k]); }));
+    await new Promise((r) => setTimeout(r, 5000));
+    const at = async () => [(await file(pa)).version, (await file(pd)).version];
+    const rest = await at();
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(await at(), 'still climbing').toEqual(rest);
+    expect(Math.max(...rest)).toBeLessThanOrEqual(start + 2);
+    for (const [who, p] of [['anna', pa], ['dan', pd]]) { const f = await file(p); expect([f.recipients.includes(x), f.recipients.includes(y)], `the devices in ${who}'s file`).toEqual([false, false]); }
+  }, 60_000);
 });

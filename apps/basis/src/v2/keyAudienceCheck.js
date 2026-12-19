@@ -22,7 +22,10 @@
  *   - a key of the circle that the key lane holds at or above the file's version, and the file does not, came late (a
  *     member who was behind) or from another admin, who without a pod has a key file of their own. It is taken into the
  *     file. But when it reaches a key this device took out, or one noted for a person who is out, the round rotates
- *     once, above both. A late key that reaches a removed person's device nobody noted here cannot be told from that of
+ *     once, above both: to the file's holders, less who is out, and less whom the late key does not reach unless this
+ *     device's roster has them standing (another admin took them out; handed back, the two would rotate for ever). A brake
+ *     besides: a few times per key taken out in a window, then not until the window is over. A device whose self is no
+ *     admin any more rotates past nothing: its file follows the lane. A late key that reaches a removed person's device nobody noted here cannot be told from that of
  *     a holder another admin let in: it is taken;
  *   - if the read cannot answer, nothing is revoked this round, and the round says so;
  *   - a member who is IN and has moved past an old circle address (a re-key, a revoked device: the address is on
@@ -184,16 +187,25 @@ async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyO
       const old = new Set([...(row?.droppedAddresses ?? []), ...(row?.retiredAddresses ?? []).map((r) => r?.address ?? r)]);
       for (const a of [row?.circleAddress, ...(row?.circleAddresses ?? []), ...(row?.vouchedAddresses ?? [])]) if (a && !old.has(a)) { try { standing.add(keyOfAddress(a)); } catch { /* no key */ } }
     }
+    const own = (await producer.sealingIdentity?.publicKey?.()) ?? null;
     const isOut = async (key) => {
-      if (key === producer.controllerPublicKey) return false;
+      if (key === producer.controllerPublicKey || key === own) return false;
       const person = notes?.of?.(key) ?? null;
       if (person && (await memberStatusOf(circleId, person)) === 'out') return true;
       return notes?.wasTakenOut?.(key) === true && !standing.has(key);
     };
-    let reachesOut = false;
-    for (const key of new Set(rows.flatMap((r) => r.recipients))) if (await isOut(key)) { reachesOut = true; break; }
-    if (reachesOut) done.rotatedPast = (await ca.rotateAbove({ version: Math.max(...rows.map((r) => r.version)) })) ? 1 : 0;
-    else done.takenOver = await ca.takeLateKeys({ events, privateKey });
+    const out = new Set();
+    for (const key of new Set(rows.flatMap((r) => r.recipients))) if (await isOut(key)) out.add(key);
+    const admin = out.size ? await producer.mayEstablishNow() : true;
+    if (admin !== true && admin !== false) return done;   // cannot tell: neither, this round
+    if (out.size && admin) {
+      if (!producer.rotatePast.may([...out])) { log?.warn?.('key', 'audience-rotate-past-braked', { out: out.size }); return done; }
+      // whom each late key reaches, over all its wraps
+      const reach = new Map();
+      for (const r of rows) reach.set(r.keyId, new Set([...(reach.get(r.keyId) ?? []), ...r.recipients]));
+      const stays = (k) => k === own || (!out.has(k) && (standing.has(k) || [...reach.values()].every((to) => to.has(k))));
+      if (await ca.rotateAbove({ version: Math.max(...rows.map((r) => r.version)), stays })) { done.rotatedPast = 1; producer.rotatePast.did([...out]); }
+    } else done.takenOver = await ca.takeLateKeys({ events, privateKey });
     if (done.rotatedPast || done.takenOver) await producer.persist?.();
   } catch (err) { log?.warn?.('key', 'audience-late-keys-failed', { code: String(err?.code ?? 'error') }); }
   return done;

@@ -202,13 +202,14 @@ export function createControlAgent({ sharing, containerUri, keyStore, controller
       return written ? 1 : 0;
     },
     /**
-     * One rotation to the current holders, above the lane's highest version: a key at or above the stored one reaches
-     * somebody who must not read on. Nothing when the stored key is past `version` already.
+     * One rotation above the lane's highest version, to the current holders for whom `stays` says true (this controller
+     * always): a key at or above the stored one reaches somebody who must not read on. Nothing when the stored key is
+     * past `version` already.
      */
-    async rotateAbove({ version }) {
+    async rotateAbove({ version, stays = () => true }) {
       await askMayRotate();
       const { written } = await changeKeyResource(keyStore, async (cur) => (!cur || cur.version > version ? null
-        : rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController(cur.recipients ?? []), above: Math.max(version, await above()) })));
+        : rotateGroupKeyResource({ previous: cur, recipients: recipientsWithController((cur.recipients ?? []).filter((k) => stays(k))), above: Math.max(version, await above()) })));
       if (written) await emitKeyEvent(written);
       return !!written;
     },

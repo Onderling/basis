@@ -152,4 +152,42 @@ describe('a key on the lane that the file does not hold', () => {
     lane.push(late([own, bea], 2)); answered = false;
     expect((await run(q)).counts).toMatchObject({ takenOver: 0, rotatedPast: 0 });
   });
+
+  it('the rotation past it leaves out who the late key does not reach, unless the roster has them standing', async () => {
+    const x = generateKeypair(); const y = generateKeypair(); const z = generateKeypair();
+    const { events, p } = await start();
+    for (const k of [x, y, z]) await p.controlAgent.grantRecipient({ publicKey: k.publicKey });
+    await p.controlAgent.revokeRecipient({ publicKey: x.publicKey }); await p.keyHolders.markTakenOut([x.publicKey]);
+    events.push(late([own, bea, x], 2));   // another admin took y and z out; z stands on this device's roster
+    expect((await run(p, [{ webid: 'zed', circleAddress: z.publicKey }], { zed: 'in' })).counts).toMatchObject({ rotatedPast: 1 });
+    const f = await file(p);
+    expect([x, y, z, bea, own].map((k) => f.recipients.includes(k.publicKey))).toEqual([false, false, true, true, true]);
+    expect(f.recipients).toContain(p.controllerPublicKey);
+  });
+
+  it('THE BRAKE: two admins whose rosters go on disagreeing stop after a few, and go on after the window', async () => {
+    const x = generateKeypair(); const y = generateKeypair(); const lane = [event(1, [own, x, y])]; let t = 1_000_000;
+    // one lane, two key files; each took out the device the other's roster still has standing
+    const sink = { append: (e) => { lane.push(e); } };
+    const opts = { events: lane, keyEventLog: sink, rotatePast: { max: 3, windowMs: 1000, now: () => t } };
+    const a = await build(opts); const b = await build(opts);
+    for (const [p, k] of [[a, x], [b, y]]) { await p.controlAgent.revokeRecipient({ publicKey: k.publicKey }); await p.keyHolders.markTakenOut([k.publicKey]); }
+    const rounds = async (n) => { let past = 0; for (let i = 0; i < n; i += 1) { past += (await run(a, [{ webid: 'yan', circleAddress: y.publicKey }])).counts.rotatedPast; past += (await run(b, [{ webid: 'xan', circleAddress: x.publicKey }])).counts.rotatedPast; } return past; };
+    expect(await rounds(15), 'at most three each').toBeLessThanOrEqual(6);
+    const braked = (await file(a)).version;
+    expect(await rounds(5)).toBe(0);
+    expect((await run(a, [{ webid: 'yan', circleAddress: y.publicKey }])).counts.rotatedPast + (await file(a)).version).toBe(braked);
+    t += 1001;
+    expect(await rounds(1), 'after the window').toBeGreaterThan(0);
+  });
+
+  it('AN ADMIN WHO WAS DEMOTED keeps a key file: their device rotates past nothing, and follows the circle\'s key', async () => {
+    let admin = true; const events = [event(1)]; const p = await build({ events, mayEstablish: () => admin });
+    await p.keyHolders.markTakenOut([bea.publicKey]); events.push(late([own, bea], 2)); admin = false;
+    expect((await run(p)).counts).toMatchObject({ rotatedPast: 0, takenOver: 1 });
+    expect((await held(p))[0]).toBe(other);
+    admin = true; const ev = [event(1)]; const r = await build({ events: ev, mayEstablish: () => admin });
+    await r.keyHolders.markTakenOut([bea.publicKey]); ev.push(late([own, bea], 2)); admin = null;
+    expect((await run(r)).counts, 'cannot tell: nothing').toMatchObject({ rotatedPast: 0, takenOver: 0 });
+  });
 });

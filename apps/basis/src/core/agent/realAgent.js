@@ -46,7 +46,7 @@ import {
   useCircleSigningIdentity, installCircleSigningIdentities,
 } from '../../v2/circleSigningIdentity.js';
 import { createCircleSenderAuthorization, SENDER_REASON, refusalLine } from '../../v2/circleSenderAuthorization.js';
-import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAllowedBy, createInviteExchange, exchangeKindOf, createHeldSends, HELD_SEND_RECHECK_MS, wireRefusedSend } from '../../v2/peerSendGate.js';
+import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAllowedBy, createInviteExchange, exchangeKindOf, createHeldSends, HELD_SEND_RECHECK_MS, wireRefusedSend } from '../../v2/peerSendGate.js'; import { createCircleAddressPeers } from '../../v2/circleAddressPeers.js';
 import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
@@ -1196,7 +1196,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const nkn = await contactNknAddr(id);
       return nkn ? { ...learned, nkn } : learned;
     },
-    upsert: async (rec) => (await shellPeerGraph()?.upsert?.(rec)) ?? null,
+    upsert: (rec) => circleAddressPeers.upsert(rec),   // a member's circle address is written as one, never a contact
   }));
   // THE AGENT'S STOP is the secure agent's shutdown (the phone's agentBundle dispose and the box call it; the web shell
   // never stops its agent, the page's end does): the NKN followers stop FIRST, so
@@ -1414,8 +1414,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE SEND GATE's knowledge: a member's per-circle address → its circle, from the same roster reads the sender check
   // records (`recordCircleSenders`) and dropped by the same leave (`forgetCircleSenders`), so it is never fresher or
   // staler than who may speak. `peerSend` asks it once per send (peerSendGate.js).
-  const circleAddressIndex = createCircleAddressIndex();
-  const forgetCircleRoster = (cid) => { circleAddressIndex.forget(cid); refusalCatchUp.forget(cid); speakAsHeard.forget(cid); return circleSenders.forgetCircleSenders(cid); };
+  const circleAddressIndex = createCircleAddressIndex(); const circleAddressPeers = createCircleAddressPeers({ graph: shellPeerGraph, lookup: (a) => circleAddressIndex.lookup(a) });
+  const forgetCircleRoster = (cid) => { circleAddressPeers.circleLeft(cid, circleAddressIndex.forget(cid)).catch(() => {}); refusalCatchUp.forget(cid); speakAsHeard.forget(cid); return circleSenders.forgetCircleSenders(cid); };
   /**
    * THE ONE WIRE CALL: every peer message this agent sends leaves through here (a fitness test holds that no other
    * `sa.peer.sendTo(` exists in the app). It writes the send's ONE decision record (`@onderling/logger`, codes only):
@@ -11469,7 +11469,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       let selfCircleKey = null;
       try { selfCircleKey = (await circleIdentityFor(circleId))?.pubKey ?? null; } catch { /* derive-only */ }
       // the send gate's index learns the same rows (members' circle addresses only, never my own row)
-      try { circleAddressIndex.recordRoster(circleId, members, { selfWebid: chatId.pubKey }); } catch { /* the gate then sends as before */ }
+      try { circleAddressIndex.recordRoster(circleId, members, { selfWebid: chatId.pubKey }); } catch { /* the gate then sends as before */ } circleAddressPeers.rosterRead().catch(() => { /* the next read marks it */ });
       if (heldSends.size) redriveHeldSends().catch(() => {});   // a roster read may name an address a send waits on
       const keysBefore = circleSenders.snapshotFor(ownAddress)?.keys ?? [];
       const recorded = circleSenders.recordCircleRoster({

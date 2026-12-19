@@ -26,6 +26,7 @@
  */
 
 import { makeGovernanceCatchUp } from './governanceCatchUp.js';
+import { missingAddressHooks } from './missingAddresses.js';
 import { ownAnnouncementFor } from './circleAddressAnnounce.js';
 import { makeCircleReportPeerHandler } from './circleLogReceiver.js';
 import { narrowReportStatements } from './reportLane.js';
@@ -207,6 +208,7 @@ export function buildCircleLanes({
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
     onChange: onMembership,
     ownAnnouncementFor: (circleId) => ownAnnouncementFor({ agent, circleId }),
+    ...missingAddressHooks({ agent, sendToPeer: send }),
     ...held,
     ...serve,
     onBatchFrom: (circleId, fromPeerAddr, to, asker) => {

@@ -71,6 +71,18 @@ describe('a row shows what the current person key vouched for', () => {
     expect(addressesOf(rowOf({ redemptions: [bram({ 1: wordFor(1, 2), 2: wordFor(2, 1) })], spineStatements: [rotation(2), goodWordWrongStatement] }))).toEqual([addrOf(1), addrOf(3)]);
   });
 
+  it('the row carries the word that stands for its primary address, whichever path brought it, so any member can hand the address on', () => {
+    // announced (the word beside the pairs, as every member but the admin holds it)
+    expect(rowOf({ redemptions: [bram({ 1: wordFor(1, 2) })], spineStatements: [rotation(2)] }).memberProof).toBe(wordFor(1, 2));
+    // the admin's row holds the join's word; after a key change the rotation's word is the one that stands
+    const joined = bram(); joined.source.memberProof = wordFor(1, 1);
+    const after = rowOf({ redemptions: [joined], spineStatements: [rotation(2, { vouches: [{ address: addrOf(1), memberProof: wordFor(1, 2) }] })] });
+    expect(after.circleAddress).toBe(addrOf(1));
+    expect(after.memberProof).toBe(wordFor(1, 2));
+    // a word the key did not sign is never shown as one
+    expect(rowOf({ redemptions: [bram({ 1: wordFor(1, 2, { seed: seedOf(99) }) })], spineStatements: [rotation(2)] }).memberProof).toBeUndefined();
+  });
+
   it('a word the fold cannot verify never displaces a good one', () => {
     const b = rowOf({ redemptions: [bram({ 2: wordFor(2, 2) }), { ...bram({ 2: '99:x' }), source: { ...bram({ 2: '99:x' }).source } }], spineStatements: [rotation(2)] });
     expect(addressesOf(b)).toContain(addrOf(2));

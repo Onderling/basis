@@ -657,8 +657,13 @@ export function deriveRoster({
     // current person key stands for (one that came without a word is not among them). `droppedAddresses`: those with
     // words of which none does. Apart from `retiredAddresses`: no signed cut, so nothing signed by one binds through it.
     if (pk && words?.size) {
-      const stands = ([a, list]) => list.some((w) => memberProofVersion(w.memberProof) === pk.version
-        && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk));
+      const standing = (a, list) => list?.find((w) => memberProofVersion(w.memberProof) === pk.version
+        && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk)) ?? null;
+      const stands = ([a, list]) => !!standing(a, list);
+      // the row shows the word that stands for its primary address, whichever path brought it: whoever hands the address on
+      // (the admin to a newcomer, any member to one who misses it) sends this word, and the receiver takes none without it
+      const shown = standing(merged.circleAddress, words.get(merged.circleAddress));
+      if (shown) merged.memberProof = shown.memberProof;
       const byWord = new Set([...words].filter(stands).map(([a]) => a));
       const vouched = addressSet.filter((a) => byWord.has(a));
       const dropped = [...words.keys()].filter((a) => !byWord.has(a) && !addressSet.includes(a) && !revoked?.has(a));

@@ -165,7 +165,7 @@ export const WIRE = Object.freeze({
   // …and the membership lane's own optional pair: a restored circle's ask-back asks for the answering member's own
   // announcement (`withOwnAddress`), and the answer carries it (`announcement`). An older build ignores the ask, and its
   // answer carries none: the member then stays unknown to the restored device, as before
-  'circle-membership-catchup-request': row('circle', { ...CATCHUP_REQUEST, withOwnAddress: 'boolean?' }, { serves: 'member', ...CATCHUP_REQUEST_ROW, v: 3, additive: 'one more optional field, withOwnAddress, sent only by a restored circle asking a stranger back; an older build ignores it' }),
+  'circle-membership-catchup-request': row('circle', { ...CATCHUP_REQUEST, withOwnAddress: 'boolean?', noAddressFor: 'list?' }, { serves: 'member', ...CATCHUP_REQUEST_ROW, v: 4, additive: 'two more optional fields: withOwnAddress, sent only by a restored circle asking a stranger back, and noAddressFor, the members the asker has no address for (missingAddresses.js); an older build ignores both' }),
   'circle-membership-catchup-batch':   row('circle', { ...CATCHUP_BATCH, announcement: 'object?' }, { ...CATCHUP_BATCH_ROW, v: 3, additive: 'one more optional field, the answering member\'s own announcement, sent only when the question asked for it; an older build ignores it' }),
   'circle-governance-catchup-request': row('circle', CATCHUP_REQUEST, { serves: 'member', ...CATCHUP_REQUEST_ROW }),
   'circle-governance-catchup-batch':   row('circle', CATCHUP_BATCH, CATCHUP_BATCH_ROW),

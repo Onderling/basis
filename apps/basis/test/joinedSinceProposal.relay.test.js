@@ -86,5 +86,13 @@ describe('the joined-since line, over the relay, from real joins', () => {
       row = (view.open ?? []).find((r) => r.proposalId === p.proposalId) ?? null;
       return row?.joinedSince === 1;
     }), `the founder's view says 1 joined since (row: ${JSON.stringify(row && { joinedSince: row.joinedSince, status: row.status })})`).toBe(true);
+
+    // the founder removes bram: the settled decision names him as he joined, though the roster no longer holds him
+    const removal = await gov.propose({ circleId: C, action: 'removeMember', subject: bram.pubKey, actor: { ref: founder.pubKey } });
+    expect(await soon(async () => !(await gov.getContext(C)).members.some((m) => m.ref === bram.pubKey)), `bram is off the roster: ${JSON.stringify(removal)}`).toBe(true);
+    const { subjectLabelerFor } = await import('../src/v2/governanceView.js');
+    const roster = (await founder.agent.callSkill('pinboard', 'listGroupMembers', { groupId: C })).members;
+    const view = await gov.view(C, { labelForSubject: subjectLabelerFor(roster, (k) => k) });
+    expect([...view.open, ...view.closed].find((r) => r.proposalId === removal.proposalId)?.subjectLabel).toBe('bram');
   }, 180_000);
 });

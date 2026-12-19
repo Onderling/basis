@@ -32,4 +32,18 @@ describe('the "a decision opened" line', () => {
     expect(said([])).toEqual([]);
     expect(said(null)).toEqual([]);
   });
+
+  it('a removal asks no vote of the person it is about, and nobody who is out is asked anything', () => {
+    const about = (viewerId, members) => {
+      const e = propose('e1', 'anna'); e.payload.body.payload.subject = 'bram';
+      return governanceNoticeRows({ events: [e, propose('e2', 'anna', 'changeRule')], circleId: 'c1', viewerId, members, t, openDecisions: ['p-e1', 'p-e2'] })
+        .map((r) => r.event.payload.text.split(':')[0]);
+    };
+    const all = ['anna', 'bram', 'cas'].map((webid) => ({ webid }));
+    const ask = 'circle.governance.notify_vote_opened'; const you = 'circle.governance.notify_about_you';
+    expect(about('bram', all), 'still in').toEqual([you, ask]);
+    expect(about('cas', all)).toEqual([ask, ask]);
+    expect(about('bram', all.filter((m) => m.webid !== 'bram')), 'out: the decision never closes on their device').toEqual([]);
+    expect(about('bram', []), 'a list not read yet says nothing about anybody').toEqual([you, ask]);
+  });
 });

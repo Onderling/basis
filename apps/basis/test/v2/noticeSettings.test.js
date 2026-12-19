@@ -18,7 +18,7 @@ const proposal = (id, { author = 'admin', authorRef = 'webid:admin', action = 'r
 describe('decision 4 — the per-kind "tell me" setting', () => {
   it('every kind a projection can produce is offered, and defaults to ON', () => {
     // The list is a literal (a derived one would be an import cycle through circlePolicy); pin the agreement.
-    const produced = [...Object.keys(MEMBERSHIP_NOTICE_KEYS).filter((k) => !(k in BASE_KIND)), ...Object.keys(GOVERNANCE_NOTICE_KEYS)];
+    const produced = [...Object.keys(MEMBERSHIP_NOTICE_KEYS), ...Object.keys(GOVERNANCE_NOTICE_KEYS)].filter((k) => !(k in BASE_KIND));
     expect([...NOTICE_KINDS].sort()).toEqual([...produced].sort());
     for (const k of NOTICE_KINDS) expect(wantsNotice(k)).toBe(true);
   });
@@ -47,10 +47,10 @@ describe('decision 4 — the per-kind "tell me" setting', () => {
   });
   it('the conversation honours it: a kind turned off is not rendered, the others still are', () => {
     const events = [membership('j1', { kind: 'join', subject: 'newbie', author: 'me' }), proposal('g1')];
-    const all = chatRows({ events, circleId: 'k1', viewerId: 'me', t, openDecisions: ['p-g1'], members: [{ webid: 'newbie', handle: 'piet' }] });
+    const all = chatRows({ events, circleId: 'k1', viewerId: 'me', t, openDecisions: ['p-g1'], members: [{ webid: 'me' }, { webid: 'newbie', handle: 'piet' }] });
     expect(all.filter((r) => r.actor === 'bot')).toHaveLength(2);
     const wants = noticeWants({ policy: { notices: { joined: false } } });
-    const some = chatRows({ events, circleId: 'k1', viewerId: 'me', t, wants, openDecisions: ['p-g1'], members: [{ webid: 'newbie', handle: 'piet' }] });
+    const some = chatRows({ events, circleId: 'k1', viewerId: 'me', t, wants, openDecisions: ['p-g1'], members: [{ webid: 'me' }, { webid: 'newbie', handle: 'piet' }] });
     expect(some.filter((r) => r.actor === 'bot').map((r) => r.event.payload.notice)).toEqual(['decisionOpened']);
   });
 });

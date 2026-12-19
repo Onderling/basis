@@ -8,9 +8,12 @@
  * app-level things routed to threads (a calendar invite, a shared file).
  */
 import { GOVERNANCE_KIND, GOV_EVENT } from './governanceLog.js';
+import { removalNotice } from './removalNotice.js';
 
 export const GOVERNANCE_NOTICE_KEYS = Object.freeze({
   decisionOpened: 'circle.governance.notify_vote_opened',
+  // the same notice (one setting switches both), to the person a removal is about: it asks them nothing
+  aboutYou: 'circle.governance.notify_about_you',
 });
 
 /**
@@ -36,7 +39,8 @@ export function governanceNoticeFor(payload, { viewerId } = {}) {
   if (viewerId && proposer === viewerId) return null;          // you opened it — you know
   const action = typeof inner.action === 'string' ? inner.action : null;
   if (!action) return null;
-  return { notice: 'decisionOpened', action };
+  const aboutYou = action === 'removeMember' && !!viewerId && inner.subject === viewerId;
+  return { notice: 'decisionOpened', action, ...(aboutYou ? { aboutYou } : {}) };
 }
 
 /**
@@ -44,10 +48,14 @@ export function governanceNoticeFor(payload, { viewerId } = {}) {
  * ONLY WHILE THE DECISION IS OPEN: a statement carries no time, so the log dates it when it lands, and a device that
  * catches up on an old decision would ask today for a vote that is over.
  * @param {Iterable<string>|null} [a.openDecisions]   the ids still open (openDecisions.js); null = not known yet: no line
+ * Nobody who is out of the circle is asked: their removal may never close on their own device (its close is fanned after
+ * they are out), and they have no vote. The member list says it, the one the removal notice reads.
+ * @param {Array<object>|null} [a.members]   the roster rows; absent or empty = not known, says nothing about anybody
  * @param {(notice:string)=>boolean} [a.wants]   the per-kind setting; absent = show all
  */
-export function governanceNoticeRows({ events = [], circleId, viewerId, t, wants = null, openDecisions = null } = {}) {
+export function governanceNoticeRows({ events = [], circleId, viewerId, t, wants = null, openDecisions = null, members = null } = {}) {
   if (typeof t !== 'function' || typeof circleId !== 'string' || !circleId || typeof viewerId !== 'string' || !viewerId) return [];
+  if (removalNotice({ members, myRef: viewerId })) return [];
   const open = new Set(openDecisions ?? []);
   const out = [];
   for (const e of events ?? []) {
@@ -57,7 +65,7 @@ export function governanceNoticeRows({ events = [], circleId, viewerId, t, wants
     const hit = governanceNoticeFor(e.payload, { viewerId });
     if (!hit) continue;
     if (typeof wants === 'function' && !wants(hit.notice)) continue;
-    const text = t(GOVERNANCE_NOTICE_KEYS[hit.notice], { action: t(`circle.governance.action.${hit.action}`) });
+    const text = t(GOVERNANCE_NOTICE_KEYS[hit.aboutYou ? 'aboutYou' : hit.notice], { action: t(`circle.governance.action.${hit.action}`) });
     const id = `notice:${e.id}`;
     const ts = typeof e.ts === 'number' ? e.ts : 0;
     out.push({

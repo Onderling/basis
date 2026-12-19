@@ -15,7 +15,7 @@ import { householdManifest } from '../../../../household/manifest.js';
 import { forgetCircleSealStrategies } from '../../core/circlePods.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
-import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow } from '../../../../basis/src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow, flowWorkingKey } from '../../../../basis/src/v2/restoreFinishView.js';
 import PodProviderPicker from './PodProviderPicker.js';   // the one provider list + the free address (My data shares it)
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
@@ -81,7 +81,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose, onOpen
 
   let body = null;
   if (busy) {
-    body = <Text style={styles.muted} testID="flow-working">{t('circle.act.pending')}</Text>;
+    body = <Text style={styles.muted} testID="flow-working">{t(flowWorkingKey(FLOW, inst))}</Text>;
   } else if (view?.status === 'awaiting-input' && view.form?.step === 'source') {
     body = (
       <View>

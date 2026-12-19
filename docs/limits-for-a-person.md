@@ -52,6 +52,10 @@ device of yours, with your recovery words. After that the lost device is out of 
 and it cannot read or write there any more. A member whose device was off when you removed it may still take the lost
 device for you until their app catches up; a member who stays away keeps doing so.
 
+On a phone you have just restored, the app asks the other members first. If nobody is online it asks for up to two
+minutes, then says it could not finish. Nothing has changed then, the lost device still counts as yours, and you try
+again later.
+
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 
 ## What a removed device still has

@@ -118,6 +118,21 @@ export async function confirmAloneIn(callSkill, ids) {
 }
 
 /**
+ * WHAT A FLOW'S SCREEN SAYS WHILE A RUN GOES, the same at both doors to the retire and on both shells. A retire asks the
+ * members first, and with nobody online that takes up to two minutes (each relay takes so many addresses at a time, and
+ * every one gets its wait): its line says so. Anything else: the act strip's own line.
+ * @param {{steps?: Array<{id: string, op?: string}>}} flow
+ * @param {object|null} inst  the instance the run started from: the step it waited at, or an ended one (the retire again)
+ * @returns {string} the translation key
+ */
+export function flowWorkingKey(flow, inst) {
+  const at = inst?.awaiting?.step ?? null;
+  const steps = flow?.steps ?? [];
+  const retires = at ? steps.find((s) => s.id === at)?.op === 'replaceDevice' : !!inst && steps.some((s) => s.op === 'replaceDevice');
+  return retires ? 'circle.restore_finish.retire_working' : 'circle.act.pending';
+}
+
+/**
  * Where the circles came from, for the line under "your circles are here" — one rule for both shells (each used to
  * read the status step's `carrier` itself, and said "They came from this device." after a recovery FILE load: the
  * status step ran before the file was loaded).

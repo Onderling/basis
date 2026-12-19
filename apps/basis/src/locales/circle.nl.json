@@ -8708,6 +8708,10 @@
       "text": "Er is een besluit geopend: {{action}} — je stem is misschien nodig",
       "doc": "Governance — in-app nudge when a decision opens on another device (governanceWakeHint gates to propose)."
     },
+    "notify_about_you": {
+      "text": "Er is een besluit over jou geopend: {{action}}",
+      "doc": "The same line, to the person the opened decision would remove: it asks them for no vote."
+    },
     "reports_title": {
       "text": "Meldingen",
       "doc": "Governance §8 — heading over the member-to-admin report lane (admin-only)."
@@ -9326,6 +9330,7 @@
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
     "done_adding": "Klaar. Beide apparaten blijven werken.",
     "done_devices": "Ingetrokken apparaten:",
+    "retire_working": "Je andere apparaten worden buiten gebruik gezet. Een apparaat dat je net hebt hersteld, vraagt het eerst aan de andere leden: is er niemand online, dan duurt dat tot twee minuten. Komt er geen antwoord, dan verandert er niets en kun je het later opnieuw proberen.",
     "held_silent_line": "In {{circle}} kwam geen antwoord van {{names}}.",
     "silent_line": "Niet bereikt: {{names}}. Bij hen kan je oude apparaat nog voor jou doorgaan. Is dat zo, doe dit dan nog een keer als ze terug zijn.",
     "err_not_yours": "Dat bestand is niet gemaakt met jouw herstelzin.",

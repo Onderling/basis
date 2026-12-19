@@ -5,7 +5,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { restoreFinishOutcome, restoreFinishCameFrom } from '../../src/v2/restoreFinishView.js';
+import { householdManifest } from '../../../household/manifest.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, flowWorkingKey } from '../../src/v2/restoreFinishView.js';
 
 const inst = ({ source, retire, intent, retired } = {}) => ({
   steps: {
@@ -97,5 +98,19 @@ describe('where the circles came from (the shared line both shells paint)', () =
       expect(src).toMatch(/restoreFinishCameFrom\(/);
       expect(src).not.toMatch(/status\.carrier === 'pod'/);
     }
+  });
+});
+
+describe('what the screen says while a run goes', () => {
+  const flow = (id) => householdManifest.flows.find((f) => f.id === id);
+  const at = (step) => ({ status: 'awaiting-input', awaiting: { step } });
+  const RETIRE = 'circle.restore_finish.retire_working'; const ANY = 'circle.act.pending';
+  it('a retire says how long it can ask, at both doors and when it runs again by itself; nothing else does', () => {
+    expect(flowWorkingKey(flow('restore-finish'), at('retire'))).toBe(RETIRE);
+    expect(flowWorkingKey(flow('replace-device'), at('ceremony'))).toBe(RETIRE);
+    expect(flowWorkingKey(flow('restore-finish'), { status: 'done' }), 'after "I was the only one in these"').toBe(RETIRE);
+    for (const step of ['source', 'intent']) expect(flowWorkingKey(flow('restore-finish'), at(step)), step).toBe(ANY);
+    for (const id of ['revoke-device', 'claim-companion']) expect(flowWorkingKey(flow(id), at('ceremony')), id).toBe(ANY);
+    expect(flowWorkingKey(flow('restore-finish'), null)).toBe(ANY);
   });
 });

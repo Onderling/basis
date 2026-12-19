@@ -211,7 +211,7 @@ export function chatRows(opts = {}) {
       ...membershipNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t, wants }),
       // a key that forked — to its person and to the admins (L133); not switchable off
       ...forkNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t }),
-      ...governanceNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t, wants, openDecisions }),
+      ...governanceNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t, wants, openDecisions, members }),
     ];
     if (notices.length) rows = [...rows, ...notices].sort((a, b) => b.ts - a.ts);
   }

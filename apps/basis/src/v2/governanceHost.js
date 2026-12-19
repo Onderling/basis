@@ -16,7 +16,7 @@ import { selfRefIn } from './selfRef.js';
 import { makeGovernanceOrchestrator } from './governanceOrchestrator.js';
 import { autoEnacts } from './circlePolicy.js';
 import { foldGovernance } from './governanceLog.js';
-import { buildGovernanceView, joinsSince } from './governanceView.js';
+import { buildGovernanceView, joinsSince, joinedNameReader } from './governanceView.js';
 
 /**
  * @param {object} deps
@@ -37,7 +37,7 @@ export function makeCircleGovernance({
   localActorRef, setPolicy = null, rotateKey = null, newProposalId, now = () => 0,
   readGovernanceState,
   // the circle's verified membership statement bodies: the Decisions view says how many members joined since a proposal
-  // (a shown hint, never a gate); absent → no line
+  // (a shown hint, never a gate) and names who is no longer on the roster; absent → neither
   readMembershipBodies = null,
   // the WHOLE removal (`removeCircleMember`: the substrate op, then unbind the member's circle address and re-record the
   // authorize snapshot), when the wiring has this device's agent; else the bare pinboard op
@@ -115,9 +115,12 @@ export function makeCircleGovernance({
       try { const r = await readMembershipBodies(circleId); membershipBodies = Array.isArray(r) ? r : (Array.isArray(r?.bodies) ? r.bodies : null); } catch { membershipBodies = null; }
     }
     const joinedSinceOf = membershipBodies ? (p) => joinsSince(membershipBodies, p.proposedAt, ctx.members) : null;
-    const base = buildGovernanceView({ fold, viewer: me, labelForSubject, joinedSinceOf });
+    // a person the roster no longer holds is named as they joined (joinedNameReader); the shell's labeler asks for it last
+    const joinedName = joinedNameReader(membershipBodies);
+    const label = labelForSubject ? (s, action) => labelForSubject(s, action, { formerName: joinedName(s) }) : undefined;
+    const base = buildGovernanceView({ fold, viewer: me, labelForSubject: label, joinedSinceOf });
     // L3: surface the disputed authors (equivocators) so the shell can prompt "review & remove".
-    const disputed = [...ctx.disputed].map((ref) => ({ ref, label: labelForSubject ? labelForSubject(ref, 'removeMember') : ref }));
+    const disputed = [...ctx.disputed].map((ref) => ({ ref, label: label ? label(ref, 'removeMember') : ref }));
     return { ...base, disputed, hasDisputed: disputed.length > 0 };
   }
 

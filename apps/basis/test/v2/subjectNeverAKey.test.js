@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { subjectLabelerFor, buildGovernanceView } from '../../src/v2/governanceView.js';
+import { subjectLabelerFor, buildGovernanceView, joinedNameReader } from '../../src/v2/governanceView.js';
 import { DECISION_STATUS } from '../../src/v2/governanceDecision.js';
 
 const t = (k) => k;
@@ -21,6 +21,14 @@ describe('a person on the Decisions screen is never a key', () => {
   });
   it('a person the roster no longer holds: "a member who has left"', () => {
     for (const action of ['removeMember', 'changeRole', 'member']) expect(label(KEY, action), action).toBe('circle.governance.member_left');
+  });
+  it('…by the name they joined with, when the circle\'s join statements say it; a name that is a key is no name', () => {
+    const join = (subject, peerDisplay) => ({ kind: 'join', subject, payload: { peerDisplay } });
+    const named = joinedNameReader([join(KEY, 'Cas'), join('k-x', KEY), { kind: 'evict', subject: KEY }, join(KEY, ' Cas V. '), join('k-y')]);
+    expect([named(KEY), named('k-x'), named('k-y'), named({ a: 1 })]).toEqual(['Cas V.', null, null, null]);
+    expect(label(KEY, 'removeMember', { formerName: named(KEY) })).toBe('Cas V.');
+    expect(label('k-bram', 'removeMember', { formerName: 'Old name' }), 'the roster goes first').toBe('Bram');
+    expect(label('k-x', 'removeMember', { formerName: named('k-x') })).toBe('circle.governance.member_left');
   });
   it('a subject that is not a person keeps its value', () => {
     expect(label('quiet-hours', 'changeRule')).toBe('quiet-hours');

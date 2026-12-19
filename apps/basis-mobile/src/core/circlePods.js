@@ -583,7 +583,7 @@ export async function shareItemToPublishedKey({
     mayWriteInto,
     // NOTICE emitters routed by the circle's `notifyOutOfCircle` setting (mirror of web circleApp.js).
     // `notify` (admins) → @onderling/notify-envelope wiring is a follow-up; today it records the event.
-    notify: (payload) => { try { console.info?.('[share] out-of-circle', payload); } catch { /* noop */ } },
+    notify: () => { try { console.info?.('[share] out-of-circle'); } catch { /* noop */ } },
     // `post` → write the tagged post to the source circle's noticeboard item store (reuses `type:'post'`).
     // The `category:'permission-log'` tag lets a future logging section filter it out of the main board.
     post: async (taggedPost) => {

@@ -149,15 +149,15 @@ export function serveMembersOnly(agent) {
  * default rather than a hook. The lane table uses it, and so does the test harness that composes the lanes itself.
  * @param {object} agent
  * @param {((circleId: string) => void)|null} [shellReaction]
- * @returns {(circleId: string) => void}
+ * @returns {(circleId: string, o?: { shell?: boolean }) => void}  `shell: false` leaves the shell's addition out
  */
 export function membershipLanded(agent, shellReaction = null) {
-  return (circleId) => {
+  return (circleId, { shell = true } = {}) => {
     try { agent?.rosterReads?.invalidate(circleId); } catch { /* a cache that will not clear is not fatal */ }
     try { agent?.rereadCircleSenders?.(circleId)?.catch?.(() => {}); } catch { /* the next park or boot reads it again */ }
     // …and who this person shares a circle with (groupsIndex.js): a member removed elsewhere leaves it now
     reindexCircle({ agent, circleId }).catch(() => { /* the next circle-open or start reads it again */ });
-    try { shellReaction?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
+    try { if (shell) shellReaction?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
   };
 }
 
@@ -186,6 +186,7 @@ export function buildCircleLanes({
   if (keyChange !== NOOP) agent.onOwnKeyStatement?.(keyChange);
 
   const onMembership = membershipLanded(agent, membershipChange);
+  agent.setMembershipReaction?.(onMembership);   // for what is stored outside this table (membershipStored.js)
 
   // ── the catch-ups ────────────────────────────────────────────────────────────────────────────
   // Where a request goes: each other member's PER-CIRCLE address from the derived roster; the global key only when
@@ -219,6 +220,7 @@ export function buildCircleLanes({
     ...aim,
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
     onChange: onMembership,
+    reactToNewOnly: true,
     ownAnnouncementFor: (circleId) => ownAnnouncementFor({ agent, circleId }),
     ...missingAddressHooks({ agent, sendToPeer: send }),
     ...held,

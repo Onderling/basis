@@ -46,7 +46,7 @@ import {
   useCircleSigningIdentity, installCircleSigningIdentities,
 } from '../../v2/circleSigningIdentity.js';
 import { createCircleSenderAuthorization, SENDER_REASON, refusalLine } from '../../v2/circleSenderAuthorization.js';
-import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAllowedBy, createInviteExchange, exchangeKindOf, createHeldSends, HELD_SEND_RECHECK_MS, wireRefusedSend } from '../../v2/peerSendGate.js';
+import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAllowedBy, createInviteExchange, exchangeKindOf, createHeldSends, HELD_SEND_RECHECK_MS, wireRefusedSend } from '../../v2/peerSendGate.js'; import { createCircleAddressPeers } from '../../v2/circleAddressPeers.js';
 import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
@@ -319,6 +319,7 @@ import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, sealOffe
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
+import { createMembershipStored } from '../../v2/membershipStored.js';
 import { createRestoredCircleAskBack } from '../../v2/restoredCircleAskBack.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
 import { createSealHold } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
@@ -1195,7 +1196,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const nkn = await contactNknAddr(id);
       return nkn ? { ...learned, nkn } : learned;
     },
-    upsert: async (rec) => (await shellPeerGraph()?.upsert?.(rec)) ?? null,
+    upsert: (rec) => circleAddressPeers.upsert(rec),   // a member's circle address is written as one, never a contact
   }));
   // THE AGENT'S STOP is the secure agent's shutdown (the phone's agentBundle dispose and the box call it; the web shell
   // never stops its agent, the page's end does): the NKN followers stop FIRST, so
@@ -1413,8 +1414,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE SEND GATE's knowledge: a member's per-circle address → its circle, from the same roster reads the sender check
   // records (`recordCircleSenders`) and dropped by the same leave (`forgetCircleSenders`), so it is never fresher or
   // staler than who may speak. `peerSend` asks it once per send (peerSendGate.js).
-  const circleAddressIndex = createCircleAddressIndex();
-  const forgetCircleRoster = (cid) => { circleAddressIndex.forget(cid); refusalCatchUp.forget(cid); speakAsHeard.forget(cid); return circleSenders.forgetCircleSenders(cid); };
+  const circleAddressIndex = createCircleAddressIndex(); const circleAddressPeers = createCircleAddressPeers({ graph: shellPeerGraph, lookup: (a) => circleAddressIndex.lookup(a) });
+  const forgetCircleRoster = (cid) => { circleAddressPeers.circleLeft(cid, circleAddressIndex.forget(cid)).catch(() => {}); refusalCatchUp.forget(cid); speakAsHeard.forget(cid); return circleSenders.forgetCircleSenders(cid); };
   /**
    * THE ONE WIRE CALL: every peer message this agent sends leaves through here (a fitness test holds that no other
    * `sa.peer.sendTo(` exists in the app). It writes the send's ONE decision record (`@onderling/logger`, codes only):
@@ -3329,7 +3330,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const spineCaughtUp = new Set();   // circles caught up since that move
   const spineClosed = new Map();     // circleId → the release timer, for a circle asked and not yet caught up
   const spineParked = new Map();     // actId → { fromAddr, payload } — a sibling's act that arrived while its circle was closed
-  const spineCatchUpRef = { current: null };
+  const spineCatchUpRef = { current: null }; const membershipStored = createMembershipStored();
   // per circle, and lazily: a circle this device did not list at the move closes on its first spine act
   const pidOf = (circleId) => (typeof circleId === 'string' ? (circlePersonas.get(circleId) ?? primaryId) : primaryId);
   const spineOpen = (circleId) => typeof circleId !== 'string' || !spineMovedAt.get(pidOf(circleId)) || spineCaughtUp.has(circleId);
@@ -4468,7 +4469,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const mine = (membershipRail?.storedStatements?.(circleId) ?? []).filter((st) => st?.body?.kind === 'leave' && st?.body?.subject === me);
       return mine.length ? mine[mine.length - 1] : null;
     },
-    ingestLeave: (circleId, statement) => membershipRail?.ingest?.(circleId, statement),
+    ingestLeave: (circleId, statement) => membershipStored.ingest(membershipRail, circleId, statement),
     // the fold's word, not the landing's: out only when my last word there is an exit the fold granted and I am off its roster
     outByFold: async (circleId) => {
       const r = await rawPinboard('listMyCircles', {});
@@ -6546,9 +6547,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     });
     addressReinstatedRef.current = lateRecipients; tellLateRecipientsRef.current = tellLateRecipients; contentFansRef.current = waits;
     seedWaitingRef.current = waits.seedWaiting; unreachableMembersRef.current = waits.unreachableMembers;
-    // A membership statement that LANDS (fan or catch-up) changes the roster without a write through the
-    // waist — clear that circle's roster-read window so the next read sees it (rosterReadCache.js).
-    // …and one this device APPENDS (a join, a revoke) is a roster change too, before any fan.
+    // A membership statement NEW here, landed or appended, clears that circle's roster-read window (rosterReadCache.js).
     for (const fn of ['ingest', 'append', 'appendOne']) {
       if (!membershipRail || typeof membershipRail[fn] !== 'function') continue;
       const raw = membershipRail[fn].bind(membershipRail);
@@ -6557,14 +6556,15 @@ export async function createRealHouseholdAgent(opts = {}) {
         // a departure landing here: the admins as they were BEFORE it (did it empty them? — see retellDeparture)
         const adminsBefore = fn === 'ingest' && cid && isDeparture(a[1]) ? await adminsOf(cid).catch(() => null) : null;
         const r = await raw(...a);
+        if (fn === 'ingest' && r?.ok && r.existed) return r;   // held already: no statement more, so the same roster
         if (cid) rosterReads.invalidate(cid); else rosterReads.invalidateAll();
+        if (fn !== 'ingest' && r) membershipStored.changed(cid, { shell: false });
         if (fn === 'ingest' && r?.ok && !r.existed) {
           retellDeparture(cid, a[1], adminsBefore); tellLateRecipients(cid);
           if (cid) await restoredAskBack.landed(cid, a[1], { selfRef: circleSelfRef(cid), membersOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members });
           // An exit naming THIS DEVICE'S OWN SELF landed (an admin's evict; a sibling's leave when the lane brings it):
           // `foldedOut` asks the fold whether it holds — landing proves a signature, not authority — and if so the local
-          // leave runs in the same tick: the circle's address off the relays, its authorize snapshot and member keys
-          // dropped, instead of on the next boot's list of "my circles".
+          // leave runs in the same tick: its address off the relays, its authorize snapshot and member keys dropped.
           const k = a[1]?.body?.kind;
           if (cid && (k === 'leave' || k === 'evict') && a[1]?.body?.subject === circleSelfRef(cid)) {
             circleFollowSync?.foldedOut?.(cid)?.catch?.(() => { /* the next fold landing tries again */ });
@@ -6727,9 +6727,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (!COMPACT_SUPERSEDED_PROPS) return 0;
       try { return membershipRail.compact(circleId, hashes); } catch { return 0; }
     };
-    // …and a statement that travelled with the act that caused it (the admin's join on a redeem reply) lands the same road
-    // a fanned one does: the rail's full ingest gate (verify + declared kind + key↔ref binding), never a direct write.
-    membershipRead.ingest = async (circleId, statement) => { try { return await membershipRail.ingest(circleId, statement); } catch { return { ok: false }; } };
+    // …and a statement that came on a redeem reply (the admin's join) passes the rail's full ingest gate, as a fanned one does
+    membershipRead.ingest = async (circleId, statement) => { try { return await membershipStored.ingest(membershipRail, circleId, statement); } catch { return { ok: false }; } };
     // THE CONTENT RE-ROOT (tasks first): each task write ALSO rides the device log's items lane as a signed
     // full-item snapshot, fanned via broadcastCircleItems; receivers verify at their rail and causally merge
     // the head. The store's publish hook routes task types here instead of the legacy mirror (the per-type
@@ -10018,6 +10017,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (typeof console !== 'undefined') console.info(`[history-restore] ${r.answer}: recent window live: ${r.recent} entries (tail follows)`);
     if (r.answer === 'read') {
       try { await r.tailDone; } catch { /* logged inside */ }
+      membershipStored.historyLanded(opts.deviceLog, r.hydratedIds);
     }
     // Marked only when the pod gave something back: a read of nothing (a pod not listed yet, a history written
     // later by another device) is tried again at the next start. The phone's founder restore read 0 once and
@@ -11270,8 +11270,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
     setRestoreCatchUp: restoreAnswers.setCatchUp, circleLanesAsked: heldCircleAsk.asked,   // heldCircleHeard.js
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
-    /** The one-circle pull of every lane, handed by the shared lane table: run once after a circle that refused a
-     *  member's envelope gains a key on its roster (catchUpAfterRefusal.js). */
+    setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed,   // membershipStored.js
+    /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn),   // the shared lane table's membership ask (restoredCircleAskBack.js)
     spineClosedCircles: () => [...spineClosed.keys()],
@@ -11469,7 +11469,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       let selfCircleKey = null;
       try { selfCircleKey = (await circleIdentityFor(circleId))?.pubKey ?? null; } catch { /* derive-only */ }
       // the send gate's index learns the same rows (members' circle addresses only, never my own row)
-      try { circleAddressIndex.recordRoster(circleId, members, { selfWebid: chatId.pubKey }); } catch { /* the gate then sends as before */ }
+      try { circleAddressIndex.recordRoster(circleId, members, { selfWebid: chatId.pubKey }); } catch { /* the gate then sends as before */ } circleAddressPeers.rosterRead().catch(() => { /* the next read marks it */ });
       if (heldSends.size) redriveHeldSends().catch(() => {});   // a roster read may name an address a send waits on
       const keysBefore = circleSenders.snapshotFor(ownAddress)?.keys ?? [];
       const recorded = circleSenders.recordCircleRoster({

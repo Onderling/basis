@@ -91,7 +91,7 @@ reusing one is refused `handle-taken`. `--machine` makes it scriptable and `--ad
 refuses the global-key fallback. `help` lists the commands.
 
 **A phone in a circle of many:** `npm run crowd` (a relay on this machine's port 8787; a phone on the cable reaches it
-after `adb reverse tcp:8787 tcp:8787`). `--members=20` founds a circle, lets 19 more real agents in through the invite, keeps
+after `adb reverse tcp:8787 tcp:8787`). Twenty take one to two minutes. `--members=20` founds a circle, lets 19 more real agents in through the invite, keeps
 them all up and prints an invite the phone can redeem on that relay. `everyone <text>` writes a line from each of them at
 once; `who-has <text>` says how many of them hold a line, so a line typed on the phone can be counted.
 

@@ -50,7 +50,11 @@ import {
   verifyCircleAddressAnnouncements, verifyMemberProof, memberProofVersion, PERSON_KEY_KIND,
 } from '@onderling/core';
 
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { bindCircleAddressKeysFor } from './householdRosterPairing.js';
+
+/** How long after an announcement came before its member's join (or person key) had folded it goes through the door again. */
+export const EARLY_ADDRESS_RETRY_MS = param({ key: 'circle.earlyAddressRetryMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2000 });
 
 export { CIRCLE_ADDRESS_ANNOUNCE_KIND };
 
@@ -461,7 +465,7 @@ export function isValidCircleAddressAnnounceEnvelope(p) {
  *   not on this device's roster yet, or the person key that vouches for it not folded here — so the copy that comes again after the fold is handed on, not dropped.
  */
 export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, grantSealedAudience = null, onRefused = null } = {}) {
-  return async function onCircleAddressAnnounce(fromPeerAddr, payload) {
+  const take = async function onCircleAddressAnnounce(fromPeerAddr, payload, { again = false } = {}) {
     if (!isValidCircleAddressAnnounceEnvelope(payload)) {
       logger?.warn?.('[circle-address] dropping malformed announcement envelope');
       return { recorded: 0, unproven: 0 };
@@ -503,6 +507,10 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     const admitted = [];
     let newWithoutMember = 0;
     let notYet = 0;   // vouched by a person key this device has not folded
+    // ONCE MORE, THROUGH THE SAME DOOR, what came before its member's join or key had folded here: the two travel apart
+    // and the join is mostly seconds behind. Nothing unchecked is kept for it: an address told early stands on the row
+    // without the member's word, and only a word checked here lets this device hand the address on to somebody else.
+    const tooEarly = [];
     for (const one of proven) {
       if (await ask(agent?.isMemberOf, circleId, one.memberWebid)) {
         let row = await rowOf(one.memberWebid);
@@ -537,12 +545,16 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         else if (ahead() && memberProofVersion(one.memberProof) === row.personKey.version + 1 && addressesOf(row).includes(fromPeerAddr)) {
           admitted.push({ ...one, primary: false, wordWaits: true });
         }
-        else if (ahead() || keyNotHere()) notYet += 1;
+        else if (ahead() || keyNotHere()) { notYet += 1; tooEarly.push(one); }
         else newWithoutMember += 1;
         continue;
       }
       senderMayRelay ??= (await ask(agent?.isMemberOf, circleId, fromPeerAddr)) || (await ask(agent?.isOwnDevice, fromPeerAddr));
-      if (senderMayRelay) { admitted.push({ ...one, notYetMember: true }); early += 1; }
+      if (senderMayRelay) { admitted.push({ ...one, notYetMember: true }); early += 1; tooEarly.push(one); }
+    }
+    if (tooEarly.length && !again) {
+      const t = setTimeout(() => { take(fromPeerAddr, { ...payload, announcements: tooEarly }, { again: true }).catch(() => { /* the next ask brings it */ }); }, EARLY_ADDRESS_RETRY_MS);
+      t?.unref?.();
     }
     if (newWithoutMember > 0) {
       logger?.warn?.(`[circle-address] refused ${newWithoutMember} new address(es) for ${circleId}: not vouched by the member's current person key`);
@@ -633,4 +645,5 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     }
     return { recorded, unproven, ...(recorded < proven.length || notAdmitted > 0 || notYet > 0 || early > 0 ? { refused: true } : {}) };
   };
+  return (fromPeerAddr, payload) => take(fromPeerAddr, payload);
 }

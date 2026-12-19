@@ -361,6 +361,23 @@ describe('receiving an announcement', () => {
     expect(res).toEqual({ recorded: 2, unproven: 0 });
     expect(log.skills.filter((x) => x.op === 'recordCircleAddressAnnouncement').map((x) => x.args.memberWebid)).toEqual([CATO, BRAM]);
   });
+  it('told before the member\'s join folded here: kept without the word, and taken WITH it once more when the join has folded', async () => {
+    vi.useFakeTimers();
+    try {
+      const rows = [{ webid: ME, pubKey: ME }];
+      const { agent, log } = fakeAgent({ rows });
+      const recorded = () => log.skills.filter((x) => x.op === 'recordCircleAddressAnnouncement').map((x) => x.args);
+      await makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET })(ADMIN, envelopeOf([bramAnnouncement]));
+      expect(recorded()).toHaveLength(1);
+      expect(recorded()[0], 'nothing unchecked is kept').not.toHaveProperty('memberProof');
+      rows.find((r) => r.webid === BRAM).personKey = BRAM_KEY;   // the join folds
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(recorded()).toHaveLength(2);
+      expect(recorded()[1].memberProof).toBe(bramAnnouncement.memberProof);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(recorded(), 'once more, never in a loop').toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
   it('an address ALREADY on the member\'s row passes without the signature (a re-announce changes nothing)', async () => {
     const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, circleAddress: addressOf(3), circleAddressProof: proofOf(3) }];
     const { agent } = fakeAgent({ rows });

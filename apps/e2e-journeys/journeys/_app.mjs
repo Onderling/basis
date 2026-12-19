@@ -31,6 +31,7 @@ import {
 import { bindCircleAddressKeysFor } from '../../basis/src/v2/householdRosterPairing.js';
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from '../../basis/src/v2/membershipRail.js';
 import { makeGovernanceCatchUp, GOV_CATCHUP_REQUEST } from '../../basis/src/v2/governanceCatchUp.js';
+import { missingAddressHooks } from '../../basis/src/v2/missingAddresses.js';
 import { bindCircleGovernance, makeGovernanceRail } from '../../basis/src/v2/governanceAppWiring.js';
 import { makeCircleGovernancePeerHandler } from '../../basis/src/v2/circleLogReceiver.js';
 import { createCircleCacheMedium } from '../../basis/src/v2/circleCacheMedium.js';
@@ -141,6 +142,7 @@ export function wireLanes(node) {
       ...serveMembersOnly(node.agent),
       sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts),   // the OPTIONS too (`circleId`: sign as this circle) — as the shells' lane table forwards them
       subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
+      ...missingAddressHooks({ agent: node.agent, sendToPeer: (addr, payload, opts) => node.agent.sendPeerMessage(addr, payload, opts) }),
     })
     : null;
   // CHAT CATCH-UP — the windowed frontier replay both shells wire, with the consent rung. This is how

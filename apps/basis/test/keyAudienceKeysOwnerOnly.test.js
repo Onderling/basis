@@ -38,7 +38,7 @@ async function existingCircle({ failOnce = false } = {}) {
     circleId: 'c1', storagePosture: 'p2', podClient, sharing, controllerKey, circleRootUri: ROOT,
     roster: [{ webId: 'member', publicKey: member.publicKey }],
   });
-  const producer = (ownsRoot) => ({ controlAgent, ownsRoot, controllerPublicKey: controllerKey.publicKey, keyHolders: { of: () => null } });
+  const producer = (ownsRoot) => ({ controlAgent, ownsRoot, sealingIdentity: { publicKey: async () => controllerKey.publicKey }, keyHolders: { of: () => null } });
   return { sharing, producer };
 }
 

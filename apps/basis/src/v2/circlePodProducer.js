@@ -228,22 +228,24 @@ export async function createCirclePodProducer({
     throw new Error('createCirclePodProducer: a sealed (p2/p3) circle needs generateKeypair + makePodClient');
   }
 
-  // Per-circle controller keypair, persisted so the group key stays unwrappable for
-  // THIS agent across reloads (the in-memory pod's group key itself is ephemeral; a
-  // persistent backend / real pod is the durability follow-up).
-  const ckKey = `${controllerKeyPrefix}:${circleId}`;
-  let controllerKey = null;
-  const stored = await vault.get(ckKey);   // a read that fails throws through: never "absent"
-  if (stored == null || stored === '') {
-    controllerKey = generateKeypair();
-    await vault.set(ckKey, JSON.stringify(controllerKey));
-  } else {
-    // there, but not a keypair: NOT replaced (the group key is wrapped to it); the circle's producer is not built (L1115)
-    try { controllerKey = typeof stored === 'string' ? JSON.parse(stored) : stored; } catch { controllerKey = null; }
-    if (!controllerKey?.publicKey || !controllerKey?.privateKey) {
-      throw Object.assign(new Error(`The circle's controller key on this device could not be read; nothing was changed (${circleId})`), { code: 'key-unreadable', what: 'controller-key' });
-    }
-  }
+  // THIS DEVICE'S ONE KEY IN THE CIRCLE'S KEY is the one of its own address there (`pairNow`): it opens, grants and
+  // rotates. A re-key moves the address first and changes the key after it, and the app can be closed in between: then the
+  // key lists only the address left, and without a pod nobody else can repair that. So the pair the key was last SEEN to
+  // list for this device is kept in the vault, and let go only when the key is seen to list the next one.
+  const ownKeySlot = `${storageName('circleOwnKey')}:${circleId}`;
+  const keptRead = await readJsonCopy(vault, ownKeySlot);   // a read that fails throws through: never "absent"
+  let keptPair = keptRead !== UNREADABLE && keptRead?.publicKey && keptRead?.privateKey ? keptRead : null;
+  const onListed = async (pair) => {
+    if (keptPair?.publicKey === pair.publicKey) return;
+    try { await vault.set(ownKeySlot, JSON.stringify(pair)); keptPair = pair; }
+    catch (err) { console.warn(`[circlePods] the key this device holds in circle ${circleId} could not be kept:`, err?.message ?? err); }
+  };
+  // AN OLDER BUILD gave each device a second, random key beside its address, which no retire could name: the device that
+  // made it takes it out, below. One that cannot be read is left where it is.
+  const olderSlot = `${controllerKeyPrefix}:${circleId}`;
+  const olderRead = await readJsonCopy(vault, olderSlot);
+  const olderPair = olderRead !== UNREADABLE && olderRead?.publicKey && olderRead?.privateKey ? olderRead : null;
+  const controllerKey = { get publicKey() { return pairNow().publicKey; }, get privateKey() { return pairNow().privateKey; } };
 
   const podClient = await makePodClient(circleId);
   // The circle's container: an in-memory pseudo-pod by default, or a REAL Solid-pod container
@@ -353,6 +355,9 @@ export async function createCirclePodProducer({
     sharing: sharing ?? memorySharing(),
     controllerKey, circleRootUri: root, roster: fullRoster, podAgents: savedPodAgents, mayEstablish: mayMint,
     highestSeen: keyLane ? async () => highestKeyVersion(await keyLane.events()) : null, mayRotate: laneAnswered,
+    // the older random key never lets this device in: where the own address was put out it may still be listed. Only where
+    // the own address is listed does it open what else it opened (the versions before, for taking it out of them)
+    formerKeys: (key) => [keptPair, (key?.recipients ?? []).includes(pairNow().publicKey) ? olderPair : null].filter(Boolean), onListed,
     // No-pod distribution: the control agent fans every versioned key AS a log key-event through this
     // sink (rotation on remove → fanned to the REMAINING members only, backward secrecy). Absent → pod-only.
     keyEventLog,
@@ -390,20 +395,42 @@ export async function createCirclePodProducer({
       const fromLane = foldKeyEvents(await keyLane.events(), { groupId: circleId });
       if (fromLane) await controlAgent.restoreIfEmpty(fromLane);
     }
+    // THE KEPT PAIR IS THERE BUT CANNOT BE READ: harmless where the key lists this device's address now (it is written anew
+    // when that is seen). Where it does not, that pair was the way back in: not built, nothing written over it.
+    if (keptRead === UNREADABLE || (keptRead && !keptPair)) {
+      const lists = (await controlAgent.keyStore.read())?.recipients ?? null;
+      if (lists && !lists.includes(pairNow().publicKey)) {
+        throw Object.assign(new Error(`The key this device holds in the circle could not be read; nothing was changed (${circleId})`), { code: 'key-unreadable', what: 'own-key' });
+      }
+    }
   }
   if (bootstrap && ownsRoot && controlAgent && mayMint) { await controlAgent.bootstrap(); await persistGroupKey(); }
-  // A controller key made on this phone is not in a key made on the one before it, and every grant opens the key with it:
-  // let in by the key of this device's own address. On the device that owns the root only.
+  // A re-key that was cut off: the own pair let in by the one kept, at the start. On the device that owns the root only.
   if (ownsRoot && controlAgent) {
     try {
+      if (!(await controlAgent.settleOwnKey()) && (await controlAgent.keyStore.read())) console.warn(`[circlePods] circle ${circleId}'s key lists no key of this device: it can let nobody in`);
+      await persistGroupKey();
+    }
+    catch (err) { console.warn(`[circlePods] this device's own key is not in circle ${circleId}'s key yet:`, err?.message ?? err); }
+  }
+  // The random key of an older build: out of every version, with one rotation, then out of the vault. While the key
+  // history has not answered nothing is rotated (KEY_HISTORY_PENDING): the next start tries again.
+  if (ownsRoot && controlAgent && olderPair) {
+    try {
+      const lists = (f) => [f, ...(f?.history ?? [])].some((v) => (v?.recipients ?? []).includes(olderPair.publicKey));
       const key = await controlAgent.keyStore.read();
-      if (key && !(key.recipients ?? []).includes(controllerKey.publicKey)) { await controlAgent.admitController({ privateKey: pairNow().privateKey }); await persistGroupKey(); }
-    } catch (err) { console.warn(`[circlePods] this device's controller key is not in circle ${circleId}'s key yet:`, err?.message ?? err); }
+      if (mayMint && lists(key) && (key.recipients ?? []).includes(pairNow().publicKey)) {
+        await controlAgent.revokeRecipient({ publicKey: olderPair.publicKey, policy: 'ban' });
+        await keyHolders.markTakenOut([olderPair.publicKey]);
+        await persistGroupKey();
+      }
+      if (key && !lists(await controlAgent.keyStore.read())) await vault.delete?.(olderSlot);
+    } catch (err) { console.warn(`[circlePods] the older key of this device is still in circle ${circleId}'s key:`, err?.message ?? err); }
   }
 
   // `keyFromLog`: a member's device of a circle whose root it holds locally (no pod) but whose first key it may not
   // establish: its key is the KEY LOG's (strategyFromKeyLog), never a copy in its own store that would not move on
-  return { circleId, storagePosture, sealingIdentity, controlAgent, podClient, circleRootUri: root, persist: persistGroupKey, ownsRoot, keyFromLog: ownsRoot && !mayMint, controllerPublicKey: controllerKey.publicKey, keyHolders, keyLane, openerKey: () => pairNow().privateKey,
+  return { circleId, storagePosture, sealingIdentity, controlAgent, podClient, circleRootUri: root, persist: persistGroupKey, ownsRoot, keyFromLog: ownsRoot && !mayMint, keyHolders, keyLane,
     // asked now, not as it was at the build: an admin who was demoted keeps a key file
     mayEstablishNow: async () => { if (typeof mayEstablish !== 'function') return true; try { return await mayEstablish(); } catch { return null; } },
     rotatePast: createRotatePastBrake(rotatePast) };
@@ -471,7 +498,7 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       );
       // a key change that was NOT made says so in the device's log, with its reason (never an id): another device kept
       // changing the key, or the roster could not say whether the member is still a member
-      const reason = { KEY_WRITE_CONTENDED: 'key-write-contended', MEMBER_UNKNOWN: 'member-unknown', KEY_WRITE_UNCONDITIONED: 'key-write-unconditioned', KEY_HISTORY_PENDING: 'key-history-pending' }[err?.code] ?? null;
+      const reason = { KEY_WRITE_CONTENDED: 'key-write-contended', MEMBER_UNKNOWN: 'member-unknown', KEY_WRITE_UNCONDITIONED: 'key-write-unconditioned', KEY_HISTORY_PENDING: 'key-history-pending', NOT_A_KEY_HOLDER: 'not-a-key-holder' }[err?.code] ?? null;
       if (reason) (refusals ?? processRefusalLog()).note({ tag: 'key', lane: 'key', check: String(what).split(' ')[0], reason });
     }
   };

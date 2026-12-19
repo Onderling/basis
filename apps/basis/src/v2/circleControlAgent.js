@@ -51,6 +51,8 @@ export function createCircleControlAgent({
   // the key lane's highest version, and whether a rotation may be made now (createControlAgent)
   highestSeen = null,
   mayRotate = null,
+  formerKeys = null,
+  onListed = null,
 } = {}) {
   if (!circleId) throw new Error('createCircleControlAgent: circleId is required');
   if (!SEALED_POSTURES.has(storagePosture)) return null;   // p0/p1 → no sealing, no control agent
@@ -82,6 +84,8 @@ export function createCircleControlAgent({
     mayEstablish,
     highestSeen,
     mayRotate,
+    formerKeys,
+    onListed,
   });
 
   return {
@@ -91,7 +95,7 @@ export function createCircleControlAgent({
     agent,
     keyStore,
     bootstrap:    () => agent.bootstrap(),
-    admitController: (a) => agent.admitController(a),
+    settleOwnKey: () => agent.settleOwnKey(),
     lateKeys:     (a) => agent.lateKeys(a),
     takeLateKeys: (a) => agent.takeLateKeys(a),
     rotateAbove:  (a) => agent.rotateAbove(a),

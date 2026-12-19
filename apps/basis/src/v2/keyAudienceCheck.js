@@ -59,7 +59,7 @@ const skippedOutLoud = new Set();   // circles whose p3 skip was said this start
 /**
  * @param {object} a
  * @param {string} a.circleId
- * @param {object} a.producer        the circle's producer (controlAgent, ownsRoot, controllerPublicKey, sealingIdentity, persist)
+ * @param {object} a.producer        the circle's producer (controlAgent, ownsRoot, sealingIdentity, persist)
  * @param {string} a.storagePosture  'p2' is checked; 'p3' is skipped out loud; anything else is not sealed
  * @param {(circleId: string, webid: string) => Promise<'in'|'out'|null>} a.memberStatusOf  the lane's answer (pinboard memberStatus)
  * @param {(circleId: string) => Promise<object[]>} [a.rowsOf]  the circle's member rows (pinboard listGroupMembers): their
@@ -94,7 +94,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
   if (!recipients.length) return { checked: false, revoked: 0, reason: 'no-key-file' };
   let own = null;
   try { own = (await producer.sealingIdentity?.publicKey?.()) ?? null; } catch { own = null; }
-  const keep = new Set([producer.controllerPublicKey, own].filter(Boolean));
+  const keep = new Set([own].filter(Boolean));
   const ask = recipients.filter((k) => !keep.has(k));
   // …and the keys that left the current version but are still in the history: a retired one among them is banned there
   const past = [...new Set((cur.history ?? []).flatMap((h) => h?.recipients ?? []))].filter((k) => !keep.has(k) && !ask.includes(k));
@@ -178,8 +178,8 @@ async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyO
   if (!producer.keyLane || typeof ca.lateKeys !== 'function' || typeof rowsOf !== 'function') return done;
   try {
     if ((await producer.keyLane.answered()) !== true) return done;
-    const events = await producer.keyLane.events(); const privateKey = producer.openerKey();
-    const rows = await ca.lateKeys({ events, privateKey });
+    const events = await producer.keyLane.events();
+    const rows = await ca.lateKeys({ events });
     if (!rows.length) return done;
     // the keys of the members who are in, as the roster has them now: one taken out and let in again is no stranger
     const standing = new Set();
@@ -189,7 +189,7 @@ async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyO
     }
     const own = (await producer.sealingIdentity?.publicKey?.()) ?? null;
     const isOut = async (key) => {
-      if (key === producer.controllerPublicKey || key === own) return false;
+      if (key === own) return false;
       const person = notes?.of?.(key) ?? null;
       if (person && (await memberStatusOf(circleId, person)) === 'out') return true;
       return notes?.wasTakenOut?.(key) === true && !standing.has(key);
@@ -205,7 +205,7 @@ async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyO
       for (const r of rows) reach.set(r.keyId, new Set([...(reach.get(r.keyId) ?? []), ...r.recipients]));
       const stays = (k) => k === own || (!out.has(k) && (standing.has(k) || [...reach.values()].every((to) => to.has(k))));
       if (await ca.rotateAbove({ version: Math.max(...rows.map((r) => r.version)), stays })) { done.rotatedPast = 1; producer.rotatePast.did([...out]); }
-    } else done.takenOver = await ca.takeLateKeys({ events, privateKey });
+    } else done.takenOver = await ca.takeLateKeys({ events });
     if (done.rotatedPast || done.takenOver) await producer.persist?.();
   } catch (err) { log?.warn?.('key', 'audience-late-keys-failed', { code: String(err?.code ?? 'error') }); }
   return done;

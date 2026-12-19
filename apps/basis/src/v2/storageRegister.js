@@ -171,6 +171,7 @@ export const STORAGE = Object.freeze({
   vaultCirclePod:         row('basis.circle-pod:', 'vault', [M], 'keep', 'sealed', OPAQUE),
   vaultRelayUrl:          row('basis.relay-url', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
   circleGroupKey:         row('basis.circle-groupkey', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
+  circleOwnKey:           row('basis.circle-own-key', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
   circleControllerKey:    row('basis.circle-controller-key', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
   screenGrant:            row('onderling-screen:', 'vault', [W], 'keep', 'not sealable: a screen\'s grant: a screen has no content key (its own key sits in the same storage)', OPAQUE),
   vaultOwnerRootKey:      row('vault:owner-root', 'vault', [W, M, B], 'keep', 'not sealable: the owner root key itself (the vault\'s at-rest key is derived from it)', OPAQUE),

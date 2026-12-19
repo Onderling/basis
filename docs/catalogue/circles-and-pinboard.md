@@ -56,11 +56,12 @@ catalogue baseline until it is.
   address the current person key of a member who is in vouches for, is noted for that member at the end of the round.
   **A restored owner keeps the circle's key:** a producer that finds no key file takes the key from this device's key lane
   (`keyLaneOf`) and makes a first key only when the lane answered and holds nothing; until then there is no producer, and a
-  key that is there is not rotated. A new version is above the highest the file and the lane hold. The new phone's
-  controller key is sealed into the key by the phone's own address key, no rotation. A key that comes by the lane later
+  key that is there is not rotated. A new version is above the highest the file and the lane hold. A device has
+  one key in the circle's key, the one of its own address; it keeps the pair the key last listed for it, so a re-key that
+  was cut off is finished from there. A key that comes by the lane later
   is taken into the file; when it reaches somebody who is out, the round rotates once above it.
-  An address on a roster row is not used: a link proof does not bind a person. The controller and the device's own key
-  are kept; a key no grant here noted ('unmapped': a holder another instance granted) and one it cannot place are kept
+  An address on a roster row is not used: a link proof does not bind a person. The device's own key
+  is kept; a key no grant here noted ('unmapped': a holder another instance granted) and one it cannot place are kept
   and counted; a read that fails revokes nothing. An address the member's current person key no longer vouches for
   (`droppedAddresses` on the row) leaves the key by a forward rotation once another address of theirs is vouched for; a
   vouched address without the key (`vouchedAddresses`; it arrived before the person key did) is granted it. The round
@@ -81,6 +82,9 @@ catalogue baseline until it is.
 - `apps/basis/test/keyGrantFollowsMembership.test.js`: three real agents, the real join and removeMember: a stale grant
   after a removal is dropped; a removed member's device is not enrolled while a member's is; the founder is in; a
   removed member re-invited on a new code gets the key; a status that cannot be read writes nothing.
+- `apps/basis/test/removedDeviceReadsNothing.relay.test.js`: a lost phone after the retire, and a revoked tablet, open
+  nothing sealed later with any key they ever held, also when the app was closed in the middle of the re-key;
+  `ownKeyInTheCircle.test.js` the same for every step of a re-key, and an older build's second key taken out once.
 - `apps/basis/test/retiredPhoneStaysOut.relay.test.js`: a lost phone that was retired does not get the key back when
   another member is put out; `packages/pod-client/test/controlAgentRemovalGivesNothingBack.test.js` the same for any
   device taken out before.

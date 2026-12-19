@@ -413,10 +413,11 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   }
   // a circle that refused a member's envelope is pulled once when its roster gains a key: the same registration the
   // shared lane table makes, over the catch-ups this harness composes (the refs fill in below)
-  agent.setCatchUpAfterRefusal?.((circleId) => pullCircleLanes(
+  const pullLanes = (circleId) => pullCircleLanes(   // …and what a shell asks for each circle at its start
     { membership: membershipCatchUp, gov: govCatchUpRef.current, key: keyCatchUpRef.current, task: itemsCatchUpRef.current, chat: chatCatchUp },
     circleId, { callSkill: (...x) => agent.callSkill(...x) },
-  ));
+  );
+  agent.setCatchUpAfterRefusal?.(pullLanes);
   pairSeams.bindSelf = (circleId) => bindCircleAddresses([nodeRef.current], circleId);
   const nodeRef = { current: null };
   const carryToSiblings = typeof agent.siblingCarry?.carry === 'function' ? (p, o) => agent.siblingCarry.carry(p, o) : null;
@@ -672,7 +673,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     handlerSubtypes: Object.keys(handlers),
     // this device's presence in a circle: its per-circle address bound on its transport (the shells' `registerCirclePresence`)
     registerPresence: (cid) => pairSeams.bindSelf?.(cid),
-    keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
+    keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, pullLanes, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
     settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current, keyCatchUp: keyCatchUpRef.current,
     // the governance rail itself (proposals, votes, rules, reports), for a walk that signs on it

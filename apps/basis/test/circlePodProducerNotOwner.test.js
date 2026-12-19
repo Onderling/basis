@@ -57,8 +57,8 @@ describe('a producer that does not own the circle root', () => {
     const recipients = async () => JSON.parse(await keyFile()).recipients;
     // the owner admits the member's device: it now HOLDS the key, so it could wrap it for someone else
     const ownerRouter = createCircleControlAgentRouter(() => owner);
-    await ownerRouter.addMember({ webId: 'ref:bea', publicKey: member.controllerPublicKey, role: 'admin', groupId: 'c1' });
-    expect(await recipients()).toContain(member.controllerPublicKey);
+    await ownerRouter.addMember({ webId: 'ref:bea', publicKey: (await member.sealingIdentity.publicKey()), role: 'admin', groupId: 'c1' });
+    expect(await recipients()).toContain((await member.sealingIdentity.publicKey()));
     const before = await keyFile();
 
     const memberRouter = createCircleControlAgentRouter(() => member);
@@ -90,14 +90,14 @@ describe('a producer that does not own the circle root', () => {
     const keyFile = async () => { const r = await owner.podClient.read(`${owner.circleRootUri}/.keys/group.json`, { decode: 'text' }); return typeof r === 'string' ? r : r?.content; };
     const recipients = async () => JSON.parse(await keyFile()).recipients;
     const ownerRouter = createCircleControlAgentRouter(() => owner);
-    await ownerRouter.addMember({ webId: 'ref:bea', publicKey: member.controllerPublicKey, role: 'member', groupId: 'c1' });
+    await ownerRouter.addMember({ webId: 'ref:bea', publicKey: (await member.sealingIdentity.publicKey()), role: 'member', groupId: 'c1' });
     const before = await keyFile();
 
     const memberRouter = createCircleControlAgentRouter(() => member);
     const stranger = generateKeypair();
     expect(await memberRouter.grantRecipient({ publicKey: stranger.publicKey, groupId: 'c1', ownerWebId: 'ref:bea' }), 'a grant: not routed').toBeNull();
     expect(await memberRouter.grantRecipient({ publicKey: stranger.publicKey, groupId: 'c1', ownDevice: true }), 'an own-device grant: not routed').toBeNull();
-    expect(await memberRouter.revokeRecipient({ publicKey: owner.controllerPublicKey, groupId: 'c1', policy: 'ban' }), 'a revoke: not routed').toBeNull();
+    expect(await memberRouter.revokeRecipient({ publicKey: (await owner.sealingIdentity.publicKey()), groupId: 'c1', policy: 'ban' }), 'a revoke: not routed').toBeNull();
     expect(memberWrites.filter((u) => u.includes('/.keys/')), 'the member\'s device wrote no key file').toEqual([]);
     expect(await keyFile(), 'the key file is as the owner left it').toBe(before);
 

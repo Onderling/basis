@@ -61,17 +61,18 @@ describe('createCirclePodProducer', () => {
     expect((await sealed.read(`${prod.circleRootUri}/shared/n.txt`)).content).toBe('alleen voor alpha');
   });
 
-  it('persists the controller key across producers for the same circle (vault-backed)', async () => {
+  it('keeps the pair the circle\'s key lists for this device across producers, and makes no other key', async () => {
     const vault = new MemVault();
     const mk = (n = 0) => produceWithPair({
       circleId: 'beta', storagePosture: 'p2', vault, generateKeypair, makePodClient, bootstrap: n === 0,
     });
     await mk(0);
-    const k1 = await vault.get('basis.circle-controller-key:beta');
+    const k1 = await vault.get('basis.circle-own-key:beta');
     await mk(1);
-    const k2 = await vault.get('basis.circle-controller-key:beta');
-    expect(k1).toBe(k2);                       // same controller key reused, not regenerated
+    const k2 = await vault.get('basis.circle-own-key:beta');
+    expect(k1).toBe(k2);                       // the one of this device's address
     expect(JSON.parse(k1)).toHaveProperty('privateKey');
+    expect(await vault.get('basis.circle-controller-key:beta')).toBeFalsy();
   });
 
   it('persists the group key across reloads: a fresh producer (new pod, same vault) restores it + opens prior content', async () => {

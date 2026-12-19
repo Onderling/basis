@@ -565,7 +565,7 @@ async function getCircleShareEnforcement(circleId, policy) {
         const prod     = await ensureCirclePod(circleId, policy);
         const strategy = await getCircleSealStrategy(circleId, policy);
         const sharing  = prod?.podClient?.sharing;             // client.sharing = { grant, list } (resourceUri shape)
-        // This device's per-circle sealing identity (the canonical controller key — already a group-key
+        // This device's per-circle sealing identity (already a group-key
         // recipient). Best-effort; absent ⇒ the shared builder skips the canonical hooks.
         let idKey = null;
         try { idKey = prod?.sealingIdentity ? await prod.sealingIdentity.ensure() : null; } catch { idKey = null; }
@@ -1991,7 +1991,7 @@ let circleSendPeerRedeem = null;         // makeSendGroupRedeemRequest(...) boun
 // (people, from the pinboard group roster — never bots). Assigned in the boot fn
 // (which owns `agent`); module-level so `showDetail` (open-circle) can call it.
 let feedHouseholdRosterForCircle = null;
-// a dedicated vault for per-circle sealing identities + controller keys + the
+// a dedicated vault for per-circle sealing identities + the pair each circle's key lists for this device + the
 // persisted group-key resource (durability). IndexedDB-backed so a sealed circle's keys
 // survive reloads; falls back to in-memory where IndexedDB is unavailable.
 // SEALED at rest: it holds two private keys per circle. It is built here rather than in `realAgent`,
@@ -2301,7 +2301,7 @@ async function buildCirclePod(circleId, policy) {
     }
     // the roster or the circle's key history is not here yet (a restored phone): built when the hold answers
     if (err?.code === 'ESTABLISH_NOT_KNOWN') { producerKeyWait.note(circleId, policy); return null; }
-    // a key or key copy that is there but cannot be read (the controller key, the group-key copy): nothing was changed
+    // a key or key copy that is there but cannot be read (the group-key copy): nothing was changed
     if (err?.code === 'key-unreadable') processRefusalLog().note({ tag: 'key', lane: 'key', check: 'producer', reason: `key-unreadable:${err.what ?? 'key'}` });
     if (typeof console !== 'undefined') console.warn('[circleApp] ensureCirclePod failed:', err?.message ?? err);
     return null;

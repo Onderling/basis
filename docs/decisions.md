@@ -3490,7 +3490,7 @@ well: a device taken out before the restore gets the current version when it com
 **Alternative:** *carry the notes in the recovery file*: a file is as old as its last export, so a note in it can be
 missing or name a key that has moved on; the roster says it now.
 
-## 2026-12-19 — A restored owner takes the circle's key from the key lane, and lets its controller key in (Fable ruled)
+## 2026-12-19 — A restored owner takes the circle's key from the key lane (Fable ruled)
 
 **Status:** decided; built with this entry.
 
@@ -3515,15 +3515,48 @@ in it, and every grant opens the key with that one: nobody could be let in until
   another device arrive at the same holders. A brake besides (`keys.rotatePastMax` in `keys.rotatePastWindowMs`, per key
   taken out), for rosters that differ for a while. A device whose self is no admin any more rotates past nothing. The
   round also runs when a key statement lands.
-- The device's current own address key opens the key and seals the new controller key in, in every version it opens. No
-  rotation, one conditional write, only on the device that owns the root.
+- The new phone opens, grants and rotates with the key of its own address, which the circle's key already lists (the entry
+  below).
 
 **Limits, named:** the hold also lifts when the person's own history was read back from a pod and the answer window ended;
 a circle whose members were all offline then counts as answered. A late key that reaches a removed person's device which
 this device never noted is taken, not rotated past: nothing tells it from a holder another admin let in. Until the round
 has run, a member can seal under a late key that a removed person holds; where the brake held, until a round after the
-window. The lost phone's controller key stays in the key.
+window.
 
 **Alternative:** *rotate past every key the file does not know*: two admins without a pod would go on above each other for
 ever. *Carry the key in the recovery file*: the file would then open the circle for whoever finds it, and it is
 as old as its last export.
+
+## 2026-12-19 — A device has one key in the circle's key: the one of its own address (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** each device made a random second key per circle, the controller key, and kept it in its vault. It stood in the
+circle's key without an address, a person or a device. A retire takes out the addresses of a lost phone and could not see
+this one: measured over a real restore, the lost phone opened the next version of the key and read what a member sealed
+under it, with and without a pod; a revoked tablet that had opened the circle on the shared pod too.
+
+**Decision:**
+- There is no controller key. The key of the device's own address in the circle opens, grants and rotates, as a share
+  outside the circle already did. A retire takes that one out.
+- A re-key moves the address first and changes the key after it, and the app can be closed in between. So the device keeps
+  in its vault the pair the key was last SEEN to list for it. Every change of the key first seals the own key in by that
+  pair, every version, in the same write; the pair is let go when the key is seen to list the new one. Also at the start.
+  A kept pair that cannot be read is not written over while the key lists no other address of this device.
+- **Only a device the key lists changes it.** A device that was put out may still reach the pod. It is not let in by the
+  random key of an older build, and it makes no rotation, which would list its own key again. The price: a device whose
+  address was left out of the key cannot rotate itself back in; a device that is listed lets it in.
+- The rotation a cut-off re-key still owes is tried again on a restored device when its history there answered.
+- A key file of an older build: each device takes its OWN controller key out, once, with one rotation, history too, and
+  then deletes it from its vault.
+
+**Limits, named:** the controller key of a device that is gone already cannot be named by anybody and stays in the key,
+counted as unmapped: only circles from before this build have one. An older device's own key file that it does not
+administer keeps its controller key as well.
+
+**Alternative:** *keep the controller key and take every key nobody can name out at a retire*: a share outside the circle
+stands in the same file and would go too. *Announce each device's controller key*: one more key to bind to a person, for
+nothing the address key does not do.

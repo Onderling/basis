@@ -23,7 +23,7 @@ import { storageName } from './storageRegister.js';   // every storage name from
 import { jsonKv } from './localStoreSeal.js';
 import { CHAT_KIND } from './conversationKinds.js';
 import {
-  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, isHeldLine, isHeldReason, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
+  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, isHeldLine, isHeldReason, HOLD_LET_GO, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
 } from './deliveryState.js';
 
 /** Both settings, with their defaults. Only an explicit boolean changes one. */
@@ -467,6 +467,8 @@ export function rehydrateDeliveryState({ eventLog, deliveryMap, localActor, ttlM
         if (e.payload?.statement?.sig) deliveryMap.set(e.id, DELIVERY.MAYBE);
         else if (isHeldLine(e)) deliveryMap.set(e.id, DELIVERY.PENDING, { reason: e.payload.heldFor });   // it waits for something else now
       }
+      // …and a line whose refused copies were told again (lateRecipientWaits.js): what a tap on retry does to the bubble
+      if (e?.type === 'delivery-state' && e.payload?.retold === true) applyRetold(deliveryMap, e.payload);
       const msgId = waitingEntryMsgId(e);
       if (msgId && deliveryMap.get(msgId) != null) applyWaiting(deliveryMap, e.payload);
     })
@@ -474,6 +476,12 @@ export function rehydrateDeliveryState({ eventLog, deliveryMap, localActor, ttlM
   return { seeded, stored, waiting, stop };
 }
 
+/** Only a FAILED bubble moves, and not one this device let a held copy of go: that copy is told again by nobody. */
+function applyRetold(deliveryMap, { msgId, state, reason = null }) {
+  if (deliveryMap.get(msgId) !== DELIVERY.FAILED || deliveryMap.reasonOf?.(msgId) === HOLD_LET_GO) return;
+  deliveryMap.set(msgId, DELIVERY.PENDING, reason ? { reason } : undefined);
+  if (state === DELIVERY.MAYBE) deliveryMap.set(msgId, DELIVERY.MAYBE);
+}
 const waitingEntryMsgId = (e) => (e?.type === 'delivery-state' && e?.payload?.state === DELIVERY_WAITING_ENTRY && typeof e.payload.msgId === 'string' ? e.payload.msgId : null);
 /** `{ sent, of }` while someone waits, cleared when nobody does. `sent` is the fan's count of sends — never receipts. */
 function applyWaiting(deliveryMap, payload) {

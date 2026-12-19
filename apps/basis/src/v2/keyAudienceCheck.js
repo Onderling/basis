@@ -15,7 +15,10 @@
  *     person, so an address on a roster row is not used to name a key's holder. A noted person whom the lane holds OUT
  *     (pinboard `memberStatus`) is revoked with a ban, all who are out together in ONE rotation, and the status is
  *     asked again inside the write (`stillOut`); in, cannot-place and unnoted ('unmapped', e.g. a holder another
- *     instance granted) are kept and counted;
+ *     instance granted) are kept and counted. An un-noted key that is an address the current person key of a member who
+ *     is in vouches for is noted for that member at the end of the round: an owner who restored on a new phone has no
+ *     notes, and without them a removal could not name a member's other devices. An address already dropped or retired
+ *     by then, or one without a word, has nothing that ties it to the person: it stays unmapped;
  *   - if the read cannot answer, nothing is revoked this round, and the round says so;
  *   - a member who is IN and has moved past an old circle address (a re-key, a revoked device: the address is on
  *     their own row's `retiredAddresses`) has that old address's key banned here, by the owner: a member's device no
@@ -86,7 +89,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
   const ask = recipients.filter((k) => !keep.has(k));
   // …and the keys that left the current version but are still in the history: a retired one among them is banned there
   const past = [...new Set((cur.history ?? []).flatMap((h) => h?.recipients ?? []))].filter((k) => !keep.has(k) && !ask.includes(k));
-  const counts = { found: recipients.length, kept: recipients.length - ask.length, revoked: 0, retired: 0, dropped: 0, granted: 0, unmapped: 0, cannotPlace: 0 };
+  const counts = { found: recipients.length, kept: recipients.length - ask.length, revoked: 0, retired: 0, dropped: 0, granted: 0, noted: 0, unmapped: 0, cannotPlace: 0 };
   // the person each key was granted for, by this device; a person asked once per round
   const notes = producer.keyHolders;
   const people = [...new Set(ask.map((k) => notes?.of?.(k)).filter(Boolean))];
@@ -150,7 +153,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     const dropped = await oldKeys('droppedAddresses', ask, status);
     if (dropped.length) await takeOut({ listed: 'droppedAddresses', holders: dropped });
   }
-  counts.granted = await grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log });
+  counts.granted = await grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log, counts });
   log?.info?.('key', 'audience-round', counts);
   return { checked: true, revoked: counts.revoked, counts };
 }
@@ -158,21 +161,39 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
 /**
  * The granting half: every address a member's current person key vouches for, whose key is not in the file yet, or whose
  * device this round took out before and has not given what it missed since (the announce door may have granted it first).
+ * Such an address whose key IS in the file without a note gets its note here.
  * @returns {Promise<number>} how many keys were added
  */
-async function grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log }) {
+async function grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log, counts = null }) {
   const ca = producer.controlAgent; const notes = producer.keyHolders;
   if (typeof rowsOf !== 'function' || typeof ca.grantRecipient !== 'function') return 0;
   let added = 0;
+  let own = null;
+  try { own = (await producer.sealingIdentity?.publicKey?.()) ?? null; } catch { return 0; }
   try {
     const holds = new Set((await ca.keyStore?.read?.())?.recipients ?? []);
     if (!holds.size) return 0;   // no key yet: its first version is not this round's to make
-    for (const row of (await rowsOf(circleId)) ?? []) {
+    const rows = (await rowsOf(circleId)) ?? [];
+    // the row this device's own key stands on. The addresses there move by the person's own re-key, which wraps the key to
+    // the new one and then bans the old: noted, the round would do that ban in its place. On no row: this device is
+    // moving right now (its key is the new one, the roster still has the old), so nothing is noted this round.
+    const ownRow = rows.find((r) => [r?.circleAddress, ...(r?.circleAddresses ?? []), ...(r?.vouchedAddresses ?? [])].some((a) => {
+      try { return !!own && !!a && keyOfAddress(a) === own; } catch { return false; }
+    })) ?? null;
+    for (const row of rows) {
       for (const address of row?.vouchedAddresses ?? []) {
         let key = null;
         try { key = keyOfAddress(address); } catch { key = null; }
         const out = key ? notes?.droppedIn?.(key) ?? null : null;
-        if (!key || (holds.has(key) && !out) || notes?.isBanned?.(key)) continue;
+        if (!key || notes?.isBanned?.(key)) continue;
+        if (holds.has(key) && !out) {
+          // IN THE FILE, AND NOBODY NOTED WHOSE: this owner restored on a new phone, the notes stayed on the lost one. The
+          // address and the member's current person key name each other here, so it is noted, the member being in NOW.
+          // A note that is there is never changed (`note` keeps the first). Never on this device's OWN person's row.
+          if (notes && ownRow && row !== ownRow && !notes.of?.(key) && (await memberStatusOf(circleId, row.webid)) === 'in'
+            && await notes.note?.(key, row.webid) && counts) counts.noted += 1;
+          continue;
+        }
         // asked on every compute of the write: still vouched for, not banned meanwhile, the member still in
         const isMember = async () => {
           if (notes?.isBanned?.(key)) return false;

@@ -6,6 +6,7 @@
  */
 import { makeLateRecipientRetell } from '../../v2/membershipLateRecipient.js';
 import { awaitingChatRecipients, ON_ITS_WAY, CHAT_STATEMENT_BROADCAST } from '../../v2/chatRail.js';
+import { classifyFanOut, fanOutReason } from '@onderling/kring-host/circleBroadcast';
 import { ITEMS_BROADCAST } from '../../v2/itemsRail.js';
 
 const CHAT_FAN = 'broadcastCircleChatStatement';
@@ -53,6 +54,7 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
     // a line whose recipient still waits for an address is kept while the log says so, not for a window
     retellOf: (payload) => {
       const op = CONTENT_FANS[payload?.subtype];
+      if (op === CHAT_FAN && typeof payload.msgId === 'string' && !notGone.has(payload.msgId)) notGone.set(payload.msgId, new Set());
       return op ? retellBy(op, { event: payload.event, msgId: payload.msgId }) : null;
     },
     rowsOf: rosterRowsOf, keep: (_circleId, msgId) => (waitingByMsg.get(msgId)?.refs?.size ?? 0) > 0,
@@ -104,8 +106,32 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
   const contentFanEnded = (op, args, out) => {
     try {
       if (isContentFan(op, args)) lateRecipients.notReached(args.groupId, args.event, REFUSED(out), retellBy(op, args));
-      if (op === CHAT_FAN && typeof args?.groupId === 'string' && typeof args?.msgId === 'string') chatFanEnded(args.groupId, args.msgId, out);
+      if (op === CHAT_FAN && typeof args?.groupId === 'string' && typeof args?.msgId === 'string') {
+        chatFanEnded(args.groupId, args.msgId, out);
+        sayRetold(args, out);
+      }
     } catch { /* the fan itself stands */ }
+  };
+  /**
+   * A LINE WHOSE COPY WAS REFUSED, AND IS TOLD AGAIN: once it is refused to nobody and failed for nobody, the log says
+   * what that fan came to, in the words a retry's own fan has (`classifyFanOut`), and the bubble follows the log
+   * (`rehydrateDeliveryState`). Nothing is said while a member is still without it, and never that it arrived.
+   */
+  const notGone = new Map();   // msgId → the members whose copy failed for a reason no refusal remembers (lines that failed only)
+  const sayRetold = ({ groupId, event, msgId, only = null }, out) => {
+    const failed = (out?.outcomes ?? []).filter((o) => o?.webid && o.outcome !== 'written' && !String(o.outcome ?? '').startsWith('held'));
+    const before = notGone.get(msgId);
+    if (!before) { if (out?.error || failed.length) notGone.set(msgId, new Set(out?.error ? ['*'] : failed.filter((o) => o.outcome !== 'peer-unreachable').map((o) => o.webid))); return; }
+    if (out?.error) return;
+    // a fan of the whole circle starts over; one to some members answers for them alone
+    const left = only ? before : new Set();
+    for (const o of out?.outcomes ?? []) left.delete(o?.webid);
+    for (const o of failed) if (o.outcome !== 'peer-unreachable') left.add(o.webid);
+    notGone.set(msgId, left);
+    if (failed.length || left.size || lateRecipients.stillRefused(groupId, event)) return;
+    notGone.delete(msgId);
+    const reason = fanOutReason(out);
+    deviceLog?.appendSilentEntry?.({ circleId: groupId, kind: 'delivery-state', payload: { msgId, retold: true, state: classifyFanOut(out), ...(reason ? { reason } : {}) } });
   };
   // A LINE SOME MEMBERS GOT WHILE OTHERS HAD NO ADDRESS YET: the fan says, on the log, whom the line
   // still waits for — a silent `delivery-state` entry per change, never a store. The re-tell (a fan of the whole

@@ -3438,8 +3438,12 @@ older address revoke. Content has the lower number because each line is a fan of
 member's catch-up brings the rest. A line the log still says somebody waits for is kept outside both, as before.
 
 **Limits, named:** the memory is this run's alone: after a restart of the sender in between, the member's catch-up brings
-it (the entry above). The bubble keeps saying the line failed, also once it was told again: a failure is final on the
-bubble until the person retries, and a retry lands once, by its id.
+it (the entry above).
+
+**The bubble (Fable ruled, the same day):** telling a line again is a retry, so its bubble does what a tap on retry does:
+from failed, through sending, to maybe-received, and never further without a receipt. Only when nobody's copy is refused
+or failed any more; a copy this device let go because its time ran out or the hold was full keeps the bubble on failed.
+The sender's memory says it on the log (`delivery-state`) and the bubble follows the log, on every shell.
 
 ## 2026-12-18 — A removal takes the key from every device of the removed member (Fable ruled)
 
@@ -3461,3 +3465,27 @@ taken out all the same. A key that a member who stays holds in the list is never
 
 **Limit, named:** a key no grant of this device noted (another instance of the owner granted it) is still kept and
 counted, as before.
+
+## 2026-12-18 — An owner restored on a new phone notes whose the keys in the file are (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the notes that say for whom a key was granted are on the owner's phone only, and the recovery file does not
+carry them. Restored on a new phone, with the key file on a pod, the owner had no notes, so removing a member left that
+member's second device in the key.
+
+**Decision:** the owner's round notes a key that is in the file without a note, when its address is one the current person
+key of a member vouches for (`vouchedAddresses`) and that member is in, asked in the same round. There the address and
+the person each name the other: the address signed for the person, the person's key for the address. A note that is there
+is never changed. Nothing on this device's own person's row is noted: those addresses move by that person's re-key,
+which bans the old one itself.
+
+**Limits, named:** an address already dropped or retired before the restore, and one without a word, have nothing that ties
+them to the person: their keys stay, counted as unmapped, until a later key file leaves them out. So do the owner's own
+other addresses, until the owner's next re-key. The memory of devices taken out or banned is gone with the lost phone as
+well: a device taken out before the restore gets the current version when it comes back, not the ones it missed.
+
+**Alternative:** *carry the notes in the recovery file*: a file is as old as its last export, so a note in it can be
+missing or name a key that has moved on; the roster says it now.

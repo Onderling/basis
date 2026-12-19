@@ -174,7 +174,7 @@ describe('the audience round: the word of the current person key', () => {
       p.granted.push(publicKey); p.file.recipients.push(publicKey); return { granted: true };
     };
     p.keyHolders.isBanned = (k) => banned.includes(k);
-    p.keyHolders.note = async (k, who) => { p.notes[k] ??= who; };
+    p.keyHolders.note = async (k, who) => { if (p.notes[k]) return false; p.notes[k] = who; return true; };
     return p;
   };
   const run = (p, rows, status = { bea: 'in' }, extra = {}) => checkKeyAudience({
@@ -262,5 +262,41 @@ describe('the audience round: the word of the current person key', () => {
     expect(p.file.recipients).toEqual(['controller', 'own', 'key:b']);
     expect(marks).toEqual(['key:p1', 'key:p2', 'key:p3']);
     expect(r.counts).toMatchObject({ found: 7, kept: 3, revoked: 2, retired: 1, dropped: 3 });
+  });
+
+  // an owner who restored on a new phone: the pod's key file is there, this device's grant notes are not
+  const ME = { webid: 'me', circleAddress: 'mine', vouchedAddresses: ['mine'] };
+  const withMe = (x) => (x === 'mine' ? 'own' : `key:${x}`);
+  it('an un-noted key is noted for the member whose current person key vouches for its address; nothing else is', async () => {
+    const p = producerOf(['controller', 'own', 'key:b1', 'key:b2', 'key:wordless', 'key:dropped', 'key:retired', 'key:c', 'key:x'], { 'key:x': 'xan' });
+    const rows = [
+      { webid: 'bea', circleAddress: 'b1', circleAddresses: ['b1', 'b2', 'wordless'], vouchedAddresses: ['b1', 'b2', 'x'], droppedAddresses: ['dropped'], retiredAddresses: [{ address: 'retired' }] },
+      { webid: 'cas', circleAddress: 'c', vouchedAddresses: ['c'] },
+      ME,
+    ];
+    const r = await run(p, rows, { bea: 'in', cas: null, xan: 'in' }, { keyOfAddress: withMe });
+    expect(p.notes, 'two for Bea; a note that was there stands; Cas cannot be placed').toEqual({ 'key:x': 'xan', 'key:b1': 'bea', 'key:b2': 'bea' });
+    expect(r.counts).toMatchObject({ noted: 2, revoked: 0 });
+    expect(p.how, 'an address dropped or retired before the restore stays, unmapped').toEqual([]);
+  });
+
+  it('nothing on this device\'s own person\'s row is noted, and nothing at all while its key is on no row: a re-key moves it', async () => {
+    const keyOfOwn = (a) => (a === 'o-new' ? 'own' : `key:${a}`);
+    const bea = { webid: 'bea', circleAddress: 'b1', vouchedAddresses: ['b1'] };
+    const p = producerOf(['controller', 'own', 'key:o-old', 'key:b1'], {});
+    // this device already presents its new address, the roster does not list it yet
+    await run(p, [{ webid: 'olga', circleAddress: 'o-old', vouchedAddresses: ['o-old'] }, bea], { olga: 'in', bea: 'in' }, { keyOfAddress: keyOfOwn });
+    expect(p.notes).toEqual({});
+    // both listed, the old one not retired yet
+    await run(p, [{ webid: 'olga', circleAddress: 'o-new', circleAddresses: ['o-new', 'o-old'], vouchedAddresses: ['o-new', 'o-old'] }, bea], { olga: 'in', bea: 'in' }, { keyOfAddress: keyOfOwn });
+    expect(p.notes).toEqual({ 'key:b1': 'bea' });
+  });
+
+  it('…so when she is out, the next round takes both keys', async () => {
+    const p = producerOf(['controller', 'own', 'key:b1', 'key:b2'], {});
+    await run(p, [{ webid: 'bea', circleAddress: 'b1', vouchedAddresses: ['b1', 'b2'] }, ME], { bea: 'in' }, { keyOfAddress: withMe });
+    await run(p, [ME], { bea: 'out' }, { keyOfAddress: withMe });
+    expect(p.how).toEqual(['ban:key:b1,key:b2']);
+    expect(p.file.recipients).toEqual(['controller', 'own']);
   });
 });

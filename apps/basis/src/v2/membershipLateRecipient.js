@@ -140,6 +140,8 @@ export function makeLateRecipientRetell({ retell, now = Date.now, windowMs = LAT
       const e = (byCircle.get(circleId) ?? []).find((x) => x.statement?.body?.hash === event?.body?.hash);
       if (row?.webid && e?.refused?.has(addr)) e.refused.set(addr, row.webid);
     },
+    /** Whether a copy of this statement is still refused to someone. */
+    stillRefused: (circleId, statement) => (byCircle.get(circleId) ?? []).some((e) => e.statement?.body?.hash === statement?.body?.hash && (e.refused?.size ?? 0) > 0),
     /** An address the sender had given up on shows life: every statement whose copy to it was refused is told again,
      *  to that member alone (`{ only: [webid] }`), once. */
     async reinstated(addr) {

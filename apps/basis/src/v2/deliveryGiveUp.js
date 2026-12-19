@@ -28,6 +28,8 @@
  * The shells inject their delivery map and their logger; the rule lives once.
  */
 
+import { HOLD_LET_GO } from './deliveryState.js';
+
 /** The state a message this device itself let go of lands in. Terminal, and the bubble renders it with a retry. */
 const GAVE_UP = 'failed';
 /** The state a held message lands in once it has gone out: it left this device; nobody has told us more. */
@@ -46,11 +48,11 @@ export function makeGiveUpConsumers({ deliveryMap, onWarn = null } = {}) {
   const warn = typeof onWarn === 'function' ? onWarn : (m) => console.warn(m);
 
   /** Mark, then report. The mark is what the person sees; the log is for us. */
-  const giveUp = (msgId, line) => {
+  const giveUp = (msgId, line, reason = null) => {
     if (!msgId) return;
     // A map that throws must not take the reporting path down with it — the warn below is then the only
     // record that anything happened, which is exactly when it is most needed.
-    try { deliveryMap?.set?.(msgId, GAVE_UP); } catch { /* reported below regardless */ }
+    try { deliveryMap?.set?.(msgId, GAVE_UP, reason ? { reason } : undefined); } catch { /* reported below regardless */ }
     warn(line);
   };
 
@@ -60,6 +62,7 @@ export function makeGiveUpConsumers({ deliveryMap, onWarn = null } = {}) {
       msgId,
       `[delivery] gave up on ${String(msgId)} → ${String(addr ?? '?').slice(0, 16)}… `
       + `(${reason}${Number.isFinite(ageMs) ? `, held ${Math.round(ageMs / 1000)}s` : ''})`,
+      reason === 'peer-unreachable' ? null : HOLD_LET_GO,   // an address given up on: told again when it shows life
     ),
 
     /** It was held, and has now gone out. Only a message the map knows (a bubble) moves; a control send has none. */

@@ -52,6 +52,8 @@ catalogue baseline until it is.
   comes ONLY from this device's grant notes (the producer's `keyHolders`, in its vault beside the pod-agents note, never
   on the pod, the roster or the lane): written when this device's grant ADDED the key (a join, or a device enrolled with
   its owner named), never when the key was already a recipient, never re-attributed, removed by this device's revoke.
+  One exception, for an owner who restored on a new phone and has no notes: a key in the file without a note, whose
+  address the current person key of a member who is in vouches for, is noted for that member at the end of the round.
   An address on a roster row is not used: a link proof does not bind a person. The controller and the device's own key
   are kept; a key no grant here noted ('unmapped': a holder another instance granted) and one it cannot place are kept
   and counted; a read that fails revokes nothing. An address the member's current person key no longer vouches for
@@ -76,6 +78,8 @@ catalogue baseline until it is.
   removed member re-invited on a new code gets the key; a status that cannot be read writes nothing.
 - `apps/basis/test/removedMemberLosesEveryKey.relay.test.js`: a removed member's every device loses the key in one
   rotation, graceful and ban; a removal that did not reach the key file, or failed there, is finished by the next round.
+- `apps/basis/test/restoredOwnerNamesWhoseKeys.relay.test.js`: a real restore on a new phone, the key file on the pod: the
+  owner's round notes whose the keys are, and a removal takes both devices of a member out.
 - `packages/core/test/causalPlace.test.js`: after / before / concurrent / not held, and the fold's last exit and join
   by statement.
 - `apps/basis/test/sharedPodJoinerOpensKey.relay.test.js`: through the app's join, the joiner opens the stored key.

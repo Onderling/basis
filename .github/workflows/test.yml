@@ -207,6 +207,7 @@ jobs:
           fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        timeout-minutes: 10   # a runner that hangs here held the merge queue until the job's own limit
         with:
           node-version-file: '.nvmrc'
       - name: Lockfiles match what pnpm resolves
@@ -243,11 +244,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        timeout-minutes: 10   # a runner that hangs here held the merge queue until the job's own limit
         with:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - name: Install (root workspace)
         run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - name: Relink workspace (the second half of installing — see header)
         run: node scripts/relink-workspace.mjs
       # the base branch, so a guard can compare a file with it (lint-architecture-date: a change to
@@ -327,11 +330,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        timeout-minutes: 10   # a runner that hangs here held the merge queue until the job's own limit
         with:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - name: Install (root workspace)
         run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - name: Relink workspace
         run: node scripts/relink-workspace.mjs
       # The relay's durable queue is better-sqlite3, a native module. pnpm's install reuses the store and
@@ -365,11 +370,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        timeout-minutes: 10   # a runner that hangs here held the merge queue until the job's own limit
         with:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - name: Install (root workspace)
         run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - name: Relink workspace
         run: node scripts/relink-workspace.mjs
       - name: Integration suites (boots its own CSS pods)
@@ -413,11 +420,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        timeout-minutes: 10   # a runner that hangs here held the merge queue until the job's own limit
         with:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - name: Install (root workspace)
         run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - name: Relink workspace
         run: node scripts/relink-workspace.mjs
       - name: Rebuild native bindings (better-sqlite3, for the relay fixture)
@@ -501,11 +510,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        timeout-minutes: 10   # a runner that hangs here held the merge queue until the job's own limit
         with:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - name: Install (root workspace)
         run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - name: Relink workspace
         run: node scripts/relink-workspace.mjs
       - name: Journeys (starts its own local relay)

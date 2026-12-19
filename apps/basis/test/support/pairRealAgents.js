@@ -44,7 +44,7 @@ import {
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { VaultMemory } from '@onderling/vault';
 import { setDeviceDelegation } from '@onderling/agent-registry';
-import { makeKeyEventLogSink } from '@onderling/kring-host/keyEventLogSink';
+import { makeKeyEventLogSink, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 
 import { createRealHouseholdAgent } from '../../src/web/realAgent.js';
 // G13 step C — the harness must do what the app does at boot, or every send routes to a per-circle
@@ -1128,9 +1128,11 @@ export async function sealCircleViaProducer({ admin, members = [], groupId }) {
     statementSubtype: KEY_STATEMENT_BROADCAST,
     sendPeer: (addr, payload, opts) => admin.agent.sendPeerMessage(addr, payload, opts),
     sendOptions: SEALED_SEND,
-    resolveRecipientAddrs: (event) => {
-      const recips = new Set(Array.isArray(event?.recipients) ? event.recipients : []);
-      return memberNodes.filter((n) => recips.has(memberSealingPubKey(n, groupId))).map((n) => n.pubKey);
+    // who an event is for, by the shells' own match over the roster (any address a member stands on), then the node
+    resolveRecipientAddrs: async (event) => {
+      const rows = (await admin.agent.callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? [];
+      const to = new Set(recipientWebidsFromRoster(event, rows, { deriveSealingKey: sealingPublicKeyFromNetworkKey }));
+      return memberNodes.filter((n) => to.has(n.pubKey)).map((n) => n.pubKey);
     },
   });
 

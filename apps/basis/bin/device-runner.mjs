@@ -388,7 +388,7 @@ const modelWatch = { ref: null };   // the model route's watch, made once the ad
 // page will show it later). Listening before the agent builds its stores, which is when they read.
 onNotReadableChange((list) => {
   const notice = storeNoticeView(list, t);
-  if (notice) console.warn(`device-runner: ${notice.text} ${notice.cost} (${list.length} store(s))`);
+  if (notice) console.warn(`device-runner: ${notice.text} ${notice.cost} (${list.length} store(s))`);   // log-content-ok: the box's own notice
 });
 // the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
 // them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
@@ -1896,7 +1896,7 @@ console.log(`  telegram  ${tgToken ? 'on' : 'off (no token)'}`);
 console.log(`  address   ${agent.identity?.chat?.pubKey ?? '—'}`);
 if (card?.payload) {
   console.log('\n  This device as a contact — hand this to whoever should be able to write to you:\n');
-  console.log(`    ${card.payload}\n`);
+  console.log(`    ${card.payload}\n`);   // log-content-ok: this box's contact card, for whoever runs it
 }
 console.log(`  walk log  ${walkLogFile}\n`);
 

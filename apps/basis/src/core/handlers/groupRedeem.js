@@ -90,7 +90,7 @@ export function makeHandleGroupRedeemRequest({
   return async function handleGroupRedeemRequest(fromAddr, payload) {
     const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, memberProof, personaProperties, rulesAccepted, joinPair, profileKind, podWebId } = payload ?? {};
     if (!requestId || !groupId || !code) {
-      logger.warn?.('[peer] group-redeem-request missing fields', payload);
+      logger.warn?.('[peer] group-redeem-request missing fields', { requestId: !!requestId, groupId: !!groupId, code: !!code });
       return;
     }
     let reply;

@@ -64,7 +64,7 @@ export function makeCircleKindReceiver({ subtype, payloadKey, logTag }) {
 
     return async function onCircleBroadcast(fromPeerAddr, payload) {
       if (!isValidEnvelope(payload, subtype, payloadKey)) {
-        logger.warn?.(`${logTag} dropping malformed envelope`, payload);
+        logger.warn?.(`${logTag} dropping malformed envelope`);
         return;
       }
       if (seen.has(payload.msgId)) {

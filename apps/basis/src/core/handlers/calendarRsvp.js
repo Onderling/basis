@@ -29,7 +29,7 @@ export function makeHandleCalendarRsvp({
     const { eventId, response } = payload ?? {};
     const skillName = SKILL_BY_RESPONSE[response];
     if (!eventId || !skillName) {
-      logger.warn?.('[peer] calendar-rsvp invalid', payload);
+      logger.warn?.('[peer] calendar-rsvp invalid', { eventId: !!eventId, response: !!skillName });
       return;
     }
     try {

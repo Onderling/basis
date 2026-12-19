@@ -391,6 +391,7 @@ export const SEAMS = Object.freeze([
   { id: 'profile-facts-catchup', pattern: /profileFactsSync|startQueueSiblings\(/,                    why: "a profile's properties and disclosure, the same on every device holding that self" },
   { id: 'grants-catchup',        pattern: /grantsCatchUp|startQueueSiblings\(/,                       why: 'the grants lane: what my devices may do' },
   { id: 'circle-presence',       pattern: /registerCirclePresence/,              why: 'per-circle addresses on the relay and the announce — the three acts every device performs on connect' },
+  { id: 'presence-one-round-at-a-time', pattern: /createPresenceRounds\(/,        why: 'asks for presence come in bursts (every load of the circle list): side by side they kept a phone busy for seconds after a join' },
   // Siblings follow a circle (L109, 2026-09-21): a circle founded or joined on one device reaches the others. A shell
   // that hands no consume in hears the carry and joins nothing; one that never asks misses what happened while it was off.
   { id: 'circle-follow-consume', pattern: /circleFollowSync\??\.setConsume\(/, shells: ['web', 'mobile', 'box', 'harness'],   why: 'a circle a sibling founded or joined: this device joins it by the enrol consume\'s per-circle step, composed with the shell\'s seams' },

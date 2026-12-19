@@ -85,6 +85,7 @@ import { createConnectionPoints, bootRelayUrl, bootRelayUrls, recordJoinedCircle
 import { makeSharedWithMeStoreRN, makeAvailabilityStoreRN, makeCirclePolicyStoreRN, makeMemberOverrideStoreRN } from './circleStoresRN.js';
 import { openerForIdentity } from '../../../basis/src/v2/sharedCopyOpener.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../../basis/src/v2/circleSecurityPriming.js';
+import { createPresenceRounds } from '../../../basis/src/v2/presenceRounds.js';
 
 // The relay URL to connect with: the in-app setting (Settings → Mij) wins over the build-time env var,
 // so the no-server cross-device relay is configurable without a rebuild. Async (AsyncStorage) — boot +
@@ -651,14 +652,14 @@ export async function bootAgentBundle(opts = {}) {
   // unreachable until the app was relaunched and the launcher happened to load. Asking the substrate makes
   // a bare `registerCirclePresence()` correct from any caller, which is what the post-join seam needs.
   const listMine = async () => { try { return await agent.callSkill?.('pinboard', 'listMyCircles', {}); } catch { return null; } };
-  const registerCirclePresence = async (circleIds = null) => {   // primes security, then relay scoping
+  const registerPresenceRound = async (circleIds) => {   // primes security, then relay scoping; the circles covered, or null
     // Union with the cached list (a circle the substrate has not caught up on yet must not be DE-registered by a
     // refresh; registration is idempotent), and an explicit list as given — both through the one shared filter that
     // drops a circle the fold says was left or removed.
     const mine = await listMine();
     // a given list (the joined circle, a re-keyed set) comes BESIDE what the substrate and the cache hold, never instead
     // of it: as web and the box do (a list alone would leave the other circles out of this pass)
-    const ids = presenceCircleIds(mine, mine?.circles, _circleIdsForRegistration, Array.isArray(circleIds) ? circleIds : []);
+    const ids = presenceCircleIds(mine, mine?.circles, _circleIdsForRegistration, circleIds);
     _circleIdsForRegistration = ids;
     // Decisions 4 + 1 — the per-circle SIGNING identity AND the roster snapshot that authorizes senders,
     // for EVERY circle the substrate knows, before (and independently of) the relay scoping below.
@@ -676,7 +677,7 @@ export async function bootAgentBundle(opts = {}) {
       // all. The relay then knew the device only by its pubKey, and every message addressed to its
       // per-circle address timed out. Found by walking the first message round-trip on hardware.
       const relayUrl = agent?.relay?.url ?? _activeRelayUrl ?? await resolveMobileRelayUrl();
-      if (!relayUrl || !agent?.relay?.supportsAliases) return;
+      if (!relayUrl || !agent?.relay?.supportsAliases) return null;
       const points = await loadConnectionPoints();
       _pointsList = points.list();   // the send-time circle → relays snapshot (see `circlePointsFor`)
       const circlesForPoint = (url) => points.circlesFor(url);
@@ -699,13 +700,12 @@ export async function bootAgentBundle(opts = {}) {
         defaultRelayUrl: relayUrl,
         onError: (err, cid) => console.warn(`[cc/boot] circle-address register failed (${cid}):`, err?.message ?? err),
       });
-      // NOW announce — the aliases are bound, so the announcement is signed per-circle. Sending it any
-      // earlier means the canonical key signs it and every recipient refuses it while the fan reports
-      // success (measured 2026-08-02, three-party run).
-      try { await announceCircleAddresses({ agent, circleIds: ids }); }
-      catch (err) { console.warn('[cc/boot] circle-address announce failed:', err?.message ?? err); }
-    } catch (err) { console.warn('[cc/boot] circle-address registration failed:', err?.message ?? err); }
+      return ids;   // NOW the announce (presenceRounds.js): the aliases are bound, so it is signed per-circle
+    } catch (err) { console.warn('[cc/boot] circle-address registration failed:', err?.message ?? err); return null; }
   };
+  const registerCirclePresence = createPresenceRounds({
+    register: registerPresenceRound, announce: (ids) => announceCircleAddresses({ agent, circleIds: ids }),
+  });
 
   let transport = { kind: 'none' };
   if (typeof agent.connectPeerTransport === 'function') {

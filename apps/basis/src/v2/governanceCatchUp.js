@@ -31,6 +31,9 @@ const RETRY_REFUSED_MS = 2000;
  * @param {{ storedStatements: Function, ingest: Function }} deps.rail  the governance rail (makeGovernanceRail)
  * @param {(peerAddr: string, payload: object, opts?: object) => Promise<*>|*} deps.sendToPeer  opts carries `holdKey`
  * @param {(circleId: string) => void} [deps.onChange]   re-render an open panel after a batch lands
+ * @param {boolean} [deps.reactToNewOnly]  `onChange` only when the batch held something new here (the membership lane: every
+ *   way in says itself what it stored, membershipStored.js). Off, a repeated batch runs it too, and the governance lane needs
+ *   that: a settings change that came before its author's admin role is applied by the next answer, nothing else tries again.
  * @param {(fromPeerAddr: string, circleId: string) => Promise<boolean>|boolean} [deps.mayServe]
  *   whether to answer this peer's request: the composer says who may ask (circleLanes `serveMembersOnly`). Without it
  *   nobody is answered.
@@ -38,7 +41,7 @@ const RETRY_REFUSED_MS = 2000;
  *   to a whole circle names them (missingAddresses.js, the membership lane only)
  * @param {(a: {circleId: string, to: string, names: string[]}) => Promise<void>} [deps.tellAddresses]  answers those
  */
-export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null, noAddressFor = null, tellAddresses = null } = {}) {
+export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null, noAddressFor = null, tellAddresses = null, reactToNewOnly = false } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
   // one mechanism, per-lane wire names. (Content lanes don't use this — they ride the windowed
   // `frontierReplay`; pull-all is for the small deny-wins lanes where completeness is the point.)
@@ -111,10 +114,14 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     const { circleId, statements } = payload;
     if (typeof circleId !== 'string' || !circleId || !Array.isArray(statements)) return;
     let landed = 0;
+    let changed = 0;   // of those, the ones the reaction is for
+    const changes = (r) => r?.ok === true && !(reactToNewOnly && r.existed);
     const refused = [];
     for (const s of statements.slice(0, MAX_BATCH)) {
       try {
-        if ((await rail.ingest(circleId, s))?.ok) landed += 1;
+        const r = await rail.ingest(circleId, s);
+        if (changes(r)) changed += 1;
+        if (r?.ok) landed += 1;
         else refused.push(s);
       } catch { /* one bad statement never blocks the rest */ }
     }
@@ -129,14 +136,14 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
       setTimeout(async () => {
         let relanded = 0;
         for (const s of refused) {
-          try { if ((await rail.ingest(circleId, s))?.ok) relanded += 1; } catch { /* still refused → next reconnect */ }
+          try { if (changes(await rail.ingest(circleId, s))) relanded += 1; } catch { /* still refused → next reconnect */ }
         }
         if (relanded > 0 && typeof onChange === 'function') {
           try { onChange(circleId); } catch { /* re-render is best-effort */ }
         }
       }, RETRY_REFUSED_MS);
     }
-    if (landed > 0 && typeof onChange === 'function') {
+    if (changed > 0 && typeof onChange === 'function') {
       try { onChange(circleId); } catch { /* re-render is best-effort */ }
     }
     // a batch ARRIVED and was ingested, whatever it added: this device now holds what that source holds for the circle

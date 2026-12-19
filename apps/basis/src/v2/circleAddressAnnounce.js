@@ -508,12 +508,15 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         const keyNotHere = () => !row?.personKey && (memberProofVersion(one.memberProof) ?? 0) > 0;
         // vouched at a version not folded here: the statement that made it current rides along; this device's own lane
         // checks it (the root reveal against the row's commitment) and folds it, and the proof is checked once more
+        // …also where the row shows NO person key: a re-key's withdrawal says the old address holds up to this very statement,
+        // so a member who missed it finds no cut, and lets go of all that address signed, the join with its key too. The
+        // address is gone with it, so nobody is left to ask: this copy is the way back, and the lane checks it the same.
         // …and only THAT statement: the announced member's person key at the proof's version. Anything else riding here
         // (another kind, another member, another version) is left unread: this door is no way into the lane.
         const st = one.personKeyStatement?.body;
         const carriesItsKey = st?.kind === PERSON_KEY_KIND && st.subject === one.memberWebid
           && st.payload?.version === memberProofVersion(one.memberProof);
-        if (!verifyMemberProof(one, row?.personKey ?? null) && ahead() && carriesItsKey && typeof agent?.membershipRail?.ingest === 'function') {
+        if (!verifyMemberProof(one, row?.personKey ?? null) && (ahead() || (row && keyNotHere())) && carriesItsKey && typeof agent?.membershipRail?.ingest === 'function') {
           try { await agent.membershipRail.ingest(circleId, one.personKeyStatement); } catch { /* the lane refused it: not yet, as before */ }
           rows = null;
           row = await rowOf(one.memberWebid);

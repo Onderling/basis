@@ -430,6 +430,7 @@ async function revokePodAccess(controlAgent, { webId, force = false, policy = 'g
     // Routed per circle by the control-agent ROUTER (`groupId`), so this half was already local.
     try { result = await controlAgent.removeMember({ webId, force, policy, groupId }); }
     catch (err) {
+      result = { keyChange: 'not-changed' };
       metrics?.record?.('control-agent-revoke-failed');
       // BEST-EFFORT, BUT NOT SILENT. Key management is recoverable and the membership record is the
       // source of truth, so a failure here must not fail the leave/removal — that part is deliberate.

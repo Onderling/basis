@@ -109,7 +109,7 @@ import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } fr
 // re-recording the boundary-authentication snapshot from a fresh roster read, which is the step that
 // makes a removal a security change rather than a list edit. web ≡ mobile by construction.
 import { leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
-import { removeMemberDoor, doorNoticeKey, changeRulesDoor, changeRoleDoor, changeSettingsDoor, readCircleRules, rulesForSave } from '../../src/v2/governanceDoors.js';
+import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRulesDoor, changeRoleDoor, changeSettingsDoor, readCircleRules, rulesForSave } from '../../src/v2/governanceDoors.js';
 // "Never share my global address" (Frits, 2026-07-29) — a per-user PUBLICATION lock, distinct from the
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
 import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
@@ -9848,13 +9848,13 @@ async function showAdmin(id) {
     // a confirm first, as making someone an admin has (the op's own `ui.confirm`): a removal is one tap from a list
     onRemove: (m) => runConfirmGate({ request: removeMemberConfirm({ name: rosterRowShown(m, { viewerId: mySelfIn(id) ?? myWebid, policy: revealPolicy, t }), t }), present: openCircleConfirmDialog, execute: async () => {
       notice = null; busy = true; rerender();
-      let removed = false;
+      let removed = false; let r = null;
       try {
         // THE DOOR (governanceDoors.js): a removal goes through this circle's rule for removing. Where any admin may,
         // it is done at once (governance enacts the whole removal, `removeCircleMember`, and leaves its trail); where
         // the circle decides together, a proposal opens and nobody is removed yet.
         const name = rosterRowShown(m, { viewerId: mySelfIn(id) ?? myWebid, policy: revealPolicy, t });
-        const r = await removeMemberDoor({ governance: shellGovernance({ myWebid }), circleId: id, memberWebid: m.webid, actorRef: mySelfIn(id) ?? myWebid });
+        r = await removeMemberDoor({ governance: shellGovernance({ myWebid }), circleId: id, memberWebid: m.webid, actorRef: mySelfIn(id) ?? myWebid });
         removed = r.outcome === 'done';
         notice = t(doorNoticeKey(r, { done: 'circle.admin.removed', proposed: 'circle.admin.remove_proposed' }), { name });
       } catch { notice = t('circle.admin.refused'); }
@@ -9878,7 +9878,7 @@ async function showAdmin(id) {
             recipient: m.webid,
           });
           const w = memberRevokeWords(res);
-          if (w) notice = t(w.key, w.params);
+          notice = afterRemovalNotice(r, notice, w ? t(w.key, w.params) : null);
         } catch { /* best-effort — the removal already succeeded, never block it */ }
       }
       busy = false; await load();

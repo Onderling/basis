@@ -557,9 +557,14 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         return out;
       }, `granting ${webId}`, { ownerOnly: true });
     },
+    /**
+     * Answers `keyChange` beside the control agent's own answer: 'changed'; 'not-changed' (it was this device's to do
+     * and it failed: the removed member's key still opens what is sealed until a later round gets through); 'not-here'
+     * (no key in this circle, or the owner's device changes it: no failure).
+     */
     async removeMember({ webId, force, policy, groupId }) {
-      if (!webId) return;
-      await route(groupId, async (ca) => {
+      if (!webId) return undefined;
+      const out = await route(groupId, async (ca) => {
         // the member's list entry names one key; the notes name every device's. They go only after the write: when it
         // failed, the audience round still knows whose the keys are
         const notes = (await getProducer(groupId))?.keyHolders;
@@ -568,6 +573,10 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         if (out?.removed || out?.taken?.length) await notes?.forgetPerson?.(webId);
         return out;
       }, `revoking ${webId}`, { ownerOnly: true });
+      if (out) return { ...out, keyChange: 'changed' };
+      // route: null = nothing to route to, undefined = it threw. A device that takes its key from the log has none to change
+      const here = out === undefined && (await getProducer(groupId))?.keyFromLog !== true;
+      return { keyChange: here ? 'not-changed' : 'not-here' };
     },
     // Device-grained audience surgery (the custody arc): the member stays; one of their devices'
     // sealing keys joins or leaves the group key's audience. Owner-only like a join or a leave: the key container is

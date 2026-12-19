@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { makeCircleGovernance } from '../../src/v2/governanceHost.js';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
-import { removeMemberDoor, doorNoticeKey } from '../../src/v2/governanceDoors.js';
+import { removeMemberDoor, doorNoticeKey, afterRemovalNotice } from '../../src/v2/governanceDoors.js';
 
 const members = [{ ref: 'a0', role: 'admin' }, { ref: 'a1', role: 'admin' }, { ref: 'm0', role: 'member' }];
 
@@ -31,6 +31,15 @@ describe('what the members panel says after a door answered', () => {
   it('done and proposed in the caller\'s words, a refusal as one', () => {
     expect([say({ outcome: 'done' }), say({ outcome: 'proposed' }), say({ outcome: 'refused', reason: 'x' }), say(null)])
       .toEqual(['circle.admin.removed', 'circle.admin.remove_proposed', 'circle.admin.refused', 'circle.admin.refused']);
+  });
+  it('out, but the circle\'s key did not change: said; not this device\'s to change is no failure', async () => {
+    const door = (keyChange) => removeMemberDoor({ governance: { propose: async () => ({ ok: true, status: 'approved', enacted: true, proposalId: 'p', result: { ok: true, keyChange } }) }, circleId: 'c1', memberWebid: 'm0' });
+    const kept = await door('not-changed');
+    expect(kept).toMatchObject({ outcome: 'done', keyChange: 'not-changed' });
+    expect(say(kept)).toBe('circle.admin.removed_key_kept');
+    for (const other of ['changed', 'not-here', undefined]) expect(say(await door(other)), String(other)).toBe('circle.admin.removed');
+    // the line about what was shared out does not push it off the screen
+    expect([afterRemovalNotice(kept, 'kept', 'shares'), afterRemovalNotice(kept, 'kept', null), afterRemovalNotice({ outcome: 'done' }, 'gone', 'shares')]).toEqual(['kept shares', 'kept', 'shares']);
   });
   it('held by the restore: wait and try again, never "admin-only"', async () => {
     const governance = { propose: async () => ({ ok: false, outcome: 'history-loading', error: 'history-loading' }) };

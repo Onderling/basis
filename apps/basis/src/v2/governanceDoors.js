@@ -25,15 +25,29 @@ export function doorOutcome(r) {
 /**
  * The locale key a screen says a door's answer with: the caller's own words for done and proposed, and one wording for a
  * refusal. A restored device whose history has not answered (`history-loading`) is told to wait and try again, never
- * that the act is not theirs to do.
+ * that the act is not theirs to do. A removal that stands while the circle's key did not change says that too.
  * @param {{outcome: string, reason?: string}} r  what a door answered
  * @param {{done?: string, proposed?: string}} words
  * @returns {string}
  */
 export function doorNoticeKey(r, { done = null, proposed = null } = {}) {
+  if (r?.outcome === 'done' && r.keyChange === 'not-changed') return 'circle.admin.removed_key_kept';
   if (r?.outcome === 'done' && done) return done;
   if (r?.outcome === 'proposed' && proposed) return proposed;
   return r?.reason === HISTORY_LOADING ? 'circle.act.held_history' : 'circle.admin.refused';
+}
+
+/**
+ * The panel's line once the removal's shares were taken back: the words about the shares take the place of the plain
+ * "is out", but never of "the key did not change", which the person must still read.
+ * @param {{keyChange?: string}} r  what `removeMemberDoor` answered
+ * @param {string} said             the removal's own words
+ * @param {string|null} shares      the words about the shares, or none
+ * @returns {string}
+ */
+export function afterRemovalNotice(r, said, shares) {
+  if (!shares) return said;
+  return r?.keyChange === 'not-changed' ? `${said} ${shares}` : shares;
 }
 
 /**
@@ -43,7 +57,8 @@ export function doorNoticeKey(r, { done = null, proposed = null } = {}) {
  * @param {string} a.circleId
  * @param {string} a.memberWebid
  * @param {string|null} a.actorRef            the self this device acts as in the circle
- * @returns {Promise<{outcome: 'done'|'proposed'|'refused', proposalId?: string, reason?: string}>}
+ * @returns {Promise<{outcome: 'done'|'proposed'|'refused', proposalId?: string, reason?: string, keyChange?: string}>}
+ *   `keyChange`: 'changed' · 'not-changed' · 'not-here' (the router's `removeMember`, circlePodProducer.js)
  */
 export async function removeMemberDoor({ governance, circleId, memberWebid, actorRef = null } = {}) {
   if (typeof governance?.propose !== 'function') return { outcome: 'refused', reason: 'no-governance' };
@@ -51,7 +66,7 @@ export async function removeMemberDoor({ governance, circleId, memberWebid, acto
   let r;
   try { r = await governance.propose({ circleId, action: 'removeMember', subject: memberWebid, ...(actorRef ? { actor: { ref: actorRef } } : {}) }); }
   catch (err) { return { outcome: 'refused', reason: err?.message ?? 'propose-failed' }; }
-  return doorOutcome(r);
+  return { ...doorOutcome(r), ...(r?.result?.keyChange ? { keyChange: r.result.keyChange } : {}) };
 }
 
 /**

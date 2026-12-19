@@ -233,12 +233,14 @@ export function voteFailedLine(result) {
 /**
  * ENACTING SAYS WHAT IT DID, OR WHY IT COULD NOT (L893, 2026-11-14): the line after an admin's Enact, from what the
  * handle's `tally` answered. Done when it enacted (or the proposal is closed now); otherwise it could not, and it must
- * not look done. Both shells paint it; neither decides it.
+ * not look done. Both shells paint it; neither decides it. A removal that stands while the circle's key did not change
+ * says so.
  * @param {unknown} result
  * @returns {{key: string, failed: boolean}}
  */
 export function enactOutcomeLine(result) {
   const done = !!result && typeof result === 'object' && !(result instanceof Error) && result.ok !== false && (result.enacted === true || result.closed === true);
+  if (done && result.result?.keyChange === 'not-changed') return { key: 'circle.governance.enacted_key_kept', failed: false };
   return done ? { key: 'circle.governance.enacted', failed: false } : { key: 'circle.governance.enact_failed', failed: true };
 }
 

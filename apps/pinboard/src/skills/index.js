@@ -421,14 +421,14 @@ async function grantPodAccess(controlAgent, { webId, sealingPublicKey, role = 'm
   try { await controlAgent.addMember({ webId, publicKey: sealingPublicKey, role, groupId, ...(podAgent ? { podAgent } : {}), ...(admittedBy ? { admittedBy } : {}) }); }
   catch { metrics?.record?.('control-agent-grant-failed'); }
 }
-async function revokePodAccess(controlAgent, { webId, force = false, policy = 'graceful', groupId, metrics }) {
+async function revokePodAccess(controlAgent, { webId, force = false, policy = 'graceful', groupId, metrics, addresses = null, othersAddresses = null }) {
   if (!webId) return null;
   let result = null;
   if (controlAgent) {
     // Rotate the content key (forward secrecy) + re-seal history per policy (graceful keeps the
     // departed's prior access; ban strips it). See packages/pod-client controlAgent.removeMember.
     // Routed per circle by the control-agent ROUTER (`groupId`), so this half was already local.
-    try { result = await controlAgent.removeMember({ webId, force, policy, groupId }); }
+    try { result = await controlAgent.removeMember({ webId, force, policy, groupId, ...(addresses ? { addresses, othersAddresses: othersAddresses ?? [] } : {}) }); }
     catch (err) {
       result = { keyChange: 'not-changed' };
       metrics?.record?.('control-agent-revoke-failed');
@@ -3995,6 +3995,14 @@ export function buildSkills({
         // the gate refuses, rather than falling through to a global cache that says everyone is an
         // admin of everything.
         circleRoleOf: async ({ circleId, webid }) => circleRoleOfCore(circleId, webid),
+        // every address the departing member's row ever named, and those the members who stay stand under
+        addressesOf: async ({ circleId, webid }) => {
+          const rows = (await listGroupMembersCore(scope, { groupId: circleId }, { from }))?.members ?? [];
+          const current = (r) => [r?.circleAddress, ...(r?.circleAddresses ?? []), ...(r?.vouchedAddresses ?? [])];
+          const all = (r) => [...current(r), ...(r?.droppedAddresses ?? []), ...(r?.retiredAddresses ?? []).map((x) => x?.address ?? x)];
+          const named = (list) => [...new Set(list.filter((x) => typeof x === 'string' && x))];
+          return { addresses: named(rows.filter((r) => r?.webid === webid).flatMap(all)), othersAddresses: named(rows.filter((r) => r?.webid !== webid).flatMap(current)) };
+        },
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Admin-only: remove a member — record it + rotate the group key + drop them from the mesh (policy: graceful|ban).',

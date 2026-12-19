@@ -40,3 +40,16 @@ it('a removal whose key could not change stands, says so, and the round finishes
     expect(await removeMemberDoor({ governance, circleId: G, memberWebid: cor.pubKey }), 'a removal that changed the key').toMatchObject({ outcome: 'done', keyChange: 'changed' });
   } finally { await s.close(); }
 }, 120_000);
+
+it('an owner on a new phone removes a member before the circle was opened there: the key of her second device goes out too', async () => {
+  const s = await restoredOwnerCircle({});
+  try {
+    const { again, G, bea } = s;
+    const p = await openSealed(again, G, { vault: new VaultMemory(), pod: s.pod, seeded: false });
+    const listed = async () => { const f = await p.controlAgent.keyStore.read(); return s.beaKeys.map((k) => f.recipients.includes(k)); };
+    expect(await listed(), 'both her devices hold the key').toEqual([true, true]);
+    expect(s.beaKeys.map((k) => p.keyHolders.of(k)), 'noted already: this proves nothing').toEqual([null, null]);
+    const r = await again.agent.callSkill('pinboard', 'removeMember', { groupId: G, memberWebid: bea.pubKey });
+    expect({ keyChange: r?.keyChange, listed: await listed() }, JSON.stringify(r)).toEqual({ keyChange: 'changed', listed: [false, false] });
+  } finally { await s.close(); }
+}, 120_000);

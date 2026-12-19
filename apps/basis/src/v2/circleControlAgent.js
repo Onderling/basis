@@ -48,6 +48,9 @@ export function createCircleControlAgent({
   podAgents = {},
   // whether this device may establish the circle's first key (only a device whose self may admit)
   mayEstablish = true,
+  // the key lane's highest version, and whether a rotation may be made now (createControlAgent)
+  highestSeen = null,
+  mayRotate = null,
 } = {}) {
   if (!circleId) throw new Error('createCircleControlAgent: circleId is required');
   if (!SEALED_POSTURES.has(storagePosture)) return null;   // p0/p1 → no sealing, no control agent
@@ -77,6 +80,8 @@ export function createCircleControlAgent({
     groupId: circleId,
     podAgents,
     mayEstablish,
+    highestSeen,
+    mayRotate,
   });
 
   return {
@@ -86,6 +91,10 @@ export function createCircleControlAgent({
     agent,
     keyStore,
     bootstrap:    () => agent.bootstrap(),
+    admitController: (a) => agent.admitController(a),
+    lateKeys:     (a) => agent.lateKeys(a),
+    takeLateKeys: (a) => agent.takeLateKeys(a),
+    rotateAbove:  (a) => agent.rotateAbove(a),
     /** The key container made owner-write-only, once per agent: what the key owner's audience round asks at its start. */
     keysOwnerOnly: () => agent.keysOwnerOnly(),
     /**

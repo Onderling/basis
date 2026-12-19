@@ -35,8 +35,8 @@ const keyFanRoster = async (circleId) => {
   } catch { return []; }
 };
 import { createKeyEventStore, circleContentStrategy } from '../../../basis/src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey } from '../../../basis/src/v2/keyRail.js';
-import { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, isSealedPosture, memberStatusReader } from '../../../basis/src/v2/circlePodProducer.js';
+import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../../basis/src/v2/keyRail.js';
+import { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, memberStatusReader } from '../../../basis/src/v2/circlePodProducer.js';
 import { createSingleFlight } from '../../../basis/src/v2/singleFlight.js';
 import { realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot } from '../../../basis/src/v2/circleRealPod.js';
 import { createConnectionPoints } from '../../../basis/src/v2/connectionPoints.js';
@@ -124,7 +124,7 @@ circleKeyEventStore.onNewerVersion((circleId) => {
 // verified, dispute-discounted statement set — called by the statement handler and the lane
 // catch-up's onChange in ChatScreen.
 export function refreshCircleKeyEventsFromLane(rail, groupId) {
-  return projectKeyEventsIntoStore({ rail, store: circleKeyEventStore, circleId: groupId })
+  return keyLaneLanded({ rail, store: circleKeyEventStore, router: circleControlAgentRouter })(groupId)
     .then((n) => { if (n) circleSealStrategies.delete(groupId); return n; });
 }
 
@@ -137,12 +137,15 @@ export function setCircleKeyEventWiring(wiring) {
   _keyEventWiring = wiring ?? null;
   // the agent is bound, so are its per-circle sealing key pairs: build the producers that waited for them (web parity)
   if (_keyEventWiring) {
-    producerKeyWait.drain((circleId, policy) => {
+    const buildWaitingProducers = () => producerKeyWait.drain((circleId, policy) => {
       // what was derived while the circle had no producer goes, so the next ask builds it on the producer
       circleSealStrategies.delete(circleId); _shareEnforcementByCircle.delete(circleId);
       return seedCircleRosterFor({ circleId, policy, callSkill: _keyEventWiring?.callSkill })
         .then(() => circlePods.get(circleId) ?? null);
     }).catch(() => {});
+    buildWaitingProducers();
+    // a restored phone: the ones that waited for the circle's key history, and the rotations refused until it answered (web parity)
+    followRestoreAnswers({ onAnswer: _keyEventWiring.onRestoreAnswer ?? null, build: buildWaitingProducers, circles: () => circlePods.keys(), router: circleControlAgentRouter });
   }
 }
 /** The sealed circles whose producer waits for the agent's key pairs (built on the bind above, never with a stand-in key). */
@@ -324,14 +327,16 @@ async function buildCirclePod(circleId, policy) {
       // (asked only with the agent's wiring bound, which a sealed circle's producer waits for; a stub boot without it is
       // the single-device composition, as before)
       mayEstablish: _keyEventWiring?.callSkill ? () => selfMayEstablishKey({ callSkill: _keyEventWiring.callSkill, circleId, selfRef: _keyEventWiring?.circleSelfRef?.(circleId) ?? null }) : null,
+      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _keyEventWiring?.keyRail ?? null, mayChain: _keyEventWiring?.restoreMayChain ?? null }),
       // G11 — no-pod key distribution: rotations fan as log key-events (web parity, see makeCircleKeyEventLog).
       keyEventLog: makeCircleKeyEventLog(circleId),
     });
   } catch (err) {
     // asked for before the agent is bound: no producer YET, and nothing cached — built on the bind (web parity)
     // cannot tell yet whether this device may establish the circle's first key (its roster not readable, or not holding
-    // this self yet): nothing built, NOTHING KEPT, asked again at the next ask (web parity)
-    if (err?.code === 'ESTABLISH_NOT_KNOWN') return null;
+    // this self yet; on a restored phone the circle's key history not here yet): nothing built, NOTHING KEPT, asked again
+    // at the next ask and built when the hold answers (web parity)
+    if (err?.code === 'ESTABLISH_NOT_KNOWN') { producerKeyWait.note(circleId, policy); return null; }
     if (err?.code === 'NO_SEALING_KEY_PAIR') {
       if (!_keyEventWiring) { producerKeyWait.note(circleId, policy); return null; }
       // the agent IS bound and still gives no key pair: a fault, said, not a wait nobody drains again (web parity)

@@ -19,6 +19,14 @@
  *     is in vouches for is noted for that member at the end of the round: an owner who restored on a new phone has no
  *     notes, and without them a removal could not name a member's other devices. An address already dropped or retired
  *     by then, or one without a word, has nothing that ties it to the person: it stays unmapped;
+ *   - a key of the circle that the key lane holds at or above the file's version, and the file does not, came late (a
+ *     member who was behind) or from another admin, who without a pod has a key file of their own. It is taken into the
+ *     file. But when it reaches a key this device took out, or one noted for a person who is out, the round rotates
+ *     once, above both: to the file's holders, less who is out, and less whom the late key does not reach unless this
+ *     device's roster has them standing (another admin took them out; handed back, the two would rotate for ever). A brake
+ *     besides: a few times per key taken out in a window, then not until the window is over. A device whose self is no
+ *     admin any more rotates past nothing: its file follows the lane. A late key that reaches a removed person's device nobody noted here cannot be told from that of
+ *     a holder another admin let in: it is taken;
  *   - if the read cannot answer, nothing is revoked this round, and the round says so;
  *   - a member who is IN and has moved past an old circle address (a re-key, a revoked device: the address is on
  *     their own row's `retiredAddresses`) has that old address's key banned here, by the owner: a member's device no
@@ -79,6 +87,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     return { checked: false, revoked: 0, reason: 'recipient-sealed' };
   }
   if (storagePosture !== 'p2') return { checked: false, revoked: 0, reason: 'not-group-key' };
+  const late = await settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyOfAddress, log });
   let cur = null;
   try { cur = await ca.keyStore?.read?.(); } catch { cur = null; }
   const recipients = Array.isArray(cur?.recipients) ? cur.recipients : [];
@@ -89,7 +98,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
   const ask = recipients.filter((k) => !keep.has(k));
   // …and the keys that left the current version but are still in the history: a retired one among them is banned there
   const past = [...new Set((cur.history ?? []).flatMap((h) => h?.recipients ?? []))].filter((k) => !keep.has(k) && !ask.includes(k));
-  const counts = { found: recipients.length, kept: recipients.length - ask.length, revoked: 0, retired: 0, dropped: 0, granted: 0, noted: 0, unmapped: 0, cannotPlace: 0 };
+  const counts = { found: recipients.length, kept: recipients.length - ask.length, revoked: 0, retired: 0, dropped: 0, granted: 0, noted: 0, unmapped: 0, cannotPlace: 0, ...late };
   // the person each key was granted for, by this device; a person asked once per round
   const notes = producer.keyHolders;
   const people = [...new Set(ask.map((k) => notes?.of?.(k)).filter(Boolean))];
@@ -137,6 +146,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
       if (what.listed === 'retiredAddresses') counts.retired = taken.length;
       if (droppedHere) counts.dropped = taken.length;
       else for (const k of taken) await notes?.forget?.(k);
+      await notes?.markTakenOut?.(taken);
       if (taken.length) await producer.persist?.();
     } catch (err) {
       log?.warn?.('key', 'audience-revoke-failed', { code: String(err?.code ?? 'error') });
@@ -156,6 +166,49 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
   counts.granted = await grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log, counts });
   log?.info?.('key', 'audience-round', counts);
   return { checked: true, revoked: counts.revoked, counts };
+}
+
+/**
+ * The keys the lane holds that the file does not (the round's first step): taken into the file, or rotated past when one
+ * of them reaches somebody who is out. Nothing while the lane has not answered, and nothing when a read fails.
+ * @returns {Promise<{ takenOver: number, rotatedPast: number }>}
+ */
+async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyOfAddress, log }) {
+  const ca = producer.controlAgent; const notes = producer.keyHolders; const done = { takenOver: 0, rotatedPast: 0 };
+  if (!producer.keyLane || typeof ca.lateKeys !== 'function' || typeof rowsOf !== 'function') return done;
+  try {
+    if ((await producer.keyLane.answered()) !== true) return done;
+    const events = await producer.keyLane.events(); const privateKey = producer.openerKey();
+    const rows = await ca.lateKeys({ events, privateKey });
+    if (!rows.length) return done;
+    // the keys of the members who are in, as the roster has them now: one taken out and let in again is no stranger
+    const standing = new Set();
+    for (const row of (await rowsOf(circleId)) ?? []) {
+      const old = new Set([...(row?.droppedAddresses ?? []), ...(row?.retiredAddresses ?? []).map((r) => r?.address ?? r)]);
+      for (const a of [row?.circleAddress, ...(row?.circleAddresses ?? []), ...(row?.vouchedAddresses ?? [])]) if (a && !old.has(a)) { try { standing.add(keyOfAddress(a)); } catch { /* no key */ } }
+    }
+    const own = (await producer.sealingIdentity?.publicKey?.()) ?? null;
+    const isOut = async (key) => {
+      if (key === producer.controllerPublicKey || key === own) return false;
+      const person = notes?.of?.(key) ?? null;
+      if (person && (await memberStatusOf(circleId, person)) === 'out') return true;
+      return notes?.wasTakenOut?.(key) === true && !standing.has(key);
+    };
+    const out = new Set();
+    for (const key of new Set(rows.flatMap((r) => r.recipients))) if (await isOut(key)) out.add(key);
+    const admin = out.size ? await producer.mayEstablishNow() : true;
+    if (admin !== true && admin !== false) return done;   // cannot tell: neither, this round
+    if (out.size && admin) {
+      if (!producer.rotatePast.may([...out])) { log?.warn?.('key', 'audience-rotate-past-braked', { out: out.size }); return done; }
+      // whom each late key reaches, over all its wraps
+      const reach = new Map();
+      for (const r of rows) reach.set(r.keyId, new Set([...(reach.get(r.keyId) ?? []), ...r.recipients]));
+      const stays = (k) => k === own || (!out.has(k) && (standing.has(k) || [...reach.values()].every((to) => to.has(k))));
+      if (await ca.rotateAbove({ version: Math.max(...rows.map((r) => r.version)), stays })) { done.rotatedPast = 1; producer.rotatePast.did([...out]); }
+    } else done.takenOver = await ca.takeLateKeys({ events, privateKey });
+    if (done.rotatedPast || done.takenOver) await producer.persist?.();
+  } catch (err) { log?.warn?.('key', 'audience-late-keys-failed', { code: String(err?.code ?? 'error') }); }
+  return done;
 }
 
 /**

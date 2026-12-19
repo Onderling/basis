@@ -979,6 +979,10 @@ export async function bootAgentBundle(opts = {}) {
     retryHeldRotation: (gid) => agent.retryHeldRotation?.(gid) ?? null,
     // this device's self in a circle: who asks whether it may establish the circle's first key (the key rail's rule)
     circleSelfRef: (gid) => agent.circleSelf?.(gid)?.webid ?? agent.identity?.chat?.pubKey ?? null,
+    // the restore's hold as the producer asks it: whether the circle's key history is here, and told when it answers
+    keyRail: agent.keyRail ?? null,
+    restoreMayChain: agent.restoreMayChain ?? null,
+    onRestoreAnswer: (fn) => agent.onRestoreAnswer?.(fn),
     // The history sidecar (the replace ceremony's absorbed keys), read by the open path.
     historyKeyChainFor: (gid) => agent.historyKeyChainFor?.(gid) ?? null,
   });

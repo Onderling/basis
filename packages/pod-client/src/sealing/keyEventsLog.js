@@ -27,7 +27,7 @@
 // through; eras before they joined / after they left are simply absent from their fold.
 
 import { sha256 } from '@noble/hashes/sha2.js';
-import { generateGroupKey, openWithGroupKey, isSealed } from './envelope.js';
+import { generateGroupKey, open, openWithGroupKey, isSealed } from './envelope.js';
 import { buildGroupKeyResource } from './groupKeyResource.js';
 
 /** The log `kind` a key-event carries, so it is distinguishable from other membership-log entries. */
@@ -134,6 +134,48 @@ export function collapseKeyEvents(events) {
     out.push(...legacy, ...ids.flatMap((id) => named.filter((e) => String(e.keyId) === id)));
   }
   return out.sort((a, b) => a.version - b.version);
+}
+
+/**
+ * The keys the log holds that a key resource does not: at the resource's version or above, and opened by one of
+ * `privateKeys`. Told apart by the KEY itself, never by the name an event claims. A row nobody here opens is left out (it
+ * cannot be taken over); so is one at the resource's own version when the resource itself does not open (nothing to
+ * compare it with).
+ * @param {object} resource
+ * @param {Array<object>} events
+ * @param {string[]} privateKeys
+ * @returns {Array<{version: number, keyId: string, members: number, recipients: string[], sealed: string}>}
+ */
+export function keysNotIn(resource, events, privateKeys) {
+  const idOf = (sealed) => {
+    for (const k of privateKeys.filter(Boolean)) { try { return keyIdOf(open(sealed, k)); } catch { /* the next key */ } }
+    return null;
+  };
+  const held = new Set([resource, ...(resource?.history ?? [])].map((r) => idOf(r?.sealed)).filter(Boolean));
+  const comparable = idOf(resource?.sealed) !== null;
+  return (events ?? [])
+    .filter((e) => Number.isInteger(e?.version) && Array.isArray(e.recipients) && (comparable ? e.version >= resource.version : e.version > resource.version))
+    .map((e) => ({ version: e.version, keyId: idOf(e.sealed), members: e.members, recipients: e.recipients, sealed: e.sealed }))
+    .filter((e) => e.keyId && !held.has(e.keyId));
+}
+
+/**
+ * The resource with those keys in it: the highest version is the current one, the lowest named of several there (the
+ * fold's rule, so every holder rests on the same key), everything else is history.
+ * @param {object} resource
+ * @param {ReturnType<typeof keysNotIn>} rows
+ * @param {string[]} privateKeys
+ */
+export function withKeys(resource, rows, privateKeys) {
+  let ownId = null;
+  for (const k of privateKeys.filter(Boolean)) { try { ownId = keyIdOf(open(resource.sealed, k)); break; } catch { /* the next key */ } }
+  const { history = [], v, ...current } = resource;
+  const all = [{ ...current, keyId: ownId }, ...rows];
+  const top = Math.max(...all.map((r) => r.version));
+  const first = all.filter((r) => r.version === top)
+    .sort((a, b) => { const x = String(a.keyId ?? a.sealed); const y = String(b.keyId ?? b.sealed); return x === y ? widestFirst(a, b) : x < y ? -1 : 1; })[0];
+  const { keyId, ...now } = first;
+  return { v: v ?? 1, ...now, history: [...history, ...all.filter((r) => r !== first)].sort((a, b) => a.version - b.version) };
 }
 
 /**

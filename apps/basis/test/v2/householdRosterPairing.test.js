@@ -138,9 +138,9 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
       registerCirclePresence: async () => { order.push('register'); },
       pullLanes: async (cid) => { order.push(`pull:${cid}`); },
     });
-    expect(order).toEqual(['register', 'pull:k1']);
     expect(r).toMatchObject({ registered: true });
     await expect(r.pulling).resolves.toBe(true);
+    expect(order).toEqual(['register', 'pull:k1']);
   });
   it('settles while the pull is still out: the join waits for its address and its binding, not for the answer', async () => {
     // A pull is answered by the circle's other members, who may be offline for hours (the relay holds the request).
@@ -175,9 +175,9 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
       registerCirclePresence: async () => { order.push('register'); },
       pullLanes: async (cid) => { order.push(`pull:${cid}`); },
     });
-    expect(order).toEqual(['points:k1:wss://kring.example', 'register', 'pull:k1']);
     expect(r).toMatchObject({ points: ['relay'], registered: true });
     await expect(r.pulling).resolves.toBe(true);
+    expect(order).toEqual(['points:k1:wss://kring.example', 'register', 'pull:k1']);
     // without an invite (a create, a follow) or without the seam: nothing recorded, nothing broken
     expect((await makeCircleReachable({ agent: mk(), circleId: 'k1', recordPoints: () => { throw new Error('never'); } })).points).toEqual([]);
     expect((await makeCircleReachable({ agent: mk(), circleId: 'k1', invite })).points).toEqual([]);

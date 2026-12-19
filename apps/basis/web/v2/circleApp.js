@@ -684,7 +684,7 @@ async function shareItemToContact({ itemId, fromCircleId, toCircleId, by, recipi
     // NOTICE emitters (routed by the circle's `notifyOutOfCircle` setting): `admins` pings the circle admins,
     // `post` lands a category-tagged noticeboard post. Both best-effort — a notice never fails the share.
     // `notify` (admins) → @onderling/notify-envelope wiring is a follow-up; today it records the event.
-    notify: (payload) => { try { console.info?.('[share] out-of-circle', payload); } catch { /* noop */ } },
+    notify: () => { try { console.info?.('[share] out-of-circle'); } catch { /* noop */ } },
     // `post` → write the tagged post to the source circle's noticeboard item store (reuses the existing
     // `type:'post'` machinery). The `category:'permission-log'` tag lets a future logging section filter it out.
     post: async (taggedPost) => {
@@ -881,6 +881,7 @@ import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
 import { renderCircleSettings } from './circleSettings.js';
 import { renderCircleOverride } from './circleOverride.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../src/v2/circleSecurityPriming.js';
+import { createPresenceRounds } from '../../src/v2/presenceRounds.js';
 import { makeGiveUpConsumers } from '../../src/v2/deliveryGiveUp.js';
 // The SHARED security-status report — the same function mobile reaches through the builtins table.
 import { securityStatus } from '../../src/core/localBuiltins.js';
@@ -1070,7 +1071,22 @@ async function tryConnectPeerTransport(agent, peerMessageRouter, { awaitRelayRea
 // the transport, asked to speak as an alias it does not hold, fell back to the primary, and the contact refused
 // that first HI as "a member's canonical identity where they sign per-circle" (one refusal in every log; the
 // handshake completed on a later retry). A caller that does not care still need not await.
-async function registerCirclePresence(agent = _peerAgent, extraCircleIds = []) {
+const _presenceRounds = new WeakMap();   // agent → its rounds
+function registerCirclePresence(agent = _peerAgent, extraCircleIds = [], opts = {}) {
+  if (!agent) return Promise.resolve();
+  let rounds = _presenceRounds.get(agent);
+  if (!rounds) {
+    rounds = createPresenceRounds({
+      register: (ids) => registerPresenceRound(agent, ids),
+      announce: (circleIds) => announceCircleAddresses({ agent, circleIds }),
+    });
+    _presenceRounds.set(agent, rounds);
+  }
+  return rounds(extraCircleIds, opts);
+}
+
+/** One registering round: the circles it covered, or null when nothing may be announced from here. */
+async function registerPresenceRound(agent, extraCircleIds) {
   // EVERY CIRCLE THE SUBSTRATE HOLDS — the pair circles included (2026-09-21). `circlesCache` is the LAUNCHER's list,
   // and `loadCircles` filters pair circles out of it (hidden tiles, by design). Reading presence from it meant a pair
   // circle's per-circle address was registered on the relay at the join and never again: after a reload the
@@ -1089,7 +1105,7 @@ async function registerCirclePresence(agent = _peerAgent, extraCircleIds = []) {
   // cold boot — exactly when priming matters most.
   try { await primeCircleSecurity({ agent, circleIds }); }
   catch (err) { console.warn('[circleApp] circle security priming failed:', err?.message ?? err); }
-  if (!CIRCLE_RELAY_URL || !agent?.relay?.supportsAliases) return;
+  if (!CIRCLE_RELAY_URL || !agent?.relay?.supportsAliases) return null;
   const points = getConnectionPoints();
   const circlesForPoint = (url) => points.circlesFor(url);
   circlesForPoint.pointsFor = (cid) => points.pointsFor(cid);   // the reverse view the scoper duck-types
@@ -1115,12 +1131,10 @@ async function registerCirclePresence(agent = _peerAgent, extraCircleIds = []) {
       defaultRelayUrl: CIRCLE_RELAY_URL,
       onError: (err, cid) => console.warn(`[circleApp] circle-address register failed (${cid}):`, err?.message ?? err),
     });
-    // ONLY NOW announce. Before the aliases are bound the announcement is signed by the canonical key and
-    // every recipient refuses it, while the fan reports success (measured 2026-08-02). Web previously
-    // fired the primer and this call unawaited, so it RACED; mobile lost deterministically.
-    await announceCircleAddresses({ agent, circleIds });
+    return circleIds;   // ONLY NOW the announce (presenceRounds.js): before the aliases are bound every member refuses it
   } catch (err) {
     console.warn('[circleApp] circle-address registration failed:', err?.message ?? err);
+    return null;
   }
 }
 
@@ -1561,7 +1575,7 @@ function circleOnJoined({ circleId, invite = null }) {
     // recorded FIRST so presence and the pull below aim at the circle's relay. Best-effort: never blocks a join.
     recordPoints: ({ invite: inv, circleId: cid }) => recordJoinedCirclePoints({ store: getConnectionPoints(), invite: inv, circleId: cid }),
     // The new circle is not in `circlesCache` yet: the shared step hands it over (`[circleId]`) and it is unioned in.
-    registerCirclePresence: (ids) => registerCirclePresence(_peerAgent, ids),
+    registerCirclePresence: (ids, o) => registerCirclePresence(_peerAgent, ids, o),
     pullLanes: (cid) => pullCircleLanes({ membership: memCatchUpShell, gov: govCatchUpShell, key: keyCatchUpShell, task: itemsCatchUpShell, chat: chatCatchUpShell }, cid, { callSkill: rawCallSkill }),
     // its posture is not known until its policy arrives (the policy lane's write clears the mark)
     markPolicyPending: (cid) => policyStore.markPending(cid),

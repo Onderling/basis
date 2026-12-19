@@ -248,10 +248,19 @@ export async function makeCircleReachable({ agent, circleId, invite = null, reco
     catch (err) { if (typeof console !== 'undefined') console.warn(`[circle] joined ${circleId} but could not record its connection point: ${err?.message ?? err}`); }
   }
   let registered = false;
+  let announced = Promise.resolve();
   if (typeof registerCirclePresence === 'function') {
     // the JOINED circle is handed over: the substrate's list may not hold it yet, and a shell that registered only
     // that list left the new circle's address off the relay until a restart (every shell unions what it is given)
-    try { await registerCirclePresence(circleId ? [circleId] : []); registered = true; }
+    // Waited for until the address is on the relay, not until every member has been told it: that fan waits for each member
+    // and held a phone's join sheet on "connecting" for 12 s of 14. A host that does not say when is waited for whole.
+    try {
+      await new Promise((resolve, reject) => {
+        announced = Promise.resolve().then(() => registerCirclePresence(circleId ? [circleId] : [], { onRegistered: resolve }));
+        announced.then(resolve, reject);
+      });
+      registered = true;
+    }
     catch (err) {
       // Best-effort, but NOT silent (review, 2026-07-30). A join that succeeds while registration fails
       // leaves the member on the roster at an address their own device never announced — reachable by
@@ -272,8 +281,9 @@ export async function makeCircleReachable({ agent, circleId, invite = null, reco
   // (the relay holds the request), and an open circle repaints when the answer lands (the browser walk
   // walk-late-pull-repaint). Awaited, it held the join wizard on "connecting" for a minute on a phone. The presence
   // register and the binding above stay awaited: a join that closes before its address is on the relay is unreachable.
+  // It leaves after the announce, as ever: a member who does not know this address yet refuses the request.
   const pulling = typeof pullLanes === 'function'
-    ? Promise.resolve().then(() => pullLanes(circleId)).then(() => true, (err) => {
+    ? announced.catch(() => {}).then(() => pullLanes(circleId)).then(() => true, (err) => {
       if (typeof console !== 'undefined') console.warn(`[circle] joined ${circleId} but could not pull its lanes — the roster fills in at the next reconnect: ${err?.message ?? err}`);
       return false;
     })

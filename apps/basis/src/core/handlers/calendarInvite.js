@@ -35,7 +35,7 @@ export function makeHandleCalendarInvite({
   return async function handleCalendarInvite(fromAddr, payload, ctx = null) {
     const event = payload?.event;
     if (!event?.id || !event?.title || !event?.startsAt) {
-      logger.warn?.('[peer] calendar-invite missing fields', payload);
+      logger.warn?.('[peer] calendar-invite missing fields', { id: !!event?.id, title: !!event?.title, startsAt: !!event?.startsAt });
       return;
     }
     // FROM SOMEONE THE PERSON DID NOT CHOOSE: not kept (the decision of 2026-11-12: someone not chosen may not write

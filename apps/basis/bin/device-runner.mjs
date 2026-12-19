@@ -143,6 +143,7 @@ import { retentionFromDays } from '../src/v2/retentionPref.js';
 import { stashEnrollOffer, consumeEnrollOffer, consumeCircleEntry, openOfferPersonas, pickByNames, enrolPickArgs, pickPrimary } from '../src/v2/enrollOffer.js';
 import { takeUpPoint } from '../src/v2/connectionPoints.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../src/v2/circleSecurityPriming.js';
+import { createPresenceRounds } from '../src/v2/presenceRounds.js';
 import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { makePeerRouter } from '../src/core/handlers/peerRouter.js';
 import { installBoxSignatureEquation, installBoxSigning } from '../src/v2/signatureEquations.js';
@@ -388,7 +389,7 @@ const modelWatch = { ref: null };   // the model route's watch, made once the ad
 // page will show it later). Listening before the agent builds its stores, which is when they read.
 onNotReadableChange((list) => {
   const notice = storeNoticeView(list, t);
-  if (notice) console.warn(`device-runner: ${notice.text} ${notice.cost} (${list.length} store(s))`);
+  if (notice) console.warn(`device-runner: ${notice.text} ${notice.cost} (${list.length} store(s))`);   // log-content-ok: the box's own notice
 });
 // the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
 // them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
@@ -843,7 +844,7 @@ if (relayUrl) {
   // catch-up — `registerCirclePresence` is defined below and runs at connect; a join later re-runs it for the one circle.
   pairSeams.onJoined = ({ circleId } = {}) => makeCircleReachable({
     agent, circleId,
-    registerCirclePresence: (ids) => registerCirclePresence(ids),   // the shared step hands the joined circle over
+    registerCirclePresence: (ids, o) => registerCirclePresence(ids, o),   // the shared step hands the joined circle over
     pullLanes: (cid) => pullCircleLanes(lanes.catchUps, cid, { callSkill }),
   });
 
@@ -958,17 +959,17 @@ if (relayUrl) {
   // an address IS a key), and only then announce. Without this the box was reachable at its profile
   // address alone: a circle's fan to its per-circle address went to a relay that had never heard of
   // it, and "a full member of your circles" was true of the lanes and false of the wire.
-  const registerCirclePresence = async (extraCircleIds = []) => {
+  const registerPresenceRound = async (extraCircleIds) => {
     let mine = null;
     try { mine = await callSkill('pinboard', 'listMyCircles', {}); } catch { mine = null; }
     // …minus a circle the fold says was left or removed (the one shared filter every shell asks)
     const circleIds = presenceCircleIds(mine, mine?.circles, extraCircleIds);
-    if (circleIds.length === 0) return;
+    if (circleIds.length === 0) return null;
     await primeCircleSecurity({ agent, circleIds }).catch((err) => console.warn('device-runner: circle security priming failed:', err?.message ?? err));
-    if (!agent.relay?.supportsAliases) return;
+    if (!agent.relay?.supportsAliases) return null;
     const circlesForPoint = () => circleIds;   // one relay here: every circle rides it
     circlesForPoint.pointsFor = () => [relayUrl];
-    await registerCircleAddressesOnRelays({
+    const stands = await registerCircleAddressesOnRelays({
       relays: agent.relays?.list?.() ?? [],
       circleIds,
       circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
@@ -982,8 +983,12 @@ if (relayUrl) {
       circlesForPoint,
       defaultRelayUrl: relayUrl,
       onError: (err, cid) => console.warn(`device-runner: circle-address register failed (${String(cid).slice(0, 12)}…):`, err?.message ?? err),
-    }).then(() => announceCircleAddresses({ agent, circleIds }))
-      .catch((err) => console.warn('device-runner: circle-address registration failed:', err?.message ?? err));
+    }).then(() => true, (err) => { console.warn('device-runner: circle-address registration failed:', err?.message ?? err); return false; });
+    return stands ? circleIds : null;
+  };
+  const announcePresence = async (circleIds) => {
+    try { await announceCircleAddresses({ agent, circleIds }); }
+    catch (err) { console.warn('device-runner: circle-address announce failed:', err?.message ?? err); }
     // …and the rosters as this device holds them now — who is in each circle and at which addresses.
     // A box that fans to nobody, or to an address nobody holds, is read from this line.
     const rosters = {};
@@ -995,6 +1000,7 @@ if (relayUrl) {
     }
     walkLog({ kind: 'presence', circles: circleIds.length, rosters });
   };
+  const registerCirclePresence = createPresenceRounds({ register: registerPresenceRound, announce: announcePresence });
   await registerCirclePresence();
   // a re-key moved this person's circle addresses: register the new ones (the ceremony waits for it)
   agent.onCircleRootMoved?.(({ circleIds }) => registerCirclePresence(circleIds));
@@ -1896,7 +1902,7 @@ console.log(`  telegram  ${tgToken ? 'on' : 'off (no token)'}`);
 console.log(`  address   ${agent.identity?.chat?.pubKey ?? '—'}`);
 if (card?.payload) {
   console.log('\n  This device as a contact — hand this to whoever should be able to write to you:\n');
-  console.log(`    ${card.payload}\n`);
+  console.log(`    ${card.payload}\n`);   // log-content-ok: this box's contact card, for whoever runs it
 }
 console.log(`  walk log  ${walkLogFile}\n`);
 

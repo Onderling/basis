@@ -31,7 +31,7 @@ export function makeHandleSharedCopy({
   return async function handleSharedCopy(fromAddr, payload, ctx = null) {
     const sealed = payload?.sealed;
     if (!sealed || typeof sealed !== 'object') {
-      logger.warn?.('[peer] shared-copy missing sealed payload', payload);
+      logger.warn?.('[peer] shared-copy missing sealed payload');
       return;
     }
     // FROM SOMEONE THE PERSON DID NOT CHOOSE: not kept (the decision of 2026-11-12: someone not chosen may not write

@@ -59,6 +59,6 @@ describe('makeHandleChatMessage', () => {
     const handle = makeHandleChatMessage(d);
     handle('peer-A', { body: 'hi' });
     expect(d.appendBubble).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no thread'), 'hi');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no thread'));
   });
 });

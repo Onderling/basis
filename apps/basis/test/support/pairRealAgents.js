@@ -307,7 +307,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   const notedPeers = new Set();      // senders the contact channel made a row of (the shells' peer-graph upsert)
   const returned = [];               // hidden contacts a landed turn brought back (the shells' `onReturned`), in order
   // the pair roster (L105), composed as both shells do — the redeem sender is built below, late-bound
-  const pairSeams = { sendPeerRedeem: null, membershipCatchUp: null };
+  const pairSeams = { sendPeerRedeem: null, pullLanes: null };
   // The post-join step EVERY join runs, as both shells compose it (web `circleOnJoined`, mobile `onCircleJoined`): register
   // this device's per-circle address, bind the others', PULL the circle's lanes, then announce. One function, handed to the
   // pair roster below AND to `joinExistingCircle`'s wizard join. Without it on the wizard join, this device's per-circle
@@ -321,7 +321,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       // the presence half as the shells run it: this device's per-circle address (and the person address) bound on
       // its transport, so a message to it over the pair roster can land — `bindCircleAddresses`, for this node
       registerCirclePresence: () => pairSeams.bindSelf?.(circleId),
-      pullLanes: (cid) => pairSeams.membershipCatchUp?.requestCircle(cid, { callSkill: (a, o, g) => callSkill(a, o, g) }),
+      pullLanes: (cid) => pairSeams.pullLanes?.(cid),   // every lane, the key's too, as web, phone and box pull them
     });
     // …and ANNOUNCE (the shells' presence step does: prime, then announce) — this device's address with its ceremony
     // commitment, which is what lets the other side fold this person's rotations
@@ -397,7 +397,6 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   const membershipCatchUp = agent.membershipRail
     ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
     : null;
-  pairSeams.membershipCatchUp = membershipCatchUp;
   // a circle restored from a file asks a stranger back once: the same registration the shared lane table makes
   agent.setRestoredAskBack?.((circleId, address, asker) => membershipCatchUp?.requestFrom(address, circleId, { asker, withOwnAddress: true }));
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
@@ -418,6 +417,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     circleId, { callSkill: (...x) => agent.callSkill(...x) },
   );
   agent.setCatchUpAfterRefusal?.(pullLanes);
+  pairSeams.pullLanes = pullLanes;
   pairSeams.bindSelf = (circleId) => bindCircleAddresses([nodeRef.current], circleId);
   const nodeRef = { current: null };
   const carryToSiblings = typeof agent.siblingCarry?.carry === 'function' ? (p, o) => agent.siblingCarry.carry(p, o) : null;

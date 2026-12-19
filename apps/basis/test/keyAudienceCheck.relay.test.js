@@ -73,11 +73,12 @@ describe('the key audience follows the membership', () => {
     const sealed = await sealCircleViaProducer({ admin: A, members: [], groupId: GID2 });
     A.circlePods.delete(GID2);
     await joinExistingCircle(A, B, { groupId: GID2, handle: 'bee' });
-    A.circlePods.set(GID2, sealed);
+    // out of the router's reach until after the removal, so no round here notes her while she is in
     await sealed.controlAgent.grantRecipient({ publicKey: memberSealingPubKey(B, GID2) });   // another instance's grant
     expect(sealed.keyHolders.of(memberSealingPubKey(B, GID2)), 'no note: this device did not grant it').toBeNull();
     const res = await A.agent.callSkill('pinboard', 'removeMember', { groupId: GID2, memberWebid: B.pubKey });
     expect(res?.error ?? null).toBeNull();
+    A.circlePods.set(GID2, sealed);
     const r = await runKeyAudienceCheck({ circleId: GID2, producer: sealed, callSkill: (a, o, x) => A.agent.callSkill(a, o, x) });
     expect(r.revoked).toBe(0);
     expect(r.counts.unmapped).toBeGreaterThanOrEqual(1);

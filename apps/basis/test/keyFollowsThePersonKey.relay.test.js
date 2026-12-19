@@ -156,9 +156,15 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
       await announce(b, trueKey(at));
       const all = await everyVersion();
       expect(all.length, 'versions came and went while it was away').toBeGreaterThan(2);
-      expect(await until(async () => ((await opens(b)).byFile.length === all.length ? true : null), { timeout: 20_000, step: 100 }), 'the key file').toBe(true);
-      const { byLane } = await opens(b);
-      expect(await until(() => (byLane().length === all.length ? true : null), { timeout: 20_000, step: 100 }), `the key lane gives ${byLane()}`).toBe(true);
+      // every version there was when it came back. A round can make one more meanwhile, so never "as many as": and what is
+      // missing is said as it stands at the end, beside what the lane brought M at all (sent, or sent and not openable)
+      const missing = (has) => all.filter((v) => !has.includes(v));
+      await until(async () => (missing((await opens(b)).byFile).length ? null : true), { timeout: 20_000, step: 100 });
+      const { byFile, byLane } = await opens(b);
+      expect(missing(byFile), `the key file opens ${byFile}, wanted ${all}`).toEqual([]);
+      await until(() => (missing(byLane()).length ? null : true), { timeout: 20_000, step: 100 });
+      const cameIn = M.keyEventStore.list(G).map((e) => e?.version);
+      expect(missing(byLane()), `the key lane opens ${byLane()}, wanted ${all}; events at M ${cameIn}; the file is at ${(await file()).version}`).toEqual([]);
     }, 120_000);
   }
 

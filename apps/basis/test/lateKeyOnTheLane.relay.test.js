@@ -93,8 +93,11 @@ describe('a key that reaches the key owner late', () => {
     expect((await file(pa)).version, 'taken, not answered with another').toBe(2);
     expect(await keyIn(anna, pa)).toBe(await keyIn(dan, pd));
 
-    // both at once
-    await Promise.all([pa, pd].map((p) => p.controlAgent.revokeRecipient({ publicKey: p.controllerPublicKey, policy: 'graceful' })));
+    // both at once: a device both files list, taken out by each
+    const shared = generateKeypair().publicKey;
+    for (const p of [pa, pd]) await p.controlAgent.grantRecipient({ publicKey: shared });
+    await settle();
+    await Promise.all([pa, pd].map((p) => p.controlAgent.revokeRecipient({ publicKey: shared, policy: 'graceful' })));
     await settle();
     const versions = [];
     for (let i = 0; i < 5; i += 1) { await round(anna, G); await round(dan, G); await settle(); versions.push((await file(pa)).version, (await file(pd)).version); }

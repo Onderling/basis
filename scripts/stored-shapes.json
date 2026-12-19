@@ -14,6 +14,7 @@
     "circleGroupKey": "opaque",
     "circleLists": {"v":1,"carrier":"snapshot"},
     "circleOverride": {"v":"none","value":"json"},
+    "circleOwnKey": "opaque",
     "circlePinned": {"v":"none","value":"json"},
     "circlePodVault": "opaque",
     "circlePolicy": {"v":"none","value":"json"},

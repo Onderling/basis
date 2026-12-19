@@ -4,6 +4,9 @@
  * its seed and its round are composed as the web shell does (`openSealed`).
  */
 import { expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { VaultMemory } from '@onderling/vault';
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { Bootstrap, deriveCircleAddress, signCircleLinkFromSeed, signMemberProof, derivePersonKeySeed } from '@onderling/core';
@@ -87,7 +90,7 @@ export async function restoredOwnerCircle({ others = ['cor'], beforeLoss = null,
     const beaKeys = [memberSealingPubKey(bea, G), sealingPublicKeyFromNetworkKey(address)];
     const held = await first.controlAgent.keyStore.read();
     expect(beaKeys.map((k) => held.recipients.includes(k)), 'both her devices hold the key before the loss').toEqual([true, true]);
-    await beforeLoss?.({ anna, people, G, first, relay });
+    await beforeLoss?.({ anna, people, G, first, pod, relay });
     const before = await first.controlAgent.keyStore.read();
     const phrase = (await anna.agent.callSkill('household', 'revealOwnerPhrase', {})).mnemonic;
     const exported = await anna.agent.callSkill('household', 'exportRecoveryFile', {});
@@ -96,10 +99,15 @@ export async function restoredOwnerCircle({ others = ['cor'], beforeLoss = null,
 
     // the new phone: the phrase, a second start, the file, the catch-up
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() };
+    const disk = fs.mkdtempSync(path.join(os.tmpdir(), 'restored-owner-'));
+    const stays = {
+      registryBackend: createMemoryBackend(), deviceLog: log(),
+      pinboardPersistDb: { path: path.join(disk, 'pinboard-state.json') }, householdPersistDb: { path: path.join(disk, 'household-state.json') },
+    };
     const pre = await bootRealAgentNode('anna-pre', { agentOpts: vaults });
     expect(await pre.agent.callSkill('household', 'restoreOwnerPhrase', { mnemonic: phrase })).toMatchObject({ ok: true, reloadRequired: true });
     await teardown(pre);
-    const again = await boot('anna-again', vaults);
+    const again = await boot('anna-again', { ...vaults, ...stays });
     await again.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => again._routerRef.fn?.(env), awaitRelayReady: true });
     const imported = await again.agent.callSkill('household', 'importRecoveryFile', { file: exported.file });
     expect(imported.ok, imported.error).toBe(true);
@@ -113,6 +121,14 @@ export async function restoredOwnerCircle({ others = ['cor'], beforeLoss = null,
     expect(await until(async () => ((await rowAt(again, people.bea.pubKey))?.vouchedAddresses?.length === 2 ? true : null), { timeout: 20_000, step: 200 }), 'both her addresses are on the restored roster').toBe(true);
     // a restored phone signs nothing in a circle before its history there answered (restoreHold.js): a removal waits for it
     expect(await until(() => (lanes.every((l) => again.agent.restoreHoldStatus()?.answered?.[G]?.includes(l)) ? true : null), { timeout: 30_000, step: 100 }), 'the circle answered the restored phone').toBe(true);
-    return { relay, G, again, ...people, beaKeys, pod, before, rowAt, close };
+    /** The new phone's app closed, as it stands, and started again on the same storage. */
+    const restart = async () => {
+      await teardown(again);
+      const next = await boot('anna-restarted', { ...vaults, ...stays });
+      await next.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => next._routerRef.fn?.(env), awaitRelayReady: true });
+      await bindCircleAddresses([next], G);
+      return next;
+    };
+    return { relay, G, again, restart, ...people, beaKeys, pod, before, rowAt, close };
   } catch (err) { await close(); throw err; }
 }

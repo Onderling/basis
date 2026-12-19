@@ -1,0 +1,82 @@
+/**
+ * A DEVICE HAS ONE KEY IN THE CIRCLE'S KEY: the one of its own address there. A re-key moves the address first and lets
+ * the new key in after it; the app can be closed between any two steps. The owner must still open the key file then:
+ * without a pod nobody else can repair it. So the device keeps the pair the file was last seen to list for it.
+ */
+import { describe, it, expect } from 'vitest';
+import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
+import { PodClient, generateKeypair, makeOpener } from '@onderling/pod-client';
+import { createCirclePodProducer } from '../src/v2/circlePodProducer.js';
+import { storageName } from '../src/v2/storageRegister.js';
+
+const vaultOf = () => { const m = new Map(); return { m, get: async (k) => m.get(k) ?? null, set: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } }; };
+const newPod = () => createPseudoPod({ backend: createMemoryBackend(), mode: 'standalone', deviceId: 'd' });
+const bea = generateKeypair(); const dan = generateKeypair();
+const file = (p) => p.controlAgent.keyStore.read();
+const opens = (pair, f) => { try { makeOpener(pair.privateKey)(f.sealed); return true; } catch { return false; } };
+const slot = `${storageName('circleControllerKey')}:c1`;
+
+/** One phone: its vault stays over a restart; its pod stays only where the circle has one. */
+function phone({ withPod, start = generateKeypair(), vault = vaultOf(), pod = newPod(), lane = [] }) {
+  const s = { at: start, vault, lane };
+  s.start = (opts = {}) => createCirclePodProducer({
+    circleId: 'c1', storagePosture: 'p2', vault, generateKeypair, sealingKeyPair: s.at, sealingKeyPairNow: () => s.at,
+    makePodClient: () => new PodClient({ podRoot: 'pseudo-pod://d/', auth: { getAuthHeaders: async () => ({}) }, pseudoPod: withPod ? pod : newPod() }), circleRootUri: 'pseudo-pod://d/circles/c1',
+    mayEstablish: () => true, keyEventLog: { append: (e) => { lane.push(e); } }, keyLane: { events: async () => lane, answered: async () => true }, ...opts,
+  });
+  return s;
+}
+
+for (const withPod of [true, false]) describe(`the owner's own key in the circle, ${withPod ? 'with' : 'without'} a pod`, () => {
+  it('nothing else of this device is in the key', async () => {
+    const s = phone({ withPod }); const p = await s.start({ roster: [{ webId: 'bea', publicKey: bea.publicKey }] });
+    expect([...(await file(p)).recipients].sort()).toEqual([s.at.publicKey, bea.publicKey].sort());
+    expect(s.vault.m.has(slot)).toBe(false);
+  });
+
+  const steps = ['nothing done yet', 'the address moved', 'the address moved twice', 'the new key let in', 'the old key banned'];
+  for (const [n, name] of steps.entries()) it(`the app closed in a re-key, ${name}: the owner reads, grants and removes after the start`, async () => {
+    const s = phone({ withPod }); const old = s.at;
+    let p = await s.start({ roster: [{ webId: 'bea', publicKey: bea.publicKey, role: 'member' }] });
+    // a version with history behind it
+    await p.controlAgent.addMember({ webId: 'dan', publicKey: dan.publicKey }); await p.controlAgent.removeMember({ webId: 'dan' }); await p.persist();
+    const { sealed } = await file(p); const key = makeOpener(old.privateKey)(sealed); const first = makeOpener(old.privateKey)((await file(p)).history[0].sealed);
+    if (n >= 1) s.at = generateKeypair();
+    if (n === 2) s.at = generateKeypair();
+    if (n >= 3) await p.controlAgent.grantRecipient({ publicKey: s.at.publicKey });
+    if (n >= 4) await p.controlAgent.revokeRecipient({ publicKey: old.publicKey });
+    if (n >= 3) await p.persist();
+
+    p = await s.start();   // the app starts again
+    const f = await file(p);
+    expect([f, ...f.history].map((v) => makeOpener(s.at.privateKey)(v.sealed)), 'reads every version').toEqual(expect.arrayContaining([key, first]));
+    const fresh = generateKeypair();
+    expect(await p.controlAgent.grantRecipient({ publicKey: fresh.publicKey })).toMatchObject({ granted: true });
+    expect(opens(fresh, await file(p))).toBe(true);
+    await p.controlAgent.revokeRecipient({ publicKey: bea.publicKey });
+    if (n >= 1) await p.controlAgent.revokeRecipient({ publicKey: old.publicKey });
+    const after = await file(p);
+    expect([s.at, fresh, bea].map((k) => opens(k, after))).toEqual([true, true, false]);
+    if (n >= 1) expect(opens(old, after), 'the old address').toBe(false);
+  });
+
+  it('the old pair is let go once the file lists the new one', async () => {
+    const s = phone({ withPod }); const old = s.at; const p = await s.start();
+    expect(JSON.stringify([...s.vault.m.values()])).toContain(old.privateKey);
+    s.at = generateKeypair();
+    await p.controlAgent.grantRecipient({ publicKey: s.at.publicKey });
+    expect(JSON.stringify([...s.vault.m.values()])).not.toContain(old.privateKey);
+  });
+
+  it('the controller key of an older build is taken out of the key once, with one rotation, and leaves the vault', async () => {
+    const s = phone({ withPod }); const older = generateKeypair(); const p = await s.start();
+    await p.controlAgent.grantRecipient({ publicKey: older.publicKey }); await p.persist();
+    s.vault.m.set(slot, JSON.stringify(older));
+    const before = (await file(p)).version;
+    const q = await s.start(); const f = await file(q);
+    expect([f.version, opens(older, f), opens(s.at, f)]).toEqual([before + 1, false, true]);
+    expect(f.history.flatMap((h) => h.recipients)).not.toContain(older.publicKey);
+    expect(s.vault.m.has(slot)).toBe(false);
+    expect((await file(await s.start())).version, 'once').toBe(before + 1);
+  });
+});

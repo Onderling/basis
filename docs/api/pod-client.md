@@ -701,7 +701,7 @@ The roster could not say whether the member is still a member: the join's key ch
 **Kind:** function · **Import:** `createControlAgent` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true, highestSeen = null, mayRotate = null })
+createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true, highestSeen = null, mayRotate = null, formerKeys = null, onListed = null })
 ```
 
 Create the household control-agent: applies pod ACL grant/revoke AND group-key rotation together
@@ -714,7 +714,9 @@ remains (`force` bypasses); pure orchestration — pod I/O is injected via `shar
 - `a.sharing` `{ grant: Function, revoke: Function, ownerOnly?: Function }` — ACL grant/revoke (createClientSharing); `ownerOnly({ containerUri })`, when the sharing has it, makes a container writable by the pod's owner alone
 - `a.containerUri` `string` — the circle's shared container
 - `a.keyStore` `{ read: () => any, write: (res:any) => any }` — reads/writes the key resource on the pod
-- `a.controllerKey` `{ publicKey: string, privateKey: string }` — the agent's own keypair (always a recipient)
+- `a.controllerKey` `{ publicKey: string, privateKey: string }` — the agent's own keypair, always a recipient: the one of this device's address in the circle. Read at every use, so a host may hand in one that follows a re-key.
+- `[a.formerKeys]` `() => Array<{publicKey, privateKey}>` — pairs this device was listed under before. A key that lists one of them and not `controllerKey` gets `controllerKey` sealed in at the next write: a re-key moves the address first.
+- `[a.onListed]` `(pair: {publicKey, privateKey}) => any` — told after each write or read here that the key lists this pair: from then on the host may let the former ones go.
 - `[a.modes]` `string[]` — ACL modes granted to members (default read+write)
 - `[a.keyContainerUri]` `string` — the container holding the key resource. When given, it is made writable by the pod's owner alone (`sharing.ownerOnly`, once, before the first grant): a member reads the key through the container's grant but cannot write it, so another app version on a member's device cannot wrap the key to a key of its choosing or rotate a holder out. The pod refuses the write; nothing here has to.
 - `[a.roster]` `Array<{webId,publicKey,role}>` — initial member roster

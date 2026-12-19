@@ -5041,7 +5041,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit, otherEpochs: () => otherEpochs,
   });
   // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
-  const { pullHeldCircle, retryHeldRotation, retryHeldRotations } = createHeldRotations({
+  const { pullHeldCircle, retryHeldRotation, retryHeldRotations, startHeldRotations } = createHeldRotations({
     sealHold, keyRail: () => keyRail, spineCatchUpRef, deviceSiblingRowsOf: (pid) => deviceSiblingRowsOf(pid), pidOf, circleAddressFor, signsHere,
     loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft,
   });
@@ -11631,7 +11631,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // a line kept by a hold that lifted just before the app closed: no answer comes for it any more, so this start sends it
   standing.sendKept();
   // a circle still held for sealing from before this start (a re-key whose rotation never came): its rotation is tried again
-  if (sealHold.circles().length) Promise.resolve().then(() => retryHeldRotations()).catch(() => {});
+  startHeldRotations({ restoreHold });
   selfAgent = api;
   return api;
 }

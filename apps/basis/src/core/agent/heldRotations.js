@@ -4,6 +4,8 @@
  * and runs the owed rotation again. What it runs is handed in: the introduction that goes before it is a step of the
  * ceremony, and the rotate act is routed by the point's code.
  */
+import { MEMBERSHIP_LANE } from '../../v2/membershipManifest.js';
+import { KEY_LANE } from '../../v2/keyManifest.js';
 import { keyEventsFromRail } from '../../v2/keyRail.js';
 import { highestKeyVersion } from '../../v2/sealHold.js';
 
@@ -83,5 +85,19 @@ export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, device
     for (const c of sealHold.circles()) out.push({ circleId: c, ...(await retryHeldRotation(c)) });
     return out;
   };
-  return { pullHeldCircle, retryHeldRotation, retryHeldRotations };
+  /**
+   * At this agent's start, every circle held from before it; and on a restored device again when a circle's history
+   * answered: until then the key may not change, so the try at the start was refused, and a person who only reads makes
+   * no other. The lost phone they retired would read along for as long.
+   */
+  const startHeldRotations = ({ restoreHold }) => {
+    if (sealHold.circles().length) Promise.resolve().then(() => retryHeldRotations()).catch(() => {});
+    restoreHold.onAnswer(async ({ circleId = null } = {}) => {
+      for (const c of circleId ? [circleId] : sealHold.circles()) {
+        try { if (sealHold.heldAbove(c) !== null && !(await restoreHold.heldOf([c], [MEMBERSHIP_LANE, KEY_LANE])).length) await retryHeldRotation(c); }
+        catch (err) { console.warn(`[keys] ${String(c).slice(0, 12)}: the rotation still owed was not tried at the history's answer: ${err?.message ?? err}`); }
+      }
+    });
+  };
+  return { pullHeldCircle, retryHeldRotation, retryHeldRotations, startHeldRotations };
 }

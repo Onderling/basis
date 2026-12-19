@@ -23,13 +23,12 @@ const build = ({ events = [], answered = true, pod = createPseudoPod({ backend: 
 const file = (p) => p.controlAgent.keyStore.read();
 
 describe('a producer that finds no key file', () => {
-  it('takes the key from the lane, and its controller key is let in by the own address key, history too', async () => {
+  it('takes the key from the lane, history too, with nothing of its own beside the own address key', async () => {
     const p = await build({ events: [event(1), event(2)] });
     const f = await file(p);
     expect([f.version, f.history.map((h) => h.version)]).toEqual([2, [1]]);
     expect([f.history[0], f].map((v) => makeOpener(bea.privateKey)(v.sealed))).toEqual(keys);
-    expect(f.recipients).toContain(p.controllerPublicKey);
-    expect(f.history[0].recipients).toContain(p.controllerPublicKey);
+    expect([f.recipients, f.history[0].recipients]).toEqual([event(1).recipients, event(1).recipients]);
   });
 
   it('makes the first key only when the lane answered and holds nothing', async () => {
@@ -53,7 +52,7 @@ describe('a producer that finds no key file', () => {
     const p = await build({ events: [event(1), event(2, [lost, bea])] });
     const f = await file(p);
     expect(f.version).toBe(2);
-    expect(f.recipients).not.toContain(p.controllerPublicKey);
+    expect(f.recipients).not.toContain(own.publicKey);
     await p.controlAgent.revokeRecipient({ publicKey: bea.publicKey, policy: 'graceful' });
     expect((await file(p)).version).toBe(3);
   });
@@ -118,7 +117,7 @@ describe('a key on the lane that the file does not hold', () => {
     const { events, p } = await start(); events.push(late([own, bea], 2));
     expect((await run(p)).counts).toMatchObject({ takenOver: 1, rotatedPast: 0 });
     expect(await file(p)).toMatchObject({ version: 2 });
-    expect((await file(p)).recipients).toContain(p.controllerPublicKey);
+    expect((await file(p)).recipients).toContain(own.publicKey);
     expect((await held(p))[0]).toBe(other);
     expect((await run(p)).counts).toMatchObject({ takenOver: 0, rotatedPast: 0 });
   });
@@ -162,7 +161,7 @@ describe('a key on the lane that the file does not hold', () => {
     expect((await run(p, [{ webid: 'zed', circleAddress: z.publicKey }], { zed: 'in' })).counts).toMatchObject({ rotatedPast: 1 });
     const f = await file(p);
     expect([x, y, z, bea, own].map((k) => f.recipients.includes(k.publicKey))).toEqual([false, false, true, true, true]);
-    expect(f.recipients).toContain(p.controllerPublicKey);
+    expect(f.recipients).toContain(own.publicKey);
   });
 
   it('THE BRAKE: two admins whose rosters go on disagreeing stop after a few, and go on after the window', async () => {

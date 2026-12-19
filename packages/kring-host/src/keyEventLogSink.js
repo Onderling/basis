@@ -176,10 +176,11 @@ function recipientRowsFromRoster(event, members = [], { deriveSealingKey = null 
   for (const m of (Array.isArray(members) ? members : [])) {
     // The stored key wins when the row has one; otherwise derive it from the member's network key.
     // Both the per-circle address and the canonical pubKey are tried: which of the two a member's
-    // key was sealed to depends on when they joined.
+    // key was sealed to depends on when they joined. And EVERY address the member stands on, not the main one alone:
+    // a version a second device missed is sealed to that device, and the main address may have moved on since.
     const candidates = [m?.sealingPublicKey, m?.sealingPubKey, m?.publicKey];
     if (typeof deriveSealingKey === 'function') {
-      for (const net of [m?.circleAddress, m?.pubKey, m?.signingPublicKey, m?.webid]) {
+      for (const net of [m?.circleAddress, ...(m?.circleAddresses ?? []), ...(m?.vouchedAddresses ?? []), m?.pubKey, m?.signingPublicKey, m?.webid]) {
         if (typeof net !== 'string' || !net) continue;
         try { candidates.push(deriveSealingKey(net)); } catch { /* not a network key — next */ }
       }

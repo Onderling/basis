@@ -253,6 +253,35 @@ describe('the audience round: the word of the current person key', () => {
     expect(asked[2]).toEqual(['key:b-old', true]);
   });
 
+  it('two rounds at once: the one that comes second to the write leaves the mark of the one that took the device out', async () => {
+    const marks = new Map();
+    const p = producerOf(['own', 'key:b-new', 'key:b-old'], { 'key:b-old': 'bea', 'key:b-new': 'bea' });
+    Object.assign(p.keyHolders, { markDropped: async (k, person, admission) => { marks.set(k, { person, admission }); }, droppedIn: (k) => marks.get(k) ?? null, clearDropped: async (k) => { marks.delete(k); } });
+    // the key file's own answer: only a key it still lists is taken. Both rounds have read it before either writes.
+    let arrived = 0; let open; const both = new Promise((r) => { open = r; });
+    p.controlAgent.revokeRecipients = async ({ publicKeys }) => {
+      arrived += 1; if (arrived === 2) open();
+      await both;
+      const taken = publicKeys.filter((k) => p.file.recipients.includes(k));
+      p.file.recipients = p.file.recipients.filter((k) => !taken.includes(k));
+      return { rotated: taken.length > 0, taken };
+    };
+    const rows = [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }];
+    const go = () => run(p, rows, { bea: 'in' }, { stayOf: async () => ({ admission: 'join-1' }) });
+    await Promise.all([go(), go()]);
+    expect(p.file.recipients, 'taken out once').toEqual(['own', 'key:b-new']);
+    expect(marks.get('key:b-old'), 'out, and nobody knows it missed anything').toEqual({ person: 'bea', admission: 'join-1' });
+  });
+
+  it('a device that was not taken out after all keeps no mark', async () => {
+    const marks = new Map();
+    const p = producerOf(['own', 'key:b-new', 'key:b-old'], { 'key:b-old': 'bea', 'key:b-new': 'bea' });
+    Object.assign(p.keyHolders, { markDropped: async (k, person, admission) => { marks.set(k, { person, admission }); }, droppedIn: (k) => marks.get(k) ?? null, clearDropped: async (k) => { marks.delete(k); } });
+    p.controlAgent.revokeRecipients = async () => ({ rotated: false, taken: [] });
+    await run(p, [{ webid: 'bea', circleAddress: 'b-new', vouchedAddresses: ['b-new'], droppedAddresses: ['b-old'] }], { bea: 'in' }, { stayOf: async () => ({ admission: 'join-1' }) });
+    expect(marks.size).toBe(0);
+  });
+
   it('everything a person key dropped goes in ONE rotation, each marked, also in a round that had a retired address to ban', async () => {
     const marks = [];
     const p = producerOf(['own', 'key:b', 'key:lost', 'key:p1', 'key:p2', 'key:p3'], { 'key:b': 'bea', 'key:lost': 'bea', 'key:p1': 'bea', 'key:p2': 'bea', 'key:p3': 'bea' });

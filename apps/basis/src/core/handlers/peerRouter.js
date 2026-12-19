@@ -47,14 +47,15 @@ export function makePeerRouter({
   return function onPeerMessage(env) {
     // `to`: the address the frame arrived on (the secure agent hands it on): WHICH of my selves it is for
     const { from, payload: rawPayload, to = null } = env ?? {};
-    logger.info?.('[peer] received from', from, rawPayload);
-
     // A chat turn rides the A2A message shape — `{ type:'message', parts:[{ type:'DataPart', data }] }`
     // with the subtype INSIDE the part (chat-p2p's `buildChatWire`). Dispatch on that inner payload, so
     // a reply to a noticeboard post reaches its handler; the flat shape every other subtype uses is
     // untouched. Found by browser story 4: "[peer] unhandled subtype undefined" for every reply.
     const payload = unwrapDataPart(rawPayload);
     const subtype = payload?.subtype;
+    // the KIND only, never the sender or the payload: a console line stands in the device's system log, readable outside
+    // the app (lint-log-no-content)
+    logger.info?.(`[peer] received ${kindWord(subtype ?? rawPayload?.type)}`);
     const h = (subtype && typeof handlers[subtype] === 'function')
       ? handlers[subtype]
       : null;
@@ -68,10 +69,13 @@ export function makePeerRouter({
       const v = _runSafe(defaultHandler, from, payload, 'default', logger, ctx);
       return named ? v.then((r) => (r?.refused === true ? unknown() : r)) : v;
     }
-    logger.debug?.('[peer] unhandled subtype', subtype, 'from', from);
+    logger.debug?.(`[peer] unhandled subtype ${kindWord(subtype)}`);
     return Promise.resolve(unknown());
   };
 }
+
+/** A subtype as a log may say it: the sender wrote it, so anything that is not a plain word stays out. */
+const kindWord = (s) => (typeof s === 'string' && /^[a-z0-9][a-z0-9._:-]{0,63}$/i.test(s) ? s : '?');
 
 function unwrapDataPart(payload) {
   if (!payload || typeof payload !== 'object' || payload.subtype) return payload;

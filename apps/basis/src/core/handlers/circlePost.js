@@ -34,7 +34,7 @@ export function makeHandleCirclePost({
     logger.info?.('[peer] circle-post received: groupId=' + groupId
       + ' from=' + String(fromAddr).slice(0, 16) + '… requestId=' + payload?.requestId);
     if (!payload?.requestId) {
-      logger.warn?.('[peer] circle-post missing payload.requestId', envelope);
+      logger.warn?.('[peer] circle-post missing payload.requestId');
       return;
     }
     // the post is already in the circle's store, and its landing on the device log (the news)

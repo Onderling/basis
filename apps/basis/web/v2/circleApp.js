@@ -683,7 +683,7 @@ async function shareItemToContact({ itemId, fromCircleId, toCircleId, by, recipi
     // NOTICE emitters (routed by the circle's `notifyOutOfCircle` setting): `admins` pings the circle admins,
     // `post` lands a category-tagged noticeboard post. Both best-effort — a notice never fails the share.
     // `notify` (admins) → @onderling/notify-envelope wiring is a follow-up; today it records the event.
-    notify: (payload) => { try { console.info?.('[share] out-of-circle', payload); } catch { /* noop */ } },
+    notify: () => { try { console.info?.('[share] out-of-circle'); } catch { /* noop */ } },
     // `post` → write the tagged post to the source circle's noticeboard item store (reuses the existing
     // `type:'post'` machinery). The `category:'permission-log'` tag lets a future logging section filter it out.
     post: async (taggedPost) => {

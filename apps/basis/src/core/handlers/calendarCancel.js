@@ -23,7 +23,7 @@ export function makeHandleCalendarCancel({
   return async function handleCalendarCancel(fromAddr, payload) {
     const { eventId } = payload ?? {};
     if (!eventId) {
-      logger.warn?.('[peer] calendar-cancel invalid', payload);
+      logger.warn?.('[peer] calendar-cancel invalid: no eventId');
       return;
     }
     try {

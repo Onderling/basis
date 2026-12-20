@@ -23,6 +23,7 @@
  * the wrapper at `src/web/realAgent.js` + `web/main.js`.
  */
 
+import { count, timed } from '../../v2/walkTimes.js';
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
@@ -1485,6 +1486,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // that comes meanwhile. No time window: a burst of parks costs at most two reads.
   const queuedRosterReads = new Map();   // circleId -> the read queued behind the one in flight
   function rereadCircleRoster(circleId) {
+    count('senders asked again');
     if (typeof circleId !== 'string' || !circleId) return Promise.resolve();
     takeOffTheLine(circleId);   // read now: it no longer waits its turn
     const inFlight = senderRosterReads.get(circleId);
@@ -6555,7 +6557,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         const cid = typeof a[0] === 'string' ? a[0] : (a[0]?.circleId ?? null);   // (circleId, …) on all three
         // a departure landing here: the admins as they were BEFORE it (did it empty them? — see retellDeparture)
         const adminsBefore = fn === 'ingest' && cid && isDeparture(a[1]) ? await adminsOf(cid).catch(() => null) : null;
-        const r = await raw(...a);
+        const r = await timed(`membership ${fn}`, () => raw(...a));
         if (fn === 'ingest' && r?.ok && r.existed) return r;   // held already: no statement more, so the same roster
         if (cid) rosterReads.invalidate(cid); else rosterReads.invalidateAll();
         if (fn !== 'ingest' && r) membershipStored.changed(cid, { shell: false });
@@ -8764,7 +8766,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // The three roster reads share one answer per circle for a short window (every lane asks at boot,
       // the verifier per statement — see rosterReadCache.js); any other pinboard op may have changed a
       // roster and clears it.
-      if (isRosterRead(realOpId)) return rosterReads.read(realOpId, realArgs, runPinboard);
+      if (isRosterRead(realOpId)) return rosterReads.read(realOpId, realArgs, () => timed(`built ${realOpId}${realArgs?.spineless ? ' spineless' : ''}`, runPinboard));
       // A CONTENT FAN (an item, a chat line) is remembered against the addresses known now, before it goes — every shell's
       // send passes here (the web composer's fan-out, the box's bot, the lanes' emitters) — and told again, by the same op
       // as the circle, when a member it could not reach yet has an address (`tellLateRecipients` below)
@@ -8783,7 +8785,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // on the next save. The one road; the admin-mediated persona-props wire and the card-on-a-message update
       // road are retired by it. Best-effort and after success; the local row is already written.
       if ((realOpId === 'setMyHandle' || realOpId === 'setMyDisplayName') && !rawReply?.error) {
-        tellMyRostersWhatISay()
+        timed('profile told', tellMyRostersWhatISay)
           .then((r) => console.info(`[member-props] ${r?.error ? r.error : `told ${r.emitted.length} circle(s)${r.unchanged.length ? `, ${r.unchanged.length} unchanged` : ''}${r.failed.length ? `, FAILED in ${r.failed.map((c) => String(c).slice(0, 12)).join(' ')}` : ''}`}`))
           .catch((err) => console.warn(`[member-props] not every roster was told: ${err?.message ?? err}`));
       }

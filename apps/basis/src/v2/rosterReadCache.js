@@ -17,6 +17,7 @@
  * Deliberately NOT a longer verifier memo: a stale roster is a security question for the verifier
  * (binding a statement to membership), so the window is short and every membership change clears it.
  */
+import { count, timed } from './walkTimes.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 /**
@@ -131,7 +132,7 @@ export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => 
       const key = `part|${circleId}|${self ?? ''}`;
       let e = entries.get(key);
       if (!e || now() - e.at >= ttlMs) {
-        e = { at: now(), promise: Promise.resolve().then(run), circleId, token: {}, settled: false };
+        e = { at: now(), promise: timed('list: one circle folded', run), circleId, token: {}, settled: false };
         entries.set(key, e);
       }
       const drop = () => { if (entries.get(key) === e) entries.delete(key); };
@@ -146,7 +147,7 @@ export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => 
     afterWrite(opId, circleId = null) {
       if (isRosterRead(opId) || NON_ROSTER_READS.has(opId)) return;
       if (WRITES_OF_ONE_CIRCLE.has(opId) && typeof circleId === 'string' && circleId) invalidate(circleId);
-      else invalidateAll();
+      else { count(`ALL rosters dropped by ${opId}`); invalidateAll(); }
     },
     invalidate,
     invalidateAll,

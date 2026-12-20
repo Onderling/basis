@@ -144,8 +144,7 @@ describe('the membership gate, over the relay', () => {
     expect(closed?.ok, JSON.stringify(closed)).toBe(true);
     const holdsTheClose = () => logs.get(cato).query({}).some((e) => e?.circleId === C && e?.payload?.body?.kind === 'report-resolve');
     expect(await soon(holdsTheClose), 'the close reached the reporter\'s device').toBe(true);
-    // a fresh read, not the last answer kept for a moment: any other question at the same door ends that keeping
-    await cato.agent.callSkill('pinboard', 'getGroupRules', { groupId: C });
+    cato.agent.rosterReads.invalidateAll();   // a fresh read, not the last answer kept for a moment
     const answered = await Promise.race([roster(cato, C), new Promise((res) => { setTimeout(() => res('no answer'), 15_000); })]);
     expect(answered, 'the reporter\'s device never answered who is in the circle').not.toBe('no answer');
     expect(answered.map((m) => m.webid).sort()).toEqual([founder.pubKey, bram.pubKey, cato.pubKey].sort());

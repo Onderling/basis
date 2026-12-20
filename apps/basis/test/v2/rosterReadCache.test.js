@@ -35,7 +35,7 @@ describe('rosterReadCache — one answer per (op, circle) per window', () => {
     const run = vi.fn(async () => ({}));
     await c.read('listGroupRoster', { groupId: 'c1' }, run);
     await c.read('listMyCircles', {}, run);
-    c.afterWrite('listFeed');
+    for (const op of ['listFeed', 'getGroupRules', 'getCurrentMembershipCode', 'getMyProfile', 'listMyHandles']) c.afterWrite(op, 'c1');
     expect(c.size).toBe(2);
     c.afterWrite('addMember');
     expect(c.size).toBe(0);
@@ -72,6 +72,73 @@ describe('rosterReadCache — one answer per (op, circle) per window', () => {
     await c.read('joinGroup', { groupId: 'c1' }, run);
     expect(run).toHaveBeenCalledTimes(2);
     expect(ROSTER_READ_OPS).toEqual(['listGroupMembers', 'listGroupRoster', 'listMyCircles']);
+  });
+});
+
+describe('a write that names one circle, and the circle list kept per circle', () => {
+  /** A list over these circles as pinboard builds it: which circles each time, each circle's part kept. */
+  const listOf = (c, folded, ids, self = 'me') => c.read('listMyCircles', {}, async () => {
+    const out = [];
+    for (const id of ids) out.push(await c.kept(id, self, async () => { folded.push(`${id}/${self}`); return { on: true }; }));
+    return out.length;
+  });
+
+  it('an address, a redemption, the rules, a broadcast: their own circle goes, the others stay; without a circle, or any other write, everything goes', async () => {
+    const run = vi.fn(async () => ({}));
+    for (const op of ['recordCircleAddressAnnouncement', 'recordRemoteRedemption', 'recordGroupRulesUpdate', 'broadcastCircleMembership', 'broadcastCircleAddresses', 'broadcastCircleGovernance', 'broadcastCircleItems', 'broadcastCircleChatStatement', 'broadcastCircleKeyStatement']) {
+      const c = createRosterReadCache({ ttlMs: 5_000 });
+      const fill = async () => { for (const g of ['c1', 'c2']) await c.read('listGroupMembers', { groupId: g }, run); await c.read('listMyCircles', {}, run); };
+      await fill(); c.afterWrite(op, 'c1');
+      expect(c.size, `${op}: c2 stays`).toBe(1);
+      await fill(); c.afterWrite(op);
+      expect(c.size, `${op} naming no circle`).toBe(0);
+      await fill(); c.afterWrite('setMemberRole', 'c1');
+      expect(c.size, 'an op that is not on the list').toBe(0);
+    }
+  });
+
+  it('after a change in one circle the list folds that one; a circle new on the list is folded, one gone is not asked', async () => {
+    const c = createRosterReadCache({ ttlMs: 5_000 }); const folded = [];
+    await listOf(c, folded, ['c1', 'c2', 'c3']);
+    folded.length = 0; c.invalidate('c2');
+    await listOf(c, folded, ['c1', 'c2', 'c3']);
+    expect(folded).toEqual(['c2/me']);
+    folded.length = 0; c.invalidate('c4');
+    expect(await listOf(c, folded, ['c1', 'c4'])).toBe(2);
+    expect(folded).toEqual(['c4/me']);
+    folded.length = 0; c.invalidateAll();
+    await listOf(c, folded, ['c1', 'c4']);
+    expect(folded).toEqual(['c1/me', 'c4/me']);
+  });
+
+  it('each self has its own part', async () => {
+    const c = createRosterReadCache({ ttlMs: 5_000 });
+    expect(await c.kept('c1', 'me', async () => 'mine')).toBe('mine');
+    expect(await c.kept('c1', 'persona', async () => 'the persona\'s')).toBe('the persona\'s');
+    expect(await c.kept('c1', 'me', async () => 'again')).toBe('mine');
+  });
+
+  it('nothing to say yet, and a failure, are asked again', async () => {
+    const c = createRosterReadCache({ ttlMs: 5_000 });
+    expect(await c.kept('c1', 'me', async () => null)).toBe(null);
+    await expect(c.kept('c1', 'me', async () => { throw new Error('no'); })).rejects.toThrow('no');
+    expect(await c.kept('c1', 'me', async () => 'now')).toBe('now');
+  });
+
+  it('a part older than the window is built again, and a list is no younger than the oldest part in it', async () => {
+    let t = 0; const c = createRosterReadCache({ ttlMs: 1_000, now: () => t }); const folded = [];
+    await listOf(c, folded, ['c1', 'c2']);
+    t = 900; c.invalidate('c2'); await listOf(c, folded, ['c1', 'c2']);       // c1's part is 900 old, c2's is new
+    folded.length = 0; t = 1_100; await listOf(c, folded, ['c1', 'c2']);
+    expect(folded, 'not served on to 1900 by standing in a younger list').toEqual(['c1/me']);
+  });
+
+  it('a change while a circle is being folded: that fold is not kept', async () => {
+    const c = createRosterReadCache({ ttlMs: 5_000 }); let go; const slow = new Promise((r) => { go = r; });
+    const first = c.kept('c1', 'me', async () => { await slow; return 'before'; });
+    await tick(); c.invalidate('c1'); go();
+    expect(await first).toBe('before');
+    expect(await c.kept('c1', 'me', async () => 'after')).toBe('after');
   });
 });
 

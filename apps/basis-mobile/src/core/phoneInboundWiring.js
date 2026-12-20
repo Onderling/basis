@@ -19,6 +19,7 @@
  * @param {object} [p.sharedWithMeStore]
  * @param {object} p.eventLog             the device log
  * @param {object} [p.deliveryStateMap]   the shared per-message delivery map
+ * @param {function} [p.addressesLearned]  a member's address was recorded: the App-owned fallback offer looks again
  * @param {function} [p.chatStoredReceipt] the App-owned receipt sender
  * @param {function} [p.onCirclesChanged] the launcher re-reads its circles
  * @param {object} [p.recipe]             { pendingStore, dedup } or null
@@ -39,7 +40,7 @@ import { circleResolveRef, circlePodReadSince, circleSendDataMove, circleControl
 
 export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
-  eventLog, deliveryStateMap = null, chatStoredReceipt = null, onCirclesChanged = null,
+  eventLog, deliveryStateMap = null, chatStoredReceipt = null, addressesLearned = null, onCirclesChanged = null,
   recipe = null, rules = null, circlePolicyLane = null,
   paint,
 }) {
@@ -116,7 +117,7 @@ export function buildPhoneInboundWiring({
   };
   const { handlers, lanes } = buildInboundWiring({
     agent, callSkill, publishEvent,
-    eventLog, govRail, onGovChange: govChanged,
+    eventLog, govRail, onGovChange: govChanged, addressesLearned,
     lanes: {
       govRail,
       eventLog,

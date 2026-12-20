@@ -529,7 +529,10 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
         const carriesItsKey = st?.kind === PERSON_KEY_KIND && st.subject === one.memberWebid
           && st.payload?.version === memberProofVersion(one.memberProof);
         if (!verifyMemberProof(one, row?.personKey ?? null) && (ahead() || (row && keyNotHere())) && carriesItsKey && typeof agent?.membershipRail?.ingest === 'function') {
-          try { await agent.membershipRail.ingest(circleId, one.personKeyStatement); } catch { /* the lane refused it: not yet, as before */ }
+          try {
+            const r = await agent.membershipRail.ingest(circleId, one.personKeyStatement);
+            if (r?.ok && !r.existed) agent.membershipChanged?.(circleId);   // also when the address itself is not taken below
+          } catch { /* the lane refused it: not yet, as before */ }
           rows = null;
           row = await rowOf(one.memberWebid);
         }

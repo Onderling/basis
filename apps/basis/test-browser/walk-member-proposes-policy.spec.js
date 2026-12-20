@@ -7,7 +7,7 @@
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-member-proposes-policy.spec.js
  */
 import { test, expect } from '@playwright/test';
-import { bootPeer, teardown, pair, openMore, openCircleMatching, log } from './peerHarness.js';
+import { bootPeer, teardown, pair, gotoCircles, openMore, openCircleMatching, log } from './peerHarness.js';
 import { circleIds } from './contactsWalk.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
@@ -29,6 +29,12 @@ test('a member\'s Save is a proposal; the admin\'s yes makes it the circle\'s', 
     expect(p.joined, `B joined: ${p.outcome}`).toBe(true);
     const circle = (await circleIds(A.page)).find((id) => !/^pair-|^cc-help$/.test(String(id)));
 
+    // A stands on the list of circles and touches nothing until the badge says a decision waits
+    await gotoCircles(A.page);
+    const badge = A.page.locator('.circle-tile__proposals');
+    await expect(A.page.locator('.circle-tile').first()).toBeVisible({ timeout: 30_000 });
+    expect(await badge.count(), 'no badge yet').toBe(0);
+
     // B (a member): the settings' Save says "propose"; flip one feature and propose it
     await inCircle(B.page);
     expect(await openMore(B.page, 'settings')).toBe(true);
@@ -45,6 +51,9 @@ test('a member\'s Save is a proposal; the admin\'s yes makes it the circle\'s', 
       .toContainText(/Voorstel verstuurd|Proposal sent/, { timeout: 10_000 });
     log('STEP1 the member proposed', 'PASS', `${feature}: ${was} → ${!was}`);
     expect(await featureOn(B.page, circle, feature), 'a proposal changes nothing yet').toBe(was);
+
+    await expect(badge.first(), 'the landed proposal is on the tile, with no tap of A').toHaveText('1', { timeout: 60_000 });
+    log('STEP1b the badge on the admin\'s tile', 'PASS', '1');
 
     // A (the admin): the proposal is answered on A's own settings screen, under the fields — "Bea stelt voor: … · Overnemen"
     await inCircle(A.page);

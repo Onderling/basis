@@ -321,7 +321,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       recordPoints: ({ invite: inv, circleId: cid }) => recordJoinedCirclePoints({ store: points, invite: inv, circleId: cid }),
       // the presence half as the shells run it: this device's per-circle address (and the person address) bound on
       // its transport, so a message to it over the pair roster can land — `bindCircleAddresses`, for this node
-      registerCirclePresence: () => pairSeams.bindSelf?.(circleId),
+      registerCirclePresence: async () => { if (pairSeams.presenceTakes) await new Promise((r) => { setTimeout(r, pairSeams.presenceTakes); }); return pairSeams.bindSelf?.(circleId); },
       pullLanes: (cid) => pairSeams.pullLanes?.(cid),   // every lane, the key's too, as web, phone and box pull them
     });
     // …and ANNOUNCE (the shells' presence step does: prime, then announce) — this device's address with its ceremony
@@ -675,6 +675,8 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     handlerSubtypes: Object.keys(handlers),
     // this device's presence in a circle: its per-circle address bound on its transport (the shells' `registerCirclePresence`)
     registerPresence: (cid) => pairSeams.bindSelf?.(cid),
+    // …and how long a join's own presence step takes here, in ms: seconds on a phone, nothing on a laptop
+    joinPresenceTakes: (ms) => { pairSeams.presenceTakes = ms; },
     keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, pullLanes, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
     settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current, keyCatchUp: keyCatchUpRef.current,

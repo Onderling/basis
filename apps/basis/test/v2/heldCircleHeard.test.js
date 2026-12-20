@@ -73,6 +73,25 @@ describe('a held circle asks again when someone in it is heard', () => {
     expect(b.asked.length).toBe(1);
   });
 
+  it('a join that says it asks while a look is under way takes the window over: that look asks nothing', async () => {
+    const b = bench({ wait: true });
+    const first = b.h.heard('c', 'x');
+    const giveBack = b.h.asked('c');          // the join's own pull follows
+    b.go(); expect(await first).toBe(false);
+    expect(await b.h.heard('c', 'y')).toBe(false);
+    expect(b.asked).toEqual([]);
+    giveBack(); for (let i = 0; i < 5; i++) await Promise.resolve();   // it could ask nobody: whoever was heard counts
+    expect(b.asked.length).toBe(1);
+  });
+
+  it('a look that finds the circle not held leaves the window of the join that took it over', async () => {
+    const b = bench({ wait: true, still: [] });
+    const first = b.h.heard('c', 'x');
+    b.h.asked('c');
+    b.go(); await first;
+    expect(b.h.remembered()).toEqual(['c']);
+  });
+
   it('someone heard inside the window while a lane stays held: once more at its end, for that lane only', async () => {
     const b = bench();
     await b.h.heard('c', 'x');

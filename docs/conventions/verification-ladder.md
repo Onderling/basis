@@ -58,6 +58,10 @@ a step no longer works. So the last step is a PR like every other:
 release:check → PR development→live → merge → tag → PR live→development → publish:web → probe
 ```
 
+**A change that stops reading data a box holds** is declared beside the thing that breaks, as `<thing>.data-break.json`
+(`what`, `since`, `wayBack`). While `live` does not have it, the release PR must name the HOLD on the box and the
+`RESET` tag; `release:check` prints the two lines and the order.
+
 The merge-back PR carries no changes of its own (it is the release merge commit travelling home), so its gate is
 a formality — but it is the gate, and skipping it leaves `live` ahead of `development`, which makes the next
 release's diff a lie. Protection does not enforce admins, so a person can override in a genuine emergency;

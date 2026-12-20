@@ -11,6 +11,9 @@
  * the same tree has a green run with the browser shards (`release-verdict.mjs`), and it says which run it
  * leaned on. A same-tree run that is red or still running refuses — rerun it.
  *
+ * It also refuses a pull request into `live` that carries a declared data break without naming the HOLD and the tag
+ * (`release-data-breaks.mjs`); before there is a pull request it says so and does not refuse.
+ *
  * It reads GitHub through `gh` (the same tool the release PR is made with). Three ways in:
  *
  *   npm run release:check                    # origin/development's head — exit 0: release; exit 1: not yet, and why
@@ -22,6 +25,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { verdictFor } from './release-verdict.mjs';
+import { openBreaks, missingLines, HOW_TO } from './release-data-breaks.mjs';
 
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
 const say = (m) => console.log(m);
@@ -71,6 +75,30 @@ if (sameBytes) {
   process.exit(0);
 }
 
+/** A declared data break `live` does not have yet: said always; refused while the pull request does not name its two lines. */
+function dataBreaks() {
+  const pathsAt = (c) => execFileSync('git', ['ls-tree', '-r', '--name-only', c], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n');
+  // live's list from GitHub, never by a `fetch --depth`: that cuts the history of the whole clone, every worktree's
+  const live = JSON.parse(execFileSync('gh', ['api', 'repos/{owner}/{repo}/git/trees/live?recursive=1'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
+  if (live.truncated !== false) throw new Error("GitHub cut the list of live's files short");
+  const open = openBreaks(pathsAt(sha), live.tree.map((x) => x.path));
+  if (!open.length) return true;
+  for (const p of open) say(`! data break: ${JSON.parse(sh('git', ['show', `${sha}:${p}`])).what} (${p})`);
+  const pr = process.env.RELEASE_PR || JSON.parse(sh('gh', ['pr', 'list', '--base', 'live', '--state', 'open', '--json', 'number,headRefOid'])).find((x) => x.headRefOid === sha)?.number;
+  const missing = pr ? missingLines(sh('gh', ['pr', 'view', String(pr), '--json', 'body', '--jq', '.body'])) : [];
+  if (pr && !missing.length) { say(`  #${pr} names the HOLD and the tag.`); return true; }
+  say(pr ? `✖ release-check: #${pr} does not name the ${missing.join(' and the ')}. Add it, then rerun this check.` : '  No pull request into live yet; it will be refused without this:');
+  for (const l of HOW_TO) say(`  ${l}`);
+  return !pr;
+}
+
+let breaksOk;
+try { breaksOk = dataBreaks(); } catch (e) {
+  say(`✖ release-check: could not read the data breaks or the pull request: ${e?.message ?? e}`);
+  process.exit(2);
+}
+
+if (v.ok && !breaksOk) process.exit(1);
 if (v.ok) {
   const leaned = v.leanedOn === sha ? '' : ` — same bytes as ${short(v.leanedOn)}, whose run it leans on`;
   say(`✔ release-check: ${short(sha)}: run ${v.runId} green, tail included (${v.shards} shards)${leaned}. live may move.`);

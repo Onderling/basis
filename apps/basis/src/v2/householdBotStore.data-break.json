@@ -1,5 +1,5 @@
 {
   "what": "The household bot mints its own household id; the lists, chores and appointments a box of v0.1.87 or older kept under the old id are not read (the box is healthy and its lists are empty).",
   "since": "2026-12-13",
-  "wayBack": "The export the old version made, imported in a fresh box of the new one; rolling back does not bring the lists back."
+  "wayBack": "The export the updater has the old version make just before, read back with /import in the same box on the new one; rolling back does not bring the lists back."
 }

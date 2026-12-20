@@ -77,9 +77,11 @@ if (sameBytes) {
 
 /** A declared data break `live` does not have yet: said always; refused while the pull request does not name its two lines. */
 function dataBreaks() {
-  const pathsAt = (c) => sh('git', ['ls-tree', '-r', '--name-only', c]).split('\n');
-  sh('git', ['fetch', '-q', '--depth=1', 'origin', 'live']);
-  const open = openBreaks(pathsAt(sha), pathsAt('FETCH_HEAD'));
+  const pathsAt = (c) => execFileSync('git', ['ls-tree', '-r', '--name-only', c], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n');
+  // live's list from GitHub, never by a `fetch --depth`: that cuts the history of the whole clone, every worktree's
+  const live = JSON.parse(execFileSync('gh', ['api', 'repos/{owner}/{repo}/git/trees/live?recursive=1'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
+  if (live.truncated !== false) throw new Error("GitHub cut the list of live's files short");
+  const open = openBreaks(pathsAt(sha), live.tree.map((x) => x.path));
   if (!open.length) return true;
   for (const p of open) say(`! data break: ${JSON.parse(sh('git', ['show', `${sha}:${p}`])).what} (${p})`);
   const pr = process.env.RELEASE_PR || JSON.parse(sh('gh', ['pr', 'list', '--base', 'live', '--state', 'open', '--json', 'number,headRefOid'])).find((x) => x.headRefOid === sha)?.number;

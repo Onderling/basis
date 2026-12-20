@@ -970,20 +970,11 @@ export async function finalSubmit({
     // the answer lands, however late the other members answer).
     state.submitStage = 'connecting';
     if (typeof onStage === 'function') { try { onStage(state.submitStage); } catch { /* cosmetic */ } }
-    if (result && result.groupId && typeof onJoined === 'function') {
-      // …with the invite it redeemed: the circle's connection point is recorded there, before presence and the pull.
-      try { await onJoined({ circleId: result.groupId, invite: state.invite ?? null }); }
-      catch { /* reachability is repaired on the next circles load either way */ }
-    }
-    // Record this circle membership into the profile registry (restore-data) so a restored device knows its
-    // circles + the handle it used there. The one choke point both the UI and programmatic paths share, and
-    // where `state.handle` + `result.groupId` + `circleAddressFor` are all in scope (the `onJoined` seam
-    // carries neither the handle nor, on the web render wizard, itself). Only when handle + a resolved address
-    // are present — an address-less record is invalid (the registry setter requires both). Best-effort AFTER
-    // success: a failure just means the restored-device circle list won't include this one; the join already
-    // succeeded. The wrapped-key ref is written later (group-key event) and is optional in the record.
-    state.submitting = false;
-    state.submitStage = null;
+    // Record this circle membership into the profile registry (restore-data) so a restored device knows its circles + the
+    // handle it used there: the one choke point both the UI and the programmatic path share. Only when handle + a resolved
+    // address are present (the registry setter requires both). The wrapped-key ref is written later (group-key event).
+    // STARTED here, beside the reachability work: after it, the sheet stood on "connecting" for about 7 s more on a phone.
+    let nameKept = null;
     if (result && result.groupId && state.handle && typeof circleAddressFor === 'function') {
       // Under the persona it was joined AS: the circle was bound to it before the redeem, so the address computed here IS
       // that persona's (a join without a persona is the default's, as before).
@@ -993,18 +984,19 @@ export async function finalSubmit({
         // persona's names here. So the join never ends without it: tried again, and a write that still fails is said
         // (`name_not_kept`); the wizard's button then tries the write again, never the redeem (`retryKeepName`).
         state.chosenNameAt = Date.now();
-        await keepChosenName(state, callSkill, circleAddressFor);
+        nameKept = keepChosenName(state, callSkill, circleAddressFor);
       } else {
-        try {
-          const address = circleAddressFor(result.groupId);
-          if (address) {
-            await callSkill('agents', 'setProfileCircleMembership', {
-              id: asPersona ?? 'default', circleId: result.groupId, handle: state.handle, address,
-            });
-          }
-        } catch { /* best-effort restore-data — never fails a completed join */ }
+        recordJoinedCircle(state, callSkill, circleAddressFor);
       }
     }
+    if (result && result.groupId && typeof onJoined === 'function') {
+      // …with the invite it redeemed: the circle's connection point is recorded there, before presence and the pull.
+      try { await onJoined({ circleId: result.groupId, invite: state.invite ?? null }); }
+      catch { /* reachability is repaired on the next circles load either way */ }
+    }
+    if (nameKept) await nameKept;
+    state.submitting = false;
+    state.submitStage = null;
     // the chosen name not kept: no result yet, so both wizards stay open and say it (their failure path paints the key)
     return { result: state.nameNotKept === true ? null : result, state };
   } catch (err) {
@@ -1125,6 +1117,19 @@ function adminUnreachableError() {
   const e = new Error('admin-unreachable');
   e.reason = 'admin-unreachable';
   return e;
+}
+
+/**
+ * The joined circle on the restore list. NOT waited for, as a circle just made is not: the membership stands without it,
+ * and a circle missing from the list is put there at the next boot (restoreListHeal.js), then without the name used there.
+ */
+function recordJoinedCircle({ joined: { result, asPersona }, handle }, callSkill, circleAddressFor) {
+  Promise.resolve().then(() => {
+    const address = circleAddressFor(result.groupId);
+    return address ? callSkill('agents', 'setProfileCircleMembership', { id: asPersona ?? 'default', circleId: result.groupId, handle, address }) : null;
+  }).catch((err) => {
+    if (typeof console !== 'undefined') console.warn(`[restore-data] the joined circle ${String(result.groupId).slice(0, 12)}… is not in the restore list yet (the next boot retries): ${err?.message ?? err}`);
+  });
 }
 
 /** How often the record of a name chosen for one circle is tried before the person is told (and the pause before each). */

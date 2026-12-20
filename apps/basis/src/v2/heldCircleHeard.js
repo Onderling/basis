@@ -12,7 +12,8 @@
  *
  * The window is taken BEFORE the look whether the circle is held: that look waits, seconds on a busy phone, and every
  * frame that came in meanwhile asked too (a join, a burst of frames, was asked three times over; 2026-12-19). It is given
- * back when the circle is not held. The pull a join or a start makes opens the same window (`asked`).
+ * back when the circle is not held. The pull a join or a start makes opens the same window (`asked`), and takes over one
+ * whose look is still under way: a join says it at its first step, and the answer to its own redeem was heard just before.
  *
  * Someone heard INSIDE a window is not forgotten: is a lane still held when it ends, it is asked once more then. In the
  * window after that only someone not heard before counts, so members whose answers free nothing do not keep it asking.
@@ -59,7 +60,10 @@ export function createHeldCircleAsk({
     if (!deviceHeld()) return false;
     const w = open(circleId, heardBefore ?? new Set());
     let still = [];
+    w.looking = true;
     try { still = await heldLanes(circleId, (typeof lanes === 'function' ? lanes() : []).filter(Boolean)); } catch { still = []; }
+    w.looking = false;
+    if (w.takenOver) return false;   // a join or a start asks these lanes itself
     if (!still.length) { close(circleId, w); return false; }
     // who was heard while it looked is asked now
     w.owed = false;
@@ -75,8 +79,12 @@ export function createHeldCircleAsk({
     return false;
   }
   function asked(circleId) {
-    if (typeof circleId !== 'string' || !circleId || !deviceHeld() || isOpen(windows.get(circleId))) return () => {};
+    if (typeof circleId !== 'string' || !circleId || !deviceHeld()) return () => {};
+    const prior = windows.get(circleId);
+    if (isOpen(prior) && !prior.looking) return () => {};
     const w = open(circleId, new Set());
+    // whoever made it look is owed an ask, should this one reach nobody
+    if (isOpen(prior)) { prior.takenOver = true; w.owed = true; }
     return () => {
       if (windows.get(circleId) !== w) return;
       windows.delete(circleId);

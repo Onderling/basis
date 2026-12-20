@@ -189,6 +189,24 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
     expect(warn.mock.calls.some(([m]) => /could not pull its lanes/.test(String(m)))).toBe(true);
     warn.mockRestore();
   });
+  it('says at its first step that this join asks the circle, and gives that back when the pull fails or asks nobody', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const run = async (pullLanes) => {
+      const order = [];
+      const agent = { ...mk(), circleLanesAsked: (cid) => { order.push(`asked:${cid}`); return () => order.push('back'); } };
+      const r = await makeCircleReachable({
+        agent, circleId: 'k1', pullLanes: async () => { order.push('pull'); return pullLanes(); },
+        markPolicyPending: async () => { order.push('mark'); }, registerCirclePresence: async () => { order.push('register'); },
+      });
+      await r.pulling;
+      return order;
+    };
+    const steps = ['asked:k1', 'mark', 'register', 'pull'];
+    expect(await run(async () => [{ status: 'fulfilled', value: { requested: 2 } }])).toEqual(steps);
+    expect(await run(async () => [{ status: 'fulfilled', value: { requested: 0 } }])).toEqual([...steps, 'back']);
+    expect(await run(async () => { throw new Error('no peer'); })).toEqual([...steps, 'back']);
+    vi.restoreAllMocks();
+  });
   it('without a pull seam nothing is pulled and nothing breaks (a host from before)', async () => {
     await expect((await makeCircleReachable({ agent: mk(), circleId: 'k1' })).pulling).resolves.toBe(false);
   });

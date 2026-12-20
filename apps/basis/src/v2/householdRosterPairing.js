@@ -240,6 +240,10 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
  *   settles once presence and the binding are done; `pulling` settles when the pull is answered (true) or failed (false)
  */
 export async function makeCircleReachable({ agent, circleId, invite = null, recordPoints = null, registerCirclePresence, pullLanes, markPolicyPending = null } = {}) {
+  // This join pulls every lane below, and says so now: on a restored device whose history is still awaited, the circle's
+  // first messages would ask the same members the same lanes, seconds before the pull does (heldCircleHeard.js).
+  let giveBack = null;
+  if (typeof pullLanes === 'function') { try { giveBack = agent?.circleLanesAsked?.(circleId) ?? null; } catch { giveBack = null; } }
   // a JOINED circle's posture is not known until its policy arrives: marked first, before anything can write in it
   if (typeof markPolicyPending === 'function' && circleId) { try { await markPolicyPending(circleId); } catch { /* the mark is best-effort */ } }
   let points = [];
@@ -283,7 +287,12 @@ export async function makeCircleReachable({ agent, circleId, invite = null, reco
   // register and the binding above stay awaited: a join that closes before its address is on the relay is unreachable.
   // It leaves after the announce, as ever: a member who does not know this address yet refuses the request.
   const pulling = typeof pullLanes === 'function'
-    ? announced.catch(() => {}).then(() => pullLanes(circleId)).then(() => true, (err) => {
+    ? announced.catch(() => {}).then(() => pullLanes(circleId)).then((lanes) => {
+      // nobody could be asked (or the host does not say): whoever is heard may make the circle be asked again
+      if (!(Array.isArray(lanes) && lanes.some((l) => l?.value?.requested > 0))) giveBack?.();
+      return true;
+    }, (err) => {
+      giveBack?.();
       if (typeof console !== 'undefined') console.warn(`[circle] joined ${circleId} but could not pull its lanes — the roster fills in at the next reconnect: ${err?.message ?? err}`);
       return false;
     })

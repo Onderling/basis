@@ -35,7 +35,7 @@ describe('rosterReadCache — one answer per (op, circle) per window', () => {
     const run = vi.fn(async () => ({}));
     await c.read('listGroupRoster', { groupId: 'c1' }, run);
     await c.read('listMyCircles', {}, run);
-    c.afterWrite('listFeed');
+    for (const op of ['listFeed', 'getGroupRules', 'getCurrentMembershipCode', 'getMyProfile', 'listMyHandles']) c.afterWrite(op, 'c1');
     expect(c.size).toBe(2);
     c.afterWrite('addMember');
     expect(c.size).toBe(0);
@@ -85,7 +85,7 @@ describe('a write that names one circle, and the circle list kept per circle', (
 
   it('an address, a redemption, the rules, a broadcast: their own circle goes, the others stay; without a circle, or any other write, everything goes', async () => {
     const run = vi.fn(async () => ({}));
-    for (const op of ['recordCircleAddressAnnouncement', 'recordRemoteRedemption', 'recordGroupRulesUpdate', 'broadcastCircleMembership', 'broadcastCircleAddresses']) {
+    for (const op of ['recordCircleAddressAnnouncement', 'recordRemoteRedemption', 'recordGroupRulesUpdate', 'broadcastCircleMembership', 'broadcastCircleAddresses', 'broadcastCircleGovernance', 'broadcastCircleItems', 'broadcastCircleChatStatement', 'broadcastCircleKeyStatement']) {
       const c = createRosterReadCache({ ttlMs: 5_000 });
       const fill = async () => { for (const g of ['c1', 'c2']) await c.read('listGroupMembers', { groupId: g }, run); await c.read('listMyCircles', {}, run); };
       await fill(); c.afterWrite(op, 'c1');

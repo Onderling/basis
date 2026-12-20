@@ -42,7 +42,11 @@ describe('the kept circle list, against one built from nothing', () => {
   async function circleOf(name, members) {
     const { groupId } = await createCircle(founder, { name, handle: 'founder' });
     for (const [n, handle] of members) expect((await joinExistingCircle(founder, n, { groupId, handle })).joined?.ok, `${handle} joins ${name}`).toBe(true);
-    await bound([founder, ...members.map(([n]) => n)], groupId);
+    const all = [founder, ...members.map(([n]) => n)];
+    await bound(all, groupId);
+    // each device holds every other member's address there: a vote sent to a member without one does not go to them
+    const addressed = async (n) => { const rows = (await n.agent.callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? []; return all.every((m) => rows.some((r) => r?.webid === m.pubKey && r.circleAddress)); };
+    for (const n of all) expect(await soon(() => addressed(n), 20_000), `every address in ${name} is known`).toBe(true);
     circles.push(groupId);
     return groupId;
   }

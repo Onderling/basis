@@ -191,6 +191,7 @@ export function buildCircleLanes({
     sendToPeer: send,
     ...aim,
     onChange: govChange,
+    onNew: onMembership,   // a vote or a settings change can make a removal count that landed before it
     ...held,
     ...serve,
     onBatchFrom: answered(govRail),
@@ -207,8 +208,7 @@ export function buildCircleLanes({
     sendToPeer: send,
     ...aim,
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
-    onChange: onMembership,
-    reactToNewOnly: true,
+    onNew: onMembership,
     ownAnnouncementFor: (circleId) => ownAnnouncementFor({ agent, circleId }),
     ...missingAddressHooks({ agent, sendToPeer: send }),
     ...held,
@@ -341,10 +341,13 @@ export function buildCircleLanes({
     : null;
 
   // The governance statement handler is built by each shell (it needs the shell's rail and re-render);
-  // this is the reaction a shell hands it as `onLanded`, so the carry stays one function.
+  // this is the reaction a shell hands it as `onLanded` (a NEW statement only), so the carry stays one function. And the
+  // roster is read again: where a removal needs a vote, the vote can land after the removal and is what makes it count.
   const landedCarrier = {
-    governance: (circleId, statement, fromPeerAddr) =>
-      carryLandedStatement({ carry, subtype: 'circle-governance-broadcast', circleId, statement, fromPeerAddr, msgId: `gov:${statement?.body?.hash ?? ''}` }),
+    governance: (circleId, statement, fromPeerAddr) => {
+      onMembership(circleId);
+      return carryLandedStatement({ carry, subtype: 'circle-governance-broadcast', circleId, statement, fromPeerAddr, msgId: `gov:${statement?.body?.hash ?? ''}` });
+    },
   };
 
   // A batch (or an offer) for a kring this device does not hold is refused on landing, like a fanned statement.

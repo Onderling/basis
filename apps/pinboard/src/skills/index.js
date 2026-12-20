@@ -3014,17 +3014,23 @@ export function buildSkills({
       // keys unbound — ran when the evict folded), but a person's shells still show it, marked and read-only, until they
       // close it (which forgets the circle's rows here). A box lists `circles` only.
       const removed = [];
-      for (const gid of [...ids]) {
+      // what the fold of ONE circle says of the asker. The host may keep it per circle and asker until that circle
+      // changes (`membershipRead.kept`); null where the circle has no roster yet, which is never kept.
+      const kept = typeof scope.membershipRead?.kept === 'function' ? scope.membershipRead.kept : (_gid, _self, run) => run();
+      const saysOf = async (gid) => {
         let folded = null;
-        let rows = null;
-        try {
-          rows = await projectCircleRoster({
-            store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor, membershipRead: scope.membershipRead,
-            selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
-          });
-        } catch { rows = null; }
-        const exit = folded?.lastExit?.[from];
-        const onRoster = Array.isArray(rows) && rows.some((m) => (m?.webid ?? m?.id) === from);
+        const rows = await projectCircleRoster({
+          store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor, membershipRead: scope.membershipRead,
+          selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
+        });
+        const mine = Array.isArray(rows) ? rows.find((m) => (m?.webid ?? m?.id) === from) : null;
+        const exit = folded?.lastExit?.[from] ?? null;
+        return Array.isArray(rows) || exit ? { exit, onRoster: !!mine, admin: !!mine && isCircleAdmin(mine.role) } : null;
+      };
+      for (const gid of [...ids]) {
+        let says = null;
+        try { says = await kept(gid, from, () => saysOf(gid)); } catch { says = null; }
+        const { exit = null, onRoster = false, admin = false } = says ?? {};
         // A CIRCLE WITH NO RULES ROW HERE (the Fairphone's nameless circle, 2026-11-30: its rules row and code gone with no
         // delete anywhere) is said once per start, with counts and admin yes/no only, never a row's content: the next
         // one is caught with its data. Its name, its invite's rules and a rules change all hang on that row.
@@ -3033,7 +3039,6 @@ export function buildSkills({
           let codes = 0;
           try { codes = (await store.listOpen({ type: 'membership-code' })).filter((it) => it?.source?.groupId === gid).length; } catch { codes = 0; }
           const redemptionsHere = redemptions.filter((it) => it?.source?.groupId === gid).length;
-          const admin = Array.isArray(rows) && rows.some((m) => (m?.webid ?? m?.id) === from && isCircleAdmin(m?.role));
           console.warn(`[rules] circle ${String(gid).slice(0, 12)}: no rules row here (codes ${codes}, redemptions ${redemptionsHere}, admin ${admin ? 'yes' : 'no'})`);
         }
         if ((exit === 'leave' || exit === 'evict') && !onRoster) { ids.delete(gid); (exit === 'evict' ? removed : left).push(gid); }

@@ -419,7 +419,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // vote from another device until it was left and opened again.
   try {
     opts.deviceLog?.subscribe?.((e) => {
-      if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) circleChanged(e.circleId, 'landed');
+      if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) { rosterReads.invalidate(e.circleId); circleChanged(e.circleId, 'landed'); }   // a vote can decide a removal or a role: the roster is read anew
     });
   } catch { /* a log without subscribers: the screens re-read on open, as before */ }
   // Durable storage for every vault this agent makes for itself, when the host has some (the phone hands its
@@ -6718,7 +6718,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       .filter((st) => st?.body && st.tombstone !== true && typeof st.body.payload?.authorRef === 'string')
       .map(({ body }) => ({ ...body, author: body.payload.authorRef, authorKey: body.author }));
     // a forked key's acts on others are judged by causal place (forkedKeyActs.js); the roster read applies it
-    membershipRead.forkedActJudge = forkedActJudge;
+    membershipRead.forkedActJudge = forkedActJudge; membershipRead.kept = (...a) => rosterReads.kept(...a);   // …and the circle list keeps its part per circle (rosterReadCache.js)
     // The fold's compaction verdict comes back the same road the statements went out on (L121): pinboard hands
     // `rosterFold.superseded` to this and the rail drops those entries. A property on the reader, so nothing
     // between here and the fold has to learn a new name.
@@ -8771,7 +8771,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       await contentFansRef.current?.contentFanStarts(realOpId, realArgs);
       const out = await runPinboard().then(async (o) => { if (o?.error) await minted?.undo(); return o; }, async (err) => { await minted?.undo(); throw err; });
       contentFansRef.current?.contentFanEnded(realOpId, realArgs, out);
-      rosterReads.afterWrite(realOpId);
+      rosterReads.afterWrite(realOpId, realArgs?.groupId ?? null);
       // a write that may have grown a roster (an address announced, a seed recorded): a statement this device fanned
       // before that member's address was known is told to them now (only circles with one remembered — cheap otherwise)
       if (!isRosterRead(realOpId) && typeof realArgs?.groupId === 'string') tellLateRecipientsRef.current?.(realArgs.groupId);

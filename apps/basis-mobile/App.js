@@ -44,7 +44,7 @@ import { onStoredValueRefused } from '../basis/src/v2/localStoreSeal.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks } from '../basis/src/v2/startOver.js';
 import * as FileSystem from 'expo-file-system';
 import { makeSecureStoreRootKeyStore } from './src/core/secureStoreRootKeyStore.js';
-import { wipePhone as wipePhoneWith, confirmStartOver, confirmCancelCleared } from './src/core/startOverPhone.js';
+import { wipePhone as wipePhoneWith, phoneClearedInThisRun, confirmStartOver, confirmCancelCleared } from './src/core/startOverPhone.js';
 
 /** This phone's wipe for a start-over (L1115). */
 const wipePhone = () => wipePhoneWith({ AsyncStorage, SecureStore, FileSystem });
@@ -405,7 +405,7 @@ export default function App() {
   // back to 'show'.
   const startRestore = useCallback(() => setFirstRun('restore'), []);
   // START THIS DEVICE OVER FROM YOUR PHRASE (L1115), from the start-failure notice: the phrase first and checked, the
-  // confirm in words, then the shared order (startOver.js): mark, wipe, the ordinary restore, unmark; then the boot
+  // confirm in words, then the shared order (startOver.js): mark, wipe, the ordinary restore, unmark; then the restart
   const [startOverMark, setStartOverMark] = useState(null);   // a start-over cut short, found at boot
   const startOver = useCallback(() => setFirstRun('startover'), []);
   const submitStartOver = useCallback(async (phrase) => {
@@ -420,7 +420,7 @@ export default function App() {
     if (!r.ok) return r;
     try { await markWelcomeDismissed(AsyncStorage); } catch { /* non-fatal */ }
     setBootError(null); setBootFailure(null); setStartOverMark(null);
-    setFirstRun('dismissed');   // the boot runs again, on the restored device
+    setFirstRun('restart');   // never a boot in this run: what it built before the clear still holds the old key
     return r;
   }, [startOverMark]);
   // Cancel. No start-over under way: back to the app, nothing changed. One cut short (any mark: a stop inside the clear
@@ -472,6 +472,8 @@ export default function App() {
     // welcome to clear) before booting.  Boot generates an identity in
     // the vault, which would race a future restore-from-mnemonic path.
     if (firstRun !== 'dismissed') return;
+    // a start-over cleared the phone in this run (done, or cancelled after it failed): the next start boots
+    if (phoneClearedInThisRun()) { setFirstRun('restart'); return; }
     let cancelled = false;
     (async () => {
       try {
@@ -717,6 +719,14 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar style="auto" />
         <FirstRunWelcomeScreen onDoor={dismissFirstRun} onRestore={startRestore} />
+      </SafeAreaProvider>
+    );
+  }
+  if (firstRun === 'restart') {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="auto" />
+        <RestartRequiredScreen visible />
       </SafeAreaProvider>
     );
   }

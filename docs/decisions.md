@@ -3565,3 +3565,24 @@ administer keeps its controller key as well.
 **Alternative:** *keep the controller key and take every key nobody can name out at a retire*: a share outside the circle
 stands in the same file and would go too. *Announce each device's controller key*: one more key to bind to a person, for
 nothing the address key does not do.
+
+---
+
+## 2026-12-20 — A proposal, a vote and a report are told again to a member whose address lands later (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a fan reaches the members whose circle address the sender holds at that moment. Membership statements, chat
+lines and list items are remembered for the others and told again (the entries of 2026-12-18); governance statements were
+not. A vote cast just after somebody joined did not reach them, and a removal it decided did not hold on their device until
+their next catch-up.
+
+**Decision:** the governance and report fans go into the same memory (`lateRecipientWaits.js`), the same signed statement
+under the same message id, to that member alone, also when a copy was refused or dropped. They share the bound of 50 per
+circle with chat lines and items.
+
+**A report is told again to its readers only**, the admins and the person who filed it, worked out at that moment
+(`reportLane.js` `reportRetellTo`, the rule the catch-up serve applies). When nobody can be named, nobody is told; it is
+never the whole circle.

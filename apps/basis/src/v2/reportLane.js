@@ -50,6 +50,21 @@ export async function reportReaders({ circleId, reporter }, { callSkill }) {
   return [...new Set([...(await adminRefs(callSkill, circleId)), ...(typeof reporter === 'string' && reporter ? [reporter] : [])])];
 }
 
+/** Who filed the report a statement is about: a filing names them; a resolution is read through the filing it closes, among `statements`. */
+function reporterOfStatement(body, statements) {
+  const filing = body?.kind === REPORT_FILE_KIND ? body : (statements ?? []).find((s) => s?.body?.kind === REPORT_FILE_KIND && s.body.subject === body?.subject)?.body;
+  return filing?.payload?.by ?? null;
+}
+
+/**
+ * Whom a report statement may be TOLD AGAIN to (lateRecipientWaits.js): its readers as they are now, and of those only
+ * `only` when the caller names whom it is for. Nobody: an empty list, and then nothing may go out.
+ */
+export async function reportRetellTo(statement, { circleId, only = null, statements = [] }, { callSkill }) {
+  const readers = await reportReaders({ circleId, reporter: reporterOfStatement(statement?.body, statements) }, { callSkill });
+  return Array.isArray(only) ? readers.filter((w) => only.includes(w)) : readers;
+}
+
 /** A report statement as the report model's event (`reportModel.js`): the rail's verified author is `by`. */
 export function reportEventOf(statementBody) {
   const b = statementBody ?? {};
@@ -87,13 +102,11 @@ export async function narrowReportStatements(statements, { fromPeerAddr, circleI
   if (!list.some((s) => isReportStatementKind(s?.body?.kind))) return list;
   const requester = await memberAt(callSkill, circleId, fromPeerAddr);
   const admins = requester ? await adminRefs(callSkill, circleId) : [];
-  const filedBy = new Map(list.filter((s) => s?.body?.kind === REPORT_FILE_KIND).map((s) => [s.body.subject, s.body.payload?.by ?? null]));
   return list.filter((s) => {
     const b = s?.body;
     if (!isReportStatementKind(b?.kind)) return true;
     if (!requester) return false;
     if (admins.includes(requester)) return true;
-    const reporter = b.kind === REPORT_FILE_KIND ? (b.payload?.by ?? null) : (filedBy.get(b.subject) ?? null);
-    return reporter === requester;
+    return reporterOfStatement(b, list) === requester;
   });
 }

@@ -3423,12 +3423,15 @@ export function buildSkills({
       // routine and must not. This used to be re-derived here because pinboard cannot import basis app code
       // (invariant #5), which meant the rule existed TWICE and was held together by a fitness test. It now
       // comes from the shared substrate table (`@onderling/item-store` entryKinds), so there is one rule.
+      // `only` (member webids): told again to members whose address this device did not hold at the first fan, to them alone
+      const only = Array.isArray(a.only) && a.only.length ? a.only : null;
       const wakes = kindWakes('governance', a.event);
       return broadcastToCircle({
         circleId: _groupId, kind: 'circle-governance-broadcast', from,
         extras: { circleId: _groupId, msgId: a.msgId, ts, event: a.event },
         metric: 'circle-governance-fanout',
         noWake: !wakes,
+        ...(only ? { only } : {}),
       });
     }, {
       description: 'Fan a governance event (propose/vote/resolve) to every other member via chat.send subtype:circle-governance-broadcast; receivers ingest it into their local EventLog. Only a propose wakes an offline device (governanceWakeHint).',

@@ -9,6 +9,7 @@
  * nothing, and the next repeated answer made up for it.
  */
 import { MEMBERSHIP_LANE } from './membershipManifest.js';
+import { GOVERNANCE_LANE } from './governanceManifest.js';
 
 export function createMembershipStored() {
   let reaction = null;
@@ -27,10 +28,10 @@ export function createMembershipStored() {
       if (r?.ok && !r.existed) changed(circleId);
       return r;
     },
-    /** A history was read back into the log: every circle it brought membership statements for, once. */
+    /** A history was read back into the log: every circle it brought membership statements or votes for, once. */
     historyLanded: (eventLog, ids) => {
       const circles = new Set();
-      for (const e of eventLog?.query?.({}) ?? []) if (e?.type === MEMBERSHIP_LANE && ids?.has?.(e.id)) circles.add(e.circleId);
+      for (const e of eventLog?.query?.({}) ?? []) if ((e?.type === MEMBERSHIP_LANE || e?.type === GOVERNANCE_LANE) && ids?.has?.(e.id)) circles.add(e.circleId);
       for (const c of circles) changed(c);
     },
   };

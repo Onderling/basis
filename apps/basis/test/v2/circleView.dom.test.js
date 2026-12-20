@@ -149,6 +149,29 @@ describe('renderCircleView · SP-13.2 chat-style circle view', () => {
     expect(el.querySelectorAll('.circle-view__bubble')).toHaveLength(0);
   });
 
+  it('an open ⋯ menu stays open over a repaint of its circle; a choice, another circle or leaving closes it', () => {
+    const el = mount();
+    const onSettings = vi.fn();
+    const paint = (c = circle) => renderCircleView(el, { circle: c, rows, t, more: { settings: onSettings }, viewerIsAdmin: true });
+    const open = () => el.querySelector('.circle-view__more-menu').classList.contains('is-open');
+    paint(); paint();
+    expect(open(), 'a repaint opens nothing').toBe(false);
+    el.querySelector('.circle-view__more').click();
+    paint({ ...circle, memberCount: 88 });   // a member came in while the person was choosing
+    expect(open()).toBe(true);
+    el.querySelector('.circle-view__more-item[data-action="settings"]').click();
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    paint();
+    expect(open(), 'chosen: closed').toBe(false);
+    el.querySelector('.circle-view__more').click();
+    paint({ id: 'g2', name: 'Paddepoel', memberCount: 3 });
+    expect(open(), 'another circle').toBe(false);
+    el.querySelector('.circle-view__more').click();
+    el.innerHTML = '';                       // the person left for another page, and comes back to the circle
+    paint({ id: 'g2', name: 'Paddepoel', memberCount: 3 });
+    expect(open(), 'left and came back').toBe(false);
+  });
+
   it('overflow menu hides until a `more` action is provided + toggles on click', () => {
     const el = mount();
     renderCircleView(el, { circle, rows, t });

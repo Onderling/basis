@@ -10775,7 +10775,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         // (heldCircleHeard.js; once per quiet window, to the members and own devices, never to the sender)
         {
           const named = env?.payload?.circleId ?? env?.payload?.groupId ?? null;
-          if (typeof named === 'string' && named) heldCircleAsk.heard(named).catch(() => {});
+          if (typeof named === 'string' && named) heldCircleAsk.heard(named, env?.from ?? null).catch(() => {});
         }
         const verdict = onPeerMessage?.(env);
         // …and a NAMED subtype the shell router did not take: answered ONCE per peer and subtype per start, through the
@@ -11268,7 +11268,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // as a test harness does, so it holds and then signs what it held exactly as the agent's own lane does
     restoreMayChain: mayChain,
     onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
-    setRestoreCatchUp: restoreAnswers.setCatchUp,
+    setRestoreCatchUp: restoreAnswers.setCatchUp, circleLanesAsked: heldCircleAsk.asked,   // heldCircleHeard.js
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed,   // membershipStored.js
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */

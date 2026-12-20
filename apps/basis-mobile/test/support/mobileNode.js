@@ -227,7 +227,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     pendingRedeems: bundle.pendingPeerRedeems,
     sharedWithMeStore: bundle.sharedWithMeStore ?? null,
     eventLog, deliveryStateMap: deliveryMap, chatStoredReceipt,
-    onCirclesChanged: () => {},
+    onCirclesChanged: () => { landed.circleListReads = (landed.circleListReads ?? 0) + 1; },
     recipe: { pendingStore: recipePendingStore, dedup: new Set() },
     circlePolicyLane,
     paint: {

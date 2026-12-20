@@ -22,7 +22,7 @@ import { HISTORY_LOADING } from './restoreHold.js';
  * A RETIRE THE RESTORE'S HOLD STOPPED, as both doors to it say it (the restore's finish screen, and Settings, Devices,
  * Retire my other devices: one op, `replaceDevice`, so one reading of what it answered). The retire signs nothing in a
  * circle whose history has not answered yet; its line names those circles (by name, never an id) and says the old
- * device still counts there. It promises no answer: in a circle the person is alone in without a pod, nobody can give one.
+ * device still counts (in every circle: while one is held, the retire signs in none). It promises no answer: in a circle the person is alone in without a pod, nobody can give one.
  * @param {object|null} out  the op's answer (`heldCircles`, `aloneCircles`, `noConnectionPoint`)
  * @param {{ t?: Function }} [o]  the shell's translator, for a circle with no name
  * @returns {{ circles: string, alone: {ids: string[], lineKey: string, lineParams: object, buttonKey: string}|null,
@@ -119,7 +119,7 @@ export async function confirmAloneIn(callSkill, ids) {
 
 /**
  * WHAT A FLOW'S SCREEN SAYS WHILE A RUN GOES, the same at both doors to the retire and on both shells. A retire asks the
- * members first, and with nobody online that takes up to two minutes (each relay takes so many addresses at a time, and
+ * members first, and with nobody online that can take minutes (each relay takes so many addresses at a time, and
  * every one gets its wait): its line says so. Anything else: the act strip's own line.
  * @param {{steps?: Array<{id: string, op?: string}>}} flow
  * @param {object|null} inst  the instance the run started from: the step it waited at, or an ended one (the retire again)

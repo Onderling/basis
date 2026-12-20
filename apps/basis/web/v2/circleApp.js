@@ -102,6 +102,7 @@ import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../.
 import { flushOnLeave } from '../../src/v2/flushOnLeave.js';
 import { followCircleChanges } from '../../src/v2/followCircleChanges.js';
 import { createShellReads } from '../../src/v2/burstWindow.js';
+import { createProposalCounts } from '../../src/v2/proposalCounts.js';
 import {
   normalizeRetentionDays, retentionFromDays, DEFAULT_RETENTION_DAYS, daysToMs,
 } from '../../src/v2/retentionPref.js';
@@ -4169,7 +4170,7 @@ function showLauncher() {
   showTabBar('circles');
   // Refresh proposal counts in the background so the next launcher render shows yellow badges where
   // consensus is waiting. Async so the first paint isn't blocked.
-  refreshLauncherProposals().catch(() => { /* ignore */ });
+  refreshLauncherProposals();
   // β.5 — pull fresh pin + mute state, then RE-PAINT (not re-enter showLauncher — see paintLauncher)
   // so a just-toggled state shows immediately, without looping.
   //
@@ -4255,23 +4256,20 @@ async function onLeaveCircle(id, circle) {
 // "needs your attention" badge keeps the launcher legible.
 let launcherProposals = {};
 let launcherGov = null;   // the shell's governance binding, built once for the badge's read
-async function refreshLauncherProposals() {
-  const next = {};
-  for (const c of circlesCache) {
-    let n = 0;
-    try {
-      // the shared read the phone's launcher uses too (its roster, its kept closes): never a fold of the shell's own
-      if (govShellRail) n += (await openPolicyProposals(launcherGov ??= shellGovernance(), c.id)).proposals.length;
-    } catch { /* ignore */ }
-    try { n += await agentRequestStore.countPending(c.id); } catch { /* ignore */ }
-    if (n > 0) next[c.id] = n;
-  }
-  const sameKeys = Object.keys(next).length === Object.keys(launcherProposals).length
-    && Object.keys(next).every((k) => next[k] === launcherProposals[k]);
-  launcherProposals = next;
-  // a background count: repaint the circles list only when it is the tab showing
-  if (!sameKeys && getActiveCircle() == null && _activeTab === 'circles') showLauncher();
-}
+const refreshLauncherProposals = createProposalCounts({
+  circleIds: () => circlesCache.map((c) => c.id),
+  countFor: async (id) => {
+    // the shared read the phone's launcher uses too (its roster, its kept closes): never a fold of the shell's own
+    const votes = govShellRail ? await openPolicyProposals(launcherGov ??= shellGovernance(), id).then((r) => r.proposals.length, () => 0) : 0;
+    return votes + await Promise.resolve(agentRequestStore.countPending(id)).catch(() => 0);
+  },
+  onCounts: (counts) => {
+    launcherProposals = counts;
+    // a background count: repaint the circles list only when it is the tab showing
+    if (getActiveCircle() == null && _activeTab === 'circles') showLauncher();
+  },
+});
+refreshLauncherProposals.follow(eventLog);   // a proposal or a vote that lands
 
 // Nearby screen on web. mDNS isn't live in the browser
 // (substrate path is mobile-only today), so peers stay [] and the
@@ -9959,7 +9957,7 @@ async function showSettings(id) {
       try { await gov.vote({ circleId: id, proposalId: a.proposalId, choice }); } catch { /* it stays open; the note says so */ }
       try { working = await policyStore.get(id); entryPolicy = working; } catch { /* keep the form */ }
       try { ({ proposals: pending } = await openPolicyProposals(gov, id)); } catch { /* */ }
-      refreshLauncherProposals().catch(() => { /* ignore */ });
+      refreshLauncherProposals.now(id);
       rerender();
     };
     return { text: t('circle.settings.proposal_from', { who: a.who, what: policyChangeText(a.changes, t) }), onAccept: () => answer('yes'), onDecline: () => answer('no') };
@@ -10102,7 +10100,7 @@ async function showSettings(id) {
       try { ({ proposals: pending } = await openPolicyProposals(gov, id)); } catch { /* */ }
       // refresh the launcher's voorstellen badge map so the
       // tile reflects the new pending count on the next launcher visit.
-      refreshLauncherProposals().catch(() => { /* ignore */ });
+      refreshLauncherProposals.now(id);
       showDetail(id);
     },
   });

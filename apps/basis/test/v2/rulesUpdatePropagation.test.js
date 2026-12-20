@@ -71,6 +71,12 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     node._routerRef.fn = (env) => (env?.payload?.subtype === 'circle-governance-catchup-request' ? undefined : live(env));
     return () => { node._routerRef.fn = live; };
   };
+  /** This device was not told what the founder sent at the making: it joined too long after it to be told again. */
+  const wasNotToldAgain = (node) => {
+    const live = node._routerRef.fn;
+    node._routerRef.fn = (env) => (env?.payload?.subtype === 'circle-governance-broadcast' ? undefined : live(env));
+    return () => { node._routerRef.fn = live; };
+  };
 
   it('an admin edit reaches the member live: their local head advances and their OWN stale banner lights', async () => {
     [A, B] = await Promise.all([
@@ -182,6 +188,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     wireMembershipReceiver(C);
     // neither member answers C's one ask for the governance lane at the join: the lane has aged out
     for (const n of [A, B]) onTestFinished(answersNoGovernance(n));
+    onTestFinished(wasNotToldAgain(C));
     const okJoin = await joinExistingCircle(A, C, { groupId: CIRCLE, handle: 'cee' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([A, C], CIRCLE);
@@ -244,6 +251,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     let CIRCLE2;
     await createCircle(A, { setId: (id) => { CIRCLE2 = id; }, name: 'Laat' });
     onTestFinished(answersNoGovernance(A));
+    onTestFinished(wasNotToldAgain(B));
     const okJoin = await joinExistingCircle(A, B, { groupId: CIRCLE2, handle: 'bee' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE2);
@@ -283,6 +291,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     await D.agent.sa.addSecureTransport('relay', tx);
     D._busTransport = tx;
     wireMembershipReceiver(D);
+    wasNotToldAgain(D);
     const built = await buildCircleInviteUri({ callSkill: aCall, circleId: CIRCLE3, adminPeerAddr: A.agent.circleSelf?.(CIRCLE3)?.webid ?? A.pubKey });
     const raw = String(built.uri).replace(/^onderling-invite:[/]*/i, '');
     const invite = JSON.parse(Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));

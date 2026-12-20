@@ -6543,7 +6543,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     });
     const { lateRecipients, isDeparture, adminsOf, retellDeparture, tellLateRecipients, rosterAddressesOf, ...waits } = createLateRecipientWaits({
       deviceLog: opts.deviceLog, windowMs: opts.lateRecipientWindowMs, callSkill: (...a) => callSkill(...a), circleAddressFor, circleSelfRef,
-      myKey: () => chatId.pubKey, canTell: () => Boolean(membershipEmit),
+      myKey: () => chatId.pubKey, canTell: () => Boolean(membershipEmit), governanceStatements: (cid) => governanceRail?.storedStatements?.(cid) ?? [],
     });
     addressReinstatedRef.current = lateRecipients; tellLateRecipientsRef.current = tellLateRecipients; contentFansRef.current = waits;
     seedWaitingRef.current = waits.seedWaiting; unreachableMembersRef.current = waits.unreachableMembers;

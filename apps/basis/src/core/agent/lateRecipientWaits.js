@@ -8,10 +8,15 @@ import { makeLateRecipientRetell } from '../../v2/membershipLateRecipient.js';
 import { awaitingChatRecipients, ON_ITS_WAY, CHAT_STATEMENT_BROADCAST } from '../../v2/chatRail.js';
 import { classifyFanOut, fanOutReason } from '@onderling/kring-host/circleBroadcast';
 import { ITEMS_BROADCAST } from '../../v2/itemsRail.js';
+import { isReportStatementKind, reportRetellTo } from '../../v2/reportLane.js';
 
 const CHAT_FAN = 'broadcastCircleChatStatement';
-/** The content lanes' fans, by the kind of copy each sends: what is remembered for a member it did not reach. */
-const CONTENT_FANS = Object.freeze({ [CHAT_STATEMENT_BROADCAST]: CHAT_FAN, [ITEMS_BROADCAST]: 'broadcastCircleItems' });
+const REPORT_FAN = 'broadcastCircleReport';
+/** The content and governance lanes' fans, by the kind of copy each sends: what is remembered for a member it did not reach. */
+const CONTENT_FANS = Object.freeze({
+  [CHAT_STATEMENT_BROADCAST]: CHAT_FAN, [ITEMS_BROADCAST]: 'broadcastCircleItems',
+  'circle-governance-broadcast': 'broadcastCircleGovernance', 'circle-report-broadcast': REPORT_FAN,
+});
 const REFUSED = (out) => (out?.outcomes ?? []).filter((o) => o?.outcome === 'peer-unreachable' && o.addr);
 
 /**
@@ -22,9 +27,10 @@ const REFUSED = (out) => (out?.outcomes ?? []).filter((o) => o?.outcome === 'pee
  * @param {(circleId: string) => string|null} a.circleAddressFor  the address this device presents there
  * @param {(circleId: string) => string|null} a.circleSelfRef     who this device is in that circle
  * @param {() => string} a.myKey                   this device's own key
+ * @param {(circleId: string) => Array<object>} [a.governanceStatements]  the circle's governance statements held here (who filed a report)
  * @param {() => boolean} a.canTell                whether this device can say a membership statement yet
  */
-export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circleAddressFor, circleSelfRef, myKey, canTell }) {
+export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circleAddressFor, circleSelfRef, myKey, canTell, governanceStatements = () => [] }) {
   // A LINE THAT WAITS FOR A MEMBER WITHOUT AN ADDRESS: msgId → { refs: the member refs it still waits for, of }, the RAM mirror
   // of the log's `on-its-way` entries (awaitingChatRecipients)
   const waitingByMsg = new Map();
@@ -91,7 +97,13 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
   // hold yet is reached nowhere — not held — so an item or a chat line fanned in that moment never reached them (the
   // household bot writing in a circle it had just joined). Each is remembered like a membership statement and told
   // again, by its own lane's broadcast as the circle, when that member's address lands; never at the global key.
-  const retellBy = (op, args) => (cid, st, { only = null } = {}) => callSkill('pinboard', op, { ...args, groupId: cid, event: st, ts: Date.now(), ...(only ? { only } : {}) });
+  // The governance lane as well: a vote that never came leaves a removal it decides undone on that member's device.
+  const retellBy = (op, args) => async (cid, st, { only = null } = {}) => {
+    if (!isReportStatementKind(st?.body?.kind)) return callSkill('pinboard', op, { ...args, groupId: cid, event: st, ts: Date.now(), ...(only ? { only } : {}) });
+    // a REPORT is told again to its readers alone, worked out now; a re-tell that names nobody is never the whole circle
+    const to = await reportRetellTo(st, { circleId: cid, only, statements: governanceStatements(cid) }, { callSkill });
+    return to.length ? callSkill('pinboard', REPORT_FAN, { groupId: cid, event: st, msgId: args.msgId, ts: Date.now(), to }) : null;
+  };
   const isContentFan = (op, args) => Object.values(CONTENT_FANS).includes(op) && typeof args?.groupId === 'string' && Boolean(args?.event?.body?.hash);
   /** Before a content fan goes (every shell's send passes here): remembered against the addresses known now. */
   const contentFanStarts = async (op, args) => {

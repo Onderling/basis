@@ -52,6 +52,10 @@ device of yours, with your recovery words. After that the lost device is out of 
 and it cannot read or write there any more. A member whose device was off when you removed it may still take the lost
 device for you until their app catches up; a member who stays away keeps doing so.
 
+One exception, in a circle you manage: if someone changed the app on the lost device and used it to shut your other
+devices out of that circle's key before you removed it, it can read on there until a device that still has the key takes
+it out.
+
 On a phone you have just restored, the app asks the other members first. If nobody is online it asks for up to two
 minutes, then says it could not finish. Nothing has changed then, the lost device still counts as yours, and you try
 again later.

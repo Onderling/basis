@@ -38,6 +38,17 @@ const NON_ROSTER_READS = new Set([
   'listGroupChatHistory', 'listMyHandle', 'getGroupInvite', 'listGrants', 'getPolicy', 'briefSummary',
 ]);
 
+/**
+ * Pinboard writes that can change the roster of THE CIRCLE THEY NAME and of no other: a member's address, a redemption
+ * and the rules go into that circle's own rows, the two broadcasts write none. Each comes once per member at a join, and
+ * each used to empty the whole window, so every other circle's roster was folded again for one that had not changed.
+ * An op goes on this list only when its handler was read; every other write empties the window as before.
+ */
+const WRITES_OF_ONE_CIRCLE = new Set([
+  'recordCircleAddressAnnouncement', 'recordRemoteRedemption', 'recordGroupRulesUpdate',
+  'broadcastCircleMembership', 'broadcastCircleAddresses',
+]);
+
 export function isRosterRead(opId) { return ROSTER_READ_OPS.includes(opId); }
 
 /** UNDER TEST ONLY (test/support/rosterReentryCheck.setup.js): told the key of every read any window refuses, so a test
@@ -55,7 +66,7 @@ export function rosterReentryCheckSet() { return reentryCheck !== null; }
  *   is refused at once instead of being handed the read that is asking (which waits on itself and never answers).
  *   Absent on the phone and the web (no async context there); concurrency alone cannot tell a re-entry from a sibling.
  * @param {(key: string) => void} [deps.onReentry]  told the key of each refused read (the agent logs it)
- * @returns {{ read, afterWrite, invalidate, invalidateAll, size, reentries }}
+ * @returns {{ read, kept, afterWrite, invalidate, invalidateAll, size, reentries }}
  */
 export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => Date.now(), context = null, onReentry = null } = {}) {
   const entries = new Map();   // key → { at, promise, circleId, token, settled } — token: this run's mark in the context
@@ -106,10 +117,36 @@ export function createRosterReadCache({ ttlMs = ROSTER_READ_TTL_MS, now = () => 
       promise.catch(() => { if (entries.get(key)?.promise === promise) entries.delete(key); });
       return promise;
     },
-    /** A pinboard op that may have changed a roster went through the waist: forget everything. */
-    afterWrite(opId) {
+    /**
+     * ONE CIRCLE'S PART OF THE CIRCLE LIST, kept for who asked (a persona has its own): the list folds every circle it
+     * names, and a change in one says nothing about the others. It stands in the same window under its own circle, so
+     * whatever drops that circle's roster drops this with it; WHICH circles are on the list is read each time, never
+     * kept. An answer of null (nothing to say yet) or a failure is not kept. The list that used it is no younger than
+     * the oldest part in it, so no answer outlives the window by standing in another.
+     * @param {string} circleId
+     * @param {string} self   who asks
+     * @param {() => Promise<any>} run
+     */
+    async kept(circleId, self, run) {
+      const key = `part|${circleId}|${self ?? ''}`;
+      let e = entries.get(key);
+      if (!e || now() - e.at >= ttlMs) {
+        e = { at: now(), promise: Promise.resolve().then(run), circleId, token: {}, settled: false };
+        entries.set(key, e);
+      }
+      const drop = () => { if (entries.get(key) === e) entries.delete(key); };
+      let part;
+      try { part = await e.promise; } catch (err) { drop(); throw err; }
+      if (part == null) drop();
+      const list = entries.get(keyFor('listMyCircles', {}));
+      if (list && e.at < list.at) list.at = e.at;
+      return part;
+    },
+    /** A pinboard op that may have changed a roster went through the waist: forget its circle, or everything. */
+    afterWrite(opId, circleId = null) {
       if (isRosterRead(opId) || NON_ROSTER_READS.has(opId)) return;
-      invalidateAll();
+      if (WRITES_OF_ONE_CIRCLE.has(opId) && typeof circleId === 'string' && circleId) invalidate(circleId);
+      else invalidateAll();
     },
     invalidate,
     invalidateAll,

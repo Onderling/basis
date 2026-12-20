@@ -367,6 +367,7 @@ import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven 
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
 import { createOpenDecisions } from '../../../../basis/src/v2/openDecisions.js';
+import { FALLBACK_OFFER_ACTION } from '../../../../basis/src/v2/addressFallback.js';
 import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
 import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
@@ -4123,11 +4124,12 @@ function CircleDetail({
   // fanned: the offer is about MY setting, and broadcasting it would tell the circle I have it off.
   useEffect(() => {
     if (typeof registerCircleBotSink !== 'function') return undefined;
-    registerCircleBotSink(({ messageKey, costKey, actionKey } = {}) => {
+    registerCircleBotSink(({ messageKey, costKey, actionKey, takenBack } = {}) => {
+      if (takenBack) { setStreamTick((n) => n + 1); return; }   // a line left the log: paint without it
       const text = [messageKey && t(messageKey), costKey && t(costKey)].filter(Boolean).join(' ');
       if (!text) return;
       // The one-tap accept rides the EXISTING bubble-button pipeline (`onBubbleButton` routes by id).
-      const buttons = actionKey ? [{ id: 'delivery:allow-fallback', label: t(actionKey) }] : undefined;
+      const buttons = actionKey ? [{ id: FALLBACK_OFFER_ACTION, label: t(actionKey) }] : undefined;
       appendCircleMessage({ actor: 'bot', text, buttons, scope: 'self' });
     });
     return () => registerCircleBotSink(null);
@@ -4575,7 +4577,7 @@ function CircleDetail({
   // otherwise (B clarification candidate) → bind the id + re-run.
   const onBubbleButton = useCallback((button) => {
     // One-tap fallback accept (the offer bubble's button) — App owns the store + offer.
-    if (button?.id === 'delivery:allow-fallback') { onAcceptFallback?.(); return; }
+    if (button?.id === FALLBACK_OFFER_ACTION) { onAcceptFallback?.(); return; }
     // The caretaker signing for the appointment nobody made (the notice bubble's button).
     if (button?.id === 'caretaker:acknowledge') { acknowledgeCaretakerNotice(); return; }
     // "A decision opened" leads in: the Decisions screen, the same target as the circle menu's entry (web parity)

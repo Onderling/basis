@@ -300,8 +300,9 @@ export {
   takeUpPointByHand,     // recorded as the person's own, then taken up: the points screen's add and the add-contact sheet's tap
 } from './v2/connectionPoints.js';
 export {
-  createFallbackOffer, fallbackOfferStateIo, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,
+  createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,
 } from './v2/addressFallback.js';
+export { membersStillWithoutAddress } from './v2/missingAddresses.js';
 // Re-exported THROUGH the composer: a shell imports basis and nothing else from apps/
 // (`shellLayering.test.js`), so basis-mobile reaches pinboard's fallback-report hook via here.
 export { setAddressFallbackReportHook } from '@onderling-app/pinboard';

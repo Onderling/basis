@@ -52,7 +52,7 @@ import { makeGiveUpConsumers } from '../basis/src/v2/deliveryGiveUp.js';
 import {
   makeReceiptSender, asyncStorageDeliveryIo, createDeliverySettingsStore,
   setDeliverySettingsChangedHook,
-  createFallbackOffer, fallbackOfferStateIo, setAddressFallbackReportHook,
+  createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, membersStillWithoutAddress, setAddressFallbackReportHook,
   // #36 — the retention choice comes from the parameter register, applied to the shared EventLog at boot.
   retentionFromDays,
 } from '@onderling-app/basis';
@@ -227,6 +227,12 @@ export default function App() {
     fallbackOfferRef.current = createFallbackOffer({
       // Its memory across restarts: a declined offer stays declined for its cooldown, not until the next boot.
       io: fallbackOfferStateIo(sealedKeyValue(AsyncStorage, { name: 'the fallback offer', overwritable: true })),   // a remembered 'no': lost, the offer is simply made again (L1115)
+      // only about members who stay without an address, and gone again when they have one
+      stillWithout: membersStillWithoutAddress((...a) => bundleRef.current.callSkill(...a)),
+      onReached: () => {
+        pendingFallbackOfferRef.current = null;
+        if (takeBackFallbackOffer(eventLogRef.current)) circleBotSinkRef.current?.({ takenBack: true });
+      },
       onOffer: (payload) => {
         const sink = circleBotSinkRef.current;
         if (sink) { sink(payload); fallbackOfferRef.current.decline(); }
@@ -756,6 +762,7 @@ export default function App() {
             bootError={bootError}
             eventLog={eventLogRef.current}
             chatStoredReceipt={(info) => chatReceiptSenderRef.current(info)}
+            addressesLearned={() => fallbackOfferRef.current?.recheck()}
             deliveryStateMap={deliveryStateMapRef.current}
             circleRecipePendingStore={circleRecipePendingStoreRef.current}
             circleRecipeDedup={circleRecipeDedupRef.current}

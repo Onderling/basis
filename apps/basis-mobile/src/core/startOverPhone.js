@@ -8,11 +8,20 @@ import { storageName } from '../../../basis/src/v2/storageRegister.js';   // eve
 import { makeSecureStoreRootKeyStore } from './secureStoreRootKeyStore.js';
 
 /**
+ * Whether THIS RUN of the app has cleared the phone, done or half way. What an earlier start built here (stores, pods,
+ * vaults with the old key) outlives the clear, so after it nothing boots in this run: App.js asks for the restart. Kept
+ * by the module, not by a screen: Android may build the screens again inside the same run.
+ */
+let clearedInThisRun = false;
+export const phoneClearedInThisRun = () => clearedInThisRun;
+
+/**
  * This phone's clear: every AsyncStorage key but the mark (the app's own storage), the key door's seed, and the files
  * the app keeps (`<documentDirectory>/attachments/`, the attachment blobs). Files the person saved OUT of the app are
  * not the app's to remove.
  */
 export async function wipePhone({ AsyncStorage, SecureStore, FileSystem = null }) {
+  clearedInThisRun = true;
   await wipeKeyValueStorage(AsyncStorage, `${storageName('vaultOwnerRoot')}${START_OVER_PENDING_KEY}`);
   try { await makeSecureStoreRootKeyStore(SecureStore).deleteSeed(); } catch { /* nothing held there */ }
   if (FileSystem?.documentDirectory) {

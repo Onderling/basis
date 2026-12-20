@@ -4279,7 +4279,7 @@
       "doc": "Thread line after sharing."
     },
     "reach_not_shared_address": {
-      "text": "Je kaart is niet gedeeld: er staat geen adres op. Je adres wordt nu nooit gedeeld; dat kun je wijzigen onder Mijn gegevens.",
+      "text": "Je kaart is niet gedeeld: er staat geen adres op. Je adres wordt nu nooit gedeeld; dat kun je wijzigen bij Instellingen → Verbinding.",
       "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
     },
     "reach_not_shared_self": {
@@ -7684,11 +7684,11 @@
       "doc": "Start-screen choice: the tab used last on this device."
     },
     "devices_needs_phrase": {
-      "text": "Dit apparaat deelt je eigen gegevens nog niet met je andere apparaten: typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken).",
+      "text": "Dit apparaat deelt je eigen gegevens nog niet met je andere apparaten: typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken).",
       "doc": "My data, devices section, on a device without the recovery seal: its own lanes carry nothing until the phrase is typed once."
     },
     "history_needs_phrase": {
-      "text": "Nog niet: typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken).",
+      "text": "Nog niet: typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken).",
       "doc": "history mirror state line on a device that has no recovery seal yet."
     },
     "history_waiting": {
@@ -9278,7 +9278,7 @@
     "title": "Dit apparaat toevoegen",
     "ceremony": "Dit apparaat wordt toegevoegd",
     "body": {
-      "text": "Typ de herstelzin van dit account om dit apparaat toe te voegen. Heb je een herstelbestand? Laad het daarna (Mijn gegevens → Herstelbestand laden): dan zijn je kringen er meteen. De herstelzin zelf wordt nooit opgeslagen.",
+      "text": "Typ de herstelzin van dit account om dit apparaat toe te voegen. Heb je een herstelbestand? Laad het daarna (Instellingen → Herstel → Herstelbestand laden): dan zijn je kringen er meteen. De herstelzin zelf wordt nooit opgeslagen.",
       "doc": "The add-a-device ceremony: the phrase is what adds the device; the recovery file (sealed to the phrase) comes after and brings the circles' member lists."
     },
     "mnemonic_placeholder": "Herstelzin (24 woorden)",
@@ -9330,15 +9330,15 @@
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
     "done_adding": "Klaar. Beide apparaten blijven werken.",
     "done_devices": "Ingetrokken apparaten:",
-    "retire_working": "Je andere apparaten worden buiten gebruik gezet. Een apparaat dat je net hebt hersteld, vraagt het eerst aan de andere leden: is er niemand online, dan duurt dat tot twee minuten. Komt er geen antwoord, dan verandert er niets en kun je het later opnieuw proberen.",
+    "retire_working": "Je andere apparaten worden buiten gebruik gezet. Een apparaat dat je net hebt hersteld, vraagt het eerst aan de andere leden: is er niemand online, dan kan dat een paar minuten duren. Antwoordt niet elke kring, dan weigeren je eigen apparaten de andere wel vanaf nu, maar je kringen zien die nog als jou. Probeer het dan later opnieuw.",
     "held_silent_line": "In {{circle}} kwam geen antwoord van {{names}}.",
     "silent_line": "Niet bereikt: {{names}}. Bij hen kan je oude apparaat nog voor jou doorgaan. Is dat zo, doe dit dan nog een keer als ze terug zijn.",
     "err_not_yours": "Dat bestand is niet gemaakt met jouw herstelzin.",
     "err_unreadable": "Dat is geen herstelbestand.",
     "err_pod_empty": "Je pod heeft nog geen kringen voor je. Laad een herstelbestand, of vraag iemand in elke kring je opnieuw uit te nodigen.",
-    "err_pod_failed": "Het inloggen op je pod is niet afgerond. Er is niets veranderd; je kunt het opnieuw proberen onder Mijn gegevens.",
+    "err_pod_failed": "Het inloggen op je pod is niet afgerond. Er is niets veranderd; je kunt het opnieuw proberen bij Instellingen → Mijn gegevens.",
     "err_failed": "Dat is niet gelukt.",
-    "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, ondertekent het daar niets, en geldt je oude apparaat in die kringen nog als jij.",
+    "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, gaat het buiten gebruik zetten niet door, en geldt je oude apparaat in al je kringen nog als jij.",
     "alone_line": "Volgens je herstelbestand was je de enige in: {{circles}}. Niemand anders kan daar je geschiedenis nakijken. Is er sindsdien niemand bijgekomen, zeg dat dan: het buiten gebruik zetten gaat dan door zodra je andere kringen ook hebben geantwoord.",
     "alone_button": "Ik was de enige in deze kringen",
     "no_point_line": "Dit apparaat heeft geen verbindingspunt, en daarlangs bereiken de anderen in die kringen het. Stel er een in bij Instellingen, Verbinding, en probeer het dan opnieuw."
@@ -9350,7 +9350,7 @@
     "submit": "Mijn andere apparaten intrekken",
     "done": "Klaar. Je andere apparaten zijn overal ingetrokken; dit apparaat gaat verder.",
     "failed": "Dat is niet gelukt.",
-    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nDeze kringen zien die apparaten nog als jou tot je geschiedenis terug is op dit apparaat: {{circles}}. Meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw.",
+    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nAl je kringen zien die apparaten nog als jou tot dit gelukt is. Je geschiedenis is op dit apparaat nog niet terug in: {{circles}}. Meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw.",
     "outcome_partial_key": "Je andere apparaten zijn ingetrokken, maar je eigen sleutel kon niet overal worden vernieuwd. Tot dat lukt, kan het verloren apparaat op sommige plekken nog voor jou doorgaan. Doe dit nog een keer; helpt dat niet, doe het dan op een ander apparaat van je."
   },
   "revoke": {
@@ -9516,7 +9516,7 @@
         "doc": "the word in a recovery file's name (onderling-<word>-<local time>.json); letters, digits and dashes only."
       },
       "err_needs_phrase": {
-        "text": "Typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken); daarna maakt het weer back-ups.",
+        "text": "Typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken); daarna maakt het weer back-ups.",
         "doc": "export refused on a device that has no recovery seal yet (enrolled before it existed): how to get it."
       }
     },

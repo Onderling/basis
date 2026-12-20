@@ -3514,10 +3514,11 @@ in it, and every grant opens the key with that one: nobody could be let in until
   when the circle answers takes out who left.
 - A new version is above the highest the file AND the lane hold.
 - A key that the lane holds at or above the file's version and the file does not (it came late, or another admin without a
-  pod made it in their own file) is taken INTO the file, no rotation. When it reaches a key this device took out, or one
-  noted for a person who is out, the owner's round rotates once, above both: to the file's holders, less who is out, and
-  less whom the late key does not reach unless this device's roster has them standing. So two admins who each took out
-  another device arrive at the same holders. A brake besides (`keys.rotatePastMax` in `keys.rotatePastWindowMs`, per key
+  pod made it in their own file) is taken INTO the file, no rotation. When it reaches a key this device took out or
+  banned (and the roster does not have standing again), or one this device NOTED for a person who is out, the owner's
+  round rotates once, above both: to the file's holders, less who is out, and less whom the late key does not reach
+  unless this device's roster has them standing. So two admins who each took out another device arrive at the same
+  holders. A brake besides (`keys.rotatePastMax` in `keys.rotatePastWindowMs`, per key
   taken out), for rosters that differ for a while. A device whose self is no admin any more rotates past nothing. The
   round also runs when a key statement lands.
 - The new phone opens, grants and rotates with the key of its own address, which the circle's key already lists (the entry
@@ -3525,9 +3526,10 @@ in it, and every grant opens the key with that one: nobody could be let in until
 
 **Limits, named:** the hold also lifts when the person's own history was read back from a pod and the answer window ended;
 a circle whose members were all offline then counts as answered. A late key that reaches a removed person's device which
-this device never noted is taken, not rotated past: nothing tells it from a holder another admin let in. Until the round
-has run, a member can seal under a late key that a removed person holds; where the brake held, until a round after the
-window.
+this device never noted is taken, not rotated past. The round looks at its own notes and at what it took out, not at the
+addresses the removed person had vouched for, so such a device reads on under that key, also where its address is known.
+Until the round has run, a member can seal under a late key that a removed person holds; where the brake held, until a
+round after the window.
 
 **Alternative:** *rotate past every key the file does not know*: two admins without a pod would go on above each other for
 ever. *Carry the key in the recovery file*: the file would then open the circle for whoever finds it, and it is
@@ -3537,7 +3539,7 @@ as old as its last export.
 
 **Status:** decided; built with this entry.
 
-**Limits for a person:** unchanged
+**Limits for a person:** changed, Remove a lost device
 
 **Context:** each device made a random second key per circle, the controller key, and kept it in its vault. It stood in the
 circle's key without an address, a person or a device. A retire takes out the addresses of a lost phone and could not see

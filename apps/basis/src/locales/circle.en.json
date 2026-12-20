@@ -4274,7 +4274,7 @@
       "doc": "Thread line after sharing."
     },
     "reach_not_shared_address": {
-      "text": "Your card was not shared: it has no address on it. Your address is set to never be shared; you can change that under My data.",
+      "text": "Your card was not shared: it has no address on it. Your address is set to never be shared; you can change that under Settings → Connection.",
       "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
     },
     "reach_not_shared_self": {
@@ -7682,11 +7682,11 @@
       "doc": "Start-screen choice: the tab used last on this device."
     },
     "devices_needs_phrase": {
-      "text": "This device does not share your own data with your other devices yet: type your recovery phrase once on this device (My data → Personas on this device, tick nothing).",
+      "text": "This device does not share your own data with your other devices yet: type your recovery phrase once on this device (Settings → Recovery → Personas on this device, tick nothing).",
       "doc": "My data, devices section, on a device without the recovery seal: its own lanes carry nothing until the phrase is typed once."
     },
     "history_needs_phrase": {
-      "text": "Not yet: type your recovery phrase once on this device (My data → Personas on this device, tick nothing).",
+      "text": "Not yet: type your recovery phrase once on this device (Settings → Recovery → Personas on this device, tick nothing).",
       "doc": "history mirror state line on a device that has no recovery seal yet."
     },
     "history_waiting": {
@@ -9283,7 +9283,7 @@
     "title": "Add this device",
     "ceremony": "Enrolling this device",
     "body": {
-      "text": "Type this account's recovery phrase to add this device. Have a recovery file? Load it afterwards (My data → Load a recovery file) and your circles are there at once. The phrase itself is never stored.",
+      "text": "Type this account's recovery phrase to add this device. Have a recovery file? Load it afterwards (Settings → Recovery → Load a recovery file) and your circles are there at once. The phrase itself is never stored.",
       "doc": "The add-a-device ceremony: the phrase is what adds the device; the recovery file (sealed to the phrase) comes after and brings the circles' member lists."
     },
     "mnemonic_placeholder": "Recovery phrase (24 words)",
@@ -9335,15 +9335,15 @@
     "done_loud": "Done. Your old phone can no longer act as you in any circle. Whatever it already read stays read; nothing new reaches it.",
     "done_adding": "Done. Both devices keep working.",
     "done_devices": "Devices retired:",
-    "retire_working": "Retiring your other devices. A device you just restored asks the other members first: with nobody online that takes up to two minutes. If no answer comes, nothing changes and you can try again later.",
+    "retire_working": "Retiring your other devices. A device you just restored asks the other members first: with nobody online that can take a few minutes. If not every circle answers, your own devices do refuse the others from now on, but your circles still see those as you. Then try again later.",
     "held_silent_line": "In {{circle}} no answer came from {{names}}.",
     "silent_line": "Not reached: {{names}}. Your old device may still count as you with them. If so, do this once more when they are back.",
     "err_not_yours": "That file was not made with your recovery phrase.",
     "err_unreadable": "That is not a recovery file.",
     "err_pod_empty": "Your pod holds no circles for you yet. Load a recovery file, or ask someone in each circle to invite you again.",
-    "err_pod_failed": "The sign-in to your pod did not finish. Nothing changed; you can try again under My data.",
+    "err_pod_failed": "The sign-in to your pod did not finish. Nothing changed; you can try again under Settings → My data.",
     "err_failed": "That did not work.",
-    "err_history_loading": "Your old device is not retired yet. This device could not check your history yet in: {{circles}}. Until it can, it signs nothing there, and your old device still counts as you in those circles.",
+    "err_history_loading": "Your old device is not retired yet. This device could not check your history yet in: {{circles}}. Until it can, the retire does not go through, and your old device still counts as you in all your circles.",
     "alone_line": "Your recovery file says you were the only one in: {{circles}}. Nobody else can check your history there. If nobody joined since, say so: the retire then goes on once your other circles have answered too.",
     "alone_button": "I was the only one in these",
     "no_point_line": "This device has no connection point, and that is how the others in those circles reach it. Set one in Settings, Connection, then try again."
@@ -9355,7 +9355,7 @@
     "submit": "Retire my other devices",
     "done": "Done. Your other devices are retired everywhere; this one carries on.",
     "failed": "That did not work.",
-    "outcome_history_loading": "Your own devices and helpers refuse your other devices from now on.\nThese circles still see those devices as you until your history is back on this one: {{circles}}. Sign in to your pod, or come back online so that the other members' devices can answer, then try again.",
+    "outcome_history_loading": "Your own devices and helpers refuse your other devices from now on.\nAll your circles still see those devices as you until this has gone through. Your history is not back on this device yet in: {{circles}}. Sign in to your pod, or come back online so that the other members' devices can answer, then try again.",
     "outcome_partial_key": "Your other devices are retired, but your own key could not be renewed everywhere. Until it is, the lost device can still pass for you in some places. Do this once more; if that does not help, do it on another device of yours."
   },
   "revoke": {
@@ -9521,7 +9521,7 @@
         "doc": "the word in a recovery file's name (onderling-<word>-<local time>.json); letters, digits and dashes only."
       },
       "err_needs_phrase": {
-        "text": "Type your recovery phrase once on this device (My data → Personas on this device, tick nothing); after that it makes backups again.",
+        "text": "Type your recovery phrase once on this device (Settings → Recovery → Personas on this device, tick nothing); after that it makes backups again.",
         "doc": "export refused on a device that has no recovery seal yet (enrolled before it existed): how to get it."
       }
     },

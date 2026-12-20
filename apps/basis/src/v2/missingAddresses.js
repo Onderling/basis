@@ -6,7 +6,10 @@
  * decides as it always does: the address's own proof, and the member's word for it.
  *
  * BOTH WAYS IN ONE ASK. Two members who missed each other mostly missed both ways, and the one who did not ask would
- * still refuse the asker. So the answerer also tells the members the asker had missed where the asker is.
+ * still refuse the asker. So the answerer also tells the members the asker had missed where the asker is. They take that
+ * only with the asker's own word, and the answerer may not have heard it yet (an address told early stands on its list
+ * without). So the ask BRINGS the asker's own announcement, and that one is passed on: for the address the ask came from
+ * and the member that address belongs to, nothing else, after this device took it through its own announce door.
  *
  * Nobody missing: nothing more on the wire. Nobody holds it: no answer, and the next start asks again.
  */
@@ -54,16 +57,20 @@ export function missingAddressHooks({ agent, sendToPeer }) {
       return namesIn((await rowsOf(circleId)).filter((m) => m?.webid !== me && !addressesOf(m).length).map((m) => m?.webid));
     },
     /** Answer an ask that named some. Who may ask is settled before this (the catch-up's `mayServe`). */
-    tellAddresses: async ({ circleId, to, names }) => {
+    tellAddresses: async ({ circleId, to, names, own = null }) => {
       const wanted = new Set(namesIn(names));
       if (!wanted.size) return;
+      const said = own && typeof own === 'object' && own.circleId === circleId && own.circleAddress === to ? own : null;
+      if (said) {
+        try { await agent.takePeerMessage?.({ from: to, payload: { subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [said], ts: Date.now() } }); } catch { /* the answer does not wait on it */ }
+      }
       const rows = await rowsOf(circleId);
       const asker = rows.find((m) => addressesOf(m).includes(to))?.webid ?? null;
       const known = announcementsFromRoster({ members: rows, circleId });
       const found = known.filter((a) => wanted.has(a.memberWebid) && a.memberWebid !== asker);
       if (!found.length) return;
       await sendToPeer(to, { subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: found, ts: Date.now() }, { circleId });
-      const askers = known.filter((a) => a.memberWebid === asker);
+      const askers = said && said.memberWebid === asker ? [said] : known.filter((a) => a.memberWebid === asker);
       const me = selfWebidOf(agent, circleId);
       const missed = found.map((a) => a.memberWebid).filter((w) => w !== me);
       if (askers.length && missed.length) {

@@ -397,7 +397,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   const onMembershipLanded = membershipLanded(agent);
   agent.setMembershipReaction?.(onMembershipLanded);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onChange: onMembershipLanded, reactToNewOnly: true, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...missingAddressHooks({ agent, sendToPeer: sendPeer }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onNew: onMembershipLanded, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...missingAddressHooks({ agent, sendToPeer: sendPeer }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
     : null;
   // a circle restored from a file asks a stranger back once: the same registration the shared lane table makes
   agent.setRestoredAskBack?.((circleId, address, asker) => membershipCatchUp?.requestFrom(address, circleId, { asker, withOwnAddress: true }));
@@ -543,12 +543,12 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       // never received a policy signed before it joined (found 2026-11-13 by the phone's '+' walk: lists stayed off).
       // Reports are served only to their readers, as the shells narrow them.
       const govCatchUp = makeGovernanceCatchUp({
-        rail: govRail, sendToPeer: sendPeer, onChange, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: hold.answered(govRail),
+        rail: govRail, sendToPeer: sendPeer, onChange, onNew: onMembershipLanded, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: hold.answered(govRail),
         narrowServe: (statements, who) => narrowReportStatements(statements, who, { callSkill: (...a) => agent.callSkill(...a) }),
       });
       govCatchUpRef.current = govCatchUp;
       return {
-        'circle-governance-broadcast': makeCircleGovernancePeerHandler({ eventLog: chatEventLog, rail: govRail, onChange }),
+        'circle-governance-broadcast': makeCircleGovernancePeerHandler({ eventLog: chatEventLog, rail: govRail, onChange, onLanded: (cid) => onMembershipLanded(cid) }),
         [govCatchUp.subtypes.request]: govCatchUp.onRequest,
         [govCatchUp.subtypes.batch]:   govCatchUp.onBatch,
       };

@@ -4279,7 +4279,7 @@
       "doc": "Thread line after sharing."
     },
     "reach_not_shared_address": {
-      "text": "Je kaart is niet gedeeld: er staat geen adres op. Je adres wordt nu nooit gedeeld; dat kun je wijzigen onder Mijn gegevens.",
+      "text": "Je kaart is niet gedeeld: er staat geen adres op. Je adres wordt nu nooit gedeeld; dat kun je wijzigen bij Instellingen → Verbinding.",
       "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
     },
     "reach_not_shared_self": {
@@ -7684,11 +7684,11 @@
       "doc": "Start-screen choice: the tab used last on this device."
     },
     "devices_needs_phrase": {
-      "text": "Dit apparaat deelt je eigen gegevens nog niet met je andere apparaten: typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken).",
+      "text": "Dit apparaat deelt je eigen gegevens nog niet met je andere apparaten: typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken).",
       "doc": "My data, devices section, on a device without the recovery seal: its own lanes carry nothing until the phrase is typed once."
     },
     "history_needs_phrase": {
-      "text": "Nog niet: typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken).",
+      "text": "Nog niet: typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken).",
       "doc": "history mirror state line on a device that has no recovery seal yet."
     },
     "history_waiting": {
@@ -9278,7 +9278,7 @@
     "title": "Dit apparaat toevoegen",
     "ceremony": "Dit apparaat wordt toegevoegd",
     "body": {
-      "text": "Typ de herstelzin van dit account om dit apparaat toe te voegen. Heb je een herstelbestand? Laad het daarna (Mijn gegevens → Herstelbestand laden): dan zijn je kringen er meteen. De herstelzin zelf wordt nooit opgeslagen.",
+      "text": "Typ de herstelzin van dit account om dit apparaat toe te voegen. Heb je een herstelbestand? Laad het daarna (Instellingen → Herstel → Herstelbestand laden): dan zijn je kringen er meteen. De herstelzin zelf wordt nooit opgeslagen.",
       "doc": "The add-a-device ceremony: the phrase is what adds the device; the recovery file (sealed to the phrase) comes after and brings the circles' member lists."
     },
     "mnemonic_placeholder": "Herstelzin (24 woorden)",
@@ -9336,7 +9336,7 @@
     "err_not_yours": "Dat bestand is niet gemaakt met jouw herstelzin.",
     "err_unreadable": "Dat is geen herstelbestand.",
     "err_pod_empty": "Je pod heeft nog geen kringen voor je. Laad een herstelbestand, of vraag iemand in elke kring je opnieuw uit te nodigen.",
-    "err_pod_failed": "Het inloggen op je pod is niet afgerond. Er is niets veranderd; je kunt het opnieuw proberen onder Mijn gegevens.",
+    "err_pod_failed": "Het inloggen op je pod is niet afgerond. Er is niets veranderd; je kunt het opnieuw proberen bij Instellingen → Mijn gegevens.",
     "err_failed": "Dat is niet gelukt.",
     "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, gaat het buiten gebruik zetten niet door, en geldt je oude apparaat in al je kringen nog als jij.",
     "alone_line": "Volgens je herstelbestand was je de enige in: {{circles}}. Niemand anders kan daar je geschiedenis nakijken. Is er sindsdien niemand bijgekomen, zeg dat dan: het buiten gebruik zetten gaat dan door zodra je andere kringen ook hebben geantwoord.",
@@ -9516,7 +9516,7 @@
         "doc": "the word in a recovery file's name (onderling-<word>-<local time>.json); letters, digits and dashes only."
       },
       "err_needs_phrase": {
-        "text": "Typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken); daarna maakt het weer back-ups.",
+        "text": "Typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken); daarna maakt het weer back-ups.",
         "doc": "export refused on a device that has no recovery seal yet (enrolled before it existed): how to get it."
       }
     },

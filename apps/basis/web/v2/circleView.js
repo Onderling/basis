@@ -225,6 +225,8 @@ export function renderCircleView(container, {
     if (!was || container.dataset.circleId !== String(circle?.id ?? '')) return null;
     return { value: was.value, focused: document.activeElement === was, start: was.selectionStart, end: was.selectionEnd, menuOpen: attachMenuWasOpen(container, (s) => `circle-view__${s}`) };
   })();
+  // …and so does an open ⋯ menu: a change landing between its tap and the choice shut it
+  const moreWasOpen = container.dataset.circleId === String(circle?.id ?? '') && Boolean(container.querySelector?.('.circle-view__more-menu.is-open'));
   container.innerHTML = '';
   container.classList.add('circle-view');
   container.dataset.circleId = String(circle?.id ?? '');
@@ -296,6 +298,7 @@ export function renderCircleView(container, {
   if (moreActions.length > 0) {
     const menu = document.createElement('div');
     menu.className = 'circle-view__more-menu';
+    if (moreWasOpen) menu.classList.add('is-open');
     for (const a of moreActions) {
       const item = document.createElement('button');
       item.type = 'button';

@@ -1,3 +1,4 @@
+import { timed } from '../../v2/walkTimes.js';
 /**
  * Inbound peer-message subtype router. Bundle H (2026-05-27)
  * — lifted from the inline `onPeerMessage` block in
@@ -60,7 +61,7 @@ export function makePeerRouter({
       ? handlers[subtype]
       : null;
     const ctx = to ? { to } : {};
-    if (h) return _runSafe(h, from, payload, subtype, logger, ctx);
+    if (h) return timed(`handled ${kindWord(subtype)}`, () => _runSafe(h, from, payload, subtype, logger, ctx));
     // A NAMED subtype no handler takes (and the fallback, if any, refuses): this build does not understand it. The
     // verdict says which, so the agent can answer the sender once instead of dropping it in silence (notUnderstood.js).
     const named = typeof subtype === 'string' && subtype ? subtype : null;

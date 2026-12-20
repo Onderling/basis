@@ -18,12 +18,13 @@
  * @returns {(extraIds?: string[]|null, o?: { onRegistered?: () => void }) => Promise<void>}  settles when the round it got is
  *   registered AND announced; `onRegistered` is told as soon as the addresses stand
  */
+import { timed } from './walkTimes.js';
 import { createOneMoreAfter } from './singleFlight.js';
 
 export function createPresenceRounds({ register, announce, onWarn = (msg, err) => console.warn(msg, err?.message ?? err) }) {
-  const announceRound = createOneMoreAfter((ids) => announce(ids));
+  const announceRound = createOneMoreAfter((ids) => timed('presence announce', () => announce(ids)));
   const registerRound = createOneMoreAfter(async (ids) => {
-    const covered = await register(ids);
+    const covered = await timed('presence round', () => register(ids));
     const announced = covered?.length
       ? announceRound(covered).catch((err) => onWarn('[circle-address] announce failed:', err))
       : Promise.resolve();

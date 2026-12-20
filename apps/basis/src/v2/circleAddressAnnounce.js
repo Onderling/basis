@@ -43,6 +43,7 @@
  * recording. There is deliberately no second read here.
  */
 
+import { timed } from './walkTimes.js';
 import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND,
   circleAddressAnnouncement,
@@ -650,5 +651,5 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     }
     return { recorded, unproven, ...(recorded < proven.length || notAdmitted > 0 || notYet > 0 || early > 0 ? { refused: true } : {}) };
   };
-  return (fromPeerAddr, payload) => take(fromPeerAddr, payload);
+  return (fromPeerAddr, payload) => timed(`addresses taken in (${payload?.announcements?.length ?? 0})`, () => take(fromPeerAddr, payload));
 }

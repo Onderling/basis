@@ -29,6 +29,7 @@
  * look at".
  */
 
+import { timed } from './walkTimes.js';
 import { makeSyncSelection } from './syncSelection.js';
 import { bindCircleAddressKeysFor } from './householdRosterPairing.js';
 import { announceOwnCircleAddressIfChanged } from './circleAddressAnnounce.js';
@@ -87,7 +88,8 @@ export function presenceCircleIds(mine, ...lists) {
  * run after the alias is bound.
  * @returns {Promise<{circleIds: string[], identitiesInstalled: boolean, rostersFed: number, rosterFailures: number}>}
  */
-export async function primeCircleSecurity({ agent, circleIds = null, onWarn = null } = {}) {
+export const primeCircleSecurity = (a) => timed('presence prime', () => primeNow(a));
+async function primeNow({ agent, circleIds = null, onWarn = null } = {}) {
   const warn = typeof onWarn === 'function'
     ? onWarn
     : (msg, err) => console.warn(`[circle-security] ${msg}`, err?.message ?? err ?? '');

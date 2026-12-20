@@ -12,6 +12,7 @@
  * the shared helpers; otherwise the empty states show + create is a no-op.
  * Flagged for device verification.
  */
+import { timed } from '../../../../basis/src/v2/walkTimes.js';
 import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
@@ -469,7 +470,7 @@ function PersonaEditor({
         const cid = c?.id ?? c?.circleId;
         if (!cid) continue;
         const pol = await store.get(cid).catch(() => null);
-        m.set(cid, circleCarriesMedia(pol, await getCircleMediaComposition(cid, pol).catch(() => null)));
+        m.set(cid, circleCarriesMedia(pol, await timed('launcher media', () => getCircleMediaComposition(cid, pol)).catch(() => null)));
       }
       if (alive) setCarriesMedia(m);
     })();
@@ -1653,9 +1654,9 @@ export default function CircleLauncherScreen({
       const sources = resolveSkill
         ? circleSourcesFromAgent({ callSkill: resolveSkill, helpCircleName: () => helpCircleSpec(t).name, unnamedCircleName: () => t('circle.launcher.unnamed'), policyStore })
         : {};
-      const _l = await loadCircles(sources);
+      const _l = await timed('launcher list', () => loadCircles(sources));
       setCircles(_l);
-      setRemovedCircles(await loadRemovedCircles(sources));
+      setRemovedCircles(await timed('launcher removed', () => loadRemovedCircles(sources)));
       if (!circlesMarked.current) { circlesMarked.current = true; bootMark('launcher.circles', { n: _l.length }); }
       // G13 — feed the bundle's per-circle relay registration fresh ids (fire-and-forget, self-catching).
       bundle?.registerCirclePresence?.(_l.map((c) => c?.id).filter(Boolean));
@@ -1763,7 +1764,7 @@ export default function CircleLauncherScreen({
     const next = {};
     for (const c of circles) {
       try {
-        const n = govPolicy ? (await openPolicyProposals(govPolicy, c.id)).proposals.length : 0;
+        const n = govPolicy ? (await timed('launcher proposals', () => openPolicyProposals(govPolicy, c.id))).proposals.length : 0;
         if (n > 0) next[c.id] = n;
       } catch { /* skip this circle */ }
     }

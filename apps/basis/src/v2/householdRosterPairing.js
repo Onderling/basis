@@ -13,6 +13,7 @@
  * @returns {Promise<number>} how many peers were (re-)added (deduped by the agent).
  */
 
+import { timed } from './walkTimes.js';
 import { makeSyncSelection } from './syncSelection.js';
 import { bindCircleAddressKeys } from './circleAddressKeys.js';
 export async function feedHouseholdRoster({ agent, circleId } = {}) {
@@ -158,7 +159,8 @@ export async function reindexCircle({ agent, circleId } = {}) {
   return indexCircle(agent, circleId, Array.isArray(res?.members) ? res.members : []);
 }
 
-export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
+export const bindCircleAddressKeysFor = (a) => timed('members bound', () => bindNow(a));
+async function bindNow({ agent, circleId } = {}) {
   if (!agent || typeof agent.callSkill !== 'function' || !circleId) return { bound: 0, skipped: 0, members: [] };
   if (typeof agent.registerPeerAddress !== 'function') return { bound: 0, skipped: 0, members: [] };
   let res;
@@ -239,7 +241,8 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
  * @returns {Promise<{points: string[], registered: boolean, bound: number, skipped: number, pulling: Promise<boolean>}>}
  *   settles once presence and the binding are done; `pulling` settles when the pull is answered (true) or failed (false)
  */
-export async function makeCircleReachable({ agent, circleId, invite = null, recordPoints = null, registerCirclePresence, pullLanes, markPolicyPending = null } = {}) {
+export const makeCircleReachable = (a) => timed('join: reachable', () => reachableNow(a));
+async function reachableNow({ agent, circleId, invite = null, recordPoints = null, registerCirclePresence, pullLanes, markPolicyPending = null } = {}) {
   // a JOINED circle's posture is not known until its policy arrives: marked first, before anything can write in it
   if (typeof markPolicyPending === 'function' && circleId) { try { await markPolicyPending(circleId); } catch { /* the mark is best-effort */ } }
   let points = [];

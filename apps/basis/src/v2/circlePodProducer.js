@@ -387,7 +387,12 @@ export async function createCirclePodProducer({
       if (!podHolds) {
         throw Object.assign(new Error(`The circle's key copy on this device could not be read; nothing was changed (${circleId})`), { code: 'key-unreadable', what: 'group-key-copy' });
       }
-    } else if (saved) { try { await controlAgent.restoreIfEmpty(saved); } catch { /* fresh bootstrap below */ } }
+    } else if (saved) {
+      try { await controlAgent.restoreIfEmpty(saved); } catch (err) { console.warn(`[circlePods] the saved copy of circle ${circleId}'s key was not put back:`, err?.message ?? err); }
+      // THE COPY DID NOT GET BACK (the write failed) and there is still no file: a first key now would stand beside the
+      // circle's own, and be saved over the copy. No producer yet; the shell asks again and the copy is tried again.
+      if (mayMint && !(await controlAgent.keyStore.read())) throw notKnownYet('the saved copy of the circle\'s key could not be put back');
+    }
     // NO KEY FILE AND NO COPY OF IT: a first start, or an owner who restored on a new phone in a circle without a pod.
     // The circle may have its key all the same, on this device's key lane: a first key made beside it would give two
     // keys one version number, and a removed member could go on reading. So the lane's, once it answered.

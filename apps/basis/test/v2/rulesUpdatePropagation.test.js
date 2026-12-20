@@ -188,6 +188,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     wireMembershipReceiver(C);
     // neither member answers C's one ask for the governance lane at the join: the lane has aged out
     for (const n of [A, B]) onTestFinished(answersNoGovernance(n));
+    onTestFinished(wasNotToldAgain(C));
     const okJoin = await joinExistingCircle(A, C, { groupId: CIRCLE, handle: 'cee' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([A, C], CIRCLE);

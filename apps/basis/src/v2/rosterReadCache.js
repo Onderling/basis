@@ -37,17 +37,19 @@ export const ROSTER_READ_OPS = Object.freeze(['listGroupMembers', 'listGroupRost
 const NON_ROSTER_READS = new Set([
   'listFeed', 'listPosts', 'searchPosts', 'whoAmI', 'getCurrentGroup', 'listSkills', 'getProfile',
   'listGroupChatHistory', 'listMyHandle', 'getGroupInvite', 'listGrants', 'getPolicy', 'briefSummary',
+  'getGroupRules', 'getCurrentMembershipCode', 'getMyProfile', 'listMyHandles',
 ]);
 
 /**
  * Pinboard writes that can change the roster of THE CIRCLE THEY NAME and of no other: a member's address, a redemption
- * and the rules go into that circle's own rows, the two broadcasts write none. Each comes once per member at a join, and
+ * and the rules go into that circle's own rows, the broadcasts only send. Each comes once per member at a join, and
  * each used to empty the whole window, so every other circle's roster was folded again for one that had not changed.
  * An op goes on this list only when its handler was read; every other write empties the window as before.
  */
 const WRITES_OF_ONE_CIRCLE = new Set([
   'recordCircleAddressAnnouncement', 'recordRemoteRedemption', 'recordGroupRulesUpdate',
-  'broadcastCircleMembership', 'broadcastCircleAddresses',
+  'broadcastCircleMembership', 'broadcastCircleAddresses', 'broadcastCircleGovernance', 'broadcastCircleItems',
+  'broadcastCircleChatStatement', 'broadcastCircleKeyStatement',
 ]);
 
 export function isRosterRead(opId) { return ROSTER_READ_OPS.includes(opId); }

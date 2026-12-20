@@ -19,6 +19,7 @@
  * @returns {() => void} stop following
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { createBurstWindow } from './burstWindow.js';
 
 const followersByOwner = new WeakMap();
 
@@ -31,24 +32,10 @@ export function followCircleChanges({ onCircleChanged, circleId, onChange, owner
     followersByOwner.delete(owner);
   }
   if (typeof onCircleChanged !== 'function' || !circleId || typeof onChange !== 'function') return () => {};
-  const call = (origin) => { try { onChange({ origin }); } catch { /* a view's re-read never breaks the feed */ } };
-  let timer = null;        // the window after a re-read; a change inside it waits for the window's end
-  let pending = null;      // the origin of the latest change that waits, or null
-  const windowEnds = () => {
-    timer = null;
-    if (pending === null) return;
-    const origin = pending; pending = null;
-    call(origin);
-    timer = setTimeout(windowEnds, coalesceMs);   // a burst still going goes on folding
-  };
-  const unsubscribe = onCircleChanged((cid, e) => {
-    if (cid !== circleId) return;
-    if (timer) { pending = e?.origin; return; }
-    call(e?.origin);
-    timer = setTimeout(windowEnds, coalesceMs);
-  });
+  const changed = createBurstWindow({ run: (origins) => onChange({ origin: origins.at(-1) }), windowMs: coalesceMs });   // the latest change's origin
+  const unsubscribe = onCircleChanged((cid, e) => { if (cid === circleId) changed(e?.origin); });
   const stop = () => {
-    if (timer) { clearTimeout(timer); timer = null; } pending = null;
+    changed.stop();
     try { if (typeof unsubscribe === 'function') unsubscribe(); } catch { /* already gone */ }
     if (owner && followersByOwner.get(owner) === stop) followersByOwner.delete(owner);
   };

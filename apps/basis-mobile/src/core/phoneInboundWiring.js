@@ -31,6 +31,7 @@
  * @returns {{ handlers: object, lanes: object, publishEvent: function }}
  */
 import { buildInboundWiring } from '../../../basis/src/v2/inboundWiring.js';
+import { createShellReads } from '../../../basis/src/v2/burstWindow.js';
 import { makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState } from '../../../basis/src/v2/deliverySettings.js';
 import { makeGovernanceRail } from '../../../basis/src/v2/governanceAppWiring.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../../basis/src/v2/rulesUpdateLane.js';
@@ -132,9 +133,9 @@ export function buildPhoneInboundWiring({
       ],
       on: {
         govChange: govChanged,
-        // a landed membership change may be this person's own leave, signed on the main device: the launcher re-reads
-        // its circles (web parity — without it the left circle's tile stays until the next focus)
-        membershipChange: () => { onCirclesChanged?.(); },
+        // a landed membership change: the launcher re-reads its circles, once per burst (a join brings every member's
+        // statement). This person's own leave or removal comes by `circleFollowSync.onLanded` too, at once (ChatScreen)
+        membershipChange: createShellReads(() => onCirclesChanged?.()),
         keyChange: (cid) => refreshCircleKeyEventsFromLane(bundle?.agent?.keyRail, cid).catch(() => {}),
         chatLanded: ({ msgId, circleId: cid, fromPeerAddr, source }) => {
           try { chatStoredReceipt?.({ msgId, circleId: cid, fromPeerAddr, source }); }

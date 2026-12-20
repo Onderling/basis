@@ -101,6 +101,7 @@ import { DEVELOPER_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
 import { flushOnLeave } from '../../src/v2/flushOnLeave.js';
 import { followCircleChanges } from '../../src/v2/followCircleChanges.js';
+import { createShellReads } from '../../src/v2/burstWindow.js';
 import {
   normalizeRetentionDays, retentionFromDays, DEFAULT_RETENTION_DAYS, daysToMs,
 } from '../../src/v2/retentionPref.js';
@@ -4103,6 +4104,12 @@ async function circlesChangedUnderneath() {
   // repaint only the circles list it changes, and only when it is the tab showing (not over Vandaag, Contacten, Mij)
   if (getActiveCircle() == null && _activeTab === 'circles') { try { await refreshLauncherSights(); paintLauncher(); } catch { /* the next visit paints it */ } }
 }
+
+// A membership change landed: the open circle's members and the circles list are read again, once per burst (phone alike).
+const membershipReads = createShellReads((ids) => {
+  for (const circleId of ids) pullRosterForCircle({ circleId }).catch(() => { /* best-effort */ });
+  return circlesChangedUnderneath();
+});
 
 function paintLauncher() {
   // project the EventLog into per-circle previews; tiles show a
@@ -10746,7 +10753,7 @@ async function boot() {
           keyChange: (cid) => keyLaneLanded({ rail: agent.keyRail, store: circleKeyEventStore, router: circleControlAgentRouter })(cid).catch(() => {}),
           // …and the circles list: a leave made on a device that is not the point is signed there and lands back here
           // seconds after the launcher re-read, so the left circle's tile would stay until a reload
-          membershipChange: (cid) => { pullRosterForCircle({ circleId: cid }).catch(() => { /* best-effort */ }); circlesChangedUnderneath().catch(() => {}); },
+          membershipChange: membershipReads,
           chatLanded: ({ msgId, circleId: cid, fromPeerAddr, source }) => onCircleStored({ msgId, circleId: cid, fromPeerAddr, source }),
           chatChange: (cid) => { if (cid === _circleRender?.circleId) { try { _circleRender?.rerender?.(); } catch { /* the entry landed either way */ } } },
           // Above the auto-allow ceiling the person gets the real question, as a circle bubble here.
@@ -10923,7 +10930,7 @@ async function boot() {
         // sibling's carry lands — and asked for on connect, for what happened while this tab was closed.
         agent.circleFollowSync?.setConsume((entry) => consumeCircleEntry(enrolDeps, entry));
         // a circle carried in from a sibling (joined, left, or its put-away mark): the launcher follows, live
-        agent.circleFollowSync?.onLanded?.(() => { circlesChangedUnderneath().catch(() => {}); });
+        agent.circleFollowSync?.onLanded?.((r) => { membershipReads.now(r?.circleId); });
         agent.circleFollowSync?.requestFromSiblings().catch(() => {});
         agent.bootstrapFromStashedOffer = () => consumeEnrollOffer(enrolDeps).then((r) => {
           if (r?.consumed) console.log('[enroll-offer] bootstrap:', JSON.stringify(r.circles?.map((c) => ({ id: c.circleId, ok: c.ok, steps: c.steps }))));

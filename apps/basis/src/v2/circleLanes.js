@@ -84,7 +84,19 @@ export function restoreHoldHooks(agent) {
       }));
     });
   };
-  return { answered, held, askWith };
+  /**
+   * The membership catch-up as a join's and a start's pull use it. Both begin with this lane, so its ask of a circle says
+   * that the circle is asked now: a held circle is not asked again for whoever answers it (heldCircleHeard.js).
+   */
+  const sayingAsked = (cu) => (typeof cu?.requestCircle === 'function' ? {
+    ...cu,
+    requestCircle: async (circleId, o) => {
+      const giveBack = agent?.circleLanesAsked?.(circleId);
+      let r = null;
+      try { r = await cu.requestCircle(circleId, o); return r; } finally { if (!(r?.requested > 0)) giveBack?.(); }
+    },
+  } : cu);
+  return { answered, held, askWith, sayingAsked };
 }
 
 /**
@@ -184,7 +196,7 @@ export function buildCircleLanes({
   // devices first, the rest at random) and widen on silence or a gap. The deny-wins lanes below (governance, membership,
   // keys) keep asking everyone: a removal held by one honest member must still arrive.
   const askFew = { askFew: CATCHUP_ASK_FEW, ownAddressFor: (cid) => { try { return agent.circleAddressFor?.(cid) ?? null; } catch { return null; } } };
-  const { answered, held, askWith } = restoreHoldHooks(agent);
+  const { answered, held, askWith, sayingAsked } = restoreHoldHooks(agent);
   const serve = serveMembersOnly(agent);
   const gov = govRail ? makeGovernanceCatchUp({
     rail: govRail,
@@ -456,9 +468,10 @@ export function buildCircleLanes({
     return { asked };
   });
 
-  const catchUps = { gov: withKringFilter(gov), membership: withKringFilter(membership), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), podChat };
+  const memberLane = withKringFilter(membership);
+  const catchUps = { gov: withKringFilter(gov), membership: sayingAsked(memberLane), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), podChat };
   // a held act asks these catch-ups for exactly the lanes it still waits on (restoreHold.js)
-  askWith(catchUps, { gov: govRail, membership: agent.membershipRail, key: agent.keyRail, task: agent.itemsRail, chat: agent.chatRail });
+  askWith({ ...catchUps, membership: memberLane }, { gov: govRail, membership: agent.membershipRail, key: agent.keyRail, task: agent.itemsRail, chat: agent.chatRail });
   // A circle that refused a member's envelope because the key was not on its roster yet is pulled once when the roster
   // gains a key: every lane, since every fan shares that gap (a line, a list item, a vote); catchUpAfterRefusal.js decides when.
   agent.setCatchUpAfterRefusal?.((circleId) => pullCircleLanes(catchUps, circleId, { callSkill: (...a) => agent.callSkill(...a) }));

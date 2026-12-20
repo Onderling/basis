@@ -40,7 +40,7 @@ function deaf(node, others) {
 }
 
 /** Ann's circle with Dee in it, then Bo and Cas, who each miss the other's address at the join. */
-async function missedEachOther() {
+async function missedEachOther({ quietMs = 0 } = {}) {
   relay = await startJourneyRelay();
   const ann = await person('ann'); const dee = await person('dee'); const bo = await person('bo'); const cas = await person('cas');
   nodes = [ann, dee, bo, cas];
@@ -57,6 +57,7 @@ async function missedEachOther() {
     && !!(await rowAt(dee, bo, c)).memberProof && !!(await rowAt(dee, cas, c)).memberProof
     && !!(await rowAt(bo, cas, c)) && !!(await rowAt(cas, bo, c)) ? true : null), { timeout: 30_000, step: 200 });
   expect(settled, 'everyone else knows everyone, and the two are on each other\'s list by name').toBe(true);
+  await new Promise((r) => setTimeout(r, quietMs));   // what the joins still have under way is answered first
   hears.forEach((hear) => hear());
   expect(await reaches(bo, cas, c), 'Bo has no address for Cas').toBe(false);
   expect(await reaches(cas, bo, c), 'nor Cas for Bo').toBe(false);
@@ -80,6 +81,22 @@ describe('two members who missed each other', () => {
     await start(cas);
     expect(await until(async () => (await reaches(bo, cas, c) && await reaches(cas, bo, c) ? true : null), { timeout: 40_000, step: 200 })).toBe(true);
   }, 150_000);
+
+  it('the one who answers does not hold the asker\'s word yet: the ask brings it, so the other takes the address too', async () => {
+    const { ann, dee, bo, cas, c } = await missedEachOther({ quietMs: 4000 });
+    await ann.agent.sa?.relay?.disconnect?.();
+    // Dee's list as it was when this went wrong: Cas's address, told early, without Cas's word, until Dee hears that word
+    let heard = false; const call = dee.agent.callSkill;
+    dee.agent.callSkill = async (app, op, a) => {
+      if (op === 'recordCircleAddressAnnouncement' && a?.memberWebid === cas.pubKey && a.memberProof) heard = true;
+      const r = await call(app, op, a);
+      if (op !== 'listGroupMembers' || heard) return r;
+      return { ...r, members: r.members.map((m) => (m.webid === cas.pubKey ? { ...m, memberProof: null } : m)) };
+    };
+    await start(cas);
+    expect(await until(async () => (await reaches(cas, bo, c) ? true : null), { timeout: 20_000, step: 100 }), 'Cas is told of Bo').toBe(true);
+    expect(await until(async () => (await reaches(bo, cas, c) ? true : null), { timeout: 10_000, step: 100 }).catch(() => null), 'and Bo of Cas').toBe(true);
+  }, 120_000);
 
   it('an address somebody else made for the missing one is not taken', async () => {
     const { bo, cas, dee, c } = await missedEachOther();

@@ -178,7 +178,7 @@ export async function createRestoreAnswers({ vault, restoredAt, addedBeside, mem
   // …and again when someone in a held circle is heard (heldCircleHeard.js): a member who was offline at the start
   const heldCircleAsk = createHeldCircleAsk({
     held: () => restoreHold.status().held === true,
-    heldOf: (ids, lanes) => restoreHold.heldOf(ids, lanes),
+    heldLanes: (circleId, lanes) => restoreHold.heldLanes(circleId, lanes),
     lanes: () => LANES,
     ask: askHeldCircle,
   });

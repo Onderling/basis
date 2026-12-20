@@ -58,6 +58,32 @@ describe('a producer that finds no key file', () => {
   });
 });
 
+describe('a saved copy of the key that cannot be put back', () => {
+  /** A device that saved the circle's key at version 2, started on an empty store whose key file cannot be written `times` times. */
+  const savedThen = async (times) => {
+    const vault = vaultOf(); const events = [event(1), event(2)];
+    await build({ events, vault });
+    let left = times;
+    const makePodClient = () => {
+      const pc = new PodClient({ podRoot: 'pseudo-pod://d/', auth: { getAuthHeaders: async () => ({}) }, pseudoPod: createPseudoPod({ backend: createMemoryBackend(), mode: 'standalone', deviceId: 'd' }) });
+      const write = pc.write.bind(pc);
+      pc.write = async (uri, ...a) => { if (String(uri).endsWith('/.keys/group.json') && left > 0) { left -= 1; throw Object.assign(new Error('503'), { status: 503 }); } return write(uri, ...a); };
+      return pc;
+    };
+    return { vault, events, makePodClient, left: () => left };
+  };
+
+  it('makes no first key beside it: no producer yet, the copy stays, and the next ask puts it back', async () => {
+    const { left, ...d } = await savedThen(1);
+    const first = await build(d).then(async (p) => ({ version: (await file(p))?.version }), (e) => ({ code: e.code }));
+    expect(left(), 'the write was tried and failed').toBe(0);
+    expect(first).toEqual({ code: 'ESTABLISH_NOT_KNOWN' });
+    const f = await file(await build(d));
+    expect([f.version, f.history.map((h) => h.version)]).toEqual([2, [1]]);
+    expect(makeOpener(own.privateKey)(f.sealed)).toBe(keys[1]);
+  });
+});
+
 describe('a producer that has its key file', () => {
   it('does not wait for the lane to open, but changes no version until it answered', async () => {
     const pod = createPseudoPod({ backend: createMemoryBackend(), mode: 'standalone', deviceId: 'd' });

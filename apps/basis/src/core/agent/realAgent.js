@@ -3330,7 +3330,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const spineCaughtUp = new Set();   // circles caught up since that move
   const spineClosed = new Map();     // circleId → the release timer, for a circle asked and not yet caught up
   const spineParked = new Map();     // actId → { fromAddr, payload } — a sibling's act that arrived while its circle was closed
-  const spineCatchUpRef = { current: null }; const membershipStored = createMembershipStored();
+  const spineCatchUpRef = { current: null }; const membershipStored = createMembershipStored(); const shellDoorRef = { current: null };
   // per circle, and lazily: a circle this device did not list at the move closes on its first spine act
   const pidOf = (circleId) => (typeof circleId === 'string' ? (circlePersonas.get(circleId) ?? primaryId) : primaryId);
   const spineOpen = (circleId) => typeof circleId !== 'string' || !spineMovedAt.get(pidOf(circleId)) || spineCaughtUp.has(circleId);
@@ -10718,7 +10718,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // (consumed) only for tagged household-item envelopes; everything else
       // (DMs, circle-posts, calendar invites) falls through to the shell's
       // onPeerMessage unchanged.
-      //
+      shellDoorRef.current = (env) => onPeerMessage?.(env);
       // The secure-mesh receive path delivers a SINGLE `{ from, payload, ts }` env
       // (createSecureAgent makeReceiveHandler → onPeerMessageFn({from,payload,ts})),
       // and the shell router (makePeerRouter) also takes that env object. handleInbound,
@@ -11273,7 +11273,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed,   // membershipStored.js
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
-    setRestoredAskBack: (fn) => restoredAskBack.setSend(fn),   // the shared lane table's membership ask (restoredCircleAskBack.js)
+    setRestoredAskBack: (fn) => restoredAskBack.setSend(fn), takePeerMessage: async (env) => shellDoorRef.current?.(env),   // restoredCircleAskBack.js; a message that came inside another, through the shell's own handlers (missingAddresses.js)
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,
     circleRootSubtype: CIRCLE_ROOT_SUBTYPE,

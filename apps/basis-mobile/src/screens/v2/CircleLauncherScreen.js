@@ -368,6 +368,7 @@ import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the 
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
 import { createOpenDecisions } from '../../../../basis/src/v2/openDecisions.js';
 import { FALLBACK_OFFER_ACTION } from '../../../../basis/src/v2/addressFallback.js';
+import { createProposalCounts } from '../../../../basis/src/v2/proposalCounts.js';
 import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
 import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
@@ -1756,20 +1757,15 @@ export default function CircleLauncherScreen({
     return () => { cancelled = true; };
   }, [load, resolveSkill, circlesRevision]);
 
-  // refresh per-circle pending proposal counts whenever the
-  // circle list changes.  countPending is async per circle; we tolerate
-  // partial failures (a single bad circle just shows no badge).
-  const refreshProposals = useCallback(async () => {
-    const next = {};
-    for (const c of circles) {
-      try {
-        const n = govPolicy ? (await openPolicyProposals(govPolicy, c.id)).proposals.length : 0;
-        if (n > 0) next[c.id] = n;
-      } catch { /* skip this circle */ }
-    }
-    setProposalCounts(next);
-  }, [circles, govPolicy]);
-  useEffect(() => { refreshProposals(); }, [refreshProposals]);
+  // the tiles' badge: how many decisions wait per circle, counted again when the circle list changes, one round at a time
+  // (proposalCounts.js, web alike). It reads the list and the binding through refs: they are newer when the round starts.
+  const refreshProposals = useMemo(() => createProposalCounts({
+    circleIds: () => circlesRef.current.map((c) => c.id),
+    countFor: async (cid) => (govPolicyRef.current ? (await openPolicyProposals(govPolicyRef.current, cid)).proposals.length : 0),
+    onCounts: setProposalCounts,
+  }), []);
+  useEffect(() => { refreshProposals(); }, [refreshProposals, circles, govPolicy]);
+  useEffect(() => refreshProposals.follow(eventLog), [refreshProposals, eventLog]);   // a proposal or vote that lands
 
   // wire the claim-router hook once the bundle is ready.
   // On claimTask, the host hook reads the per-circle override; when
@@ -2906,7 +2902,7 @@ export default function CircleLauncherScreen({
         onControl={onCircleControl}
         // #80 — re-read the just-saved policy so CircleDetail's gate/tabs/catalogue update live
         // (the settings onSave awaits store.update before calling onBack, so this sees the new value).
-        onBack={() => { refreshProposals(); reloadSelectedPolicy(); setView('detail'); }}
+        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }}
       />
     );
   }

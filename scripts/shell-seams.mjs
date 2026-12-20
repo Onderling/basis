@@ -488,6 +488,7 @@ export const SEAMS = Object.freeze([
   // ONE READ PER BURST OF MEMBERSHIP CHANGES: what a shell reads again when a member's statement lands goes through the one
   // window. The box reads nothing for a screen: its reaction lets go of a circle's content, per statement.
   { id: 'shell-reads-once-per-burst', pattern: /createShellReads\(/, shells: ['web', 'mobile'], why: 'a phone that joined a circle of 20 built its circle list again for each member\'s statement, 25 times, 10 s of work while the join sheet waited' },
+  { id: 'open-votes-counted-one-round-at-a-time', pattern: /createProposalCounts\(/, shells: ['web', 'mobile'], why: 'a phone that joined a circle of 20 read every circle\'s open decisions for each new circle list, four rounds at once, up to 5 s for one read' },
   { id: 'lists-add-keeps-text', pattern: /submitListAdd\(/, shells: ['web', 'mobile'], why: 'a refused "+ add" took the typed text with it (seen 2026-11-27): the add goes through the one op, and the text is cleared only when it answered ok' },
   { id: 'pod-session-ready', pattern: /'podSessionReady'/, shells: ['web', 'mobile'], why: 'a phone that signs in in place, or restores its session after its boot, never mirrors its circle list, settings or history to the pod: a restored device gets nothing back' },
   { id: 'act-state-has-a-strip', pattern: /cc-act-state|<ActStateBar\b/, shells: ['web', 'mobile'], why: 'a wrapped waist with nothing painting the store is feedback computed and never shown' },

@@ -10,7 +10,8 @@ const present = (matcher, ms = 20_000) => waitFor(element(matcher).atIndex(0)).t
 
 async function openPlus() {
   await tapSoon(by.id('circle-tab-screens'));
-  await tapSoon(by.id('vandaag-plus-open'), 30_000);
+  // the "+" in the bar is the dial's middle button, which opens the person's own conversation (manifest `plus.middle`)
+  await tapSoon(by.id('plus-dial-chat'), 30_000);
   await soon(by.id('vandaag-plus'), 20_000);
 }
 

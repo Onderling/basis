@@ -8,7 +8,7 @@ const { launch, isVisible, soon, tapSoon, firstBoot, emulatorOnly } = require('.
 const LINE = 'blauwe olifanten dansen';
 
 async function openPlus() {
-  await tapSoon(by.id('vandaag-plus-open'), 30_000);
+  await tapSoon(by.id('plus-dial-chat'), 30_000);
   await soon(by.id('vandaag-plus'), 20_000);
 }
 

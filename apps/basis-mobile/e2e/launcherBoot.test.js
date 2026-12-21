@@ -1,4 +1,5 @@
 /* global device, element, by, waitFor, expect */
+const { mayWipe } = require('./support/wipeOk');
 // The launcher's boot, restart and composer, pinned on an emulator — the three checks the classic chat shell's specs
 // made (cold boot, restart survival, a slash command's round trip), driven where a person now is: the circle launcher
 // and a circle's composer.
@@ -25,8 +26,8 @@ async function isVisible(matcher) {
 describe('the launcher boots, survives a restart, and its composer takes a slash command', () => {
   beforeAll(async () => {
     // This spec DELETES the app (a fresh install): emulator only, refused before the device is touched.
-    if (!String(device.id ?? '').startsWith('emulator-')) {
-      throw new Error(`launcherBoot refuses to run on ${device.id}: it deletes the app — emulator only`);
+    if (!mayWipe(device.id)) {
+      throw new Error(`launcherBoot refuses to run on ${device.id}: it deletes the app — an emulator, or the test phone named in E2E_WIPE_OK`);
     }
   });
 

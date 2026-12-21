@@ -12,12 +12,14 @@
  * @param {() => Promise<string[]>} o.circleIds       the circles this device is in
  * @param {() => Promise<Object<string, object>>} o.memberships   the restore list as it stands, `{ [circleId]: record }`
  * @param {(circleId: string) => (string|null)} o.addressFor      this device's derived per-circle address
- * @param {(circleId: string, address: string) => Promise<any>} o.write   writes one record
+ * @param {(circleId: string, address: string, handle?: string) => Promise<any>} o.write   writes one record
+ * @param {(circleId: string) => Promise<string|null>} [o.handleFor]   the name this device uses in the circle (its own
+ *        roster row): a joined circle healed here keeps the name of the join
  * @param {number} [o.boundMs]   how long one write may take
  * @param {(msg: string) => void} [o.log]
  * @returns {Promise<{written: string[], failed: string[]}>}
  */
-export async function healRestoreList({ circleIds, memberships, addressFor, write, boundMs = 10_000, log = () => {} }) {
+export async function healRestoreList({ circleIds, memberships, addressFor, write, handleFor = null, boundMs = 10_000, log = () => {} }) {
   const written = []; const failed = [];
   let have = {};
   try { have = (await memberships()) ?? {}; } catch { return { written, failed }; }   // unreadable list: nothing to compare against — the next boot tries again
@@ -28,7 +30,10 @@ export async function healRestoreList({ circleIds, memberships, addressFor, writ
     const address = addressFor(circleId);
     if (!address) continue;
     try {
-      await settleWithin(write(circleId, address), boundMs);
+      // the name this device uses there (its own roster row), so a joined circle healed here keeps the name of the join
+      let handle = null;
+      if (typeof handleFor === 'function') { try { handle = await settleWithin(handleFor(circleId), boundMs); } catch { handle = null; } }
+      await settleWithin(typeof handle === 'string' && handle ? write(circleId, address, handle) : write(circleId, address), boundMs);
       written.push(circleId);
     } catch (err) {
       failed.push(circleId);

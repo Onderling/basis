@@ -17,6 +17,13 @@ describe('healRestoreList', () => {
     expect(r).toEqual({ written: ['c2'], failed: [] });
   });
 
+  it('a joined circle whose record failed is healed WITH the name used there (read from its own roster row)', async () => {
+    const write = vi.fn(async () => ({ ok: true }));
+    const handleFor = async (id) => (id === 'c2' ? 'bea' : null);
+    await healRestoreList({ circleIds: async () => ['c2'], memberships: async () => ({}), addressFor, write, handleFor });
+    expect(write).toHaveBeenCalledWith('c2', 'addr-c2', 'bea');
+  });
+
   it('a dead agents store: each write is bounded, the circle is reported as still missing, nothing hangs', async () => {
     const write = vi.fn(() => new Promise(() => {}));
     const log = vi.fn();

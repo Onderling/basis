@@ -14,6 +14,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddre
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../src/v2/circleInvite.js';
 import { EventLog } from '../src/eventLog.js';
+import { circleMembershipsOf } from '@onderling/agent-registry';
 
 describe('a join whose restore record was lost', () => {
   let relay; let admin; let bea; let second; let dir; let opts;
@@ -62,5 +63,8 @@ describe('a join whose restore record was lost', () => {
     expect(await soon(asWork), 'the circle joined as Werk').toBe(true);
     const selfIn = (circleId) => second.circleSelf(circleId).webid;
     expect([selfIn(plain), selfIn(asWork)]).toEqual([second.identity.chat.pubKey, second.persona(work).chatId.pubKey]);
+    // …and each healed record keeps the name used at the join, as the join would have written it
+    const handleOn = async (pid, circleId) => circleMembershipsOf((await second.agentsRegistry().lookup(pid)) ?? {})?.[circleId]?.handle ?? null;
+    expect([await handleOn('default', plain), await handleOn(work, asWork)], 'the healed records keep the join\'s name').toEqual(['bea', 'bea']);
   }, 90_000);
 });

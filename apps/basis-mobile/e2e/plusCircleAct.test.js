@@ -7,6 +7,7 @@
 // apps/basis/test-browser/plus-circle-act.spec.js. Release APK, emulator only.
 
 const { launch, isVisible, soon, tapSoon, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
+const { pressPlusChat } = require('./support/plusWalk');
 const { startPeer, joinByInvite, peerListsHold, listsTabReached } = require('./support/peer');
 
 const LIST = 'Boodschappen';
@@ -27,7 +28,11 @@ async function typeLine(text) {
   const serial = process.env.ANDROID_SERIAL || 'emulator-17110';
   execFileSync('adb', ['-s', serial, 'shell', 'input', 'text', text.replace(/ /g, '%s')]);
   await new Promise((r) => setTimeout(r, 1500));
-  // the words are in the line before Read (a probe that cannot say this would blame the read)
+  // the words are in the line before Read (a probe that cannot say this would blame the read). On a phone whose keyboard
+  // did not come up (the Samsung) the adb keys go nowhere: then Detox types them, key by key, which also fires the change.
+  try { await expect(element(by.id('vandaag-plus-line'))).toHaveText(text); return; } catch { /* typed below */ }
+  await element(by.id('vandaag-plus-line')).clearText();
+  await element(by.id('vandaag-plus-line')).typeText(text);
   await expect(element(by.id('vandaag-plus-line'))).toHaveText(text);
 }
 let ready = null;
@@ -64,7 +69,7 @@ describe('the "+" on the phone acts in the one circle that holds the list', () =
     // line as a task in every circle, so the card asks which: Cancel, wait, read again. Once it is there, it runs at once.
     let did = false; let cards = 0;
     for (let i = 0; i < 10 && !did; i += 1) {
-      await tapSoon(by.id('plus-dial-chat'), 30_000);
+      await pressPlusChat();
       await soon(by.id('vandaag-plus-line'), 20_000);
       await typeLine('zet melk op de boodschappen');
       await tapSoon(by.id('vandaag-plus-read'));
@@ -88,7 +93,7 @@ describe('the "+" on the phone acts in the one circle that holds the list', () =
   // read on the device): what the person typed and what the "+" answered are still there after the sheet closed
   it('closed and opened again, the "+" still shows the line and its answer: the conversation is kept', async () => {
     await tapSoon(by.id('vandaag-plus-close'));
-    await tapSoon(by.id('plus-dial-chat'), 30_000);
+    await pressPlusChat();
     await soon(by.text('zet melk op de boodschappen').withAncestor(by.id('vandaag-plus')), 20_000);
     await soon(by.id('vandaag-plus-turn-assistant'), 10_000);
     await device.takeScreenshot('plus-03-kept');
@@ -112,7 +117,7 @@ describe('the "+" on the phone acts in the one circle that holds the list', () =
     await new Promise((r) => setTimeout(r, 1500));
     if (await isVisible(by.id('vandaag-plus-turn-you'))) throw new Error('Forget left the person\'s turns in the "+"');
     await tapSoon(by.id('vandaag-plus-close'));
-    await tapSoon(by.id('plus-dial-chat'), 30_000);
+    await pressPlusChat();
     await soon(by.id('vandaag-plus-line'), 20_000);
     if (await isVisible(by.id('vandaag-plus-turn-you'))) throw new Error('the forgotten turns came back when the "+" opened again');
     await device.takeScreenshot('plus-05-forgotten');

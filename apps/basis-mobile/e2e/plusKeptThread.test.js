@@ -4,11 +4,12 @@
 // empties it. Web twin: apps/basis/test-browser/plus-kept-thread.spec.js. Release APK, emulator only.
 
 const { launch, isVisible, soon, tapSoon, firstBoot, emulatorOnly } = require('./support/ui');
+const { pressPlusChat } = require('./support/plusWalk');
 
 const LINE = 'blauwe olifanten dansen';
 
 async function openPlus() {
-  await tapSoon(by.id('plus-dial-chat'), 30_000);
+  await pressPlusChat();
   await soon(by.id('vandaag-plus'), 20_000);
 }
 
@@ -22,7 +23,8 @@ describe('the "+" on the phone is one kept conversation', () => {
   it('a line and its answer are in the thread, and still there when the sheet opens again', async () => {
     await tapSoon(by.id('circle-tab-screens'));
     await openPlus();
-    if (await isVisible(by.id('vandaag-plus-thread'))) throw new Error('a fresh install already has a conversation');
+    // a fresh "+" shows its intro (what it is, examples) in the thread, but no turn of the person's yet
+    if (await isVisible(by.id('vandaag-plus-turn-you'))) throw new Error('a fresh install already has a conversation');
     await element(by.id('vandaag-plus-line')).replaceText(LINE);
     // the sheet has TAKEN the line before Read is tapped: a tap that comes first goes nowhere, and the walk would blame
     // the read (measured 2026-11-16: the same build passed with a pause here and failed without one)

@@ -68,6 +68,21 @@ async function backToLauncher(tries = 4) {
   }
 }
 
+/** The person's own editor (the About-me panel), as a person opens it: the persona button opens the persona panel, and
+ *  "Edit" beside the name (`mij-edit`) opens the editor. With several selves the panel has a tab per self: the general
+ *  self's is picked first, so the editor is the general self's. */
+async function openAboutMe() {
+  await backToLauncher();
+  await tapSoon(by.id('persona-button'), 20_000);
+  await soon(by.id('persona-panel'), 15_000);
+  if (await isVisible(by.id('persona-panel-tab-default'))) {
+    await element(by.id('persona-panel-tab-default')).tap();
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  await tapSoon(by.id('mij-edit'), 15_000);
+  await soon(by.id('circle-aboutme-panel'), 20_000);
+}
+
 /** A walk that deletes the app must never run on a person's phone: an emulator, or an agreed test device the run names
  *  in E2E_WIPE_OK (wipeOk.js: two locks; a phone not on the agreed list is refused whatever a run says). */
 function emulatorOnly(name) {
@@ -76,4 +91,4 @@ function emulatorOnly(name) {
   }
 }
 
-module.exports = { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip };
+module.exports = { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };

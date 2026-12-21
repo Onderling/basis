@@ -118,9 +118,9 @@ describe('the always-on device runs, joins the relay, and keeps what arrives', (
     for (const lane of ['gov', 'membership', 'key', 'task', 'chat']) {
       expect(lanes[lane], `no ${lane} rail — this device would never converge on that lane`).toBe(true);
     }
-    // `podChat` is expected to be dark here: it needs pod wiring this composition does not have yet,
+    // `pod` (the pod read-back) is expected to be dark here: it needs pod wiring this composition does not have yet,
     // and the runner says so on stderr rather than leaving it to be discovered.
-    expect(lanes.podChat).toBe(false);
+    expect(lanes.pod).toBe(false);
     const run = walkLog(dataDir).find((e) => e.kind === 'run');
     expect(run?.shell).toBe('device');
     expect(run?.relay, 'the run header does not name the wire it joined').toBeTruthy();

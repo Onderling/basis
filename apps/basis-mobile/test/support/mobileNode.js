@@ -239,7 +239,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     },
   });
   // ChatScreen's pod read-back, composed by the same function (the app's foreground and circle-open entry)
-  const podReadBack = composePhonePodReadBack({ podChatCatchUp: lanes?.catchUps?.podChat ?? null, callSkill: bundle.callSkill });
+  const podReadBack = composePhonePodReadBack({ podCatchUp: lanes?.catchUps?.pod ?? null, callSkill: bundle.callSkill });
   bundle.attachPeerWiring({
     // the router hands a default handler (from, payload), not the envelope: recorded as `{ from, payload }` (this read
     // `(env)` and kept only the sender's address, so a story could count unrouted frames but never say what they were)

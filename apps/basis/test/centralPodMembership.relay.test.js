@@ -74,7 +74,7 @@ describe('a central-pod-only circle: a join and a removal', () => {
     expect(await knows(B, D), 'precondition: Bram knows Dirk').toBe(true);
     await relay.close();
     await A.agent.callSkill('pinboard', 'removeMember', { groupId: CIRCLE, memberWebid: D.agent.circleSelf?.(CIRCLE)?.webid ?? D.pubKey });
-    await B.podChatCatchUp.catchUpCircle(CIRCLE);
+    await B.podCatchUp.catchUpCircle(CIRCLE);
     const gone = await until(async () => ((await knows(B, D)) ? null : true), { timeout: 8_000, step: 400 });
     expect(gone, "Bram still has Dirk: nothing carried the removal").toBe(true);
   }, 60_000);

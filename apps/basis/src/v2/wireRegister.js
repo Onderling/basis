@@ -79,6 +79,10 @@ function row(home, fields, extra = {}) {
 // The fields a circle lane's statement broadcast and its catch-up carry (chat, items, key, membership, governance,
 // report, grants all fold signed statements; the catch-up trio pages them).
 const BROADCAST = { circleId: 'string', event: 'object', msgId: 'string?', noWake: 'boolean?', ts: 'number?' };
+// A pod-signal circle fans a REF to the statement's pod row instead of the statement (`toWireRefEnvelope`): `event` is
+// then absent and `ref` names the row; the receiver reads the row and judges the statement in it as a fanned one.
+const POD_REF = { event: 'object?', ref: 'string?', type: 'string?', fromActor: 'string?', fromWebid: 'string?' };
+const POD_REF_ROW = { v: 2, additive: 'a pod-signal circle sends a ref to the statement on the pod in place of the statement; an older build refuses a statement-less row as before and gets the statement at its next catch-up from a member' };
 // `answerEmpty`: a restored device that holds its statements until a lane answered asks for an answer even when the
 // member holds nothing there; `asker` is its ask id, so its own ask, come back to it, is never answered, and the answer repeats it (ownAsk.js)
 const CATCHUP_REQUEST = { circleId: 'string', frontier: 'list?', limit: 'number?', answerEmpty: 'boolean?', asker: 'string?' };
@@ -146,9 +150,9 @@ export const WIRE = Object.freeze({
   'surface-grant-offer':   row('direct', { nonce: 'string', tokens: 'list', label: 'string?' }, { blockList: false }),
 
   // ── circle: a circle's traffic ──────────────────────────────────────────────────────────────────────────────────
-  'circle-chat-statement': row('circle', { ...BROADCAST, msgId: 'string', ts: 'number', type: 'string?', fromWebid: 'string?' }, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'CHAT_STATEMENT_BROADCAST' }),
+  'circle-chat-statement': row('circle', { ...BROADCAST, ...POD_REF, msgId: 'string', ts: 'number' }, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'CHAT_STATEMENT_BROADCAST', ...POD_REF_ROW }),
   'circle-key-statement':  row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'KEY_STATEMENT_BROADCAST' }),
-  'circle-items-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'ITEMS_BROADCAST' }),
+  'circle-items-broadcast': row('circle', { ...BROADCAST, ...POD_REF }, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'ITEMS_BROADCAST', ...POD_REF_ROW }),
   'circle-membership-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log', 'circle-key'], mapKey: 'MEMBERSHIP_BROADCAST' }),
   'circle-report-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
   'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),

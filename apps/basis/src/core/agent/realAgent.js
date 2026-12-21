@@ -499,6 +499,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // to the pod). The platform provisions it (`opts.provisionCircleMedium`, web-woven) at circle-open, keyed
   // here; `dataSourceFor` hands it to the store at build time. Absent injection → the shared local backing.
   const circleMedia = new Map();          // circleId → cache-mode PseudoPod medium (DataSource-shaped)
+  let podStatementsReadBack = null;       // the lanes' pod read-back (chat + items statements), handed in by the lane table
   let householdService;   // built with `householdDataSource` below, for the same reason
   // The items lane (the content re-root) — ASSIGNED where the device log is handed over, further down; declared
   // here because `ensureCircleSync` (whose eager boot call runs first) closes over them for the per-type valve.
@@ -1650,12 +1651,10 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { const m = await opts.provisionCircleMedium(id); if (m) circleMedia.set(id, m); }
       catch (err) { if (typeof console !== 'undefined') console.warn(`[cache-medium] ${id}: provision failed — local only`, err?.message ?? err); }
     }
-    // Catch up on pod items this device has never seen — a fresh device DISCOVERS the circle's pod contents
-    // (read-through alone only opens items whose ids it already knows). Best-effort, once per circle at open.
+    // A pod circle's content arrives as SIGNED STATEMENTS read back from its pod and judged at the rail; a pod ROW no
+    // accepted statement backs never enters the store. Read before the store opens: what lands parks, rebuildHead applies.
     const _cacheMedium = circleMedia.get(id);
-    if (_cacheMedium && typeof _cacheMedium.catchUp === 'function') {
-      try { await _cacheMedium.catchUp(); } catch { /* best-effort — reads still fall through per-key */ }
-    }
+    if (_cacheMedium) { try { await podStatementsReadBack?.catchUpCircle?.(id); } catch { /* best-effort: the next open */ } }
     // Restore-robustness: a pod-backed medium tags itself with WHERE its group-key resource lives
     // (`keyRef` = pod-URI pointer + posture). Record that pointer into this device's membership registry, so
     // a wiped device re-attaches by an explicit reference (survives a routing/scheme change), not only by
@@ -1680,16 +1679,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (itemsRail?.rebuildHead) {
         try { await itemsRail.rebuildHead(id); } catch { /* best-effort — never block opening a circle */ }
       }
-      // Compose the peer seam BY POSTURE — avoid the double-carry. A POD-BACKED circle (a cache medium was
-      // provisioned) carries content THROUGH THE POD (write-through on send + catch-up on open), so it must
-      // NOT also full-body peer-fan the same items. A no-pod circle has the peer mirror as its ONLY carry, so
-      // it wires as before. (A reactive pod-signal REF-fan for the store — immediate delivery without waiting
-      // for the next catch-up — is a later refinement; today a pod-backed circle converges on open.)
-      if (_cacheMedium) {
-        circleSyncWired.add(id);
-        if (typeof console !== 'undefined') console.info(`[circle-sync] ${id}: pod-carried (peer mirror skipped — no double-carry)`);
-        reFanOwedChat(id);   // chat statements ride the peer fan whatever the store's pod posture
-      } else {
+      // EVERY circle's writes are signed lane statements, whatever its pod: on a pod circle the fan writes the statement
+      // to the pod and sends a ref to it (the data move), the row still goes to the pod through the medium.
+      {
         await ensureCircleMirror(id);   // the peer ROSTER object (list/persist/clear + the legacy inbound door) — no publish carry
         // The publish valve: every circle-content write rides the SIGNED lane (the content re-root); the
         // unsigned mirror carry is deleted. The valve is built per publish call so it sees the task
@@ -10618,23 +10610,20 @@ export async function createRealHouseholdAgent(opts = {}) {
     // circle never arrive. The receiver de-dupes by etag/_v (idempotent), so re-push is safe.
     resyncHouseholdCircle: async (circleId) => { try { await republishCircleItemsToNewPeer(circleId); } catch { /* best-effort */ } },
     /**
-     * Pull this circle's pod contents again — what "opening the circle" does, on demand.
+     * Read this circle's statements back from its pod again — what "opening the circle" does, on demand: a member who
+     * missed the refs (away, or the fan failed) gets every statement the pod holds since its newest, judged at the rail.
+     * Anything that refreshes a circle (pull-to-refresh, re-entering the screen, a journey asserting the other member
+     * can read it back) needs this; the shells' read-back also runs it on opening a circle and on coming to the front.
      *
-     * A pod-backed circle carries content THROUGH THE POD and skips the peer fan, and its catch-up
-     * ran exactly once: inside `ensureCircleSync`, behind a guard that returns early ever after. So
-     * a device that opened a circle and stayed open never saw another member's writes at all — not
-     * "no reactive delivery", which is the documented trade, but no delivery until the process
-     * restarted. Anything that refreshes a circle (pull-to-refresh, re-entering the screen, a
-     * journey asserting the other member can read it back) needs this.
-     *
-     * No-op for a circle with no pod medium: there the peer mirror is the carry and it is live.
+     * No-op for a circle with no pod medium: there the peer fan is the carry and it is live.
      */
     catchUpCircle: async (circleId) => {
       const id = (typeof circleId === 'string' && circleId) ? circleId : 'household';
-      const medium = circleMedia.get(id);
-      if (!medium || typeof medium.catchUp !== 'function') return false;
-      try { await medium.catchUp(); return true; } catch { return false; }
+      if (!circleMedia.get(id) || !podStatementsReadBack) return false;
+      try { await podStatementsReadBack.catchUpCircle(id); return true; } catch { return false; }
     },
+    /** The lane table hands its pod read-back (chat + items statements): what opening a pod circle reads. */
+    setPodStatementsReadBack: (r) => { podStatementsReadBack = r ?? null; },
     // Sync seam (mirror + inbound handler) — used by S1d skill hooks + tests.
     householdSync: {
       mirror:        circleMirror,

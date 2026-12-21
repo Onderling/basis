@@ -3562,6 +3562,9 @@ export function buildSkills({
       return broadcastToCircle({
         circleId: _groupId, kind: 'circle-items-broadcast', from,
         extras: { circleId: _groupId, msgId: a.msgId, ts, event: a.event },
+        // a pod-signal circle writes the signed statement to its pod (the items lane's own rows) and fans a ref to it;
+        // a re-tell to named members (`only`) carries the statement itself, as before
+        ...(only ? {} : { podRow: { subtype: 'circle-items-broadcast', circleId: _groupId, msgId: a.msgId, ts, event: a.event, lane: 'items' } }),
         metric: 'circle-items-fanout',
         noWake: true,
         ...(only ? { only } : {}),

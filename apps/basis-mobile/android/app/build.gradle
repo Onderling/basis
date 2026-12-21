@@ -108,15 +108,26 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // The key an app a person outside installs is signed with: one key its holder keeps off this machine's repo, the
+        // same key Play is given as its app signing key. Named by the environment, never written here; set by
+        // `scripts/release-apk.sh`, which reads the password from a file and refuses the debug key above.
+        release {
+            if (System.getenv('ONDERLING_RELEASE_KEYSTORE')) {
+                storeFile file(System.getenv('ONDERLING_RELEASE_KEYSTORE'))
+                storePassword System.getenv('ONDERLING_RELEASE_STORE_PASSWORD')
+                keyAlias System.getenv('ONDERLING_RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('ONDERLING_RELEASE_KEY_PASSWORD') ?: System.getenv('ONDERLING_RELEASE_STORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // The release key when the environment names one (`scripts/release-apk.sh`); otherwise the debug key, as every
+            // walk and test build is (a walk build is re-signed with the test key afterwards).
+            signingConfig (System.getenv('ONDERLING_RELEASE_KEYSTORE') ? signingConfigs.release : signingConfigs.debug)
             shrinkResources (findProperty('android.enableShrinkResourcesInReleaseBuilds')?.toBoolean() ?: false)
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"

@@ -17,3 +17,14 @@ describe('a presence that says I left', () => {
     expect(receivePresence({ subtype: PRESENCE_MESSAGE, presence: { label: 'Noor', leaving: 'yes' } }, 'k', () => 1).leaving).toBeUndefined();
   });
 });
+
+describe('a leave that hides says so', () => {
+  // Closing the view and choosing to show nobody both sent the same leave; a name kept for a closed view must not
+  // outlive a choice to hide. The hidden mark tells them apart.
+  it('is read with its hidden mark; only a true on a leave is one', () => {
+    expect(receivePresence({ subtype: PRESENCE_MESSAGE, presence: { label: null, leaving: true, hidden: true } }, 'k', () => 1))
+      .toEqual({ from: 'k', label: null, at: 1, leaving: true, hidden: true });
+    expect(receivePresence({ subtype: PRESENCE_MESSAGE, presence: { label: null, leaving: true, hidden: 'yes' } }, 'k', () => 1).hidden).toBeUndefined();
+    expect(receivePresence({ subtype: PRESENCE_MESSAGE, presence: { label: 'Noor', hidden: true } }, 'k', () => 1).hidden, 'no leave, no hiding').toBeUndefined();
+  });
+});

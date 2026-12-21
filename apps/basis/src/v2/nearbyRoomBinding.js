@@ -196,8 +196,14 @@ export function receivePresence(payload, fromAddress, now = () => Date.now()) {
   const raw = payload.presence;
   if (!raw || typeof raw !== 'object') return null;
   const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, PRESENCE_MAX_LABEL) : '';
-  // `leaving`: they left the room (closed it, turned the radio off, went unlisted); their connection may stay open
-  return Object.freeze({ from: fromAddress ?? null, label: label || null, at: now(), ...(raw.leaving === true ? { leaving: true } : {}) });
+  // `leaving`: they left the room (closed it, turned the radio off, went unlisted); their connection may stay open.
+  // `hidden`, on a leave only: they chose not to be shown (Nobody, the radio off), not merely closed the view
+  const leaving = raw.leaving === true;
+  return Object.freeze({
+    from: fromAddress ?? null, label: label || null, at: now(),
+    ...(leaving ? { leaving: true } : {}),
+    ...(leaving && raw.hidden === true ? { hidden: true } : {}),
+  });
 }
 
 /**
@@ -521,7 +527,7 @@ export function createNearbyRoomBinding({
         subscribeToChat:     this.subscribeToChat,
         subscribeToInvites:  this.subscribeToInvites,
         subscribeToPresence: this.subscribeToPresence,
-        announceLeaving:     () => this.announceLeaving(),
+        announceLeaving:     (o) => this.announceLeaving(o),
         subscribeToHeard:    (fn) => this.subscribeToHeard(fn),
         // an answer to my ask is shown under it (myAsks): the screen re-reads when one lands
         subscribeToAnswers:  this.subscribeToAnswers,
@@ -630,13 +636,15 @@ export function createNearbyRoomBinding({
     /**
      * I leave the room (closed it, turned the radio off, went unlisted): tell everyone listed, now. Withdrawing the
      * announcement does not reach those already connected, and an open connection kept my row, and my name, on their
-     * screens (seen on two phones: 75 s). They drop my row until I arrive again.
+     * screens (seen on two phones: 75 s). They drop my row until I arrive again. `hidden`: I chose not to be shown
+     * (Nobody, the radio off), so they forget the name too; without it I only closed the view.
      */
-    async announceLeaving() {
+    async announceLeaving({ hidden = false } = {}) {
       let told = 0;
+      const presence = { label: null, leaving: true, ...(hidden === true ? { hidden: true } : {}) };
       for (const p of peersNow()) {
         const id = peerId(p);
-        if (id) { await sendTo(id, { subtype: PRESENCE_MESSAGE, presence: { label: null, leaving: true } }, 'announceLeaving'); told += 1; }
+        if (id) { await sendTo(id, { subtype: PRESENCE_MESSAGE, presence }, 'announceLeaving'); told += 1; }
       }
       return { told };
     },

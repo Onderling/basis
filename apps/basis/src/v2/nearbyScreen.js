@@ -306,9 +306,10 @@ export function createNearbyScreen({
   // the name each person's row last showed in this visit, by room address: kept for what they say after leaving the view
   let lastNames = new Map();
   const left = new Set();    // who told the room they left: not listed or counted until they arrive again
-  const tellLeaving = () => {
+  // `hidden`: the person chose not to be shown (Nobody, the radio off), not merely closed the view
+  const tellLeaving = ({ hidden = false } = {}) => {
     if (typeof announceLeaving !== 'function') return;
-    try { Promise.resolve(announceLeaving()).catch((err) => { try { onError?.(err, 'announceLeaving'); } catch { /* */ } }); }
+    try { Promise.resolve(announceLeaving(hidden ? { hidden: true } : undefined)).catch((err) => { try { onError?.(err, 'announceLeaving'); } catch { /* */ } }); }
     catch (err) { try { onError?.(err, 'announceLeaving'); } catch { /* */ } }
   };
   let unsubscribePresence = null;
@@ -588,7 +589,11 @@ export function createNearbyScreen({
         try {
           unsubscribePresence = subscribeToPresence((face) => {
             if (!face?.from) return;
-            if (face.leaving) { left.add(face.from); faces.delete(face.from); }
+            if (face.leaving) {
+              left.add(face.from); faces.delete(face.from);
+              // they chose to hide: their name is not kept for what they say after (a closed view keeps it)
+              if (face.hidden) lastNames.delete(face.from);
+            }
             else { left.delete(face.from); faces.set(face.from, face); }
             emit();
           }) ?? null;
@@ -672,7 +677,7 @@ export function createNearbyScreen({
      */
     levelChanged() {
       if (session.isOpen() && !radioIsOff() && !quiet) {
-        if (chosen()) adapter.goVisible(); else { adapter.goQuiet(); tellLeaving(); }   // unlisted: off their lists too
+        if (chosen()) adapter.goVisible(); else { adapter.goQuiet(); tellLeaving({ hidden: true }); }   // unlisted: off their lists too
       }
       emit();
     },
@@ -685,7 +690,7 @@ export function createNearbyScreen({
     setRadio(v) {
       if (v !== 'on' && v !== 'off') return;
       try { radio?.set?.(v); } catch (err) { try { onError?.(err, 'setRadio'); } catch { /* diagnostics only */ } }
-      if (v === 'off') { if (session.isOpen()) tellLeaving(); roomKey?.leave?.()?.catch?.(() => { /* reported by the room key */ }); adapter.radioOff(); }
+      if (v === 'off') { if (session.isOpen()) tellLeaving({ hidden: true }); roomKey?.leave?.()?.catch?.(() => { /* reported by the room key */ }); adapter.radioOff(); }
       else if (session.isOpen()) { roomKey?.viewOpened?.()?.catch?.(() => { /* reported by the room key */ }); announceOrQuiet(); }
       else adapter.radioOn();
       emit();

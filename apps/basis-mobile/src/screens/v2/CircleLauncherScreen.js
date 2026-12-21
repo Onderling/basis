@@ -217,7 +217,7 @@ import { contactPointAdopter, cardPointTaker, useRelayQuestion, relayQuestion, r
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
 // shell we ship can reach it.
 import OpPageModal from './OpPageModal.js';
-import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../../../basis/src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs } from '../../../../basis/src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
@@ -4104,7 +4104,7 @@ function CircleDetail({
   const runAttachEntry = useCallback((e) => {
     const required = (Array.isArray(e.params) ? e.params : []).filter((p) => p?.required);
     if (required.length > 0) setAttachForm(e);
-    else runComposerOp(e.opId, {}, e.appOrigin);
+    else runComposerOp(e.opId, attachEntryArgs(e), e.appOrigin);
   }, [runComposerOp]);
   // a BOOKMARK from the "+" sheet: this circle, that op's form — once the circle's menu has resolved (web twin:
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
@@ -5526,7 +5526,7 @@ function CircleDetail({
             // the entry's form (its declared fields, its label as title), not the op's raw params: shared with web
             op={attachFormOp(attachForm, (manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
               .find((o) => o.id === attachForm.opId) ?? null, t)}
-            callSkill={async (app, opId, args) => runComposerOp(opId, args, app)}
+            callSkill={async (app, opId, args) => runComposerOp(opId, attachEntryArgs(attachForm, args), app)}   // a preset's fixed args ride along
             onClose={() => setAttachForm(null)}
             onDispatched={() => setAttachForm(null)}
           />
@@ -7191,8 +7191,8 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   dayDivider:       { alignSelf: 'center', fontSize: 11, color: theme.color.inkSoft, fontStyle: 'italic', paddingVertical: 8 },
   composer:         { flexDirection: 'row', gap: 8, alignItems: 'center', paddingTop: 8, paddingBottom: 4, borderTopWidth: 1, borderTopColor: theme.color.line, marginTop: 4 },
   // The "+" affordance and its menu — the composer's attach control (web parity: `circle-view__attach`).
-  composerAttach:     { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: theme.color.line, alignItems: 'center', justifyContent: 'center' },
-  composerAttachText: { fontSize: 20, lineHeight: 22, color: theme.color.ink },
+  composerAttach:     { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: theme.color.inkSoft, alignItems: 'center', justifyContent: 'center' },
+  composerAttachText: { fontSize: 22, lineHeight: 24, fontWeight: '600', color: theme.color.ink },
   attachMenu:         { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingVertical: 4, marginBottom: 4 },
   attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
   attachItemText:     { fontSize: 14, color: theme.color.ink },

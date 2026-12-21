@@ -213,7 +213,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `recordGroupRulesUpdate` | update | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `recordRosterSeed` | update | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `getGroupRulesUpdateStatement` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `postAnnouncement` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
+|  | `postAnnouncement` | add | · | ✅ | · | · | ✅ | ✅ | ✅ | generated |  |
 |  | `whoAmI` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `addContactFromQr` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
 |  | `acceptResponder` | confirm | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
@@ -350,7 +350,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 345 ops | | 118 | 225 | 189 | 29 | 9 | 144 | 70 | 7 hand-built | |
+| **totals** | 345 ops | | 118 | 225 | 189 | 29 | 10 | 144 | 70 | 7 hand-built | |
 
 ### Flows
 

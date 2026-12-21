@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A PERSON'S ALWAYS-ON DEVICE KEEPS AN OUTBOX IT CANNOT READ, AND SAYS SO — booted for real. The box holds what waits
  * for an offline member in its outbox; a copy this build cannot read (a torn write, a newer build's file) must stay on

@@ -42,6 +42,7 @@ import {
   PodClient, generateKeypair as podGenerateKeypair,
 } from '@onderling/pod-client';
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
+import { createCircleCacheMedium } from '../../src/v2/circleCacheMedium.js';
 import { VaultMemory } from '@onderling/vault';
 import { setDeviceDelegation } from '@onderling/agent-registry';
 import { makeKeyEventLogSink, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
@@ -86,6 +87,8 @@ import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
 import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
+import { makePodLaneCatchUp, podReadBackLanes } from '../../src/v2/podLaneCatchUp.js';
+import { ITEMS_LANE } from '../../src/v2/itemsManifest.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
 import { GRANTS_BROADCAST } from '../../src/v2/grantsRail.js';
 import { rosterBindingVerifier, makeMembershipPeerHandler, makeGapAsk, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from '../../src/v2/membershipRail.js';
@@ -154,7 +157,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -165,6 +168,13 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     sealStrategyFor: async () => null,
   }) : null;
   const podAgentOpts = podCustody ? { pinboardCircleDataMove: podCustody.circleSendDataMove, pinboardPodWrite: podCustody.circlePodWrite } : {};
+  // `podMedium`: the circle stores run over the cache medium, as a shell's `provisionCircleMedium` does for a pod circle (a
+  // row written through to the pod, read through on a miss); the default household circle stays local
+  if (podCustody && podMedium) {
+    podAgentOpts.provisionCircleMedium = (cid) => (cid === 'household' ? null : createCircleCacheMedium({
+      localBackend: createMemoryBackend(), deviceId: `${label}-${cid}`, resolvePod: () => podCustody.resolveCirclePodCustody(cid),
+    }));
+  }
   // The device log the lane rides. Handed to the factory below exactly as both shells hand theirs.
   const deviceLog = itemsLane ? new EventLog({ initial: [], muted: [] }) : null;
   const received = [];
@@ -389,8 +399,14 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // the restore's hold hears each lane's answer, as the shells' lane table wires it (circleLanes.restoreHoldHooks)
   const hold = restoreHoldHooks(agent);
   const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, ...serveMembersOnly(agent), onAnswered: hold.answered(chatRail) });
-  // the pod chat read-back the lane table builds (`circleLanes.catchUps.podChat`), on a central-pod node only
-  const podChatCatchUp = podCustody ? makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }) : null;
+  // the pod read-back the lane table builds (`circleLanes.catchUps.pod`: chat's rows and the items lane's), on a
+  // central-pod node only; the agent reads it when a pod circle opens, as with the shells' lane table
+  const podCatchUp = podCustody ? podReadBackLanes([
+    makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }),
+    agent.itemsRail ? makePodLaneCatchUp({ rail: agent.itemsRail, lane: ITEMS_LANE, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog,
+      isLaneEntry: (e, circleId) => e?.type === ITEMS_LANE && e.circleId === circleId }) : null,
+  ]) : null;
+  agent.setPodStatementsReadBack?.(podCatchUp);
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
   // walk can run the pull a fresh joiner makes (`requestCircle`) instead of replaying the admin's spine by hand.
   // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
@@ -441,6 +457,8 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // kept, goes on to my other devices by the one sibling carry (a no-op on a one-device person)
     [CHAT_STATEMENT_BROADCAST]: makeChatPeerHandler({
       rail: chatRail,
+      // a pod-signal circle fans a ref to its pod row, as the shells' lane table resolves it
+      ...(podCustody ? { resolveRef: podCustody.circleResolveRef } : {}),
       onPassed: (circleId, statement, fromPeerAddr) => carryLandedStatement({ carry: carryToSiblings, subtype: CHAT_STATEMENT_BROADCAST, circleId, statement, fromPeerAddr, msgId: statement?.body?.payload?.msgId ?? statement?.body?.subject ?? null }),
       onLanded: (circleId, entry, fromPeerAddr, statement) => carryLandedStatement({ carry: carryToSiblings, subtype: CHAT_STATEMENT_BROADCAST, circleId, statement, fromPeerAddr, msgId: entry?.id ?? null }),
     }),
@@ -559,7 +577,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // `ChatScreen.js`), over the rail the factory built on this node's device log. Its ingest verifies
     // the statement and causally merges the item snapshot into the circle's store head, which is what
     // makes an item written on A appear in B's store.
-    ...(agent.itemsRail ? { [ITEMS_BROADCAST]: makeItemsPeerHandler({ rail: agent.itemsRail }) } : {}),
+    ...(agent.itemsRail ? { [ITEMS_BROADCAST]: makeItemsPeerHandler({ rail: agent.itemsRail, ...(podCustody ? { resolveRef: podCustody.circleResolveRef } : {}) }) } : {}),
     // …and its catch-up, as the shells compose it (circleLanes.js `task`): a member who joins after a list, chore or
     // appointment was made pulls it from here. The person's own scope is never served on a circle's catch-up.
     ...(agent.itemsRail ? (() => {
@@ -677,7 +695,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     registerPresence: (cid) => pairSeams.bindSelf?.(cid),
     // …and how long a join's own presence step takes here, in ms: seconds on a phone, nothing on a laptop
     joinPresenceTakes: (ms) => { pairSeams.presenceTakes = ms; },
-    keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, pullLanes, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
+    keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, pullLanes, podCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
     settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current, keyCatchUp: keyCatchUpRef.current,
     // the governance rail itself (proposals, votes, rules, reports), for a walk that signs on it

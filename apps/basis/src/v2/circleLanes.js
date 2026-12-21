@@ -475,6 +475,8 @@ export function buildCircleLanes({
     return { asked };
   });
 
+  // opening a pod circle reads its statements back (the agent's `ensureCircleSync`), never its rows
+  agent.setPodStatementsReadBack?.(pod);
   const memberLane = withKringFilter(membership);
   const catchUps = { gov: withKringFilter(gov), membership: sayingAsked(memberLane), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), pod };
   // a held act asks these catch-ups for exactly the lanes it still waits on (restoreHold.js)

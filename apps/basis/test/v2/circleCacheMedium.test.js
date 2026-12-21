@@ -87,31 +87,16 @@ describe('createCircleCacheMedium — as a circle store medium (via createCircle
   });
 });
 
-describe('createCircleCacheMedium — catch-up enumeration (a fresh device DISCOVERS pod items)', () => {
-  it('a fresh device sees nothing until catchUp, then lists everything the pod holds', async () => {
+describe('createCircleCacheMedium — a fresh device does not take rows from the pod', () => {
+  it('rows another device wrote to the pod are not listed: they arrive as statements, never as rows', async () => {
     const pod = mockPod();
     const resolvePod = async () => ({ backend: pod.backend, sealed: true, strategy: pod.strategy });
-
-    // Device A writes two items to the pod-backed circle.
     const mediumA = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod });
     const a = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumA });
     await a.getStore('c1').put({ type: 'task', text: 'one' });
-    await a.getStore('c1').put({ type: 'task', text: 'two' });
-
-    // Device B: a FRESH local cache, same pod. It has no local keys → list() finds nothing (the gap).
     const mediumB = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod });
     const b = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumB });
-    expect(await b.getStore('c1').list()).toHaveLength(0);        // read-through per-key can't help — B has no ids
-
-    // Catch-up enumerates the pod + reads each through → the store's next list() discovers them.
-    const { pulled } = await mediumB.catchUp();
-    expect(pulled).toBe(2);
-    const items = await b.getStore('c1').list();
-    expect(items.map((i) => i.text).sort()).toEqual(['one', 'two']);
-  });
-
-  it('catchUp is a no-op honest-degrade when the pod is unreachable', async () => {
-    const medium = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod: async () => null });
-    expect(await medium.catchUp()).toEqual({ pulled: 0 });
+    expect(await b.getStore('c1').list()).toHaveLength(0);
+    expect(typeof mediumB.catchUp, 'a row catch-up would put pod rows in the store unjudged').toBe('undefined');
   });
 });

@@ -30,7 +30,8 @@ export function createOwnDevicesStore({ dataSource = null } = {}) {
 /**
  * The own store a shell hands its agent: built on first use (after the content key exists, so it is SEALED like the
  * shell's other content), over the shell's durable medium — IndexedDB on web, AsyncStorage on mobile, a file on the box.
- * No medium (a test, SSR) or a medium that fails → in memory: the person loses nothing they had before.
+ * No medium (a test, SSR) or a medium that fails → in memory: the person loses nothing they had before. A medium
+ * that fails is SAID (one warning): what is kept this session is gone at the next start.
  * @param {object|null} persistDb  `buildHouseholdDataSource`'s descriptor (`{dbName, storeName}` · `{dbName, asyncStorage}` · `{path}`)
  * @returns {() => Promise<import('@onderling/item-store').CircleItemStore>}
  */
@@ -39,7 +40,12 @@ export function lazyOwnStore(persistDb) {
   return () => (made ??= (async () => {
     let dataSource = null;
     if (persistDb) {
-      try { dataSource = await buildHouseholdDataSource({ ...persistDb, kind: 'data' }, { strategy: shellContentSeal() }); } catch { dataSource = null; }
+      try { dataSource = await buildHouseholdDataSource({ ...persistDb, kind: 'data' }, { strategy: shellContentSeal() }); } catch (err) {
+        // said, never silent: the person's own rows (a circle's invite code, own lists) live in memory only this session
+        // and are gone at the next start; a log that cannot say so cannot tell a lost code from one never written
+        console.warn(`[own-store] the device's storage could not be opened (${err?.message ?? err}): own rows are kept in memory only this session`);
+        dataSource = null;
+      }
     }
     return createOwnDevicesStore({ dataSource });
   })());

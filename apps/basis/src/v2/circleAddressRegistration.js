@@ -124,6 +124,21 @@ export async function registerCircleAddresses({
 }
 
 /**
+ * The relays a circle rides: its own recorded points, else — a circle with no point of its own yet (made before the
+ * device's relay answered, on no invite) — the relays the device is on, the same rule its address registers by
+ * (`defaultRelayUrl`: an unmapped circle lands on the relay the device connects to). A persona's socket is opened on
+ * these; reading the recorded points alone left a persona's new circle on no relay, and its invite answered nobody.
+ * @param {string[]|null|undefined} recorded   the circle's recorded points (`circlePointsFor`)
+ * @param {Array<{url?: string}>} sockets      the device's own relay sockets
+ * @returns {string[]}
+ */
+export function ridesPoints(recorded, sockets = []) {
+  const own = Array.isArray(recorded) ? recorded.filter((u) => typeof u === 'string' && u) : [];
+  if (own.length) return own;
+  return [...new Set((Array.isArray(sockets) ? sockets : []).map((r) => r?.url).filter((u) => typeof u === 'string' && u))];
+}
+
+/**
  * Register this device's per-circle addresses on EVERY relay it is on (2026-09-08) — the primary and the
  * relays its circles ride — each scoped by `registerCircleAddresses`, so a relay still learns only its own
  * circles. One loop shared by both shells; the shell passes what it holds and paints nothing.

@@ -107,6 +107,16 @@ What you do: when an admin who closed votes leaves or steps down, look at the ci
 compare them with another member's. A change that no longer stands, or not everywhere, can be proposed and voted on
 again.
 
+## Two people change one task at the same moment
+
+When two members change the same task at almost the same time, for example one renames it while the other moves its
+date, every device keeps only one of the two changes: the one made last. The other is gone, and nobody is told. A task
+marked done can also come back open, when a change made to it earlier (giving it to someone else) reaches a device only
+after the task was marked done.
+
+What you do: in a busy moment, let one person change a task at a time. After a meeting in which many tasks were
+changed, look again at the ones you changed. A lost change can simply be made again.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

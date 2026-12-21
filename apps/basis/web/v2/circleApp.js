@@ -23,7 +23,7 @@ import { storageName } from '../../src/v2/storageRegister.js';   // every storag
 import { pinsOf, pinKey, paintablePins, openPin } from '../../src/v2/plusPins.js';
 import { usageRows } from '../../src/v2/actionFrequency.js';
 import { processRefusalLog, noteKeyFanFailed } from '../../src/v2/refusalLog.js';
-import { circleAvailabilityFor } from '../../src/v2/opAvailability.js';
+import { circleAvailabilityFor, adminStateOf } from '../../src/v2/opAvailability.js';
 import { isPairCircleId } from '../../src/v2/pairCircleId.js';
 import { dayHeader, dateLocaleOf } from '../../src/v2/whenWords.js';
 import { startScreenShell } from './screenShell.js';
@@ -1872,8 +1872,10 @@ let circleWiredMoreIds = null;
  * The pieces were already here and already duplicated — the capability matrix is built from the same
  * two stores in three places. This is the one that surfaces should use.
  */
-async function circleOpAvailability(circleId) {
-  return circleAvailabilityFor(circleId, { policyStore, overrideStore, sources: circleBaseSources, catalogue: circleCatalogue, manifestsByOrigin: circleManifestsByOrigin });
+// `isAdmin`: the viewer's admin state where the caller knows it (the open circle's "+"); left out, an admin-only op is
+// judged by its handler alone
+async function circleOpAvailability(circleId, { isAdmin } = {}) {
+  return circleAvailabilityFor(circleId, { policyStore, overrideStore, sources: circleBaseSources, catalogue: circleCatalogue, manifestsByOrigin: circleManifestsByOrigin, isAdmin });
 }
 
 // The attach menu, narrowed to what this circle can actually dispatch. Empty until the circle's
@@ -8099,7 +8101,8 @@ function showCircle(id, circle, policy) {
   });
   (async () => {
     try {
-      const av = await circleOpAvailability(id);
+      // the viewer's role is not known yet (the roster is asked below): an admin-only act waits out of the "+"
+      const av = await circleOpAvailability(id, { isAdmin: null });
       circleAvailabilityNow = av;
       // An entry declaring `via: 'media'` is exempt, and that is the same rule read correctly rather
       // than a special case: it never reaches `resolveDispatch` at all, so the catalogue has no say
@@ -8117,6 +8120,14 @@ function showCircle(id, circle, policy) {
       }
     } catch { circleAttachMenu = []; }
     try { rerender(); } catch { /* the circle may have closed */ }
+    // …and once the roster says who I am here, the "+" again: an admin gets the admin's acts, a member is sure not to
+    try {
+      const role = await ensureMyRole();
+      if (getActiveCircle() !== id || role === null) return;
+      circleAvailabilityNow = await circleOpAvailability(id, { isAdmin: adminStateOf(role) });
+      circleAttachMenu = circleAttachEntriesNow();
+      rerender();
+    } catch { /* the "+" stays as it was */ }
   })();
   // per-circle bottom tabs derived from policy.features.
   const tabs = buildCircleTabs(policy, t);

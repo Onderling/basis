@@ -1528,6 +1528,8 @@ export const pinboardManifest = {
     {
       id:   'postAnnouncement', visibility: 'authenticated',
       circleScoped: true, verb: 'add',
+      // only an admin posts one: a surface that knows the viewer offers it to an admin only; the handler stays the gate
+      role: 'admin',
       writes: { scope: 'circle', what: 'content' },
       params: [
         { name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY },
@@ -1537,6 +1539,7 @@ export const pinboardManifest = {
       surfaces: {
         chat: { hint: 'Post an announcement to a circle (admin).' },
         ui:   { control: 'button' },
+        attach: { group: 'create', label: 'circle.admin.announce', fields: [{ name: 'text', kind: 'text', labelKey: 'circle.attach.post_text' }] },
       },
     },
     {

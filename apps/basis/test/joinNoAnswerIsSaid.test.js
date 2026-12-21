@@ -3,10 +3,10 @@
  * A JOIN THAT GETS NO ANSWER SAYS SO (a walk on two phones, 2026-12-21). The joiner tapped Join, read "Joining…" for
  * about 30 seconds, and was back at the Join button with no word at all. The shared submit did type the failure
  * (`admin-unreachable` → a locale key), but the phone painted it at the foot of the step's scrolling body, under the
- * persona and reveal choices, where nobody sees it without scrolling. And its words blamed an absent admin, which the
- * joiner cannot know: what they know is that the circle did not answer, and what they can do.
+ * persona and reveal choices, where nobody sees it without scrolling. The words were right (no admin online, try again
+ * later, the invitation stays valid); where they were painted was not.
  *
- * The words are the circle's, in both languages; the phone paints the line beside the buttons, outside the scroll.
+ * The phone paints the line beside the buttons, outside the scroll.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -23,11 +23,11 @@ const unanswered = () => ({
 const callSkill = async (_app, op) => (op === 'redeemMembershipCode' ? { error: 'invalid-or-expired-code' } : { ok: true });
 
 describe('a join whose redeem gets no answer', () => {
-  it('is told in words: no answer from the circle, and what to do', async () => {
+  it('is told in words: no admin online, try later, the invitation stays valid', async () => {
     const state = unanswered();
     await finalSubmit({ state, callSkill, sendPeerRedeem: async () => null });
-    expect(submitErrorText(state, tFrom(en))).toBe('No answer from the circle. Try again, or ask for a new invite.');
-    expect(submitErrorText(state, tFrom(nl))).toMatch(/^Geen antwoord van de kring\./);
+    expect(submitErrorText(state, tFrom(en))).toBe('No admin is online right now — try again later. The invitation stays valid.');
+    expect(submitErrorText(state, tFrom(nl))).toMatch(/^Er is nu geen beheerder online/);
   });
 
   it('the phone paints that line beside the buttons, not at the foot of the scrolling step', () => {

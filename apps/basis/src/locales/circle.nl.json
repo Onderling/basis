@@ -3723,7 +3723,7 @@
       "doc": "At JOIN of a pod-backed circle, under the pod-host disclosure: who receives the joiner's pod WebID (only the admitting admin, for the pod read grant) and what happens without a pod sign-in."
     },
     "join_no_admin": {
-      "text": "Geen antwoord van de kring. Probeer het opnieuw, of vraag om een nieuwe uitnodiging.",
+      "text": "Er is nu geen beheerder online — probeer het later opnieuw. De uitnodiging blijft geldig.",
       "doc": "The no-admin-online notice at join (J-NP2). Without it this failure is indistinguishable from a broken invite, and nobody retries."
     },
     "join_no_own_route": {

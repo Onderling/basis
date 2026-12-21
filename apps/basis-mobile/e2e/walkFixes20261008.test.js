@@ -1,4 +1,5 @@
 /* global device, element, by, waitFor, expect */
+const { mayWipe } = require('./support/wipeOk');
 // The three mobile fixes from the phone walk of 2026-10-08, pinned on an emulator so the next walk starts where that
 // one ended. Each was found by hand on a real phone, after it had shipped:
 //
@@ -25,8 +26,8 @@ describe('the walk of 2026-10-08, pinned', () => {
   beforeAll(async () => {
     // This spec DELETES the app (a fresh install). It must never run on a person's phone: refuse anything that is not
     // an emulator before touching the device.
-    if (!String(device.id ?? '').startsWith('emulator-')) {
-      throw new Error(`walkFixes20261008 refuses to run on ${device.id}: it deletes the app — emulator only`);
+    if (!mayWipe(device.id)) {
+      throw new Error(`walkFixes20261008 refuses to run on ${device.id}: it deletes the app — an emulator, or the test phone named in E2E_WIPE_OK`);
     }
     await launch({ fresh: true });
     // the shared first boot (the welcome, the recovery words whenever they appear, until the landing shows); it waited for

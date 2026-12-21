@@ -52,7 +52,10 @@ describe('governance on the phone — the admin sees a signed report and removes
     await element(by.id('create-group-name')).typeText(NAME);
     await device.pressBack();   // the keyboard covers the handle field below
     if (await isVisible(by.id('wizard-handle'))) await element(by.id('wizard-handle')).replaceText('anna');
-    await tapSoon(by.text('Household').withAncestor(by.id('create-group-kind')), 20_000);
+    // the kind's radio itself, once the keyboard is down: a tap on its label while the layout still moved was lost (the
+    // Samsung: no kind chosen, so Review stayed disabled and Create never came)
+    await new Promise((r) => setTimeout(r, 800));
+    await tapSoon(by.id('wizard-radio-household'), 20_000);
     for (let i = 0; i < 6; i += 1) {
       if (await isVisible(by.id('create-group-create'))) break;
       await element(by.id('create-group-next')).tap();

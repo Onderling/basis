@@ -1056,3 +1056,74 @@ describe('a peer that ARRIVES while the screen is open (the count and the rows a
     off(); screen.close();
   });
 });
+
+describe('a named person who leaves the view keeps their name for what they say after', () => {
+  // the room outlives the screen: Bea closes Nearby on her phone, her row goes, and her answer to my ask (or a chat line)
+  // still arrives. It read "Unnamed 1" — a stranger's name for someone the room had just shown by name.
+  it('her answer and her chat line are hers, by name; a new visit forgets her', async () => {
+    const T0 = 1_700_000_000_000;
+    let answers = [];
+    let chatPush = null;
+    const { screen, setPeers } = build({
+      now: () => T0,
+      myAsks: () => [{ ask: { id: 'a1', text: 'wie?', expiresAt: T0 + 600_000 }, heard: 1, answers }],
+      allows: { chat: true },
+      subscribeToChat: (fn) => { chatPush = fn; return () => {}; },
+    });
+    screen.open();
+    setPeers([peer('room-bea', { displayName: 'Bea' })]);
+    await settle();
+    expect(screen.model().rows.map((r) => r.pseudonym)).toEqual(['Bea']);
+    setPeers([]);   // Bea closed the view
+    await settle();
+    answers = [{ from: 'room-bea', text: 'ik', label: null }];
+    chatPush?.({ id: 'm1', text: 'hier', from: 'room-bea', receivedAt: T0 });
+    const m = screen.model();
+    expect(m.myAsks[0].answers.map((a) => a.who)).toEqual(['Bea']);
+    expect(m.chat, 'the chat allow is on: the room\'s lines are in the model').toBeTruthy();
+    expect(m.chat.filter((l) => !l.mine).map((l) => l.who)).toEqual(['Bea']);
+    screen.close();
+    screen.open();   // a new visit: names, like numbers, start again
+    expect(screen.model().myAsks[0].answers.map((a) => a.who)).toEqual(['circle.nearbyScreen.unnamed_peer']);
+  });
+});
+
+describe('who chose to hide is not named by the name they hid', () => {
+  // Nobody and the radio off send a leave that HIDES; only a closed view keeps the name for what is said after. Quiet
+  // sends no leave at all (a ghost stays in the room); nothing would announce it again when quiet ends.
+  it('Nobody and radio off send a hidden leave; closing the view sends a plain one; quiet sends none', async () => {
+    const said = [];
+    let chosen = true;
+    const { screen } = build({ radio: null, levelChosen: () => chosen, announceLeaving: async (o) => { said.push(o?.hidden === true ? 'hidden' : 'plain'); } });
+    screen.open(); await settle();
+    screen.setQuiet(true);
+    screen.setQuiet(false);
+    chosen = false; screen.levelChanged();
+    chosen = true; screen.levelChanged();
+    screen.setRadio('off');
+    screen.setRadio('on');
+    screen.close();
+    expect(said).toEqual(['hidden', 'hidden', 'plain']);
+  });
+
+  it('after a hidden leave an answer reads "Unnamed N"; after a closed view it keeps the name', async () => {
+    const T0 = 1_700_000_000_000;
+    let answers = [];
+    let pushFace = null;
+    const { screen, setPeers } = build({
+      now: () => T0,
+      myAsks: () => [{ ask: { id: 'a1', text: 'wie?', expiresAt: T0 + 600_000 }, heard: 2, answers }],
+      subscribeToPresence: (fn) => { pushFace = fn; return () => {}; },
+    });
+    screen.open();
+    setPeers([peer('room-bea', { displayName: 'Bea' }), peer('room-cas', { displayName: 'Cas' })]);
+    await settle();
+    expect(screen.model().rows.map((r) => r.pseudonym).sort()).toEqual(['Bea', 'Cas']);
+    pushFace({ from: 'room-bea', label: null, leaving: true, hidden: true });   // Bea chose Nobody
+    pushFace({ from: 'room-cas', label: null, leaving: true });                 // Cas closed the view
+    setPeers([]);
+    await settle();
+    answers = [{ from: 'room-bea', text: 'ik', label: null }, { from: 'room-cas', text: 'ik ook', label: null }];
+    expect(screen.model().myAsks[0].answers.map((a) => a.who)).toEqual(['circle.nearbyScreen.unnamed_peer', 'Cas']);
+  });
+});

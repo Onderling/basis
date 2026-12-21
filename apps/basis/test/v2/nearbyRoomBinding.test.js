@@ -745,3 +745,13 @@ describe('what a card share says afterwards', () => {
     }
   });
 });
+
+describe('a leave crosses with its hidden mark', () => {
+  it('a hidden leave arrives hidden; a closed view arrives as a plain leave', async () => {
+    const { a, b } = pair();
+    const seen = []; b.subscribeToPresence((p) => seen.push(p));
+    await a.announceLeaving({ hidden: true });
+    await a.announceLeaving();
+    expect(seen.map((p) => [p.from, p.leaving, p.hidden ?? false])).toEqual([['a', true, true], ['a', true, false]]);
+  });
+});

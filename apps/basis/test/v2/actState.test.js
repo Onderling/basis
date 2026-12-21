@@ -195,6 +195,11 @@ describe('the words', () => {
     expect(done.state).toBe('done');
     expect(done.text, 'the family line, not the generic word').not.toBe('circle.act.done');
   });
+  it('a failure that carries its own words (errorKey) is said in them, never its code (a walk: "That did not work: admin-unreachable")', () => {
+    const line = actStateLine({ state: 'failed', result: { ok: false, error: 'admin-unreachable', errorKey: 'circle.nearbyScreen.join_no_admin' } }, { t });
+    expect(line.text).toBe('circle.nearbyScreen.join_no_admin');
+    expect(line.text).not.toMatch(/admin-unreachable/);
+  });
   it('failed names the error when there is one', () => {
     expect(actStateLine({ state: 'failed', error: 'kapot' }, { t }).text).toBe('circle.act.failed_with(error=kapot)');
     expect(actStateLine({ state: 'failed', result: { ok: false, error: 'nee' } }, { t }).text).toBe('circle.act.failed_with(error=nee)');

@@ -195,6 +195,9 @@ export function actStateLine(current, { t } = {}) {
   if (current.state === 'failed') {
     // a restored device whose history in that circle has not answered yet: said, never the bare failure (restoreHold.js)
     if (current.result?.outcome === HISTORY_LOADING) return { state: 'failed', text: t('circle.act.held_history') };
+    // a failure that carries its own words (`errorKey`: the join's "No answer from the circle") is said in them, not as
+    // "That did not work: <its code>"
+    if (typeof current.result?.errorKey === 'string' && current.result.errorKey) return { state: 'failed', text: t(current.result.errorKey) };
     const error = current.error ?? (typeof current.result?.error === 'string' ? current.result.error : '');
     return { state: 'failed', text: error ? t('circle.act.failed_with', { error }) : t('circle.act.failed') };
   }

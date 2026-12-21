@@ -210,8 +210,8 @@ describe('the typed failure reaches the SCREEN, not just the caller', () => {
     for (const lang of ['en', 'nl']) {
       const text = sharedCircleLocale[lang].nearbyScreen.join_no_admin.text;
       expect(text, `${lang} says nothing`).toBeTruthy();
-      // The property the journey cares about: it says the invitation survives.
-      expect(text.toLowerCase()).toMatch(lang === 'en' ? /still valid|try again/ : /blijft geldig|later/);
+      // The property the journey cares about: it says what the joiner can do (try again; the words ruled 2026-12-21).
+      expect(text.toLowerCase()).toMatch(lang === 'en' ? /try again/ : /probeer het opnieuw/);
     }
   });
 });

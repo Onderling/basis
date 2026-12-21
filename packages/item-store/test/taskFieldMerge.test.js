@@ -64,4 +64,14 @@ describe('two changes to one task, made at the same moment on two devices', () =
     await A.put(forged, { origin: true, sync: false });
     expect((await A.get(id)).text).toBe('de echte titel');
   });
+
+  it('a whole row written again without its clocks still carries a change across (the clock is kept and stamped)', async () => {
+    const { A, B, id } = await twoDevices();
+    const row = await A.get(id);
+    const { textAt, dueSetAt, notesAt, doneAt, ...bare } = row;   // a writer that knows nothing of the clocks
+    await A.put({ ...bare, text: 'opnieuw geschreven' }, { sync: false });
+    await send(A, B, id);
+    expect((await B.get(id)).text).toBe('opnieuw geschreven');
+    expect((await A.get(id)).dueSetAt, 'an unchanged part keeps its clock').toBe(row.dueSetAt);
+  });
 });

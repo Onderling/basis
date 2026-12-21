@@ -193,7 +193,8 @@ export class CircleItemStore {
   /**
    * A LOCAL write that changes a field of a type's STAMPED field-set stamps that set's clock with the write's own clock
    * (the type declares its sets; the store is the one writer of the clock, so no verb stamps it by hand). A set the
-   * write leaves as it was keeps its clock. A clock the writer moved itself is left as written.
+   * write leaves as it was keeps its clock (also when the write left the clock out). A clock the writer moved itself is
+   * left as written.
    */
   async #stampFieldSets(stored, id) {
     if (!this.#resolution.hasChannel(stored.type, RESOLUTION.FIELD_CLOCK)) return;
@@ -202,7 +203,9 @@ export class CircleItemStore {
     const before = await this.get(id);
     const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
     for (const { clock, fields } of sets) {
-      if (before && !same(stored[clock], before[clock])) continue;
+      // a clock the writer set itself is left as written; one it left out is the stored one, carried forward
+      if (stored[clock] !== undefined) { if (before && !same(stored[clock], before[clock])) continue; }
+      else if (before?.[clock] !== undefined) stored[clock] = before[clock];
       if (fields.some((f) => !same(stored[f], before?.[f]))) stored[clock] = stored.clock;
     }
   }

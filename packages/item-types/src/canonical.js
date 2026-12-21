@@ -6,7 +6,7 @@
  */
 
 import { NAMESPACE }                from './baseSchema.js';
-import { TASK_SCHEMA }              from './types/task.js';
+import { TASK_SCHEMA, TASK_FIELD_CLOCKS } from './types/task.js';
 import { NOTE_SCHEMA }              from './types/note.js';
 import { CHAT_MESSAGE_SCHEMA }      from './types/chat-message.js';
 import { CHAT_THREAD_SCHEMA }       from './types/chat-thread.js';
@@ -156,6 +156,7 @@ export const OWN_SCOPE_TYPES = Object.freeze(['contact', 'message-request', 'sha
  */
 export const CANONICAL_FIELD_CLOCKS = Object.freeze({
   contact: CONTACT_FIELD_CLOCKS,
+  task:    TASK_FIELD_CLOCKS,
 });
 
 /**

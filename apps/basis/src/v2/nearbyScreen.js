@@ -82,8 +82,8 @@ export const NEARBY_INVITE_LABELS = Object.freeze({
  * @param {{rows?: Array<{id: string, pseudonym?: string}>, me?: string|null, t: Function}} o
  * @returns {Array<{id: string, text: string, who: string, when: string, mine: boolean}>}
  */
-export function nearbyChatLines(messages = [], { rows = [], me = null, t, numberFor = null } = {}) {
-  const whoOf = nearbyWho({ rows, t, numberFor });
+export function nearbyChatLines(messages = [], { rows = [], me = null, t, numberFor = null, lastNames = null } = {}) {
+  const whoOf = nearbyWho({ rows, t, numberFor, lastNames });
   return (Array.isArray(messages) ? messages : []).map((m) => {
     const mine = (me != null && m?.from === me) || (m?.createdAt != null && m?.receivedAt == null);
     const who = mine ? t('circle.nearbyScreen.chat_you') : whoOf(m?.from);
@@ -95,17 +95,20 @@ export function nearbyChatLines(messages = [], { rows = [], me = null, t, number
 
 /**
  * How the room names someone by their room address: the name their row shows (a face, else their own name), else the
- * same "Unnamed N" the person rows use (numbered per visit), else "someone"; never a piece of a key. One rule for a
- * chat line, a question and an offered circle.
- * @param {{rows?: Array<{id: string, pseudonym?: string}>, t: Function, numberFor?: Function}} o
+ * name their row last showed in this visit (`lastNames`: they closed the view, the room outlives the screen, and what
+ * they say after is still theirs), else the same "Unnamed N" the person rows use (numbered per visit), else "someone";
+ * never a piece of a key. One rule for a chat line, an answer, a question and an offered circle.
+ * @param {{rows?: Array<{id: string, pseudonym?: string}>, t: Function, numberFor?: Function, lastNames?: Map<string, string>|null}} o
  * @returns {(from: string|null|undefined) => string}
  */
-export function nearbyWho({ rows = [], t, numberFor = null } = {}) {
+export function nearbyWho({ rows = [], t, numberFor = null, lastNames = null } = {}) {
   const byId = new Map((Array.isArray(rows) ? rows : []).map((r) => [r?.id, r]));
   return (from) => {
     const row = from ? byId.get(from) : null;
     // `pseudonym` is the name the row shows (a face, else the peer's own name, else "Unnamed N", `buildNearbyModel`)
     if (row?.pseudonym) return row.pseudonym;
+    const last = from && lastNames instanceof Map ? lastNames.get(from) : null;
+    if (last) return last;
     const n = from && typeof numberFor === 'function' ? numberFor(from) : null;
     return n ? unnamedLabel(t, n) : t(SOMEONE_LABEL_KEY);
   };
@@ -300,6 +303,8 @@ export function createNearbyScreen({
   const faces = new Map();   // peer → { label } from nearby-presence
   // who shows no name is "Unnamed N": numbered at first sight, never renumbered while the visit lasts, fresh per visit
   let numberFor = localNumbers();
+  // the name each person's row last showed in this visit, by room address: kept for what they say after leaving the view
+  let lastNames = new Map();
   const left = new Set();    // who told the room they left: not listed or counted until they arrive again
   const tellLeaving = () => {
     if (typeof announceLeaving !== 'function') return;
@@ -470,6 +475,7 @@ export function createNearbyScreen({
         : { kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: row.pseudonym } } };
       return { ...row, ...decided, actions, tap };
     });
+    for (const row of rows) if (row.named && row.id) lastNames.set(row.id, row.pseudonym);
     // Live asks only, newest first. An expired one is not "greyed out" — it is gone, because the room has
     // moved on and an answer to it would arrive to nobody.
     // My own asks do not echo into the room list, but they DO get a row of their own: the question I
@@ -479,7 +485,7 @@ export function createNearbyScreen({
     // minutes it still stands.
     // each answer named as the room names its sender (their face's label, else `nearbyWho`): the shells cut the key
     // themselves and the answerer read as a raw id until their card came
-    const answererOf = nearbyWho({ rows, t, numberFor });
+    const answererOf = nearbyWho({ rows, t, numberFor, lastNames });
     const myAskRows = safeCall(myAsks, []).filter((e) => isAskLive(e?.ask, now)).map((e) => {
       const answers = (Array.isArray(e.answers) ? e.answers : []).map((a) => ({ ...a, who: a?.label || answererOf(a?.from) }));
       const answerers = new Set((Array.isArray(e.answers) ? e.answers : []).map((a) => a?.from).filter(Boolean)).size;
@@ -506,7 +512,7 @@ export function createNearbyScreen({
       .map((inv) => ({ invite: inv, ...inviteActions(inv, { now }) }));
 
     // who asked, who offers the circle: named as their chat lines are (`nearbyWho`), for the cards in the stream
-    const whoOf = nearbyWho({ rows: withCards, t, numberFor });
+    const whoOf = nearbyWho({ rows: withCards, t, numberFor, lastNames });
     const askRowsNamed = askRows.map((entry) => ({ ...entry, who: whoOf(entry.ask?.from) }));
     const inviteRowsNamed = inviteRows.map((entry) => ({ ...entry, who: whoOf(entry.invite?.from) }));
 
@@ -529,7 +535,7 @@ export function createNearbyScreen({
       // Only present when I have joined the conversation. An empty array would read as "nobody has said
       // anything", which is a different fact from "I am not in this chat".
       // each line with who said it and when (`nearbyChatLines`), what both shells paint
-      chat: allows.chat ? nearbyChatLines(chat.list(), { rows: withCards, me: safeCall(myRoomAddress, null), t, numberFor }) : null,
+      chat: allows.chat ? nearbyChatLines(chat.list(), { rows: withCards, me: safeCall(myRoomAddress, null), t, numberFor, lastNames }) : null,
       visibility: visibility(),
       quiet,
       radioOff: radioIsOff(),
@@ -542,7 +548,7 @@ export function createNearbyScreen({
   return {
     /** Enter the screen: announce, listen for peers and asks, watch for network changes. */
     open() {
-      if (!session.isOpen()) numberFor = localNumbers();   // a new visit: the numbers start again
+      if (!session.isOpen()) { numberFor = localNumbers(); lastNames = new Map(); }   // a new visit: numbers and names start again
       session.open();      // advertising + peer subscription
       if (!unsubscribeControl && typeof control?.subscribe === 'function') {
         try { unsubscribeControl = control.subscribe(() => emit()) ?? null; }
@@ -704,7 +710,7 @@ export function createNearbyScreen({
         emit();   // my ask does not echo into the room list, but its OWN row (heard + clock) must appear now
         // what to say: the real reach, and who it missed and why (`askReachNotice`), named as the room names them
         const tt = translatorOr(t, 'nearbyScreen.js');
-        const notice = askReachNotice(result, nearbyWho({ rows: model().rows, t: tt, numberFor }), tt);
+        const notice = askReachNotice(result, nearbyWho({ rows: model().rows, t: tt, numberFor, lastNames }), tt);
         return { ok: true, ask: built.ask, ...result, notice };
       } catch (err) {
         try { onError?.(err, 'askRoom'); } catch { /* diagnostics only */ }

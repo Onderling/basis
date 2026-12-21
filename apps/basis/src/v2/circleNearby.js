@@ -85,6 +85,8 @@ export function buildNearbyModel({
       return {
         id:           peer.pubKey ?? peer.id ?? null,
         pseudonym:    pickPeerLabel(peer) ?? unnamedLabel(tr, numbered(peer.pubKey ?? peer.id)),
+        // the name is their own (a face, a handle), not the "Unnamed N" this visit gave them
+        named:        pickPeerLabel(peer) !== null,
         source:       isSource(peer.source) ? peer.source : 'unknown',
         proximity:    typeof peer.proximity === 'string' ? peer.proximity : null,
         sharedSkills: sharedText,

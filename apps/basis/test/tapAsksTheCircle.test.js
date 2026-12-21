@@ -16,10 +16,12 @@ import { VaultNodeFs } from '@onderling/vault';
 import { createRealHouseholdAgent } from '../src/core/agent/realAgent.js';
 
 const CIRCLE = 'tap-gate-circle';
-const OFF = { capabilities: { 'lists add list-item': { enabled: false } } };
+// lists is switched ON for the circle (its default is off); the row under test is what is switched
+const LISTS_ON = { lists: true };
+const OFF = { features: LISTS_ON, capabilities: { 'lists add list-item': { enabled: false } } };
 
 describe('a tap asks the circle', () => {
-  let dir; let agent; let policy = {};
+  let dir; let agent; let policy = { features: LISTS_ON };
   afterAll(async () => { await agent?.stop?.().catch(() => {}); if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {}); });
 
   it('boots with the reader a shell hands in', async () => {
@@ -36,7 +38,7 @@ describe('a tap asks the circle', () => {
   }, 30_000);
 
   it('with the row on, a tap adds', async () => {
-    policy = {};
+    policy = { features: LISTS_ON };
     const r = await agent.callSkill('lists', 'addToList', { circleId: CIRCLE, list: 'Boodschappen', text: 'melk' }, { door: 'tap' });
     expect(r?.ok, JSON.stringify(r)).toBe(true);
   });
@@ -55,7 +57,7 @@ describe('a tap asks the circle', () => {
   });
 
   it('an app the circle switched off refuses the tap as app-disabled (as the typed line is)', async () => {
-    policy = { features: { tasks: false } };
+    policy = { features: { ...LISTS_ON, tasks: false } };
     const r = await agent.callSkill('tasks', 'addTask', { circleId: CIRCLE, text: 'ramen lappen' }, { door: 'tap' });
     expect(r).toMatchObject({ ok: false, code: 'app-disabled', refusal: { layer: 'availability', code: 'app-disabled' } });
     policy = OFF;

@@ -196,7 +196,8 @@ export function receivePresence(payload, fromAddress, now = () => Date.now()) {
   const raw = payload.presence;
   if (!raw || typeof raw !== 'object') return null;
   const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, PRESENCE_MAX_LABEL) : '';
-  return Object.freeze({ from: fromAddress ?? null, label: label || null, at: now() });
+  // `leaving`: they left the room (closed it, turned the radio off, went unlisted); their connection may stay open
+  return Object.freeze({ from: fromAddress ?? null, label: label || null, at: now(), ...(raw.leaving === true ? { leaving: true } : {}) });
 }
 
 /**
@@ -520,6 +521,7 @@ export function createNearbyRoomBinding({
         subscribeToChat:     this.subscribeToChat,
         subscribeToInvites:  this.subscribeToInvites,
         subscribeToPresence: this.subscribeToPresence,
+        announceLeaving:     () => this.announceLeaving(),
         subscribeToHeard:    (fn) => this.subscribeToHeard(fn),
         // an answer to my ask is shown under it (myAsks): the screen re-reads when one lands
         subscribeToAnswers:  this.subscribeToAnswers,
@@ -624,6 +626,19 @@ export function createNearbyRoomBinding({
         if (id) { await sendTo(id, { subtype: PRESENCE_MESSAGE, presence: { label } }, 'announceFace'); announced += 1; }
       }
       return { announced, label };
+    },
+    /**
+     * I leave the room (closed it, turned the radio off, went unlisted): tell everyone listed, now. Withdrawing the
+     * announcement does not reach those already connected, and an open connection kept my row, and my name, on their
+     * screens (seen on two phones: 75 s). They drop my row until I arrive again.
+     */
+    async announceLeaving() {
+      let told = 0;
+      for (const p of peersNow()) {
+        const id = peerId(p);
+        if (id) { await sendTo(id, { subtype: PRESENCE_MESSAGE, presence: { label: null, leaving: true } }, 'announceLeaving'); told += 1; }
+      }
+      return { told };
     },
     /** A reach this peer sent that the shell has not settled yet (show "share back?" while this is set). */
     // by the room key it came from, or by the address the card named (the contact's thread holds that one)

@@ -86,7 +86,18 @@ export function createNearbyPeerSource({ transports, now = () => Date.now() } = 
     unbind();
     for (const [name, t] of Object.entries(transports() ?? {})) {
       if (!t || typeof t.on !== 'function') continue;
-      const onFound = (address) => seen(address, name);
+      // THE ROOM IS THE ROOM: a transport that says whom it holds connections under (their handshake key) lists the
+      // room by those. An address it reports beyond them is a known person's own address bound onto a connection it
+      // already holds (two people who share a circle): the same person, never a second row, and never a piece of their
+      // own key on the screen.
+      const onFound = (address) => {
+        if (typeof t.connectedPeers === 'function') {
+          let held = null;
+          try { held = t.connectedPeers(); } catch { held = null; }
+          if (Array.isArray(held) && !held.includes(address)) return;
+        }
+        seen(address, name);
+      };
       const onLost  = (address) => lost(address, name);
       t.on('peer-discovered', onFound);
       t.on('peer-disconnected', onLost);

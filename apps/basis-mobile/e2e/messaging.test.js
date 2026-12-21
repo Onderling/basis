@@ -10,7 +10,7 @@
 // Bram's side is read from his own stores (his chat log, his stored contact thread), never from what was sent.
 // Runs against the RELEASE APK; deletes the app, so emulator only.
 
-const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
+const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openAboutMe } = require('./support/ui');
 const { startPeer, joinByInvite } = require('./support/peer');
 
 const stamp = Date.now().toString(36);
@@ -111,9 +111,7 @@ describe('messaging on the phone — a circle round trip and a contact round tri
 
   it('switched off later, a member the phone never answered: his next message is a request, shown by his circle name', async () => {
     // the choice is on the persona's card in the person's editor (the persona button): off = "ask first, like anyone else"
-    await backToLauncher();
-    await tapSoon(by.id('persona-button'), 20_000);
-    await soon(by.id('circle-aboutme-panel'), 20_000);
+    await openAboutMe();
     const off = by.id('mij-first-contact-default-circleMembersMayWrite-false');
     await waitFor(element(off)).toBeVisible().whileElement(by.id('mij-scroll')).scroll(300, 'down');
     await element(off).tap();

@@ -2,22 +2,35 @@
 // The "+" walks' shared moves on the phone: open the sheet, say a line, set the person's own model through the real
 // settings screen, make a second self and tick exactly one. One copy, so a fix to a flake lands in every "+" walk
 // (plusStory, plusStoryRest, plusStoryCircle).
-const { isVisible, soon, tapSoon, firstOf, backToLauncher } = require('./ui');
+const { isVisible, soon, tapSoon, firstOf, backToLauncher, openAboutMe } = require('./ui');
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /** In the thread at all (it may be below the fold) and the first of several matches: what a turn check means. */
 const present = (matcher, ms = 20_000) => waitFor(element(matcher).atIndex(0)).toExist().withTimeout(ms);
 
+/** The "+" in the bar opens the dial; its middle button (manifest `plus.middle`: the person's own conversation) then
+ *  opens the "+" sheet. Two taps: the closed "+" is `vandaag-plus-open`, and only the open dial has `plus-dial-chat`. */
+async function pressPlusChat() {
+  await tapSoon(by.id('vandaag-plus-open'), 30_000);
+  await tapSoon(by.id('plus-dial-chat'), 10_000);
+}
+
 async function openPlus() {
   await tapSoon(by.id('circle-tab-screens'));
-  await tapSoon(by.id('vandaag-plus-open'), 30_000);
+  await pressPlusChat();
   await soon(by.id('vandaag-plus'), 20_000);
 }
 
-/** Put a line in the "+" line; resolves when the field holds it. */
+/** Put a line in the "+" line; resolves when the field holds it. Just after the sheet opens it is still settling and a
+ *  line set then can be wiped (seen on the Samsung: the field read empty), so it is set again until it holds. */
 async function putLine(line) {
-  await element(by.id('vandaag-plus-line')).replaceText(line);
-  await expect(element(by.id('vandaag-plus-line'))).toHaveText(line);
+  for (let attempt = 1; ; attempt += 1) {
+    await element(by.id('vandaag-plus-line')).replaceText(line);
+    try { await expect(element(by.id('vandaag-plus-line'))).toHaveText(line); return; } catch (e) {
+      if (attempt >= 3) throw e;
+      await pause(1000);
+    }
+  }
 }
 
 /**
@@ -89,18 +102,11 @@ async function setOwnModel(phonePort) {
 }
 
 /**
- * A second self, made as a person makes one: the header's avatar (with more selves: the switcher → Edit on the general
- * self) → the About-me panel →
+ * A second self, made as a person makes one: the header's avatar → the persona panel's Edit → the About-me panel →
  * the dashed "new" card → a name → Make; then the panel closes.
  */
 async function makeSelf(name) {
-  await backToLauncher();   // out of the settings screen setOwnModel leaves open: the header shows again
-  await tapSoon(by.id('persona-button'), 20_000);
-  // with one self the avatar opens its About-me panel at once; with more it opens the switcher first
-  const at = await firstOf([by.id('circle-aboutme-panel'), by.id('persona-switcher-edit-default')], 15_000);
-  if (at === 1) await tapSoon(by.id('persona-switcher-edit-default'));
-  else if (at < 0) throw new Error('the persona button opened neither the About-me panel nor the switcher');
-  await soon(by.id('circle-aboutme-panel'), 15_000);
+  await openAboutMe();   // out of the settings screen setOwnModel leaves open, then the persona panel's Edit
   await waitFor(element(by.id('mij-new-persona'))).toBeVisible().whileElement(by.id('mij-scroll')).scroll(400, 'down');
   await pause(800);
   await element(by.id('mij-new-persona')).tap();
@@ -118,11 +124,13 @@ async function makeSelf(name) {
 }
 
 /**
- * Tick exactly the self called `name` (the general self: `null`) in the header's switcher. A row's tick reads
+ * Tick exactly the self called `name` (the general self: `null`) in the switcher (the persona panel's "Show as"). A row's tick reads
  * '☑ <name>' or '☐ <name>'; the last ticked self cannot be unticked, so the wanted one is ticked first.
  */
 async function onlySelf(name, otherName) {
+  // the persona button opens the persona panel; its "Show as" opens the switcher
   await tapSoon(by.id('persona-button'), 20_000);
+  await tapSoon(by.id('persona-panel-show-as'), 15_000);
   await soon(by.id('persona-switcher'), 10_000);
   const defaultOn = async () => ((await textsOf(by.id('persona-switcher-tick-default')))[0] ?? '').startsWith('☑');
   if (name) {
@@ -138,4 +146,4 @@ async function onlySelf(name, otherName) {
   await tapSoon(by.id('persona-switcher-close'));
 }
 
-module.exports = { pause, present, openPlus, putLine, say, textsOf, requestsReach, setOwnModel, makeSelf, onlySelf };
+module.exports = { pause, present, openPlus, pressPlusChat, putLine, say, textsOf, requestsReach, setOwnModel, makeSelf, onlySelf };

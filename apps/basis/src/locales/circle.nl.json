@@ -4234,6 +4234,18 @@
       "text": "Dit apparaat kan geen mensen in de buurt vinden: een browser heeft geen wifi-zoeken of Bluetooth. Open Onderling op je telefoon om hier mensen te ontmoeten.",
       "doc": "Nearby's top line on a device that cannot discover anyone (a browser has no Wi-Fi discovery or Bluetooth): the room stays empty here; the phone is where people meet nearby."
     },
+    "unnamed_peer": {
+      "text": "Naamloos {{n}}",
+      "doc": "Iemand hier die geen naam laat zien, genummerd voor dit bezoek: nooit een stuk van de sleutel."
+    },
+    "unnamed_count_one": {
+      "text": "Nog 1 hier die geen naam laat zien",
+      "doc": "Onder de lijst: één persoon laat geen naam en niets zien; geteld, niet getoond."
+    },
+    "unnamed_count": {
+      "text": "Nog {{count}} hier die geen naam laten zien",
+      "doc": "Onder de lijst: hoeveel er geen naam en niets laten zien; geteld, niet getoond."
+    },
     "anon_peer": {
       "text": "iemand",
       "doc": "Fallback row label."

@@ -191,6 +191,23 @@ export class CircleItemStore {
   #nextClock() { this.#clock += 1; return this.#clock; }
 
   /**
+   * A LOCAL write that changes a field of a type's STAMPED field-set stamps that set's clock with the write's own clock
+   * (the type declares its sets; the store is the one writer of the clock, so no verb stamps it by hand). A set the
+   * write leaves as it was keeps its clock. A clock the writer moved itself is left as written.
+   */
+  async #stampFieldSets(stored, id) {
+    if (!this.#resolution.hasChannel(stored.type, RESOLUTION.FIELD_CLOCK)) return;
+    const sets = this.#resolution.fieldClocksOf(stored.type).filter((x) => x.stamped);
+    if (!sets.length) return;
+    const before = await this.get(id);
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    for (const { clock, fields } of sets) {
+      if (before && !same(stored[clock], before[clock])) continue;
+      if (fields.some((f) => !same(stored[f], before?.[f]))) stored[clock] = stored.clock;
+    }
+  }
+
+  /**
    * Create or replace a typed item. Requires `item.type` (validated against the registry when one is
    * injected); assigns a ULID `id` when absent. Returns the stored item (with its `id`).
    *
@@ -233,7 +250,7 @@ export class CircleItemStore {
       if (typeof maker === 'string' && maker) stored.madeBy = maker;
     }
     if (origin) this.#observeClock(item.clock);
-    else { stored.clock = this.#nextClock(); this.#stampOrigin(stored); }
+    else { stored.clock = this.#nextClock(); this.#stampOrigin(stored); await this.#stampFieldSets(stored, id); }
     if (this.#validate) {
       const res = this.#validate(stored);
       if (res && res.ok === false) {

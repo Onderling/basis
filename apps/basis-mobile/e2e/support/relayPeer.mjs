@@ -15,7 +15,8 @@
  * phone needs no relay typed in. `--offering` sets one offering on the peer's persona and RELEASES it to the circle
  * (the per-circle disclosure, said on the circle's lane) — what a person does in Me → personas.
  *
- * `--features lists` switches circle features on (the admin's policy update, signed, on the governance lane).
+ * `--features lists` switches circle features on (the admin's policy update, signed, on the governance lane);
+ * `--features lists,-tasks` also switches tasks off.
  * In `--talk` mode the peer also keeps the circle's LISTS on stdin commands: `list-create`, `list-add` and `lists-dump`
  * (every list and its open entries), through the same `lists` ops the shells call.
  *
@@ -98,7 +99,8 @@ await bindCircleAddressKeysFor({ agent: peer.agent, circleId: groupId });
 // policy update on the governance lane, which every member (the phone too) folds into its copy of the policy
 const features = (arg('features', '') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 if (features.length) {
-  const policy = { ...DEFAULT_CIRCLE_POLICY, features: { ...DEFAULT_CIRCLE_POLICY.features, ...Object.fromEntries(features.map((f) => [f, true])) } };
+  // `-name` switches that feature off, as the settings screen's toggle does
+  const policy = { ...DEFAULT_CIRCLE_POLICY, features: { ...DEFAULT_CIRCLE_POLICY.features, ...Object.fromEntries(features.map((f) => (f.startsWith('-') ? [f.slice(1), false] : [f, true]))) } };
   const st = await peer.agent.emitPolicyUpdate?.({ groupId, policy, version: 2 }).catch((e) => ({ error: String(e?.message ?? e) }));
   if (st && !st.error) settings = { policy, version: 2 };
   say({ step: 'features', on: features, ok: !!st && !st?.error });

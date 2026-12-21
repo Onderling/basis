@@ -16,7 +16,7 @@ let ready = null;
 describe('the circle\'s "+" on the phone offers what the circle has on', () => {
   beforeAll(async () => {
     emulatorOnly('plusOffersWhatIsOn');
-    peer = await startPeer(['--talk', '--features', 'lists', '--circle', CIRCLE]);
+    peer = await startPeer(['--talk', '--features', 'lists,-tasks', '--circle', CIRCLE]);
     ready = peer.ready;
     await launch({ fresh: true });
     await firstBoot();
@@ -31,9 +31,14 @@ describe('the circle\'s "+" on the phone offers what the circle has on', () => {
     await listsTabReached(ready.circleId, 'plus-on-01b-tabs');
   });
 
-  it('the "+" lists ask, offer and lend, none of them pinnable, and no task', async () => {
+  it('the circle shows no Tasks tab (tasks is off)', async () => {
     await tapSoon(by.id('circle-tab-circles'), 30_000);
     await tapSoon(by.id(`circle-tile-${ready.circleId}`), 30_000);
+    await soon(by.id('circle-detail-tab-lists'), 30_000);
+    if (await isVisible(by.id('circle-detail-tab-tasks'))) throw new Error('the Tasks tab shows: the peer did not switch tasks off');
+  });
+
+  it('the "+" lists ask, offer and lend, none of them pinnable, and no task', async () => {
     await soon(by.label('Add something'), 30_000);
     await device.takeScreenshot('plus-on-02-plus');
     await element(by.id('circle-detail-composer-attach')).tap();

@@ -34,6 +34,7 @@ ks="$ONDERLING_RELEASE_KEYSTORE"; alias="$ONDERLING_RELEASE_KEY_ALIAS"; passfile
 
 # A certificate's SHA-256 fingerprint, as lowercase hex without separators (the form apksigner prints).
 norm() { tr -d ':[:space:]' | tr 'A-F' 'a-f'; }
+norm_lines() { while IFS= read -r l; do printf '%s\n' "$l" | norm; echo; done; }
 fp_of_key() {   # keystore, alias, password file
   keytool -list -v -keystore "$1" -alias "$2" -storepass:file "$3" 2>/dev/null | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -1 | norm
 }
@@ -63,7 +64,10 @@ unset ONDERLING_RELEASE_STORE_PASSWORD
 
 apk="$here/android/app/build/outputs/apk/release/app-release.apk"
 aab="$here/android/app/build/outputs/bundle/release/app-release.aab"
-apk_fp="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*//p' | head -1 | norm)"
+# every signer the APK carries (its label depends on the schemes the build used: "Signer #1", "V2 Signer", ...) must be
+# the release key, and there must be one
+apk_fps="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^.*[Ss]igner.*certificate SHA-256 digest:[[:space:]]*//p' | norm_lines | grep . | sort -u)"
+apk_fp="$([[ "$(printf '%s\n' "$apk_fps" | grep -c .)" == 1 ]] && printf '%s' "$apk_fps" || printf '%s' "${apk_fps//$'\n'/,}")"
 aab_fp="$(keytool -printcert -jarfile "$aab" | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -1 | norm)"
 [[ "$apk_fp" == "$key_fp" ]] || { echo "release-apk: the APK is not signed with the release key (${apk_fp:-unsigned})" >&2; exit 4; }
 [[ "$aab_fp" == "$key_fp" ]] || { echo "release-apk: the app bundle is not signed with the release key (${aab_fp:-unsigned})" >&2; exit 4; }

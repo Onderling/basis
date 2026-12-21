@@ -50,6 +50,7 @@
 
 import { affordanceTreatment, canonicalAtom, buildCapabilityMatrix } from '@onderling/app-manifest';
 import { isFeatureEnabled } from './circlePolicy.js';
+import { isAppSurfaceEnabled } from './appFeature.js';
 
 /** Why an op is not simply available. `null` when it is. */
 export const UNAVAILABLE = Object.freeze({
@@ -127,6 +128,12 @@ export function makeOpAvailability({
     // default `actionAllowed` already uses — kept identical so the two cannot drift.
     if (Array.isArray(op.requires) && op.requires.length > 0
       && !op.requires.some((f) => isFeatureEnabled(policy, f))) {
+      return { state: 'hidden', reason: UNAVAILABLE.FEATURE_OFF };
+    }
+    // …and is its APP on here? A circle switches an app off as a whole (tasks off): the act gate refuses its every op as
+    // 'app-disabled', so nothing may offer one (the "+" offered Task in a circle with tasks off). The same decision the
+    // gate and the tabs read; the device's own ops are no app the circle switches.
+    if (appOrigin !== DEVICE_ORIGIN && policy && !isAppSurfaceEnabled(appOrigin, policy, isFeatureEnabled)) {
       return { state: 'hidden', reason: UNAVAILABLE.FEATURE_OFF };
     }
 

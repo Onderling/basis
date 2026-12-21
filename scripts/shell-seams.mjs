@@ -558,6 +558,11 @@ export const SEAMS = Object.freeze([
   // host deciding it itself turns "Alleen kijken" into a level, or sends a card the person did not save, on one shell only.
   { id: 'nearby-wizard-press', pattern: /nearbyWizardPress\(/, shells: ['web', 'mobile'], why: 'a first-time wizard that writes a level, a card or the chat differently on one shell than on the other' },
   { id: 'redeem-names-pod-webid', pattern: /podWebId:\s*\(?/, why: 'a joiner whose redeem names no pod WebID is admitted with a grant no session holds: the pod refuses every read' },
+  // A "+" ENTRY'S FIXED ARGS RIDE WITH IT: the noticeboard's ask · offer · lend are one op with the intent a preset fixes
+  // (`surfaces.attach.presets`); a shell that dispatched the form's args alone would post every one as the default. The box
+  // paints no "+".
+  { id: 'plus-preset-args', pattern: /attachEntryArgs\(/, shells: ['web', 'mobile'], why: 'a "+" entry made from a preset must dispatch the args it fixes, or an offer is posted as an ask' },
+  { id: 'plus-entry-pinnable', pattern: /attachEntryPinnable\(/, shells: ['web', 'mobile'], why: 'a bookmark is an address, never args: a preset entry offered "Pin to +" would open as its op\'s plain form, and a bookmark lookup by op alone would open the first preset' },
 ]);
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */

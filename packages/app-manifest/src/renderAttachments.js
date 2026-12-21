@@ -37,8 +37,15 @@ export function renderAttachments(manifest) {
 
   // The attach-menu filter — the exact shape of renderChat's commandMenu
   // filter, keyed on `surfaces.attach` instead of `surfaces.slash.command`.
+  // PRESETS: one op, several acts a person names apart (the noticeboard's ask · offer · lend are one post with an
+  // `intent`): each preset is its own entry, with its own label and the args it fixes; the form asks only the fields.
   const attachMenu = ops
     .filter((op) => op?.surfaces?.attach)
+    .flatMap((op) => {
+      const a = op.surfaces.attach;
+      if (!Array.isArray(a.presets) || a.presets.length === 0) return [op];
+      return a.presets.map((p) => ({ ...op, surfaces: { ...op.surfaces, attach: { ...a, presets: undefined, label: p.label ?? a.label, args: p.args } } }));
+    })
     .map((op) => {
       const a = op.surfaces.attach;
       const itemType = a.itemType ?? singleType(op.appliesTo?.type);
@@ -53,6 +60,8 @@ export function renderAttachments(manifest) {
         // WHERE it is offered: a circle's composer ('circle', the default), the person's own "+" ('own'), a contact thread ('contact')
         scopes: buttonScopes(op, a),
         ...(Array.isArray(a.fields) && a.fields.length ? { fields: a.fields } : {}),
+        // the args a preset fixes (merged into the dispatch by the shells' one helper, `attachEntryArgs`)
+        ...(a.args && typeof a.args === 'object' ? { args: { ...a.args } } : {}),
         // the ops that change and take away what this entry made (a sheet opened on an existing item)
         ...(typeof a.edit === 'string' ? { edit: a.edit } : {}),
         ...(typeof a.remove === 'string' ? { remove: a.remove } : {}),

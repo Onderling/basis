@@ -135,3 +135,20 @@ describe('opAvailability', () => {
     expect(a.of('nonesuch').state, 'but an unknown op is still unknown').toBe('hidden');
   });
 });
+
+describe('an app the circle has switched off', () => {
+  // A walk (ledger L1665): in a circle with tasks off the composer's "+" offered Task; its form opened, and Submit was
+  // refused by the act gate ("app-disabled"). The "+" asks this availability, which never asked whether the APP is on:
+  // the act gate and the tabs read `isAppSurfaceEnabled`, so the same decision answers here.
+  const off = { features: { tasks: false } };
+  it("hides the app's ops, with the reason the feature is off", () => {
+    const a = makeOpAvailability({ manifestsByOrigin, catalogue: catalogueWith('addTask'), policy: off });
+    expect(a.of('addTask')).toEqual({ state: 'hidden', reason: UNAVAILABLE.FEATURE_OFF });
+  });
+  it('leaves the device\'s own ops and the apps that are on alone', () => {
+    const a = makeOpAvailability({ manifestsByOrigin, catalogue: catalogueWith('addTask'), policy: off });
+    expect(a.of('embed').state).toBe('available');
+    const on = makeOpAvailability({ manifestsByOrigin, catalogue: catalogueWith('addTask'), policy: { features: { tasks: true } } });
+    expect(on.of('addTask').state).toBe('available');
+  });
+});

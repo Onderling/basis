@@ -60,6 +60,9 @@ describe('a tap asks the circle', () => {
     policy = { features: { ...LISTS_ON, tasks: false } };
     const r = await agent.callSkill('tasks', 'addTask', { circleId: CIRCLE, text: 'ramen lappen' }, { door: 'tap' });
     expect(r).toMatchObject({ ok: false, code: 'app-disabled', refusal: { layer: 'availability', code: 'app-disabled' } });
+    // the form a tap came from shows `error` as it is (a walk, ledger L1665: "app-disabled" under the Task form): words
+    expect(r.error, 'the refusal a person reads is a sentence, not the code').not.toBe('app-disabled');
+    expect(r.error).toMatch(/circle\.gate\.appDisabled|turned on for this circle/);   // through t(): the key where no locale is loaded
     policy = OFF;
   });
 

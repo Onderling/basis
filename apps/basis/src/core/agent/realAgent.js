@@ -10245,7 +10245,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         app: appOrigin, op: opId, args, ctx, manifests: allManifests(),
         activeCircle: getActiveHouseholdCircleId, inputs: opts.circleCapabilityInputs ?? null,
       });
-      if (refusal) { const refused = { ok: false, code: refusal.code, error: refusal.code, refusal }; record(refused, false); return refused; }
+      if (refusal) { const refused = { ok: false, code: refusal.code, error: translatorFor(ctx?.lang)(gateRefusalKey(refusal.code)), refusal }; record(refused, false); return refused; }   // error: the words a form shows
       let result;
       try { result = await callSkill(appOrigin, opId, args, ctx); } catch (err) { record(null, true, err); throw err; }
       record(result, false);

@@ -683,9 +683,9 @@
 .circle-view__composer-send:hover { border-color: var(--accent); }
 
 /* media P1 — sealed-media attach button (only rendered when the circle has a seal strategy). */
-.circle-view__attach {
-  cursor: pointer; font-size: 16px; line-height: 1; width: 36px; height: 36px; padding: 0; flex: 0 0 auto;
-  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink);
+.circle-view__attach {   /* "Add something": outlined like the send button, the sign heavier so it reads as a button */
+  cursor: pointer; font-size: 20px; font-weight: 600; line-height: 1; width: 36px; height: 36px; padding: 0; flex: 0 0 auto;
+  border: 1.5px solid var(--ink-soft); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink);
 }
 .circle-view__attach:hover { border-color: var(--accent); }
 

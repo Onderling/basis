@@ -97,3 +97,37 @@ export function attachFormOp(entry, declared, t) {
     surfaces: { ...surfaces, page: { kind: 'side-panel', title: entry.label ? t(entry.label) : entry.opId } },
   };
 }
+
+/**
+ * The args a "+" entry dispatches with: what its form asked, and the args its preset fixes (`surfaces.attach.presets`:
+ * the noticeboard's ask · offer · lend are one op with the intent fixed). The fixed args win: the entry IS that act.
+ * Both shells' form submit and no-input tap go through this, so no door drops the intent.
+ *
+ * @param {{args?: object}} entry  an `attachEntriesFor` entry
+ * @param {object} [asked]          what the form (or nothing) gave
+ * @returns {object}
+ */
+export function attachEntryArgs(entry, asked = {}) {
+  const fixed = entry?.args && typeof entry.args === 'object' ? entry.args : {};
+  return { ...(asked ?? {}), ...fixed };
+}
+
+/** True when an entry fixes args of its own (a preset: the board's ask · offer · lend). */
+const fixesArgs = (entry) => !!(entry?.args && typeof entry.args === 'object' && Object.keys(entry.args).length);
+
+/**
+ * The one key a "+" entry has. The op alone is not one: a preset makes several entries of one op ("Ask for something",
+ * "Offer something" and "Lend something out" are all postRequest). Both shells key and name their menu items by it.
+ */
+export function attachEntryKey(entry) {
+  const base = `${entry?.appOrigin ?? ''}:${entry?.opId ?? ''}`;
+  return fixesArgs(entry) ? `${base}:${entry.label ?? JSON.stringify(entry.args)}` : base;
+}
+
+/**
+ * May this entry be pinned to the person's "+" sheet? A bookmark is an address and never an op's args (plusPins.js),
+ * so an entry that fixes args is not offered: bookmarked, it would open as its op's plain form, not as what was pinned.
+ */
+export function attachEntryPinnable(entry) {
+  return !!entry?.opId && !fixesArgs(entry);
+}

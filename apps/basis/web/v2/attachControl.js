@@ -36,6 +36,8 @@
  *   hands back what the person had open, so a render never closes the menu under their finger.
  * @returns {DocumentFragment|null}
  */
+import { attachEntryKey, attachEntryPinnable } from '../../src/v2/attachEntries.js';
+
 export function buildAttachControl({
   attachMenu = [],
   attachFileOpId = 'embed-file',
@@ -117,11 +119,12 @@ export function buildAttachControl({
     item.className = `cc-btn cc-btn--quiet ${namer('attach-item')}`;
     item.setAttribute('role', 'menuitem');
     item.dataset.opId = entry.opId;
+    item.dataset.entryKey = attachEntryKey(entry);
     if (entry.itemType) item.dataset.itemType = entry.itemType;
     item.textContent = t(entry.label ?? entry.opId);
     item.addEventListener('click', () => { menu.hidden = true; syncExpanded(); runEntry(entry); });
     menu.appendChild(item);
-    if (typeof onPinEntry === 'function' && entry.opId !== attachFileOpId) {
+    if (typeof onPinEntry === 'function' && entry.opId !== attachFileOpId && attachEntryPinnable(entry)) {
       const pin = document.createElement('button');
       pin.type = 'button';
       pin.className = `cc-btn cc-btn--ghost ${namer('attach-pin')}`;

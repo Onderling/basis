@@ -36,7 +36,8 @@ export function createBurstWindow({ run, windowMs }) {
   };
   const add = (value) => { waiting.delete(value); waiting.add(value); };
   const ask = (value) => { stopped = false; add(value); if (!timer) go(); };
-  ask.now = (value) => { clearTimeout(timer); add(value); go(); };
+  // the timer is cleared AND forgotten: a `timer` left set would make every later ask and the settle wait for good
+  ask.now = (value) => { stopped = false; clearTimeout(timer); timer = null; add(value); go(); };
   ask.stop = () => { stopped = true; clearTimeout(timer); timer = null; waiting.clear(); };
   return ask;
 }

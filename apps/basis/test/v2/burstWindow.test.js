@@ -58,6 +58,21 @@ describe('the shell\'s reads over a burst of membership changes', () => {
     expect(painted, 'the newer answer is painted last').toEqual(['answer-1', 'answer-2']);
   });
 
+  it('a read now, asked while a slow read is in flight, does not leave the window stuck', async () => {
+    const runs = [];
+    const reads = createBurstWindow({
+      windowMs: 50,
+      run: async (values) => { runs.push([...values]); await new Promise((r) => { setTimeout(r, 120); }); },
+    });
+    reads('a');
+    await vi.advanceTimersByTimeAsync(20);
+    reads.now('b');                     // my own act, while the first read is still going
+    await vi.advanceTimersByTimeAsync(380);
+    reads('c');                         // a later change
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(runs, 'every value is read, none waits for good').toEqual([['a'], ['b'], ['c']]);
+  });
+
   it('my own leave or removal does not wait: read now, with what was waiting', () => {
     const read = vi.fn(); const reads = createShellReads(read);
     reads('a'); reads('b');

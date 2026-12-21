@@ -137,7 +137,7 @@ import { keptPolicyChangesOf, requestKeptPolicyChanges } from '../../v2/keptPoli
 import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
 import { leaveCircleLocally } from '../../v2/circleMembershipHygiene.js';
-import { unregisterCircleAddressesOnRelays } from '../../v2/circleAddressRegistration.js';
+import { unregisterCircleAddressesOnRelays, ridesPoints } from '../../v2/circleAddressRegistration.js';
 import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins, creationStatement } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
@@ -2986,8 +2986,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (only && cid !== only) continue;
       const rt = personas.get(pid);
       if (!rt?.chatId?.pubKey) continue;
-      let points = [];
-      try { points = opts.circlePointsFor?.(cid) ?? []; } catch { points = []; }
+      let points = [];   // a circle with no point of its own rides the relays the device is on (as its address registers)
+      try { points = ridesPoints(opts.circlePointsFor?.(cid), ownRelaySockets(sa.relays?.list?.() ?? [])); } catch { points = []; }
       for (const url of points) {
         if (isRelayUrl(url)) wanted.set(`${url}@${rt.chatId.pubKey}`, { url, identity: rt.chatId });
       }

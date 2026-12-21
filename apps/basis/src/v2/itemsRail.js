@@ -861,12 +861,20 @@ export function routeItemsMirror({ circleId, emitter, requireSigned = false } = 
 
 /** Peer handler for `circle-items-broadcast` → the rail's full ingest gate + the head apply. */
 /** `onLanded(circleId, statement, fromPeerAddr)` fires once per NEW statement — the sibling carry's seam. */
-export function makeItemsPeerHandler({ rail, onChange = null, onLanded = null, holds = null, onPassed = null } = {}) {
+export function makeItemsPeerHandler({ rail, onChange = null, onLanded = null, holds = null, onPassed = null, resolveRef = null } = {}) {
   if (!rail) throw new Error('makeItemsPeerHandler: a items rail is required');
   return async function onCircleTask(fromPeerAddr, payload) {
     if (!payload || payload.subtype !== ITEMS_BROADCAST) return NOT_TAKEN;
-    const { circleId, event: statement } = payload;
-    if (typeof circleId !== 'string' || !circleId || !statement?.body || !statement?.sig) return NOT_TAKEN;
+    const { circleId } = payload;
+    if (typeof circleId !== 'string' || !circleId) return NOT_TAKEN;
+    // Two carriages, one subtype (as chat): the statement INLINE, or a POD REF (a pod-signal circle's row pointer)
+    // resolved through the injected sealed-pod reader. The row holds the signed statement and passes the SAME gate as a
+    // fanned one: the pod is transport, never authority. A ref the pod cannot serve yet stays retryable.
+    let statement = payload.event ?? null;
+    if (!statement && typeof payload.ref === 'string' && payload.ref && typeof resolveRef === 'function') {
+      try { statement = (await resolveRef(payload))?.event ?? null; } catch { statement = null; }
+    }
+    if (!statement?.body || !statement?.sig) return NOT_TAKEN;
     // This device's selection (sync-policy §11) — the same three answers as the chat handler: land · verify
     // and pass on (hold nothing, still carry) · refuse (the kring is off here).
     const h = typeof holds === 'function' ? holds(circleId) : true;

@@ -58,6 +58,8 @@ describe('a row on the pod needs an accepted statement behind it', () => {
     await pod.backend.put(`mem://circles/${CIRCLE}/items/${id}.json`, pod.strategy.seal(JSON.stringify(forged)));
 
     const texts = textsOf(await B.agent.callSkill('household', 'listOpenItems', { circleId: CIRCLE }));
+    // the honest row still arrives: through the statement A's write made, not through the row
+    expect(texts, 'A\'s own item did not reach the member').toContain('buy milk');
     expect(texts, 'the forged row reached the member\'s store').not.toContain('transfer the money');
   });
 });

@@ -66,22 +66,25 @@ export function createCirclePodCustody({ ensureCirclePod, policyFor, sealStrateg
    * in place of the body). SEAL-OR-REFUSE: a sealed circle whose group key is not resolvable THROWS rather
    * than write plaintext — the caller then degrades to fan-out-full, loudly (invariant #7). A p0/p1 circle
    * writes unsealed by design (seal === null).
+   *
+   * `envelope.lane`: a lane other than chat (the items lane) keeps its rows beside chat's (`<circleId>~<lane>/`), so the
+   * chat read-back never meets an item statement and the items read-back never meets a chat line.
    */
   async function circlePodWrite(circleId, envelope) {
     const c = await resolveCirclePodCustody(circleId);
     if (!c) throw new Error(`circlePodWrite: no shared pod for circle ${circleId}`);                       // → fan-out-full degrade
     if (c.sealed && !c.strategy) throw new Error(`circlePodWrite: sealed circle ${circleId} has no group key — refusing to write plaintext`);
-    const ref = await writeSealedMessage(c.backend, c.strategy?.seal ?? null, envelope);
+    const ref = await writeSealedMessage(c.backend, c.strategy?.seal ?? null, envelope, { lane: envelope?.lane ?? null });
     return { ref };
   }
 
-  /** Range-query + open the circle's shared-pod rows since a ts (the pod chat catch-up's reader). */
+  /** Range-query + open the circle's shared-pod rows since a ts (the pod read-back's reader); `q.lane` names a lane other than chat. */
   async function circlePodReadSince(circleId, q) {
     const c = await resolveCirclePodCustody(circleId);
     if (!c) return { items: [] };                                      // no pod → fall back to the local mirror
     if (c.sealed && !c.strategy) {
       // a sealed circle whose key this device cannot open reads NOTHING back from its pod: said, never silent
-      processRefusalLog().note({ tag: 'pod', lane: 'pod-chat', check: 'read-back', reason: 'pod-key-not-opened' });
+      processRefusalLog().note({ tag: 'pod', lane: q?.lane ? `pod-${q.lane}` : 'pod-chat', check: 'read-back', reason: 'pod-key-not-opened' });
       return { items: [] };
     }
     return readSealedMessagesSince(c.backend, c.strategy?.open ?? null, { circleId, ...q });

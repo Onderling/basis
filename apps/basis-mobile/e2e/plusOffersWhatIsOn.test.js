@@ -58,7 +58,10 @@ describe('the circle\'s "+" on the phone offers what the circle has on', () => {
   });
 
   it('in a circle the phone made itself (its admin), the "+" offers the announcement', async () => {
-    await makeCircle(`Eigen ${Date.now().toString(36)}`, { relayUrl: ready.relayUrl });
+    const own = `Eigen ${Date.now().toString(36)}`;
+    await makeCircle(own, { relayUrl: ready.relayUrl });
+    // the invite card closes onto the circle list: open the new circle by its name, as a person does
+    await tapSoon(by.text(own), 30_000);
     await soon(by.label('Add something'), 30_000);
     // the "+" leaves an admin act out until the roster answers: open it until the announcement is there, or say why not
     let seen = false;

@@ -36,6 +36,43 @@ describe('the shell\'s reads over a burst of membership changes', () => {
     expect(at.at(-1) - t0, 'the last change is read too').toBeGreaterThanOrEqual(21 * 500);
   });
 
+  it('a read slower than the window is never overtaken: the next starts after it, so an older answer cannot paint last', async () => {
+    const painted = []; const started = [];
+    let finishFirst = null;
+    const reads = createBurstWindow({
+      windowMs: 1000,
+      run: async (values) => {
+        const n = started.length + 1; started.push(n);
+        const answer = `answer-${n}`;
+        if (n === 1) await new Promise((r) => { finishFirst = r; });   // the first read takes longer than the window
+        painted.push(answer);
+      },
+    });
+    reads('a');
+    reads('b');                         // a change while the first read is still going
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(started, 'the second read waits for the first').toEqual([1]);
+    finishFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(painted, 'the newer answer is painted last').toEqual(['answer-1', 'answer-2']);
+  });
+
+  it('a read now, asked while a slow read is in flight, does not leave the window stuck', async () => {
+    const runs = [];
+    const reads = createBurstWindow({
+      windowMs: 50,
+      run: async (values) => { runs.push([...values]); await new Promise((r) => { setTimeout(r, 120); }); },
+    });
+    reads('a');
+    await vi.advanceTimersByTimeAsync(20);
+    reads.now('b');                     // my own act, while the first read is still going
+    await vi.advanceTimersByTimeAsync(380);
+    reads('c');                         // a later change
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(runs, 'every value is read, none waits for good').toEqual([['a'], ['b'], ['c']]);
+  });
+
   it('my own leave or removal does not wait: read now, with what was waiting', () => {
     const read = vi.fn(); const reads = createShellReads(read);
     reads('a'); reads('b');

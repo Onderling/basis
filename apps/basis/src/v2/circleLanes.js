@@ -37,6 +37,8 @@ import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '.
 import { OWN_DEVICES_SCOPE, isOwnPlaceId } from './grantsManifest.js';
 import { makeFrontierReplay, CATCHUP_ASK_FEW } from './frontierReplay.js';
 import { makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from './chatRail.js';
+import { makePodLaneCatchUp, podReadBackLanes } from './podLaneCatchUp.js';
+import { ITEMS_LANE } from './itemsManifest.js';
 import { KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, makeKeyPeerHandler } from './keyRail.js';
 import { reindexCircle } from './householdRosterPairing.js';
 
@@ -109,9 +111,9 @@ export function restoreHoldHooks(agent) {
  * @param {(addr: string, payload: object, opts?: object) => any} [a.sendToPeer]
  *   how a catch-up asks; defaults to the agent's own send.
  * @param {object|null} [a.govRail]  the governance rail (each shell builds its own today).
- * @param {object|null} [a.eventLog] the device log, for the pod-only chat read-back.
- * @param {Function} [a.resolveRef]  resolve a fanned pod REF to its sealed row (chat).
- * @param {Function} [a.podReadSince] · @param {Function} [a.dataMoveFor]  the pod-only chat read-back.
+ * @param {object|null} [a.eventLog] the device log, for the pod read-back's watermark.
+ * @param {Function} [a.resolveRef]  resolve a fanned pod REF to its sealed row (chat and items).
+ * @param {Function} [a.podReadSince] · @param {Function} [a.dataMoveFor]  the pod read-back (chat and items).
  * @param {Function} [a.extraGovStatementsFor]  the durable-head serve for the governance catch-up.
  * @param {object} [a.on]  the shell's reactions, all optional:
  *   `govChange(circleId)` · `keyChange(circleId)` · `membershipChange(circleId)` ·
@@ -119,7 +121,7 @@ export function restoreHoldHooks(agent) {
  *   `chatCatchUpOffer({circleId, count, approxBytes, allow})` · `chatRefused({circleId, fromPeerAddr, reason})` ·
  *   `ownDeviceTurn(wire)`.
  * @returns {{ handlers: Object<string, Function>, catchUps: object, chatStatementHandler: object|null, landedCarrier: {governance: Function} }}
- *   `handlers` is spread into the router; `catchUps` holds `{gov, membership, key, task, chat, podChat}`
+ *   `handlers` is spread into the router; `catchUps` holds `{gov, membership, key, task, chat, pod}`
  *   for the connect-time kicks, each null when its rail is absent.
  */
 /**
@@ -276,14 +278,17 @@ export function buildCircleLanes({
     ...(typeof chatCatchUpOffer === 'function' ? { onOffer: chatCatchUpOffer } : {}),
   }) : null;
 
-  // A pod-only circle never fans — the shared pod IS the meeting point — so its statements are read
-  // back from the pod on the same reconnect kick, through the rail's verify gate like any other.
-  const podChat = (agent.chatRail && typeof podReadSince === 'function') ? makePodChatCatchUp({
-    rail: agent.chatRail,
-    podReadSince,
-    dataMoveFor,
-    eventLog,
-  }) : null;
+  // A pod-only circle never fans — the shared pod IS the meeting point — and a pod-signal member who was away missed the
+  // refs: both read the circle's statements back from the pod (chat's rows and the items lane's), through each lane's
+  // rail gate like any other.
+  const podReadable = typeof podReadSince === 'function';
+  const pod = podReadBackLanes([
+    (agent.chatRail && podReadable) ? makePodChatCatchUp({ rail: agent.chatRail, podReadSince, dataMoveFor, eventLog }) : null,
+    (agent.itemsRail && podReadable) ? makePodLaneCatchUp({
+      rail: agent.itemsRail, lane: ITEMS_LANE, podReadSince, dataMoveFor, eventLog,
+      isLaneEntry: (e, circleId) => e?.type === ITEMS_LANE && e.circleId === circleId,
+    }) : null,
+  ]);
 
   // THE SIBLING CARRY — the person's other devices as a standing peer of every lane. Composed by the
   // host (basis: `makeSiblingCarry` over the proven own-device set); absent on a composition without
@@ -379,6 +384,8 @@ export function buildCircleLanes({
     ...(agent.itemsRail ? { [ITEMS_BROADCAST]: makeItemsPeerHandler({
       rail: agent.itemsRail,
       holds: holdsFor('tasks'),
+      // a pod-signal circle fans a REF to the statement's pod row: resolved here, then judged at the rail as any other
+      ...(typeof resolveRef === 'function' ? { resolveRef } : {}),
       onPassed: (circleId, statement, fromPeerAddr) =>
         carryLandedStatement({ carry, subtype: ITEMS_BROADCAST, circleId, statement, fromPeerAddr, msgId: `task:${statement?.body?.hash ?? ''}` }),
       onLanded: (circleId, statement, fromPeerAddr) =>
@@ -468,8 +475,10 @@ export function buildCircleLanes({
     return { asked };
   });
 
+  // opening a pod circle reads its statements back (the agent's `ensureCircleSync`), never its rows
+  agent.setPodStatementsReadBack?.(pod);
   const memberLane = withKringFilter(membership);
-  const catchUps = { gov: withKringFilter(gov), membership: sayingAsked(memberLane), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), podChat };
+  const catchUps = { gov: withKringFilter(gov), membership: sayingAsked(memberLane), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), pod };
   // a held act asks these catch-ups for exactly the lanes it still waits on (restoreHold.js)
   askWith({ ...catchUps, membership: memberLane }, { gov: govRail, membership: agent.membershipRail, key: agent.keyRail, task: agent.itemsRail, chat: agent.chatRail });
   // A circle that refused a member's envelope because the key was not on its roster yet is pulled once when the roster

@@ -1685,7 +1685,7 @@ Stable shard bucket for an id (FNV-1a, portable). Same id → same shard, so you
 **Kind:** function · **Import:** `messageRef` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-messageRef(circleId, ts, msgId)
+messageRef(circleId, ts, msgId, { lane = null } = {})
 ```
 
 The range-queryable row key for one message. Pure — the ONE definition of the layout both sides read.
@@ -1697,6 +1697,16 @@ The range-queryable row key for one message. Pure — the ONE definition of the 
 - `msgId` `string`
 
 **Returns:** `string` — `<circleId>/<paddedTs>-<msgId>`
+
+### `rowsPrefix`
+
+**Kind:** function · **Import:** `rowsPrefix` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
+
+```js
+rowsPrefix(circleId, lane = null)
+```
+
+The container prefix of one circle's rows on one lane (chat: no lane).
 
 ### `tsFromRef`
 
@@ -1713,7 +1723,7 @@ Recover the ts a `messageRef` encodes (for the range filter on `list`). NaN when
 **Kind:** function · **Import:** `writeSealedMessage` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-async writeSealedMessage(backend, seal, envelope)
+async writeSealedMessage(backend, seal, envelope, { lane = null } = {})
 ```
 
 SEAL + PUT one message row. `seal` is a `(plaintext:string)=>ciphertext:string` closure (the
@@ -1754,7 +1764,7 @@ corrupt/unopenable body (a caller in a receive loop should catch + skip).
 **Kind:** function · **Import:** `readSealedMessagesSince` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-async readSealedMessagesSince(backend, open, { circleId, sinceTs = 0, max = 200 } = {})
+async readSealedMessagesSince(backend, open, { circleId, sinceTs = 0, max = 200, lane = null } = {})
 ```
 
 Range-query a circle's rows for every message with `ts >= sinceTs`, opened + returned oldest→newest and
@@ -1767,7 +1777,7 @@ not thrown — one bad row must not sink a whole catch-up batch.
 
 - `backend` `import('@onderling/core').StorageBackend`
 - `open` `((text:string)=>string)|null`
-- `q` `{circleId:string, sinceTs?:number, max?:number}`
+- `q` `{circleId:string, sinceTs?:number, max?:number, lane?:string}` — `lane`: another lane's rows (chat: none)
 
 **Returns:** `Promise<{items:object[], truncated:boolean}>`
 

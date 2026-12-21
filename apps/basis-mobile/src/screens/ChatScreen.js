@@ -487,7 +487,7 @@ export default function ChatScreen({
       },
     });
     const { gov: govCatchUp, membership: memCatchUp, key: keyCatchUp,
-            task: itemsCatchUp, chat: chatCatchUp, podChat: podChatCatchUp } = lanes.catchUps;
+            task: itemsCatchUp, chat: chatCatchUp, pod: podCatchUp } = lanes.catchUps;
 
     // THE START QUEUE (shared, startQueue.js) — once per app launch; after that the LIVE fan keeps the log current. The
     // circle on screen first, then my own devices (grants first), then every other circle, one step at a time: every
@@ -544,27 +544,27 @@ export default function ChatScreen({
     // The build's feedback contact is OFFERED at the feedback door, never added here (web parity): a boot adds
     // nobody to the book.
     // Pod-only circles never fan — read their statement rows back on the same kick.
-    if (podChatCatchUp && !globalThis.__onderlingPodChatCatchUpKicked) {
-      globalThis.__onderlingPodChatCatchUpKicked = true;
+    if (podCatchUp && !globalThis.__onderlingPodCatchUpKicked) {
+      globalThis.__onderlingPodCatchUpKicked = true;
       setTimeout(async () => {
         try {
-          await podChatCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
+          await podCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
         } catch { /* best-effort — the next launch retries */ }
       }, 4000);
     }
     // …and when a circle is opened and when the app comes back to the front (web parity; no timer)
-    if (podChatCatchUp && !globalThis.__onderlingPodReadBack) {
-      globalThis.__onderlingPodReadBack = composePhonePodReadBack({ podChatCatchUp, callSkill: bundle.callSkill });
+    if (podCatchUp && !globalThis.__onderlingPodReadBack) {
+      globalThis.__onderlingPodReadBack = composePhonePodReadBack({ podCatchUp, callSkill: bundle.callSkill });
       AppState.addEventListener?.('change', (st) => { if (st === 'active') globalThis.__onderlingPodReadBack?.onForeground().catch(() => {}); });
     }
     // Background-fetch: when the OS grants a background slot, run the SAME catch-ups the boot kicks
     // run — pod chat read-back + frontier replay — so messages land while the app is backgrounded.
-    if ((podChatCatchUp || chatCatchUp) && !globalThis.__onderlingBgSyncWired) {
+    if ((podCatchUp || chatCatchUp) && !globalThis.__onderlingBgSyncWired) {
       globalThis.__onderlingBgSyncWired = true;
       wireBackgroundSync({
         runOnce: async () => {
           try {
-            if (podChatCatchUp) await podChatCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
+            if (podCatchUp) await podCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
             if (chatCatchUp) await chatCatchUp.requestAll({ callSkill: bundle.callSkill });
           } catch { /* a background slot is best-effort; the next slot retries */ }
         },

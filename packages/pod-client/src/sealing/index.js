@@ -31,7 +31,7 @@ export { createMemberSealingIdentity } from './memberIdentity.js';
 export { resolveCircleStorage, circleStorageClient } from './resolveCircleStorage.js';
 export { podStorageBackend } from './podStorageBackend.js';   // adapt a Solid pod to the blind StorageBackend port
 export {
-  messageRef, tsFromRef,   // the ONE per-message range-queryable row key convention
+  messageRef, rowsPrefix, tsFromRef,   // the ONE per-message range-queryable row key convention
   writeSealedMessage, readSealedMessage, readSealedMessagesSince,   // sealed circle-log write/read over a StorageBackend
 } from './sealedMessageLog.js';
 export {

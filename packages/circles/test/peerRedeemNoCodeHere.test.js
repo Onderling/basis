@@ -35,6 +35,10 @@ describe('a peer redeem on a device that holds no code for the circle', () => {
     expect((await redeem([])).error).toBe('no-code-here');
     expect((await redeem([codeFor('other')])).error).toBe('no-code-here');
   });
+  it('says how many codes it holds for other circles, so its log tells an empty store from one that lacks this circle', async () => {
+    expect((await redeem([])).heldElsewhere).toBe(0);
+    expect((await redeem([codeFor('other'), codeFor('third')])).heldElsewhere).toBe(2);
+  });
   it('the device that holds the circle\'s codes still refuses a wrong code as invalid', async () => {
     expect((await redeem([codeFor(GROUP)], 'WRONG')).error).toBe('invalid-or-expired-code');
   });

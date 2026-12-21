@@ -1596,7 +1596,7 @@ let keyCatchUpShell = null;          // pull-all key-lane catch-up (the group-ke
 let itemsCatchUpShell = null;         // the items lane's catch-up (serves stored entries + signed live heads)
 let chatCatchUpShell = null;
 let shownCircleId = null;           // the circle on screen (the start queue pulls it first)         // the chat lane's catch-up (windowed frontier replay + the consent rung)
-let podChatCatchUpShell = null;      // pod-only circles' statement read-back (the pod is the meeting point)
+let podCatchUpShell = null;      // pod circles' statement read-back, chat and items (the pod is the meeting point)
 let podReadBackShell = null;         // the read-back on opening a circle and on coming back to the front
 // The pod-session's AUTHED fetch (set on sign-in) — lets embed-ref resolution
 // read the user's OWN private-pod items; null when signed out → resolution falls
@@ -10771,11 +10771,11 @@ async function boot() {
       keyCatchUpShell     = circleLanes.catchUps.key;
       itemsCatchUpShell    = circleLanes.catchUps.task;
       chatCatchUpShell    = circleLanes.catchUps.chat;
-      podChatCatchUpShell = circleLanes.catchUps.podChat;
+      podCatchUpShell = circleLanes.catchUps.pod;
       // the pod read-back also runs when a circle is opened and when the page comes back to the front (no timer)
-      if (podChatCatchUpShell && !podReadBackShell) {
+      if (podCatchUpShell && !podReadBackShell) {
         podReadBackShell = createPodReadBack({
-          catchUp: podChatCatchUpShell,
+          catchUp: podCatchUpShell,
           listCircleIds: () => myCircleIds(rawCallSkill),
         });
         try {
@@ -10941,7 +10941,7 @@ async function boot() {
         (async () => {
           try {
             const ids = await myCircleIds(rawCallSkill);
-            await podChatCatchUpShell?.catchUpAll(ids);
+            await podCatchUpShell?.catchUpAll(ids);
           } catch { /* best-effort — the next reconnect retries */ }
         })();
         // Seed the household roster for the active circle (re-fed on open below).

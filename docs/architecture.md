@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-17** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-21** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -1053,6 +1053,13 @@ strategy off the same posture):
 - **`pod-signal`** (shared / hybrid pod) — the body is written once to the circle's shared pod as a sealed row,
   and members receive a lightweight **ref** envelope pointing at that row.
 - **`pod-only`** (pod-only) — the row is written and *no* fan happens; members read the pod on catch-up.
+
+What the pod row holds is the **signed statement** (chat and the items lane alike, each lane on its own rows:
+`<circleId>/…` for chat, `<circleId>~items/…` for lists, tasks and the other item types). A member who resolves a ref, or
+reads the pod back (on opening a circle, on coming to the front: `podLaneCatchUp.js`), hands that statement to the
+lane's rail, which judges it exactly as a fanned one: signature, chain, roster, removal rules. The pod is transport,
+never authority. A pod circle's store still writes its rows through to the pod (the cache medium), but a row enters a
+member's store only through a statement the rail accepted: nothing lists pod rows into the store.
 
 **Honest degrade — read this before assuming pod-signal is on.** `pod-signal`/`pod-only` take effect only when
 a real shared-pod writer is wired *and* the write succeeds. **Both shells wire it** (2026-08-24), over one

@@ -784,6 +784,10 @@ everything. That is a hosting decision, not a cryptographic one, and it is why s
 promise as the real answer rather than as a footnote. Relay diversity (2026-07-28) is the weaker version
 available to someone who does not self-host: split circles across relays and no single one sees two.
 
+*Amended 2026-12-22:* "the companion" here is your always-on device as defined on 2026-11-10 (architecture.md, the
+Surfaces home), not the companion-node app, which is being retired. The escape stands: the relay you run yourself is
+the only one that can link your circles.
+
 **What the UI owes the user.** Because the trade is *made by turning notifications on*, it has to be
 visible where that choice is made — on mobile, where push actually exists:
 

@@ -43,6 +43,16 @@ export async function healRestoreList({ circleIds, memberships, addressFor, writ
   return { written, failed };
 }
 
+/**
+ * The name a self uses in a circle: its own row on the circle's roster (what the join wrote there), or null.
+ * @param {(circleId: string) => Promise<{members?: object[]}>} listMembers  the circle's roster read
+ */
+export async function ownHandleIn(listMembers, circleId, selfWebid) {
+  const rows = (await listMembers(circleId))?.members ?? [];
+  const h = rows.find((m) => m?.webid === selfWebid)?.handle;
+  return typeof h === 'string' && h ? h : null;
+}
+
 function settleWithin(p, ms) {
   let timer = null;
   const bound = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms); });

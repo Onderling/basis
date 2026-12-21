@@ -78,7 +78,7 @@ import { givenUpHooks } from '../../v2/membershipLateRecipient.js'; // the membe
 import { createLateRecipientWaits } from './lateRecipientWaits.js';
 import { makeItemsRail, makeItemsEmitter, routeItemsMirror, ITEMS_CATCHUP_SUBTYPES, OWN_ITEMS_CATCHUP_SUBTYPES, ITEMS_BROADCAST } from '../../v2/itemsRail.js';
 import { makeFrontierReplay } from '../../v2/frontierReplay.js'; // the content re-root — item snapshots ride the device log
-import { healRestoreList } from '../../v2/restoreListHeal.js'; // a circle missed on the restore list is written at the next boot
+import { healRestoreList, ownHandleIn } from '../../v2/restoreListHeal.js'; // a circle missed on the restore list is written at the next boot
 import { makeChatRail, makeChatEmitter, owedChatStatements, CHAT_CATCHUP_SUBTYPES, CHAT_STATEMENT_BROADCAST } from '../../v2/chatRail.js'; // the content re-root — chat messages ride the device log as signed render entries
 import { GOV_CATCHUP_BATCH } from '../../v2/governanceCatchUp.js'; // the governance catch-up's reply subtype (the rate-limit exemption set)
 
@@ -11579,12 +11579,6 @@ export async function createRealHouseholdAgent(opts = {}) {
   };
   // (Run HERE, at the END of boot: from its old place it raced boot — it reads pinboard's circle list and writes through the
   // waist, and a heal that got there before either existed read nothing or wrote nothing, silently.)
-  // the name a self uses in a circle, from its own row on the circle's roster (what the join wrote there)
-  const ownHandleIn = async (circleId, selfWebid) => {
-    const rows = (await rawPinboard('listGroupMembers', { groupId: circleId }))?.members ?? [];
-    const h = rows.find((m) => m?.webid === selfWebid)?.handle;
-    return typeof h === 'string' && h ? h : null;
-  };
   // Every circle this device is in belongs on the restore list. A create writes its record after answering; one
   // that did not land (an agents store that was down) is written here, at the next boot. Not awaited: boot does
   // not wait on it, and each write is bounded.
@@ -11592,8 +11586,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     circleIds: async () => circleIdsFrom(await rawPinboard('listMyCircles', {}))
       .filter((id) => id && id !== 'household' && id !== tasksPrimaryCircleId),
     memberships: () => readSelfCircleMemberships(),
-    addressFor: circleAddressFor,
-    handleFor: (circleId) => ownHandleIn(circleId, circleSelf(circleId)?.webid ?? chatId.pubKey),
+    addressFor: circleAddressFor, handleFor: (c) => ownHandleIn((g) => rawPinboard('listGroupMembers', { groupId: g }), c, circleSelf(c)?.webid ?? chatId.pubKey),
     write: (circleId, address, handle) => callSkill('agents', 'setProfileCircleMembership', { id: profileIdOf(circleId), circleId, address, ...(handle ? { handle } : {}) }),
     log: (msg) => { if (typeof console !== 'undefined') console.warn(msg); },
   }).catch(() => { /* the next boot tries again */ });
@@ -11604,8 +11597,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     healRestoreList({
       circleIds: async () => circleIdsFrom((await chatAgent.invoke(pinboardAgentRef.current.address, 'listMyCircles', [DataPart({})], { actAs: rt.chatId.pubKey }))?.[0]?.data ?? null),
       memberships: async () => circleMembershipsOf((await agentsRegistryRef?.lookup?.(pid)) ?? {}),
-      addressFor: (circleId) => rt.circleAddressFor(circleId),
-      handleFor: (circleId) => ownHandleIn(circleId, rt.chatId.pubKey),
+      addressFor: (circleId) => rt.circleAddressFor(circleId), handleFor: (c) => ownHandleIn((g) => rawPinboard('listGroupMembers', { groupId: g }), c, rt.chatId.pubKey),
       write: (circleId, address, handle) => callSkill('agents', 'setProfileCircleMembership', { id: pid, circleId, address, ...(handle ? { handle } : {}) }),
       log: (msg) => { if (typeof console !== 'undefined') console.warn(msg); },
     }).catch(() => { /* the next boot tries again */ });

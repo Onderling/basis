@@ -8,8 +8,9 @@
  * BOTH WAYS IN ONE ASK. Two members who missed each other mostly missed both ways, and the one who did not ask would
  * still refuse the asker. So the answerer also tells the members the asker had missed where the asker is. They take that
  * only with the asker's own word, and the answerer may not have heard it yet (an address told early stands on its list
- * without). So the ask BRINGS the asker's own announcement, and that one is passed on: for the address the ask came from
- * and the member that address belongs to, nothing else, after this device took it through its own announce door.
+ * without). So the ask BRINGS the asker's own announcement: for the address the ask came from and the member that address
+ * belongs to, this device takes it through its own announce door, and passes on what the door took, as its roster now
+ * holds it (an announcement's fields only, never the object that came).
  *
  * Nobody missing: nothing more on the wire. Nobody holds it: no answer, and the next start asks again.
  */
@@ -70,7 +71,10 @@ export function missingAddressHooks({ agent, sendToPeer }) {
       const found = known.filter((a) => wanted.has(a.memberWebid) && a.memberWebid !== asker);
       if (!found.length) return;
       await sendToPeer(to, { subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: found, ts: Date.now() }, { circleId });
-      const askers = said && said.memberWebid === asker ? [said] : known.filter((a) => a.memberWebid === asker);
+      // the asker as THIS device now holds them: what its own door took of their announcement (read after the door), in an
+      // announcement's own fields only. Never the asker's object itself: one the door refused, or one carrying more than an
+      // announcement, would otherwise reach every member named, whatever its size.
+      const askers = known.filter((a) => a.memberWebid === asker);
       const me = selfWebidOf(agent, circleId);
       const missed = found.map((a) => a.memberWebid).filter((w) => w !== me);
       if (askers.length && missed.length) {

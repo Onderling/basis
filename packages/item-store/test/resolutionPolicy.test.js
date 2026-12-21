@@ -27,7 +27,7 @@ describe('resolution registry — the safe code floor', () => {
   });
 
   it('resolves every unregistered (type,field) to the conservative content default', () => {
-    expect(r.resolutionOf('task', 'text')).toBe(RESOLUTION.CONTENT);
+    expect(r.resolutionOf('task', 'dod')).toBe(RESOLUTION.CONTENT);
     expect(r.resolutionOf('note', 'body')).toBe(RESOLUTION.CONTENT);
     expect(r.resolutionOf('chat-message', 'assignee')).toBe(RESOLUTION.CONTENT); // a non-task's stray claim field is NOT a claim
     expect(r.hasChannel('note', RESOLUTION.CLAIM)).toBe(false);

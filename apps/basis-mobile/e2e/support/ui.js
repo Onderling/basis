@@ -45,15 +45,15 @@ async function firstOf(matchers, ms) {
   return -1;
 }
 
-/** A fresh install's first minutes: the welcome, then the recovery words once (a throwaway identity), until the
- *  launcher shows its help circle. The words do not always come first, so they are confirmed whenever they appear. */
+/** A fresh install's first minutes: the welcome, then the recovery words once (a throwaway identity), until Today,
+ *  the home tab, shows. The words do not always come first, so they are confirmed whenever they appear. */
 async function firstBoot({ ms = 180_000 } = {}) {
   await soon(by.id('first-run-welcome'), 90_000);
   await element(by.id('first-run-start')).tap();
   const until = Date.now() + ms;
   while (Date.now() < until) {
     if (await isVisible(by.id('mnemonic-create'))) await element(by.id('mnemonic-create-written')).tap();
-    if (await isVisible(by.id('circle-tile-cc-help')) || await isVisible(by.id('vandaag-day'))) return;
+    if (await isVisible(by.id('vandaag-day'))) return;   // Today, the home tab a launch lands on
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`first boot: no launcher within ${ms} ms`);

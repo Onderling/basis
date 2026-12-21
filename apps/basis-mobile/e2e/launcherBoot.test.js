@@ -4,14 +4,17 @@ const { mayWipe } = require('./support/wipeOk');
 // made (cold boot, restart survival, a slash command's round trip), driven where a person now is: the circle launcher
 // and a circle's composer.
 //
-//   1. A fresh install boots to the launcher: the first-run welcome, the recovery words once, then the help circle's
-//      tile — and never the boot-failed state.
-//   2. A restart lands on the same launcher straight away: no welcome, no recovery words (the identity survived).
-//   3. A slash command typed into a circle's composer does what it says: `/settings` opens the circle's settings.
+//   1. A fresh install boots to the app: the first-run welcome, the recovery words once, then Today (the home tab) —
+//      and never the boot-failed state.
+//   2. A restart lands on Today straight away: no welcome, no recovery words (the identity survived).
+//   3. A slash command typed into a thread's composer does what it says: `/settings` opens the settings. The help bot
+//      is a contact (Contacts holds its row, the launcher has no help tile), so its thread is where a fresh install
+//      has a composer.
 //
 // Runs against the RELEASE APK (embedded JS bundle), like the rest of this suite.
 
-const HELP_TILE = 'circle-tile-cc-help';   // the circle a fresh install always has (HELP_CIRCLE_ID = 'cc-help')
+const HOME = 'vandaag-day';                  // Today, the home tab a launch lands on
+const HELP_BOT = 'urn:onderling:bot';        // the help row's contact (apps/basis/src/v2/helpCircle.js)
 
 async function launch({ fresh }) {
   // The app's network timers never let RN idle; launch with synchronization off (see circleDefault.test.js).
@@ -31,40 +34,40 @@ describe('the launcher boots, survives a restart, and its composer takes a slash
     }
   });
 
-  it('a fresh install boots to the launcher and the help circle', async () => {
+  it('a fresh install boots to Today', async () => {
     await launch({ fresh: true });
     await waitFor(element(by.id('first-run-welcome'))).toBeVisible().withTimeout(90_000);
     await element(by.id('first-run-start')).tap();
     // the recovery words come once, not always first (see walkFixes20261008.test.js): confirm them whenever they show
     const until = Date.now() + 180_000;
-    let tile = false;
-    while (Date.now() < until && !tile) {
+    let home = false;
+    while (Date.now() < until && !home) {
       if (await isVisible(by.id('launcher-boot-failed'))) throw new Error('first boot: the launcher says the boot failed');
       if (await isVisible(by.id('mnemonic-create'))) await element(by.id('mnemonic-create-written')).tap();
-      tile = await isVisible(by.id(HELP_TILE));
-      if (!tile) await new Promise((r) => setTimeout(r, 500));
+      home = await isVisible(by.id(HOME));
+      if (!home) await new Promise((r) => setTimeout(r, 500));
     }
-    if (!tile) throw new Error('first boot: the help circle never showed on the launcher (180 s)');
-  });
+    if (!home) throw new Error('first boot: Today never showed (180 s)');
+  }, 300_000);
 
-  it('a restart lands on the launcher — no welcome, no recovery words', async () => {
+  it('a restart lands on Today — no welcome, no recovery words', async () => {
     await launch({ fresh: false });
     const until = Date.now() + 90_000;
-    let tile = false;
-    while (Date.now() < until && !tile) {
+    let home = false;
+    while (Date.now() < until && !home) {
       if (await isVisible(by.id('first-run-welcome'))) throw new Error('restart: the first-run welcome came back');
       if (await isVisible(by.id('mnemonic-create'))) throw new Error('restart: the recovery words came back');
       if (await isVisible(by.id('launcher-boot-failed'))) throw new Error('restart: the launcher says the boot failed');
-      tile = await isVisible(by.id(HELP_TILE));
-      if (!tile) await new Promise((r) => setTimeout(r, 250));
+      home = await isVisible(by.id(HOME));
+      if (!home) await new Promise((r) => setTimeout(r, 250));
     }
-    if (!tile) throw new Error('restart: the help circle never showed on the launcher (90 s)');
-  });
+    if (!home) throw new Error('restart: Today never showed (90 s)');
+  }, 180_000);
 
-  it("a circle's composer takes a slash command: /settings opens the circle's settings", async () => {
-    await element(by.id('circle-tab-circles')).tap();
-    await waitFor(element(by.id(HELP_TILE))).toBeVisible().withTimeout(30_000);
-    await element(by.id(HELP_TILE)).tap();
+  it("a thread's composer takes a slash command: /settings opens the settings", async () => {
+    await element(by.id('circle-tab-contacten')).tap();
+    await waitFor(element(by.id(`contact-row-${HELP_BOT}`))).toBeVisible().withTimeout(30_000);
+    await element(by.id(`contact-row-${HELP_BOT}`)).tap();
     await waitFor(element(by.id('circle-detail-composer-input'))).toBeVisible().withTimeout(30_000);
     await element(by.id('circle-detail-composer-input')).replaceText('/settings');
     // the composer re-renders with its suggestion first: a send tapped before that lands on the old, empty state

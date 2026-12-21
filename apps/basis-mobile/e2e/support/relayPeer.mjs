@@ -85,11 +85,12 @@ await connectNodesOverRelay([peer], { relayUrl });
 
 const call = (app, op, args) => peer.agent.callSkill(app, op, args);
 // the circle this peer is in: its own (founded here), or, in `--join` mode, the phone's once the invite arrives
-let groupId = (joinMode || makerMode) ? null : `walk-${Date.now().toString(36)}`;
+let groupId = null;
 // the circle's settings as this peer (its admin) last stated them: what an accepted proposal is applied over
 let settings = { policy: DEFAULT_CIRCLE_POLICY, version: 1 };
 if (!joinMode && !makerMode) {
-await createCircle(peer, { groupId, name: circleName, handle });   // named, as a founder in a shell is
+// the create makes the circle's id (a caller's own id is not taken): the peer invites to the one it founded
+groupId = (await createCircle(peer, { name: circleName, handle })).groupId;   // named, as a founder in a shell is
 await bindCircleAddresses([peer], groupId);
 await bindCircleAddressKeysFor({ agent: peer.agent, circleId: groupId });
 

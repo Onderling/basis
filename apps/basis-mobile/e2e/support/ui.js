@@ -45,15 +45,15 @@ async function firstOf(matchers, ms) {
   return -1;
 }
 
-/** A fresh install's first minutes: the welcome, then the recovery words once (a throwaway identity), until the
- *  launcher shows its help circle. The words do not always come first, so they are confirmed whenever they appear. */
+/** A fresh install's first minutes: the welcome, then the recovery words once (a throwaway identity), until Today,
+ *  the home tab, shows. The words do not always come first, so they are confirmed whenever they appear. */
 async function firstBoot({ ms = 180_000 } = {}) {
   await soon(by.id('first-run-welcome'), 90_000);
   await element(by.id('first-run-start')).tap();
   const until = Date.now() + ms;
   while (Date.now() < until) {
     if (await isVisible(by.id('mnemonic-create'))) await element(by.id('mnemonic-create-written')).tap();
-    if (await isVisible(by.id('circle-tile-cc-help')) || await isVisible(by.id('vandaag-day'))) return;
+    if (await isVisible(by.id('vandaag-day'))) return;   // Today, the home tab a launch lands on
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`first boot: no launcher within ${ms} ms`);
@@ -68,6 +68,21 @@ async function backToLauncher(tries = 4) {
   }
 }
 
+/** The person's own editor (the About-me panel), as a person opens it: the persona button opens the persona panel, and
+ *  "Edit" beside the name (`mij-edit`) opens the editor. With several selves the panel has a tab per self: the general
+ *  self's is picked first, so the editor is the general self's. */
+async function openAboutMe() {
+  await backToLauncher();
+  await tapSoon(by.id('persona-button'), 20_000);
+  await soon(by.id('persona-panel'), 15_000);
+  if (await isVisible(by.id('persona-panel-tab-default'))) {
+    await element(by.id('persona-panel-tab-default')).tap();
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  await tapSoon(by.id('mij-edit'), 15_000);
+  await soon(by.id('circle-aboutme-panel'), 20_000);
+}
+
 /** A walk that deletes the app must never run on a person's phone: an emulator, or an agreed test device the run names
  *  in E2E_WIPE_OK (wipeOk.js: two locks; a phone not on the agreed list is refused whatever a run says). */
 function emulatorOnly(name) {
@@ -76,4 +91,4 @@ function emulatorOnly(name) {
   }
 }
 
-module.exports = { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip };
+module.exports = { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };

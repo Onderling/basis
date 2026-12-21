@@ -1,10 +1,8 @@
-// Circle settings-family screens reachable from the launcher (v2 M3,
-// 2026-05-29).
+// Circle settings-family screens on the phone.
 //
-// The launcher is the default screen (M2).  This verifies the M3 RN
-// port of the availability screen end-to-end on device: it opens from
-// the launcher, a Switch toggles, and Save returns to the launcher
-// (persisting through the AsyncStorage-backed store).
+// A launch lands on Today, the home tab. This verifies the availability screen end-to-end on device: it opens from
+// the persona panel, a Switch toggles, and Save returns to the tab it was opened over (persisting through the
+// AsyncStorage-backed store).
 //
 // The per-circle Settings / My-settings screens carry testIDs
 // (circle-settings / circle-override, reached via circle-detail-settings
@@ -13,16 +11,16 @@
 //
 // Runs against the RELEASE APK (embedded JS bundle).
 
+const { launch, firstBoot, emulatorOnly, isVisible } = require('./support/ui');
 describe('circle availability screen (M3)', () => {
   beforeAll(async () => {
-    // The app's NKN timers never let RN idle, so launchApp would otherwise
-    // hang on Detox's TimersIdlingResource. Launch with synchronization
-    // disabled natively (detoxEnableSynchronization: 0).
-    await device.launchApp({ newInstance: true, launchArgs: { detoxEnableSynchronization: 0 } });
-    await device.disableSynchronization();
-    await waitFor(element(by.id('circle-launcher')))
-      .toBeVisible()
-      .withTimeout(60_000);
+    // Detox installs the app anew for each spec file, so a launch here is a first launch: the welcome, then Today.
+    // The fresh install is said out loud (it deletes the app: an emulator, or a test phone named in E2E_WIPE_OK).
+    emulatorOnly('circleScreens');
+    await launch({ fresh: true });
+    await firstBoot();
+    // a launch lands on Today, the home tab
+    await waitFor(element(by.id('vandaag-day'))).toBeVisible().withTimeout(60_000);
   });
 
   // Availability opens from the persona panel's row (it left Verbinding and Vandaag, 2026-11-20); its Save and its back
@@ -30,12 +28,21 @@ describe('circle availability screen (M3)', () => {
   async function openAvailability() {
     await waitFor(element(by.id('circle-tab-screens'))).toBeVisible().withTimeout(10_000);
     await element(by.id('circle-tab-screens')).tap();
-    await waitFor(element(by.id('persona-button'))).toBeVisible().withTimeout(15_000);
-    await element(by.id('persona-button')).tap();
-    await waitFor(element(by.id('persona-panel-availability'))).toBeVisible().withTimeout(15_000);
-    await element(by.id('persona-panel-availability')).tap();
-    // The loading state carries the same `circle-availability` id — wait for the loaded form (its holiday switch).
-    await waitFor(element(by.id('holiday-active'))).toBeVisible().withTimeout(15_000);
+    // The panel slides in: a row tapped while it moves is lost (seen on the Samsung, the first open after a fresh
+    // boot), so the open is tried again until the loaded form shows.
+    for (let attempt = 1; ; attempt += 1) {
+      if (!(await isVisible(by.id('persona-panel-availability')))) {
+        await waitFor(element(by.id('persona-button'))).toBeVisible().withTimeout(15_000);
+        await element(by.id('persona-button')).tap();
+        await waitFor(element(by.id('persona-panel-availability'))).toBeVisible().withTimeout(15_000);
+      }
+      await new Promise((r) => setTimeout(r, 600));
+      await element(by.id('persona-panel-availability')).tap();
+      // The loading state carries the same `circle-availability` id — wait for the loaded form (its holiday switch).
+      try { await waitFor(element(by.id('holiday-active'))).toBeVisible().withTimeout(attempt < 3 ? 6_000 : 15_000); return; } catch (e) {
+        if (attempt >= 3) throw e;
+      }
+    }
   }
 
   it('opens Availability from the persona panel, toggles holiday, Saves back; the ring turns to away', async () => {

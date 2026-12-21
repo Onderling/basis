@@ -846,6 +846,10 @@ Each one produced an APK that did not carry the code it was built to test.
   fresh and is fine. Fix for a local build: hardlink the installed package (with its postinstall's prebuilt
   `libsodium/`) from a worktree that has it, `cp -al <that>/apps/basis-mobile/node_modules/react-native-libsodium
   apps/basis-mobile/node_modules/`; its `libsodium-wrappers` dependency is already in the tree.
+  The same holds for **`expo-local-authentication`** (2026-12-21: "Unable to resolve module expo-local-authentication
+  from App.js" at the same task). Compare the app's `node_modules` with a worktree that built
+  (`comm -23 <(ls <that>/apps/basis-mobile/node_modules | sort) <(ls apps/basis-mobile/node_modules | sort)`) and
+  hardlink each package that is missing.
 - **Build only the app's test APK**: `./gradlew :app:assembleRelease :app:assembleAndroidTest -DtestBuildType=release`
   (what `.detoxrc.js` runs). A bare `assembleAndroidTest` also builds every library module's tests and dies on
   `:expo-dev-client:mergeDebugAndroidTestJavaResource` (6 × `META-INF/LICENSE.md`). The app already picks one; the

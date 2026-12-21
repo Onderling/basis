@@ -668,8 +668,8 @@ record and the agent registry refuse their writes), and key material (never mint
 unreadable). A value kept this way is **said to the person** through one register (`notReadableStores`) and one
 notice every shell shows (`apps/basis/src/v2/storeNotice.js`: the web and the phone on the circles launcher, the box in
 its log), naming what is affected as plain words (messages, lists, settings), never a store's name. The relay keeps a
-held row it cannot read until the hold window is past; the companion refuses its held-messages file rather than
-writing over it. `lint-store-reads` holds the rule: a stored value parsed by hand, or a persist adapter without the
+held row it cannot read until the hold window is past; a person's always-on device (the box, their companion) keeps an
+outbox it cannot read and says so in its log (`apps/basis/test/boxKeepsUnreadableOutbox.box.test.js`). `lint-store-reads` holds the rule: a stored value parsed by hand, or a persist adapter without the
 gate, is red.
 
 #### Where the runtime does NOT match this yet

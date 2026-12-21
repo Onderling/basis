@@ -33,7 +33,11 @@ describe('isAppSurfaceEnabled (real circlePolicy)', () => {
     expect(isAppSurfaceEnabled('calendar', { features: { calendar: true } }, isFeatureEnabled)).toBe(true);
     expect(isAppSurfaceEnabled('calendar', { features: { calendar: false } }, isFeatureEnabled)).toBe(false);
   });
+  it('lists surfaces follow policy.features.lists: a circle with lists off makes no list, by a tap either', () => {
+    expect(isAppSurfaceEnabled('lists', { features: { lists: true } }, isFeatureEnabled)).toBe(true);
+    expect(isAppSurfaceEnabled('lists', { features: { lists: false } }, isFeatureEnabled)).toBe(false);
+  });
   it('covers exactly the app-bundle origins', () => {
-    expect(Object.keys(APP_FEATURE).sort()).toEqual(['calendar', 'folio', 'tasks']);
+    expect(Object.keys(APP_FEATURE).sort()).toEqual(['calendar', 'folio', 'lists', 'tasks']);
   });
 });

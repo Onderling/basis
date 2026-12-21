@@ -1,4 +1,4 @@
-/* global device, element, by, waitFor, expect */
+/* global device, element, by, waitFor */
 // A JOIN THAT GETS NO ANSWER SAYS SO, ON THE PHONE. The joiner taps Join, reads "Joining…", and when no device of the
 // circle answers the redeem the wizard says it, in words, where it is seen: "No answer from the circle. Try again, or ask
 // for a new invite." (On two phones, 2026-12-21, the joiner was back at Join with no word: the line sat at the foot of the
@@ -49,8 +49,8 @@ describe('a join whose redeem gets no answer', () => {
     await waitFor(element(by.text('No answer from the circle. Try again, or ask for a new invite.'))).toBeVisible().withTimeout(120_000);
     await device.takeScreenshot('noanswer-01-said');
     if (!(await isVisible(by.id('join-submit')))) throw new Error('the Join button is gone: the wizard did not keep the invite for a retry');
-    // …and nothing says it as a code: the act line once read "That did not work: admin-unreachable" above the wizard.
-    // Asked as EXISTS, not visible: that line sits under the status bar, which Detox does not count as visible.
-    await expect(element(by.text('That did not work: admin-unreachable'))).not.toExist();
+    // The act line above the wizard once said this failure as a code ("That did not work: admin-unreachable"). This walk
+    // cannot ask for it: the line is painted in the app's window under the wizard's modal, which Detox does not search
+    // (a check for it passed while it showed). It is held by test/v2/actState.test.js over the real join composition.
   });
 });

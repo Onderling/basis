@@ -492,6 +492,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `resourcePathFromCacheKey` | function | [`pod-client.md`](pod-client.md#resourcepathfromcachekey) |
 | `rotateGroupKeyResource` | function | [`pod-client.md`](pod-client.md#rotategroupkeyresource) |
 | `rotateKeyEvent` | function | [`pod-client.md`](pod-client.md#rotatekeyevent) |
+| `rowsPrefix` | function | [`pod-client.md`](pod-client.md#rowsprefix) |
 | `SCOPED_SEAL_SCHEMES` | constant | [`pod-client.md`](pod-client.md#scoped_seal_schemes) |
 | `scopeForRequest` | function | [`pod-client.md`](pod-client.md#scopeforrequest) |
 | `seal` | function | [`pod-client.md`](pod-client.md#seal) |

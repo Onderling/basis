@@ -8,13 +8,13 @@ import { createPodReadBack } from '../../../basis/src/v2/podReadBack.js';
 import { myCircleIds } from '../../../basis/src/v2/myCircleIds.js';
 
 /**
- * @param {{ podChatCatchUp: object|null, callSkill: Function }} a
+ * @param {{ podCatchUp: object|null, callSkill: Function }} a
  * @returns {ReturnType<typeof createPodReadBack>|null}  null without a pod chat catch-up (no pod circles)
  */
-export function composePhonePodReadBack({ podChatCatchUp, callSkill }) {
-  if (!podChatCatchUp || typeof callSkill !== 'function') return null;
+export function composePhonePodReadBack({ podCatchUp, callSkill }) {
+  if (!podCatchUp || typeof callSkill !== 'function') return null;
   return createPodReadBack({
-    catchUp: podChatCatchUp,
+    catchUp: podCatchUp,
     listCircleIds: () => myCircleIds(callSkill),
   });
 }

@@ -359,7 +359,7 @@ import { EventLog } from '../../src/eventLog.js';
 import { createLocalBuiltins } from '../../src/core/localBuiltins.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { composerReplyToStream } from '../../src/v2/composerReply.js';
-import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs } from '../../src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
@@ -8493,7 +8493,7 @@ function showCircle(id, circle, policy) {
     if (!entry || !entry.opId) return;
     const required = (Array.isArray(entry.params) ? entry.params : []).filter((p) => p?.required);
     if (required.length > 0) { openAttachEntryForm(entry); return; }
-    await runComposerOp(entry.opId, {}, entry.appOrigin);
+    await runComposerOp(entry.opId, attachEntryArgs(entry), entry.appOrigin);
   }
 
   /** The op's own form, in the docked page panel — the same one the Advanced drawer opens. */
@@ -8506,7 +8506,7 @@ function showCircle(id, circle, policy) {
     openPagePanel({
       container: ensurePagePanel(), doc: document, op, appOrigin: origin,
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.
-      callSkill: async (app, opId, args) => runComposerOp(opId, args, app),
+      callSkill: async (app, opId, args) => runComposerOp(opId, attachEntryArgs(entry, args), app),   // a preset's fixed args ride along
       onClose: () => {}, onDispatched: () => {}, t,
     });
   }

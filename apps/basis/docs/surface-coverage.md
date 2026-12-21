@@ -139,7 +139,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `grantSurface` | grant-surface | · | · | · | · | · | · | · | · |  |
 |  | `revokeSurface` | revoke-surface | · | · | · | · | · | · | · | · |  |
 |  | `listSurfaceGrants` | list-surface-grants | read | · | · | · | · | · | · | · |  |
-| **pinboard** | `postRequest` | add | · | ✅ | ✅ | ✅ | · | ✅ | · | generated | post, ask, borrow, vraag, plaats, leen, bied aan |
+| **pinboard** | `postRequest` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | post, ask, borrow, vraag, plaats, leen, bied aan |
 |  | `listOpenRequests` | list | read | ✅ | ✅ | · | · | · | · | · |  |
 |  | `listMyRequests` | list | read | ✅ | ✅ | ✅ | · | · | · | · | mine, mijn |
 |  | `respondToItem` | claim | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | help with, respond to, offer, ik help, help met, reageer op, bied hulp |
@@ -350,7 +350,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 345 ops | | 118 | 225 | 189 | 29 | 8 | 144 | 70 | 7 hand-built | |
+| **totals** | 345 ops | | 118 | 225 | 189 | 29 | 9 | 144 | 70 | 7 hand-built | |
 
 ### Flows
 

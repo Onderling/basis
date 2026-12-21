@@ -1211,8 +1211,8 @@
       "doc": "SP-13.4 — a11y group label on the Chat | Screen pill."
     },
     "attach": {
-      "text": "Attach a photo",
-      "doc": "media P1 — circle composer attach button (sealed media path); only shown when the circle has a content seal strategy."
+      "text": "Add something",
+      "doc": "The composer \"+\" (aria label and title, both shells): opens the menu of what can be added here."
     },
     "bot_header": {
       "text": "the circle assistant",
@@ -9172,6 +9172,22 @@
     "list_item": {
       "text": "List item",
       "doc": "A \"+\" menu entry for the composable lists."
+    },
+    "ask": {
+      "text": "Ask for something",
+      "doc": "The + menu entry that posts an ask on the noticeboard (an intent of the board's post)."
+    },
+    "offer": {
+      "text": "Offer something",
+      "doc": "The + menu entry that posts an offer on the noticeboard."
+    },
+    "lend": {
+      "text": "Lend something out",
+      "doc": "The + menu entry that posts something to lend on the noticeboard."
+    },
+    "post_text": {
+      "text": "What is it about?",
+      "doc": "The noticeboard form from the + menu (ask, offer, lend): the post's words."
     },
     "file_held": {
       "text": "{{name}} waits for them. It goes as soon as they are online.",

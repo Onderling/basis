@@ -198,6 +198,17 @@ export const pinboardManifest = {
             { opId: 'listFeed' },
           ],
         },
+        // THE "+" (ledger L1665): the board's three posts as the person names them, each its own entry with the intent
+        // it fixes; the form asks the words only (the Noticeboard tab keeps its own form, with a picture and a due date)
+        attach: {
+          group: 'create',
+          fields: [{ name: 'text', kind: 'text', labelKey: 'circle.attach.post_text' }],
+          presets: [
+            { label: 'circle.attach.ask',   args: { intent: 'ask' } },
+            { label: 'circle.attach.offer', args: { intent: 'offer' } },
+            { label: 'circle.attach.lend',  args: { intent: 'lend' } },
+          ],
+        },
         // Part G dissolve (2026-06-17) — `/post` is declared in BOTH the
         // real pinboard manifest and the former mock chat-shell reference.
         // Kept the RICHER mock gate (more verbs: EN post/ask/borrow + NL

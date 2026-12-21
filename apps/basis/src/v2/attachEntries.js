@@ -97,3 +97,17 @@ export function attachFormOp(entry, declared, t) {
     surfaces: { ...surfaces, page: { kind: 'side-panel', title: entry.label ? t(entry.label) : entry.opId } },
   };
 }
+
+/**
+ * The args a "+" entry dispatches with: what its form asked, and the args its preset fixes (`surfaces.attach.presets`:
+ * the noticeboard's ask · offer · lend are one op with the intent fixed). The fixed args win: the entry IS that act.
+ * Both shells' form submit and no-input tap go through this, so no door drops the intent.
+ *
+ * @param {{args?: object}} entry  an `attachEntriesFor` entry
+ * @param {object} [asked]          what the form (or nothing) gave
+ * @returns {object}
+ */
+export function attachEntryArgs(entry, asked = {}) {
+  const fixed = entry?.args && typeof entry.args === 'object' ? entry.args : {};
+  return { ...(asked ?? {}), ...fixed };
+}

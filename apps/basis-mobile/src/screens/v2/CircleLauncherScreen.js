@@ -217,7 +217,7 @@ import { contactPointAdopter, cardPointTaker, useRelayQuestion, relayQuestion, r
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
 // shell we ship can reach it.
 import OpPageModal from './OpPageModal.js';
-import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs } from '../../../../basis/src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryKey, attachEntryPinnable } from '../../../../basis/src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
@@ -4110,7 +4110,7 @@ function CircleDetail({
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
   useEffect(() => {
     if (!openOp || openOp.circleId !== circle?.id || !attachEntries.length) return;
-    const e = attachEntries.find((x) => x.appOrigin === openOp.appOrigin && x.opId === openOp.opId);
+    const e = attachEntries.find((x) => attachEntryPinnable(x) && x.appOrigin === openOp.appOrigin && x.opId === openOp.opId);
     onOpenOpDone?.();
     if (e) runAttachEntry(e);
   }, [openOp, circle?.id, attachEntries, runAttachEntry, onOpenOpDone]);
@@ -5539,17 +5539,17 @@ function CircleDetail({
         {attachOpen && attachEntries.length > 0 ? (
           <View style={styles.attachMenu} testID="circle-attach-menu">
             {attachEntries.map((e) => (
-              <View key={e.opId} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View key={attachEntryKey(e)} style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Pressable
                   style={styles.attachItem}
-                  testID={`circle-attach-${e.opId}`}
+                  testID={`circle-attach-${e.opId}${e.args ? `-${Object.values(e.args).join('-')}` : ''}`}
                   accessibilityRole="button"
                   onPress={() => { setAttachOpen(false); runAttachEntry(e); }}
                 >
                   <Text style={styles.attachItemText}>{t(e.label) === e.label ? e.label : t(e.label)}</Text>
                 </Pressable>
                 {/* "Pin to +": a bookmark in the person's "+" sheet — an address only, it never runs the op from there */}
-                {typeof onPinEntry === 'function' ? (
+                {typeof onPinEntry === 'function' && attachEntryPinnable(e) ? (
                   <Pressable onPress={() => { setAttachOpen(false); onPinEntry(e); }} accessibilityRole="button"
                     accessibilityLabel={t('circle.vandaag.pin_to_plus')} testID={`circle-attach-pin-${e.opId}`} style={{ paddingHorizontal: 8 }}>
                     <Text>📌</Text>

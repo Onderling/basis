@@ -12,7 +12,12 @@ const C = 'c1';
 const row = (name, o = {}) => ({ webid: name, circleAddress: `${name}-at`, circleAddressProof: `${name}-proof`, memberProof: `${name}-word`, ...o });
 const own = (o = {}) => ({ circleId: C, memberWebid: 'cas', circleAddress: 'cas-at', circleAddressProof: 'cas-proof', memberProof: 'cas-word', ...o });
 
-const answerer = (casRow = row('cas', { memberProof: null })) => {
+// the own announce door: taken, the asker's row holds what the announcement proved (its address, its proofs, its word)
+const doorTakes = (casRow) => async ({ payload }) => {
+  const [an] = payload.announcements;
+  Object.assign(casRow, { circleAddress: an.circleAddress, circleAddressProof: an.circleAddressProof, memberProof: an.memberProof });
+};
+const answerer = (casRow = row('cas', { memberProof: null }), { door = 'takes' } = {}) => {
   const order = []; const fanned = [];
   const agent = {
     identity: { chat: { pubKey: 'dee' } },
@@ -21,7 +26,7 @@ const answerer = (casRow = row('cas', { memberProof: null })) => {
       if (op === 'broadcastCircleAddresses') { order.push('passed on'); fanned.push(a); }
       return { ok: true };
     },
-    takePeerMessage: vi.fn(async () => { order.push('own door'); }),
+    takePeerMessage: vi.fn(async (m) => { order.push('own door'); if (door === 'takes') await doorTakes(casRow)(m); }),
   };
   const sent = [];
   const { tellAddresses } = missingAddressHooks({ agent, sendToPeer: async (to, p) => { sent.push([to, p]); } });
@@ -50,6 +55,17 @@ describe('whoever answers an ask that names somebody', () => {
     const a = answerer(row('cas')); await a.tell();
     expect(a.agent.takePeerMessage).not.toHaveBeenCalled();
     expect(a.fanned[0].announcements).toMatchObject([{ memberWebid: 'cas', memberProof: 'cas-word' }]);
+  });
+  it('passes on only the announcement\'s known fields: an oversized extra is never carried on', async () => {
+    const big = 'x'.repeat(1_000_000);
+    const a = answerer(); await a.tell({ own: own({ junk: big, personaProperties: { name: big } }) });
+    const passed = a.fanned[0].announcements[0];
+    expect(passed).toMatchObject({ memberWebid: 'cas', circleAddress: 'cas-at', memberProof: 'cas-word' });
+    expect(JSON.stringify(a.fanned).length, 'what is carried on is the size of an announcement').toBeLessThan(2_000);
+  });
+  it('what its own door refused is not passed on: the asker\'s word is carried only once this device took it', async () => {
+    const a = answerer(row('cas', { memberProof: null }), { door: 'refuses' }); await a.tell({ own: own() });
+    expect(a.fanned[0]?.announcements?.[0]?.memberProof ?? null).toBeNull();
   });
   it('a door that fails does not stop the answer', async () => {
     const a = answerer(); a.agent.takePeerMessage.mockRejectedValue(new Error('no')); await a.tell({ own: own() });

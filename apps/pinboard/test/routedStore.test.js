@@ -178,3 +178,29 @@ describe('createRoutedStore — the roster trail lives in its circle\'s store', 
     expect((await routed.listOpen({ type: 'group-rules' })).map((r) => r.id)).toEqual([rules.id]);
   });
 });
+
+describe('createRoutedStore — a cancelled post is removed where the circle hears it', () => {
+  it('a post cancelled after the local store was asked first leaves through the circle store that carries it', async () => {
+    const stores = createCircleStores({ dataSource: memoryDataSource(), registry: { validate } });
+    const pile = createTaskStore(new CircleItemStore({ dataSource: new MemorySource(), rootContainer: 'mem://neighbourhood/' }));
+    const removedHeard = [];
+    const routed = createRoutedStore({ pile, hostCircles: {
+      // a write opens the circle and wires what carries it (the host's ensureCircleSync), as the app does
+      storeFor: (c, { write = false } = {}) => {
+        if (!write) return stores.has(c) ? stores.getStore(c) : null;
+        const cs = stores.getStore(c);
+        cs.setSyncHook({ publishItem: () => {}, publishItemRemoved: (id) => removedHeard.push(id) });
+        return cs;
+      },
+      circlesOf: () => ['kring-a'], openCircles: () => stores.ids(), heldCircles: () => stores.heldIds(),
+      peekFor: (c) => stores.peek(c), localStoreFor: (c) => stores.localStore(c),
+    } });
+    // the joiner's trail row is written before the circle is open (the redeem): the device's local store is taken first
+    await routed.ingestItems([{ id: 'seed-1', type: 'membership-redemption', text: 'redeemed', source: { groupId: 'kring-a', redeemedBy: 'pk-bram', role: 'member', circleAddress: 'addr-1' } }], { actor: ANN });
+    expect(stores.has('kring-a'), 'the trail did not open the circle').toBe(false);
+    const [post] = await routed.addItems([ask('kring-a')], { actor: ANN });
+    await routed.removeItems([{ id: post.id }], { actor: ANN });
+    expect(await stores.getStore('kring-a').get(post.id)).toBeFalsy();
+    expect(removedHeard, 'the removal is heard by what carries it to the other members').toEqual([post.id]);
+  });
+});

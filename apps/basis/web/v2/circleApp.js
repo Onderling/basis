@@ -359,7 +359,7 @@ import { EventLog } from '../../src/eventLog.js';
 import { createLocalBuiltins } from '../../src/core/localBuiltins.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { composerReplyToStream } from '../../src/v2/composerReply.js';
-import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs } from '../../src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryPinnable } from '../../src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
@@ -8112,7 +8112,7 @@ function showCircle(id, circle, policy) {
       // a BOOKMARK opened from the "+" sheet: this circle, that op's form — the same path a tap on the entry takes here
       if (_pendingPinOpen?.circleId === id) {
         const want = _pendingPinOpen; _pendingPinOpen = null;
-        const entry = circleAttachMenu.find((e) => e.appOrigin === want.appOrigin && e.opId === want.opId);
+        const entry = circleAttachMenu.find((e) => attachEntryPinnable(e) && e.appOrigin === want.appOrigin && e.opId === want.opId);
         if (entry) Promise.resolve().then(() => attachCommandDispatch(entry)).catch(() => {});
       }
     } catch { circleAttachMenu = []; }

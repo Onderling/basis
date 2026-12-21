@@ -192,8 +192,11 @@ describe('subscription lifecycle', () => {
 
 describe('a subscriber that arrives late (seed + rebind)', () => {
   class Connected extends FakeTransport {
-    constructor(peers) { super(); this.peers = peers; }
+    constructor(peers) { super(); this.peers = [...peers]; }
     connectedPeers() { return this.peers; }
+    // as a real transport does: the connection is held before it is reported, and gone before its loss is
+    found(addr) { if (!this.peers.includes(addr)) this.peers.push(addr); super.found(addr); }
+    lost(addr) { this.peers = this.peers.filter((p) => p !== addr); super.lost(addr); }
   }
 
   it('seeds from what the transport already holds — the handshake happened before anyone listened', () => {
@@ -236,5 +239,24 @@ describe('a subscriber that arrives late (seed + rebind)', () => {
     expect(() => src.subscribe(() => {})).not.toThrow();
     bad.found('ada');
     expect(src.list().map((p) => p.pubKey)).toEqual(['ada']);
+  });
+});
+
+describe('the room is the room', () => {
+  /** A transport that holds connections under their handshake keys, and binds a known person's own address onto one. */
+  class ConnTransport extends Emitter {
+    conns = new Set();
+    connectedPeers() { return [...this.conns]; }
+    met(key) { this.conns.add(key); this.emit('peer-discovered', key); }
+    bound(address) { this.emit('peer-discovered', address); }   // a circle address bound onto a connection held already
+  }
+
+  it('a person I know, met in the room, is ONE row: their own address bound onto the connection is not another person', () => {
+    const mdns = new ConnTransport();
+    const src = createNearbyPeerSource({ transports: () => ({ mdns }) });
+    src.subscribe(() => {});
+    mdns.met('visit-key-fair');          // the room's handshake, under the per-visit key
+    mdns.bound('own-key-fair');          // we share a circle: their own address now rides the same connection
+    expect(src.list().map((p) => p.pubKey)).toEqual(['visit-key-fair']);
   });
 });

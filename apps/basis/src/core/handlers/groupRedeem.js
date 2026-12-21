@@ -123,7 +123,11 @@ export function makeHandleGroupRedeemRequest({
       });
       // a device holding no code for this circle is not where the invite lives: silence, so the sibling that holds the
       // code answers (the joiner takes the first reply; this one would have overtaken it)
-      if (result?.error === 'no-code-here') { logger.info?.(`[group-redeem] no code for ${String(groupId).slice(0, 12)}… on this device: left to the device that holds it`); return; }
+      if (result?.error === 'no-code-here') {
+        const held = Number(result.heldElsewhere) || 0;
+        logger.info?.(`[group-redeem] no code for ${String(groupId).slice(0, 12)}… on this device (${held ? `it holds ${held} code(s), for other circles only` : 'it holds no invite code at all'}): left to the device that holds it`);
+        return;
+      }
       if (result?.error) {
         // a CODE from the closed set crosses the wire, never the substrate's own text (inviteRefusals.js)
         reply = { error: inviteRefusalOf(result.error) };

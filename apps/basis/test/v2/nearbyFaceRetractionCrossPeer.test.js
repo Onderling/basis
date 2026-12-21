@@ -104,13 +104,14 @@ describe('a face retraction crosses to another agent and clears the face it had 
     expect(roomB.presenceOf(roomKeyA).label, 'the stored face is cleared, not left at its last value')
       .toBeNull();
 
-    // The row falls back to something readable rather than keeping the retracted name.
+    // The retracted name is gone: someone who shows no name and nothing offered is counted, not listed (Frits 2026-12-21).
     const cleared = roomB.presenceOf(roomKeyA);
-    const rowsAfter = buildNearbyModel({
+    const after = buildNearbyModel({
       peers: [cleared?.label ? { pubKey: roomKeyA, label: cleared.label } : { pubKey: roomKeyA }],
       t: (k) => k,
-    }).rows;
-    expect(rowsAfter[0].pseudonym).not.toBe('Ada');
-    expect(rowsAfter[0].pseudonym.trim().length, 'and never a blank row').toBeGreaterThan(0);
+    });
+    expect(after.rows.map((r) => r.pseudonym)).not.toContain('Ada');
+    expect(after.counts.total, 'still counted as here').toBe(1);
+    expect(after.unnamedLine, 'and the count says so').toBeTruthy();
   }, 60000);
 });

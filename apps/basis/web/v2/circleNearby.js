@@ -96,7 +96,7 @@ export function renderCircleNearby(container, {
   const safeModel = model && typeof model === 'object' ? model : { rows: [], counts: { total: 0, sharingAny: 0 }, ownProfile: {}, headerLabel: '' };
   const {
     rows = [], ownProfile = {}, headerLabel = '', visibility = null, asks = [],
-    allows = { card: false, chat: false }, chat = null, invites = [],
+    allows = { card: false, chat: false }, chat = null, invites = [], unnamedLine = null,
   } = safeModel;
 
   // THE FIRST TIME: three steps (`nearbyWizardStep`), before anything else; what a press writes is the host's
@@ -705,6 +705,13 @@ export function renderCircleNearby(container, {
       list.appendChild(el);
     }
     block.appendChild(list);
+    // who shows no name and nothing offered: counted, never listed (`unnamedLine`, the shared model)
+    if (unnamedLine) {
+      const unnamed = document.createElement('div');
+      unnamed.className = 'circle-nearby__note circle-nearby__unnamed';
+      unnamed.textContent = unnamedLine;
+      block.appendChild(unnamed);
+    }
     // Rule (b), said ONCE for the room rather than under every stranger: a person you can see is still a stranger.
     if (rows.some((row) => row?.note === 'nearby-not-member')) {
       const note = document.createElement('div');

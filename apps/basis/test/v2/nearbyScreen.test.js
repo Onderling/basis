@@ -512,7 +512,8 @@ describe('an answer under my ask is named as the room names its sender', () => {
     });
     screen.open();
     const [mine] = screen.model().myAsks;
-    expect(mine.answers.map((a) => a.who)).toEqual(['Bea', nearbyWho({ rows: [], t: (k) => k })('room-c-0123456789abcdef')]);
+    // one it does not know is numbered for this visit ("Unnamed 1"), the same number its row and lines carry
+    expect(mine.answers.map((a) => a.who)).toEqual(['Bea', 'circle.nearbyScreen.unnamed_peer']);
     expect(mine.answers[1].who).not.toBe('room-c-0');
   });
 });
@@ -970,29 +971,27 @@ describe('a peer that ARRIVES while the screen is open (the count and the rows a
 
     setPeers([peer('anna'), labelless]);
     const m = screen.model();
-    expect(m.counts.total, 'the count is the rows counted, not a second source').toBe(m.rows.length);
+    // one list: the rows shown plus the people counted without a name, never a second source
+    expect(m.rows.map((r) => r.pseudonym)).toEqual(['anna']);
+    expect(m.unnamedLine).toBeTruthy();
     expect(m.counts.total).toBe(2);
     screen.close();
   });
 
-  it('a peer with NO name still renders as a row with something to read', async () => {
-    // `pickPeerLabel` falls back to a short key fragment. If that ever returns nothing the row would
-    // paint an empty line — present in the count, invisible on screen, which is exactly the shape the
-    // report described.
+  it('a peer with NO name and nothing offered is counted, not listed, and never shown as a piece of their key', async () => {
+    // Frits 2026-12-21: people who show nothing are counted ("2 more here who aren't showing a name"), not listed
     const { screen, setPeers } = build({ radio: null });
     screen.open(); await settle();
     setPeers([labelless]);
-    const [row] = screen.model().rows;
-    expect(row, 'a nameless peer is still a peer').toBeTruthy();
-    expect(typeof row.pseudonym).toBe('string');
-    expect(row.pseudonym.trim().length, 'a row with no text is an invisible row').toBeGreaterThan(0);
+    const m = screen.model();
+    expect(m.rows).toEqual([]);
+    expect(m.counts.total, 'still counted as here').toBe(1);
+    expect(m.unnamedLine).toBeTruthy();
     screen.close();
   });
 
-  it('a face RETRACTION drops the label the row was carrying, back to the fragment', async () => {
-    // The other half of the same story: the sender now announces `label: null` when its face resolves
-    // to nothing, and the row must stop showing the name it was given. Otherwise switching to "Nobody"
-    // is a change only the person making it can see.
+  it('a face RETRACTION drops the name the row was carrying: the person is counted, no longer named', async () => {
+    // switching to "Nobody" must be a change the others see, not only the person making it
     let pushFace = null;
     const { screen, setPeers } = build({
       radio: null,
@@ -1005,19 +1004,34 @@ describe('a peer that ARRIVES while the screen is open (the count and the rows a
     expect(screen.model().rows[0].pseudonym, 'the announced face is what the row shows').toBe('Ada');
 
     pushFace({ from: labelless.pubKey, label: null });
-    const [row] = screen.model().rows;
-    expect(row.pseudonym, 'the retracted name is gone').not.toBe('Ada');
-    expect(row.pseudonym.trim().length, 'and the row is still readable').toBeGreaterThan(0);
+    expect(screen.model().rows.map((r) => r.pseudonym), 'the retracted name is gone').not.toContain('Ada');
+    expect(screen.model().counts.total).toBe(1);
     screen.close();
   });
 
-  it('…and so does one with no key at all — never a blank row', async () => {
-    const { screen, setPeers } = build({ radio: null });
+  it('a person who LEAVES is gone from the list at once, though their connection is still open', async () => {
+    let pushFace = null;
+    const { screen, setPeers } = build({
+      radio: null,
+      subscribeToPresence: (fn) => { pushFace = fn; return () => { pushFace = null; }; },
+    });
     screen.open(); await settle();
-    setPeers([{ source: 'mdns' }]);
-    const [row] = screen.model().rows;
-    expect(row.pseudonym.trim().length).toBeGreaterThan(0);
+    setPeers([labelless]);
+    pushFace({ from: labelless.pubKey, label: 'Noor' });
+    pushFace({ from: labelless.pubKey, label: null, leaving: true });
+    expect(screen.model().rows, 'not listed').toEqual([]);
+    expect(screen.model().counts.total, 'not counted either').toBe(0);
+    pushFace({ from: labelless.pubKey, label: 'Noor' });   // back in the room: their arrival says so
+    expect(screen.model().rows.map((r) => r.pseudonym)).toEqual(['Noor']);
     screen.close();
+  });
+
+  it('leaving the room, turning the radio off, or dropping to an unlisted level tells the room', async () => {
+    const said = [];
+    const { screen } = build({ radio: null, announceLeaving: async () => { said.push('leaving'); } });
+    screen.open(); await settle();
+    screen.close();
+    expect(said, 'closing the room tells the others').toEqual(['leaving']);
   });
 
   it('and LEAVING empties both halves together', async () => {

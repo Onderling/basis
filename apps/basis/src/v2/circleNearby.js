@@ -58,13 +58,21 @@ export function buildNearbyModel({
   // false on a device with no discovering transport (a browser: no Wi-Fi discovery, no Bluetooth): the room is empty
   // by construction there, and the header says so instead of 'nobody nearby'
   canDiscover = true,
+  // the number a person who shows no name is given in this visit (`numberFor(id)`, given at first sight, never reused
+  // or renumbered while the visit lasts: the screen holds it). Without one, numbered in the order of this list.
+  numberFor = null,
 } = {}) {
+  const numbered = typeof numberFor === 'function' ? numberFor : localNumbers();
   const tr = translatorOr(t, 'circleNearby.js');
   const myKeyed = new Set(asArray(mySkills).map(pickSkillKey).filter(Boolean));
   const myPublishedSkills = asArray(mySkills).map(pickSkillText).filter(Boolean);
 
-  const rows = asArray(peers)
-    .filter((p) => p && typeof p === 'object')
+  const present = asArray(peers).filter((p) => p && typeof p === 'object');
+  // who shows nothing at all (no name, nothing offered) is counted, not listed (Frits 2026-12-21)
+  const showsSomething = (p) => pickPeerLabel(p) !== null || asArray(p.skills).map(pickSkillText).some(Boolean);
+  const unnamed = present.filter((p) => !showsSomething(p)).length;
+  const rows = present
+    .filter(showsSomething)
     .map((peer) => {
       const skills = asArray(peer.skills).map(pickSkillText).filter(Boolean);
       const skillKeys = skills.map(pickSkillKeyFromText).filter(Boolean);
@@ -76,7 +84,7 @@ export function buildNearbyModel({
       const sharedText = shared.map((k) => skills[skillKeys.indexOf(k)]);
       return {
         id:           peer.pubKey ?? peer.id ?? null,
-        pseudonym:    pickPeerLabel(peer) ?? tr('circle.nearbyScreen.anon_peer'),
+        pseudonym:    pickPeerLabel(peer) ?? unnamedLabel(tr, numbered(peer.pubKey ?? peer.id)),
         source:       isSource(peer.source) ? peer.source : 'unknown',
         proximity:    typeof peer.proximity === 'string' ? peer.proximity : null,
         sharedSkills: sharedText,
@@ -96,12 +104,14 @@ export function buildNearbyModel({
     return (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
   });
 
-  const total = rows.length;
+  const total = rows.length + unnamed;
   const sharingAny = rows.filter((r) => r.sharesAny).length;
 
   return {
     rows,
     counts: { total, sharingAny },
+    unnamedLine: unnamed === 0 ? null
+      : unnamed === 1 ? tr('circle.nearbyScreen.unnamed_count_one') : tr('circle.nearbyScreen.unnamed_count', { count: unnamed }),
     ownProfile: {
       pseudonym:       typeof myPseudonym === 'string' && myPseudonym ? myPseudonym : null,
       publishedSkills: myPublishedSkills,
@@ -144,12 +154,27 @@ export function pickPeerLabel(peer) {
   for (const k of ['pseudonym', 'displayName', 'handle', 'label', 'name']) {
     if (typeof peer[k] === 'string' && peer[k].trim()) return peer[k].trim();
   }
-  // Last resort: short-suffix the pubKey so rows are distinguishable
-  // without leaking the whole identity.  Anonymous-by-default per design.
-  if (typeof peer.pubKey === 'string' && peer.pubKey.length >= 8) {
-    return `peer-${peer.pubKey.slice(0, 6)}`;
-  }
+  // never a piece of a key (Frits 2026-12-21): who shows no name has none here; the caller numbers them
   return null;
+}
+
+/**
+ * The name of a person who shows none: "Unnamed 1", numbered per visit (`numberFor`). Never a piece of a key.
+ * @param {Function} t
+ * @param {number|null} n
+ */
+export function unnamedLabel(t, n) {
+  return Number.isInteger(n) && n > 0 ? t('circle.nearbyScreen.unnamed_peer', { n }) : t('circle.nearbyScreen.anon_peer');
+}
+
+/** Numbers given at first sight, kept while the visit lasts: a fresh one per visit. */
+export function localNumbers() {
+  const given = new Map();
+  return (id) => {
+    if (typeof id !== 'string' || !id) return null;
+    if (!given.has(id)) given.set(id, given.size + 1);
+    return given.get(id);
+  };
 }
 
 function asArray(v) { return Array.isArray(v) ? v : []; }

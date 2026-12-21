@@ -12,6 +12,9 @@ const t = (key, vars = {}) => {
   if (key === 'circle.nearbyScreen.header_none') return `Nobody here is showing what they offer yet`;
   if (key === 'circle.nearbyScreen.header_empty') return `Nobody nearby right now.`;
   if (key === 'circle.nearbyScreen.anon_peer')   return `someone`;
+  if (key === 'circle.nearbyScreen.unnamed_peer') return `Unnamed ${vars.n}`;
+  if (key === 'circle.nearbyScreen.unnamed_count_one') return `1 more here who isn't showing a name`;
+  if (key === 'circle.nearbyScreen.unnamed_count') return `${vars.count} more here who aren't showing a name`;
   return key;
 };
 
@@ -48,8 +51,8 @@ describe('pickPeerLabel', () => {
     expect(pickPeerLabel({ displayName: 'Bob' })).toBe('Bob');
     expect(pickPeerLabel({ handle: 'bob' })).toBe('bob');
   });
-  it('falls back to a `peer-<6chars>` from pubKey when no label is set', () => {
-    expect(pickPeerLabel({ pubKey: 'abc1234567890' })).toBe('peer-abc123');
+  it('never shows a piece of a key: no label is no label', () => {
+    expect(pickPeerLabel({ pubKey: 'abc1234567890' })).toBeNull();
   });
   it('returns null when there is nothing to derive a label from', () => {
     expect(pickPeerLabel(null)).toBeNull();
@@ -94,7 +97,7 @@ describe('buildNearbyModel', () => {
     expect(m.rows.map((r) => r.pseudonym)).toEqual(['B', 'D', 'A', 'C']);
   });
 
-  it('falls back to "someone" + peer-XXXXXX labels when no label is present', () => {
+  it('who shows no label and nothing offered is counted, never listed under a piece of their key', () => {
     const m = buildNearbyModel({
       peers: [
         { pubKey: 'abc1234567' /* no label */ },
@@ -102,17 +105,17 @@ describe('buildNearbyModel', () => {
       ],
       t,
     });
-    expect(m.rows[0].pseudonym).toBe('peer-abc123');
-    expect(m.rows[1].pseudonym).toBe('someone');
+    expect(m.rows).toEqual([]);
+    expect(m.unnamedLine).toBe('2 more here who aren\'t showing a name');
   });
 
   it('normalises source to mdns | ble | unknown', () => {
     const m = buildNearbyModel({
       peers: [
-        { pubKey: 'a', source: 'mdns' },
-        { pubKey: 'b', source: 'ble' },
-        { pubKey: 'c', source: 'bogus' },
-        { pubKey: 'd' },
+        { pubKey: 'a', label: 'A', source: 'mdns' },
+        { pubKey: 'b', label: 'B', source: 'ble' },
+        { pubKey: 'c', label: 'C', source: 'bogus' },
+        { pubKey: 'd', label: 'D' },
       ],
       t,
     });
@@ -137,7 +140,7 @@ describe('buildNearbyModel', () => {
       { pubKey: 'c', skills: [] },
     ];
     const m = buildNearbyModel({ peers, mySkills: ['x'], t });
-    expect(m.headerLabel).toBe('someone shows what they offer');
+    expect(m.headerLabel).toBe('Unnamed 1 shows what they offer');
   });
 
   // 'offerings' never reaches the screen (the sitting's ruling): the header says who shows what they offer, by name when
@@ -150,7 +153,7 @@ describe('buildNearbyModel', () => {
   });
 
   it('rows carry lastSeen + proximity verbatim when supplied', () => {
-    const peers = [{ pubKey: 'a', proximity: '<10m', lastSeen: 12345 }];
+    const peers = [{ pubKey: 'a', label: 'A', proximity: '<10m', lastSeen: 12345 }];
     const m = buildNearbyModel({ peers, t });
     expect(m.rows[0].proximity).toBe('<10m');
     expect(m.rows[0].lastSeen).toBe(12345);
@@ -171,3 +174,26 @@ describe('buildNearbyModel', () => {
     expect(m.ownProfile.publishedSkills).toEqual([]);
   });
 });
+
+describe('people who show no name', () => {
+  const numbers = new Map();
+  const numberFor = (id) => { if (!numbers.has(id)) numbers.set(id, numbers.size + 1); return numbers.get(id); };
+
+  it('are counted, not listed, when they show nothing at all', () => {
+    const m = buildNearbyModel({ t, numberFor, peers: [{ pubKey: 'k-fair', label: 'Fair' }, { pubKey: 'k-a' }, { pubKey: 'k-b' }] });
+    expect(m.rows.map((r) => r.pseudonym)).toEqual(['Fair']);
+    expect(m.unnamedLine).toBe('2 more here who aren\'t showing a name');
+    expect(m.counts.total, 'everyone here is counted').toBe(3);
+  });
+
+  it('a row that must exist is a number given at first sight, kept while the visit lasts', () => {
+    const m1 = buildNearbyModel({ t, numberFor, peers: [{ pubKey: 'k-c', skills: [{ text: 'fietsen' }] }] });
+    const m2 = buildNearbyModel({ t, numberFor, peers: [{ pubKey: 'k-d', skills: [{ text: 'koken' }] }, { pubKey: 'k-c', skills: [{ text: 'fietsen' }] }] });
+    const c = m1.rows[0].pseudonym;
+    expect(c).toMatch(/^Unnamed \d+$/);
+    expect(m2.rows.find((r) => r.id === 'k-c').pseudonym, 'never renumbered').toBe(c);
+    expect(m2.rows.find((r) => r.id === 'k-d').pseudonym).not.toBe(c);
+    expect(m2.unnamedLine).toBe(null);
+  });
+});
+

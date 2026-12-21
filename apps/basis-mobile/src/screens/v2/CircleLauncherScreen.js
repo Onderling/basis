@@ -6662,6 +6662,8 @@ function NearbyScreen({
             </Pressable>
           ))}
         </View>
+        {/* who shows no name and nothing offered: counted, never listed (`unnamedLine`, the shared model) */}
+        {model?.unnamedLine ? <Text style={styles.muted} testID="nearby-unnamed">{model.unnamedLine}</Text> : null}
         {rows.some((row) => row.note === 'nearby-not-member') ? (
           // Rule (b), said ONCE for the room rather than under every stranger: a person you can see is
           // still a stranger.

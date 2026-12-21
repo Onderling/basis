@@ -4229,6 +4229,18 @@
       "text": "This device cannot find people nearby: a browser has no Wi-Fi discovery or Bluetooth. Open Onderling on your phone to meet people here.",
       "doc": "Nearby's top line on a device that cannot discover anyone (a browser has no Wi-Fi discovery or Bluetooth): the room stays empty here; the phone is where people meet nearby."
     },
+    "unnamed_peer": {
+      "text": "Unnamed {n}",
+      "doc": "A person here who shows no name, numbered for this visit: never a piece of their key."
+    },
+    "unnamed_count_one": {
+      "text": "1 more here who isn't showing a name",
+      "doc": "Below the list: one person here shows no name and nothing offered; counted, not listed."
+    },
+    "unnamed_count": {
+      "text": "{count} more here who aren't showing a name",
+      "doc": "Below the list: how many here show no name and nothing offered; counted, not listed."
+    },
     "anon_peer": {
       "text": "someone",
       "doc": "Fallback row label when a peer has no derivable pseudonym."

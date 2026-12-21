@@ -31,7 +31,7 @@ const SHOWS = Object.freeze({
   'nearby-ask-off':   (m) => nearbyAskOff(m) !== null,
   'nearby-my-asks':   (m) => list(m.myAsks).length > 0,
   'nearby-asks':      (m) => list(m.asks).length > 0,
-  'nearby-peers':     (m) => list(m.rows).length > 0,
+  'nearby-peers':     (m) => list(m.rows).length > 0 || Boolean(m.unnamedLine),   // the count of who shows no name, too
   'nearby-invites':   (m) => list(m.invites).length > 0,
 });
 

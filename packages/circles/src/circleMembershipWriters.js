@@ -302,7 +302,9 @@ export async function verifyMembershipCodeForPeer({
   // NOT WHERE THE INVITE LIVES. A person's devices share one address, so a peer redeem reaches all of them, and the
   // joiner takes the first reply. A device holding no code for this circle at all (a sibling that never minted one) says
   // so, and the handler stays silent: its "invalid code" would otherwise overtake the answer of the device that holds it.
-  if (forGroup.length === 0) return { error: 'no-code-here' };
+  // How many codes it holds for OTHER circles goes with it, for the log only (the handler sends nothing): "none at all"
+  // and "none for this circle" are two different faults, and the line that says "no code" has to tell them apart.
+  if (forGroup.length === 0) return { error: 'no-code-here', heldElsewhere: all.filter((i) => i?.source?.groupId).length };
   const now = Date.now();
   const valid = forGroup.find(i => i.source.code === a.code && codeRedeemableNow(i, now));
   if (!valid) return { error: 'invalid-or-expired-code' };

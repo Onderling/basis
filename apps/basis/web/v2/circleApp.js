@@ -48,7 +48,7 @@ import { readTestModel, testModelProviders } from '../../src/v2/testModel.js';
 import { startsWhenFramed } from '../../src/web/ownWindow.js';
 import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
   parseInput, mergeManifests, resolveDispatch, runDispatch, scopeReadyDispatch,
-  scopePinboardCallSkill, scopedWriteFailureKey, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
+  scopePinboardCallSkill, sendKeepingWords, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
   circleStoreMode,
   isNoticeboardPost,
   NOTICEBOARD_REFRESH_EVENTS,
@@ -8212,6 +8212,7 @@ function showCircle(id, circle, policy) {
   let noticeboardPosts = [];
   let noticeboardIntent = 'ask';
   let noticeboardBusy = false;
+  let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
   // circle by the explicit `circleId` arg the tasks resolver reads). Refreshed on open,
@@ -8473,17 +8474,17 @@ function showCircle(id, circle, policy) {
   }
 
   async function noticeboardPost({ intent, text, dueAt }) {
+    noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
-    try {
-      await pinboardCall('pinboard', 'postRequest', {
-        intent, text,
-        ...(dueAt ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending.encoded] } : {}),
-      });
-      noticeboardPendingAttachment = null;   // consumed on success; keep it on failure so the user can retry
-    }
-    catch (err) { globalThis.alert?.(t(scopedWriteFailureKey(err))); }
+    const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
+      intent, text,
+      ...(dueAt ? { dueAt } : {}),
+      ...(pending ? { attachments: [pending.encoded] } : {}),
+    }));
+    // consumed when it landed; on a refusal the words and the image stay so the person can post again
+    if (landed) { noticeboardDraft = ''; noticeboardPendingAttachment = null; }
+    else globalThis.alert?.(t(failureKey));
     noticeboardBusy = false;
     await loadNoticeboard();
   }
@@ -8817,6 +8818,8 @@ function showCircle(id, circle, policy) {
         intent:   noticeboardIntent,
         busy:     noticeboardBusy,
         onPost:   noticeboardPost,
+        draft:    noticeboardDraft,
+        onDraft:  (v) => { noticeboardDraft = v; },
         onAction: noticeboardAction,
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME

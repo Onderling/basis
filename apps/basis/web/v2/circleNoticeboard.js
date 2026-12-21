@@ -28,6 +28,9 @@ export function renderCircleNoticeboard(container, {
   busy = false,
   intent = 'ask',
   onPost,
+  // the words the host kept (a refused post leaves them in the field) and how typing tells the host (sendKeepingWords)
+  draft = '',
+  onDraft,
   onAction,
   onIntent,
   attachment = null,        // the pending image attachment ({thumbnail, name}) or null
@@ -75,6 +78,8 @@ export function renderCircleNoticeboard(container, {
   input.type = 'text';
   input.className = 'cc-noticeboard__input';
   input.placeholder = tr(`circle.noticeboard.placeholder.${intent}`);
+  input.value = typeof draft === 'string' ? draft : '';
+  if (typeof onDraft === 'function') input.addEventListener('input', () => onDraft(input.value));
   row.appendChild(input);
   // (J4) — the projector-driven "+" attach affordance (replaces the hand-coded
   // 📎). The FILE entry still routes through the media pipeline (onAttach); the
@@ -133,7 +138,7 @@ export function renderCircleNoticeboard(container, {
     e.preventDefault();
     const text = input.value.trim();
     if (!text && !attachment) return;   // an image-only post is valid
-    input.value = '';
+    // the field is NOT emptied here: the host clears it once the post landed (sendKeepingWords)
     const dueAt = due?.value ? Date.parse(due.value) : undefined;
     if (typeof onPost === 'function') onPost({ intent, text, ...(Number.isFinite(dueAt) ? { dueAt } : {}) });
   });

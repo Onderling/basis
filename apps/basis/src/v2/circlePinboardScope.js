@@ -199,6 +199,18 @@ export function scopedWriteFailureKey(err) {
   return 'circle.noticeboard.post_failed';
 }
 
+/**
+ * The one rule both shells follow when a person posts: the words stay theirs until the post lands. The shell keeps
+ * what was typed in the field while `send` runs; a landed post clears it, a refused one leaves it there with the
+ * sentence that says why (the circle's key not on this device yet, most often right after a join).
+ * @param {() => Promise<unknown>} send  the scoped write
+ * @returns {Promise<{landed: boolean, failureKey: string|null}>}
+ */
+export async function sendKeepingWords(send) {
+  try { await send(); return { landed: true, failureKey: null }; }
+  catch (err) { return { landed: false, failureKey: scopedWriteFailureKey(err) }; }
+}
+
 export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, getMedia, { sealed = null, policyNow = null } = {}) {
   if (typeof callSkill !== 'function' || !circleId) return callSkill;
   // `ctx` (which door the act came through) is passed on untouched: the outer waist reads it (the own record, L1042)

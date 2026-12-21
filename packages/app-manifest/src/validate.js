@@ -225,6 +225,11 @@ export function validateManifest(manifest, opts = {}) {
     manifest.operations.forEach((op, i) => {
       validateOperation(op, `/operations/${i}`, manifest, errors, ids, opts);
       checkPlaces(op, op?.surfaces ?? {}, `/operations/${i}`, errors, `/operations/${i}/surfaces`);
+      // `role`: who may run it, the word the circle menu entries use. A surface that knows the viewer leaves it out for
+      // anyone else; the op's handler stays the gate.
+      if (op && op.role !== undefined && op.role !== 'admin') {
+        errors.push({ path: `/operations/${i}/role`, message: "an op's role, if given, is 'admin'", code: 'bad-op-role' });
+      }
     });
   }
 
@@ -1485,6 +1490,16 @@ function checkPlaces(holder, surfaces, path, errors, surfacesPath) {
   for (const [name, surface] of Object.entries(surfaces ?? {})) {
     if (surface && typeof surface === 'object' && !Array.isArray(surface) && surface.scopes !== undefined) {
       errors.push({ path: `${surfacesPath}/${name}/scopes`, message: `a place is declared on the op (scopes), not on the ${name} surface`, code: 'scope-on-surface' });
+    }
+  }
+  // presets (renderAttachments): each its own "+" entry — a label key, and args that fix params the op declares
+  const presets = surfaces?.attach?.presets;
+  if (presets !== undefined) {
+    const declared = new Set((Array.isArray(holder.params) ? holder.params : []).map((p) => p?.name));
+    const ok = (p) => p && typeof p.label === 'string' && p.label && p.args && typeof p.args === 'object' && !Array.isArray(p.args)
+      && Object.keys(p.args).every((k) => declared.has(k));
+    if (!(Array.isArray(presets) && presets.length && presets.every(ok))) {
+      errors.push({ path: `${surfacesPath}/attach/presets`, message: 'attach.presets must be a list of { label, args } whose args name params the op declares', code: 'bad-attach-preset' });
     }
   }
   const b = surfaces?.attach?.buttonIn;

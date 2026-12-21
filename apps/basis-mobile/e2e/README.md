@@ -58,6 +58,7 @@ Retired with L251 (they drove the classic chat shell, which a person can no long
 | `circleDefault` | ✅ 1 | the launcher is the default (the "← chat" test retired with the affordance) |
 | `circleScreens` | ✅ 2/2 | rewritten: Availability lives under Me, its Save returns to Me |
 | `launcherBoot` | ✅ 3/3 (L251, 2026-10-20) | replaces `coldBoot`, `restartSurvival`, `slashRoundtrip` on the launcher and the circle composer |
+| `plusOffersWhatIsOn` | ✅ 4/4 (Samsung, 2026-12-21) | the circle's "+" offers ask, offer and lend (no bookmark for them) and nothing of tasks when the circle has tasks off; the announcement only where the phone is admin (not in Bram's circle, there in one it made); the test peer's `--features lists,-tasks` switches a feature off |
 
 Run: `npx detox test --configuration android.emu.release --reuse -- --no-watchman` (Watchman on this box fails
 "non-recoverable" now and then; Jest's own crawler is fine). Build with `:app:` tasks only (see the gotchas doc).

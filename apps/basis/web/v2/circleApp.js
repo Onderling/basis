@@ -23,7 +23,7 @@ import { storageName } from '../../src/v2/storageRegister.js';   // every storag
 import { pinsOf, pinKey, paintablePins, openPin } from '../../src/v2/plusPins.js';
 import { usageRows } from '../../src/v2/actionFrequency.js';
 import { processRefusalLog, noteKeyFanFailed } from '../../src/v2/refusalLog.js';
-import { circleAvailabilityFor } from '../../src/v2/opAvailability.js';
+import { circleAvailabilityFor, adminStateOf } from '../../src/v2/opAvailability.js';
 import { isPairCircleId } from '../../src/v2/pairCircleId.js';
 import { dayHeader, dateLocaleOf } from '../../src/v2/whenWords.js';
 import { startScreenShell } from './screenShell.js';
@@ -359,7 +359,7 @@ import { EventLog } from '../../src/eventLog.js';
 import { createLocalBuiltins } from '../../src/core/localBuiltins.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { composerReplyToStream } from '../../src/v2/composerReply.js';
-import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryPinnable } from '../../src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
@@ -1872,8 +1872,10 @@ let circleWiredMoreIds = null;
  * The pieces were already here and already duplicated — the capability matrix is built from the same
  * two stores in three places. This is the one that surfaces should use.
  */
-async function circleOpAvailability(circleId) {
-  return circleAvailabilityFor(circleId, { policyStore, overrideStore, sources: circleBaseSources, catalogue: circleCatalogue, manifestsByOrigin: circleManifestsByOrigin });
+// `isAdmin`: the viewer's admin state where the caller knows it (the open circle's "+"); left out, an admin-only op is
+// judged by its handler alone
+async function circleOpAvailability(circleId, { isAdmin } = {}) {
+  return circleAvailabilityFor(circleId, { policyStore, overrideStore, sources: circleBaseSources, catalogue: circleCatalogue, manifestsByOrigin: circleManifestsByOrigin, isAdmin });
 }
 
 // The attach menu, narrowed to what this circle can actually dispatch. Empty until the circle's
@@ -8099,7 +8101,8 @@ function showCircle(id, circle, policy) {
   });
   (async () => {
     try {
-      const av = await circleOpAvailability(id);
+      // the viewer's role is not known yet (the roster is asked below): an admin-only act waits out of the "+"
+      const av = await circleOpAvailability(id, { isAdmin: null });
       circleAvailabilityNow = av;
       // An entry declaring `via: 'media'` is exempt, and that is the same rule read correctly rather
       // than a special case: it never reaches `resolveDispatch` at all, so the catalogue has no say
@@ -8112,11 +8115,19 @@ function showCircle(id, circle, policy) {
       // a BOOKMARK opened from the "+" sheet: this circle, that op's form — the same path a tap on the entry takes here
       if (_pendingPinOpen?.circleId === id) {
         const want = _pendingPinOpen; _pendingPinOpen = null;
-        const entry = circleAttachMenu.find((e) => e.appOrigin === want.appOrigin && e.opId === want.opId);
+        const entry = circleAttachMenu.find((e) => attachEntryPinnable(e) && e.appOrigin === want.appOrigin && e.opId === want.opId);
         if (entry) Promise.resolve().then(() => attachCommandDispatch(entry)).catch(() => {});
       }
     } catch { circleAttachMenu = []; }
     try { rerender(); } catch { /* the circle may have closed */ }
+    // …and once the roster says who I am here, the "+" again: an admin gets the admin's acts, a member is sure not to
+    try {
+      const role = await ensureMyRole();
+      if (getActiveCircle() !== id || role === null) return;
+      circleAvailabilityNow = await circleOpAvailability(id, { isAdmin: adminStateOf(role) });
+      circleAttachMenu = circleAttachEntriesNow();
+      rerender();
+    } catch { /* the "+" stays as it was */ }
   })();
   // per-circle bottom tabs derived from policy.features.
   const tabs = buildCircleTabs(policy, t);
@@ -8493,7 +8504,7 @@ function showCircle(id, circle, policy) {
     if (!entry || !entry.opId) return;
     const required = (Array.isArray(entry.params) ? entry.params : []).filter((p) => p?.required);
     if (required.length > 0) { openAttachEntryForm(entry); return; }
-    await runComposerOp(entry.opId, {}, entry.appOrigin);
+    await runComposerOp(entry.opId, attachEntryArgs(entry), entry.appOrigin);
   }
 
   /** The op's own form, in the docked page panel — the same one the Advanced drawer opens. */
@@ -8506,7 +8517,7 @@ function showCircle(id, circle, policy) {
     openPagePanel({
       container: ensurePagePanel(), doc: document, op, appOrigin: origin,
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.
-      callSkill: async (app, opId, args) => runComposerOp(opId, args, app),
+      callSkill: async (app, opId, args) => runComposerOp(opId, attachEntryArgs(entry, args), app),   // a preset's fixed args ride along
       onClose: () => {}, onDispatched: () => {}, t,
     });
   }

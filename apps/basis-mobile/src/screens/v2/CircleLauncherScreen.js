@@ -217,12 +217,12 @@ import { contactPointAdopter, cardPointTaker, useRelayQuestion, relayQuestion, r
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
 // shell we ship can reach it.
 import OpPageModal from './OpPageModal.js';
-import { attachEntriesFor, attachEntryForType, attachFormOp } from '../../../../basis/src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryKey, attachEntryPinnable } from '../../../../basis/src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
 import { pickRowText } from '../../../../basis/src/v2/rowText.js';
-import { makeOpAvailability } from '../../../../basis/src/v2/opAvailability.js';
+import { makeOpAvailability, adminStateOf } from '../../../../basis/src/v2/opAvailability.js';
 import { composerReplyToStream } from '../../../../basis/src/v2/composerReply.js';
 import { cardSummary } from '../../../../basis/src/v2/cardSummary.js';
 import { mountPhoneAppOps } from '../../core/phoneAppOps.js';   // the lists + basis's ops on the waist, composed once
@@ -3798,9 +3798,11 @@ function CircleDetail({
     })();
     return () => { alive = false; };
   }, [circle?.id, policy]);
+  // `isAdmin`: null until the roster answers, so an admin-only act waits out of the "+" (web: circleApp's "+" builder)
   const circleAvailability = useMemo(() => makeOpAvailability({
     catalogue: catalogue ?? null, manifestsByOrigin, policy: policy ?? null, capabilityMatrix: circleCapMatrix,
-  }), [catalogue, manifestsByOrigin, policy, circleCapMatrix]);
+    isAdmin: mandateViewer.isAdmin,
+  }), [catalogue, manifestsByOrigin, policy, circleCapMatrix, mandateViewer.isAdmin]);
   // the open circle's screen blocks (materialized below); the "+" reads their types
   const [screenBlocks, setScreenBlocks] = useState(null);
   const attachEntries = useMemo(() => attachEntriesFor({
@@ -4104,13 +4106,13 @@ function CircleDetail({
   const runAttachEntry = useCallback((e) => {
     const required = (Array.isArray(e.params) ? e.params : []).filter((p) => p?.required);
     if (required.length > 0) setAttachForm(e);
-    else runComposerOp(e.opId, {}, e.appOrigin);
+    else runComposerOp(e.opId, attachEntryArgs(e), e.appOrigin);
   }, [runComposerOp]);
   // a BOOKMARK from the "+" sheet: this circle, that op's form — once the circle's menu has resolved (web twin:
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
   useEffect(() => {
     if (!openOp || openOp.circleId !== circle?.id || !attachEntries.length) return;
-    const e = attachEntries.find((x) => x.appOrigin === openOp.appOrigin && x.opId === openOp.opId);
+    const e = attachEntries.find((x) => attachEntryPinnable(x) && x.appOrigin === openOp.appOrigin && x.opId === openOp.opId);
     onOpenOpDone?.();
     if (e) runAttachEntry(e);
   }, [openOp, circle?.id, attachEntries, runAttachEntry, onOpenOpDone]);
@@ -4215,7 +4217,7 @@ function CircleDetail({
         const mem = Array.isArray(res?.members) ? res.members : [];
         if (!cancelled) circleMembersRef.current = mem;
         const me = mem.find((m) => (m?.webid ?? m?.id) === webid);
-        isAdmin = me?.role === 'admin';
+        isAdmin = adminStateOf(me?.role ?? '');
         // Shared gate — decides the assistant-header strip from the raw roster (carries `relation`).
         if (!cancelled) setBotLabel(oneToOneBotLabel({ members: mem, selfWebid: webid, fallbackLabel: t('circle.view.bot_header') }));
       } catch { /* creator/own-row path still works; the handler gate is the real boundary */ }
@@ -5526,7 +5528,7 @@ function CircleDetail({
             // the entry's form (its declared fields, its label as title), not the op's raw params: shared with web
             op={attachFormOp(attachForm, (manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
               .find((o) => o.id === attachForm.opId) ?? null, t)}
-            callSkill={async (app, opId, args) => runComposerOp(opId, args, app)}
+            callSkill={async (app, opId, args) => runComposerOp(opId, attachEntryArgs(attachForm, args), app)}   // a preset's fixed args ride along
             onClose={() => setAttachForm(null)}
             onDispatched={() => setAttachForm(null)}
           />
@@ -5539,17 +5541,17 @@ function CircleDetail({
         {attachOpen && attachEntries.length > 0 ? (
           <View style={styles.attachMenu} testID="circle-attach-menu">
             {attachEntries.map((e) => (
-              <View key={e.opId} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View key={attachEntryKey(e)} style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Pressable
                   style={styles.attachItem}
-                  testID={`circle-attach-${e.opId}`}
+                  testID={`circle-attach-${e.opId}${e.args ? `-${Object.values(e.args).join('-')}` : ''}`}
                   accessibilityRole="button"
                   onPress={() => { setAttachOpen(false); runAttachEntry(e); }}
                 >
                   <Text style={styles.attachItemText}>{t(e.label) === e.label ? e.label : t(e.label)}</Text>
                 </Pressable>
                 {/* "Pin to +": a bookmark in the person's "+" sheet — an address only, it never runs the op from there */}
-                {typeof onPinEntry === 'function' ? (
+                {typeof onPinEntry === 'function' && attachEntryPinnable(e) ? (
                   <Pressable onPress={() => { setAttachOpen(false); onPinEntry(e); }} accessibilityRole="button"
                     accessibilityLabel={t('circle.vandaag.pin_to_plus')} testID={`circle-attach-pin-${e.opId}`} style={{ paddingHorizontal: 8 }}>
                     <Text>📌</Text>
@@ -7191,8 +7193,8 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   dayDivider:       { alignSelf: 'center', fontSize: 11, color: theme.color.inkSoft, fontStyle: 'italic', paddingVertical: 8 },
   composer:         { flexDirection: 'row', gap: 8, alignItems: 'center', paddingTop: 8, paddingBottom: 4, borderTopWidth: 1, borderTopColor: theme.color.line, marginTop: 4 },
   // The "+" affordance and its menu — the composer's attach control (web parity: `circle-view__attach`).
-  composerAttach:     { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: theme.color.line, alignItems: 'center', justifyContent: 'center' },
-  composerAttachText: { fontSize: 20, lineHeight: 22, color: theme.color.ink },
+  composerAttach:     { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: theme.color.inkSoft, alignItems: 'center', justifyContent: 'center' },
+  composerAttachText: { fontSize: 22, lineHeight: 24, fontWeight: '600', color: theme.color.ink },
   attachMenu:         { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingVertical: 4, marginBottom: 4 },
   attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
   attachItemText:     { fontSize: 14, color: theme.color.ink },

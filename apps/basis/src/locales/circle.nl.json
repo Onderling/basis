@@ -1211,8 +1211,8 @@
       "doc": "SP-13.4 — a11y group label."
     },
     "attach": {
-      "text": "Foto toevoegen",
-      "doc": "media P1 — bijlage-knop in de circle-composer (verzegeld media-pad); alleen zichtbaar als de circle een content-verzegelstrategie heeft."
+      "text": "Iets toevoegen",
+      "doc": "De \"+\" naast het invoerveld (aria-label en titel, beide shells): opent het menu met wat hier kan."
     },
     "bot_header": {
       "text": "de kring-assistent",
@@ -9167,6 +9167,22 @@
     "list_item": {
       "text": "Lijstitem",
       "doc": "A \"+\" menu entry for the composable lists."
+    },
+    "ask": {
+      "text": "Iets vragen",
+      "doc": "Het +-menu-item dat een vraag op het prikbord zet."
+    },
+    "offer": {
+      "text": "Iets aanbieden",
+      "doc": "Het +-menu-item dat een aanbod op het prikbord zet."
+    },
+    "lend": {
+      "text": "Iets uitlenen",
+      "doc": "Het +-menu-item dat iets om uit te lenen op het prikbord zet."
+    },
+    "post_text": {
+      "text": "Waar gaat het om?",
+      "doc": "Het prikbordformulier uit het +-menu (vragen, aanbieden, uitlenen): de woorden van het bericht."
     },
     "file_held": {
       "text": "{{name}} wacht op hen. Het gaat zodra ze online zijn.",

@@ -50,6 +50,7 @@
 
 import { affordanceTreatment, canonicalAtom, buildCapabilityMatrix } from '@onderling/app-manifest';
 import { isFeatureEnabled } from './circlePolicy.js';
+import { isAppSurfaceEnabled } from './appFeature.js';
 
 /** Why an op is not simply available. `null` when it is. */
 export const UNAVAILABLE = Object.freeze({
@@ -57,6 +58,7 @@ export const UNAVAILABLE = Object.freeze({
   NOT_COMPOSED:'app-not-composed',     // its app is not among the ones this circle uses
   FEATURE_OFF: 'feature-off',          // the circle has that feature switched off
   CAPABILITY:  'capability',           // this member may not do it here
+  ROLE:        'role',                 // only an admin may, and this viewer is not one (or not known to be yet)
 });
 
 /** The locale key a surface should say when it refuses. One per reason, so the app can be specific. */
@@ -65,6 +67,7 @@ export const UNAVAILABLE_KEYS = Object.freeze({
   [UNAVAILABLE.NOT_COMPOSED]: 'circle.op.not_in_this_circle',
   [UNAVAILABLE.FEATURE_OFF]:  'circle.op.feature_off',
   [UNAVAILABLE.CAPABILITY]:   'circle.op.not_yours',
+  [UNAVAILABLE.ROLE]:         'circle.op.admin_only',
 });
 
 const AVAILABLE = Object.freeze({ state: 'available', reason: null });
@@ -83,6 +86,9 @@ const DEVICE_ORIGIN = 'basis';
  * @param {Record<string, object>} [a.manifestsByOrigin]  `{appOrigin → manifest}`
  * @param {object|null} [a.policy]                        the circle policy (features)
  * @param {Array} [a.capabilityMatrix]                    the member's effective capabilities
+ * @param {boolean|null} [a.isAdmin]                      whether the viewer is an admin here: true, false, or null while
+ *   the roster has not answered. Left out by a caller that does not know the viewer (the bot, the slash door): then an
+ *   op's `role` is not judged here and its handler gates alone.
  * @returns {{of: (opId: string) => {state: string, reason: string|null}, keyFor: (opId: string) => string|null}}
  */
 export function makeOpAvailability({
@@ -90,6 +96,7 @@ export function makeOpAvailability({
   manifestsByOrigin = {},
   policy = null,
   capabilityMatrix = [],
+  isAdmin = undefined,
 } = {}) {
   /** Find an op across the composed manifests, with the origin it came from. */
   const findOp = (opId) => {
@@ -129,6 +136,12 @@ export function makeOpAvailability({
       && !op.requires.some((f) => isFeatureEnabled(policy, f))) {
       return { state: 'hidden', reason: UNAVAILABLE.FEATURE_OFF };
     }
+    // …and is its APP on here? A circle switches an app off as a whole (tasks off): the act gate refuses its every op as
+    // 'app-disabled', so nothing may offer one (the "+" offered Task in a circle with tasks off). The same decision the
+    // gate and the tabs read; the device's own ops are no app the circle switches.
+    if (appOrigin !== DEVICE_ORIGIN && policy && !isAppSurfaceEnabled(appOrigin, policy, isFeatureEnabled)) {
+      return { state: 'hidden', reason: UNAVAILABLE.FEATURE_OFF };
+    }
 
     // 3 · May this member do it? The same call the inline buttons make, so a button and this answer
     // cannot disagree about the same person.
@@ -144,6 +157,12 @@ export function makeOpAvailability({
       });
     if (treatment === 'hide') return { state: 'hidden', reason: UNAVAILABLE.CAPABILITY };
     if (treatment === 'grey') return { state: 'greyed', reason: UNAVAILABLE.CAPABILITY };
+
+    // 4 · Is it for an admin only (`role: 'admin'`), and is this viewer one? The circle menu's rule: hidden for a known
+    // non-admin, greyed while the roster has not answered. Judged only when the caller names the viewer.
+    if (op.role === 'admin' && isAdmin !== undefined && isAdmin !== true) {
+      return isAdmin === false ? { state: 'hidden', reason: UNAVAILABLE.ROLE } : { state: 'greyed', reason: UNAVAILABLE.ROLE };
+    }
 
     return AVAILABLE;
   };
@@ -164,7 +183,7 @@ export default makeOpAvailability;
  * @param {string} circleId
  * @param {{ policyStore: {get: Function}, overrideStore: {get: Function}, sources: object[], catalogue: object, manifestsByOrigin: object }} a
  */
-export async function circleAvailabilityFor(circleId, { policyStore, overrideStore, sources, catalogue, manifestsByOrigin } = {}) {
+export async function circleAvailabilityFor(circleId, { policyStore, overrideStore, sources, catalogue, manifestsByOrigin, isAdmin = undefined } = {}) {
   let policy = null;
   let capabilityMatrix = [];
   try {
@@ -176,5 +195,15 @@ export async function circleAvailabilityFor(circleId, { policyStore, overrideSto
       template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
     });
   } catch { /* best-effort */ }
-  return makeOpAvailability({ catalogue, manifestsByOrigin, policy, capabilityMatrix });
+  return makeOpAvailability({ catalogue, manifestsByOrigin, policy, capabilityMatrix, isAdmin });
+}
+
+/**
+ * The viewer's admin state from their role in a circle, as both shells hold it: `null` while the roster has not answered,
+ * then whether that role is admin. The one place a shell turns its role into `isAdmin` for availability.
+ * @param {string|null|undefined} role
+ * @returns {boolean|null}
+ */
+export function adminStateOf(role) {
+  return role === null || role === undefined ? null : role === 'admin';
 }

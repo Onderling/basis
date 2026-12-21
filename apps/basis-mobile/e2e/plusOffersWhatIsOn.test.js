@@ -4,10 +4,12 @@
 // Bram has a circle with lists on and tasks off. The phone joins it and opens the "+" in the circle's conversation:
 // the noticeboard's "Ask for something", "Offer something" and "Lend something out" are there, each its own entry with
 // no "Pin to +" beside it (a bookmark is an address, never an entry's fixed args), and nothing of tasks (switched off).
-// The "+" carries the words "Add something" for a screen reader. Release APK; emulator or an agreed test device.
+// The "+" carries the words "Add something" for a screen reader. The announcement is an admin's act: not in Bram's
+// circle, where the phone is a member, and there in a circle the phone makes itself. Release APK; emulator or an agreed test device.
 
 const { launch, isVisible, soon, tapSoon, firstBoot, emulatorOnly } = require('./support/ui');
 const { startPeer, joinByInvite, listsTabReached } = require('./support/peer');
+const { makeCircle } = require('./support/makeCircle');
 
 const CIRCLE = 'Plus Aan';
 let peer = null;
@@ -51,5 +53,23 @@ describe('the circle\'s "+" on the phone offers what the circle has on', () => {
     }
     if (await isVisible(by.id('circle-attach-pin-postRequest'))) throw new Error('a preset entry is offered as a bookmark');
     if (await isVisible(by.id('circle-attach-addTask'))) throw new Error('the "+" offers a task in a circle with tasks off');
+    // Bram is this circle's admin, the phone a member: the announcement is an admin's act
+    if (await isVisible(by.id('circle-attach-postAnnouncement'))) throw new Error('the "+" offers a member the announcement');
+  });
+
+  it('in a circle the phone made itself (its admin), the "+" offers the announcement', async () => {
+    await makeCircle(`Eigen ${Date.now().toString(36)}`, { relayUrl: ready.relayUrl });
+    await soon(by.label('Add something'), 30_000);
+    // the "+" leaves an admin act out until the roster answers: open it until the announcement is there, or say why not
+    let seen = false;
+    for (let i = 0; i < 6 && !seen; i += 1) {
+      await element(by.id('circle-detail-composer-attach')).tap();
+      await soon(by.id('circle-attach-menu'), 10_000);
+      seen = await isVisible(by.id('circle-attach-postAnnouncement'));
+      await device.takeScreenshot(`plus-on-04-admin-${i}`);
+      if (!seen) { await element(by.id('circle-detail-composer-attach')).tap(); await new Promise((r) => setTimeout(r, 3000)); }
+    }
+    if (!seen) throw new Error('the admin of a circle has no announcement in its "+"');
+    if (!(await isVisible(by.text('Announcement')))) throw new Error('the announcement entry does not read "Announcement"');
   });
 });

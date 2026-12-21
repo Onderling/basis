@@ -78,7 +78,7 @@ import { givenUpHooks } from '../../v2/membershipLateRecipient.js'; // the membe
 import { createLateRecipientWaits } from './lateRecipientWaits.js';
 import { makeItemsRail, makeItemsEmitter, routeItemsMirror, ITEMS_CATCHUP_SUBTYPES, OWN_ITEMS_CATCHUP_SUBTYPES, ITEMS_BROADCAST } from '../../v2/itemsRail.js';
 import { makeFrontierReplay } from '../../v2/frontierReplay.js'; // the content re-root — item snapshots ride the device log
-import { healRestoreList } from '../../v2/restoreListHeal.js'; // a circle missed on the restore list is written at the next boot
+import { healRestoreList, ownHandleIn } from '../../v2/restoreListHeal.js'; // a circle missed on the restore list is written at the next boot
 import { makeChatRail, makeChatEmitter, owedChatStatements, CHAT_CATCHUP_SUBTYPES, CHAT_STATEMENT_BROADCAST } from '../../v2/chatRail.js'; // the content re-root — chat messages ride the device log as signed render entries
 import { GOV_CATCHUP_BATCH } from '../../v2/governanceCatchUp.js'; // the governance catch-up's reply subtype (the rate-limit exemption set)
 
@@ -11586,8 +11586,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     circleIds: async () => circleIdsFrom(await rawPinboard('listMyCircles', {}))
       .filter((id) => id && id !== 'household' && id !== tasksPrimaryCircleId),
     memberships: () => readSelfCircleMemberships(),
-    addressFor: circleAddressFor,
-    write: (circleId, address) => callSkill('agents', 'setProfileCircleMembership', { id: profileIdOf(circleId), circleId, address }),
+    addressFor: circleAddressFor, handleFor: (c) => ownHandleIn((g) => rawPinboard('listGroupMembers', { groupId: g }), c, circleSelf(c)?.webid ?? chatId.pubKey),
+    write: (circleId, address, handle) => callSkill('agents', 'setProfileCircleMembership', { id: profileIdOf(circleId), circleId, address, ...(handle ? { handle } : {}) }),
     log: (msg) => { if (typeof console !== 'undefined') console.warn(msg); },
   }).catch(() => { /* the next boot tries again */ });
   // ...and each persona's, over ITS circles (pinboard asked AS it), ITS record and ITS address — written under its own
@@ -11597,8 +11597,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     healRestoreList({
       circleIds: async () => circleIdsFrom((await chatAgent.invoke(pinboardAgentRef.current.address, 'listMyCircles', [DataPart({})], { actAs: rt.chatId.pubKey }))?.[0]?.data ?? null),
       memberships: async () => circleMembershipsOf((await agentsRegistryRef?.lookup?.(pid)) ?? {}),
-      addressFor: (circleId) => rt.circleAddressFor(circleId),
-      write: (circleId, address) => callSkill('agents', 'setProfileCircleMembership', { id: pid, circleId, address }),
+      addressFor: (circleId) => rt.circleAddressFor(circleId), handleFor: (c) => ownHandleIn((g) => rawPinboard('listGroupMembers', { groupId: g }), c, rt.chatId.pubKey),
+      write: (circleId, address, handle) => callSkill('agents', 'setProfileCircleMembership', { id: pid, circleId, address, ...(handle ? { handle } : {}) }),
       log: (msg) => { if (typeof console !== 'undefined') console.warn(msg); },
     }).catch(() => { /* the next boot tries again */ });
   }

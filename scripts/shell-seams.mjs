@@ -564,6 +564,9 @@ export const SEAMS = Object.freeze([
   { id: 'plus-preset-args', pattern: /attachEntryArgs\(/, shells: ['web', 'mobile'], why: 'a "+" entry made from a preset must dispatch the args it fixes, or an offer is posted as an ask' },
   { id: 'plus-admin-by-role', pattern: /adminStateOf\(/, shells: ['web', 'mobile'], why: 'an admin-only act (role: admin) is offered by the role the roster gives the viewer; a shell that skipped it offered the announcement to every member, or to no admin' },
   { id: 'plus-entry-pinnable', pattern: /attachEntryPinnable\(/, shells: ['web', 'mobile'], why: 'a bookmark is an address, never args: a preset entry offered "Pin to +" would open as its op\'s plain form, and a bookmark lookup by op alone would open the first preset' },
+  // a post the scoped write refused (the circle's key not on the device yet, right after a join) keeps the words in
+  // the field; a shell that empties the field before the call loses what the person typed.
+  { id: 'post-keeps-words', pattern: /sendKeepingWords\(/, shells: ['web', 'mobile'], why: 'a refused post must leave the person\'s words in the field; a shell that clears before the post lands loses them' },
 ]);
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */

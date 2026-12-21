@@ -104,9 +104,10 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
     /** Was the person active just now? */
     recentlyInteracted() { return now() - lastInteraction <= ACT_INTERACTION_WINDOW_MS; },
     /** An act started: returns a token the end is reported with. Pending paints after the delay, not before. */
-    begin({ appOrigin, opId, args }) {
+    begin({ appOrigin, opId, args, failureSaid = false }) {
       const token = ++seq;
-      newest = { token, appOrigin, opId, args, startedAt: now() };
+      // `failureSaid`: the act's own surface tells its failure (the join wizard, beside its button): the line stays quiet
+      newest = { token, appOrigin, opId, args, startedAt: now(), ...(failureSaid ? { failureSaid: true } : {}) };
       if (timer) { clearTimer(timer); timer = null; }
       // the previous act's done/failed line gives way at once (a new act has started), but silently until the delay
       if (current && current.token !== token) set(null);
@@ -128,8 +129,8 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
      * An act the host KNOWS is the person's and that does not pass the waist (a circle's policy Save writes a local
      * store and the governance lane): followed the same way, no interaction window. Resolves/rejects as `promise` does.
      */
-    async track({ appOrigin = 'basis', opId, args = {} } = {}, promise) {
-      const token = this.begin({ appOrigin, opId, args });
+    async track({ appOrigin = 'basis', opId, args = {}, failureSaid = false } = {}, promise) {
+      const token = this.begin({ appOrigin, opId, args, failureSaid });
       let result;
       try { result = await promise; }
       catch (err) { this.end(token, { error: err }); throw err; }
@@ -193,6 +194,8 @@ export function actStateLine(current, { t } = {}) {
   if (!current || typeof t !== 'function') return null;
   if (current.state === 'pending') return { state: 'pending', text: t('circle.act.pending') };
   if (current.state === 'failed') {
+    // the act's own surface says it, in words (the join wizard): not a second time here, as a code
+    if (current.failureSaid) return null;
     // a restored device whose history in that circle has not answered yet: said, never the bare failure (restoreHold.js)
     if (current.result?.outcome === HISTORY_LOADING) return { state: 'failed', text: t('circle.act.held_history') };
     // a failure that carries its own words (`errorKey`: the join's "No answer from the circle") is said in them, not as

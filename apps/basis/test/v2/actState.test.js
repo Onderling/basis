@@ -207,3 +207,32 @@ describe('the words', () => {
     expect(actStateLine(null, { t })).toBeNull();
   });
 });
+
+describe('an act whose own surface says its failure', () => {
+  // A walk (2026-12-21): a join that got no answer said so in the wizard, beside its Join button, and the act line above
+  // it said "That did not work: admin-unreachable" (the code a join throws). The wizard is where that failure is told,
+  // in words; the act line stays quiet for it rather than say it a second time, as a code.
+  it('the join over the act-wrapped waist: the act line says nothing of the failure', async () => {
+    const { finalSubmit } = await import('../../src/core/wizards/joinGroupState.js');
+    const tm = fakeTimers();
+    const store = createActState(tm);
+    store.noteInteraction();
+    const raw = async (_app, op) => (op === 'redeemMembershipCode' ? { error: 'invalid-or-expired-code' } : { ok: true });
+    const callSkill = wrapCallSkillWithActState(raw, { store, manifestsByOrigin: MANIFESTS });
+    const state = {
+      invite: { kind: 'membershipCode', code: 'CODE123', groupId: 'g1', adminPeerAddr: 'admin-addr' },
+      handle: 'bea', existingSelves: [], linkChoice: 'fresh',
+    };
+    await finalSubmit({ state, callSkill, sendPeerRedeem: async () => null });
+    expect(state.submitErrorKey, 'the wizard says it').toBe('circle.nearbyScreen.join_no_admin');
+    expect(store.current?.state, 'the act did end as failed').toBe('failed');
+    expect(actStateLine(store.current, { t }), 'and the act line does not repeat it').toBeNull();
+  });
+  it('an act with no surface of its own still says its failure', () => {
+    const tm = fakeTimers();
+    const store = createActState(tm);
+    const token = store.begin({ appOrigin: 'lists', opId: 'addToList', args: {} });
+    store.end(token, { error: new Error('kapot') });
+    expect(actStateLine(store.current, { t })?.text).toBe('circle.act.failed_with(error=kapot)');
+  });
+});

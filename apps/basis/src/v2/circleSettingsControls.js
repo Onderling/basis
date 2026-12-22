@@ -88,6 +88,9 @@ export function resolveCircleRoute({ policy, transport } = {}) {
     // already receives live, there is no killed-app state to wake). Tri-state: true / false /
     // undefined (shell didn't say — predicates seam to ENABLED, never a faked disable).
     canWakePush: t && typeof t.canWakePush === 'boolean' ? t.canWakePush : undefined,
+    // Whether THIS build carries push (a phone build without expo-notifications cannot wake the phone yet). Only a
+    // shell that knows says false; unsaid = undefined (no claim).
+    pushBuilt: t && typeof t.pushBuilt === 'boolean' ? t.pushBuilt : undefined,
   };
 }
 
@@ -113,6 +116,8 @@ export const ENABLED_WHEN = Object.freeze({
   // be woken while the app is asleep. The shell states it (`transport.canWakePush`); explicitly
   // false → disabled with the honest why; unsaid → ENABLED + seam (never a faked disable).
   pushCapable: (route) => {
+    // a platform that could, in a build that cannot yet: greyed with its own sentence (Fable 2026-12-22, L767)
+    if (route.canWakePush === true && route.pushBuilt === false) return { enabled: false, reason: 'push-not-in-build', hintKey: 'circle.settings.wakeNudges_not_built' };
     if (route.canWakePush === true) return { enabled: true, reason: 'push-capable' };
     if (route.canWakePush === false) return { enabled: false, reason: 'no-push-on-platform' };
     return { enabled: true, reason: 'route-unknown-default-enabled' };
@@ -159,7 +164,8 @@ export function resolveControlEnablement(controls, ctx = {}) {
     if (res.reason === 'route-unknown-default-enabled') {
       log(`[settings-controls] ${c.id}: route/transport data unavailable — defaulting ENABLED (seam)`);
     }
-    const entry = { enabled: res.enabled !== false, reason: res.reason, route };
+    // `hintKey`: the predicate's own sentence for why it is greyed, painted before the control's `disabledHintKey`
+    const entry = { enabled: res.enabled !== false, reason: res.reason, hintKey: res.hintKey ?? null, route };
     if (c.optionEnabledWhen === 'transportAvailable' && Array.isArray(c.of)) {
       entry.options = {};
       for (const m of c.of) {
@@ -173,6 +179,15 @@ export function resolveControlEnablement(controls, ctx = {}) {
     out[c.id] = entry;
   }
   return out;
+}
+
+/**
+ * What the wake switch SHOWS: on only when the person's switch is on AND this build can push. A phone build without
+ * push shows it off (and greyed, by `pushCapable`), never on-then-off; the register keeps the person's value.
+ * @param {{on: boolean, pushBuilt?: boolean}} a
+ */
+export function wakeSwitchShown({ on, pushBuilt }) {
+  return on === true && pushBuilt !== false;
 }
 
 /** Read the `settings` op's declared controls from a (basis) manifest — the single source of truth (invariant #4). */

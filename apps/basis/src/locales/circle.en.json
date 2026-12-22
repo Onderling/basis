@@ -2837,6 +2837,10 @@
       "text": "Not available on this platform — an open tab already receives live.",
       "doc": "offline delivery M1 — shown where the platform has no OS push path (web)."
     },
+    "wakeNudges_not_built": {
+      "text": "This version cannot wake your phone yet.",
+      "doc": "The phone wake switch, greyed where this build carries no push yet (expo-notifications not in it): on by default, so it says why it is off (Fable 2026-12-22, L767)."
+    },
     "relay_applied": {
       "text": "Connection point set: {{url}}",
       "doc": "G17 — /set-relay built-in confirmation bubble."

@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { openThumbnail } from '@onderling/blob-gateway';
 import { createCircleMediaComposition } from '../../src/v2/circleMediaGateway.js';
-import { createFanMediaBucket, makeCircleMediaPeerHandler } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, makeCircleMediaPeerHandler, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
 import { createMediaEmbed } from '../../src/core/handlers/mediaEmbed.js';
 
 function memoryBlobs() {
@@ -61,5 +61,18 @@ describe('a plain circle', () => {
     const comp = await createCircleMediaComposition({ circleId: 'p1', getSealStrategy: async () => { throw new Error('pod down'); }, localActor: 'anna',
       bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
     expect(comp).toBeNull();
+  });
+});
+
+// THE PICTURE IS ENCODED FOR THE CIRCLE'S CAP (the encoder used to aim at 600 KB, four times what the fan bucket takes):
+// the post hands the bucket's cap to the encoder.
+describe("a circle file's rendition", () => {
+  it("the encoder is asked for the fan bucket's cap", async () => {
+    const comp = await createCircleMediaComposition({ circleId: 'p1', getSealStrategy: plain, localActor: 'anna',
+      bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
+    const asked = [];
+    await createMediaEmbed({}, { file: { name: 'a.jpg', type: 'image/jpeg' }, mediaGateway: comp.mediaGateway, localActor: 'anna',
+      encodeImage: async (_f, opts) => { asked.push(opts); return { mime: 'image/jpeg', dataB64: 'AQID', width: 1, height: 1 }; } });
+    expect(asked[0]?.maxBytes).toBe(FAN_FILE_MAX_BYTES);
   });
 });

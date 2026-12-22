@@ -105,7 +105,9 @@ export async function createMediaEmbed(args, {
   let media = { mime: rawMime };
   if (typeof encodeImage === 'function' && isImageMime(rawMime)) {
     try {
-      const enc = await encodeImage(picked);
+      // the bucket's cap, when it has one (a circle's fan bucket: every member gets a copy), is the encoder's target
+      const maxBytes = Number.isFinite(mediaGateway.bucket?.maxBytes) ? mediaGateway.bucket.maxBytes : undefined;
+      const enc = await encodeImage(picked, maxBytes != null ? { maxBytes } : undefined);
       if (enc && enc.dataB64) {
         bytes = b64uToBytes(enc.dataB64);
         media = { mime: enc.mime ?? rawMime };

@@ -70,3 +70,25 @@ describe('encodeImageFile (injected canvas)', () => {
     expect(await encodeImageFile(null)).toBeNull();
   });
 });
+
+// A BYTE TARGET THE QUALITY ALONE CANNOT MEET (a circle file has a cap of its own, every member gets a copy): the
+// picture is drawn smaller, a step at a time, until it fits. A PNG, which has no quality to lower, shrinks the same way.
+describe('encodeImageFile — a byte target', () => {
+  // a stand-in canvas whose encoding grows with the area and the quality, as a JPEG's does
+  const sizedCanvas = (w, h) => ({
+    getContext: () => ({ drawImage: () => {} }),
+    toDataURL: (mime, q) => `data:${mime};base64,${'A'.repeat(Math.ceil((w * h * (q ?? 1) * 0.25) / 3) * 4)}`,
+  });
+  const loadImage = async () => ({ drawable: {}, width: 4000, height: 3000 });
+
+  it('draws smaller until the picture fits', async () => {
+    const out = await encodeImageFile({ type: 'image/jpeg' }, { loadImage, makeCanvas: sizedCanvas, maxBytes: 60 * 1024 });
+    expect(Math.floor(out.dataB64.length * 0.75)).toBeLessThanOrEqual(60 * 1024);
+    expect(out.width).toBeLessThan(1280);
+  });
+
+  it('a PNG shrinks too', async () => {
+    const out = await encodeImageFile({ type: 'image/png' }, { loadImage, makeCanvas: sizedCanvas, maxBytes: 150 * 1024 });
+    expect(Math.floor(out.dataB64.length * 0.75)).toBeLessThanOrEqual(150 * 1024);
+  });
+});

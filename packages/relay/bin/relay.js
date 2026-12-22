@@ -19,6 +19,10 @@
  *                    when unset.
  *   QUEUE_DB         sqlite path for what the relay HOLDS for offline addresses; makes held
  *                    messages survive a relay restart. Memory-only when unset.
+ *   QUEUE_BYTES_PER_ADDRESS  what one offline address may have held (default 5MB): bytes, or with k / MB / GB, or
+ *                    "none". Over it a message is refused and its sender told (`address-bytes-full`).
+ *   QUEUE_BYTES_TOTAL        what the whole offline queue may hold (default 256MB), same form. Over it a message is
+ *                    refused and its sender told (`relay-bytes-full`). Set both to what the machine's memory allows.
  *   PEER_DISCOVERY   '1' broadcasts the connected-address list to every registered client (and
  *                    answers peer-list requests). OFF by default: it is a presence and linkage
  *                    oracle (see server.js). An operator who turns it on must disclose it.
@@ -37,6 +41,7 @@ import { readFileSync } from 'node:fs';
 import { startRelay, getLanIp } from '../src/server.js';
 import { ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore } from '../src/push/index.js';
 import { SqliteForwardStore } from '../src/queueStores/SqliteForwardStore.js';
+import { operatorBytes } from '../src/operatorBytes.js';
 
 const port     = parseInt(process.argv[2] ?? process.env.PORT ?? '8787', 10);
 const host     = process.env.HOST ?? '0.0.0.0';
@@ -83,6 +88,8 @@ if (process.env.QUEUE_DB) {
   forwardStore = new SqliteForwardStore({ path: process.env.QUEUE_DB, Database });
 }
 
+const queueBytesPerAddress = operatorBytes(process.env.QUEUE_BYTES_PER_ADDRESS, 'QUEUE_BYTES_PER_ADDRESS');
+const queueBytesTotal      = operatorBytes(process.env.QUEUE_BYTES_TOTAL, 'QUEUE_BYTES_TOTAL');
 const relayNamesList = (process.env.RELAY_NAMES ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const { tls, feeds: feedInfo } = await startRelay({
   port, host,
@@ -92,6 +99,8 @@ const { tls, feeds: feedInfo } = await startRelay({
   pushSender,
   ...(pushTokenRegistry ? { pushTokenRegistry } : {}),
   forwardStore,
+  ...(queueBytesPerAddress !== undefined ? { queueBytesPerAddress } : {}),
+  ...(queueBytesTotal !== undefined ? { queueBytesTotal } : {}),
   peerDiscovery: process.env.PEER_DISCOVERY === '1',
   relayNames: relayNamesList,
   // a person's agenda link, GET /feed/<node>/<id>.<k>.ics, forwarded to the node that holds it; nothing held here

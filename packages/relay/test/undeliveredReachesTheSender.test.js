@@ -80,3 +80,23 @@ describe('an id-less payload is reported by its envelope id — the app never tr
     await tx.disconnect?.();
   }, 20_000);
 });
+
+// THE BYTE CAPS (Frits 2026-12-22): over the relay-wide byte cap a message is refused, not queued, and the sender hears
+// it with the cap's own reason, over a real socket, the same way as any give-up.
+describe('a message over the relay-wide byte cap is refused, and the sender hears relay-bytes-full', () => {
+  it('names the sender\'s own message and the byte cap', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1', queueBytesTotal: 2_000 });
+    stop = () => relay.close?.();
+    const identity = await AgentIdentity.generate(throwawayVault());
+    const seen = [];
+    const tx = new RelayTransport({ identity, relayUrl: `ws://127.0.0.1:${relay.port}`, onUndelivered: (i) => seen.push(i) });
+    await tx.connect();
+    await settle();
+    const absent = (await AgentIdentity.generate(throwawayVault())).pubKey;
+    await tx.sendOneWay(absent, { msgId: 'big-1', subtype: 'circle-chat', body: 'x'.repeat(3_000) });
+    await settle();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ reason: 'relay-bytes-full', msgId: 'big-1', to: absent });
+    await tx.disconnect?.();
+  }, 20_000);
+});

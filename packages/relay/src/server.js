@@ -190,6 +190,12 @@ const STANDBY_CAP_PER_ADDRESS  = param({ key: 'relay.standbyCapPerAddress', scop
 // 4× queueCap, so up to 4 saturated topics fit before global FIFO eviction
 // kicks in.
 // Parameter register (#36) — global-cap ratio + push throttle (scope:device, kind:internal).
+// What the held envelopes may weigh (Frits 2026-12-22, before a tutorial hands out our relay): the count caps let one
+// offline address hold ~50 MB (200 × 256 KB) and bounded nothing relay-wide. Over either an envelope is refused and its
+// sender told (`address-bytes-full` / `relay-bytes-full`). The operator sets them (bin/relay.js: QUEUE_BYTES_PER_ADDRESS,
+// QUEUE_BYTES_TOTAL); these are the defaults, for a small VPS: 5 MB per address, 256 MB for the whole queue.
+const DEFAULT_QUEUE_BYTES_PER_ADDRESS = param({ key: 'relay.queueBytesPerAddress', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5 * 1024 * 1024 });
+const DEFAULT_QUEUE_BYTES_TOTAL       = param({ key: 'relay.queueBytesTotal', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 256 * 1024 * 1024 });
 const DEFAULT_QUEUE_CAP_RATIO  = param({ key: 'relay.queueCapRatio', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
 const DEFAULT_PUSH_THROTTLE_MS = param({ key: 'relay.pushThrottleMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });     // do not push more than once / 30s / address
 
@@ -279,6 +285,8 @@ const MIME = {
  * @param {number}   [opts.queueTtlMs]       How long to buffer messages for offline peers
  * @param {number}   [opts.queueCap=50]      Max buffered messages per (offline peer, topic) bucket. Non-publish sends share a single legacy bucket (topic=null) capped at the same value.
  * @param {number}   [opts.queueCapTotal]    Global safety-valve cap on total buffered messages per offline peer (default `queueCap * 4`). Protects against publishers flooding many distinct topics each just under the per-bucket cap.
+ * @param {number|null} [opts.queueBytesPerAddress]  Bytes one offline peer may have held (default 5 MB; null = uncapped). Over it a message is refused and its sender told `address-bytes-full`.
+ * @param {number|null} [opts.queueBytesTotal]       Bytes the whole offline queue may hold (default 256 MB; null = uncapped). Over it a message is refused and its sender told `relay-bytes-full`.
  * @param {boolean}  [opts.log=false]        Log per-message events to stdout
  * @param {object}   [opts.multiRecipientQueueOpts]  Forwarded to `MultiRecipientQueue`
  *                                                   (e.g. `{ store, defaultTimeoutMs }`).
@@ -342,6 +350,8 @@ export async function startRelay(opts = {}) {
     queueTtlMs                = DEFAULT_QUEUE_TTL,
     queueCap                  = DEFAULT_QUEUE_CAP,
     queueCapTotal,                                   // global per-addr cap (safety valve)
+    queueBytesPerAddress      = DEFAULT_QUEUE_BYTES_PER_ADDRESS,
+    queueBytesTotal           = DEFAULT_QUEUE_BYTES_TOTAL,
     log                       = false,
     multiRecipientQueue       = undefined,
     multiRecipientQueueOpts   = undefined,
@@ -591,6 +601,8 @@ export async function startRelay(opts = {}) {
     topicAware:    true,
     queueCap,
     queueCapTotal: effectiveQueueCapTotal,
+    queueBytesPerAddress,
+    queueBytesTotal,
     evictOnWrite:  false,
     onWake:        (to) => tryWakePush(to),
     // Deferred by an arrow: tellSenderWeGaveUp is declared below, and only ever CALLED later.

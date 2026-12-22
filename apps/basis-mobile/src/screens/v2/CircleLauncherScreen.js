@@ -168,7 +168,7 @@ import { doorOnly } from '../../../../basis/src/ownActions.js';   // the door a 
 import { createAssistantEngine, assistantReplyText } from '../../../../basis/src/v2/assistantEngine.js';
 import { followUpClaim } from '../../../../basis/src/v2/assistantFollowUp.js';
 import { revealedMemberLabel } from '../../../../basis/src/v2/circleViewAs.js';
-import { labelShown } from '../../../../basis/src/v2/personLabel.js';
+import { labelShown, nameShown } from '../../../../basis/src/v2/personLabel.js';
 import { resolveCircleLlm } from '../../../../basis/src/v2/llmPicker.js';
 // Phase 4 §9/§10 — the settings-surface transport state (relayPref) + the shared composer built-in classifier (G17).
 import { resolveRelayUrl, asyncStorageRelayIo } from '../../../../basis/src/v2/relayPref.js';
@@ -330,6 +330,7 @@ import { contactOpenTarget, tileCircles, helpDoorTarget } from '../../../../basi
 import ContactThreadScreen from './ContactThreadScreen.js';
 // objective L · Phase 2 — the Contacten roster feeds CircleShareScreen's out-of-circle recipient picker.
 import { loadContactRoster, sealedContactNameStore, threadRowFor } from '../../../../basis/src/v2/contactsSource.js';
+import { FEEDBACK_CARD } from '../../core/feedbackCard.js';
 import { circleOfferingDraftIo } from '../../../../basis/src/v2/circleOfferingDraft.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { saveRelaySetting, applyRelaySetting, phonePointTakeUp } from '../../core/relaySettingRN.js';
@@ -765,8 +766,8 @@ export default function CircleLauncherScreen({
     try {
       const turns = (await bundle?.contactChannel?.rehydrateAll?.()) ?? [];
       setContactTurns(turns);
-      loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames })
-        .then((rows) => setContactBook(Object.fromEntries((rows ?? []).filter((r) => r?.contactId).map((r) => [r.contactId, { name: r.name ?? null, pairCircleId: r.pairCircleId ?? null }]))))
+      loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD })
+        .then((rows) => setContactBook(Object.fromEntries((rows ?? []).filter((r) => r?.contactId).map((r) => [r.contactId, { name: nameShown(r, t), pairCircleId: r.pairCircleId ?? null }]))))
         .catch(() => {});
       setContactUnread(buildContactUnread({ turns, seenAt: await contactSeen.read(), readIds: readMarks.ids() }));
     } catch { setContactUnread({}); }
@@ -779,7 +780,7 @@ export default function CircleLauncherScreen({
   useEffect(() => {
     if (view !== 'settingsGroup') return undefined;
     let live = true;
-    loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames })
+    loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD })
       .then((rows) => { if (live) setBotActionsShown(showsBotActionsSetting(rows)); })
       .catch(() => {});
     return () => { live = false; };
@@ -799,7 +800,7 @@ export default function CircleLauncherScreen({
   const openContactThreadById = useCallback(async (contactId, { draft = null, name = null, handed = null } = {}) => {
     let rows = null;
     try {
-      rows = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames });
+      rows = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD });
     } catch { rows = null; }
     const row = threadRowFor(rows, contactId, handed ?? { contactId, name });
     openContactThread({ ...row, ...(draft != null ? { draft } : {}) });
@@ -1121,7 +1122,7 @@ export default function CircleLauncherScreen({
             { text: t('circle.confirm.accept'), onPress: () => resolve(true) },
           ], { cancelable: true, onDismiss: () => resolve(false) });
         }),
-        feedbackCard: process.env.EXPO_PUBLIC_SEEDED_CONTACT_CARD ?? null,
+        feedbackCard: FEEDBACK_CARD,
         appVersion: Constants.expoConfig?.extra?.appVersion ?? '',
         currentScreen: () => feedbackScreenRef.current?.() ?? null,
         // the person's clock shows them a card (their week): this platform's alert, until they close it
@@ -1717,7 +1718,7 @@ export default function CircleLauncherScreen({
   const [shareContacts, setShareContacts] = useState([]);
   const loadShareContacts = useCallback(async () => {
     try {
-      const merged = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames });
+      const merged = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD });
       setShareContacts(merged);
       // Story 1.2 — hand the roster to the pod layer so a canonical REVOKE can re-derive an out-of-circle
       // grantee's sealing key and evict exactly that grantee (instead of rotating away from all of them).

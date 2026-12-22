@@ -1,4 +1,4 @@
-/* global device, element, by */
+/* global device, element, by, expect */
 // FEEDBACK FROM THE PHONE, end to end (the function matrix's feedback × mobile cell; the mobile half of the alpha's
 // two-phone walk + feedback condition). A fresh install adds a connection point from Today, opens the feedback door
 // (`/feedback` in a composer: the same act the "+" sheet and the foot of Settings run), says yes to adding the feedback
@@ -10,6 +10,8 @@
 const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly, openOnboardingStrip } = require('./support/ui');
 const { startPeer } = require('./support/peer');
 const MAKER = require('./support/makerCard.fixture.json');
+const CIRCLE_EN = require('../../basis/src/locales/circle.en.json');
+const FEEDBACK_NAME = CIRCLE_EN.feedback.contact_name.text;   // what the feedback contact is called, whatever its card says
 
 const HELP_BOT = 'urn:onderling:bot';   // the help row's contact (ONDERLING_BOT_WEBID): a composer to type /feedback in
 const stamp = Date.now().toString(36);
@@ -64,6 +66,7 @@ describe('feedback from the phone: the door, the maker receives it, the answer c
     if (which < 0) { await device.takeScreenshot('fb-02a-no-offer'); throw new Error('the feedback door asked nothing'); }
     await element([by.text('Confirm'), by.text('CONFIRM')][which]).tap();
     await soon(by.id('contact-thread-input'), 30_000);
+    await expect(element(by.text(FEEDBACK_NAME)).atIndex(0)).toExist();   // the thread is titled by the locale
     await device.takeScreenshot('fb-02-thread');
   });
 
@@ -83,5 +86,12 @@ describe('feedback from the phone: the door, the maker receives it, the answer c
     if (!said.ok) throw new Error(`the maker's answer did not go out: ${JSON.stringify(said)} (heard from ${heard.from})`);
     await soon(by.text(ANSWER), 90_000);
     await device.takeScreenshot('fb-03-answer');
+  });
+
+  it('in Contacts the feedback contact is called by the locale word, not by its card', async () => {
+    await tapSoon(by.id('contact-thread-back'));
+    await soon(by.id(`contact-row-${MAKER.webid}`), 30_000);
+    await expect(element(by.text(FEEDBACK_NAME).withAncestor(by.id(`contact-row-${MAKER.webid}`)))).toExist();
+    await device.takeScreenshot('fb-04-contacts');
   });
 });

@@ -31,7 +31,12 @@ let generalTurns = 0;
 const turnCount = async () => (await textsOf(by.id('vandaag-plus-turn-you'))).length + (await textsOf(by.id('vandaag-plus-turn-assistant'))).length;
 /** everything the model was handed BEFORE this turn's own line: the kept turns */
 const historyOf = (req) => JSON.stringify((req?.messages ?? []).slice(0, -1));
-const noThread = () => waitFor(element(by.id('vandaag-plus-thread'))).not.toExist().withTimeout(5000);
+// no conversation: not one turn of the person's or the assistant's. The thread itself may be there: an empty
+// conversation opens with what the "+" is (its intro, vandaag-plus-intro), drawn in the thread
+const noThread = async () => {
+  await waitFor(element(by.id('vandaag-plus-turn-you'))).not.toExist().withTimeout(5000);
+  await waitFor(element(by.id('vandaag-plus-turn-assistant'))).not.toExist().withTimeout(5000);
+};
 
 describe('the "+" story on the phone, the rest, with a stand-in model', () => {
   beforeAll(async () => {

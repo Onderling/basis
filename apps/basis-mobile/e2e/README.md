@@ -44,6 +44,8 @@ phone is refused whatever a run says.
 | `launcherBoot.test.js` | a fresh install boots to the help circle · a restart lands on the launcher (no welcome, no recovery words) · `/contacts` in a circle's composer opens the contacts panel |
 | `walkFixes20261008.test.js` | the phone walk of 2026-10-08 (circle opens, no empty flash, a person's thread actions on screen) |
 | `circleDefault.test.js` · `_hello.test.js` | the launcher is the default screen |
+| `firstMemberJoins.test.js` | after a restart, a new circle's first member joins from the invite opened again from the circle's menu (Bram: a relay peer) |
+| `joinNoAnswer.test.js` | a join whose redeem gets no answer says "No admin is online right now" beside the Join button, and never as a code |
 | `circleScreens.test.js` | Availability under Me, its Save returns to Me |
 
 ## State of the suite (Detox survey 2026-10-09; L251 2026-10-20 — release APK, headless emulator)

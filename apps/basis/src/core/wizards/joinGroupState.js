@@ -934,7 +934,8 @@ export async function finalSubmit({
     return runFinalSubmitChain(state, cs, sendPeerRedeem, circleAddressFor, signCircleLink);
     };
     const result = typeof callSkill?.asOneAct === 'function'
-      ? await callSkill.asOneAct({ appOrigin: 'pinboard', opId: 'redeemMembershipCode', args: { groupId: state.invite?.groupId ?? null } }, joinSteps)
+      // `failureSaid`: the wizard tells a failed join itself, in words beside its button (submitErrorText)
+      ? await callSkill.asOneAct({ appOrigin: 'pinboard', opId: 'redeemMembershipCode', args: { groupId: state.invite?.groupId ?? null }, failureSaid: true }, joinSteps)
       : await joinSteps();
     // carry the joiner's declined caps out with the success envelope so the host records
     // them into the member's prefs (`override.capabilityOptOuts`), feeding the gate's admin ∩ user set.

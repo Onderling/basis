@@ -304,14 +304,14 @@ export default function JoinGroupWizardModal({
                     options={REVEAL_PRESETS.map((lvl) => ({ id: lvl, label: t(`circle.reveal.preset.${lvl}`) }))}
                   />
                 </Fold>
-                {/* A typed failure carries a locale KEY; an untyped one a raw substrate string. Rendering
-                    only the second meant the two failures that bothered to type themselves — the admin
-                    being offline, and a handle already taken — showed nothing at all (J-NP2, 2026-07-30). */}
-                <ErrorBanner message={submitErrorText(state, t)} />
                 <Submitting visible={state.submitting} label={t(joinSubmitLabelKey(state))} />
               </Body>
             )}
           </ScrollView>
+          {/* A typed failure carries a locale KEY; an untyped one a raw substrate string (both words, J-NP2). Painted
+              HERE, beside the buttons and outside the scroll: at the foot of the step's body, under the persona and
+              reveal choices, a join that got no answer went back to its Join button with no word seen (2026-12-21). */}
+          {state.step === 3 ? <ErrorBanner message={submitErrorText(state, t)} /> : null}
           <Actions buttons={(() => {
             if (state.step === 1) return [
               { label: t('circle.join.wizard.cancel'), onPress: onClose, kind: 'secondary' },

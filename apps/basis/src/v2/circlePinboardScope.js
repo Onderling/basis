@@ -29,6 +29,8 @@ import { PINBOARD_OP_ALIAS } from './pinboardOpAliases.js';
 import { memberLabelFor } from './circleStream.js';
 import { SOMEONE_LABEL_KEY } from './personLabel.js';
 import { SEALED_KEY_NOT_READY, sealWithNewest } from './keyEventStore.js';
+import { gateRefusalKey } from './circleActGate.js';
+import { RESTART_REQUIRED_CODE } from './restartRequired.js';
 
 /**
  * Which pinboard ops act on the ACTIVE circle's items — DERIVED from the manifest's `circleScoped`
@@ -197,6 +199,33 @@ export function scopedWriteFailureKey(err) {
   if (code === SEALED_KEY_NOT_READY) return 'circle.noticeboard.key_not_ready';
   if (code === 'media-gateway-unavailable') return 'circle.noticeboard.media_unavailable';
   return 'circle.noticeboard.post_failed';
+}
+
+/**
+ * The one rule both shells follow when a person posts: the words stay theirs until the post lands. The shell keeps
+ * what was typed in the field while `send` runs; a landed post clears it, a refused one leaves it there with the
+ * sentence that says why (the circle's key not on this device yet, most often right after a join).
+ * A refusal comes two ways: thrown, or RETURNED by the waist (`{ok: false, code, error}`: a circle's switches, a
+ * restart the app needs). Both keep the words; a result without `ok: false` and without `error` landed.
+ * @param {() => Promise<unknown>} send  the scoped write
+ * @returns {Promise<{landed: boolean, failureKey: string|null}>}
+ */
+export async function sendKeepingWords(send) {
+  let result;
+  try { result = await send(); }
+  catch (err) { return { landed: false, failureKey: scopedWriteFailureKey(err) }; }
+  if (result && typeof result === 'object' && (result.ok === false || result.error != null)) {
+    return { landed: false, failureKey: returnedRefusalKey(result) };
+  }
+  return { landed: true, failureKey: null };
+}
+
+/** The sentence for a refusal the waist returned: its gate's own reason when it names one, else the write's. */
+function returnedRefusalKey(result) {
+  const code = result.refusal?.code ?? result.code ?? null;
+  if (code === RESTART_REQUIRED_CODE) return 'circle.restart_required.body';
+  if (result.refusal?.code) return gateRefusalKey(result.refusal.code);
+  return scopedWriteFailureKey({ message: typeof result.error === 'string' ? result.error : code });
 }
 
 export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, getMedia, { sealed = null, policyNow = null } = {}) {

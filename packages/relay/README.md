@@ -48,7 +48,7 @@ route says nothing about whether an address is connected.
 
 ## How many phones one relay carries, and what bounds its memory
 
-Measured with `node scripts/load.mjs --phones 100,1000,5000 --hold 20 --flush 600,3200 --queue-total 64MB`
+Measured with `node scripts/load.mjs --phones 100,1000,5000 --hold 20`
 (2026-12-22, Node 20, a 16-core machine: the relay had a core to itself; the simulated phones ran beside it). Each
 phone holds a real key and registers by the relay's challenge, as a device does.
 
@@ -60,20 +60,41 @@ phone holds a real key and registers by the relay's challenge, as a device does.
 | 5000 phones idle / chatting (83 msg/s, one message per phone per minute) | 133 MB | 0.1 % / 1.8 % |
 
 An open connection costs a few KB; thousands fit a small VPS. What can grow is the **offline queue**: what the relay
-holds for a phone that is away. It is bounded by count (50 per topic, 200 per address) and, since 2026-12-22, by
-bytes: `QUEUE_BYTES_PER_ADDRESS` (default 5 MB) and `QUEUE_BYTES_TOTAL` (default 256 MB). Past either the relay
-refuses the new message and tells its sender (`address-bytes-full` / `relay-bytes-full`); it never evicts what it
-holds for others to make room. With the total set to 64 MB, 256 envelopes of 256 KB were held and the next refused,
-and the relay's RSS stood at 225 MB: set `QUEUE_BYTES_TOTAL` to about half the memory you can give the relay.
+holds for a phone that is away. Four rules bound it, each told to the sender in an `undelivered` notice with its reason:
 
-**The per-connection rate** (`relay.msgRatePerSec` 30/s, burst 60) against what a phone really sends:
+- **Only for an address that has registered here** (`address-unknown`). A message for an address that never proved
+  itself on this relay could never be collected here; holding it was the cheap way to fill the relay. An address
+  stays known 30 days after it was last seen. A restarted relay knows the addresses it still holds (`QUEUE_DB`); the
+  others are known again when they next register.
+- **Per address** by count (50 per topic, 200 per address) and by bytes: `QUEUE_BYTES_PER_ADDRESS` (default 5 MB,
+  `address-bytes-full`).
+- **Per sender**: what one device has waiting over all its recipients, `QUEUE_BYTES_PER_SENDER` (default 32 MB,
+  `sender-bytes-full`). A phone's fullest outbox (12,800 frames) fits.
+- **The whole relay**: `QUEUE_BYTES_TOTAL` (default 256 MB, `relay-bytes-full`). When it is full, the sender holding
+  most gives way: its newest waiting envelopes are dropped for the new one and it is told; if it is the one sending, it
+  is refused. One sender filling the relay no longer refuses everyone else.
+
+Measured with `node scripts/load.mjs --phones 300 --hold 5 --flush 600 --queue-total 64MB --queue-per-sender 24MB`:
+20 envelopes to made-up addresses, none held. Three senders of 256 KB envelopes to 40 phones that went away: the first
+two stopped at their 24 MB share; the third filled the relay's last 16 MB and went on, each of the first two giving
+way 11 envelopes, until it held the most and was refused itself; a fourth sender's 256 KB envelope still got in. The
+relay's RSS stood at 190 MB: set `QUEUE_BYTES_TOTAL` to about half the memory you can give the relay.
+
+**Per IP, the reverse proxy.** The relay counts per connection and per sending device; a flooder with many fresh
+identities opens many connections, and only the proxy in front of the relay sees where they come from. Bound the
+connections per IP there (nginx: `limit_conn` on a `limit_conn_zone $binary_remote_addr`; Caddy and Traefik have the
+same), at a few dozen: a household behind one IP has a handful of devices.
+
+**The per-connection rate** (default 30/s, burst 60; the operator sets it with `MSG_RATE_PER_SEC` / `MSG_RATE_BURST`)
+against what a phone really sends:
 
 | What a phone sends | Frames | Refused at once | All accepted after |
 |---|---|---|---|
 | a post to a 30-member circle (one `send` per member) | 30 | 0 | 7 ms |
-| its outbox after a day offline, a busy day | 600 | 540 | 19 s (resent once a second) |
-| its outbox at its fullest (50 per peer, 64 peers) | 3200 | 3136 | 106 s |
+| its outbox after a day offline, a busy day | 600 | 539 | 19 s (resent once a second) |
+| its outbox at its fullest (50 per peer, 256 peers) | 12,800 | 12,728 | 426 s (7 min) |
 
-A circle post fits the burst. A returning phone's outbox does not: what is refused is resent, paced, and drains at
-the rate. A lower rate keeps one connection's flood smaller and makes that drain slower in proportion (at 10/s a busy
-day's 600 take about a minute); the burst must stay at least 30, or a post to a 30-member circle is cut.
+A circle post fits the burst (`test/rateHoldsACirclePost.test.js` pins it). A returning phone's outbox does not: what
+is refused is resent, paced, and drains at the rate. A lower rate keeps one connection's flood smaller and makes that
+drain slower in proportion; a bot's or a box's relay may want a higher one. No member cap is declared for a circle
+today; the burst must stay at least the size of the largest circle a relay serves, or a post's tail waits for the rate.

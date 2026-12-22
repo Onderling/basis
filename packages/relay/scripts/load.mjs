@@ -10,13 +10,17 @@
  *   phones   N phones connected: RSS and CPU while idle, then while chatting (one message per phone per --chat-every s)
  *   post30   one phone posts to a 30-member circle: 30 frames back to back (a circle post is one `send` per member)
  *   flush    one phone comes back after a day offline and sends its outbox at once: --flush frames (the outbox holds
- *            50 per peer for 64 peers, 3200 at most); how many the per-connection rate refuses, and how long the
- *            relay takes to accept them all when the phone resends what was refused, paced
- *   queue    256 KB envelopes to addresses nobody holds, until the relay refuses (QUEUE_BYTES_TOTAL): the RSS it reaches
+ *            50 per peer for 256 peers, 12,800 at most: createSecureAgent's holdMaxPeers); how many the per-connection
+ *            rate refuses, and how long the relay takes to accept them all when the phone resends what was refused, paced
+ *   madeup   256 KB envelopes to addresses that never registered here: how many the relay holds (none: address-unknown)
+ *   queue    three senders, 256 KB envelopes to 40 phones that registered and went away, until each is refused: what
+ *            each holds, why it was refused (sender-bytes-full, then relay-bytes-full), and whether a fourth, honest
+ *            sender still gets in once the relay is full (the biggest holder gives way); the RSS it reaches
  *
  * The phones and the relay share the machine, so on a small one the numbers are an upper bound on what the relay
  * itself costs. Usage (from packages/relay):
- *   node scripts/load.mjs --phones 100,1000,5000 [--chat-every 60] [--hold 20] [--flush 600,3200] [--queue-total 64MB] [--json out.json]
+ *   node scripts/load.mjs --phones 100,1000,5000 [--chat-every 60] [--hold 20] [--flush 600,3200,12800] [--queue-total 64MB]
+ *     [--queue-per-sender 24MB] [--json out.json]
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -32,8 +36,9 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
 const PHONES = String(args.phones ?? '100').split(',').map(Number).filter((n) => n > 0);
 const CHAT_EVERY_S = Number(args['chat-every'] ?? 60);
 const HOLD_S = Number(args.hold ?? 20);
-const FLUSHES = String(args.flush ?? '600,3200').split(',').map(Number).filter((n) => n > 0);
+const FLUSHES = String(args.flush ?? '600,3200,12800').split(',').map(Number).filter((n) => n > 0);
 const QUEUE_TOTAL = args['queue-total'] ?? '64MB';
+const QUEUE_PER_SENDER = args['queue-per-sender'] ?? '24MB';
 const CLK_TCK = 100;   // Linux USER_HZ
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -104,7 +109,7 @@ async function main() {
   const url = `ws://127.0.0.1:${port}`;
   const relayBin = fileURLToPath(new URL('../bin/relay.js', import.meta.url));
   const relay = spawn(process.execPath, [relayBin, String(port)], {
-    env: { ...process.env, HOST: '127.0.0.1', QUEUE_BYTES_TOTAL: QUEUE_TOTAL, RELAY_NAMES: `127.0.0.1:${port}` },
+    env: { ...process.env, HOST: '127.0.0.1', QUEUE_BYTES_TOTAL: QUEUE_TOTAL, QUEUE_BYTES_PER_SENDER: QUEUE_PER_SENDER, RELAY_NAMES: `127.0.0.1:${port}` },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   const report = { machine: { cpus: (await import('node:os')).cpus().length, node: process.version }, stages: [] };
@@ -143,9 +148,9 @@ async function main() {
     while (members.some((m, i) => m.received === before[i]) && Date.now() - t0 < 10_000) await sleep(5);
     say({ stage: 'post30', frames: 30, refusedOverRate: poster.overRate.length, allArrivedMs: Date.now() - t0 });
 
-    // flush: FLUSH frames at once to up to 64 peers; what is refused is sent again, once a second, until all are accepted
+    // flush: FLUSH frames at once to up to 256 peers; what is refused is sent again, once a second, until all are accepted
     const flusher = phones[phones.length - 1];
-    const peers = phones.slice(0, Math.min(64, phones.length - 1));
+    const peers = phones.slice(0, Math.min(256, phones.length - 1));
     for (const FLUSH of FLUSHES) {
     await sleep(3_000);   // the rate bucket full again
     flusher.overRate = [];
@@ -163,17 +168,43 @@ async function main() {
     say({ stage: 'flush', frames: FLUSH, refusedAtOnce: firstRefused, allAcceptedMs: Date.now() - f0 });
     }
 
-    // queue: 256 KB envelopes to addresses nobody holds, until the relay refuses
-    const sender = phones[1];
-    sender.refused = [];
-    let sent = 0;
-    while (sender.refused.length === 0 && sent < 4_000) {
-      const nobody = (await AgentIdentity.generate(throwawayVault())).pubKey;
-      for (let i = 0; i < 4; i += 1) { sender.send(nobody, 256 * 1024 - 300); sent += 1; }
-      await sleep(250);   // under the rate limit
-    }
-    await sleep(2_000);
-    say({ stage: 'queue', queueTotal: QUEUE_TOTAL, held: sent - sender.refused.length, firstRefusal: sender.refused[0] ?? null, rssMb: sample(relay.pid).rssMb });
+    const BIG = 256 * 1024 - 300;
+    // madeup: envelopes for addresses that never registered here are not held
+    const madeUpSender = phones[1];
+    madeUpSender.refused = [];
+    for (let i = 0; i < 20; i += 1) madeUpSender.send((await AgentIdentity.generate(throwawayVault())).pubKey, BIG);
+    await sleep(1_000);
+    say({ stage: 'madeup', sent: 20, refused: madeUpSender.refused.length, reason: madeUpSender.refused[0] ?? null });
+
+    // queue: 40 phones that registered here and went away; three senders fill the queue for them until each is refused
+    const away = await newPhones(40, url);
+    for (const p of away) p.close();
+    await sleep(500);
+    const fill = async (sender) => {
+      let sent = 0;
+      while (sender.refused.length === 0 && sent < 2_000) {
+        for (let i = 0; i < 4; i += 1) { sender.send(away[(sent + i) % away.length].address, BIG); }
+        sent += 4;
+        await sleep(250);   // under the rate limit
+      }
+      await sleep(1_000);
+      return { sent, firstRefusal: sender.refused[0] ?? null };
+    };
+    const senders = [phones[2], phones[3], phones[4]];
+    for (const s of senders) s.refused = [];
+    const filled = [];
+    for (const s of senders) filled.push(await fill(s));
+    // a fourth, honest sender with one envelope, the relay full: does it get in, and who gave way?
+    const honest = phones[5];
+    honest.refused = [];
+    honest.send(away[0].address, BIG);   // a full-size one: no slack under the cap lets it in for free
+    await sleep(1_000);
+    say({
+      stage: 'queue', queueTotal: QUEUE_TOTAL, perSender: QUEUE_PER_SENDER, senders: filled,
+      // every notice each sender heard, by reason: its own refusal, and relay-bytes-full for each envelope that gave way
+      notices: senders.map((s) => s.refused.reduce((acc, why) => ({ ...acc, [why]: (acc[why] ?? 0) + 1 }), {})),
+      honestRefused: honest.refused[0] ?? null, rssMb: sample(relay.pid).rssMb,
+    });
 
     for (const p of phones) p.close();
   } finally {

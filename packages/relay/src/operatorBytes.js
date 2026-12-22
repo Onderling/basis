@@ -19,3 +19,19 @@ export function operatorBytes(raw, name) {
   if (!Number.isSafeInteger(n) || n <= 0) throw new Error(`${name}=${s} must be more than zero bytes (or "none")`);
   return n;
 }
+
+/**
+ * An operator's positive number, as `bin/relay.js` reads it (MSG_RATE_PER_SEC, MSG_RATE_BURST): unset or empty = the
+ * relay's default (`undefined`), else a number above zero. Anything else stops the start, naming the variable.
+ *
+ * @param {string|undefined} raw
+ * @param {string} name
+ * @returns {number|undefined}
+ */
+export function operatorNumber(raw, name) {
+  const s = String(raw ?? '').trim();
+  if (!s) return undefined;
+  const n = Number(s);
+  if (!/^\d+(\.\d+)?$/.test(s) || !Number.isFinite(n) || n <= 0) throw new Error(`${name}=${s} is not a number above zero`);
+  return n;
+}

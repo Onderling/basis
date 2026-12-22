@@ -84,10 +84,14 @@ catalogue baseline until it is.
   text in this device's blob store and sends it once to every member over the circle fan (subtype
   `circle-media-bytes`); a member's device keeps it from a member of that circle only. The post carries the pointer and
   the sealed thumbnail, never the bytes. The cap (`circleMedia.fanFileMaxBytes`, 150 KB) is a cost: every member gets
-  a copy, and the relay holds 5 MB for one away address.
+  a copy, and the relay holds 5 MB for one away address. A circle with no key of its own (no pod) seals each file with a
+  fresh key that rides in the post's line (`enc.fileKey`): the file is exactly as private as the post, which travels
+  sealed per member, and a removed member keeps the old posts and so the old files.
 
 ## Proof
 
+- `apps/basis/test/v2/plainCircleFiles.test.js`: a circle with no key of its own composes; each file its own key, in
+  the post's line and nowhere in what the fan carries; a member opens the file and the thumbnail.
 - `apps/basis/test/v2/circleMediaFan.test.js`: a file through the real `uploadBlob` / `openBlob` and gatekeeper, on the
   poster's device and a member's; the member's door keeps only from a member of that circle, only a sealing envelope;
   the cap against what the relay holds for one away member.

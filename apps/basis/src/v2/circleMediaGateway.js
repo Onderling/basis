@@ -16,9 +16,10 @@
  *   createBlobGatekeeper + a local-session verifier/ACL
  *        └─▶ { gate, token }                   (deny-by-default full-image reads)
  *
- * SEALED-ONLY stands: a circle with NO content seal strategy (p0/p1 posture,
- * or the strategy failed to resolve) composes to `null` — the caller hides
- * the attach affordance instead of falling back to an unsealed upload.
+ * SEALED-ONLY stands. A circle that seals as a whole uses its own seal; a circle with no key of its own (p0/p1)
+ * seals each file with a fresh key carried in the post's line (`perFileStrategy`), so the file is as private as the
+ * post. Only a strategy that failed to resolve composes to `null`: the caller hides the attach affordance, never an
+ * unsealed upload.
  *
  * ── What is DEV-GRADE here vs real ────────────────────────────────────────
  * The default bucket (`makeDevMediaBucket`) is an IN-MEMORY, per-session
@@ -35,6 +36,7 @@
  */
 
 import { createBlobGatekeeper, openBlob, BLOB_SCHEME } from '@onderling/blob-gateway';
+import { generateGroupKey, makeGroupSealer, makeGroupOpener } from '@onderling/pod-client/sealing';
 import { CapabilityToken } from '@onderling/core';
 import { circleMemberActors } from './circleMemberActors.js';
 
@@ -166,9 +168,9 @@ function createRemoteGate({ gateUrl, fetch: fetchImpl }) {
 }
 
 /**
- * Compose the sealed-media gateway for ONE circle, or `null` when the circle
- * has no content seal strategy (p0/p1 / unresolved) — sealed-only, no
- * unsealed fallback.
+ * Compose the sealed-media gateway for ONE circle: its own seal, or a key per file in a circle with no key of its own;
+ * `null` only when the strategy could not be resolved (or the deployed edge for a circle with no key) — sealed-only,
+ * no unsealed fallback.
  *
  * The gate is REAL even though the identity plumbing is session-local: a
  * random per-composition token maps to `localActor`, and the ACL grants
@@ -204,9 +206,13 @@ export async function createCircleMediaGateway({
   if (!circleId || typeof getSealStrategy !== 'function') return null;
   if (!remote && !bucket) return null;
   let strategy = null;
-  try { strategy = await getSealStrategy(); } catch { strategy = null; }
-  if (!strategy || typeof strategy.seal !== 'function' || typeof strategy.open !== 'function') {
-    return null;   // p0/p1 (or unresolved) → NO sealed path; the affordance stays hidden
+  try { strategy = await getSealStrategy(); } catch { return null; }   // unresolved: no path, the affordance stays hidden
+  const wholeCircle = Boolean(strategy && typeof strategy.seal === 'function' && typeof strategy.open === 'function');
+  if (!wholeCircle) {
+    // a circle with no key of its own (p0/p1): each file is sealed with a key of its own, carried in the post's line
+    // (ruled 2026-12-22). The deployed edge serves circles that seal as a whole only.
+    if (remote) return null;
+    strategy = perFileStrategy();
   }
 
   // ── REMOTE mode: the deployed edge/bucket, self-signed media.read auth ──────
@@ -269,8 +275,9 @@ export async function createCircleMediaGateway({
     mediaGateway: {
       bucket: uploadingBucket,
       sealer: strategy.seal,
+      ...(strategy.sealFile ? { sealFile: strategy.sealFile } : {}),
       opener: strategy.open,
-      keyRef: `urn:circle:${circleId}:content-key`,
+      keyRef: wholeCircle ? `urn:circle:${circleId}:content-key` : null,
       gate,
       token,
     },
@@ -318,6 +325,23 @@ export async function createCircleMediaGateway({
  * @param {number}     [a.remote.tokenTtlMs]
  * @returns {Promise<null | (object & { unresolvedMembers?: number })>}
  */
+/**
+ * The seal of a circle with no key of its own: every file gets a fresh key (`sealFile`), which the upload writes into
+ * the manifest line (`enc.fileKey`); the opener reads it back from the line it is handed. The file is then exactly as
+ * private as the post carrying the line, which travels sealed per member: the relay and the fan never see the key.
+ */
+function perFileStrategy() {
+  return {
+    seal: undefined,
+    sealFile: () => { const fileKey = generateGroupKey(); return { sealer: makeGroupSealer(fileKey), fileKey }; },
+    open: (sealed, line) => {
+      const fileKey = line?.enc?.fileKey;
+      if (typeof fileKey !== 'string' || !fileKey) throw new Error('no file key in the line');
+      return makeGroupOpener(fileKey)(sealed);
+    },
+  };
+}
+
 export async function createCircleMediaComposition({
   circleId, getSealStrategy, localActor, bucket, ttl = 60, remote,
 } = {}) {

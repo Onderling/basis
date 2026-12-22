@@ -53,7 +53,14 @@ import { dataUrlToB64 } from '../../v2/attachmentEncoder.js';
  *  whether a picked image takes the sealed path or the legacy inline one. */
 export function hasMediaGateway(gw) {
   return !!(gw && gw.bucket && typeof gw.bucket.put === 'function'
-    && typeof gw.sealer === 'function');
+    && (typeof gw.sealer === 'function' || typeof gw.sealFile === 'function'));
+}
+
+/** The seal one upload uses: the circle's own (`sealer`), or, in a circle with no key of its own, a fresh key for this
+ *  file (`sealFile()` → `{sealer, fileKey}`; the key goes into the manifest line). */
+export function fileSealOf(gw) {
+  if (typeof gw?.sealFile === 'function') return gw.sealFile();
+  return { sealer: gw?.sealer, fileKey: undefined };
 }
 
 /** Image mimes take the sealed media path; everything else stays a file-card. */
@@ -125,10 +132,12 @@ export async function createMediaEmbed(args, {
   // thumbnail sealed with the same sealer; opaque random bucket key).
   let uploaded;
   try {
+    const { sealer, fileKey } = fileSealOf(mediaGateway);
     uploaded = await uploadBlob({
       bytes,
       bucket: mediaGateway.bucket,
-      sealer: mediaGateway.sealer,
+      sealer,
+      fileKey,
       keyRef: mediaGateway.keyRef,
       media,
     });

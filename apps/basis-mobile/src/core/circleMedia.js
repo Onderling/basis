@@ -5,9 +5,9 @@
  * Mirror of web circleApp.js: a circle file's sealed bytes are kept in this device's attachment store (sealed at rest)
  * and fanned once to every member (the fan bucket, basis circleMediaFan.js); a member's device keeps them through the
  * `circle-media-bytes` door, which the phone's inbound wiring builds over the SAME store (`circleMediaBlobs`). The
- * per-circle composition is cached so the session ACL's grants persist across re-opens. A circle with no seal strategy
- * (a plain, pod-less circle) composes to `null` → sealed-only: the wrapper refuses attachments and the "+" offers no
- * file entry (NO unsealed fallback).
+ * per-circle composition is cached so the session ACL's grants persist across re-opens. A plain, pod-less circle seals
+ * each file with a key of its own, carried in the post's line; only a seal that could not be resolved composes to
+ * `null` → the wrapper refuses attachments and the "+" offers no file entry (NO unsealed fallback).
  */
 import { onPolicyPostureChange } from '../../../basis/src/v2/circlePolicyStore.js';
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../../basis/src/v2/circleMediaGateway.js';

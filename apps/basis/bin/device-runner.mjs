@@ -35,7 +35,9 @@
  *                            §12): it registers the profile and person addresses as primary on every relay, and
  *                            its per-circle addresses take the primary slot on the roster, so a direct message
  *                            lands HERE and not on the phone. The headless form of the tap on Mij / My data;
- *                            enrolling alone never makes a box primary. Claimed once per start, carried to the siblings.
+ *                            enrolling alone never makes a box primary. Asked at install (deploy/box/install.sh);
+ *                            claimed at start only while no other device holds it (claimAtStart), so a person who
+ *                            moved it to another device in the app keeps that choice; carried to the siblings.
  *
  * Flags: --data-dir · --lang · --walk-log · --walk-log-turns off|redacted|full (default off) · --show-offer (print an add-a-device offer and exit) ·
  *        --enrol (phone-first: paste the phone's offer, type the phrase, exit; then start as usual) ·
@@ -166,6 +168,7 @@ import { makeCirclePolicyLane, membersOfViaSkill } from '../src/v2/policyUpdateL
 import { createCirclePolicyStore, localStoragePolicyIo } from '../src/v2/circlePolicyStore.js';
 import { makeGovernanceRail } from '../src/v2/governanceAppWiring.js';
 import { runPendingForget } from '../src/v2/enrolForgets.js';
+import { claimAtStart } from '../src/v2/primaryDevice.js';
 import { renamedFrom } from '@onderling-app/pinboard/lib/moveRenamedStore';
 import { scrubSecrets } from '@onderling/logger';
 
@@ -1040,8 +1043,13 @@ if (relayUrl) {
     return r;
   }).catch((err) => { console.warn('device-runner: the offer could not be consumed now — retried on the next start:', err?.message ?? err); });
   agent.bootstrapFromStashedOffer().then(async () => {
-    // The operator's word that THIS box is the person's primary contact address — the tap, headless.
-    if (/^(1|true|yes)$/i.test(String(process.env.ONDERLING_PRIMARY_DEVICE ?? '').trim())) {
+    // The operator's word at install that THIS box is the person's primary contact address — the tap, headless. Only
+    // while nobody else holds it (claimAtStart): a person who moved it to another device in the app keeps that choice.
+    const primaryWanted = /^(1|true|yes)$/i.test(String(process.env.ONDERLING_PRIMARY_DEVICE ?? '').trim());
+    const primaryHeld = primaryWanted ? await agent.primaryDevice?.held?.().catch(() => null) : null;
+    if (primaryWanted && !claimAtStart({ wanted: true, held: primaryHeld, myDeviceId: agent.myDeviceId?.() ?? null })) {
+      console.log('device-runner: another of your devices is the primary contact address now; this box leaves it there.');
+    } else if (primaryWanted) {
       try {
         const { makeThisDevicePrimary } = await import('../src/v2/circleAddressAnnounce.js');
         const r = await makeThisDevicePrimary({ agent, logger: console });

@@ -3,7 +3,7 @@
  * siblings, sibling-gated; the host re-registers on the relays when "is it me" flips.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createPrimaryDeviceChoice, claimSupersedes, PRIMARY_DEVICE_SUBTYPES, PRIMARY_DEVICE_VAULT_KEY } from '../../src/v2/primaryDevice.js';
+import { createPrimaryDeviceChoice, claimAtStart, claimSupersedes, PRIMARY_DEVICE_SUBTYPES, PRIMARY_DEVICE_VAULT_KEY } from '../../src/v2/primaryDevice.js';
 
 const memVault = () => { const m = new Map(); return { get: async (k) => m.get(k) ?? null, set: async (k, v) => { m.set(k, v); }, m }; };
 const SIBS = ['addr:box', 'addr:laptop'];
@@ -111,5 +111,24 @@ describe('claiming waits for what the move starts', () => {
     release();
     await claimed;
     expect(order).toEqual(['gate closed', 'claim returned']);
+  });
+});
+
+// A box told at install to be the main contact address (ONDERLING_PRIMARY_DEVICE=1) claimed it at EVERY start, so a
+// person who moved it to their phone in the app lost that at the box's next restart (ledger L773). The box now claims
+// at start only when no device holds it yet, or this one does.
+describe('a box claims the main contact address at start only when nobody else holds it', () => {
+  it('the decision', () => {
+    expect(claimAtStart({ wanted: true, held: null, myDeviceId: 'dev-box' })).toBe(true);
+    expect(claimAtStart({ wanted: true, held: { deviceId: 'dev-box', at: 1 }, myDeviceId: 'dev-box' })).toBe(true);
+    expect(claimAtStart({ wanted: true, held: { deviceId: 'dev-phone', at: 2 }, myDeviceId: 'dev-box' })).toBe(false);
+    expect(claimAtStart({ wanted: false, held: null, myDeviceId: 'dev-box' })).toBe(false);
+  });
+  it('held() reads the kept claim from the vault, before anything else asked for it', async () => {
+    const { choice: phone, vault } = rig({ myDeviceId: 'dev-phone' });
+    await phone.claim();
+    const { choice: box } = rig({ myDeviceId: 'dev-box', vault });
+    expect(box.current()).toBe(null);   // not loaded yet: current() alone would say nobody holds it
+    expect((await box.held())?.deviceId).toBe('dev-phone');
   });
 });

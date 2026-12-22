@@ -528,6 +528,8 @@ export function createNearbyRoomBinding({
         subscribeToInvites:  this.subscribeToInvites,
         subscribeToPresence: this.subscribeToPresence,
         announceLeaving:     (o) => this.announceLeaving(o),
+        // seen again (quiet ended, a level chosen, the radio on): my face to everyone connected, which lists me again
+        announceArriving:    () => this.announceFace(),
         subscribeToHeard:    (fn) => this.subscribeToHeard(fn),
         // an answer to my ask is shown under it (myAsks): the screen re-reads when one lands
         subscribeToAnswers:  this.subscribeToAnswers,

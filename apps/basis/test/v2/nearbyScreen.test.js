@@ -1091,12 +1091,13 @@ describe('a named person who leaves the view keeps their name for what they say 
 });
 
 describe('who chose to hide is not named by the name they hid', () => {
-  // Nobody and the radio off send a leave that HIDES; only a closed view keeps the name for what is said after. Quiet
-  // sends no leave at all (a ghost stays in the room); nothing would announce it again when quiet ends.
-  it('Nobody and radio off send a hidden leave; closing the view sends a plain one; quiet sends none', async () => {
+  // Nobody, Quiet and the radio off send a leave that HIDES ("quiet for now" promises they do not see you); only a
+  // closed view keeps the name for what is said after.
+  it('Quiet, Nobody and radio off send a hidden leave; closing the view sends a plain one', async () => {
     const said = [];
     let chosen = true;
-    const { screen } = build({ radio: null, levelChosen: () => chosen, announceLeaving: async (o) => { said.push(o?.hidden === true ? 'hidden' : 'plain'); } });
+    let r = 'on';
+    const { screen } = build({ radio: { get: () => r, set: (v) => { r = v; } }, levelChosen: () => chosen, announceLeaving: async (o) => { said.push(o?.hidden === true ? 'hidden' : 'plain'); } });
     screen.open(); await settle();
     screen.setQuiet(true);
     screen.setQuiet(false);
@@ -1105,7 +1106,7 @@ describe('who chose to hide is not named by the name they hid', () => {
     screen.setRadio('off');
     screen.setRadio('on');
     screen.close();
-    expect(said).toEqual(['hidden', 'hidden', 'plain']);
+    expect(said).toEqual(['hidden', 'hidden', 'hidden', 'plain']);
   });
 
   it('after a hidden leave an answer reads "Unnamed N"; after a closed view it keeps the name', async () => {
@@ -1146,5 +1147,31 @@ describe('nearbyStateLine: the one door to the Nearby menu', () => {
     const lines = [null, { publishing: true }, { degraded: true }, { radioOff: true }, { pending: true }, { unavailable: true }].map(nearbyStateLine);
     const keys = [...new Set(lines.flatMap((l) => [l.titleKey, l.bodyKey, l.doorKey]).filter(Boolean))];
     for (const k of keys) for (const tree of [EN, NL]) expect(at(tree, k), k).toBeTruthy();
+
+describe('going visible again is said to the room', () => {
+  // A hidden leave drops me from the others' lists until I arrive again; an open connection never arrives again, so
+  // ending quiet, choosing a level again and turning the radio back on each announce me (the room's presence, as a
+  // name change does). Without it a person who was quiet for a minute stayed off every list.
+  it('ending quiet, a chosen level and the radio back on each announce me; staying hidden does not', async () => {
+    const said = [];
+    let chosen = true;
+    let r = 'on';
+    const { screen } = build({
+      radio: { get: () => r, set: (v) => { r = v; } }, levelChosen: () => chosen,
+      announceLeaving: async () => { said.push('leave'); },
+      announceArriving: async () => { said.push('arrive'); },
+    });
+    screen.open(); await settle();
+    said.length = 0;
+    screen.setQuiet(true);  screen.setQuiet(false);
+    chosen = false; screen.levelChanged();
+    chosen = true;  screen.levelChanged();
+    screen.setRadio('off'); screen.setRadio('on');
+    expect(said).toEqual(['leave', 'arrive', 'leave', 'arrive', 'leave', 'arrive']);
+    said.length = 0;
+    screen.setQuiet(true);
+    chosen = false; screen.setQuiet(false);   // quiet ended, but no level chosen: still hidden, nothing announced
+    expect(said).toEqual(['leave']);
+    screen.close();
   });
 });

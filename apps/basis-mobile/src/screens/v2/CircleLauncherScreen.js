@@ -222,7 +222,7 @@ import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
 import { pickRowText } from '../../../../basis/src/v2/rowText.js';
-import { makeOpAvailability } from '../../../../basis/src/v2/opAvailability.js';
+import { makeOpAvailability, adminStateOf } from '../../../../basis/src/v2/opAvailability.js';
 import { composerReplyToStream } from '../../../../basis/src/v2/composerReply.js';
 import { cardSummary } from '../../../../basis/src/v2/cardSummary.js';
 import { mountPhoneAppOps } from '../../core/phoneAppOps.js';   // the lists + basis's ops on the waist, composed once
@@ -3798,9 +3798,11 @@ function CircleDetail({
     })();
     return () => { alive = false; };
   }, [circle?.id, policy]);
+  // `isAdmin`: null until the roster answers, so an admin-only act waits out of the "+" (web: circleApp's "+" builder)
   const circleAvailability = useMemo(() => makeOpAvailability({
     catalogue: catalogue ?? null, manifestsByOrigin, policy: policy ?? null, capabilityMatrix: circleCapMatrix,
-  }), [catalogue, manifestsByOrigin, policy, circleCapMatrix]);
+    isAdmin: mandateViewer.isAdmin,
+  }), [catalogue, manifestsByOrigin, policy, circleCapMatrix, mandateViewer.isAdmin]);
   // the open circle's screen blocks (materialized below); the "+" reads their types
   const [screenBlocks, setScreenBlocks] = useState(null);
   const attachEntries = useMemo(() => attachEntriesFor({
@@ -4215,7 +4217,7 @@ function CircleDetail({
         const mem = Array.isArray(res?.members) ? res.members : [];
         if (!cancelled) circleMembersRef.current = mem;
         const me = mem.find((m) => (m?.webid ?? m?.id) === webid);
-        isAdmin = me?.role === 'admin';
+        isAdmin = adminStateOf(me?.role ?? '');
         // Shared gate — decides the assistant-header strip from the raw roster (carries `relation`).
         if (!cancelled) setBotLabel(oneToOneBotLabel({ members: mem, selfWebid: webid, fallbackLabel: t('circle.view.bot_header') }));
       } catch { /* creator/own-row path still works; the handler gate is the real boundary */ }

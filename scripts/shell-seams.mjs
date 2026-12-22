@@ -562,6 +562,7 @@ export const SEAMS = Object.freeze([
   // (`surfaces.attach.presets`); a shell that dispatched the form's args alone would post every one as the default. The box
   // paints no "+".
   { id: 'plus-preset-args', pattern: /attachEntryArgs\(/, shells: ['web', 'mobile'], why: 'a "+" entry made from a preset must dispatch the args it fixes, or an offer is posted as an ask' },
+  { id: 'plus-admin-by-role', pattern: /adminStateOf\(/, shells: ['web', 'mobile'], why: 'an admin-only act (role: admin) is offered by the role the roster gives the viewer; a shell that skipped it offered the announcement to every member, or to no admin' },
   { id: 'plus-entry-pinnable', pattern: /attachEntryPinnable\(/, shells: ['web', 'mobile'], why: 'a bookmark is an address, never args: a preset entry offered "Pin to +" would open as its op\'s plain form, and a bookmark lookup by op alone would open the first preset' },
 ]);
 

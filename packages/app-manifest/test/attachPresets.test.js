@@ -55,3 +55,12 @@ describe('the validator reads presets', () => {
     expect(codes(manifest)).not.toContain('bad-attach-preset');
   });
 });
+
+describe('an op\'s role', () => {
+  it('only admin is a role an op may declare', () => {
+    const base = (role) => ({ app: 'x', version: '1', operations: [{ id: 'doIt', verb: 'add', params: [], role, surfaces: { ui: { control: 'button' } } }] });
+    const errs = (m) => (validateManifest(m)?.errors ?? []).filter((e) => e.code === 'bad-op-role');
+    expect(errs(base('admin'))).toEqual([]);
+    expect(errs(base('owner')).length).toBeGreaterThan(0);
+  });
+});

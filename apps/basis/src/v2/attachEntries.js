@@ -49,7 +49,12 @@ export function attachEntriesFor({ manifestsByOrigin = {}, availability = null, 
   return out
     .filter((e) => (Array.isArray(e.scopes) ? e.scopes : ['circle']).includes(scope))
     .filter((e) => (e.via === 'media' ? mediaWired : true))
-    .filter((e) => !availability || availability.of(e.opId).state !== 'hidden');
+    // an admin act waits until the roster says this viewer is one: greyed here would still tap, into a refusal
+    .filter((e) => {
+      if (!availability) return true;
+      const st = availability.of(e.opId);
+      return st.state !== 'hidden' && !(st.state === 'greyed' && st.reason === 'role');
+    });
 }
 
 export default attachEntriesFor;

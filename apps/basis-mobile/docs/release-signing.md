@@ -10,6 +10,9 @@ release key, chosen before the first person outside installs, and kept where it 
 One release key, held by the maintainer, signs the directly installed APK. The same key is given to Google Play as
 the app signing key, so an APK installed directly and a Play install are signed alike and can update each other.
 
+The key stays off the machines that build walk and test builds. The maintainer runs `scripts/release-apk.sh` on a
+machine that holds the key; no other build or release script calls it.
+
 ## Building
 
 ```sh
@@ -22,7 +25,8 @@ scripts/release-apk.sh
 The script:
 
 1. Checks the key and refuses a missing setting, a keystore that does not open, and the debug key that every Android
-   checkout carries (`android/app/debug.keystore`).
+   checkout carries (`android/app/debug.keystore`). It does not yet refuse the test key that walk builds are re-signed
+   with: that refusal is by its fingerprint, to be added once the fingerprint is recorded.
 2. Builds the APK and the app bundle (`.aab`, the format Play takes). Gradle signs both through its `release` signing
    config, which reads the key from those variables. The password reaches Gradle through the environment of that one
    process, never through a command line.

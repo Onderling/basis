@@ -225,6 +225,11 @@ export function validateManifest(manifest, opts = {}) {
     manifest.operations.forEach((op, i) => {
       validateOperation(op, `/operations/${i}`, manifest, errors, ids, opts);
       checkPlaces(op, op?.surfaces ?? {}, `/operations/${i}`, errors, `/operations/${i}/surfaces`);
+      // `role`: who may run it, the word the circle menu entries use. A surface that knows the viewer leaves it out for
+      // anyone else; the op's handler stays the gate.
+      if (op && op.role !== undefined && op.role !== 'admin') {
+        errors.push({ path: `/operations/${i}/role`, message: "an op's role, if given, is 'admin'", code: 'bad-op-role' });
+      }
     });
   }
 

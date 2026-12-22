@@ -8,8 +8,11 @@ const { assertSeededCardAllowed } = require('./e2eCardGuard.cjs');
 module.exports = ({ config }) => {
   // the e2e maker's test card is refused in any build not marked e2e: a person's feedback never goes to a test identity
   assertSeededCardAllowed(process.env);
+  // only a version that IS one: Expo's merge turns `appVersion: null` (a dirty tree) into `{}`, which every reader then
+  // printed as "[object Object]"; without the key they say "dev"
+  const appVersion = resolveAppVersion();
   return {
     ...config,
-    extra: { ...(config.extra ?? {}), appVersion: resolveAppVersion() },
+    extra: { ...(config.extra ?? {}), ...(typeof appVersion === 'string' && appVersion ? { appVersion } : {}) },
   };
 };

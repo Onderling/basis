@@ -121,3 +121,25 @@ describe("the circle's composition over the fan bucket", () => {
     expect([...bytes]).toEqual([5, 6, 7]);
   });
 });
+
+// THE FIRST COPY UNDER A KEY STAYS (Fable, 2026-12-22): every member reads the key in the post, so a member who could
+// overwrite it could spoil anyone's file with other sealed text (the opener then fails, for everyone). Neither the door
+// nor the poster's own put replaces what a key already holds.
+describe('a key already held', () => {
+  it("the door keeps the first copy; a member's second one under the same key is refused", async () => {
+    const blobs = memoryBlobs(); const refused = [];
+    const door = makeCircleMediaPeerHandler({ blobs, isMember: () => true, onRefused: (why) => refused.push(why) });
+    await door('ann', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('the real file') });
+    await door('mal', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('spoilt') });
+    expect(opener(blobs.m.get('k1abcdefgh'))).toBe('the real file');
+    expect(refused).toEqual(['already-held']);
+  });
+  it("the poster's own put does not replace a held key either, and fans nothing", async () => {
+    const blobs = memoryBlobs(); const fanned = [];
+    const bucket = createFanMediaBucket({ blobs, fan: async (m) => { fanned.push(m); return { sent: 1 }; } });
+    await blobs.put('k2abcdefgh', sealer('first'));
+    await expect(bucket.put('k2abcdefgh', sealer('second'))).rejects.toThrow(/already holds/);
+    expect(opener(blobs.m.get('k2abcdefgh'))).toBe('first');
+    expect(fanned).toEqual([]);
+  });
+});

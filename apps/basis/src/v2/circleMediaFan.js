@@ -52,6 +52,8 @@ export function createFanMediaBucket({ blobs, fan, maxBytes = FAN_FILE_MAX_BYTES
       if (typeof sealed !== 'string' || sealed.length > sealedCeiling(maxBytes)) {
         throw new Error(`fan bucket: the file is over the circle's file limit (${maxBytes} bytes)`);
       }
+      // the first copy under a key stays: a key is random, so one already held here is a replay or a spoil, never a file
+      if (await blobs.get(key)) throw new Error('fan bucket: this device already holds a file under that key');
       await blobs.put(key, sealed);
       await fan({ key, sealed });
     },
@@ -75,7 +77,7 @@ export function createFanMediaBucket({ blobs, fan, maxBytes = FAN_FILE_MAX_BYTES
 
 /**
  * A member's side: keep a fanned file's sealed text under its key. Only a sealing envelope, only under a key of the
- * shape uploadBlob makes; anything else is refused and kept nowhere.
+ * shape uploadBlob makes, and only the first copy under a key; anything else is refused and kept nowhere.
  *
  * @param {object} a
  * @param {{put:Function}} a.blobs  this device's store
@@ -88,6 +90,9 @@ export function keepFannedMedia({ blobs, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
     if (typeof key !== 'string' || !KEY_SHAPE.test(key)) return { kept: false, reason: 'bad-key' };
     if (!isSealed(sealed)) return { kept: false, reason: 'not-sealed' };
     if (sealed.length > sealedCeiling(maxBytes)) return { kept: false, reason: 'too-big' };
+    // THE FIRST COPY STAYS: every member reads the key in the post, so a second copy under it is a member spoiling
+    // someone's file (other sealed text, which the opener then fails on, for everyone), never a correction
+    if (await blobs.get(key)) return { kept: false, reason: 'already-held' };
     await blobs.put(key, sealed);
     return { kept: true };
   };

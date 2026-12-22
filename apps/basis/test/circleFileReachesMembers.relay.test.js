@@ -63,4 +63,22 @@ describe('over a relay', () => {
     expect(bytes.length).toBe(file.length);
     expect(bytes[1234]).toBe(file[1234]);
   }, 60_000);
+
+  it("a member's second copy under a key Bram holds does not replace his: the file still opens", async () => {
+    const bucket = createFanMediaBucket({
+      blobs: anna.blobs,
+      fan: ({ key, sealed }) => anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key, sealed }),
+    });
+    const up = await uploadBlob({ bytes: new Uint8Array([3, 1, 4, 1, 5]), bucket, sealer });
+    expect(await soon(() => bram.blobs.m.has(up.key))).toBe(true);
+    const refusedBefore = bram.refused.length;
+    // the same key, other sealed text, sent by a member as any hostile client would (the op, around the bucket)
+    await anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key: up.key, sealed: sealer('spoilt') });
+    expect(await soon(() => bram.refused.length > refusedBefore)).toBe(true);
+    expect(bram.refused.at(-1)).toBe('already-held');
+    const his = createFanMediaBucket({ blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
+    const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
+    const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
+    expect([...bytes]).toEqual([3, 1, 4, 1, 5]);
+  }, 60_000);
 });

@@ -329,6 +329,11 @@ export const SEAMS = Object.freeze([
   // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
   // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
   { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
+  // A CIRCLE FILE'S BYTES reach the members through the fan bucket each painting shell hands its circle media composition
+  // (src/v2/circleMediaFan.js); the members keep them through the door the inbound wiring builds over the same store. A
+  // shell that kept the session bucket would post pointers whose bytes never leave it. The box composes no content media
+  // (it posts no file and paints none), so it neither fans nor keeps one.
+  { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds

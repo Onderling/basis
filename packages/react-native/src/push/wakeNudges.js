@@ -35,12 +35,14 @@ export async function readWakeNudgesPref(asyncStorage) {
  * @param {{registerPushToken:Function, unregisterPushToken:Function}} a.relay  the transport facade's push half
  * @param {object} a.asyncStorage   AsyncStorage-shaped {getItem, setItem}
  * @param {string} [a.projectId]    EAS project id for the Expo token
- * @param {object} [a.deps]         injectables: {requestPermission, setup} (tests)
+ * @param {object} [a.deps]         injectables: {requestPermission, setup, inBuild} (inBuild: does this build carry push;
+ *                                  false = nothing is asked, flipped or registered)
  * @returns {{enable:Function, disable:Function, restore:Function}}
  */
 export function createWakeNudges({ agent, relay, asyncStorage, projectId, deps = {} } = {}) {
   const requestPermission = deps.requestPermission ?? requestPushPermission;
   const setup = deps.setup ?? setupPush;
+  const inBuild = typeof deps.inBuild === 'function' ? deps.inBuild : () => true;
   let teardown = null;   // the live bridge's teardown, held across enable/disable
 
   async function bringUp() {
@@ -61,6 +63,7 @@ export function createWakeNudges({ agent, relay, asyncStorage, projectId, deps =
   return {
     /** The person turned it ON: permission → token → relay registration → persist. */
     async enable() {
+      if (!inBuild()) return { ok: false, code: 'not-in-build' };
       const perm = await requestPermission();
       if (!perm?.granted) return { ok: false, code: 'permission-denied' };
       const up = await bringUp();
@@ -83,6 +86,7 @@ export function createWakeNudges({ agent, relay, asyncStorage, projectId, deps =
      *  the one prompt. A no there turns the switch off, so no later boot asks again; the person can
      *  turn it on in Settings. A dead relay leaves the switch as it was (the row shows the truth). */
     async restore() {
+      if (!inBuild()) return { restored: false, reason: 'not-in-build' };   // no prompt, no flip: the switch waits for push
       if (!(await readWakeNudgesPref(asyncStorage))) return { restored: false, reason: 'off' };
       const perm = await requestPermission();
       if (!perm?.granted) {

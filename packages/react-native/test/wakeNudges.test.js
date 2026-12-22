@@ -117,3 +117,19 @@ describe('wakeNudges', () => {
     expect(storage.map.get(WAKE_NUDGES_KEY)).toBe('on');   // intent stands; the row shows the live truth
   });
 });
+
+// A build without push (the phone's expo-notifications stand-in): no prompt, no flip, nothing at the relay; the
+// person's switch stays as it is for the build that has push (Fable 2026-12-22, L767).
+describe('wakeNudges in a build without push', () => {
+  it('restore and enable do nothing, and the switch stays as the person left it', async () => {
+    const storage = fakeStorage();
+    const relay = fakeRelay();
+    let asked = 0;
+    const w = createWakeNudges({ agent: {}, relay, asyncStorage: storage, deps: { inBuild: () => false, requestPermission: async () => { asked += 1; return { granted: false }; }, setup: fakeSetup().setup } });
+    expect(await w.restore()).toMatchObject({ restored: false, reason: 'not-in-build' });
+    expect(await w.enable()).toMatchObject({ ok: false, code: 'not-in-build' });
+    expect(asked).toBe(0);
+    expect(storage.map.has(WAKE_NUDGES_KEY)).toBe(false);
+    expect(relay.calls.registered).toHaveLength(0);
+  });
+});

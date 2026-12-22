@@ -34,8 +34,8 @@ const historyOf = (req) => JSON.stringify((req?.messages ?? []).slice(0, -1));
 // no conversation: not one turn of the person's or the assistant's. The thread itself may be there: an empty
 // conversation opens with what the "+" is (its intro, vandaag-plus-intro), drawn in the thread
 const noThread = async () => {
-  await waitFor(element(by.id('vandaag-plus-turn-you'))).not.toExist().withTimeout(5000);
-  await waitFor(element(by.id('vandaag-plus-turn-assistant'))).not.toExist().withTimeout(5000);
+  await waitFor(element(by.id('vandaag-plus-turn-you')).atIndex(0)).not.toExist().withTimeout(5000);   // atIndex: several turns are not one match
+  await waitFor(element(by.id('vandaag-plus-turn-assistant')).atIndex(0)).not.toExist().withTimeout(5000);
 };
 
 describe('the "+" story on the phone, the rest, with a stand-in model', () => {

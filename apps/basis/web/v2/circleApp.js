@@ -257,7 +257,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // the circle composer shows NO attach affordance. Swap point for real infra (S3/R2 +
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
-import { createFanMediaBucket } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -8469,7 +8469,8 @@ function showCircle(id, circle, policy) {
   // encode a picked image into the inbound-attachment shape + hold it pending.
   async function noticeboardAttach(file) {
     try {
-      const encoded = await encodeImageFile(file);
+      // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
+      const encoded = await encodeImageFile(file, { maxBytes: FAN_FILE_MAX_BYTES });
       if (!encoded) return;
       noticeboardPendingAttachment = { encoded, thumbnail: encoded.thumbnail, name: file?.name || '' };
     } catch (err) {

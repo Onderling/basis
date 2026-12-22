@@ -1147,6 +1147,8 @@ describe('nearbyStateLine: the one door to the Nearby menu', () => {
     const lines = [null, { publishing: true }, { degraded: true }, { radioOff: true }, { pending: true }, { unavailable: true }].map(nearbyStateLine);
     const keys = [...new Set(lines.flatMap((l) => [l.titleKey, l.bodyKey, l.doorKey]).filter(Boolean))];
     for (const k of keys) for (const tree of [EN, NL]) expect(at(tree, k), k).toBeTruthy();
+  });
+});
 
 describe('going visible again is said to the room', () => {
   // A hidden leave drops me from the others' lists until I arrive again; an open connection never arrives again, so

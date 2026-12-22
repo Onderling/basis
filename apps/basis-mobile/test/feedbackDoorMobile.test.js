@@ -15,7 +15,8 @@ describe('the feedback door on mobile', () => {
   it('the launcher hands the builtins the four seams, and opens the contact\'s thread with the draft', () => {
     const launcher = read('../src/screens/v2/CircleLauncherScreen.js');
     expect(launcher).toMatch(/openFeedback: \(\{ webid, draft \}\) => \{ openFeedbackThread\(webid, draft\)/);
-    expect(launcher).toMatch(/feedbackCard: process\.env\.EXPO_PUBLIC_SEEDED_CONTACT_CARD/);
+    expect(launcher).toMatch(/feedbackCard: FEEDBACK_CARD,/);   // the card, read once (src/core/feedbackCard.js)
+    expect(read('../src/core/feedbackCard.js')).toMatch(/FEEDBACK_CARD = process\.env\.EXPO_PUBLIC_SEEDED_CONTACT_CARD/);
     expect(launcher).toMatch(/appVersion: Constants\.expoConfig\?\.extra\?\.appVersion/);
     expect(launcher).toMatch(/draft=\{contactThread\?\.draft \?\? ''\}/);
     expect(read('../src/core/hostOps.js')).toMatch(/openFeedback, feedbackCard, appVersion, currentScreen,/);

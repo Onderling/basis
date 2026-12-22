@@ -21,6 +21,10 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // THE FEEDBACK CONTACT IS CALLED "FEEDBACK": the roster marks the row the build's feedback card names, and nameShown
+  // says the locale's word for it; a shell that reads the roster without its card shows the card's name (the maker's
+  // device, "Onderling", like the help bot). The box paints no contact names.
+  { id: 'feedback-contact-named', shells: ['web', 'mobile'], pattern: /feedbackCard: (?:SEEDED_CONTACT_CARD|FEEDBACK_CARD) \}/, why: 'without the card the roster cannot mark the feedback contact, and it is shown under its card name' },
   // THE WAKE SWITCH SHOWS WHAT THIS BUILD CAN: on by default (decisions 2026-07-31), so a phone build without push must
   // show it off and greyed (wakeSwitchShown + pushBuilt into the route), never on while nothing can wake the phone. The
   // web has no push path (canWakePush: false) and the box no switch.

@@ -9,9 +9,13 @@
  */
 import { test, expect } from '@playwright/test';
 import { bootCircle } from './helpers.js';
+import { seededContactWebid } from '../src/v2/seededContact.js';
 
 test.setTimeout(120_000);
 const WITH_CARD = Boolean(process.env.VITE_SEEDED_CONTACT_CARD);
+// the feedback contact is found by the person the card names, never by its name (the app calls it "Feedback"
+// whatever the card says)
+const FEEDBACK_WEBID = seededContactWebid(process.env.VITE_SEEDED_CONTACT_CARD ?? null);
 
 /** the door's offer, answered yes: the person adds the Feedback contact with their own tap */
 const acceptOffer = (page) => page.on('dialog', (d) => { if (/Feedback/.test(d.message())) d.accept().catch(() => {}); else d.dismiss().catch(() => {}); });
@@ -27,6 +31,8 @@ test('Instellingen → Feedback geven opens the thread, prefilled', async ({ pag
   await expect(composer(page)).toHaveValue(/^\[instellingen · .+\] $/, { timeout: 20_000 });
   // the thread is the feedback contact's (its card names it: the Feedback persona; an older card named the maker)
   await expect(composer(page)).toHaveAttribute('placeholder', /Feedback|onderling-feedback|Onderling/);
+  // …and it is CALLED by the locale's word, whatever its card says (circle.feedback.contact_name)
+  await expect(page.locator('.cc-cthread__title')).toHaveText(/\bFeedback$/);
 });
 
 test('/feedback in a circle opens the thread, names no circle, and posts nothing to the circle', async ({ page }) => {
@@ -73,11 +79,11 @@ test('a build WITHOUT a card: the door stays and says so, honestly', async ({ pa
 
 test('offered, never seeded: a boot and a reload add nobody; a no adds nothing; a yes adds it', async ({ page }) => {
   test.skip(!WITH_CARD, 'a build with a feedback card (VITE_SEEDED_CONTACT_CARD)');
-  const inBook = () => page.evaluate(async () => {
+  const inBook = () => page.evaluate(async (webid) => {
     const r = await window.onderlingCall('pinboard', 'listContacts', {});
     const rows = r?.items ?? r?.contacts ?? [];
-    return rows.some((c) => /Feedback/.test(String(c?.handle ?? c?.displayName ?? '')));
-  });
+    return rows.some((c) => c?.webid === webid);
+  }, FEEDBACK_WEBID);
   await page.goto('/');
   await page.waitForFunction(() => typeof window.onderlingCall === 'function', null, { timeout: 60_000 });
   await page.waitForTimeout(4000);   // past the boot's own work, where the card used to be added

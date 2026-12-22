@@ -92,7 +92,7 @@ export const BASIS_USER_PARAMS = [
   // AsyncStorage key (the device-params consolidation's exemplar). DEVICE scope: a wake token is
   // per install. The Settings CONTROL is the proper door (it runs the whole permission→token→relay
   // chain); a raw form write converges at the next boot's restore.
-  { key: 'wake.nudges',                         scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: false },
+  { key: 'wake.nudges',                         scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: true },   // on by default: decisions 2026-07-31
   // "Never share my global address" — consolidated from the bare cc.shareNknAddress key. The register
   // read is now the ENFORCED value everywhere (realAgent's contact-QR gate reads it live); before the
   // consolidation the enforcement sites read an opt no shell ever passed — the setting was UI-only.

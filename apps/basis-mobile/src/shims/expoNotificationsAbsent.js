@@ -15,6 +15,9 @@
  * entry — the real modules then resolve and `getNativePushState` reports truthfully.
  */
 
+/** This module stands in for push that is not in the build: `pushInThisBuild` (nativePush.js) reads this. */
+export const absent = true;
+
 /** `Device.isDevice !== false` is the simulator check; `null` here means "cannot tell". */
 export const isDevice = null;
 
@@ -26,4 +29,4 @@ export async function getExpoPushTokenAsync() {
   throw new Error('expo-notifications is not part of this build');
 }
 export function setNotificationHandler() { /* no-op */ }
-export default { isDevice, getPermissionsAsync, requestPermissionsAsync, getExpoPushTokenAsync, setNotificationHandler };
+export default { absent, isDevice, getPermissionsAsync, requestPermissionsAsync, getExpoPushTokenAsync, setNotificationHandler };

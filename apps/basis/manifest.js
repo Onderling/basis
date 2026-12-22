@@ -633,11 +633,12 @@ export const basisManifest = {
           labelKey: 'circle.settings.relayEndpoint', hintKey: 'circle.mydata.relay_hint',
           enabledWhen: 'always',
         },
-        // Wake nudges — device-scoped, OFF by default (silence-by-default). Enabling registers this
-        // device's push token on the relay so a pending message can send a CONTENTLESS wake through
-        // the platform's push service; the hint says exactly what that service learns (that something
-        // is pending, and when — never from whom or what). Greys out where the platform has no OS
-        // push path (web: an open tab already receives live).
+        // Wake nudges — device-scoped, ON by default (docs/decisions.md 2026-07-31: off by default would
+        // leave most people silently without notifications). On registers this device's push token on
+        // the relay so a pending message can send a CONTENTLESS wake through the platform's push
+        // service; the hint says what that service learns (that something is pending, and when — never
+        // from whom or what) and what the relay you use learns (that your circles there are one
+        // device). Greys out where the platform has no OS push path (web: an open tab receives live).
         {
           id: 'wake-nudges', kind: 'toggle', scope: 'device',
           opId: 'wake-nudges', arg: 'enabled', stateKey: 'wakeNudges',

@@ -146,6 +146,7 @@ import { VaultAsyncStorage } from '@onderling/react-native/identity/VaultAsyncSt
 import { RootKeyStoreVault } from '@onderling/vault';
 import { makeSecureStoreRootKeyStore } from './secureStoreRootKeyStore.js';
 import { makeDeviceLockPresence } from './deviceLockPresence.js';
+import { pushInThisBuild } from '../v2/nativePush.js';
 
 async function loadCreateRealHouseholdAgent() {
   const mod = await import('../../../basis/src/core/agent/realAgent.js');
@@ -929,6 +930,8 @@ export async function bootAgentBundle(opts = {}) {
         relay: agent.relay,
         asyncStorage: registerStore,
         projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
+        // a build without push (expo-notifications is its stand-in): nothing is asked, flipped or registered
+        deps: { inBuild: () => pushInThisBuild() },
       });
       wakeNudges.restore()
         .then((r) => { if (r.restored) console.log('[cc/boot] wake-nudges: token re-registered on the relay'); })

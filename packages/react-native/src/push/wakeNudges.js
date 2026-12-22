@@ -74,10 +74,12 @@ export function createWakeNudges({ agent, relay, asyncStorage, projectId, deps =
 
     /** The person turned it OFF: forget at the relay, tear the bridge down, persist. */
     async disable() {
-      try { await relay.unregisterPushToken(); } catch { /* relay may be gone — off is off locally regardless */ }
+      // the choice first: off is off locally at once. The relay is told when it can be (RelayTransport waits for a
+      // connection, which a phone without a connection point never has), never awaited here.
+      try { await asyncStorage.setItem(WAKE_NUDGES_KEY, 'off'); } catch { /* best-effort */ }
+      try { Promise.resolve(relay.unregisterPushToken()).catch(() => {}); } catch { /* relay may be gone */ }
       try { await teardown?.(); } catch { /* best-effort */ }
       teardown = null;
-      try { await asyncStorage.setItem(WAKE_NUDGES_KEY, 'off'); } catch { /* best-effort */ }
       return { ok: true };
     },
 

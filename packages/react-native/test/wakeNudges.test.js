@@ -133,3 +133,19 @@ describe('wakeNudges in a build without push', () => {
     expect(relay.calls.registered).toHaveLength(0);
   });
 });
+
+// OFF IS OFF AT ONCE, ALSO WITHOUT A CONNECTION (2026-12-22, a Samsung walk). disable() awaited the relay's unregister
+// before it saved "off", and RelayTransport waits for a connection first: on a phone with no connection point the
+// switch never went off. The relay is told when it can be; the person's choice is saved first.
+describe('wakeNudges.disable without a connection', () => {
+  it('saves off and resolves while the relay never answers, and still asks the relay to forget the token', async () => {
+    const storage = fakeStorage(new Map([[WAKE_NUDGES_KEY, 'on']]));
+    let asked = 0;
+    const relay = { registerPushToken: async () => {}, unregisterPushToken: () => { asked += 1; return new Promise(() => {}); } };
+    const w = createWakeNudges({ agent: {}, relay, asyncStorage: storage, deps: { requestPermission: grantedPerm, setup: fakeSetup().setup } });
+    const done = await Promise.race([w.disable().then(() => 'resolved'), new Promise((r) => setTimeout(() => r('hung'), 200))]);
+    expect(done).toBe('resolved');
+    expect(await readWakeNudgesPref(storage)).toBe(false);
+    expect(asked).toBe(1);
+  });
+});

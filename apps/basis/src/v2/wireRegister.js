@@ -67,7 +67,7 @@ export const WIRE_SERVES = Object.freeze(['member', 'own', 'contact', 'code']);
 /** What a handled entry's handler may write (`writes`): the stores, by what a person would call them. */
 export const WIRE_STORES = Object.freeze([
   'thread', 'book', 'pair-roster', 'requests', 'peer-graph', 'shared-with-me', 'delivery-state', 'calendar', 'roster',
-  'circles', 'screens', 'grants', 'revocations', 'circle-log', 'recipes', 'circle-key',
+  'circles', 'screens', 'grants', 'revocations', 'circle-log', 'recipes', 'circle-key', 'circle-files',
 ]);
 
 function row(home, fields, extra = {}) {
@@ -158,6 +158,8 @@ export const WIRE = Object.freeze({
   'circle-governance-broadcast': row('circle', BROADCAST, { inMap: true, admits: 'member', writes: ['circle-log'] }),
   'circle-address-announce': row('circle', { type: 'string?', circleId: 'string?', groupId: 'string?', announcements: 'list?', msgId: 'string?', noWake: 'boolean?', ts: 'number?' }, { inMap: true, admits: 'member', writes: ['roster', 'circle-key'] }),
   'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['recipes'], v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
+  // a circle file's sealed bytes, fanned once by the member who posted it; kept in the device blob store (circleMediaFan.js)
+  'circle-media-bytes':    row('circle', { circleId: 'string', msgId: 'string', ts: 'number', key: 'string', sealed: 'string', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['circle-files'] }),
   'circle-chat-catchup-request': row('circle', CONTENT_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CONTENT_REQUEST_ROW }),
   'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch', ...CATCHUP_BATCH_ROW }),
   'circle-chat-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),

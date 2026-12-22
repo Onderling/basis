@@ -72,3 +72,26 @@ describe('the fan cap', () => {
     await expect(uploadBlob({ bytes: new Uint8Array(FAN_FILE_MAX_BYTES * 2), bucket, sealer })).rejects.toThrow(/over the circle's file limit/);
   });
 });
+
+// THE MEMBER'S DOOR: a file's bytes are kept only from a member of THAT circle (the person address carries a circle's
+// broadcast, and the wire authorizes it against no roster), and every shell gets the door from the one inbound wiring.
+import { makeCircleMediaPeerHandler } from '../../src/v2/circleMediaFan.js';
+import { buildInboundWiring } from '../../src/v2/inboundWiring.js';
+describe('the circle-media-bytes door', () => {
+  const sealed = sealer('abc');
+  it('keeps from a member of that circle, refuses anyone else, and says why', async () => {
+    const blobs = memoryBlobs(); const refused = [];
+    const door = makeCircleMediaPeerHandler({ blobs, isMember: (cid, addr) => cid === 'c1' && addr === 'ann', onRefused: (why) => refused.push(why) });
+    await door('ann', { circleId: 'c1', key: 'k1abcdefgh', sealed });
+    await door('mal', { circleId: 'c1', key: 'k2abcdefgh', sealed });
+    await door('ann', { circleId: 'c2', key: 'k3abcdefgh', sealed });
+    expect([...blobs.m.keys()]).toEqual(['k1abcdefgh']);
+    expect(refused).toEqual(['not-a-member', 'not-a-member']);
+  });
+  it('the inbound wiring every shell builds carries the door when it is handed the device store', () => {
+    const blobs = memoryBlobs();
+    const { handlers } = buildInboundWiring({ agent: { isMemberOf: () => true }, callSkill: async () => ({}), circleMedia: { blobs } });
+    expect(typeof handlers['circle-media-bytes']).toBe('function');
+    expect(buildInboundWiring({ agent: {}, callSkill: async () => ({}) }).handlers['circle-media-bytes']).toBeUndefined();
+  });
+});

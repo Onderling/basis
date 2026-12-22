@@ -88,3 +88,24 @@ export function keepFannedMedia({ blobs, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
     return { kept: true };
   };
 }
+
+/**
+ * The `circle-media-bytes` door: a fanned file is kept only from a member of THAT circle on this device's roster (a
+ * circle's broadcast arrives at the person address, which the wire authorizes against no roster). Built once, in
+ * `buildInboundWiring`, for every shell.
+ *
+ * @param {object} a
+ * @param {{put:Function}} a.blobs
+ * @param {(circleId:string, addr:string)=>boolean} a.isMember
+ * @param {(reason:string)=>void} [a.onRefused]
+ * @returns {(fromAddr:string, payload:object)=>Promise<void>}
+ */
+export function makeCircleMediaPeerHandler({ blobs, isMember, onRefused = () => {}, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
+  const keep = keepFannedMedia({ blobs, maxBytes });
+  return async function circleMediaDoor(fromAddr, payload) {
+    const circleId = payload?.circleId;
+    if (typeof circleId !== 'string' || typeof isMember !== 'function' || !isMember(circleId, fromAddr)) { onRefused('not-a-member'); return; }
+    const r = await keep(payload);
+    if (!r.kept) onRefused(r.reason);
+  };
+}

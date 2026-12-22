@@ -1,8 +1,9 @@
 /* global device, element, by, waitFor, expect */
-// THE WAKE SWITCH SAYS WHAT THIS BUILD CAN (ledger L767, Fable 2026-12-22). Wake signals are on by default
-// (docs/decisions.md 2026-07-31), but a phone build without push (expo-notifications is its stand-in: metro.config.js)
-// cannot wake the phone. There the switch in a circle's settings is greyed and OFF, with its own sentence, and the
-// first start asked nothing. A build WITH push: this walk is to be turned round then (on, and tappable).
+// THE WAKE SWITCH SAYS WHAT THIS BUILD CAN (Fable 2026-12-22). Wake signals are on by default (docs/decisions.md
+// 2026-07-31), and the phone build carries push (expo-notifications, since 2026-12-22): the switch in a circle's
+// settings is ON and tappable, with the sentence that names Expo's and Google's push services, and never the
+// "this version cannot" sentence of a build without push. Detox installs with every permission granted, so the
+// first start's one notification question is answered before it is asked.
 // Runs against the RELEASE APK; deletes the app, so emulator only (or a phone given for it).
 
 const { launch, soon, tapSoon, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
@@ -12,13 +13,13 @@ const CIRCLE_EN = require('../../basis/src/locales/circle.en.json');
 let peer = null;
 let ready = null;
 
-describe('the wake switch on a phone build without push', () => {
+describe('the wake switch on a phone build with push', () => {
   beforeAll(async () => {
     emulatorOnly('wakeSwitch');
     peer = await startPeer(['--circle', 'Wekker Kring']);
     ready = peer.ready;
     await launch({ fresh: true });
-    await firstBoot();   // a prompt for notifications here would stop this: nothing may ask
+    await firstBoot();
   });
 
   afterAll(async () => {
@@ -29,7 +30,7 @@ describe('the wake switch on a phone build without push', () => {
     await joinByInvite({ invite: ready.invite, circleId: ready.circleId, shot: 'wake-01-join' });
   });
 
-  it('in the circle settings, the switch is greyed and off, and says this version cannot wake the phone yet', async () => {
+  it('in the circle settings, the switch is on and tappable, and names the push services', async () => {
     await backToLauncher();
     await tapSoon(by.id(`circle-tile-${ready.circleId}`), 30_000);
     await tapSoon(by.id('circle-detail-more'), 30_000);
@@ -47,9 +48,15 @@ describe('the wake switch on a phone build without push', () => {
     }
     await expect(element(open)).toExist();
     await element(by.id('circle-settings-scroll')).scrollTo('top');
-    await waitFor(element(by.id('control-wake-nudges-disabled'))).toBeVisible().whileElement(by.id('circle-settings-scroll')).scroll(200, 'down');
-    await expect(element(by.id('control-wake-nudges-switch'))).toHaveToggleValue(false);
-    await expect(element(by.text(CIRCLE_EN.settings.wakeNudges_not_built.text))).toExist();
-    await device.takeScreenshot('wake-02-greyed-off');
+    await waitFor(element(by.id('control-wake-nudges'))).toBeVisible().whileElement(by.id('circle-settings-scroll')).scroll(200, 'down');
+    await expect(element(by.id('control-wake-nudges-disabled'))).not.toExist();
+    await expect(element(by.id('control-wake-nudges-switch'))).toHaveToggleValue(true);
+    await expect(element(by.text(CIRCLE_EN.settings.wakeNudges_hint.text))).toExist();
+    await expect(element(by.text(CIRCLE_EN.settings.wakeNudges_not_built.text))).not.toExist();
+    await device.takeScreenshot('wake-02-on');
+    // tappable: off is off at once (it forgets the token at the relay)
+    await element(by.id('control-wake-nudges-switch')).tap();
+    await waitFor(element(by.id('control-wake-nudges-switch'))).toHaveToggleValue(false).withTimeout(10_000);
+    await device.takeScreenshot('wake-03-off');
   });
 });

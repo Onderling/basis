@@ -117,6 +117,23 @@ A task marked done stays done when a change made to it earlier reaches a device 
 What you do: in a busy moment, let one person change the title, the date or the notes of a task at a time. A lost
 change can simply be made again.
 
+## What waits for someone who is away
+
+A message for someone whose phone is off or offline waits, sealed, on your own phone and at the connection point you
+share, for at most a day. When they come back within that day it arrives. After a day it is gone, and your phone shows
+it as not sent. While it waits, the chat says so ("Not sent yet: waiting for a connection", or "Sent to 3 of 5"), and
+"Their app has it" once it arrived.
+
+A connection point keeps only so much for one person who is away. When that share is full, or the connection point
+itself is full, it takes no more for now; your phone keeps the message and tries again within the same day. A new
+member's first messages are held in a smaller share until their phone has connected once.
+
+Without a connection point, and with NKN switched off, nobody can reach you, and the app says so on Today. This test
+version does not wake a phone whose app is closed: messages come in when you open it.
+
+What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
+has it".
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

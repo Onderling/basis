@@ -7,7 +7,7 @@
 // Runs against an E2E release APK (`npm run detox:build:e2e`: the build carries the maker's card); deletes the app, so
 // emulator only.
 
-const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly, openOnboardingStrip } = require('./support/ui');
+const { tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly, openOnboardingStrip } = require('./support/ui');
 const { startPeer } = require('./support/peer');
 const MAKER = require('./support/makerCard.fixture.json');
 
@@ -60,9 +60,7 @@ describe('feedback from the phone: the door, the maker receives it, the answer c
     await tapSoon(by.id('circle-detail-composer-send'));
     // adding the feedback contact is the person's own tap (the platform's confirm)
     // (its button reads circle.confirm.accept: "Confirm")
-    const which = await firstOf([by.text('Confirm'), by.text('CONFIRM')], 20_000);
-    if (which < 0) { await device.takeScreenshot('fb-02a-no-offer'); throw new Error('the feedback door asked nothing'); }
-    await element([by.text('Confirm'), by.text('CONFIRM')][which]).tap();
+    if (!await tapAlertButton('Confirm')) { await device.takeScreenshot('fb-02a-no-offer'); throw new Error('the feedback door asked nothing'); }
     await soon(by.id('contact-thread-input'), 30_000);
     await device.takeScreenshot('fb-02-thread');
   });

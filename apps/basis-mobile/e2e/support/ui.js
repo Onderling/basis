@@ -91,4 +91,16 @@ function emulatorOnly(name) {
   }
 }
 
-module.exports = { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };
+/**
+ * Tap a button of the platform's own alert by its words. Android paints those buttons in capitals ("CONFIRM") and,
+ * depending on the device, a text matcher sees either spelling; returns false when neither showed within `ms`.
+ */
+async function tapAlertButton(word, ms = 20_000) {
+  const spellings = [by.text(word), by.text(word.toUpperCase())];
+  const which = await firstOf(spellings, ms);
+  if (which < 0) return false;
+  await element(spellings[which]).tap();
+  return true;
+}
+
+module.exports = { tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };

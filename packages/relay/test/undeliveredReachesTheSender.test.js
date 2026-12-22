@@ -28,6 +28,17 @@ afterEach(async () => { try { await stop?.(); } finally { stop = null; } });
 
 const settle = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
+/** An address that registered on the relay once and went away: the relay holds only for addresses it knows. */
+async function registeredThenAway(url) {
+  const identity = await AgentIdentity.generate(throwawayVault());
+  const tx = new RelayTransport({ identity, relayUrl: url });
+  await tx.connect();
+  await settle();
+  await tx.disconnect?.();
+  await settle();
+  return identity.pubKey;
+}
+
 describe('the relay tells the sender it gave up', () => {
   it('delivers an `undelivered` notice naming the sender\'s own message', async () => {
     // A tiny queue cap is the deterministic way to force a give-up: the second message to an offline
@@ -42,8 +53,8 @@ describe('the relay tells the sender it gave up', () => {
     await tx.connect();
     await settle();
 
-    // nobody has ever registered this address, so both sends queue
-    const absent = (await AgentIdentity.generate(throwawayVault())).pubKey;
+    // registered here once and gone: both sends queue
+    const absent = await registeredThenAway(url);
     await tx.sendOneWay(absent, { hello: 1, msgId: 'chat-msg-1', subtype: 'circle-chat' });
     await tx.sendOneWay(absent, { hello: 2, msgId: 'chat-msg-2', subtype: 'circle-chat' });
     await settle();
@@ -71,7 +82,7 @@ describe('an id-less payload is reported by its envelope id — the app never tr
     const tx = new RelayTransport({ identity, relayUrl: `ws://127.0.0.1:${relay.port}`, onUndelivered: (i) => seen.push(i) });
     await tx.connect();
     await settle();
-    const absent = (await AgentIdentity.generate(throwawayVault())).pubKey;
+    const absent = await registeredThenAway(`ws://127.0.0.1:${relay.port}`);
     await tx.sendOneWay(absent, { hello: 1 });
     await tx.sendOneWay(absent, { hello: 2 });
     await settle();
@@ -92,11 +103,30 @@ describe('a message over the relay-wide byte cap is refused, and the sender hear
     const tx = new RelayTransport({ identity, relayUrl: `ws://127.0.0.1:${relay.port}`, onUndelivered: (i) => seen.push(i) });
     await tx.connect();
     await settle();
-    const absent = (await AgentIdentity.generate(throwawayVault())).pubKey;
+    const absent = await registeredThenAway(`ws://127.0.0.1:${relay.port}`);
     await tx.sendOneWay(absent, { msgId: 'big-1', subtype: 'circle-chat', body: 'x'.repeat(3_000) });
     await settle();
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ reason: 'relay-bytes-full', msgId: 'big-1', to: absent });
     await tx.disconnect?.();
   }, 20_000);
+});
+
+// NOTHING WAITS FOR A MADE-UP ADDRESS (second opinion 2026-12-22): holding for any address was the cheap way to fill the
+// relay. An address that never registered here is refused at once, and the sender hears why, over a real socket.
+describe('a message for an address that never registered on this relay', () => {
+  it('is refused, and the sender hears address-unknown', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1' });
+    stop = () => relay.stop();
+    const identity = await AgentIdentity.generate(throwawayVault());
+    const seen = [];
+    const tx = new RelayTransport({ identity, relayUrl: `ws://127.0.0.1:${relay.port}`, onUndelivered: (i) => seen.push(i) });
+    await tx.connect();
+    await settle();
+    const madeUp = (await AgentIdentity.generate(throwawayVault())).pubKey;
+    await tx.sendOneWay(madeUp, { hello: 1, msgId: 'for-nobody' });
+    await settle(300);
+    expect(seen[0]).toMatchObject({ reason: 'address-unknown', msgId: 'for-nobody', to: madeUp });
+    await tx.disconnect?.();
+  });
 });

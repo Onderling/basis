@@ -14,6 +14,7 @@ import { View, Text, Pressable, StyleSheet, Image, Modal } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { pickAndEncodeImage } from '../../v2/attachmentPicker.js';
+import { FAN_FILE_MAX_BYTES } from '../../../../basis/src/v2/circleMediaFan.js';
 // embeds[] — cross-object reference chips ("See also"), shared with web.
 import { embedChipsOf, embedTypeLabelKey, shortRef, screenForEmbedType } from '../../../../basis/src/v2/embedChips.js';
 import { enrichEmbedsWithTitles } from '../../../../basis/src/v2/embedResolve.js';
@@ -142,7 +143,8 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
   // S5 — pick + encode an image into the inbound-attachment shape, held pending.
   const attachImage = useCallback(async () => {
     try {
-      const att = await pickAndEncodeImage();
+      // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
+      const att = await pickAndEncodeImage({ maxBytes: FAN_FILE_MAX_BYTES });
       if (att) setAttachment(att);
     } catch { setError('circle.noticeboard.post_failed'); }
   }, []);

@@ -37,3 +37,12 @@ describe("the phone's circle media composition", () => {
     expect(calls[0].args.sealed.startsWith('fp1:')).toBe(true);
   });
 });
+
+// THE PHONE ENCODES A CIRCLE FILE FOR THE FAN'S CAP: two places hold the number, so the test holds them to one.
+describe("the phone's picture for a circle", () => {
+  it("the chat picker's preset aims at the fan bucket's cap", async () => {
+    const { MEDIA_PRESET } = await import('../src/core/mediaPicker.js');
+    const { FAN_FILE_MAX_BYTES } = await import('../../basis/src/v2/circleMediaFan.js');
+    expect(MEDIA_PRESET.maxBytes).toBe(FAN_FILE_MAX_BYTES);
+  });
+});

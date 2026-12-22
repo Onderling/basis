@@ -685,7 +685,7 @@ export default function CircleLauncherScreen({
       const pushBuilt = pushInThisBuild();
       setCircleTransport({ mode, relayUrl, relayConnected: !!relayUrl, canWakePush: true, pushBuilt, wakeNudges: wakeSwitchShown({ on: wakeNudges, pushBuilt }) });
     } catch { setCircleTransport(null); }
-  }, []);
+  }, [bundle]);
   useEffect(() => { loadCircleTransport(); }, [loadCircleTransport]);
   // Device-scoped settings controls (transport-mode · relay endpoint) dispatch as built-ins here —
   // the SAME handlers the /set-relay + /transport-mode composer built-ins use (invariants #1/#2).

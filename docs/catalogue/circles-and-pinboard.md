@@ -32,6 +32,9 @@ catalogue baseline until it is.
   new code, used up, or expired.
 - Post a small file in a circle (up to about 150 KB) and have it reach every member's device, sealed: the post shows
   the thumbnail at once, the file once its bytes have arrived.
+- See whether a noticeboard post they wrote has left this device: written with no connection, it says "Nog niet verzonden: wacht op een
+  verbinding" under it ("bezig met versturen" for the first half minute), and the line goes when the copy goes out.
+  Nothing is said once it left. Web and phone, from one follower of the log (`apps/basis/src/v2/itemDelivery.js`).
 
 ## Where
 

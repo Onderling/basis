@@ -41,8 +41,9 @@ a box is one directory, one compose project (`onderling`) and one timer, and a s
 all three.
 
 Which roles SHOULD share a machine is a different question, and one pairing is wrong outside a test:
-**your own always-on device (`assistant`, the `personal` profile) does not belong on the machine that runs
-the public relay.** The relay box has 80 and 443 open to the world by design; the device holds the person's
+**your own always-on device (`assistant`, the `personal` profile: your companion, as docs/architecture.md defines
+it) does not belong on the machine that runs the public relay.** A household bot's box (`ONDERLING_PROFILE_KIND=function`)
+is the bot's node, not a companion. The relay box has 80 and 443 open to the world by design; the device holds the person's
 profile keys, their contacts' keys and the content of every circle they are in, and needs no open port at
 all — it only dials out. Putting the thing that holds the keys on the one machine that is exposed is the
 pairing to avoid; a second small VPS is the cheap fix. (A co-located device also rebuilds the whole app image
@@ -51,7 +52,10 @@ Reaching the relay from a role on the same box works by its public name (`wss://
 2026-09-18 from inside a container: 8/8 smoke); the internal name `ws://relay:8787` also connects but is
 the URL the device would then ADVERTISE on its contact card, which nobody outside can dial — use the public name.
 
-## A household's agenda links (the companion serves them, through the relay)
+## A household's agenda links (the `companion` role serves them, through the relay)
+
+The `companion` role below is the companion-node app, which is being retired: serving these files becomes a role of
+its own. Until then, "the companion" in this section means that role, not your always-on device.
 
 A household bot can give each person their agenda as a link for a calendar app (`/agenda-link`, behind the admin's
 `/huishouden agenda on`). The files are kept by the household's **companion**, sealed to a key only each link carries

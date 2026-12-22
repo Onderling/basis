@@ -665,6 +665,10 @@
 .circle-view__bubble-delivery--pending { color: var(--ink-soft); }
 .circle-view__bubble-delivery--failed  { color: var(--danger); cursor: pointer; }
 .circle-view__bubble-delivery--failed:hover { text-decoration: underline; }
+/* the line under an item written here that has not left this device (a list row, a task, an entry, a post): quiet while it
+   waits, the danger colour once it stopped, as the bubble's chip */
+.item-delivery-line { flex-basis: 100%; margin: 2px 0 0; font-size: 0.8em; color: var(--ink-soft); }
+.item-delivery-line--failed, .item-delivery-line--undeliverable { color: var(--danger); }
 .circle-view__composer { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px 0 4px; border-top: 1px solid var(--line); margin-top: 4px; }
 /* the composer's "+" opens as a SHEET above the composer — a card of its own that wraps its acts — never inline in the
    row, where it squeezed the input to a sliver (screen walk, 2026-10-22) */
@@ -1663,9 +1667,9 @@
 /* Nearby's gear and the menu behind it (one menu: the state line opens it too) */
 .circle-nearby__top { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
 .circle-nearby__top .circle-nearby__title { margin: 0; }
-.circle-nearby__gear { flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
-.circle-nearby__gear::before { content: '⚙'; }
-.circle-nearby__visibility-title { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; }
+.circle-nearby__visibility-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.circle-nearby__visibility-door { color: var(--accent, var(--ink)); text-decoration: underline; white-space: nowrap; }
+.circle-nearby__visibility-door::after { content: ' ›'; }
 .circle-nearby__menu { margin: 8px 0 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .circle-nearby__menu-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .circle-nearby__menu-title { font-weight: 700; }

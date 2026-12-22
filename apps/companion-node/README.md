@@ -1,5 +1,10 @@
 # companion-node
 
+> **Being retired.** The companion is your always-on device: the same agent as your phone, joined with add-a-device
+> (docs/architecture.md, the Surfaces home; docs/decisions.md 2026-11-10). This app, with its own key, owner claim and
+> owner-signed pod token, is the original and goes: Folio moves to your device as you, the radio to the device, the
+> agenda files and the media edge to roles of their own; the claim, its card, its vault and `/manage` are deleted.
+
 A user-hostable Node process that **remotely hosts Folio's already-relocatable
 (`runtime:'browser'`) pod-file agent**, reachable by the user's own devices over
 the mesh, acting on their pod. Everything from the skill-wire down already

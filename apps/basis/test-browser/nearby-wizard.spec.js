@@ -98,7 +98,7 @@ test('the three steps: visible as yourself, a card with the offers left on it, t
   await expect(wz.locator('.circle-nearby__wizard-head')).toHaveText('In de buurt · stap 1 van 3');
   await expect(wz.locator('.circle-nearby__wizard-title')).toHaveText('Wil je hier zichtbaar zijn?');
   await expect(wz.locator('.circle-nearby__wizard-self')).toHaveText('Frits · jijzelf');
-  await expect(page.locator('.circle-nearby__gear')).toBeHidden();
+  await expect(page.locator('.circle-nearby__visibility'), 'no door to the menu while the wizard is the page').toHaveCount(0);
   await expect(page.locator('.circle-nearby__tabs'), 'while open the wizard is the page').toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('wizard-1.png'), fullPage: true });
   await wz.locator('[data-press="yes"]').click();
@@ -127,7 +127,7 @@ test('the three steps: visible as yourself, a card with the offers left on it, t
   await wz.locator('[data-press="done"]').click();
   await expect(page.locator('.circle-nearby__wizard')).toHaveCount(0);
   await expect(page.locator('.circle-nearby__tab')).toHaveCount(2);
-  await expect(page.locator('.circle-nearby__gear')).toBeVisible();
+  await expect(page.locator('.circle-nearby__visibility-title'), 'after the wizard the state line is the door').toBeVisible();
   expect((await state(page)).allows.chat).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('after-wizard.png'), fullPage: true });
   expect(errs).toEqual([]);

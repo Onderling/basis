@@ -18,7 +18,8 @@ describe('renderCircleNoticeboard', () => {
     input.value = '  ladder te leen  ';
     el.querySelector('.cc-noticeboard__composer').dispatchEvent(new Event('submit'));
     expect(onPost).toHaveBeenCalledWith({ intent: 'offer', text: 'ladder te leen' });
-    expect(input.value).toBe('');
+    // the words stay until the post lands: the host clears them then (sendKeepingWords), never the view on submit
+    expect(input.value).toBe('  ladder te leen  ');
   });
 
   it('an intent pill tap fires onIntent', () => {

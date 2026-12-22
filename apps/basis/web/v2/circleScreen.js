@@ -24,6 +24,7 @@
  */
 
 import { blockEmptyLine, blockOpensWhole, blockHidden } from '../../src/v2/blockTitle.js';
+import { paintItemLine } from './itemDeliveryLine.js';
 import { paintFace } from './faceView.js';
 import { labelShown } from '../../src/v2/personLabel.js';
 import { agendaGroups, taskGroups } from '../../src/v2/dayShape.js';
@@ -57,7 +58,7 @@ import { onboardingStripLine } from '../../src/v2/onboardingStrip.js';
  *        person's pages: a capped block opened whole)
  * @returns {HTMLElement}
  */
-export function renderCircleScreen(container, { blocks = [], t, refreshing = false, onAction, onEmbedOpen, highlightRef, onMore } = {}) {
+export function renderCircleScreen(container, { blocks = [], t, refreshing = false, onAction, onEmbedOpen, highlightRef, onMore, deliveryOf = null } = {}) {
   const tr = translatorOr(t, 'circleScreen.js');
   container.innerHTML = '';
   container.classList.add('circle-screen');
@@ -81,7 +82,7 @@ export function renderCircleScreen(container, { blocks = [], t, refreshing = fal
   }
 
   for (const block of blocks) {
-    const section = renderBlock(block, { tr, onAction, onEmbedOpen, highlightRef });
+    const section = renderBlock(block, { tr, onAction, onEmbedOpen, highlightRef, deliveryOf });
     // a capped block on the person's pages: "meer" opens it whole (`onMore(blockId)`, given by the host)
     if (typeof onMore === 'function' && blockOpensWhole(block)) {
       const more = document.createElement('button');
@@ -136,7 +137,7 @@ function blockName(block, tr) {
   return block.titleKey ? tr(block.titleKey) : block.type;
 }
 
-function renderBlock(block, { tr, onAction, onEmbedOpen, highlightRef }) {
+function renderBlock(block, { tr, onAction, onEmbedOpen, highlightRef, deliveryOf = null }) {
   const section = document.createElement('section');
   section.className = `circle-screen__block circle-screen__block--${block.type}`;
   if (COMPACTABLE_TYPES.has(block.type) && block.config?.compact === true) {
@@ -167,15 +168,15 @@ function renderBlock(block, { tr, onAction, onEmbedOpen, highlightRef }) {
     case 'announcement': renderAnnouncement(section, block, tr); break;
     case 'text':         renderText(section, block, tr);         break;
     case 'photo':        renderPhoto(section, block, tr);        break;
-    case 'noticeboard':  renderNoticeboard(section, block, tr);  break;
+    case 'noticeboard':  renderNoticeboard(section, block, tr, deliveryOf);  break;
     case 'calendar':       renderAgenda(section, block, tr, highlightRef, onAction);       break;
-    case 'tasks':        renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction); break;
-    case 'lists':        renderLists(section, block, tr, onAction); break;
+    case 'tasks':        renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction, deliveryOf); break;
+    case 'lists':        renderLists(section, block, tr, onAction, deliveryOf); break;
     // ONE block for any item type across circles: chores and appointments in their own painters, any other type a list
     case 'items':
-      if (block.content?.noun === 'task') renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction);
+      if (block.content?.noun === 'task') renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction, deliveryOf);
       else if (block.content?.noun === 'calendar-event') renderAgenda(section, block, tr, highlightRef, onAction);
-      else renderItems(section, block, tr, onAction);
+      else renderItems(section, block, tr, onAction, deliveryOf);
       break;
     case 'rules':        renderRules(section, block, tr);        break;
     case 'forYou':       renderForYou(section, block, tr, onAction);       break;
@@ -401,7 +402,10 @@ function renderAgents(section, block, tr, onAction) {
   section.appendChild(list);
 }
 
-function renderNoticeboard(section, block, tr) {
+/** The line under an item written here that has not left this device: the shell's `deliveryOf(item)`, one builder. */
+function itemLine(li, deliveryOf, item, tr) { paintItemLine(li, item, deliveryOf, tr); }
+
+function renderNoticeboard(section, block, tr, deliveryOf = null) {
   const title = document.createElement('h3');
   title.className = 'circle-screen__block-title';
   title.textContent = tr('circle.recipe.block.noticeboard');
@@ -427,6 +431,7 @@ function renderNoticeboard(section, block, tr) {
     text.className = 'circle-screen__noticeboard-text';
     text.textContent = pickRowText(row);
     li.appendChild(text);
+    itemLine(li, deliveryOf, row, tr);
     list.appendChild(li);
   }
   section.appendChild(list);
@@ -486,7 +491,7 @@ function renderAgenda(section, block, tr, highlightRef, onAction) {
 }
 
 /** The circle's lists: each list's name, then its open entries, each a card with its one act (tick it off). */
-function renderLists(section, block, tr, onAction) {
+function renderLists(section, block, tr, onAction, deliveryOf = null) {
   const title = document.createElement('h3');
   title.className = 'circle-screen__block-title';
   title.textContent = tr(block.titleKey ?? 'circle.recipe.block.lists');
@@ -513,6 +518,7 @@ function renderLists(section, block, tr, onAction) {
       text.className = 'circle-screen__list-text';
       text.textContent = e.label ?? '';
       li.appendChild(text);
+      itemLine(li, deliveryOf, e, tr);
       primaryButton(li, e, 'list-item', tr, onAction);
       ul.appendChild(li);
     }
@@ -684,7 +690,7 @@ function paintOnboardingCards(section, cards, tr, onAction) {
   }
 }
 
-function renderItems(section, block, tr, onAction) {
+function renderItems(section, block, tr, onAction, deliveryOf = null) {
   const title = document.createElement('h3');
   title.className = 'circle-screen__block-title';
   title.textContent = block.titleKey ? tr(block.titleKey) : nounHeading(tr, block.content?.noun ?? '');
@@ -704,6 +710,7 @@ function renderItems(section, block, tr, onAction) {
     const text = document.createElement('span');
     text.textContent = it.label ?? '';
     li.appendChild(text);
+    itemLine(li, deliveryOf, it, tr);
     openableOwn(li, it, block.content?.noun ?? null, onAction);
     primaryButton(li, it, block.content?.noun ?? null, tr, onAction);
     list.appendChild(li);
@@ -711,7 +718,7 @@ function renderItems(section, block, tr, onAction) {
   section.appendChild(list);
 }
 
-function renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction) {
+function renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction, deliveryOf = null) {
   const title = document.createElement('h3');
   title.className = 'circle-screen__block-title';
   title.textContent = tr(block.titleKey ?? 'circle.recipe.block.tasks');
@@ -765,6 +772,7 @@ function renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction) {
       li.appendChild(wrap);
     }
     primaryButton(li, task, 'task', tr, onAction);
+    itemLine(li, deliveryOf, task, tr);
     (task.done ? doneList : list).appendChild(li);
   }
   section.appendChild(list);

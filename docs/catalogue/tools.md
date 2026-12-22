@@ -1,8 +1,8 @@
 # Tools
 
 A circle uses an outside TOOLBOX: a program that offers TOOLS (one callable function each), answers when asked, keeps
-nothing of the circle and acts for nobody. The household bot is the circle's companion: the always-on node a toolbox is
-called from, with doors (Telegram, the bot's thread in Basis, a screen) that a person's act comes in through. This page
+nothing of the circle and acts for nobody. The household bot's node is the always-on node a toolbox is called from
+(the bot's own, not a person's companion), with doors (Telegram, the bot's thread in Basis, a screen) that a person's act comes in through. This page
 was started 2026-11-18 with the first toolbox, a grocery search.
 
 ## What a person can do

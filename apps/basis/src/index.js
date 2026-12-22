@@ -80,7 +80,7 @@ export { circleSourcesFromAgent, makeResolvingCallSkill, DEFAULT_CIRCLE_ORIGINS 
 export { loadCircleItems, normalizeContentItem }      from './v2/circleContent.js';
 export { quickCreateCircle }                          from './v2/circleCreate.js';
 export { itemCircleId, isInCircle, scopeItems }       from './v2/circleScope.js';
-export { scopePinboardCallSkill, scopedWriteFailureKey, keepForCircle, SCOPED_WRITE_OPS, SCOPED_LIST_OPS, isNoticeboardPost, responderChoices, noticeboardIntentOf, NOTICEBOARD_INTENTS, SYSTEM_PINBOARD_TYPES, NOTICEBOARD_REFRESH_EVENTS } from './v2/circlePinboardScope.js';
+export { scopePinboardCallSkill, scopedWriteFailureKey, sendKeepingWords, keepForCircle, SCOPED_WRITE_OPS, SCOPED_LIST_OPS, isNoticeboardPost, responderChoices, noticeboardIntentOf, NOTICEBOARD_INTENTS, SYSTEM_PINBOARD_TYPES, NOTICEBOARD_REFRESH_EVENTS } from './v2/circlePinboardScope.js';
 export { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, SealingKeyPairMissingError, isSealedPosture, sealedAnswer, memberStatusReader } from './v2/circlePodProducer.js';
 export { checkKeyAudience, runKeyAudienceCheck } from './v2/keyAudienceCheck.js';
 export { createPodReadBack } from './v2/podReadBack.js';
@@ -253,7 +253,7 @@ export {
 export { createProximitySession, nearbyActions } from './v2/circleProximity.js';
 export { makeNearbySessionAdapter }             from './v2/nearbyDiscoverability.js';
 export { createNetworkChangeWatcher }           from './v2/networkChangeWatcher.js';
-export { createNearbyScreen, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyVisibilityKey }
+export { createNearbyScreen, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyVisibilityKey, nearbyStateLine }
                                                 from './v2/nearbyScreen.js';
 export {
   createAsk, isAskLive, evaluateIncomingAsk, askActions, answerAsk,

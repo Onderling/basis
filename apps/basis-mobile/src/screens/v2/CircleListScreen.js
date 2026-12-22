@@ -16,11 +16,13 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from './themeContext.js';
 import { buildScreenModel, audienceScopeLine } from '../../../../basis/src/v2/screenModel.js';
 import { t } from '../../core/localisation.js';
-import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import ThemedTextInput from './ThemedTextInput.js';
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 export default function CircleListScreen({
   items = [], categoryField, searchFields, labelField, defaultAudience, manifestsByOrigin, appOrigin, capabilityMatrix = [],
-  title, onRowAction, onRowOpen, onClose, circleNameOf = null,
+  title, onRowAction, onRowOpen, onClose, circleNameOf = null, circleId = null,
 }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -35,9 +37,11 @@ export default function CircleListScreen({
   // it was silently dropped), so a view like agents (labelField 'name')
   // labels its rows the same as web.
   // `defaultAudience`: the section's declared audience — the model filters by it (web hands the same), and says so below
+  // a row written here that has not left this device says so (shared: followItemDelivery + the model's deliveryOf)
+  const deliveryOf = useItemDeliveryOf(circleId);
   const shared = { items, categoryField, searchFields, labelField, defaultAudience, manifestsByOrigin, appOrigin, capabilityMatrix };
-  const model = useMemo(() => buildScreenModel({ ...shared, query, activeCategories }),
-    [items, categoryField, labelField, defaultAudience, appOrigin, capabilityMatrix, query, activeCategories]);
+  const model = useMemo(() => buildScreenModel({ ...shared, query, activeCategories, deliveryOf }),
+    [items, categoryField, labelField, defaultAudience, appOrigin, capabilityMatrix, query, activeCategories, deliveryOf]);
   const allCats = useMemo(() => buildScreenModel(shared).categories, [items, categoryField, labelField, appOrigin, capabilityMatrix]);
   // which circle the list is shared with, by name where the launcher knows it (the shared line, web alike; ledger L747)
   const scopeLine = audienceScopeLine(model.audienceScope, { nameOf: circleNameOf, t });
@@ -106,6 +110,7 @@ export default function CircleListScreen({
             ) : (
               <Text style={styles.rowLabel}>{row.label}</Text>
             )}
+            <ItemDeliveryLine presentation={row.delivery ?? null} itemId={row.item?.id ?? ''} style={{ width: '100%' }} />
             {(row.actions || []).map((a) => (
               <Pressable key={a.id} disabled={!!a.disabled}
                 onPress={() => { if (!a.disabled && typeof onRowAction === 'function') onRowAction({ opId: a.opId, itemId: a.itemId }); }}

@@ -79,7 +79,7 @@ import {
   makeAfterClaimHook,
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
-  nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
+  nearbyStateLine, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
   createConnectionPoints, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPointByHand, withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
   // "My things" private notes-list.
   myThingsFromListFiles,
@@ -5166,12 +5166,12 @@ function CircleDetail({
           // α.1e — render the materialized recipe blocks.  CircleScreenView
           // handles per-block status (ok / empty / error) + top-level
           // empty-state when no recipe is set up yet.
-          <CircleScreenView blocks={screenBlocks} onAction={onScreenAction}
+          <CircleScreenView circleId={circle?.id ?? null} blocks={screenBlocks} onAction={onScreenAction}
             onEmbedOpen={({ screen, ref }) => { if (screen) setScreenPanel({ screen, highlightRef: ref }); }} />
         ) : activeTab === 'noticeboard' ? (
           // S1 #1 — the circle noticeboard (its own composer + post list), scoped to
           // the open circle (S4 per-circle restructure — see pinboardCall above).
-          <CircleNoticeboard callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
+          <CircleNoticeboard circleId={circle?.id ?? null} callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
             readOnlyNote={gate.canClose ? t(gate.noteKey) : null} onCloseRemoved={gate.canClose ? onCloseRemoved : null}
             contactChannel={contactChannel}
             notePeer={notePeer}
@@ -5393,6 +5393,7 @@ function CircleDetail({
             ) : listScreenData ? (
               /* the interactive list-screen (owns its own scroll + search). */
               <CircleListScreen
+                circleId={circle?.id ?? null}
                 items={listScreenData.items}
                 categoryField={listScreenData.categoryField}
                 searchFields={listScreenData.searchFields}
@@ -5423,7 +5424,7 @@ function CircleDetail({
             ) : (
               <ScrollView keyboardShouldPersistTaps="handled" ref={panelScrollRef}>
                 <View ref={panelContentRef} collapsable={false}>
-                  <CircleScreenView blocks={panelBlocks} highlightRef={screenPanel?.highlightRef}
+                  <CircleScreenView circleId={circle?.id ?? null} blocks={panelBlocks} highlightRef={screenPanel?.highlightRef}
                     highlightRowRef={highlightRowRef} onHighlightLayout={scrollPanelToHighlight}
                     onEmbedOpen={({ screen, ref }) => { if (screen) setScreenPanel({ screen, highlightRef: ref }); }} />
                 </View>
@@ -6408,7 +6409,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
 //     the screen asked for. The disagreement case ("hidden" but still announcing) outranks the rest.
 //   • per-row ACTIONS, already decided on the row by `nearbyActions`. This renderer only labels them.
 
-// `NEARBY_ACTION_LABELS` + `nearbyVisibilityKey` are imported from the basis app above — one definition,
+// `NEARBY_ACTION_LABELS` + `nearbyStateLine` are imported from the basis app above — one definition,
 // so web and mobile cannot drift on what a row offers or on when the "still visible" warning fires.
 /**
  * What the room self offers, as a switch that copies it into the card as chips the person can remove (a prefill they
@@ -6518,7 +6519,7 @@ function NearbyScreen({
   const rows       = Array.isArray(model?.rows) ? model.rows : [];
   const own        = model?.ownProfile ?? {};
   const headerText = model?.headerLabel ?? '';
-  const visKey     = nearbyVisibilityKey(model?.visibility);
+  const stateLine  = nearbyStateLine(model?.visibility);   // the one door to the Nearby menu, shared with web
   const asks       = Array.isArray(model?.asks) ? model.asks : [];
   const [draft, setDraft] = useState('');
   const allows     = model?.allows ?? { card: false, chat: false };
@@ -6846,7 +6847,7 @@ function NearbyScreen({
     },
   };
   if (wizard) {
-    // THE FIRST TIME: while the wizard is open it is the page (no gear, no tabs); its last line says where the gear holds it all
+    // THE FIRST TIME: while the wizard is open it is the page (no state line, no tabs); its last line says where it all opens again
     return (
       <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
         <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
@@ -6859,32 +6860,27 @@ function NearbyScreen({
     // below it sat at the bottom edge, unreachable): the peers are sized to their content and everything scrolls together.
     <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
       {/* no "← circles": Nearby is a tab of its own, not a page under Circles */}
-      {/* the title, and the gear right after it (not at the right edge: the header's controls are there) */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('circle.nearbyScreen.menu_title')} testID="nearby-gear" style={styles.nearbyAction} onPress={() => setMenuView((v) => (v ? null : 'main'))}>
-          <Text style={styles.nearbyActionText}>⚙</Text>
-        </Pressable>
-      </View>
-      {visKey ? (
-        // One line for the state, and it opens the gear menu (one menu, no second sheet). A degraded state keeps its
-        // sentence in view: that one is a warning, not an explanation.
-        <Pressable
-          style={[styles.nearbyBanner, visKey === 'still_visible' ? styles.nearbyBannerAlert : null]}
-          testID={`nearby-visibility-${visKey}`}
-          accessibilityRole={visKey === 'still_visible' ? 'alert' : 'button'}
-          onPress={() => setMenuView('main')}
-        >
-          <Text style={styles.nearbyBannerTitle}>{t(`circle.nearbyScreen.${visKey}_title`)}</Text>
-          {visKey === 'still_visible' ? (
-            <Text style={styles.muted}>{t(`circle.nearbyScreen.${visKey}_body`)}</Text>
-          ) : null}
-        </Pressable>
-      ) : null}
+      {/* the title alone: Nearby has no gear, the state line below is the door to its menu (`nearbyStateLine`) */}
+      <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
+      {/* Always there, and it ends in a word that reads as a door. A degraded state keeps its sentence in view: that one is
+          a warning, not an explanation. */}
+      <Pressable
+        style={[styles.nearbyBanner, stateLine.alert ? styles.nearbyBannerAlert : null]}
+        testID={`nearby-visibility-${stateLine.key}`}
+        accessibilityRole={stateLine.alert ? 'alert' : 'button'}
+        accessibilityLabel={`${t(stateLine.titleKey)}: ${t('circle.nearbyScreen.menu_title')}`}
+        onPress={() => setMenuView((v) => (v ? null : 'main'))}
+      >
+        <View style={styles.nearbyBannerRow}>
+          <Text style={[styles.nearbyBannerTitle, { flexShrink: 1 }]}>{t(stateLine.titleKey)}</Text>
+          <Text style={styles.nearbyBannerDoor}>{t(stateLine.doorKey)} ›</Text>
+        </View>
+        {stateLine.bodyKey ? <Text style={styles.muted}>{t(stateLine.bodyKey)}</Text> : null}
+      </Pressable>
       {/* The header line already says "nobody nearby" when the room is empty — the model swaps it
           in at zero peers — so there is no second empty-state line under it. */}
       <Text style={styles.muted}>{headerText}</Text>
-      {/* BEHIND THE GEAR (`nearbyMenu`, shared with web): how you are here, what you show, the chat, the introduction. */}
+      {/* THE NEARBY MENU, behind the state line (`nearbyMenu`, shared with web): how you are here, what you show, the chat, the introduction. */}
       {menuView ? (
         <View style={styles.nearbyAsks} testID="nearby-menu" accessibilityLabel={t(menu.titleKey)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -7267,6 +7263,8 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   nearbyBanner:      { marginTop: 8, marginBottom: 4, padding: 10, borderRadius: 8, backgroundColor: theme.color.paper2, borderWidth: 1, borderColor: theme.color.line },
   nearbyBannerAlert: { borderColor: theme.color.danger, borderWidth: 2 },
   nearbyBannerTitle: { fontSize: 13, fontWeight: '600', color: theme.color.ink, marginBottom: 2 },
+  nearbyBannerRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  nearbyBannerDoor:  { fontSize: 13, fontWeight: '600', color: theme.color.accentInk, textDecorationLine: 'underline' },
   nearbyActions:     { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
   nearbyAsks:        { marginTop: 12, paddingHorizontal: 2 },
   nearbyAsk:         { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.color.line },

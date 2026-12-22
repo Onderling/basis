@@ -206,7 +206,8 @@ test('the gear menu: the state line and the gear open it; Even stil hides you, Z
   const menu = page.locator('.circle-nearby__menu');
   await expect(menu).toBeHidden();
   await expect(page.locator('.circle-nearby__mine'), 'nothing about you stands on the page').toHaveCount(0);
-  await page.locator('.circle-nearby__gear').click();
+  await expect(page.locator('.circle-nearby__gear'), 'one gear: the global Settings').toHaveCount(0);
+  await page.locator('.circle-nearby__visibility-title').click();   // the state line is the door
   await expect(menu).toBeVisible();
   await expect(menu.locator('.circle-nearby__menu-title')).toHaveText('In de buurt instellen');
   await expect(menu.locator('.circle-nearby__here-label')).toHaveText(['Zichtbaar', 'Even stil', 'Helemaal uit']);

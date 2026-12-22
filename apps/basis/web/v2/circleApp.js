@@ -48,7 +48,7 @@ import { readTestModel, testModelProviders } from '../../src/v2/testModel.js';
 import { startsWhenFramed } from '../../src/web/ownWindow.js';
 import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
   parseInput, mergeManifests, resolveDispatch, runDispatch, scopeReadyDispatch,
-  scopePinboardCallSkill, scopedWriteFailureKey, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
+  scopePinboardCallSkill, sendKeepingWords, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
   circleStoreMode,
   isNoticeboardPost,
   NOTICEBOARD_REFRESH_EVENTS,
@@ -229,6 +229,8 @@ import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
 } from '../../src/v2/deliverySettings.js';
 import { createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION } from '../../src/v2/addressFallback.js';
+import { followItemDelivery } from '../../src/v2/itemDelivery.js';
+import { repaintItemLines } from './itemDeliveryLine.js';
 import { membersStillWithoutAddress } from '../../src/v2/missingAddresses.js';
 import { setAddressFallbackReportHook } from '@onderling-app/pinboard';
 import { conversationKindsOf, knownConversationKindsOf, showsInConversation } from '../../src/v2/conversationKinds.js';
@@ -1450,6 +1452,10 @@ const pullRosterForCircle = async ({ circleId }) => {
 // msgId 'pending' → 'sent' | 'failed' as broadcastCircleMessage
 // resolves; the circle renderer reads it at render time.
 const deliveryStateMap = createAppDeliveryMap();   // the substrate map + the 'waiting for a connection' words
+// the line under an item written here that has not left (a list row, a task, a post): the same map, followed from the log
+let itemDelivery = null;
+/** The line for an item, in its own circle (a cross-circle block names it), else the circle on screen. */
+const itemDeliveryOf = (item) => itemDelivery?.presentationOf(item?.circleId ?? getActiveCircle?.() ?? null, item?.id) ?? null;
 // …and REDRAW when a RECEIPT advances a message. `broadcastFanOut` announces its own transitions
 // (`onChange: rerender`), so the receipt was the one writer with nothing to announce it: it arrived, the
 // map advanced to `stored`, and the bubble kept saying "maybe received" until an unrelated render
@@ -4724,7 +4730,7 @@ let _vandaagOnMore;
 function paintVandaagBlocks(blocks) {
   if (!_vandaagBody || !_vandaagBody.isConnected) return;
   _screenViewBlocks = blocks;
-  renderCircleScreen(_vandaagBody, { blocks, t, refreshing: false, onAction: onScreenAction, onMore: _vandaagOnMore });
+  renderCircleScreen(_vandaagBody, { blocks, t, refreshing: false, onAction: onScreenAction, onMore: _vandaagOnMore, deliveryOf: itemDeliveryOf });
 }
 
 async function showScreens() {
@@ -4815,7 +4821,7 @@ async function _showVandaag({ landing = false } = {}) {
   if (token !== _showActiveScreenToken) return;
   if (Array.isArray(cached)) {
     _screenViewBlocks = cached;
-    renderCircleScreen(body, { blocks: cached, t, refreshing: true, onAction: onScreenAction, onMore });
+    renderCircleScreen(body, { blocks: cached, t, refreshing: true, onAction: onScreenAction, onMore, deliveryOf: itemDeliveryOf });
   } else {
     renderCircleScreen(body, { blocks: null, t });
   }
@@ -4836,7 +4842,7 @@ async function _showVandaag({ landing = false } = {}) {
   // read, so the live read normally replaces it at once; a landing before that keeps the kept day and is not kept
   const view = keptPictureView({ kept: Array.isArray(cached) ? cached : null, live: blocks, caughtUp: _circlesKnown });
   _screenViewBlocks = view.value ?? [];
-  renderCircleScreen(body, { blocks: _screenViewBlocks, t, refreshing: view.refreshing, onAction: onScreenAction, onMore });
+  renderCircleScreen(body, { blocks: _screenViewBlocks, t, refreshing: view.refreshing, onAction: onScreenAction, onMore, deliveryOf: itemDeliveryOf });
   if (cacheKey && mayKeepPicture({ caughtUp: _circlesKnown })) screenBlocksCache.set(cacheKey, blocks).catch(() => { /* ignore */ });
 }
 
@@ -7573,6 +7579,8 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
         circleNameOf: (id) => (circlesCache ?? []).find((c) => c?.id === id)?.name ?? null,
         onRowAction: ({ opId, itemId }) => { try { overlay.remove(); } catch { /* */ } circleDispatchReady?.({ opId, args: { id: itemId } }); },
         onRowOpen,
+        // a row written here that has not left this device says so (shared: followItemDelivery + the screen model)
+        deliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? circleId, item?.id) ?? null,
       });
     } catch { body.textContent = t('circle.screen.empty'); }
     return;
@@ -7583,7 +7591,7 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
     const mat = await materializeBlock({ block, circleId, hostOps: { callSkill: rawCallSkill, eventLog, circles: circlesCache, fetchImpl: circleAuthedFetch || undefined } });
     // highlightRef — when this panel was opened from a "See also" chip, scroll
     // to + flash the referenced item once its block has materialized.
-    renderCircleScreen(body, { blocks: [mat], t, highlightRef });
+    renderCircleScreen(body, { blocks: [mat], t, highlightRef, deliveryOf: itemDeliveryOf });
   } catch { renderCircleScreen(body, { blocks: [], t }); }
 }
 
@@ -8217,6 +8225,7 @@ function showCircle(id, circle, policy) {
   let noticeboardPosts = [];
   let noticeboardIntent = 'ask';
   let noticeboardBusy = false;
+  let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
   // circle by the explicit `circleId` arg the tasks resolver reads). Refreshed on open,
@@ -8479,17 +8488,17 @@ function showCircle(id, circle, policy) {
   }
 
   async function noticeboardPost({ intent, text, dueAt }) {
+    noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
-    try {
-      await pinboardCall('pinboard', 'postRequest', {
-        intent, text,
-        ...(dueAt ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending.encoded] } : {}),
-      });
-      noticeboardPendingAttachment = null;   // consumed on success; keep it on failure so the user can retry
-    }
-    catch (err) { globalThis.alert?.(t(scopedWriteFailureKey(err))); }
+    const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
+      intent, text,
+      ...(dueAt ? { dueAt } : {}),
+      ...(pending ? { attachments: [pending.encoded] } : {}),
+    }));
+    // consumed when it landed; on a refusal the words and the image stay so the person can post again
+    if (landed) { noticeboardDraft = ''; noticeboardPendingAttachment = null; }
+    else globalThis.alert?.(t(failureKey));
     noticeboardBusy = false;
     await loadNoticeboard();
   }
@@ -8710,6 +8719,8 @@ function showCircle(id, circle, policy) {
     }
     renderCircleView(rootEl, {
       noRelay: !_relayKnownNow,
+      // a task, an entry or a post written here that has not left this device says so (shared: followItemDelivery)
+      itemDeliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? id, item?.id) ?? null,
       circle, rows, t,
       // §8 — report another member's message to the admins (a governance `message` report).
       onReportMessage: (msgId, row) => {
@@ -8816,6 +8827,8 @@ function showCircle(id, circle, policy) {
         intent:   noticeboardIntent,
         busy:     noticeboardBusy,
         onPost:   noticeboardPost,
+        draft:    noticeboardDraft,
+        onDraft:  (v) => { noticeboardDraft = v; },
         onAction: noticeboardAction,
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME
@@ -10840,6 +10853,14 @@ async function boot() {
       // circle-open re-fan pushes what is still owed.
       try { rehydrateDeliveryState({ eventLog, deliveryMap: deliveryStateMap, localActor: LOCAL_ACTOR }); }
       catch { /* the live ladder still works from here on */ }
+      try {
+        itemDelivery?.stop();
+        itemDelivery = followItemDelivery({ eventLog, deliveryMap: deliveryStateMap });
+        // an item's line moved (it waits, its copy went out): the rows on screen marked as that item repaint their line
+        // alone, wherever they are (a list, a task, a post); never a full render, which would rebuild the composer
+        itemDelivery.subscribe((circleId, itemId) => { repaintItemLines(document, itemId, itemDelivery?.presentationOf(circleId, itemId) ?? null, t); });
+      }
+      catch { /* an item then shows no line; it still syncs */ }
       tryConnectPeerTransport(agent, peerMessageRouter).catch(() => { /* logged inside */ });
 
       // OBJ-2 S1c-shell — feed the household no-pod sync roster from a circle's

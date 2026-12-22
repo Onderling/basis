@@ -23,6 +23,7 @@
     "circle-key-statement": {"home":"circle","v":1,"fields":"circleId:string event:object msgId:string? noWake:boolean? subtype:string ts:number?"},
     "circle-membership-broadcast": {"home":"circle","v":1,"fields":"circleId:string event:object msgId:string? noWake:boolean? subtype:string ts:number?"},
     "circle-membership-catchup-batch": {"home":"circle","v":3,"fields":"announcement:object? asker:string? circleId:string done:boolean? more:boolean? seq:number? statements:list subtype:string","additive":"one more optional field, the answering member's own announcement, sent only when the question asked for it; an older build ignores it"},
+    "circle-media-bytes": {"home":"circle","v":1,"fields":"circleId:string fromActor:string? key:string msgId:string sealed:string subtype:string ts:number"},
     "circle-membership-catchup-request": {"home":"circle","v":3,"fields":"answerEmpty:boolean? asker:string? circleId:string frontier:list? limit:number? subtype:string withOwnAddress:boolean?","additive":"one more optional field, withOwnAddress, sent only by a restored circle asking a stranger back; an older build ignores it"},
     "circle-recipe-broadcast": {"home":"circle","v":2,"fields":"circleId:string fromActor:string? msgId:string recipe:object subtype:string ts:number","additive":"the sender already sent fromActor (the register named it late); a receiver never reads it"},
     "circle-report-broadcast": {"home":"circle","v":1,"fields":"circleId:string event:object msgId:string? noWake:boolean? subtype:string ts:number?"},

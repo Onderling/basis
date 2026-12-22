@@ -80,6 +80,7 @@ export const SCAN_SCHEMES = Object.freeze({
   [CONNECT_SCHEME]:    'screen',
   [LINK_OFFER_SCHEME]: 'botlink',
   'basis://':          'not: the app\'s own deep link (the sign-in callback); never a code to scan',
+  'circle-fan://':     'not: a read of a circle file this device holds, handed from the gate to openBlob; never a code to scan',
 });
 
 /**

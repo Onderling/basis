@@ -16,7 +16,7 @@
  * around it in transit, the device store's own seal at rest (`sealedBlobStore`).
  *
  * The cap is a COST, not an envelope: the secure agent splits a payload too big for one envelope (peerChunking.js),
- * but every member gets a copy, and the relay holds 5 MB for one away address (#2001). At ~150 KB a member away for a
+ * but every member gets a copy, and the relay holds 5 MB for one away address. At ~150 KB a member away for a
  * while can be sent twenty-odd files (~225 KB each, sealed) before the relay refuses the next. A larger file is the poster fetch's
  * (the bytes from the poster while both are on); this bucket refuses it rather than fan it.
  */

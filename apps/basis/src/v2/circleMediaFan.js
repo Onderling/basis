@@ -111,10 +111,17 @@ export function keepFannedMedia({ blobs, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
  */
 export function makeCircleMediaPeerHandler({ blobs, isMember, onRefused = () => {}, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
   const keep = keepFannedMedia({ blobs, maxBytes });
+  // NOT TAKEN is said, as every peer handler says it (peerRouter's verdict): a sender not on this device's roster yet (a
+  // new member, folded later), a frame that is not a fanned file, a store that threw. A copy already held is taken: the
+  // file is here.
+  const NOT_TAKEN = { refused: true };
   return async function circleMediaDoor(fromAddr, payload) {
     const circleId = payload?.circleId;
-    if (typeof circleId !== 'string' || typeof isMember !== 'function' || !isMember(circleId, fromAddr)) { onRefused('not-a-member'); return; }
-    const r = await keep(payload);
-    if (!r.kept) onRefused(r.reason);
+    if (typeof circleId !== 'string' || typeof isMember !== 'function' || !isMember(circleId, fromAddr)) { onRefused('not-a-member'); return NOT_TAKEN; }
+    let r;
+    try { r = await keep(payload); } catch { onRefused('store-failed'); return NOT_TAKEN; }
+    if (r.kept) return undefined;
+    onRefused(r.reason);
+    return r.reason === 'already-held' ? undefined : NOT_TAKEN;
   };
 }

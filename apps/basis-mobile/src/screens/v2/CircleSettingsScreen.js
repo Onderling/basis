@@ -466,7 +466,7 @@ export default function CircleSettingsScreen({
                         onValueChange={(v) => runControl(ctl.opId, { [ctl.arg]: v })} testID={`control-${ctl.id}-switch`} />
                     </View>
                     {ctl.hintKey ? <Text style={styles.hintText}>{t(ctl.hintKey)}</Text> : null}
-                    {!cs.enabled && ctl.disabledHintKey ? <Text style={styles.note}>{t(ctl.disabledHintKey)}</Text> : null}
+                    {!cs.enabled && (cs.hintKey || ctl.disabledHintKey) ? <Text style={styles.note}>{t(cs.hintKey || ctl.disabledHintKey)}</Text> : null}
                   </View>
                 );
               }
@@ -480,7 +480,7 @@ export default function CircleSettingsScreen({
                       onValueChange={(v) => patch({ [ctl.policyField]: v })} testID={`control-${ctl.id}-switch`} />
                   </View>
                   {ctl.hintKey ? <Text style={styles.hintText}>{t(ctl.hintKey)}</Text> : null}
-                  {!cs.enabled && ctl.disabledHintKey ? <Text style={styles.note}>{t(ctl.disabledHintKey)}</Text> : null}
+                  {!cs.enabled && (cs.hintKey || ctl.disabledHintKey) ? <Text style={styles.note}>{t(cs.hintKey || ctl.disabledHintKey)}</Text> : null}
                 </View>
               );
             })}

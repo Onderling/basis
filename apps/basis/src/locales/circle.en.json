@@ -2827,15 +2827,19 @@
     },
     "wakeNudges": {
       "text": "Wake this device for new messages",
-      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; off by default)."
+      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; on by default: decisions 2026-07-31)."
     },
     "wakeNudges_hint": {
-      "text": "Off by default. When on, the connection point sends an empty wake signal through your platform's push service when a message is waiting. That service only learns that something is pending, and when — never from whom or what.",
-      "doc": "offline delivery M1 — states the metadata floor: what the push service learns."
+      "text": "On by default. The connection point sends an empty wake signal through your platform's push service when a message is waiting. That service only learns that something is pending, and when — never from whom or what. The connection point you use can tell that your circles there belong to one device; other connection points cannot.",
+      "doc": "offline delivery M1 — states the metadata floor: what the push service learns, and the push-token concession (decisions 2026-07-31: the relay you use can tell your circles apart)."
     },
     "wakeNudges_disabled": {
       "text": "Not available on this platform — an open tab already receives live.",
       "doc": "offline delivery M1 — shown where the platform has no OS push path (web)."
+    },
+    "wakeNudges_not_built": {
+      "text": "This version cannot wake your phone yet.",
+      "doc": "The phone wake switch, greyed where this build carries no push yet (expo-notifications not in it): on by default, so it says why it is off (Fable 2026-12-22, L767)."
     },
     "relay_applied": {
       "text": "Connection point set: {{url}}",

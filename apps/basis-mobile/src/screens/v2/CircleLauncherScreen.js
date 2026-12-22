@@ -32,7 +32,8 @@ const HAS_MESH = meshCapable();
 // The view the first frame paints, before the agent is there: the default start (Vandaag). A person's other start
 // moves it once, only while this view stands (startScreenStillApplies' `first`).
 const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
-import { TRANSPORT_MODES } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
+import { TRANSPORT_MODES, wakeSwitchShown } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
+import { pushInThisBuild } from '../../v2/nativePush.js';
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
 import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../../../basis/src/v2/nearbyRoomBinding.js';
@@ -680,7 +681,9 @@ export default function CircleLauncherScreen({
       // switch (OFF by default) the Settings toggle reads back — consolidated from the bare
       // AsyncStorage key into the parameter register (device scope).
       const wakeNudges = bundle?.agent?.getParamValue?.('wake.nudges') === true;
-      setCircleTransport({ mode, relayUrl, relayConnected: !!relayUrl, canWakePush: true, wakeNudges });
+      // pushBuilt: this build carries push (a build without it greys the switch and shows it off: wakeSwitchShown)
+      const pushBuilt = pushInThisBuild();
+      setCircleTransport({ mode, relayUrl, relayConnected: !!relayUrl, canWakePush: true, pushBuilt, wakeNudges: wakeSwitchShown({ on: wakeNudges, pushBuilt }) });
     } catch { setCircleTransport(null); }
   }, []);
   useEffect(() => { loadCircleTransport(); }, [loadCircleTransport]);

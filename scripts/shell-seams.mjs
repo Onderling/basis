@@ -21,6 +21,10 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // THE WAKE SWITCH SHOWS WHAT THIS BUILD CAN: on by default (decisions 2026-07-31), so a phone build without push must
+  // show it off and greyed (wakeSwitchShown + pushBuilt into the route), never on while nothing can wake the phone. The
+  // web has no push path (canWakePush: false) and the box no switch.
+  { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).
   { id: 'fallback-offer-looks-again', shells: ['web', 'mobile'], pattern: /addressesLearned[:=]/, why: 'without it the offer to allow the main address stays in the conversation after everybody is reached' },

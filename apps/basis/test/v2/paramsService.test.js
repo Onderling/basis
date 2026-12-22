@@ -169,3 +169,14 @@ describe('hydrate round-trips the params user stories', () => {
     expect((await b.callSkill('get-param', { key: 'nearby.match.minShared' })).value).toBe(2);
   });
 });
+
+// Two layers hold the wake switch's default: the register (what Settings shows) and the push package (what an empty
+// store means at boot). Pinned as one fact, on by default per docs/decisions.md 2026-07-31 (the push-token concession).
+describe('the wake switch: one default in both layers', () => {
+  it('the register and the push package agree: on', async () => {
+    const { readWakeNudgesPref } = await import('@onderling/react-native/push');
+    const declared = basisParamRegistry().specOf('wake.nudges');
+    expect(declared?.default).toBe(true);
+    expect(await readWakeNudgesPref({ getItem: async () => null })).toBe(declared.default);
+  });
+});

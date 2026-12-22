@@ -3319,7 +3319,7 @@ that statement, a lost phone's revoke for one, until a catch-up.
 
 **Decision:** the secure agent hands a held message it drops for this reason back with its payload (`onHeldRefused`), and a
 membership copy is remembered like a refused one (`membershipLateRecipient.js` `heldRefused`): told again at the address's
-next sign of life, to that member.
+next sign of life, to that member when the roster names the address, else to the whole circle.
 
 **Limits, named:** the memory of what to tell again is this run's alone, while the verdict that an address is given up on is
 kept over a restart (six hours). After a restart in between, the statement reaches the member by the catch-up only. A
@@ -3397,7 +3397,7 @@ key only to an address the roster shows. The owner's round (`keyAudienceCheck.js
 key lands, does the rest:
 
 - it gives the key to a vouched address that does not have it, the member being in, both asked again inside the write,
-  in a recipient-sealed circle too. An address that came without a word is not given it there, and neither is a
+  in a recipient-sealed circle too. An address that came without a word is not given it by the round, and neither is a
   device this device banned itself;
 - it takes the key from a dropped address, once another address of that member is vouched for, where this device's own
   grant note ties the key to that member. All dropped ones go in one rotation, in every round that finds
@@ -3435,7 +3435,8 @@ when that address shows life. A chat line and a list item in the same case were 
 waited for a catch-up.
 
 **Decision:** the same memory keeps them (`membershipLateRecipient.js` `notReached` and `heldRefused`), each told again by
-its own lane's fan, under the same message id, once, to that member alone. No new store.
+its own lane's fan, under the same message id, once, to that member when the roster names the address, else to the
+whole circle. No new store.
 
 **Two bounds, not one:** per circle the memory keeps the newest 200 membership statements and, apart from them, the newest
 50 chat lines and items. A refused line stays until its address shows life, so in one shared bound 200 lines pushed out an
@@ -3454,7 +3455,7 @@ The sender's memory says it on the log (`delivery-state`) and the bubble follows
 
 **Status:** decided; built with this entry.
 
-**Limits for a person:** unchanged
+**Limits for a person:** changed, A member you removed
 
 **Context:** a removal rotated out the one key the key owner's member list holds for a person and then dropped every
 grant note about them. Their other devices kept the circle's key, with a ban too, and no later round could say whose
@@ -3468,14 +3469,15 @@ lane places out, in one rotation, each asked again inside the write.
 **Also without an entry in the member list:** that list is filled at a start and can lack the person; the noted keys are
 taken out all the same. A key that a member who stays holds in the list is never among them.
 
-**Limit, named:** a key no grant of this device noted (another instance of the owner granted it) is still kept and
-counted, as before.
+**Limit, named:** the removal takes every address on the member's row too, vouched, dropped and retired. A key neither
+noted here nor an address on that member's row (another admin granted it, to an address the row does not name) is still
+kept and counted, as before.
 
 ## 2026-12-18 — An owner restored on a new phone notes whose the keys in the file are (Fable ruled)
 
 **Status:** decided; built with this entry.
 
-**Limits for a person:** unchanged
+**Limits for a person:** changed, A member you removed
 
 **Context:** the notes that say for whom a key was granted are on the owner's phone only, and the recovery file does not
 carry them. Restored on a new phone, with the key file on a pod, the owner had no notes, so removing a member left that
@@ -3499,7 +3501,7 @@ missing or name a key that has moved on; the roster says it now.
 
 **Status:** decided; built with this entry.
 
-**Limits for a person:** unchanged
+**Limits for a person:** changed, A member you removed
 
 **Context:** the recovery file carries no circle key. Without a pod, an owner's new phone found no key file and made a new
 version 1 beside the circle's own versions; the next removal made a second version 2, and the removed member could go on
@@ -3582,7 +3584,8 @@ not. A vote cast just after somebody joined did not reach them, and a removal it
 their next catch-up.
 
 **Decision:** the governance and report fans go into the same memory (`lateRecipientWaits.js`), the same signed statement
-under the same message id, to that member alone, also when a copy was refused or dropped. They share the bound of 50 per
+under the same message id, to that member when the roster names the address, else to the whole circle, also when a
+copy was refused or dropped. They share the bound of 50 per
 circle with chat lines and items.
 
 **A report is told again to its readers only**, the admins and the person who filed it, worked out at that moment

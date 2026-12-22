@@ -334,6 +334,10 @@ export const SEAMS = Object.freeze([
   // shell that kept the session bucket would post pointers whose bytes never leave it. The box composes no content media
   // (it posts no file and paints none), so it neither fans nor keeps one.
   { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
+  // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
+  // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
+  // saying it fetches while nothing is asked. The box paints no files.
+  { id: 'circle-file-view', pattern: /viewCircleFile\(/, shells: ['web', 'mobile'], why: "a member who missed a file's bytes taps it and gets the thumbnail forever: nobody asks the poster" },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds

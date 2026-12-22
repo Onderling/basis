@@ -94,7 +94,8 @@ catalogue baseline until it is.
   `askCircleMedia`): a member whose device did not get a file's bytes asks the member who posted it (`circle-media-request`
   `{circleId, key}`, to the poster alone). The poster's device answers with the sealed bytes through
   `broadcastCircleMedia` narrowed to the asker, only to a member on its own roster, only for a file it holds, and one
-  asker once per key per few minutes (`circleMedia.answerEveryMs`).
+  asker once per key per few minutes (`circleMedia.answerEveryMs`). The ask is a tap on the file (`circleFileView.js`
+  `viewCircleFile`, web and phone): the thumbnail shows marked waiting, and the picture takes its place when it comes.
 
 ## Proof
 

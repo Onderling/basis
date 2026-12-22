@@ -169,7 +169,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   }) : null;
   const podAgentOpts = podCustody ? { pinboardCircleDataMove: podCustody.circleSendDataMove, pinboardPodWrite: podCustody.circlePodWrite } : {};
   // `podMedium`: the circle stores run over the cache medium, as a shell's `provisionCircleMedium` does for a pod circle (a
-  // row written through to the pod, read through on a miss); the default household circle stays local
+  // row written through to the pod, never read back by its id); the default household circle stays local
   if (podCustody && podMedium) {
     podAgentOpts.provisionCircleMedium = (cid) => (cid === 'household' ? null : createCircleCacheMedium({
       localBackend: createMemoryBackend(), deviceId: `${label}-${cid}`, resolvePod: () => podCustody.resolveCirclePodCustody(cid),

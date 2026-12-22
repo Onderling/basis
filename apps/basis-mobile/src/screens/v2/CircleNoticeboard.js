@@ -9,6 +9,8 @@
  * (one pinboard agent today); per-circle scoping arrives with the pod foundation.
  */
 import Btn from './Btn.js';
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Image, Modal } from 'react-native';
 import { t } from '../../core/localisation.js';
@@ -39,13 +41,14 @@ const INTENTS = NOTICEBOARD_INTENTS;
 // The matches I skipped under my own asks — this device only (AsyncStorage), never the circle (web parity).
 const askMatchSkips = createAskMatchSkips(asyncStorageAskMatchSkipsIo(AsyncStorage));
 
-export default function CircleNoticeboard({ selfProfileId = 'default', callSkill, onRefusal = null, onPinboardEvent, refreshKey = 0, onEmbedOpen, media = null, onReportPost = null, onPeerMuted = null, contactChannel = null, notePeer = null, identityOf = null, onReplied = null, onOpenContact = null,
+export default function CircleNoticeboard({ circleId = null, selfProfileId = 'default', callSkill, onRefusal = null, onPinboardEvent, refreshKey = 0, onEmbedOpen, media = null, onReportPost = null, onPeerMuted = null, contactChannel = null, notePeer = null, identityOf = null, onReplied = null, onOpenContact = null,
   // Who posted, through the reveal ladder — the roster + the viewer + the circle's reveal policy, the
   // same three the conversation and the screen-mode noticeboard block are stamped with. Absent (roster
   // still loading) → no byline rather than a wire address.
   members = null, viewerId = null, revealPolicy = 'pairwise',
   // a circle an admin removed this person from: this note (and the close) stand where the composer would
   readOnlyNote = null, onCloseRemoved = null }) {
+  const deliveryOf = useItemDeliveryOf(circleId);
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [posts, setPosts] = useState([]);
@@ -295,6 +298,8 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
             <Text style={styles.badgeText}>{t(`circle.noticeboard.intent.${p.type || 'ask'}`)}</Text>
           </View>
           <Text style={styles.postText2}>{p.text}</Text>
+          {/* a post written here that has not left this device says so (shared: followItemDelivery; web: itemDeliveryLine.js) */}
+          <ItemDeliveryLine presentation={deliveryOf(p)} itemId={p.id ?? ''} />
           {/* Who posted it. web≡mobile with circleNoticeboard.js's meta line — this tab showed no
               author at all, so a board of asks was a board of anonymous asks. */}
           {p.addedByLabel ? (

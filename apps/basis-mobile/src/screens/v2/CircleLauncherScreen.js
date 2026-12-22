@@ -5166,12 +5166,12 @@ function CircleDetail({
           // α.1e — render the materialized recipe blocks.  CircleScreenView
           // handles per-block status (ok / empty / error) + top-level
           // empty-state when no recipe is set up yet.
-          <CircleScreenView blocks={screenBlocks} onAction={onScreenAction}
+          <CircleScreenView circleId={circle?.id ?? null} blocks={screenBlocks} onAction={onScreenAction}
             onEmbedOpen={({ screen, ref }) => { if (screen) setScreenPanel({ screen, highlightRef: ref }); }} />
         ) : activeTab === 'noticeboard' ? (
           // S1 #1 — the circle noticeboard (its own composer + post list), scoped to
           // the open circle (S4 per-circle restructure — see pinboardCall above).
-          <CircleNoticeboard callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
+          <CircleNoticeboard circleId={circle?.id ?? null} callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
             readOnlyNote={gate.canClose ? t(gate.noteKey) : null} onCloseRemoved={gate.canClose ? onCloseRemoved : null}
             contactChannel={contactChannel}
             notePeer={notePeer}
@@ -5393,6 +5393,7 @@ function CircleDetail({
             ) : listScreenData ? (
               /* the interactive list-screen (owns its own scroll + search). */
               <CircleListScreen
+                circleId={circle?.id ?? null}
                 items={listScreenData.items}
                 categoryField={listScreenData.categoryField}
                 searchFields={listScreenData.searchFields}
@@ -5423,7 +5424,7 @@ function CircleDetail({
             ) : (
               <ScrollView keyboardShouldPersistTaps="handled" ref={panelScrollRef}>
                 <View ref={panelContentRef} collapsable={false}>
-                  <CircleScreenView blocks={panelBlocks} highlightRef={screenPanel?.highlightRef}
+                  <CircleScreenView circleId={circle?.id ?? null} blocks={panelBlocks} highlightRef={screenPanel?.highlightRef}
                     highlightRowRef={highlightRowRef} onHighlightLayout={scrollPanelToHighlight}
                     onEmbedOpen={({ screen, ref }) => { if (screen) setScreenPanel({ screen, highlightRef: ref }); }} />
                 </View>

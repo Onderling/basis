@@ -116,3 +116,18 @@ export function buildExpoWakeBody({ token, data, opts = {}, mode = WAKE_MODES.si
   }
   return body;
 }
+
+/**
+ * The operator's wake mode, as both start scripts read it (bin/relay.js, deploy/relay/entrypoint.mjs: PUSH_MODE):
+ * unset = `reliable` (a visible generic alert that names nobody and nothing, the one Android and iOS show from a
+ * closed app; decided 2026-12-22 for the alpha, L1703), `silent` = data-only, anything else stops the start.
+ *
+ * @param {string|undefined} raw
+ * @returns {'reliable'|'silent'}
+ */
+export function operatorPushMode(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return WAKE_MODES.reliable;
+  if (s === WAKE_MODES.reliable || s === WAKE_MODES.silent) return s;
+  throw new Error(`PUSH_MODE=${raw} is not a wake mode: 'reliable' (the default) or 'silent'`);
+}

@@ -23,7 +23,7 @@ export { ExpoPushSender, ReliableExpoPushSender } from './src/push/ExpoPushSende
 export { PushTokenRegistry }    from './src/push/PushTokenRegistry.js';
 export { PushTokenStore, MemoryPushTokenStore, SqlitePushTokenStore } from './src/push/PushTokenStore.js';
 export {
-  CONTENTLESS_WAKE, RELIABLE_WAKE_ALERT, WAKE_MODES,
+  CONTENTLESS_WAKE, RELIABLE_WAKE_ALERT, WAKE_MODES, operatorPushMode,
   buildExpoWakeBody, assertContentlessWake,
 }                               from './src/push/wakePayload.js';
 export { mountBlobGate }        from './src/blobGateMount.js';

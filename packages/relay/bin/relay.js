@@ -14,6 +14,9 @@
  *                    push sender: the relay ignores register-push-token and never contacts a
  *                    push provider — the zero-metadata floor. Same env name as the PaaS
  *                    entrypoint (deploy/relay) — one knob, one name.
+ *   PUSH_MODE        'reliable' (default): a visible generic alert that names nobody and nothing, the one a phone
+ *                    shows from a closed app. 'silent': data-only (a closed Android app may never wake). Same name
+ *                    in deploy/relay.
  *   PUSH_TOKENS_DB   sqlite path for the address↔token map; makes wakes survive a relay
  *                    restart (a sleeping device never reconnects to re-register). Memory-only
  *                    when unset.
@@ -35,7 +38,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { startRelay, getLanIp } from '../src/server.js';
-import { ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore } from '../src/push/index.js';
+import { ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore, operatorPushMode } from '../src/push/index.js';
 import { SqliteForwardStore } from '../src/queueStores/SqliteForwardStore.js';
 
 const port     = parseInt(process.argv[2] ?? process.env.PORT ?? '8787', 10);
@@ -64,7 +67,7 @@ let acceptedGroups;
 let pushSender = null;
 let pushTokenRegistry;
 if ((process.env.PUSH_PROVIDER ?? '').toLowerCase() === 'expo') {
-  pushSender = new ExpoPushSender({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined });
+  pushSender = new ExpoPushSender({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined, mode: operatorPushMode(process.env.PUSH_MODE) });
   if (process.env.PUSH_TOKENS_DB) {
     const { default: Database } = await import('better-sqlite3');   // throws loudly when not installed
     pushTokenRegistry = new PushTokenRegistry({

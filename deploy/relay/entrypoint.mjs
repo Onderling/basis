@@ -38,6 +38,7 @@
  *                            in under. The compose files derive it from RELAY_DOMAIN.
  *   PEER_DISCOVERY           '1' broadcasts the connected-address list to every client (OFF by default; disclose when on)
  *   PUSH_PROVIDER            'expo' to enable Expo push wake (else no push)
+ *   PUSH_MODE                'reliable' (default: a generic alert naming nobody) or 'silent' (data-only)
  *   EXPO_ACCESS_TOKEN        optional Expo enhanced-security access token
  *   PUSH_TOKENS_DB           sqlite path for the address↔token map; makes wakes survive a
  *                            relay restart (a SLEEPING device never reconnects to
@@ -51,7 +52,7 @@
 // root node_modules linking @onderling/relay. The package's OWN @onderling/* deps still
 // resolve from packages/relay/node_modules — only this outer hop must be relative.
 import { readFileSync } from 'node:fs';
-import { startRelay, getLanIp, ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore, SqliteForwardStore, loadSqlite } from '../../packages/relay/index.js';
+import { startRelay, getLanIp, ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore, SqliteForwardStore, loadSqlite, operatorPushMode } from '../../packages/relay/index.js';
 
 const port = parseInt(process.env.PORT ?? '8787', 10);
 const host = process.env.HOST ?? '0.0.0.0';
@@ -100,6 +101,7 @@ if ((process.env.PUSH_PROVIDER ?? '').toLowerCase() === 'expo') {
   pushSender = new ExpoPushSender({
     fetch: globalThis.fetch,
     accessToken: process.env.EXPO_ACCESS_TOKEN || undefined,
+    mode: operatorPushMode(process.env.PUSH_MODE),   // 'reliable' unless set (bin/relay.js: the same knob)
   });
   // Durable token map (G15): without it, every redeploy silently stops waking every SLEEPING
   // device — asleep means it never reconnects to re-register. Opt-in via PUSH_TOKENS_DB

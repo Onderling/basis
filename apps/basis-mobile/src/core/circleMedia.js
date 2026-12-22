@@ -1,20 +1,35 @@
 /**
- * The phone's per-circle sealed-media composition — moved out of CircleLauncherScreen's module level, unchanged, so
- * every caller (the launcher, the noticeboard wrapper, the picture resolvers, the Node phone in tests) reaches ONE.
+ * The phone's per-circle sealed-media composition — moved out of CircleLauncherScreen's module level, so every caller
+ * (the launcher, the noticeboard wrapper, the picture resolvers, the Node phone in tests) reaches ONE.
  *
- * Mirror of web circleApp.js: ONE DEV bucket per app session (in-memory; the real S3/R2 swap point is recorded in
- * circleMediaGateway.js), and the per-circle composition cached so the session ACL's grants persist across re-opens.
- * A circle with no seal strategy (a plain, pod-less circle) composes to `null` → sealed-only: the wrapper refuses
- * attachments and the "+" offers no file entry (NO unsealed fallback). The bucket being per session means a circle
- * file's BYTES do not reach another device yet; the pointer does.
+ * Mirror of web circleApp.js: a circle file's sealed bytes are kept in this device's attachment store (sealed at rest)
+ * and fanned once to every member (the fan bucket, basis circleMediaFan.js); a member's device keeps them through the
+ * `circle-media-bytes` door, which the phone's inbound wiring builds over the SAME store (`circleMediaBlobs`). The
+ * per-circle composition is cached so the session ACL's grants persist across re-opens. A circle with no seal strategy
+ * (a plain, pod-less circle) composes to `null` → sealed-only: the wrapper refuses attachments and the "+" offers no
+ * file entry (NO unsealed fallback).
  */
 import { onPolicyPostureChange } from '../../../basis/src/v2/circlePolicyStore.js';
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../../basis/src/v2/circleMediaGateway.js';
+import { createFanMediaBucket } from '../../../basis/src/v2/circleMediaFan.js';
+import { sealedBlobStore } from '../../../basis/src/v2/attachmentBlobStore.js';
+import { createAttachmentBlobStoreRN } from './attachmentBlobStoreRN.js';
 import { getCircleSealStrategy, getCircleActorWebId, onCircleKeyVersionRaised } from './circlePods.js';
 import { resolveSealedThumbUri } from './mijHost.js';
 
-/** The session's one media bucket — the circles' compositions and the person's own (the launcher's self media). */
+/** The owner-sealed SOURCE of the person's own picture (the launcher's self media): in memory, on this device, as
+ *  before. What a circle sees is its re-sealed copy, which goes through that circle's composition (and so is fanned). */
 export const circleMediaBucket = makeDevMediaBucket();
+/** This device's store of circle files' sealed bytes: its own posts' and what members fanned (sealed at rest). */
+export const circleMediaBlobs = sealedBlobStore(createAttachmentBlobStoreRN());
+// the skill dispatch the fan calls, handed in by the bundle at boot (App.js, with the key-event wiring); before that a
+// post keeps its bytes here and sends them to nobody
+let fanCallSkill = null;
+/** @param {Function|null} callSkill */
+export function setCircleMediaCallSkill(callSkill) { fanCallSkill = typeof callSkill === 'function' ? callSkill : null; }
+const fanFor = (circleId) => ({ key, sealed }) => (fanCallSkill
+  ? fanCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed })
+  : Promise.resolve({ sent: 0, reason: 'not-wired' }));
 const circleMediaCompositions = new Map();   // circleId → Promise<composition|null>
 // a policy write that changes the circle's pod or posture: the composition built from the old one goes (web parity)
 onPolicyPostureChange((circleId) => { circleMediaCompositions.delete(circleId); });
@@ -45,7 +60,7 @@ export function getCircleMediaComposition(circleId, policy) {
       circleId,
       getSealStrategy: () => getCircleSealStrategy(circleId, policy),
       localActor: getCircleActorWebId() || 'me',
-      bucket: circleMediaBucket,
+      bucket: createFanMediaBucket({ blobs: circleMediaBlobs, fan: fanFor(circleId) }),
     }).catch(() => null).then((c) => {
       // "none" is not kept: a policy that arrives later (the circle's posture on the governance lane) may make this
       // circle able to seal, and the next ask should find out rather than reuse the old answer.

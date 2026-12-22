@@ -42,7 +42,7 @@ import { circleResolveRef, circlePodReadSince, circleSendDataMove, circleControl
 export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
   eventLog, deliveryStateMap = null, chatStoredReceipt = null, addressesLearned = null, onCirclesChanged = null,
-  recipe = null, rules = null, circlePolicyLane = null,
+  recipe = null, rules = null, circlePolicyLane = null, circleMediaBlobs = null,
   paint,
 }) {
   const { addMainBubble, chatCatchUpOffer } = paint;
@@ -173,6 +173,8 @@ export function buildPhoneInboundWiring({
     applyIncomingReceipt: (payload, from) => applyIncomingReceipt?.(payload, from),
     nearbyRoom: bundle?.nearbyRoom ?? null,
     recipe,
+    // a circle file's sealed bytes a member fanned, kept where this device's own posts keep theirs
+    circleMedia: circleMediaBlobs ? { blobs: circleMediaBlobs } : null,
     rules,
     calendar: { addMainBubble },
     // A peer-wire file, or a reply to one of OUR noticeboard posts, lands in THAT SENDER's contact thread: persisted

@@ -56,7 +56,11 @@ describe('the wake switch on a phone build with push', () => {
     await device.takeScreenshot('wake-02-on');
     // tappable: off is off at once (it forgets the token at the relay)
     await element(by.id('control-wake-nudges-switch')).tap();
-    await waitFor(element(by.id('control-wake-nudges-switch'))).toHaveToggleValue(false).withTimeout(10_000);
+    // waitFor has no toggle matcher: look again for up to ~10 s
+    for (let i = 0; ; i += 1) {
+      try { await expect(element(by.id('control-wake-nudges-switch'))).toHaveToggleValue(false); break; }
+      catch (err) { if (i >= 20) throw err; await new Promise((r) => setTimeout(r, 500)); }
+    }
     await device.takeScreenshot('wake-03-off');
   });
 });

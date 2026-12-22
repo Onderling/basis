@@ -87,6 +87,11 @@ catalogue baseline until it is.
   a copy, and the relay holds 5 MB for one away address. A circle with no key of its own (no pod) seals each file with a
   fresh key that rides in the post's line (`enc.fileKey`): the file is exactly as private as the post, which travels
   sealed per member, and a removed member keeps the old posts and so the old files.
+- **Ask the poster for a file this device missed** (`circleMediaFan.js` `makeCircleMediaRequestHandler`; `pinboard` op
+  `askCircleMedia`): a member whose device did not get a file's bytes asks the member who posted it (`circle-media-request`
+  `{circleId, key}`, to the poster alone). The poster's device answers with the sealed bytes through
+  `broadcastCircleMedia` narrowed to the asker, only to a member on its own roster, only for a file it holds, and one
+  asker once per key per few minutes (`circleMedia.answerEveryMs`).
 
 ## Proof
 
@@ -139,4 +144,5 @@ catalogue baseline until it is.
 pinboard: memberStatus
 pinboard: getCurrentMembershipCode
 pinboard: broadcastCircleMedia
+pinboard: askCircleMedia
 -->

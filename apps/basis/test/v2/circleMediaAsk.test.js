@@ -1,0 +1,70 @@
+/**
+ * A MEMBER WHOSE DEVICE MISSED A FILE ASKS THE POSTER (ruled 2026-12-22): `{circleId, key}` goes to the poster alone; the
+ * poster's device answers with the sealed bytes, to the asker alone, only to a member on its roster, and one asker once
+ * per key per few minutes (a member cannot make a phone send in a loop).
+ */
+import { describe, it, expect } from 'vitest';
+import { makeCircleMediaRequestHandler, circleMediaAskArgs } from '../../src/v2/circleMediaFan.js';
+
+const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
+const blobsWith = (entries) => { const m = new Map(entries); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; };
+const KEY = 'k1abcdefgh';
+
+function poster({ refs = { 'bram-addr': 'bram' }, everyMs = 180_000 } = {}) {
+  const answered = []; const refused = []; let clock = 1_000;
+  const door = makeCircleMediaRequestHandler({
+    blobs: blobsWith([[KEY, sealer('the file')]]),
+    memberRefOf: async (_cid, addr) => refs[addr] ?? null,
+    answer: async (a) => { answered.push(a); return { sent: 1 }; },
+    onRefused: (why) => refused.push(why),
+    everyMs, now: () => clock,
+  });
+  return { door, answered, refused, later: (ms) => { clock += ms; } };
+}
+
+describe("the poster's door answers a member's ask", () => {
+  it('a member asks: the sealed bytes go to that member alone', async () => {
+    const p = poster();
+    expect(await p.door('bram-addr', { subtype: 'circle-media-request', circleId: 'c1', key: KEY })).toBe(undefined);
+    expect(p.answered).toEqual([{ circleId: 'c1', key: KEY, sealed: sealer('the file'), to: ['bram'] }]);
+  });
+
+  it('a sender not on the roster is not answered (and not taken)', async () => {
+    const p = poster();
+    expect((await p.door('stranger-addr', { circleId: 'c1', key: KEY }))?.refused).toBe(true);
+    expect(p.answered).toEqual([]);
+    expect(p.refused).toEqual(['not-a-member']);
+  });
+
+  it('a key this device does not hold, or not of the key shape, is not answered', async () => {
+    const p = poster();
+    await p.door('bram-addr', { circleId: 'c1', key: 'k9zzzzzzzz' });
+    await p.door('bram-addr', { circleId: 'c1', key: '../x' });
+    expect(p.answered).toEqual([]);
+    expect(p.refused).toEqual(['not-held', 'bad-key']);
+  });
+
+  it('one asker, once per key per few minutes: a second ask soon after is not answered; after the window it is', async () => {
+    const p = poster({ refs: { 'bram-addr': 'bram', 'cor-addr': 'cor' } });
+    await p.door('bram-addr', { circleId: 'c1', key: KEY });
+    await p.door('bram-addr', { circleId: 'c1', key: KEY });
+    await p.door('cor-addr', { circleId: 'c1', key: KEY });   // another member is their own asker
+    expect(p.answered.map((a) => a.to[0])).toEqual(['bram', 'cor']);
+    expect(p.refused).toEqual(['asked-too-soon']);
+    p.later(180_001);
+    await p.door('bram-addr', { circleId: 'c1', key: KEY });
+    expect(p.answered.map((a) => a.to[0])).toEqual(['bram', 'cor', 'bram']);
+  });
+});
+
+describe('what a tap on a missing file asks', () => {
+  const line = { type: 'blob', ref: `blob://${KEY}`, enc: { sealed: true } };
+  it('the circle, the key from the line, and the poster as the only one asked', () => {
+    expect(circleMediaAskArgs({ circleId: 'c1', line, posterRef: 'anna' })).toEqual({ groupId: 'c1', key: KEY, to: ['anna'] });
+  });
+  it('nothing to ask without a poster, a circle, or a blob line', () => {
+    expect(circleMediaAskArgs({ circleId: 'c1', line, posterRef: null })).toBe(null);
+    expect(circleMediaAskArgs({ circleId: null, line, posterRef: 'anna' })).toBe(null);
+    expect(circleMediaAskArgs({ circleId: 'c1', line: { ref: 'https://x' }, posterRef: 'anna' })).toBe(null);
+  });
+});

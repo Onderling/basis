@@ -129,3 +129,71 @@ export function makeCircleMediaPeerHandler({ blobs, isMember, onRefused = () => 
     return r.reason === 'already-held' ? undefined : NOT_TAKEN;
   };
 }
+
+/** How often the poster's device answers ONE asker for ONE file: a member cannot make a phone send it in a loop. */
+export const CIRCLE_MEDIA_ANSWER_EVERY_MS = param({ key: 'circleMedia.answerEveryMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3 * 60 * 1000 });
+
+/**
+ * THE POSTER'S SIDE OF AN ASK (`circle-media-request`): a member whose device missed a fanned file asks the member who
+ * posted it. Answered with the sealed bytes, to the asker ALONE (`to`), only to a member on this device's roster, only
+ * for a file this device holds, and one asker once per key per `everyMs`. The answer is the ordinary fan frame
+ * (`circle-media-bytes`), so the asker's own door keeps it as any fanned file.
+ *
+ * @param {object} o
+ * @param {{get: Function}} o.blobs                       this device's sealed attachment store
+ * @param {(circleId: string, addr: string) => Promise<string|null>} o.memberRefOf  the asker's member ref, or null
+ * @param {(a: {circleId: string, key: string, sealed: string, to: string[]}) => Promise<*>} o.answer
+ * @returns {(fromAddr: string, payload: object) => Promise<undefined|{refused: true}>}
+ */
+export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRefused = () => {}, everyMs = CIRCLE_MEDIA_ANSWER_EVERY_MS, now = () => Date.now() } = {}) {
+  const NOT_TAKEN = { refused: true };
+  const lastAnswer = new Map();   // `${asker}\u0000${key}` → when it was last answered
+  return async function circleMediaRequestDoor(fromAddr, payload) {
+    const circleId = payload?.circleId; const key = payload?.key;
+    let asker = null;
+    try { asker = typeof circleId === 'string' && typeof memberRefOf === 'function' ? await memberRefOf(circleId, fromAddr) : null; } catch { asker = null; }
+    if (typeof asker !== 'string' || !asker) { onRefused('not-a-member'); return NOT_TAKEN; }
+    if (typeof key !== 'string' || !KEY_SHAPE.test(key)) { onRefused('bad-key'); return undefined; }
+    let sealed = null;
+    try { sealed = await blobs?.get?.(key); } catch { sealed = null; }
+    if (typeof sealed !== 'string' || !sealed) { onRefused('not-held'); return undefined; }
+    const slot = `${asker}\u0000${key}`;
+    const t = now();
+    if (lastAnswer.has(slot) && t - lastAnswer.get(slot) < everyMs) { onRefused('asked-too-soon'); return undefined; }
+    lastAnswer.set(slot, t);
+    try { await answer({ circleId, key, sealed, to: [asker] }); } catch { lastAnswer.delete(slot); onRefused('answer-failed'); }
+    return undefined;
+  };
+}
+
+/**
+ * What a tap on a file this device does not hold asks: the circle, the file's key (from the post's manifest line), and
+ * the poster as the only one asked (the `askCircleMedia` op's args). Null when there is nothing to ask.
+ */
+export function circleMediaAskArgs({ circleId, line, posterRef }) {
+  const ref = typeof line?.ref === 'string' ? line.ref : '';
+  if (!ref.startsWith('blob://') || typeof circleId !== 'string' || !circleId || typeof posterRef !== 'string' || !posterRef) return null;
+  const key = ref.slice('blob://'.length);
+  return KEY_SHAPE.test(key) ? { groupId: circleId, key, to: [posterRef] } : null;
+}
+
+/**
+ * THE TWO DOORS a device registers for circle files, composed once (inboundWiring, and every harness that stands in
+ * for a shell): `circle-media-bytes` keeps what a member fans or answers; `circle-media-request` answers a member who
+ * asks for a file this device holds, through the fan op narrowed to that member.
+ *
+ * @param {object} o
+ * @param {{get: Function, put: Function}} o.blobs
+ * @param {{isMemberOf?: Function, memberRowOf?: Function}} o.agent
+ * @param {Function} o.callSkill
+ * @param {(subtype: string) => (why: string) => void} [o.refusedAt]
+ */
+export function circleMediaDoors({ blobs, agent, callSkill, refusedAt = () => () => {} }) {
+  return {
+    'circle-media-bytes': makeCircleMediaPeerHandler({ blobs, onRefused: refusedAt('circle-media-bytes'),
+      isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false }),
+    'circle-media-request': makeCircleMediaRequestHandler({ blobs, onRefused: refusedAt('circle-media-request'),
+      memberRefOf: async (cid, addr) => (await agent?.memberRowOf?.(cid, addr))?.webid ?? null,
+      answer: ({ circleId, key, sealed, to }) => callSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, to }) }),
+  };
+}

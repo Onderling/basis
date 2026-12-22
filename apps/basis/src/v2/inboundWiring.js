@@ -21,7 +21,7 @@ import { blockedFirst, blockedAll } from './directDoors.js';
 import { processRefusalLog } from './refusalLog.js';
 import { makeCircleGovernancePeerHandler } from './circleLogReceiver.js';
 import { makeCircleRecipePeerHandler } from './circleRecipeReceiver.js';
-import { makeCircleMediaPeerHandler } from './circleMediaFan.js';
+import { circleMediaDoors } from './circleMediaFan.js';
 import { makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin } from './circleAddressAnnounce.js';
 import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse } from '../core/handlers/groupRedeem.js';
 import { makeHandleCalendarInvite } from '../core/handlers/calendarInvite.js';
@@ -59,8 +59,9 @@ export const inboundRefusal = (lane) => (code) => processRefusalLog().note({ tag
  * @param {Function} [o.applyIncomingReceipt] the delivery-receipt reducer; null → no `delivery-receipt` entry
  * @param {object|null} [o.nearbyRoom]     the Nearby room binding (its handlers, its receipt hook)
  * @param {{pendingStore: object, dedup?: Set}|null} [o.recipe]  the circle recipe stash; null → no entry
- * @param {{blobs: {put: Function}}|null} [o.circleMedia]  this device's blob store: a circle file's sealed bytes a member
- *   fanned are kept there (circleMediaFan.js); null → no `circle-media-bytes` entry
+ * @param {{blobs: {get: Function, put: Function}}|null} [o.circleMedia]  this device's blob store: a circle file's sealed
+ *   bytes a member fanned are kept there, and a member who asks for one held here is answered (circleMediaFan.js
+ *   `circleMediaDoors`); null → neither the `circle-media-bytes` nor the `circle-media-request` entry
  * @param {{addMainBubble: Function}|null} [o.calendar]  the calendar's on-screen heads-up; null → no calendar entries
  * @param {Function|null} [o.deliverToContactThread] where a peer's file or post reply lands; null → neither entry
  * @param {Function} [o.notePeer]          a first file or reply makes the sender a contact row
@@ -141,11 +142,8 @@ export function buildInboundWiring({
       'circle-recipe-broadcast': makeCircleRecipePeerHandler({ pendingStore: recipe.pendingStore, dedup: recipe.dedup ?? new Set(), logger,
         isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false, onRefused: inboundRefusal('circle-recipe-broadcast') }),
     } : {}),
-    // a circle file's sealed bytes, fanned once by the member who posted it (files in a circle)
-    ...(circleMedia?.blobs ? {
-      'circle-media-bytes': makeCircleMediaPeerHandler({ blobs: circleMedia.blobs, onRefused: inboundRefusal('circle-media-bytes'),
-        isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false }),
-    } : {}),
+    // a circle file's sealed bytes, fanned once by the member who posted it, and a member's ask for one this device holds
+    ...(circleMedia?.blobs ? circleMediaDoors({ blobs: circleMedia.blobs, agent, callSkill, refusedAt: inboundRefusal }) : {}),
     ...(calendar ? {
       'calendar-invite': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarInvite({ callSkill, publishEvent, addMainBubble: calendar.addMainBubble ?? (() => {}),
         isKnownSender: knownOnly, onRefused: inboundRefusal('calendar-invite') })),

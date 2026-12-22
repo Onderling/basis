@@ -16,6 +16,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { AgentIdentity } from '@onderling/core';
 import { RelayTransport } from '@onderling/transports';
 import { startRelay } from '../src/server.js';
+import { openClient, registerAndWait, addr } from './helpers/provenClient.js';
 
 /** A vault that keeps nothing — this suite needs a signing key, not persistence. */
 const throwawayVault = () => {
@@ -112,11 +113,13 @@ describe('a message over the relay-wide byte cap is refused, and the sender hear
   }, 20_000);
 });
 
-// NOTHING WAITS FOR A MADE-UP ADDRESS (second opinion 2026-12-22): holding for any address was the cheap way to fill the
-// relay. An address that never registered here is refused at once, and the sender hears why, over a real socket.
-describe('a message for an address that never registered on this relay', () => {
-  it('is refused, and the sender hears address-unknown', async () => {
-    const relay = await startRelay({ port: 0, host: '127.0.0.1' });
+// A MADE-UP ADDRESS FILLS NOTHING (second opinion 2026-12-22): holding for any address was the cheap way to fill the
+// relay. An address that has not registered here waits only within the sender's small allowance; past it the sender
+// is refused and hears why, over a real socket. A NEW MEMBER is such an address until their device first connects, and
+// what was sent to them meanwhile reaches them when it does.
+describe('a message for an address that has not registered on this relay', () => {
+  it('past the sender\'s allowance, is refused, and the sender hears address-unknown', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1', queueBytesUnknownPerSender: 1 });
     stop = () => relay.stop();
     const identity = await AgentIdentity.generate(throwawayVault());
     const seen = [];
@@ -127,6 +130,26 @@ describe('a message for an address that never registered on this relay', () => {
     await tx.sendOneWay(madeUp, { hello: 1, msgId: 'for-nobody' });
     await settle(300);
     expect(seen[0]).toMatchObject({ reason: 'address-unknown', msgId: 'for-nobody', to: madeUp });
+    await tx.disconnect?.();
+  });
+
+  it('within it, waits, and reaches the new member when their device first connects', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1' });
+    stop = () => relay.stop();
+    const sender = await AgentIdentity.generate(throwawayVault());
+    const seen = [];
+    const tx = new RelayTransport({ identity: sender, relayUrl: `ws://127.0.0.1:${relay.port}`, onUndelivered: (i) => seen.push(i) });
+    await tx.connect();
+    await settle();
+    const newcomer = addr('newcomer@circle');
+    await tx.sendOneWay(newcomer, { hello: 1, msgId: 'welcome' });
+    await settle(300);
+    expect(seen).toEqual([]);
+    const rx = await openClient(`ws://127.0.0.1:${relay.port}`);
+    await registerAndWait(rx, newcomer);
+    for (let i = 0; i < 50 && !rx.messages.some((m) => m.type === 'message'); i += 1) await settle(50);
+    expect(JSON.stringify(rx.messages.filter((m) => m.type === 'message'))).toContain('welcome');
+    rx.close();
     await tx.disconnect?.();
   });
 });

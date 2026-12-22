@@ -1,7 +1,9 @@
 // WHO MAY FILL THE QUEUE (second opinion 2026-12-22 on the byte caps). A relay-wide byte cap alone is the cheap
 // attack: one socket sends queued envelopes for made-up addresses until the relay is full, and every honest sender
-// is refused for a day. Three rules close it: (a) nothing waits for an address that never registered here, (b) a
-// sender has a budget of its own, (c) when the relay is full, the sender holding most gives way, not everyone.
+// is refused for a day. Three rules close it: (a) for an address that has not registered here, a sender may have only a
+// small allowance waiting (a new member's circle address is sent to before it first connects, so refusing it outright
+// broke every join across devices), (b) a sender has a budget of its own, (c) when the relay is full, the sender
+// holding most gives way, not everyone.
 import { describe, it, expect } from 'vitest';
 import { ForwardQueue } from '../src/ForwardQueue.js';
 
@@ -15,13 +17,21 @@ function queue(opts) {
 }
 
 describe('the offline queue holds only for addresses it knows, within each sender\'s share', () => {
-  it('(a) an address that never registered here gets nothing held: address-unknown', () => {
+  it('(a) for an address not seen here a sender may have a small allowance waiting; past it, address-unknown', () => {
     const known = new Set(['bob']);
-    const { q, told } = queue({ acceptsFor: (to) => known.has(to) });
-    expect(q.enqueue('bob', env('1', 'ann'), null, 'ann')).toBe('queued');
-    expect(q.enqueue('made-up', env('2', 'ann'), null, 'ann')).toBe('refused');
+    const one = weigh(env('m0', 'mal', 10));
+    const { q, told } = queue({ acceptsFor: (to) => known.has(to), queueBytesUnknownPerSender: one * 2 });
+    expect(q.enqueue('new-1', env('m0', 'mal', 10), null, 'mal')).toBe('queued');   // a new member, not yet connected
+    expect(q.enqueue('new-2', env('m1', 'mal', 10), null, 'mal')).toBe('queued');
+    expect(q.enqueue('new-3', env('m2', 'mal', 10), null, 'mal')).toBe('refused');  // the allowance is full
     expect(told.map((t) => t.reason)).toEqual(['address-unknown']);
-    expect(q.size).toBe(1);
+    // …while a known address still waits within the sender's own share, and another sender has its own allowance
+    expect(q.enqueue('bob', env('m3', 'mal', 10), null, 'mal')).toBe('queued');
+    expect(q.enqueue('new-3', env('a0', 'ann', 10), null, 'ann')).toBe('queued');
+    // delivered, the allowance comes back
+    q.drain('new-1', { readyState: 3 });   // their device came; nothing is sent to a closed stand-in
+    expect(q.enqueue('new-4', env('m4', 'mal', 10), null, 'mal')).toBe('queued');
+    expect(q.size).toBe(4);   // new-2, bob, ann's new-3, new-4
   });
 
   it('(b) a sender past its own budget is refused, another sender is not: sender-bytes-full', () => {

@@ -12,7 +12,7 @@
  *   flush    one phone comes back after a day offline and sends its outbox at once: --flush frames (the outbox holds
  *            50 per peer for 256 peers, 12,800 at most: createSecureAgent's holdMaxPeers); how many the per-connection
  *            rate refuses, and how long the relay takes to accept them all when the phone resends what was refused, paced
- *   madeup   256 KB envelopes to addresses that never registered here: how many the relay holds (none: address-unknown)
+ *   madeup   256 KB envelopes to addresses that never registered here: how many the relay holds (the sender's 2 MB allowance for unseen addresses, then address-unknown)
  *   queue    three senders, 256 KB envelopes to 40 phones that registered and went away, until each is refused: what
  *            each holds, why it was refused (sender-bytes-full, then relay-bytes-full), and whether a fourth, honest
  *            sender still gets in once the relay is full (the biggest holder gives way); the RSS it reaches
@@ -169,7 +169,7 @@ async function main() {
     }
 
     const BIG = 256 * 1024 - 300;
-    // madeup: envelopes for addresses that never registered here are not held
+    // madeup: envelopes for addresses that never registered here wait only within the sender's allowance
     const madeUpSender = phones[1];
     madeUpSender.refused = [];
     for (let i = 0; i < 20; i += 1) madeUpSender.send((await AgentIdentity.generate(throwawayVault())).pubKey, BIG);

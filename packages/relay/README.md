@@ -62,23 +62,31 @@ phone holds a real key and registers by the relay's challenge, as a device does.
 An open connection costs a few KB; thousands fit a small VPS. What can grow is the **offline queue**: what the relay
 holds for a phone that is away. Four rules bound it, each told to the sender in an `undelivered` notice with its reason:
 
-- **Only for an address that has registered here** (`address-unknown`). A message for an address that never proved
-  itself on this relay could never be collected here; holding it was the cheap way to fill the relay. An address
-  stays known 30 days after it was last seen. A restarted relay knows the addresses it still holds (`QUEUE_DB`); the
-  others are known again when they next register.
+- **An address not seen here waits only within a small allowance** (`address-unknown`). Holding for any address was
+  the cheap way to fill the relay with messages for made-up addresses; refusing them outright refused a new member,
+  whose circle address is sent to before their device first connects. So each sender may have 2 MB waiting for
+  addresses that have not registered here, inside its share below (`relay.queueBytesUnknownPerSender`). An address
+  stays known 30 days after it was last seen. The relay keeps that list in memory only: after a restart it knows the
+  addresses it still holds messages for (`QUEUE_DB`), and a person who was away with nothing waiting is
+  `address-unknown` until they next register. Their senders' phones still hold such a message for a day and send it
+  again when they meet.
 - **Per address** by count (50 per topic, 200 per address) and by bytes: `QUEUE_BYTES_PER_ADDRESS` (default 5 MB,
   `address-bytes-full`).
 - **Per sender**: what one device has waiting over all its recipients, `QUEUE_BYTES_PER_SENDER` (default 32 MB,
-  `sender-bytes-full`). A phone's fullest outbox (12,800 frames) fits.
+  `sender-bytes-full`). A phone's fullest outbox (12,800 frames) fits. The sender is the connection, named by the
+  first address it registered: the other addresses it registers (up to 64, its circles) share that one budget.
+  Someone who opens many connections gets a share for each; what bounds that is a per-IP connection limit at the
+  reverse proxy (below).
 - **The whole relay**: `QUEUE_BYTES_TOTAL` (default 256 MB, `relay-bytes-full`). When it is full, the sender holding
   most gives way: its newest waiting envelopes are dropped for the new one and it is told; if it is the one sending, it
   is refused. One sender filling the relay no longer refuses everyone else.
 
 Measured with `node scripts/load.mjs --phones 300 --hold 5 --flush 600 --queue-total 64MB --queue-per-sender 24MB`:
-20 envelopes to made-up addresses, none held. Three senders of 256 KB envelopes to 40 phones that went away: the first
-two stopped at their 24 MB share; the third filled the relay's last 16 MB and went on, each of the first two giving
-way 11 envelopes, until it held the most and was refused itself; a fourth sender's 256 KB envelope still got in. The
-relay's RSS stood at 190 MB: set `QUEUE_BYTES_TOTAL` to about half the memory you can give the relay.
+20 envelopes of 256 KB to made-up addresses: 8 waited (the 2 MB allowance), 12 refused. Three senders of 256 KB
+envelopes to 40 phones that went away: the first two stopped at their 24 MB share; the third filled the relay's last
+14 MB and went on, the first two giving way 14 and 13 envelopes, until it held the most and was refused itself; a
+fourth sender's 256 KB envelope still got in. The relay's RSS stood at 170 to 190 MB over two runs: set
+`QUEUE_BYTES_TOTAL` to about half the memory you can give the relay.
 
 **Per IP, the reverse proxy.** The relay counts per connection and per sending device; a flooder with many fresh
 identities opens many connections, and only the proxy in front of the relay sees where they come from. Bound the

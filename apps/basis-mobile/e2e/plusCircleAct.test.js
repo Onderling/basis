@@ -15,24 +15,13 @@ const CIRCLE = 'Plus Kring';
 let peer = null;
 
 /**
- * Type into the "+" line the way a person's keyboard does: through the device's input method (`adb shell input text`).
- * Detox's typeText and replaceText put the words in the native field without this sheet's onChangeText ever firing
- * (measured 2026-11-14 with a probe: no change event, and the read got an empty line), so the walk read "I could not
- * read that." while the product, typed into for real, ran the line. Emulator only, as this walk is.
+ * Put the words in the "+" line and check they are there before Read. replaceText fires the line's change (a probe build,
+ * 2026-12-22: the change arrived with every character); the empty line an earlier probe saw (2026-11-14) was a Read that
+ * ran before that change landed, fixed in the sheet (it reads the line as typed). Typing through adb or key by key lost
+ * the first keys while the keyboard came up ("lk op de boodschappen").
  */
 async function typeLine(text) {
-  const { execFileSync } = require('node:child_process');
-  await element(by.id('vandaag-plus-line')).clearText();
-  await element(by.id('vandaag-plus-line')).tap();
-  await new Promise((r) => setTimeout(r, 2000));   // the keyboard up and the field focused before the keys come
-  const serial = process.env.ANDROID_SERIAL || 'emulator-17110';
-  execFileSync('adb', ['-s', serial, 'shell', 'input', 'text', text.replace(/ /g, '%s')]);
-  await new Promise((r) => setTimeout(r, 1500));
-  // the words are in the line before Read (a probe that cannot say this would blame the read). On a phone whose keyboard
-  // did not come up (the Samsung) the adb keys go nowhere: then Detox types them, key by key, which also fires the change.
-  try { await expect(element(by.id('vandaag-plus-line'))).toHaveText(text); return; } catch { /* typed below */ }
-  await element(by.id('vandaag-plus-line')).clearText();
-  await element(by.id('vandaag-plus-line')).typeText(text);
+  await element(by.id('vandaag-plus-line')).replaceText(text);
   await expect(element(by.id('vandaag-plus-line'))).toHaveText(text);
 }
 let ready = null;
@@ -107,7 +96,8 @@ describe('the "+" on the phone acts in the one circle that holds the list', () =
     // once: in the thread, as the assistant's turn (the sheet no longer repeats it on a line below)
     const en = require('../../basis/src/locales/circle.en.json');
     const txt = (v) => (typeof v === 'string' ? v : v.text);
-    const path = [en.tab.mij, en.settings_home.title, en.settings_home.appearance, en.userLlm.title].map(txt).join(' \u2192 ');
+    // the way to the own model setting as the app words it (plusDoor.js ownModelSettingPath): Settings → Appearance → …
+    const path = [en.settings_home.title, en.settings_home.appearance, en.userLlm.title].map(txt).join(' \u2192 ');
     await soon(by.text(txt(en.vandaag.plus_no_model).replace('{{path}}', path)).withAncestor(by.id('vandaag-plus-thread')), 20_000);
     await device.takeScreenshot('plus-04-unread');
   });

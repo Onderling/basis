@@ -3368,7 +3368,7 @@ async function contactCardArrived({ contactId, card }) {
 // The one Contacten read (shared with mobile): the graph less aliases and my own addresses, the book, merged, and
 // every contact with a pair roster here named by what they said on it.
 // every read of the roster also notes each contact's pair circle (`_contactPairCircle`, beside the turns above)
-const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames })
+const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames, feedbackCard: SEEDED_CONTACT_CARD })
   .then((rows) => { for (const r of rows ?? []) if (r?.contactId) _contactPairCircle.set(r.contactId, r.pairCircleId ?? null); return rows; });
 
 /**

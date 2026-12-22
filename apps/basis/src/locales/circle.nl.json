@@ -12055,6 +12055,10 @@
     }
   },
   "feedback": {
+    "contact_name": {
+      "text": "Feedback",
+      "doc": "The name every shell gives the build's feedback contact, whatever its card says: the card names the maker's device, like the help bot and the app's own sender (Frits 2026-12-22)."
+    },
     "plus": {
       "text": "Feedback geven",
       "doc": "The \"+\" sheet act and the Instellingen door that open the feedback contact's thread."

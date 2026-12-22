@@ -21,6 +21,10 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // THE FEEDBACK CONTACT IS CALLED "FEEDBACK": the roster marks the row the build's feedback card names, and nameShown
+  // says the locale's word for it; a shell that reads the roster without its card shows the card's name (the maker's
+  // device, "Onderling", like the help bot). The box paints no contact names.
+  { id: 'feedback-contact-named', shells: ['web', 'mobile'], pattern: /feedbackCard: (?:SEEDED_CONTACT_CARD|FEEDBACK_CARD) \}/, why: 'without the card the roster cannot mark the feedback contact, and it is shown under its card name' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).
   { id: 'fallback-offer-looks-again', shells: ['web', 'mobile'], pattern: /addressesLearned[:=]/, why: 'without it the offer to allow the main address stays in the conversation after everybody is reached' },

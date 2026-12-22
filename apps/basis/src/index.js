@@ -253,7 +253,7 @@ export {
 export { createProximitySession, nearbyActions } from './v2/circleProximity.js';
 export { makeNearbySessionAdapter }             from './v2/nearbyDiscoverability.js';
 export { createNetworkChangeWatcher }           from './v2/networkChangeWatcher.js';
-export { createNearbyScreen, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyVisibilityKey }
+export { createNearbyScreen, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyVisibilityKey, nearbyStateLine }
                                                 from './v2/nearbyScreen.js';
 export {
   createAsk, isAskLive, evaluateIncomingAsk, askActions, answerAsk,

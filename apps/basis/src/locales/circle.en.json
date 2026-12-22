@@ -3979,15 +3979,23 @@
     },
     "menu_title": {
       "text": "Set up Nearby",
-      "doc": "The gear menu's title on Nearby; also the gear button's accessible name."
+      "doc": "The Nearby menu's title; the state line at the top of Nearby opens it."
+    },
+    "unknown_title": {
+      "text": "Nearby here",
+      "doc": "The state line at the top of Nearby while the app cannot tell yet whether the room sees you; it opens the Nearby menu like any state."
+    },
+    "state_door": {
+      "text": "Change",
+      "doc": "The word that ends the state line at the top of Nearby: the line opens the Nearby menu (how you are here, your card, the room chat)."
     },
     "menu_close": {
       "text": "Close",
-      "doc": "The gear menu's close button (its accessible name)."
+      "doc": "The Nearby menu's close button (its accessible name)."
     },
     "menu_here": {
       "text": "How you are here",
-      "doc": "The gear menu's first group: the three ways to be in the Nearby room."
+      "doc": "The Nearby menu's first group: the three ways to be in the Nearby room."
     },
     "here_visible": {
       "text": "Visible",
@@ -3995,7 +4003,7 @@
     },
     "here_visible_body": {
       "text": "People here see your name and card.",
-      "doc": "Under 'Visible' in the gear menu."
+      "doc": "Under 'Visible' in the Nearby menu."
     },
     "here_quiet": {
       "text": "Quiet for now",
@@ -4003,7 +4011,7 @@
     },
     "here_quiet_body": {
       "text": "You see who is here, they do not see you. This once only.",
-      "doc": "Under 'Quiet for now' in the gear menu."
+      "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
       "text": "Fully off",
@@ -4011,11 +4019,11 @@
     },
     "here_off_body": {
       "text": "Nothing is searched for and nothing is announced.",
-      "doc": "Under 'Fully off' in the gear menu."
+      "doc": "Under 'Fully off' in the Nearby menu."
     },
     "menu_show": {
       "text": "What you show",
-      "doc": "The gear menu's second group."
+      "doc": "The Nearby menu's second group."
     },
     "menu_appear_as": {
       "text": "You appear as {{name}}",
@@ -4031,11 +4039,11 @@
     },
     "menu_chat_off": {
       "text": "You do not see the conversation and nobody can say anything to you there.",
-      "doc": "Under the chat switch in the gear menu while it is off."
+      "doc": "Under the chat switch in the Nearby menu while it is off."
     },
     "menu_intro_again": {
       "text": "Read the introduction to Nearby again",
-      "doc": "The gear menu's last line."
+      "doc": "The Nearby menu's last line."
     },
     "card_title": {
       "text": "Your card",
@@ -4435,7 +4443,7 @@
     },
     "wizard1_yes": {
       "text": "Yes, as {{name}}",
-      "doc": "First-time wizard, step 1: become visible as the chosen self (the gear menu's Zichtbaar)."
+      "doc": "First-time wizard, step 1: become visible as the chosen self (the Nearby menu's Zichtbaar)."
     },
     "wizard1_yes_plain": {
       "text": "Yes",
@@ -4491,10 +4499,10 @@
     },
     "wizard3_switch": {
       "text": "Take part in the conversation",
-      "doc": "First-time wizard, step 3: the chat switch (the same allow as the gear menu's)."
+      "doc": "First-time wizard, step 3: the chat switch (the same allow as the Nearby menu's)."
     },
     "wizard3_under": {
-      "text": "Everything you chose here is behind the gear in Nearby.",
+      "text": "Everything you chose here opens again from the line at the top of Nearby.",
       "doc": "First-time wizard, step 3: where these choices live afterwards."
     },
     "wizard_back": {

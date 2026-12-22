@@ -755,3 +755,14 @@ describe('a leave crosses with its hidden mark', () => {
     expect(seen.map((p) => [p.from, p.leaving, p.hidden ?? false])).toEqual([['a', true, true], ['a', true, false]]);
   });
 });
+
+describe('the screen can announce me again', () => {
+  it('screenDeps().announceArriving sends a presence with no leave, which brings me back on the other list', async () => {
+    const { a, b } = pair();
+    const seen = []; b.subscribeToPresence((p) => seen.push(p));
+    await a.screenDeps().announceArriving();
+    expect(seen).toHaveLength(1);
+    expect(seen[0].from).toBe('a');
+    expect(seen[0].leaving).toBeUndefined();
+  });
+});

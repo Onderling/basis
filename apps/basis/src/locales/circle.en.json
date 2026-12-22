@@ -2830,7 +2830,7 @@
       "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; on by default: decisions 2026-07-31)."
     },
     "wakeNudges_hint": {
-      "text": "On by default. The connection point sends an empty wake signal through your platform's push service when a message is waiting. That service only learns that something is pending, and when — never from whom or what. The connection point you use can tell that your circles there belong to one device; other connection points cannot.",
+      "text": "On by default. When a message is waiting for you, the connection point sends a wake signal through Expo's push service and Google's (Firebase Cloud Messaging, on Android). Your phone then shows a notice that names nobody and nothing: those services only learn that something is waiting, and when. The connection point you use can tell that your circles there belong to one device; other connection points cannot.",
       "doc": "offline delivery M1 — states the metadata floor: what the push service learns, and the push-token concession (decisions 2026-07-31: the relay you use can tell your circles apart)."
     },
     "wakeNudges_disabled": {

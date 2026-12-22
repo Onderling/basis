@@ -2835,7 +2835,7 @@
       "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; on by default: decisions 2026-07-31)."
     },
     "wakeNudges_hint": {
-      "text": "Staat standaard aan. Het verbindingspunt stuurt een leeg weksignaal via de pushdienst van je platform zodra er een bericht klaarstaat. Die dienst ziet alleen dát er iets klaarstaat en wanneer — nooit van wie of wat. Het verbindingspunt dat je gebruikt kan zien dat je kringen daar bij één apparaat horen; andere verbindingspunten niet.",
+      "text": "Staat standaard aan. Als er een bericht op je wacht, stuurt het verbindingspunt een wekmelding via de pushdienst van Expo en die van Google (Firebase Cloud Messaging, op Android). Je telefoon toont dan een melding die niemand en niets noemt: die diensten leren alleen dat er iets wacht, en wanneer. Het verbindingspunt dat je gebruikt kan zien dat je kringen daar bij één apparaat horen; andere verbindingspunten niet.",
       "doc": "offline delivery M1 — states the metadata floor: what the push service learns."
     },
     "wakeNudges_disabled": {

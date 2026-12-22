@@ -66,7 +66,8 @@ describe('feedback from the phone: the door, the maker receives it, the answer c
     if (which < 0) { await device.takeScreenshot('fb-02a-no-offer'); throw new Error('the feedback door asked nothing'); }
     await element([by.text('Confirm'), by.text('CONFIRM')][which]).tap();
     await soon(by.id('contact-thread-input'), 30_000);
-    await expect(element(by.text(FEEDBACK_NAME)).atIndex(0)).toExist();   // the thread is titled by the locale
+    // the thread is titled by the locale's word (circle.contacts.thread_title: "Chat with {{name}}")
+    await expect(element(by.text(CIRCLE_EN.contacts.thread_title.text.replace('{{name}}', FEEDBACK_NAME)))).toExist();
     await device.takeScreenshot('fb-02-thread');
   });
 

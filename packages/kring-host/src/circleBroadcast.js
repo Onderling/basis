@@ -142,11 +142,19 @@ const heldForPersonaConnection = (r) => {
   const outcomes = Array.isArray(r?.outcomes) ? r.outcomes : [];
   return outcomes.length > 0 && outcomes.every((o) => o?.outcome === 'held:persona-no-connection');
 };
+/** NO COPY LEFT THIS DEVICE: every member's copy was held here (no connection, a peer not yet seen alive, …), beside at most
+ *  members with no address. `maybe-received` says it left; it did not. The held copies go out by themselves, and the
+ *  shells move the bubble on when they do (`onHeldSent`). */
+const isHeldOutcome = (o) => typeof o?.outcome === 'string' && (o.outcome === 'held' || o.outcome.startsWith('held:'));
+const heldOnThisDevice = (r) => {
+  const outcomes = Array.isArray(r?.outcomes) ? r.outcomes : [];
+  return outcomes.some(isHeldOutcome) && outcomes.every((o) => isHeldOutcome(o) || o?.outcome === 'no-address');
+};
 
 export function classifyFanOut(r) {
   if (r?.error) return 'failed';                 // chat-unavailable / members-unavailable → transient
   const errors = Array.isArray(r?.errors) ? r.errors : [];
-  if (errors.length === 0 && heldForPersonaConnection(r)) return 'pending';   // still here; goes out once it can
+  if (errors.length === 0 && heldOnThisDevice(r)) return 'pending';   // still here; goes out once it can
   // A clean fan-out means the send left this device — not that it arrived. Decision 1 (2026-07-29): that
   // is `maybe-received`, because we asked for nothing we are willing to show and heard nothing back. The
   // retired `sent` said the same thing in a word that reads like success.

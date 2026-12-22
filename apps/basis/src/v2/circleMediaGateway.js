@@ -247,8 +247,14 @@ export async function createCircleMediaGateway({
   const token = `dev-media-${Math.random().toString(36).slice(2, 10)}`;
   const verifyToken = async (tk) => (tk === token ? { webId: localActor } : null);
   const granted = new Set();   // blob refs uploaded through THIS composition
+  // …and what this device's bucket HOLDS (the fan bucket: a file another member posted, kept here because it came from
+  // a member of the circle). Still the local actor only; the circle's key still opens it or nothing does.
+  const heldHere = async (ref) => {
+    if (typeof bucket.holds !== 'function' || typeof ref !== 'string' || !ref.startsWith(BLOB_SCHEME)) return false;
+    return bucket.holds(ref.slice(BLOB_SCHEME.length));
+  };
   const acl = {
-    async canRead(webId, ref) { return webId === localActor && granted.has(ref); },
+    async canRead(webId, ref) { return webId === localActor && (granted.has(ref) || await heldHere(ref)); },
   };
   // Grant-on-upload: every blob put through this gateway becomes readable by
   // the uploader (and nobody else). uploadBlob's key IS the ref authority.

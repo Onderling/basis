@@ -95,3 +95,29 @@ describe('the circle-media-bytes door', () => {
     expect(buildInboundWiring({ agent: {}, callSkill: async () => ({}) }).handlers['circle-media-bytes']).toBeUndefined();
   });
 });
+
+// THE MEMBER OPENS IT THROUGH THE CIRCLE'S OWN COMPOSITION (what the chip calls: `openFullImage`), with the real group
+// seal. The composition's gate used to let the local actor read only what it had uploaded itself this session, so a
+// fanned file sat on the member's device and the gate refused it.
+import { generateGroupKey, makeGroupSealer, makeGroupOpener } from '@onderling/pod-client/sealing';
+import { createCircleMediaComposition } from '../../src/v2/circleMediaGateway.js';
+describe("the circle's composition over the fan bucket", () => {
+  it("a member's device opens a file that arrived through the door", async () => {
+    const groupKey = generateGroupKey();
+    const strategy = { seal: makeGroupSealer(groupKey), open: makeGroupOpener(groupKey) };
+    let sent = null;
+    const poster = await createCircleMediaComposition({
+      circleId: 'g1', getSealStrategy: async () => strategy, localActor: 'anna',
+      bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async (m) => { sent = m; return { sent: 1 }; } }),
+    });
+    const up = await uploadBlob({ bytes: new Uint8Array([5, 6, 7]), bucket: poster.mediaGateway.bucket, sealer: strategy.seal });
+    const blobs = memoryBlobs();
+    await makeCircleMediaPeerHandler({ blobs, isMember: () => true })('anna-addr', { circleId: 'g1', ...sent });
+    const member = await createCircleMediaComposition({
+      circleId: 'g1', getSealStrategy: async () => strategy, localActor: 'bram',
+      bucket: createFanMediaBucket({ blobs, fan: async () => ({ sent: 0 }) }),
+    });
+    const { bytes } = await member.openFullImage(up.manifestLine);
+    expect([...bytes]).toEqual([5, 6, 7]);
+  });
+});

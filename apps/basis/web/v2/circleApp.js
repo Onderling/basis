@@ -257,6 +257,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // the circle composer shows NO attach affordance. Swap point for real infra (S3/R2 +
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
+import { createFanMediaBucket } from '../../src/v2/circleMediaFan.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -2108,12 +2109,14 @@ async function buildCircleSealStrategy(circleId, policy) {
   return strat;
 }
 
-// media — one DEV bucket per app session (in-memory: uploads don't survive a reload
-// and never leave this device — honest v1; the real S3/R2 bucket is the recorded swap
-// point in circleMediaGateway.js). Compositions are cached per circle so the session
-// ACL's grants (which refs the local actor may re-read through the gate) persist across
-// circle re-opens.
-const devMediaBucket = makeDevMediaBucket();
+// media — a circle file's sealed bytes are kept in this device's attachment store and fanned once to every member
+// (circleMediaFan.js); a member's device keeps them through the `circle-media-bytes` door the inbound wiring builds
+// over the same store. Compositions are cached per circle so the session ACL's grants (which refs the local actor may
+// re-read through the gate) persist across circle re-opens.
+const circleMediaBlobs = sealedBlobStore(createAttachmentBlobStore());   // sealed at rest, like the thread
+// the owner-sealed SOURCE of a profile picture stays on this device, in memory, as before: what a circle sees is its
+// re-sealed copy, which goes through that circle's composition (and so is fanned)
+const selfMediaBucket = makeDevMediaBucket();
 const circleMediaCompositions = new Map();   // circleId → Promise<composition|null>
 // a policy write that changes the circle's pod or posture: the producer, the strategy, the media composition and the share
 // enforcement built from the old one go (mobile parity); the next use builds them from the policy in force
@@ -2161,7 +2164,11 @@ async function resolveCircleMediaComposition(circleId, policy) {
     return comp;
   }
   return createCircleMediaComposition({
-    circleId, getSealStrategy, localActor: LOCAL_ACTOR, bucket: devMediaBucket,
+    circleId, getSealStrategy, localActor: LOCAL_ACTOR,
+    bucket: createFanMediaBucket({
+      blobs: circleMediaBlobs,
+      fan: ({ key, sealed }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed }),
+    }),
   });
 }
 
@@ -9609,7 +9616,7 @@ let _selfMediaComp;
 function getSelfMediaComposition() {
   if (_selfMediaComp === undefined) {
     _selfMediaComp = buildSelfMediaComposition({
-      identity: circleCoreAgent?.identity, bucket: devMediaBucket, localActor: LOCAL_ACTOR,
+      identity: circleCoreAgent?.identity, bucket: selfMediaBucket, localActor: LOCAL_ACTOR,
     }).catch(() => null);
   }
   return _selfMediaComp;
@@ -10733,6 +10740,8 @@ async function boot() {
         nearbyRoom: ensureNearbyRoom(agent),
         // a recipe broadcast is stashed per circle; the editor pulls it on mount
         recipe: { pendingStore: circleRecipePendingStore, dedup: new Set() },
+        // a circle file's sealed bytes a member fanned, kept where this device's own posts keep theirs
+        circleMedia: { blobs: circleMediaBlobs },
         calendar: { addMainBubble: (bubble) => {
           const title = bubble?.embed?.snapshot?.title;
           if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));

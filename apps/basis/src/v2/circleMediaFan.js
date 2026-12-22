@@ -55,6 +55,8 @@ export function createFanMediaBucket({ blobs, fan, maxBytes = FAN_FILE_MAX_BYTES
       await blobs.put(key, sealed);
       await fan({ key, sealed });
     },
+    /** Whether this device holds the key's sealed text (the composition's gate lets the local actor read it). */
+    async holds(key) { return Boolean(await blobs.get(key)); },
     async presign(key) {
       const v = await blobs.get(key);
       return v ? `${PRESIGN_SCHEME}${key}` : null;   // null: the bytes have not come (yet); the chip waits
@@ -64,7 +66,9 @@ export function createFanMediaBucket({ blobs, fan, maxBytes = FAN_FILE_MAX_BYTES
       return blobs.get(url.slice(PRESIGN_SCHEME.length));
     },
     async delete(key) {
-      try { await blobs.put(key, null); } catch { /* best-effort: a device copy that stays is still only ciphertext */ }
+      // only this device's copy, and only where the store can forget one (the attachment store cannot yet): a copy that
+      // stays is still only the circle's ciphertext, under the device's own seal
+      if (typeof blobs.delete === 'function') await blobs.delete(key);
     },
   };
 }

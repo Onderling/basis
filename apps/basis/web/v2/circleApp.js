@@ -258,6 +258,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+import { viewCircleFile } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -7764,29 +7765,26 @@ function openGuidedSetupPanel({ onDone } = {}) {
 }
 
 // full-size image viewer for a noticeboard attachment, in a dismissable overlay.
-/** Uint8Array → standard base64 for a `data:` URL (web `btoa`, node `Buffer` fallback). */
-function bytesToStdB64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
-  return (typeof btoa === 'function') ? btoa(bin) : Buffer.from(bytes).toString('base64');
-}
-
+// returns a painter: called again, it puts the arrived picture in place of the waiting thumbnail (no second overlay)
 function showImageModal(src, { pending = false } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'cc-image-modal';
   const img = document.createElement('img');
   img.className = 'cc-image-modal__img';
-  img.src = src;
   img.alt = t('circle.noticeboard.attach');
   overlay.appendChild(img);
-  if (pending) {
-    const note = document.createElement('div');
-    note.className = 'cc-image-modal__note';
-    note.textContent = t('circle.noticeboard.attach_fetching');
-    overlay.appendChild(note);
-  }
+  const note = document.createElement('div');
+  note.className = 'cc-image-modal__note';
+  note.textContent = t('circle.noticeboard.attach_fetching');
+  const paint = (uri, { pending: waits = false } = {}) => {
+    img.src = uri;
+    if (waits && !note.isConnected) overlay.appendChild(note);
+    if (!waits && note.isConnected) note.remove();
+  };
+  paint(src, { pending });
   overlay.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
   document.body.appendChild(overlay);
+  return paint;
 }
 
 // availability/quiet-hours/hopping (the former Mij body), now a sub-screen of Mij.
@@ -8577,20 +8575,13 @@ function showCircle(id, circle, policy) {
 
   // Sealed media (2026-07-11): open the full-size image by unsealing the blob through THIS
   // circle's media gateway (`openFullImage` → `openBlob`, gated + decrypted client-side) —
-  // the SAME read path basis's own circle images use. No pinboard byte round-trip: pinboard
-  // holds only the opaque pointer. The sealed thumbnail (already opened for the chip) stands
-  // in while the full image resolves, and on a wrong key / denial we keep it.
-  async function noticeboardViewAttachment({ att }) {
-    const line = att && att.source;
-    if (circleMedia && line && typeof line === 'object' && line.enc) {
-      try {
-        const { bytes, media } = await circleMedia.openFullImage(line);
-        const mime = (media && media.mime) || att.mime || 'image/jpeg';
-        showImageModal(`data:${mime};base64,${bytesToStdB64(bytes)}`);
-        return;
-      } catch { /* denied / wrong key → fall back to the sealed thumbnail below */ }
-    }
-    if (att && att.thumbnail) showImageModal(att.thumbnail, { pending: true });
+  // the SAME read path basis's own circle images use. Not held here: the sealed thumbnail shows,
+  // marked waiting, the poster is asked, and the picture replaces it when it comes
+  // (`viewCircleFile`, the one decision web and phone call).
+  async function noticeboardViewAttachment({ post, att }) {
+    let paint = null;
+    await viewCircleFile({ media: circleMedia, att, post, circleId: id, callSkill: pinboardCall,
+      show: (uri, st) => { if (paint) paint(uri, st); else paint = showImageModal(uri, st); } });
   }
 
   async function noticeboardAction({ action, post, responder = null, match = null }) {

@@ -1,0 +1,59 @@
+/**
+ * A TAP ON A CIRCLE FILE (files in a circle, ruled 2026-12-22): the file opens when this device holds its bytes;
+ * otherwise the sealed thumbnail shows at once, marked as waiting, the poster is asked, and the picture replaces the
+ * thumbnail when the bytes arrive. One decision for web and phone; the shells only paint what it shows.
+ */
+import { describe, it, expect } from 'vitest';
+import { viewCircleFile, bytesToStdB64 } from '../../src/v2/circleFileView.js';
+
+const KEY = 'k1abcdefgh';
+const line = { type: 'blob', ref: `blob://${KEY}`, enc: { sealed: true } };
+const att = { source: line, thumbnail: 'data:image/jpeg;base64,THUMB', mime: 'image/png' };
+const post = { id: 'p1', createdBy: 'anna' };
+const PNG = new Uint8Array([137, 80, 78, 71]);
+
+function setup({ heldAfter = Infinity } = {}) {
+  const shown = []; const asked = []; let tries = 0;
+  const media = { openFullImage: async () => { tries += 1; if (tries > heldAfter) return { bytes: PNG, media: { mime: 'image/png' } }; throw new Error('not held'); } };
+  const callSkill = async (app, op, args, opts) => { asked.push({ app, op, args, opts }); return { sent: 1 }; };
+  const run = (o = {}) => viewCircleFile({ media, att, post, circleId: 'c1', callSkill, show: (uri, s) => shown.push({ uri, ...s }),
+    waitMs: 50, stepMs: 5, sleep: () => Promise.resolve(), ...o });
+  return { run, shown, asked, tries: () => tries };
+}
+
+describe('a tap on a circle file', () => {
+  it('held here: the picture opens, nobody is asked', async () => {
+    const s = setup({ heldAfter: 0 });
+    expect(await s.run()).toBe('opened');
+    expect(s.shown).toEqual([{ uri: `data:image/png;base64,${bytesToStdB64(PNG)}`, pending: false }]);
+    expect(s.asked).toEqual([]);
+  });
+
+  it('missed here: the thumbnail shows waiting, the poster alone is asked, and the picture replaces it when it arrives', async () => {
+    const s = setup({ heldAfter: 3 });
+    expect(await s.run()).toBe('arrived');
+    expect(s.shown[0]).toEqual({ uri: att.thumbnail, pending: true });
+    expect(s.asked).toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, to: ['anna'] }, opts: { door: 'tap' } }]);
+    expect(s.shown.at(-1)).toEqual({ uri: `data:image/png;base64,${bytesToStdB64(PNG)}`, pending: false });
+  });
+
+  it('nothing arrives in time: the thumbnail stays, marked waiting, and the tap says it asked', async () => {
+    const s = setup();
+    expect(await s.run()).toBe('asked');
+    expect(s.shown).toEqual([{ uri: att.thumbnail, pending: true }]);
+  });
+
+  it('the author named on the carried post (source.from) is the one asked', async () => {
+    const s = setup();
+    await s.run({ post: { id: 'p1', source: { from: 'anna-carried' }, createdBy: 'bram' } });
+    expect(s.asked[0].args.to).toEqual(['anna-carried']);
+  });
+
+  it('no circle media here, or no poster: the thumbnail, and no ask', async () => {
+    const a = setup();
+    expect(await a.run({ media: null })).toBe('thumbnail');
+    const b = setup();
+    expect(await b.run({ post: { id: 'p1' } })).toBe('thumbnail');
+    expect([...a.asked, ...b.asked]).toEqual([]);
+  });
+});

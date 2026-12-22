@@ -103,4 +103,10 @@ async function tapAlertButton(word, ms = 20_000) {
   return true;
 }
 
-module.exports = { tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };
+/**
+ * The phone an `adb` call of a walk must name: ANDROID_SERIAL, else the device Detox drives (DETOX_ADB_NAME). With two
+ * devices attached an adb call without -s is refused ("more than one device"); null only with neither set.
+ */
+const adbSerial = () => process.env.ANDROID_SERIAL || process.env.DETOX_ADB_NAME || null;
+
+module.exports = { adbSerial, tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };

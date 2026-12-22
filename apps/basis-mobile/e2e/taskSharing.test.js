@@ -10,6 +10,9 @@
 const { launch, isVisible, soon, tapSoon, firstBoot, emulatorOnly } = require('./support/ui');
 const { startPeer, joinByInvite } = require('./support/peer');
 
+const CIRCLE_EN = require('../../basis/src/locales/circle.en.json');
+const CIRCLE_NL = require('../../basis/src/locales/circle.nl.json');
+
 const TASK = 'ramen lappen';
 const CIRCLE = 'Taken Kring';
 let peer = null;
@@ -80,11 +83,16 @@ describe("a circle's tasks on the phone — a real second person over the relay"
     const claimed = await peer.next('task-claimed', () => true, 20_000);
     if (!claimed.ok) throw new Error(`Bram could not claim: ${JSON.stringify(claimed)}`);
     await bramHolds((open, me) => open.some((x) => x.text === TASK && x.assignees.some((a) => me.includes(a))));
-    // the status badge says someone is on it (the device's language: nl 'opgepakt', en 'claimed'), and no claim chip.
-    // The badge is styled uppercase, and on Android that transform is in the view's text itself: match both spellings.
-    // the status line (circle.taskStatus.claimed / claimed_by): "claimed", or "claimed by Bram" since it names who holds
-    // it; a text matcher matches the WHOLE text, so the line is matched with the name after it
-    const claimedBadge = () => isVisible(by.text(/^(claimed|CLAIMED|opgepakt|OPGEPAKT)( (by|BY|door|DOOR) .+)?$/));
+    // the status says who is on it, in the device's language, read from the locale files so the walk follows the
+    // label ("claimed by Bram", "opgepakt door Bram"), and no claim chip. The status is styled uppercase, and on
+    // Android that transform is in the view's text itself: match both spellings.
+    const claimedLabels = [CIRCLE_EN, CIRCLE_NL]
+      .map((l) => l.taskStatus.claimed_by.text.replace('{{who}}', 'Bram'))
+      .flatMap((s) => [s, s.toUpperCase()]);
+    const claimedBadge = async () => {
+      for (const s of claimedLabels) if (await isVisible(by.text(s))) return true;
+      return false;
+    };
     const seen = await phoneTab(async () => (await isVisible(by.text(TASK))) && (await claimedBadge()) && !(await isVisible(by.id('circle-task-chip-claim'))));
     await device.takeScreenshot('tasks-04-claimed');
     if (!seen) throw new Error("Bram's claim never showed on the phone: the task stayed open to claim");

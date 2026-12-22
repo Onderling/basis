@@ -25,7 +25,6 @@ import {
 import {
   Body, Field, Actions, ErrorBanner, WizardTheme, wizardPalette,
 } from './_kit.js';
-import { isRelayUrl } from '../../v2/connectionPoints.js';
 import { KNOWN_ISSUERS } from '@onderling/oidc-session-rn';   // the one provider list (no Expo deps on this entry)
 
 // Pod sign-in section (Bundle I, 2026-05-27).  Mirrors
@@ -69,18 +68,18 @@ export default function SettingsWizardModal({
 
   const onSaveHandle = useCallback(async () => {
     const r = await saveHandle({ callSkill, handle: handleInput });
-    flash(r.ok ? '✓ Handle saved' : `✗ ${r.error}`);
+    flash(r.ok ? `✓ ${t('circle.wizard.settings.saved', { what: t('circle.wizard.settings.handle') })}` : `✗ ${r.error}`);
   }, [callSkill, handleInput]);
 
   const onSaveDisplay = useCallback(async () => {
     const r = await saveDisplayName({ callSkill, displayName: displayInput });
-    flash(r.ok ? '✓ Display name saved' : `✗ ${r.error}`);
+    flash(r.ok ? `✓ ${t('circle.wizard.settings.saved', { what: t('circle.wizard.settings.display_name') })}` : `✗ ${r.error}`);
   }, [callSkill, displayInput]);
 
   const onToggleHoliday = useCallback(async () => {
     const r = await setHolidayMode({ callSkill, on: !state.holiday });
     if (r.ok) setState((s) => ({ ...s, holiday: r.holidayMode }));
-    flash(r.ok ? `✓ Holiday mode ${r.holidayMode ? 'on' : 'off'}` : `✗ ${r.error}`);
+    flash(r.ok ? `✓ ${t('circle.wizard.settings.holiday')}: ${t(r.holidayMode ? 'circle.params.opt.on' : 'circle.params.opt.off')}` : `✗ ${r.error}`);
   }, [callSkill, state.holiday]);
 
   // ── Pod sign-in state + handlers ───────────────────────────────
@@ -116,7 +115,7 @@ export default function SettingsWizardModal({
         ? customIssuer.trim()
         : KNOWN_ISSUERS.find((i) => i.id === pickerIssuer)?.url;
       if (!issuer) {
-        setPodError('Please enter an issuer URL.');
+        setPodError(t('circle.wizard.settings.pod_no_issuer'));
       } else {
         const result = await callSkill('basis', 'signin', { issuer });
         if (result?.error) setPodError(String(result.error));
@@ -159,45 +158,25 @@ export default function SettingsWizardModal({
     setRelayError(null);
   }, [visible, currentRelay]);
 
-  const onSaveRelay = useCallback(async () => {
-    const url = relayInput.trim();
-    if (!agent?.relay) { setRelayError('Relay subsystem not available.'); return; }
-    if (!isRelayUrl(url)) {
-      setRelayError('URL must start with wss:// (plain ws:// only on your own device or home network)');
-      return;
-    }
+  // The connection point is set through the waist: the shared `set-relay` op (localBuiltins.js) checks the address
+  // (wss, or plain ws on the own machine or network), keeps it and connects, and says each outcome in the person's
+  // language. The wizard used to do all of that itself, in English, on the transport directly.
+  const runSetRelay = useCallback(async (args, after) => {
+    if (typeof callSkill !== 'function') return;
     setRelayBusy(true);
     setRelayError(null);
     try {
-      try { await agent.vault?.set?.('relay/url', url); } catch { /* persistence is best-effort */ }
-      if (agent.relay.status === 'connected') {
-        try { await agent.relay.disconnect(); } catch { /* swallow */ }
-      }
-      await agent.relay.connect({ relayUrl: url });
-      flash('✓ Relay applied');
+      const r = await callSkill('basis', 'set-relay', args);
+      if (r?.ok === false) setRelayError(String(r.error ?? ''));
+      else { after?.(); if (r?.message) flash(`✓ ${r.message}`); }
     } catch (err) {
       setRelayError(err?.message ?? String(err));
     } finally {
       setRelayBusy(false);
     }
-  }, [relayInput, agent]);
-
-  const onClearRelay = useCallback(async () => {
-    if (!agent?.relay) return;
-    setRelayBusy(true);
-    setRelayError(null);
-    try {
-      try { await agent.relay.disconnect(); } catch { /* swallow */ }
-      try { await agent.vault?.delete?.('relay/url'); }
-      catch { try { await agent.vault?.set?.('relay/url', ''); } catch { /* ignore */ } }
-      setRelayInput('');
-      flash('✓ Relay cleared');
-    } catch (err) {
-      setRelayError(err?.message ?? String(err));
-    } finally {
-      setRelayBusy(false);
-    }
-  }, [agent]);
+  }, [callSkill]);
+  const onSaveRelay = useCallback(() => runSetRelay({ url: relayInput.trim() }), [runSetRelay, relayInput]);
+  const onClearRelay = useCallback(() => runSetRelay({ clear: true }, () => setRelayInput('')), [runSetRelay]);
 
   return (
     <WizardTheme theme={theme}>
@@ -245,7 +224,7 @@ export default function SettingsWizardModal({
                         style={[styles.toggle, state.holiday && styles.toggleOn]}
                       >
                         <Text style={styles.toggleText}>
-                          {state.holiday ? 'On' : 'Off'}
+                          {t(state.holiday ? 'circle.params.opt.on' : 'circle.params.opt.off')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -278,18 +257,14 @@ export default function SettingsWizardModal({
                             accessibilityLabel="settings-pod-signout"
                           >
                             <Text style={[styles.saveBtnText, styles.saveBtnTextSecondary]}>
-                              {podBusy ? 'Signing out…' : 'Sign out'}
+                              {t(podBusy ? 'circle.wizard.settings.pod_disconnecting' : 'circle.mydata.pod_signout')}
                             </Text>
                           </TouchableOpacity>
                         </>
                       ) : (
                         <>
-                          <Text style={styles.hint}>
-                            Sign in to a Solid pod so your data syncs across devices.
-                            Real OIDC on mobile is still in development — without provisioned
-                            credentials the system browser will return an error.
-                          </Text>
-                          <Text style={styles.rowLabel}>Issuer</Text>
+                          <Text style={styles.hint}>{t('circle.wizard.settings.pod_hint')}</Text>
+                          <Text style={styles.rowLabel}>{t('circle.mydata.pod_issuer')}</Text>
                           {KNOWN_ISSUERS.map((iss) => (
                             <TouchableOpacity
                               key={iss.id}
@@ -327,7 +302,7 @@ export default function SettingsWizardModal({
                             accessibilityLabel="settings-pod-signin"
                           >
                             <Text style={styles.saveBtnText}>
-                              {podBusy ? 'Opening browser…' : 'Sign in to pod'}
+                              {t(podBusy ? 'circle.mydata.pod_connecting' : 'circle.mydata.pod_sign_in')}
                             </Text>
                           </TouchableOpacity>
                         </>
@@ -367,7 +342,7 @@ export default function SettingsWizardModal({
                           accessibilityLabel="settings-relay-save"
                         >
                           <Text style={styles.saveBtnText}>
-                            {relayBusy ? 'Connecting…' : 'Apply'}
+                            {t(relayBusy ? 'circle.mydata.relay_saving' : 'circle.settings.relayEndpoint_apply')}
                           </Text>
                         </TouchableOpacity>
                         {currentRelay ? (

@@ -36,10 +36,18 @@ describe('the wake switch on a phone build without push', () => {
     await soon(by.id('circle-detail-more-menu'), 10_000);
     await element(by.id('circle-detail-settings')).tap();
     await soon(by.id('circle-settings'), 20_000);
-    // the wake switch sits in the "Advanced" fold (alphaSurface.js)
+    // the wake switch is an "Advanced" setting (alphaSurface.js): the fold's button is low on the screen, and once
+    // open the switch is drawn in the connection section ABOVE it, so the walk goes back to the top and looks down from there
     await waitFor(element(by.id('circle-settings-advanced'))).toBeVisible().whileElement(by.id('circle-settings-scroll')).scroll(300, 'down');
-    await element(by.id('circle-settings-advanced')).tap();
-    await waitFor(element(by.id('control-wake-nudges-disabled'))).toBeVisible().whileElement(by.id('circle-settings-scroll')).scroll(300, 'down');
+    // a tap while the scroll still settles only stops it: tap until the fold says it is open
+    const open = by.text(`▾ ${CIRCLE_EN.settings.advanced.text}`);
+    for (let i = 0; i < 3; i += 1) {
+      await element(by.id('circle-settings-advanced')).tap();
+      try { await waitFor(element(open)).toExist().withTimeout(2_000); break; } catch { /* not open yet: tap again */ }
+    }
+    await expect(element(open)).toExist();
+    await element(by.id('circle-settings-scroll')).scrollTo('top');
+    await waitFor(element(by.id('control-wake-nudges-disabled'))).toBeVisible().whileElement(by.id('circle-settings-scroll')).scroll(200, 'down');
     await expect(element(by.id('control-wake-nudges-switch'))).toHaveToggleValue(false);
     await expect(element(by.text(CIRCLE_EN.settings.wakeNudges_not_built.text))).toExist();
     await device.takeScreenshot('wake-02-greyed-off');

@@ -125,3 +125,23 @@ Start it with the relay the people you want to reach use, for example `RELAY_URL
 - The message reaches the relay sealed; your program reads it. Say so to the people who use it.
 - To build further without the app: [your first agent](../tutorials/01-first-agent.md), then
   [two agents over a relay](connect-two-agents-over-a-relay.md).
+
+## Lessons from the first bots
+
+What held while the household bot, the help bot and the feedback contact were built, for whoever builds the next one.
+
+- **Bring your own nouns and words.** A bot declares its functions as nouns and verbs in its own manifest, with the
+  words it uses for them. Basis's own screens name no bot's nouns; they show what a noun declares
+  ([decisions, 2026-11-10](../decisions.md)). A "chore" is the household bot's word, not Basis's.
+- **A new verb goes on the noun, not into the bot.** When the bot needs a new action or a new read, add it to the noun
+  it acts on. Then the web, the phone and every chat get it too, instead of one bot holding it alone.
+- **Look for what exists before you build.** The [carrying index](../conventions/carrying-index.md) lists every way a
+  message is sent, held or fanned, and the noun registry lists the types. Three near-copies were built in one fortnight
+  of the first bot because nobody looked. Say in your pull request what you found first and why it does not fit.
+- **Design from what people actually typed.** Read the conversations people agreed to share before adding phrases or
+  rules; the guessed ones were the ones that went unused.
+- **Settle anything about keys before writing code.** Who signs, what a gate refuses, what a person could do with an
+  older version of the app ([enforceability](../conventions/enforceability.md)). Holes found on paper cost an hour;
+  found in code they cost days.
+- **A bot on a box gets its first trust from a pairing,** a contact card and a grant the owner gives, never from a line
+  in the box's environment file that anyone with access could edit.

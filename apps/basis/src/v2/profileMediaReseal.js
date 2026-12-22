@@ -17,6 +17,7 @@ import { createCircleMediaComposition } from './circleMediaGateway.js';
 import { recipientStrategy, sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { openerForIdentity } from './sharedCopyOpener.js';
 import { openBlob, uploadBlob, openThumbnail } from '@onderling/blob-gateway';
+import { fileSealOf } from '../core/handlers/mediaEmbed.js';
 import { isSealedMediaRef } from '@onderling/agent-registry';
 
 /**
@@ -61,7 +62,8 @@ export async function resealMediaRefForCircle({ ref, selfComposition, circleComp
   const media = (ref && ref.enc)
     ? { mime: ref.enc.mime, width: ref.enc.width, height: ref.enc.height, thumbnail: thumbBytes }
     : undefined;
-  return await uploadBlob({ bytes, bucket: gw.bucket, sealer: gw.sealer, keyRef: gw.keyRef, media });
+  const { sealer, fileKey } = fileSealOf(gw);
+  return await uploadBlob({ bytes, bucket: gw.bucket, sealer, fileKey, keyRef: gw.keyRef, media });
 }
 
 /**

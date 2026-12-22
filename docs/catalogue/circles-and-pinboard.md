@@ -30,6 +30,8 @@ catalogue baseline until it is.
   the new join.
 - As the circle's admin, see the current invite code, and what became of an earlier one: still open, superseded by a
   new code, used up, or expired.
+- Post a small file in a circle (up to about 150 KB) and have it reach every member's device, sealed: the post shows
+  the thumbnail at once, the file once its bytes have arrived.
 - See whether a noticeboard post they wrote has left this device: written with no connection, it says "Nog niet verzonden: wacht op een
   verbinding" under it ("bezig met versturen" for the first half minute), and the line goes when the copy goes out.
   Nothing is said once it left. Web and phone, from one follower of the log (`apps/basis/src/v2/itemDelivery.js`).
@@ -80,8 +82,22 @@ catalogue baseline until it is.
 - **Re-driven by**: the roster seed at the next producer start (`seedCircleRoster`), which grants every member on the
   roster by their last join, so a grant that failed after the join stood is made then.
 
+- **A circle file's bytes** (`apps/basis/src/v2/circleMediaFan.js`; `pinboard` op `broadcastCircleMedia`): the post's
+  media embed seals the file with the circle's seal and hands it to the circle's fan bucket, which keeps the sealed
+  text in this device's blob store and sends it once to every member over the circle fan (subtype
+  `circle-media-bytes`); a member's device keeps it from a member of that circle only. The post carries the pointer and
+  the sealed thumbnail, never the bytes. The cap (`circleMedia.fanFileMaxBytes`, 150 KB) is a cost: every member gets
+  a copy, and the relay holds 5 MB for one away address. A circle with no key of its own (no pod) seals each file with a
+  fresh key that rides in the post's line (`enc.fileKey`): the file is exactly as private as the post, which travels
+  sealed per member, and a removed member keeps the old posts and so the old files.
+
 ## Proof
 
+- `apps/basis/test/v2/plainCircleFiles.test.js`: a circle with no key of its own composes; each file its own key, in
+  the post's line and nowhere in what the fan carries; a member opens the file and the thumbnail.
+- `apps/basis/test/v2/circleMediaFan.test.js`: a file through the real `uploadBlob` / `openBlob` and gatekeeper, on the
+  poster's device and a member's; the member's door keeps only from a member of that circle, only a sealing envelope;
+  the cap against what the relay holds for one away member.
 - `apps/basis/test/keyGrantFollowsMembership.test.js`: three real agents, the real join and removeMember: a stale grant
   after a removal is dropped; a removed member's device is not enrolled while a member's is; the founder is in; a
   removed member re-invited on a new code gets the key; a status that cannot be read writes nothing.
@@ -125,4 +141,5 @@ catalogue baseline until it is.
 <!-- catalogue-ops
 pinboard: memberStatus
 pinboard: getCurrentMembershipCode
+pinboard: broadcastCircleMedia
 -->

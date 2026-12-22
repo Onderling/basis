@@ -92,7 +92,7 @@ export async function encodeImageFile(file, {
   const mime = outputMimeFor(inputMime);
 
   const src = await loadImage(file);
-  const { width, height } = fitDimensions(src.width, src.height, maxDim);
+  let { width, height } = fitDimensions(src.width, src.height, maxDim);
   if (!width || !height) throw new Error('attachment-empty-image');
 
   const draw = (w, h) => {
@@ -103,13 +103,20 @@ export async function encodeImageFile(file, {
     return canvas;
   };
 
-  // Full image — re-encode, dropping JPEG quality until it fits the byte cap.
+  // Full image — re-encode, dropping JPEG quality until it fits the byte cap; when the quality alone cannot (a small
+  // cap, or a PNG, which has no quality to lower), draw it smaller, a step at a time.
   let dataUrl = '';
-  const full = draw(width, height);
   const qualities = mime === 'image/png' ? [undefined] : [0.85, 0.7, 0.55, 0.4];
-  for (const q of qualities) {
-    dataUrl = full.toDataURL(mime, q);
-    if (dataUrlToB64(dataUrl).length * 0.75 <= maxBytes) break;
+  const fits = () => dataUrlToB64(dataUrl).length * 0.75 <= maxBytes;
+  const fullWidth = width; const fullHeight = height;
+  for (const scale of [1, 0.75, 0.56, 0.42, 0.32, 0.24]) {
+    width = Math.max(1, Math.round(fullWidth * scale)); height = Math.max(1, Math.round(fullHeight * scale));
+    const full = draw(width, height);
+    for (const q of qualities) {
+      dataUrl = full.toDataURL(mime, q);
+      if (fits()) break;
+    }
+    if (fits()) break;
   }
 
   // Thumbnail — always JPEG, ~120px, for the broadcast payload.

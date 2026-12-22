@@ -44,6 +44,7 @@ export async function pickAndEncodeImage({
   picker,
   manipulator,
   maxDim = DEFAULT_MAX_DIM,
+  maxBytes = null,
 } = {}) {
   // Lazy-require so a non-RN test environment can run the pure helper without
   // the native modules present.
@@ -63,14 +64,22 @@ export async function pickAndEncodeImage({
   const asset = res?.assets?.[0];
   if (!asset?.uri) return null;
 
-  // Full image — resize the longest edge to maxDim, JPEG @ 0.7.
+  // Full image — resize the longest edge to maxDim, JPEG @ 0.7. With a byte target (a circle file: every member gets a
+  // copy), encoded smaller, a step at a time, until it fits: a lower quality, then a shorter edge.
   const longest = Math.max(asset.width || maxDim, asset.height || maxDim);
-  const resizeAction = longest > maxDim
-    ? [{ resize: (asset.width || 0) >= (asset.height || 0) ? { width: maxDim } : { height: maxDim } }]
-    : [];
-  const full = await ImageManipulator.manipulateAsync(asset.uri, resizeAction, {
-    compress: 0.7, format: ImageManipulator.SaveFormat?.JPEG ?? 'jpeg', base64: true,
-  });
+  const steps = maxBytes
+    ? [1, 0.75, 0.56, 0.42, 0.32].flatMap((scale) => [0.7, 0.55, 0.45].map((compress) => ({ dim: Math.round(maxDim * scale), compress })))
+    : [{ dim: maxDim, compress: 0.7 }];
+  let full = null;
+  for (const { dim, compress } of steps) {
+    const resizeAction = longest > dim
+      ? [{ resize: (asset.width || 0) >= (asset.height || 0) ? { width: dim } : { height: dim } }]
+      : [];
+    full = await ImageManipulator.manipulateAsync(asset.uri, resizeAction, {
+      compress, format: ImageManipulator.SaveFormat?.JPEG ?? 'jpeg', base64: true,
+    });
+    if (!maxBytes || Math.floor((full?.base64 ?? '').length * 0.75) <= maxBytes) break;
+  }
 
   // Thumbnail — ~120px JPEG @ 0.6.
   const thumb = await ImageManipulator.manipulateAsync(asset.uri, [{ resize: { width: THUMB_DIM } }], {

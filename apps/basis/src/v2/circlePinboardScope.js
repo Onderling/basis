@@ -180,8 +180,9 @@ function openItemAttachmentThumbs(it, opener) {
  * with an opaque `{type:'media', source:<blob line>}` pointer BEFORE it reaches the pod; on
  * read, each sealed inline thumbnail is opened for render via the circle opener. Because
  * this wrapper holds exactly ONE circle's gateway, the seal is per-circle by construction —
- * a wrong-circle opener can't open it (no cross-circle leak). A circle with no media gateway
- * (p0/p1 / unresolved) REFUSES attachments — sealed-only, never a plaintext fallback.
+ * a wrong-circle opener can't open it (no cross-circle leak). A circle with no media gateway (its seal unresolved)
+ * REFUSES attachments — sealed-only, never a plaintext fallback. A circle with no key of its own has a gateway: each
+ * file sealed with its own key, carried in the post's line.
  *
  * @param {(appOrigin:string, opId:string, args?:object)=>Promise<any>} callSkill
  * @param {string|null} circleId

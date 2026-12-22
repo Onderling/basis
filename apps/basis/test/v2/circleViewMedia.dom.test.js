@@ -79,11 +79,14 @@ function mediaRow(embed, { id = 'm-1', text = '📷 photo.jpg' } = {}) {
 }
 
 describe('circleMediaGateway — the live composition', () => {
-  it('a circle WITHOUT a seal strategy (p0/p1) composes to null — sealed-only stands', async () => {
-    expect(await createCircleMediaGateway({
+  it('a circle WITHOUT a seal of its own (p0/p1) seals each file with its own key; an unresolved one composes to null', async () => {
+    // ruled 2026-12-22: a plain circle posts files too, each sealed with a fresh key carried in the post's line
+    const plain = await createCircleMediaGateway({
       circleId: 'g1', getSealStrategy: async () => null, localActor: ACTOR, bucket: makeDevMediaBucket(),
-    })).toBeNull();
-    // …and a throwing resolver degrades the same way (no partial gateway).
+    });
+    expect(typeof plain.mediaGateway.sealFile).toBe('function');
+    expect(plain.mediaGateway.sealer).toBeUndefined();   // no circle-wide seal to fall back on
+    // …and a throwing resolver composes to nothing (no partial gateway, no unsealed path).
     expect(await createCircleMediaGateway({
       circleId: 'g1', getSealStrategy: async () => { throw new Error('pod down'); }, localActor: ACTOR, bucket: makeDevMediaBucket(),
     })).toBeNull();

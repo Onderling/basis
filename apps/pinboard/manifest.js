@@ -1673,6 +1673,22 @@ export const pinboardManifest = {
       },
     },
     {
+      id:   'broadcastCircleMedia', visibility: 'authenticated', verb: 'share',
+      writes: { scope: 'circle', what: 'content' },
+      params: [
+        { name: 'groupId',    kind: 'string', required: true, ...ID_NONEMPTY },
+        { name: 'key',        kind: 'string', required: true },
+        { name: 'sealed',     kind: 'string', required: true },
+        { name: 'fromActor',  kind: 'string' },
+        { name: 'msgId',      kind: 'string' },
+        { name: 'ts',         kind: 'number' },
+      ],
+      surfaces: {
+        chat: { hint: "Send a circle file's sealed bytes to its members once." },
+        ui:   { control: 'page' },
+      },
+    },
+    {
       id:   'broadcastCircleRecipe', visibility: 'authenticated', verb: 'share',
       writes: { scope: 'circle', what: 'content' },
       params: [

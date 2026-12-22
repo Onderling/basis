@@ -22,6 +22,7 @@ import { makeCircleGovernancePeerHandler, makeCircleReportPeerHandler } from '..
 import { makeGrantsPeerHandler, GRANTS_BROADCAST } from '../src/v2/grantsRail.js';
 import { makeContactTurnPeerHandler, CONTACT_TURN_BROADCAST } from '../src/v2/contactTurnFan.js';
 import { REPORT_STATEMENT_KINDS } from '../src/v2/reportLane.js';
+import { makeCircleMediaPeerHandler } from '../src/v2/circleMediaFan.js';
 
 const refused = (v) => v?.refused === true;
 const statement = { body: { kind: 'join', hash: 'h1', subject: 's1', payload: {} }, sig: 'sig' };
@@ -41,7 +42,7 @@ const LANES = {
 };
 
 /** Handlers outside the lane shape, each with its own fold-pending case below. */
-const OTHERS = ['makeContactTurnPeerHandler', 'makeCircleAddressAnnouncePeerHandler'];
+const OTHERS = ['makeContactTurnPeerHandler', 'makeCircleAddressAnnouncePeerHandler', 'makeCircleMediaPeerHandler'];
 
 describe('every peer handler says when it did not take a frame', () => {
   for (const [name, lane] of Object.entries(LANES)) {
@@ -76,6 +77,19 @@ describe('every peer handler says when it did not take a frame', () => {
     const known = makeContactTurnPeerHandler({ siblings: async () => ['new-sibling'], selfPubKey: 'me', applyTurn: async () => {} });
     const ok = await known('new-sibling', { subtype: CONTACT_TURN_BROADCAST, turn });
     expect(refused(ok)).toBe(false);
+  });
+
+  it('makeCircleMediaPeerHandler: a sender not on the roster yet, a bad frame and a store that throws are NOT taken; a copy kept or already held IS', async () => {
+    const m = new Map();
+    const blobs = { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } };
+    const sealed = `fp1:${Buffer.from('a file').toString('base64')}`;   // a sealing envelope's shape (isSealed)
+    const frame = { subtype: 'circle-media-bytes', circleId: 'c', key: 'k1abcdefgh', sealed };
+    const door = (o = {}) => makeCircleMediaPeerHandler({ blobs, isMember: () => true, ...o });
+    expect(refused(await makeCircleMediaPeerHandler({ blobs, isMember: () => false })('peer', frame))).toBe(true);
+    expect(refused(await door()('peer', { ...frame, key: 'no' }))).toBe(true);
+    expect(refused(await door({ blobs: { get: async () => null, put: async () => { throw new Error('store locked'); } } })('peer', frame))).toBe(true);
+    expect(refused(await door()('peer', frame))).toBe(false);
+    expect(refused(await door()('peer', frame))).toBe(false);   // already held: the file is here
   });
 
   it('the router hands the verdict on: a throw, a rejection and an unhandled subtype are NOT taken', async () => {

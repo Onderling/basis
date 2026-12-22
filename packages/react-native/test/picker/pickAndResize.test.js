@@ -106,3 +106,35 @@ describe('output shape parity with web imageResize.js', () => {
     expect(out[0].dataB64.length).toBeGreaterThan(out[0].thumbnail.length);
   });
 });
+
+// A BYTE TARGET (a circle file is sent to every member, so it has a cap of its own): a preset with `maxBytes` encodes
+// smaller, a step at a time, until the picture fits; a preset without one is encoded once, as before.
+describe('pickAndResize — a preset with a byte target', () => {
+  // a stand-in encoder whose output grows with the area and the quality, as a JPEG's does
+  const sized = () => vi.fn(async (uri, actions, opts) => {
+    const dim = actions[0]?.resize ?? { width: 100, height: 100 };
+    const bytes = Math.round(dim.width * dim.height * (opts?.compress ?? 1) * 0.25);
+    return { uri, width: dim.width, height: dim.height, base64: 'A'.repeat(Math.ceil(bytes / 3) * 4) };
+  });
+
+  it('steps down until the picture fits the target', async () => {
+    const modules = { ...makeStubModules(), manipulateAsync: sized() };
+    const [out] = await pickAndResize({ mode: 'camera', preset: { ...TEST_PRESET, maxBytes: 150 * 1024 }, _modules: modules });
+    expect(out.bytes).toBeLessThanOrEqual(150 * 1024);
+    expect(modules.manipulateAsync.mock.calls.length).toBeGreaterThan(2);   // more than one try, then the thumbnail
+  });
+
+  it('a target the quality alone cannot meet takes a shorter edge', async () => {
+    const modules = { ...makeStubModules(), manipulateAsync: sized() };
+    const [out] = await pickAndResize({ mode: 'camera', preset: { ...TEST_PRESET, maxBytes: 60 * 1024 }, _modules: modules });
+    expect(out.bytes).toBeLessThanOrEqual(60 * 1024);
+    expect(out.width).toBeLessThan(1280);
+  });
+
+  it('without a target, encodes once at the preset', async () => {
+    const modules = { ...makeStubModules(), manipulateAsync: sized() };
+    const [out] = await pickAndResize({ mode: 'camera', preset: TEST_PRESET, _modules: modules });
+    expect(out.width).toBe(1280);
+    expect(modules.manipulateAsync).toHaveBeenCalledTimes(2);   // the picture and its thumbnail
+  });
+});

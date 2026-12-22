@@ -3,6 +3,7 @@
  * the ONE log and the ONE delivery map; a screen asks for an item's line and is told when one moves. Every phone item
  * surface paints it with the one component (the screens have no render tests: the pin holds them to it).
  */
+// @reads-source
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { EventLog } from '../../basis/src/eventLog.js';

@@ -30,6 +30,9 @@ catalogue baseline until it is.
   the new join.
 - As the circle's admin, see the current invite code, and what became of an earlier one: still open, superseded by a
   new code, used up, or expired.
+- See whether a noticeboard post they wrote has left this device: written with no connection, it says "Nog niet verzonden: wacht op een
+  verbinding" under it ("bezig met versturen" for the first half minute), and the line goes when the copy goes out.
+  Nothing is said once it left. Web and phone, from one follower of the log (`apps/basis/src/v2/itemDelivery.js`).
 
 ## Where
 

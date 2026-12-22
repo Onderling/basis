@@ -223,7 +223,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `broadcastCircleChatStatement` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `broadcastCircleItems` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `broadcastCircleMedia` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `askCircleMedia` | request | · | ✅ | · | · | · | ✅ | · | generated |  |
+|  | `askCircleMedia` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `broadcastCircleRecipe` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `broadcastCircleAddresses` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `recordCircleAddressAnnouncement` | add | · | ✅ | · | · | · | ✅ | · | generated |  |
@@ -352,7 +352,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 347 ops | | 118 | 227 | 189 | 29 | 10 | 146 | 70 | 7 hand-built | |
+| **totals** | 347 ops | | 119 | 227 | 189 | 29 | 10 | 146 | 70 | 7 hand-built | |
 
 ### Flows
 

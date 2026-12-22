@@ -1690,7 +1690,7 @@ export const pinboardManifest = {
       },
     },
     {
-      id:   'askCircleMedia', visibility: 'authenticated', verb: 'request',
+      id:   'askCircleMedia', visibility: 'authenticated', verb: 'get',
       params: [
         { name: 'groupId',    kind: 'string', required: true, ...ID_NONEMPTY },
         { name: 'key',        kind: 'string', required: true },

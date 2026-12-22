@@ -31,7 +31,7 @@ import { annotateResonantPosts } from '../../../../basis/src/core/handlers/drive
 import { getCirclePodFetch } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
-import { bytesToStdB64 } from '../../core/mediaCardModel.js';
+import { viewCircleFile } from '../../../../basis/src/v2/circleFileView.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -170,23 +170,11 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
     reload();
   }, [text, intent, dueText, attachment, callSkill, reload]);
 
-  // Sealed media (2026-07-11): open the full-size image by unsealing the blob through THIS circle's
-  // media gateway (`openFullImage` → openBlob, gated + decrypted client-side) — the SAME read path
-  // basis's own circle images use, and web's `noticeboardViewAttachment`. Pinboard holds only the
-  // opaque sealed pointer (no plaintext byte round-trip). The sealed thumbnail (already opened for the
-  // chip by the wrapper) stands in on a wrong key / denial.
+  // A tap on a circle file (`viewCircleFile`, the one decision web and phone call): it opens when this device holds the
+  // bytes; else the sealed thumbnail shows, marked waiting, the poster is asked, and the picture replaces it when it comes.
   const viewAttachment = useCallback(async (post, att) => {
-    const line = att && att.source;
-    if (media && line && typeof line === 'object' && line.enc) {
-      try {
-        const { bytes, media: meta } = await media.openFullImage(line);
-        const mime = (meta && meta.mime) || att.mime || 'image/jpeg';
-        setViewing({ uri: `data:${mime};base64,${bytesToStdB64(bytes)}`, pending: false });
-        return;
-      } catch { /* denied / wrong key → fall back to the sealed thumbnail below */ }
-    }
-    if (att && att.thumbnail) setViewing({ uri: att.thumbnail, pending: true });
-  }, [media]);
+    await viewCircleFile({ media, att, post, circleId, callSkill, show: (uri, { pending }) => setViewing({ uri, pending }) });
+  }, [media, circleId, callSkill]);
 
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told by the launcher, as a typed line's
   const told = (r) => { if (r?.refusal?.layer === 'availability') onRefusal?.(r.refusal); return r; };

@@ -12,7 +12,9 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { DISCOVERABILITY, createDiscoverabilityControl, Transport } from '@onderling/core';
-import { createNearbyScreen, nearbyVisibilityKey, nearbyWho } from '../../src/v2/nearbyScreen.js';
+import { createNearbyScreen, nearbyVisibilityKey, nearbyWho, nearbyStateLine } from '../../src/v2/nearbyScreen.js';
+import EN from '../../src/locales/circle.en.json' with { type: 'json' };
+import NL from '../../src/locales/circle.nl.json' with { type: 'json' };
 
 class Discovering extends Transport {
   get supportsDiscoverability() { return true; }
@@ -1126,6 +1128,25 @@ describe('who chose to hide is not named by the name they hid', () => {
     await settle();
     answers = [{ from: 'room-bea', text: 'ik', label: null }, { from: 'room-cas', text: 'ik ook', label: null }];
     expect(screen.model().myAsks[0].answers.map((a) => a.who)).toEqual(['circle.nearbyScreen.unnamed_peer', 'Cas']);
+  });
+});
+
+// The state line at the top of Nearby is the one door to its menu (the gear is gone): it is ALWAYS there, a state the
+// model cannot name gets a neutral line, and it ends in a word that reads as a door.
+
+describe('nearbyStateLine: the one door to the Nearby menu', () => {
+  const at = (tree, key) => key.replace(/^circle\./, '').split('.').reduce((o, k) => o?.[k], tree);
+  it('is there with no visibility model, with a neutral line', () => {
+    for (const v of [null, undefined]) expect(nearbyStateLine(v)).toMatchObject({ key: 'unknown', titleKey: 'circle.nearbyScreen.unknown_title', alert: false });
+  });
+  it('names the state otherwise, and only "still visible" is an alert with its sentence in view', () => {
+    expect(nearbyStateLine({ publishing: true })).toMatchObject({ key: 'visible', bodyKey: null, alert: false });
+    expect(nearbyStateLine({ degraded: true })).toMatchObject({ key: 'still_visible', bodyKey: 'circle.nearbyScreen.still_visible_body', alert: true });
+  });
+  it('every word it names is in English and Dutch', () => {
+    const lines = [null, { publishing: true }, { degraded: true }, { radioOff: true }, { pending: true }, { unavailable: true }].map(nearbyStateLine);
+    const keys = [...new Set(lines.flatMap((l) => [l.titleKey, l.bodyKey, l.doorKey]).filter(Boolean))];
+    for (const k of keys) for (const tree of [EN, NL]) expect(at(tree, k), k).toBeTruthy();
   });
 });
 

@@ -9954,6 +9954,22 @@
         "text": "Other (enter URL)",
         "doc": "Mobile settings wizard: the custom-relay option."
       },
+      "pod_hint": {
+        "text": "Sign in to your own Solid pod to keep a copy of your data there. Signing in opens your browser.",
+        "doc": "Mobile settings wizard, pod part: what signing in to a pod does here."
+      },
+      "pod_no_issuer": {
+        "text": "Choose a pod provider, or enter its address.",
+        "doc": "Mobile settings wizard: Sign in pressed with no provider chosen and no address entered."
+      },
+      "pod_disconnecting": {
+        "text": "Disconnecting…",
+        "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
+      },
+      "saved": {
+        "text": "{{what}} saved.",
+        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
+      },
       "handle_placeholder": {
         "text": "e.g. alice",
         "doc": "Settings wizard (phone): the handle placeholder."

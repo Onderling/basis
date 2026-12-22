@@ -200,3 +200,17 @@ describe('the shared list says WHICH circle it is shared with (ledger L747)', ()
   });
 });
 
+
+// THE LINE UNDER AN ITEM (2026-12-22): a row written here that has not left the device carries its delivery line, the
+// one presentation every item surface paints; a row with nothing to say carries none.
+describe('a row\'s delivery line', () => {
+  it('each row asks deliveryOf for its item; a row with nothing to say carries no line', () => {
+    const waits = { state: 'pending', glyph: '○', labelKey: 'circle.chat.delivery.waiting_for_connection' };
+    const m = buildScreenModel({ items: contacts, deliveryOf: (id) => (id === 'a' ? waits : null) });
+    expect(m.rows.find((r) => r.item.id === 'a').delivery).toEqual(waits);
+    expect('delivery' in m.rows.find((r) => r.item.id === 'b')).toBe(false);
+  });
+  it('without deliveryOf, no row carries a line', () => {
+    expect(buildScreenModel({ items: contacts }).rows.some((r) => 'delivery' in r)).toBe(false);
+  });
+});

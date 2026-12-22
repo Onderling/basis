@@ -95,3 +95,27 @@ describe('a noticeboard post\'s delivery line', () => {
     expect(el.querySelector('textarea, input')).toBe(composer);
   });
 });
+
+// A post keeps its words until it lands: a refused post (the circle's key not here yet) leaves them in the field.
+describe('renderCircleNoticeboard — the words stay until the post lands', () => {
+  it('submitting does not empty the field: the host clears it only when the post landed', () => {
+    const c = document.createElement('div');
+    const posted = [];
+    renderCircleNoticeboard(c, { posts: [], t: (k) => k, onPost: (p) => posted.push(p) });
+    const input = c.querySelector('.cc-noticeboard__input');
+    input.value = 'Heeft iemand een boormachine?';
+    c.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(posted.map((p) => p.text)).toEqual(['Heeft iemand een boormachine?']);
+    expect(input.value).toBe('Heeft iemand een boormachine?');
+  });
+  it('a repaint shows the words the host kept, and typing tells the host', () => {
+    const c = document.createElement('div');
+    const said = [];
+    renderCircleNoticeboard(c, { posts: [], t: (k) => k, draft: 'kept words', onDraft: (v) => said.push(v) });
+    const input = c.querySelector('.cc-noticeboard__input');
+    expect(input.value).toBe('kept words');
+    input.value = 'kept words!';
+    input.dispatchEvent(new Event('input'));
+    expect(said).toEqual(['kept words!']);
+  });
+});

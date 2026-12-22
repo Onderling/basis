@@ -3984,15 +3984,23 @@
     },
     "menu_title": {
       "text": "In de buurt instellen",
-      "doc": "The gear menu's title on Nearby; also the gear button's accessible name."
+      "doc": "The Nearby menu's title; the state line at the top of Nearby opens it."
+    },
+    "unknown_title": {
+      "text": "In de buurt",
+      "doc": "The state line at the top of Nearby while the app cannot tell yet whether the room sees you; it opens the Nearby menu like any state."
+    },
+    "state_door": {
+      "text": "Wijzigen",
+      "doc": "The word that ends the state line at the top of Nearby: the line opens the Nearby menu (how you are here, your card, the room chat)."
     },
     "menu_close": {
       "text": "Sluiten",
-      "doc": "The gear menu's close button (its accessible name)."
+      "doc": "The Nearby menu's close button (its accessible name)."
     },
     "menu_here": {
       "text": "Hoe je hier bent",
-      "doc": "The gear menu's first group: the three ways to be in the Nearby room."
+      "doc": "The Nearby menu's first group: the three ways to be in the Nearby room."
     },
     "here_visible": {
       "text": "Zichtbaar",
@@ -4000,7 +4008,7 @@
     },
     "here_visible_body": {
       "text": "Mensen hier zien je naam en kaartje.",
-      "doc": "Under 'Visible' in the gear menu."
+      "doc": "Under 'Visible' in the Nearby menu."
     },
     "here_quiet": {
       "text": "Even stil",
@@ -4008,7 +4016,7 @@
     },
     "here_quiet_body": {
       "text": "Jij ziet wie er is, zij zien jou niet. Alleen deze keer.",
-      "doc": "Under 'Quiet for now' in the gear menu."
+      "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
       "text": "Helemaal uit",
@@ -4016,11 +4024,11 @@
     },
     "here_off_body": {
       "text": "Er wordt niets gezocht en niets aangekondigd.",
-      "doc": "Under 'Fully off' in the gear menu."
+      "doc": "Under 'Fully off' in the Nearby menu."
     },
     "menu_show": {
       "text": "Wat je laat zien",
-      "doc": "The gear menu's second group."
+      "doc": "The Nearby menu's second group."
     },
     "menu_appear_as": {
       "text": "Je verschijnt als {{name}}",
@@ -4036,11 +4044,11 @@
     },
     "menu_chat_off": {
       "text": "Je ziet het gesprek niet en niemand kan je daar iets zeggen.",
-      "doc": "Under the chat switch in the gear menu while it is off."
+      "doc": "Under the chat switch in the Nearby menu while it is off."
     },
     "menu_intro_again": {
       "text": "De uitleg van In de buurt nog eens lezen",
-      "doc": "The gear menu's last line."
+      "doc": "The Nearby menu's last line."
     },
     "card_title": {
       "text": "Jouw kaartje",
@@ -4440,7 +4448,7 @@
     },
     "wizard1_yes": {
       "text": "Ja, als {{name}}",
-      "doc": "First-time wizard, step 1: become visible as the chosen self (the gear menu's Zichtbaar)."
+      "doc": "First-time wizard, step 1: become visible as the chosen self (the Nearby menu's Zichtbaar)."
     },
     "wizard1_yes_plain": {
       "text": "Ja",
@@ -4496,10 +4504,10 @@
     },
     "wizard3_switch": {
       "text": "Meedoen met het gesprek",
-      "doc": "First-time wizard, step 3: the chat switch (the same allow as the gear menu's)."
+      "doc": "First-time wizard, step 3: the chat switch (the same allow as the Nearby menu's)."
     },
     "wizard3_under": {
-      "text": "Alles wat je hier koos, vind je terug achter het tandwiel in In de buurt.",
+      "text": "Alles wat je hier koos, open je weer met de regel bovenaan In de buurt.",
       "doc": "First-time wizard, step 3: where these choices live afterwards."
     },
     "wizard_back": {
@@ -9948,6 +9956,22 @@
       "other_url": {
         "text": "Anders (voer URL in)",
         "doc": "Mobile settings wizard: the custom-relay option."
+      },
+      "pod_hint": {
+        "text": "Log in bij je eigen Solid-pod om daar een kopie van je gegevens te bewaren. Inloggen opent je browser.",
+        "doc": "Mobile settings wizard, pod part: what signing in to a pod does here."
+      },
+      "pod_no_issuer": {
+        "text": "Kies een podaanbieder, of vul het adres in.",
+        "doc": "Mobile settings wizard: Sign in pressed with no provider chosen and no address entered."
+      },
+      "pod_disconnecting": {
+        "text": "Loskoppelen…",
+        "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
+      },
+      "saved": {
+        "text": "{{what}} bewaard.",
+        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
       },
       "handle_placeholder": {
         "text": "bijv. alice",

@@ -39,7 +39,14 @@ describe('the first-message door on the phone: a member asks first when the pers
     await openAboutMe();
     const off = by.id('mij-first-contact-default-circleMembersMayWrite-false');
     await waitFor(element(off)).toBeVisible().whileElement(by.id('mij-scroll')).scroll(300, 'down');
-    await element(off).tap();
+    // a tap while the sheet still moves from the scroll only stops it: let it settle, then tap twice. The choice in
+    // force is disabled on the card, so a second tap does nothing once the first one held. (Detox reads no "selected"
+    // state on Android; the next step, a request and no thread, is what proves the switch is off.)
+    for (let i = 0; i < 2; i += 1) {
+      await new Promise((r) => setTimeout(r, 1000));
+      await element(off).tap();
+    }
+    await new Promise((r) => setTimeout(r, 1500));
     await device.takeScreenshot('req-02-ask-first');
     await tapSoon(by.id('circle-aboutme-panel-close'));
   });

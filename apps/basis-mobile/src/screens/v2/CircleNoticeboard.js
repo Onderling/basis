@@ -19,7 +19,7 @@ import { pickAndEncodeImage } from '../../v2/attachmentPicker.js';
 // embeds[] — cross-object reference chips ("See also"), shared with web.
 import { embedChipsOf, embedTypeLabelKey, shortRef, screenForEmbedType } from '../../../../basis/src/v2/embedChips.js';
 import { enrichEmbedsWithTitles } from '../../../../basis/src/v2/embedResolve.js';
-import { isNoticeboardPost, responderChoices, NOTICEBOARD_REFRESH_EVENTS, scopedWriteFailureKey } from '../../../../basis/src/v2/circlePinboardScope.js';
+import { isNoticeboardPost, responderChoices, NOTICEBOARD_REFRESH_EVENTS, sendKeepingWords } from '../../../../basis/src/v2/circlePinboardScope.js';
 import { NOTICEBOARD_INTENTS, noticeboardIntentOf } from '@onderling/item-types';
 import { memberLabelFor } from '../../../../basis/src/v2/circleStream.js';
 import { replyToPost } from '../../../../basis/src/v2/replyToPost.js';
@@ -155,16 +155,15 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
     if ((!body && !attachment) || typeof callSkill !== 'function') return;
     const dueAt = intent === 'lend' && dueText ? Date.parse(dueText) : undefined;
     const pending = attachment;
-    setText(''); setDueText(''); setError(false); setBusy(true);
-    try {
-      await callSkill('pinboard', 'postRequest', {
-        intent, text: body,
-        ...(Number.isFinite(dueAt) ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending] } : {}),
-      });
-      setAttachment(null);
-    }
-    catch (err) { setError(scopedWriteFailureKey(err)); }   // the sentence decided once for both shells
+    setError(false); setBusy(true);
+    // the words stay in the field until the post lands (the rule both shells follow); a refusal leaves them, and says why
+    const { landed, failureKey } = await sendKeepingWords(() => callSkill('pinboard', 'postRequest', {
+      intent, text: body,
+      ...(Number.isFinite(dueAt) ? { dueAt } : {}),
+      ...(pending ? { attachments: [pending] } : {}),
+    }));
+    if (landed) { setText(''); setDueText(''); setAttachment(null); }
+    else setError(failureKey);
     setBusy(false);
     reload();
   }, [text, intent, dueText, attachment, callSkill, reload]);

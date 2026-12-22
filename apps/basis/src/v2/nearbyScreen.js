@@ -141,6 +141,25 @@ export function nearbyIsHidden(visibility) {
   return HIDDEN_KEYS.includes(nearbyVisibilityKey(visibility));
 }
 
+/**
+ * The state line at the top of Nearby, the one door to its menu (Nearby has no gear: one glyph, the global Settings, is
+ * enough). It is always there: a state the model cannot name (no visibility model loaded yet) gets a neutral line, so
+ * the menu is never out of reach. It ends in a word that reads as a door, since the menu holds more than the state (my
+ * card, the room chat, the introduction). Only "still visible" is an alert, and keeps its sentence in view.
+ * @returns {{ key: string, titleKey: string, bodyKey: (string|null), alert: boolean, doorKey: string }}
+ */
+export function nearbyStateLine(visibility) {
+  const key = nearbyVisibilityKey(visibility) ?? 'unknown';
+  const alert = key === 'still_visible';
+  return {
+    key,
+    titleKey: `circle.nearbyScreen.${key}_title`,
+    bodyKey: alert ? `circle.nearbyScreen.${key}_body` : null,
+    alert,
+    doorKey: 'circle.nearbyScreen.state_door',
+  };
+}
+
 export function nearbyVisibilityKey(visibility) {
   if (!visibility) return null;
   if (visibility.radioOff)    return 'radio_off';

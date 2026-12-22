@@ -6870,9 +6870,10 @@ function NearbyScreen({
         accessibilityLabel={`${t(stateLine.titleKey)}: ${t('circle.nearbyScreen.menu_title')}`}
         onPress={() => setMenuView((v) => (v ? null : 'main'))}
       >
-        <Text style={styles.nearbyBannerTitle}>
-          {t(stateLine.titleKey)} <Text style={styles.nearbyActionText}>{t(stateLine.doorKey)} ›</Text>
-        </Text>
+        <View style={styles.nearbyBannerRow}>
+          <Text style={[styles.nearbyBannerTitle, { flexShrink: 1 }]}>{t(stateLine.titleKey)}</Text>
+          <Text style={styles.nearbyBannerDoor}>{t(stateLine.doorKey)} ›</Text>
+        </View>
         {stateLine.bodyKey ? <Text style={styles.muted}>{t(stateLine.bodyKey)}</Text> : null}
       </Pressable>
       {/* The header line already says "nobody nearby" when the room is empty — the model swaps it
@@ -7261,6 +7262,8 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   nearbyBanner:      { marginTop: 8, marginBottom: 4, padding: 10, borderRadius: 8, backgroundColor: theme.color.paper2, borderWidth: 1, borderColor: theme.color.line },
   nearbyBannerAlert: { borderColor: theme.color.danger, borderWidth: 2 },
   nearbyBannerTitle: { fontSize: 13, fontWeight: '600', color: theme.color.ink, marginBottom: 2 },
+  nearbyBannerRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  nearbyBannerDoor:  { fontSize: 13, fontWeight: '600', color: theme.color.accentInk, textDecorationLine: 'underline' },
   nearbyActions:     { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
   nearbyAsks:        { marginTop: 12, paddingHorizontal: 2 },
   nearbyAsk:         { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.color.line },

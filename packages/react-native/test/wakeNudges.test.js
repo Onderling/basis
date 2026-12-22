@@ -1,7 +1,7 @@
 /**
- * wakeNudges — the whole enable/disable/restore ladder, headless. The property that matters most
- * is the FLOOR: while the switch is off (the default), the relay never sees a token; and a
- * refused relay registration does NOT persist the switch on (the UI reports the truth).
+ * wakeNudges — the whole enable/disable/restore ladder, headless. On by default (decisions 2026-07-31:
+ * off by default would leave most people silently without notifications); while the switch is off,
+ * the relay never sees a token; and a refused relay registration does NOT persist the switch on.
  */
 import { describe, it, expect } from 'vitest';
 import { createWakeNudges, readWakeNudgesPref, WAKE_NUDGES_KEY } from '../src/push/wakeNudges.js';
@@ -25,8 +25,31 @@ function fakeSetup({ token = 'tok-1', platform = 'android' } = {}) {
 }
 
 describe('wakeNudges', () => {
-  it('the default is OFF and off means the relay never hears from us', async () => {
+  it('the default is ON (decisions 2026-07-31): a fresh device asks the OS once at boot, then registers', async () => {
     const storage = fakeStorage();
+    expect(await readWakeNudgesPref(storage)).toBe(true);
+    const relay = fakeRelay();
+    let asked = 0;
+    const w = createWakeNudges({ agent: {}, relay, asyncStorage: storage, deps: { requestPermission: async () => { asked += 1; return { granted: true }; }, setup: fakeSetup({ token: 'tok-new' }).setup } });
+    expect((await w.restore()).restored).toBe(true);
+    expect(asked).toBe(1);
+    expect(relay.calls.registered).toEqual([{ token: 'tok-new', platform: 'android' }]);
+  });
+
+  it('a no at that OS prompt turns the switch off: the relay never hears from us, and the next boot does not ask again', async () => {
+    const storage = fakeStorage();
+    const relay = fakeRelay();
+    let asked = 0;
+    const w = createWakeNudges({ agent: {}, relay, asyncStorage: storage, deps: { requestPermission: async () => { asked += 1; return { granted: false }; }, setup: fakeSetup().setup } });
+    expect(await w.restore()).toMatchObject({ restored: false, reason: 'permission-denied' });
+    expect(storage.map.get(WAKE_NUDGES_KEY)).toBe('off');
+    expect((await w.restore()).reason).toBe('off');
+    expect(asked).toBe(1);
+    expect(relay.calls.registered).toHaveLength(0);
+  });
+
+  it('switched off by the person, the relay never hears from us', async () => {
+    const storage = fakeStorage(new Map([[WAKE_NUDGES_KEY, 'off']]));
     expect(await readWakeNudgesPref(storage)).toBe(false);
     const relay = fakeRelay();
     const w = createWakeNudges({ agent: {}, relay, asyncStorage: storage, deps: { requestPermission: grantedPerm, setup: fakeSetup().setup } });

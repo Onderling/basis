@@ -1,9 +1,10 @@
 /**
- * wakeNudges — the device's wake-nudge switch (offline delivery, the wake rung), OFF by default.
+ * wakeNudges — the device's wake-nudge switch (offline delivery, the wake rung), ON by default.
  *
- * Silence-by-default is the recipient's half of the attention gate: no token ever reaches the
- * relay until the person turns this on, so with the switch off ZERO push metadata leaves the
- * device (the honoured floor — the relay ignores wakes for addresses it holds no token for).
+ * On by default (docs/decisions.md 2026-07-31, the push-token concession): off by default would leave
+ * most people silently without notifications. A fresh device therefore asks the OS once, at boot;
+ * a no there turns the switch off, so the next boot does not ask again. With the switch off ZERO
+ * push metadata leaves the device (the relay ignores wakes for addresses it holds no token for).
  * Turning it on runs the whole enable chain: OS permission → push token (via the existing
  * `setupPush` bridge) → `relay.registerPushToken` on the transport facade. Turning it off
  * unregisters at the relay AND tears the bridge down. The sender's half of the gate already
@@ -22,10 +23,10 @@ import { setupPush, requestPushPermission } from './setupPush.js';
 
 export const WAKE_NUDGES_KEY = 'cc-wake-nudges';
 
-/** Read the persisted switch — absent/unreadable means OFF (the default is the feature). */
+/** Read the persisted switch: only an explicit 'off' is off; absent or unreadable is the default, ON. */
 export async function readWakeNudgesPref(asyncStorage) {
-  try { return (await asyncStorage.getItem(WAKE_NUDGES_KEY)) === 'on'; }
-  catch { return false; }
+  try { return (await asyncStorage.getItem(WAKE_NUDGES_KEY)) !== 'off'; }
+  catch { return true; }
 }
 
 /**
@@ -77,11 +78,17 @@ export function createWakeNudges({ agent, relay, asyncStorage, projectId, deps =
       return { ok: true };
     },
 
-    /** Boot: if the switch is on, silently re-register (no OS prompt — permission was granted at
-     *  enable; if the OS since revoked it, setup fails and we report without flipping the pref:
-     *  the person's intent stands, the Settings row shows the live truth). */
+    /** Boot: if the switch is on, register again. The OS is asked for its permission first: granted
+     *  before, it answers without a prompt; on a fresh device (the switch is on by default) this is
+     *  the one prompt. A no there turns the switch off, so no later boot asks again; the person can
+     *  turn it on in Settings. A dead relay leaves the switch as it was (the row shows the truth). */
     async restore() {
       if (!(await readWakeNudgesPref(asyncStorage))) return { restored: false, reason: 'off' };
+      const perm = await requestPermission();
+      if (!perm?.granted) {
+        try { await asyncStorage.setItem(WAKE_NUDGES_KEY, 'off'); } catch { /* best-effort */ }
+        return { restored: false, reason: 'permission-denied' };
+      }
       const up = await bringUp();
       return up.ok ? { restored: true, token: up.token } : { restored: false, reason: up.code, detail: up.detail };
     },

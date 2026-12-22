@@ -37,6 +37,14 @@ expo-local-authentication          ~15.0.2     (the version Expo 52's bundledNat
                                               allowed: apps/basis-mobile/src/core/deviceLockPresence.js. Added
                                               2026-12-13; its Android manifest brings USE_BIOMETRIC, merged at build)
 expo-file-system                   ~18.0.12
+
+# Push (a woken phone: the relay's wake through Expo's push service and Google's FCM)
+expo-notifications                 ~0.29.14    (the version Expo 52's bundledNativeModules.json names; apps/sdk-smoke had it
+                                              already. Added to the phone 2026-12-22: src/v2/nativePush.js asks the OS and
+                                              registers the token with the relay; its Android manifest brings
+                                              POST_NOTIFICATIONS, merged at build. Needs the build's google-services.json
+                                              and the EAS project id for a token: without them the switch says why)
+expo-device                        ~7.0.3      (Expo 52's version; `isDevice`, so an emulator is not asked for a token)
 @react-native-async-storage/async-storage  ^1.24.0
 
 # Native modules

@@ -18,6 +18,8 @@ buildscript {
         classpath('com.android.tools.build:gradle')
         classpath('com.facebook.react:react-native-gradle-plugin')
         classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')
+        // push: FCM reads the Firebase project from app/google-services.json (applied in app/build.gradle only when it is there)
+        classpath('com.google.gms:google-services:4.4.1')
     }
 }
 

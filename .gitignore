@@ -69,6 +69,7 @@ apps/sdk-smoke/android/
 # (see packages/react-native/docs/BRING-UP-NOTES.md Trap 18).  google-services.json
 # is per-app + per-Firebase-project; the service-account JSON unlocks FCM v1 send.
 apps/*/google-services.json
+apps/*/android/app/google-services.json
 apps/*/firebase-service-account.json
 apps/*/firebase-credentials.json
 

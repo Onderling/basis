@@ -22,14 +22,14 @@ function loadDeps({ notifications, device } = {}) {
 /* eslint-enable global-require */
 
 /**
- * Does THIS build carry push at all? False where expo-notifications is the build's stand-in (src/shims/
- * expoNotificationsAbsent.js, marked `absent`) or cannot be loaded. The wake switch reads it: greyed and off, never a
- * prompt that cannot work (Fable 2026-12-22, L767).
+ * Does THIS build carry push at all? False where expo-notifications cannot be loaded or offers no permission API (a
+ * build made without it). The wake switch reads it: greyed and off, never a prompt that cannot work (Fable 2026-12-22,
+ * L767). The phone carries the module since 2026-12-22 (L1703).
  */
 export function pushInThisBuild(deps = {}) {
   try {
     const { Notifications } = loadDeps(deps);
-    return !!Notifications && Notifications.absent !== true && Notifications.default?.absent !== true;
+    return typeof Notifications?.getPermissionsAsync === 'function';
   } catch { return false; }
 }
 

@@ -143,3 +143,18 @@ describe('a key already held', () => {
     expect(fanned).toEqual([]);
   });
 });
+
+// THE MEMBER CHECK IS AWAITED (2026-12-23): the shells compose `isMember` as the agent's async `isMemberOf`; a door that
+// read the promise as an answer let every sender through (a promise is truthy).
+describe('the door asks the roster, as the shells compose it (async)', () => {
+  it("an async 'no' refuses the frame and keeps nothing; an async 'yes' keeps it", async () => {
+    const blobs = memoryBlobs(); const refused = [];
+    const no = makeCircleMediaPeerHandler({ blobs, isMember: async () => false, onRefused: (why) => refused.push(why) });
+    expect((await no('stranger', { circleId: 'c1', key: 'k3abcdefgh', sealed: sealer('x') }))?.refused).toBe(true);
+    expect(blobs.m.has('k3abcdefgh')).toBe(false);
+    expect(refused).toEqual(['not-a-member']);
+    const yes = makeCircleMediaPeerHandler({ blobs, isMember: async () => true });
+    await yes('ann', { circleId: 'c1', key: 'k3abcdefgh', sealed: sealer('x') });
+    expect(blobs.m.has('k3abcdefgh')).toBe(true);
+  });
+});

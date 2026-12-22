@@ -117,7 +117,11 @@ export function makeCircleMediaPeerHandler({ blobs, isMember, onRefused = () => 
   const NOT_TAKEN = { refused: true };
   return async function circleMediaDoor(fromAddr, payload) {
     const circleId = payload?.circleId;
-    if (typeof circleId !== 'string' || typeof isMember !== 'function' || !isMember(circleId, fromAddr)) { onRefused('not-a-member'); return NOT_TAKEN; }
+    // the roster's answer is AWAITED: the shells compose the agent's async isMemberOf, and a promise read as an answer is
+    // truthy (every sender a member); a check that throws is a no
+    let member = false;
+    try { member = typeof circleId === 'string' && typeof isMember === 'function' && (await isMember(circleId, fromAddr)) === true; } catch { member = false; }
+    if (!member) { onRefused('not-a-member'); return NOT_TAKEN; }
     let r;
     try { r = await keep(payload); } catch { onRefused('store-failed'); return NOT_TAKEN; }
     if (r.kept) return undefined;

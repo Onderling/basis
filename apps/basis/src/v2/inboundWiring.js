@@ -143,7 +143,10 @@ export function buildInboundWiring({
         isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false, onRefused: inboundRefusal('circle-recipe-broadcast') }),
     } : {}),
     // a circle file's sealed bytes, fanned once by the member who posted it, and a member's ask for one this device holds
-    ...(circleMedia?.blobs ? circleMediaDoors({ blobs: circleMedia.blobs, agent, callSkill, refusedAt: inboundRefusal }) : {}),
+    ...(circleMedia?.blobs ? (() => {
+      const doors = circleMediaDoors({ blobs: circleMedia.blobs, agent, callSkill, refusedAt: inboundRefusal });
+      return { 'circle-media-bytes': doors.bytes, 'circle-media-request': doors.request };
+    })() : {}),
     ...(calendar ? {
       'calendar-invite': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarInvite({ callSkill, publishEvent, addMainBubble: calendar.addMainBubble ?? (() => {}),
         isKnownSender: knownOnly, onRefused: inboundRefusal('calendar-invite') })),

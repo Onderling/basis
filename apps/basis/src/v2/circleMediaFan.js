@@ -178,7 +178,7 @@ export function circleMediaAskArgs({ circleId, line, posterRef }) {
 }
 
 /**
- * THE TWO DOORS a device registers for circle files, composed once (inboundWiring, and every harness that stands in
+ * THE TWO DOORS a device registers for circle files (`bytes`, `request`; the caller keys them by subtype), composed once (inboundWiring, and every harness that stands in
  * for a shell): `circle-media-bytes` keeps what a member fans or answers; `circle-media-request` answers a member who
  * asks for a file this device holds, through the fan op narrowed to that member.
  *
@@ -190,9 +190,9 @@ export function circleMediaAskArgs({ circleId, line, posterRef }) {
  */
 export function circleMediaDoors({ blobs, agent, callSkill, refusedAt = () => () => {} }) {
   return {
-    'circle-media-bytes': makeCircleMediaPeerHandler({ blobs, onRefused: refusedAt('circle-media-bytes'),
+    bytes: makeCircleMediaPeerHandler({ blobs, onRefused: refusedAt('circle-media-bytes'),
       isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false }),
-    'circle-media-request': makeCircleMediaRequestHandler({ blobs, onRefused: refusedAt('circle-media-request'),
+    request: makeCircleMediaRequestHandler({ blobs, onRefused: refusedAt('circle-media-request'),
       memberRefOf: async (cid, addr) => (await agent?.memberRowOf?.(cid, addr))?.webid ?? null,
       answer: ({ circleId, key, sealed, to }) => callSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, to }) }),
   };

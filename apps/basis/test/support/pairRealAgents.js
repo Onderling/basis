@@ -458,7 +458,10 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   const circleMediaRefused = [];
   const handlers = {
     // as the shells compose them (inboundWiring → circleMediaDoors): a member's file kept, a member's ask answered
-    ...circleMediaDoors({ blobs: circleMediaBlobs, agent, callSkill: agent.callSkill, refusedAt: () => (why) => circleMediaRefused.push(why) }),
+    ...(() => {
+      const doors = circleMediaDoors({ blobs: circleMediaBlobs, agent, callSkill: agent.callSkill, refusedAt: () => (why) => circleMediaRefused.push(why) });
+      return { 'circle-media-bytes': doors.bytes, 'circle-media-request': doors.request };
+    })(),
     // as every shell composes it (`circleLanes.js`): a statement that landed from a member, or passed without being
     // kept, goes on to my other devices by the one sibling carry (a no-op on a one-device person)
     [CHAT_STATEMENT_BROADCAST]: makeChatPeerHandler({

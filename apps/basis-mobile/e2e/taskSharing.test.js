@@ -82,10 +82,9 @@ describe("a circle's tasks on the phone — a real second person over the relay"
     await bramHolds((open, me) => open.some((x) => x.text === TASK && x.assignees.some((a) => me.includes(a))));
     // the status badge says someone is on it (the device's language: nl 'opgepakt', en 'claimed'), and no claim chip.
     // The badge is styled uppercase, and on Android that transform is in the view's text itself: match both spellings.
-    const claimedBadge = async () => {
-      for (const s of ['opgepakt', 'OPGEPAKT', 'claimed', 'CLAIMED']) if (await isVisible(by.text(s))) return true;
-      return false;
-    };
+    // the status line (circle.taskStatus.claimed / claimed_by): "claimed", or "claimed by Bram" since it names who holds
+    // it; a text matcher matches the WHOLE text, so the line is matched with the name after it
+    const claimedBadge = () => isVisible(by.text(/^(claimed|CLAIMED|opgepakt|OPGEPAKT)( (by|BY|door|DOOR) .+)?$/));
     const seen = await phoneTab(async () => (await isVisible(by.text(TASK))) && (await claimedBadge()) && !(await isVisible(by.id('circle-task-chip-claim'))));
     await device.takeScreenshot('tasks-04-claimed');
     if (!seen) throw new Error("Bram's claim never showed on the phone: the task stayed open to claim");

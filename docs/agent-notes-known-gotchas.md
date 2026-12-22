@@ -796,6 +796,15 @@ Found writing `apps/basis-mobile/e2e/walkFixes20261008.test.js`; each cost a run
 - **Verify by logcat, not by guessing**: `adb logcat -d -s ReactNativeJS | grep -E "\[link\]|addContactFromQr"` shows
   whether the link drained and whether the add ran.
 
+## Every Detox walk fails at once: watchman is poisoned (2026-12-22)
+
+Every walk ended in about a second with `Watchman error: A non-recoverable condition has triggered` and an `opendir(...)`
+in some OTHER worktree's `node_modules` (a worktree made or removed while watchman watched it). The state is
+machine-wide and stays until the watchman server restarts, and Jest's haste map asks watchman before any test runs.
+Pass `--no-watchman` to `npx detox test` (it reaches Jest); restarting the watchman server also clears it, but other
+sessions may be using it. A walk run from a worktree that never built the app also fails at once ("Failed to find the
+app binary"): copy `android/app/build/outputs/apk/{release,androidTest/release}/*.apk` from the worktree that built it.
+
 ## An accessibility role Android does not know closes the app (2026-11-11)
 
 React Native on Android maps `accessibilityRole` onto a native enum and throws `IllegalArgumentException: Invalid

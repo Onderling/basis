@@ -8,6 +8,7 @@
 
 const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
+const { answerRelayQuestion } = require('./support/makeCircle');
 
 const HELP_BOT = 'urn:onderling:bot';   // ONDERLING_BOT_WEBID (apps/basis/src/v2/helpCircle.js): the help row's contact
 const stamp = Date.now().toString(36);
@@ -74,13 +75,7 @@ describe("a stranger's first five minutes on the phone: the help circle, a first
 
   it("the invite asks for a relay; the phone names Bram's, and the invite card shows the link", async () => {
     // a device without a relay is asked for one first (the invite carries it)
-    const first = await firstOf([by.id('relay-question'), by.id('invite-link')], 60_000);
-    if (first === 0) {
-      await element(by.id('relay-question-input')).replaceText(peer.ready.relayUrl);
-      await device.takeScreenshot('ffm-03-relay-question');
-      await tapSoon(by.id('relay-question-save'));
-      await new Promise((r) => setTimeout(r, 2000));   // one modal closes as the next opens
-    }
+    await answerRelayQuestion(peer.ready.relayUrl, 60_000, { beforeSave: () => device.takeScreenshot('ffm-03-relay-question') });
     await soon(by.id('invite-link'), 60_000);
     await device.takeScreenshot('ffm-04-invite');
   });

@@ -9,6 +9,7 @@
  */
 const http = require('node:http');
 const { execFileSync } = require('node:child_process');
+const { adbSerial } = require('./ui');
 
 /** The newest user message's own words (the door appends its turn notes below a marker; those are not the line). */
 function newestLine(messages) {
@@ -47,7 +48,7 @@ async function startStandInModel(script, { port = 8091 } = {}) {
 }
 
 /** The phone's own 127.0.0.1:<phonePort> reaches this laptop's <port> (USB). */
-function reversePort(phonePort, port, serial = process.env.ANDROID_SERIAL) {
+function reversePort(phonePort, port, serial = adbSerial()) {
   execFileSync('adb', [...(serial ? ['-s', serial] : []), 'reverse', `tcp:${phonePort}`, `tcp:${port}`]);
 }
 

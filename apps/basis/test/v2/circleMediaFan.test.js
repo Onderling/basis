@@ -1,0 +1,74 @@
+// FILES IN A CIRCLE REACH THE OTHER MEMBERS (ledger L1715, ruled 2026-12-22). A circle file's sealed bytes used to go
+// into an in-memory bucket per session: the post's pointer reached the members, the bytes never did. The fan bucket
+// keeps the sealed bytes on this device and sends them once to every member; a member's device keeps what arrives;
+// the gate reads the device copy, so `openBlob` and the chip work unchanged.
+import { describe, it, expect } from 'vitest';
+import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
+import { createFanMediaBucket, keepFannedMedia, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+
+function memoryBlobs() {
+  const m = new Map();
+  return { m, put: async (id, v) => { m.set(id, v); }, get: async (id) => m.get(id) ?? null };
+}
+// a stand-in seal: what the bucket may hold is only a sealing envelope (uploadBlob refuses anything else)
+// (a test seal: the real one's sentinel, the text in base64 after it)
+const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
+const opener = (sealed) => Buffer.from(sealed.slice(4), 'base64').toString();
+const allowAll = { verifyToken: async () => ({ webId: 'me' }), acl: { canRead: async () => true } };
+
+describe('the fan bucket', () => {
+  it('keeps the sealed bytes on this device and fans them once; the poster opens its own copy', async () => {
+    const blobs = memoryBlobs();
+    const fanned = [];
+    const bucket = createFanMediaBucket({ blobs, fan: async (m) => { fanned.push(m); return { sent: 2 }; } });
+    const up = await uploadBlob({ bytes: new Uint8Array([1, 2, 3, 4]), bucket, sealer });
+    expect(fanned).toHaveLength(1);
+    expect(fanned[0].key).toBe(up.key);
+    expect(fanned[0].sealed).toBe(blobs.m.get(up.key));
+    const gate = createBlobGatekeeper({ bucket, ...allowAll });
+    const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => bucket.fetchPresigned(url) });
+    expect([...bytes]).toEqual([1, 2, 3, 4]);
+  });
+
+  it('a member keeps what arrives, and opens it the same way', async () => {
+    const poster = memoryBlobs();
+    let sent = null;
+    const bucket = createFanMediaBucket({ blobs: poster, fan: async (m) => { sent = m; return { sent: 1 }; } });
+    const up = await uploadBlob({ bytes: new Uint8Array([9, 8, 7]), bucket, sealer });
+    const member = memoryBlobs();
+    const keep = keepFannedMedia({ blobs: member });
+    expect(await keep(sent)).toEqual({ kept: true });
+    const theirs = createFanMediaBucket({ blobs: member, fan: async () => ({ sent: 0 }) });
+    const gate = createBlobGatekeeper({ bucket: theirs, ...allowAll });
+    const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => theirs.fetchPresigned(url) });
+    expect([...bytes]).toEqual([9, 8, 7]);
+  });
+
+  it('a member keeps only a sealing envelope under a plain key', async () => {
+    const member = memoryBlobs();
+    const keep = keepFannedMedia({ blobs: member });
+    expect(await keep({ key: 'k1abcdefgh', sealed: 'plain text' })).toEqual({ kept: false, reason: 'not-sealed' });
+    expect(await keep({ key: '../x', sealed: sealer('a') })).toEqual({ kept: false, reason: 'bad-key' });
+    expect(member.m.size).toBe(0);
+  });
+
+  it('nothing to read before the bytes came: presign says so (the chip waits; it does not fail)', async () => {
+    const bucket = createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) });
+    expect(await bucket.presign('never-came')).toBeNull();
+  });
+});
+
+// THE CAP IS A COST, NOT AN ENVELOPE (the secure agent chunks a large payload, peerChunking.js). Every member gets a
+// copy, and the relay holds 5 MB for one away address: a file at the cap travels as ~225 KB (base64 and the seal), so a
+// member away for a while can still be sent twenty-odd files before the relay refuses the next.
+describe('the fan cap', () => {
+  it('is about 150 KB, and twenty capped files, sealed and base64, fit what the relay holds for one away member', () => {
+    expect(FAN_FILE_MAX_BYTES).toBeLessThanOrEqual(150 * 1024);
+    const sealedEach = Math.ceil(FAN_FILE_MAX_BYTES * 4 / 3) * 1.1 + 1024;   // base64url of the file, the seal's framing
+    expect(sealedEach * 20).toBeLessThanOrEqual(5 * 1024 * 1024);
+  });
+  it('the bucket refuses a sealed file far over the cap (the caller offers the poster fetch instead)', async () => {
+    const bucket = createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 1 }) });
+    await expect(uploadBlob({ bytes: new Uint8Array(FAN_FILE_MAX_BYTES * 2), bucket, sealer })).rejects.toThrow(/over the circle's file limit/);
+  });
+});

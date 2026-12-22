@@ -53,8 +53,8 @@ function distinctCategories(items, field) {
  * @param {object}  [args.manifestsByOrigin]    for computing row actions (with `appOrigin`)
  * @param {string}  [args.appOrigin]
  * @param {Array} [args.capabilityMatrix] the member's matrix → row actions inherit greying/hiding
- * @param {(itemId: string) => object|null} [args.deliveryOf]  the line under an item this device wrote and that has not
- *   left it (`followItemDelivery(...).presentationOf`, bound to the circle); a row gets `delivery` only when there is one
+ * @param {(item: object) => object|null} [args.deliveryOf]  the line under an item this device wrote and that has not left
+ *   it (`followItemDelivery(...).presentationOf`, for the item's circle); a row gets `delivery` only when there is one
  * @returns {{ rows: Array<{item:object,label:string,category:(string|null),actions:object[]}>,
  *            categories: Array<{id:string,count:number,checked:boolean}> }}
  */
@@ -113,9 +113,9 @@ export function buildScreenModel({
     for (const b of buttons) { if (!byItem.has(b.itemId)) byItem.set(b.itemId, []); byItem.get(b.itemId).push(b); }
   }
 
-  const withDeliveryLine = (of, id) => {
-    if (typeof of !== 'function' || typeof id !== 'string' || !id) return {};
-    const delivery = of(id);
+  const withDeliveryLine = (of, item) => {
+    if (typeof of !== 'function' || typeof item?.id !== 'string' || !item.id) return {};
+    const delivery = of(item);
     return delivery ? { delivery } : {};
   };
   const rows = filtered.map((it) => ({
@@ -123,7 +123,7 @@ export function buildScreenModel({
     label: labelOf(it),
     category: categoryField ? (it?.[categoryField] ?? null) : null,
     actions: byItem.get(it?.id) || [],
-    ...withDeliveryLine(deliveryOf, it?.id),
+    ...withDeliveryLine(deliveryOf, it),
   }));
 
   // Category checkboxes reflect the FULL list (counts don't shrink as you type) + the checked state.

@@ -76,3 +76,22 @@ describe('renderCircleNoticeboard — who offers what I asked', () => {
     expect(el.querySelector('.cc-noticeboard__matches')).toBeNull();
   });
 });
+
+// THE LINE UNDER A POST (2026-12-22): a post written here that has not left this device says so, in the bubble's words;
+// the line moves alone (the composer is never rebuilt for it).
+describe('a noticeboard post\'s delivery line', () => {
+  it('paints it on the post that waits, and repaints that line alone when it moves', async () => {
+    const { repaintItemLines } = await import('../../web/v2/itemDeliveryLine.js');
+    const el = mount();
+    const waits = { state: 'pending', glyph: '○', labelKey: 'circle.chat.delivery.waiting_for_connection' };
+    renderCircleNoticeboard(el, { t, deliveryOf: (p) => (p.id === 'p1' ? waits : null), posts: [
+      { id: 'p1', type: 'ask', text: 'Wie heeft een ladder?' }, { id: 'p2', type: 'offer', text: 'Soep over' },
+    ] });
+    expect(el.querySelector('[data-post-id="p1"] .item-delivery-line').textContent).toContain('waiting_for_connection');
+    expect(el.querySelector('[data-post-id="p2"] .item-delivery-line')).toBe(null);
+    const composer = el.querySelector('textarea, input');
+    expect(repaintItemLines(el, 'p1', null, t)).toBe(1);
+    expect(el.querySelector('[data-post-id="p1"] .item-delivery-line')).toBe(null);
+    expect(el.querySelector('textarea, input')).toBe(composer);
+  });
+});

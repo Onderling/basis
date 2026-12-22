@@ -206,7 +206,7 @@ describe('the shared list says WHICH circle it is shared with (ledger L747)', ()
 describe('a row\'s delivery line', () => {
   it('each row asks deliveryOf for its item; a row with nothing to say carries no line', () => {
     const waits = { state: 'pending', glyph: '○', labelKey: 'circle.chat.delivery.waiting_for_connection' };
-    const m = buildScreenModel({ items: contacts, deliveryOf: (id) => (id === 'a' ? waits : null) });
+    const m = buildScreenModel({ items: contacts, deliveryOf: (item) => (item.id === 'a' ? waits : null) });
     expect(m.rows.find((r) => r.item.id === 'a').delivery).toEqual(waits);
     expect('delivery' in m.rows.find((r) => r.item.id === 'b')).toBe(false);
   });

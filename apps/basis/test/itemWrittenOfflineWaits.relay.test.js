@@ -36,6 +36,11 @@ describe('an item written with no connection: over a relay', () => {
     const offline = await A.agent.callSkill('tasks', 'addTask', { text: 'offline', circleId: C });
     expect(offline?.ok).toBe(true);
     expect(await until(() => items.presentationOf(C, offline.itemId)?.state === 'pending', { timeout: 5000 }), 'the offline task waits').toBeTruthy();
+    // a noticeboard post rides the same lane: written offline, it waits too
+    const post = await A.agent.callSkill('pinboard', 'postRequest', { groupId: C, text: 'wie heeft een ladder?', intent: 'ask' });
+    const postId = post?.item?.id ?? post?.itemId ?? post?.id;
+    expect(typeof postId, `the post's id (${JSON.stringify(post).slice(0, 160)})`).toBe('string');
+    expect(await until(() => items.presentationOf(C, postId)?.state === 'pending', { timeout: 5000 }), 'the offline post waits').toBeTruthy();
 
     relay = await startJourneyRelay({ port });
     expect(await until(() => items.presentationOf(C, offline.itemId) === null, { timeout: 45_000 }), 'the line goes once the copy went out').toBeTruthy();

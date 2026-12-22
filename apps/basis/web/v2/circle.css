@@ -665,6 +665,10 @@
 .circle-view__bubble-delivery--pending { color: var(--ink-soft); }
 .circle-view__bubble-delivery--failed  { color: var(--danger); cursor: pointer; }
 .circle-view__bubble-delivery--failed:hover { text-decoration: underline; }
+/* the line under an item written here that has not left this device (a list row, a task, an entry, a post): quiet while it
+   waits, the danger colour once it stopped, as the bubble's chip */
+.item-delivery-line { flex-basis: 100%; margin: 2px 0 0; font-size: 0.8em; color: var(--ink-soft); }
+.item-delivery-line--failed, .item-delivery-line--undeliverable { color: var(--danger); }
 .circle-view__composer { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px 0 4px; border-top: 1px solid var(--line); margin-top: 4px; }
 /* the composer's "+" opens as a SHEET above the composer — a card of its own that wraps its acts — never inline in the
    row, where it squeezed the input to a sliver (screen walk, 2026-10-22) */

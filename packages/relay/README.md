@@ -45,3 +45,35 @@ route says nothing about whether an address is connected.
 | `relay.feedMaxPerNode` | 2 | asks in flight to one node; a further one waits |
 | `relay.feedRefusedTtlMs` | 60 000 | how long a node that refused is not asked |
 | `relay.feedMissFloorMs` | 1 000 | no miss after a parsed path answers sooner |
+
+## How many phones one relay carries, and what bounds its memory
+
+Measured with `node scripts/load.mjs --phones 100,1000,5000 --hold 20 --flush 600,3200 --queue-total 64MB`
+(2026-12-22, Node 20, a 16-core machine: the relay had a core to itself; the simulated phones ran beside it). Each
+phone holds a real key and registers by the relay's challenge, as a device does.
+
+| What | Relay RSS | Relay CPU (one core) |
+|---|---|---|
+| started, nobody connected | 86 MB | 0 % |
+| 100 phones idle / chatting (1.7 msg/s) | 96 MB | 0 % / 0.1 % |
+| 1000 phones idle / chatting (17 msg/s) | 102 MB | 0 % / 0.7 % |
+| 5000 phones idle / chatting (83 msg/s, one message per phone per minute) | 133 MB | 0.1 % / 1.8 % |
+
+An open connection costs a few KB; thousands fit a small VPS. What can grow is the **offline queue**: what the relay
+holds for a phone that is away. It is bounded by count (50 per topic, 200 per address) and, since 2026-12-22, by
+bytes: `QUEUE_BYTES_PER_ADDRESS` (default 5 MB) and `QUEUE_BYTES_TOTAL` (default 256 MB). Past either the relay
+refuses the new message and tells its sender (`address-bytes-full` / `relay-bytes-full`); it never evicts what it
+holds for others to make room. With the total set to 64 MB, 256 envelopes of 256 KB were held and the next refused,
+and the relay's RSS stood at 225 MB: set `QUEUE_BYTES_TOTAL` to about half the memory you can give the relay.
+
+**The per-connection rate** (`relay.msgRatePerSec` 30/s, burst 60) against what a phone really sends:
+
+| What a phone sends | Frames | Refused at once | All accepted after |
+|---|---|---|---|
+| a post to a 30-member circle (one `send` per member) | 30 | 0 | 7 ms |
+| its outbox after a day offline, a busy day | 600 | 540 | 19 s (resent once a second) |
+| its outbox at its fullest (50 per peer, 64 peers) | 3200 | 3136 | 106 s |
+
+A circle post fits the burst. A returning phone's outbox does not: what is refused is resent, paced, and drains at
+the rate. A lower rate keeps one connection's flood smaller and makes that drain slower in proportion (at 10/s a busy
+day's 600 take about a minute); the burst must stay at least 30, or a post to a 30-member circle is cut.

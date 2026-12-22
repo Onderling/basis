@@ -9,7 +9,7 @@
 
 export { ItemStore } from './ItemStore.js';
 export { computeStatus } from './lifecycleStatus.js';
-export { CircleItemStore } from './CircleItemStore.js';   // per-circle, type-indexed generic store
+export { CircleItemStore, ROW_CLOCK_TOO_FAR, ROW_CLOCK_LEAD_MAX } from './CircleItemStore.js';   // per-circle, type-indexed generic store
 export {                                                  // PLAN-capabilities-tasks-roles (Option A) — task lifecycle
   claim, confirmClaim, reassign, markComplete, submit, approve, reject, revoke,  // VERBS as functions-over-CircleItemStore
   assigneesOf, maxAssigneesOf, isAssigneesFull, isAssignee,        // co-ownership model helpers (J2): assignees[] + the `assignee` mirror

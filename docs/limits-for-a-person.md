@@ -114,6 +114,11 @@ device keeps only one of the two: the one made last. The other is gone, and nobo
 are both kept: one person renames a task while another moves its date, and the task has the new title and the new date.
 A task marked done stays done when a change made to it earlier reaches a device later.
 
+The order of changes is kept by a counter each device sends along. A member whose app has been altered can still send a
+counter set a little ahead, and so make their change to a part of a task outlast the changes others make after it.
+How far ahead is limited: a counter set far into the future is refused by every other device, and that change does not
+arrive at all.
+
 What you do: in a busy moment, let one person change the title, the date or the notes of a task at a time. A lost
 change can simply be made again.
 

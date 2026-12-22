@@ -17,7 +17,7 @@ import { selfRefIn } from './selfRef.js';
 import { isLaneCarriedItem } from '@onderling/circles';
 import { signSpine, authorHead, frontier } from '@onderling/core';
 import { makeCircleEntryRail } from './circleEntryRail.js';
-import { entryKindRegistryFromManifests } from '@onderling/item-store';
+import { entryKindRegistryFromManifests, ROW_CLOCK_TOO_FAR } from '@onderling/item-store';
 import { itemsManifest, ITEMS_LANE } from './itemsManifest.js';
 import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
 import { forkedActJudge, forkViewOf } from './forkedKeyActs.js';
@@ -629,6 +629,12 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
         // a type this node does not hold (an extension it does not run): the row is not held, the statement stays on
         // the log — the head picks it up the day the type is installed here (a rebuild re-applies what the log holds).
         // Said once per type, never per row.
+        // a row whose clock is far ahead of this device's own (or no integer): refused, so one member cannot freeze every
+        // later change in the circle; noted once per row, the statement is not taken
+        if (err?.code === ROW_CLOCK_TOO_FAR) {
+          processRefusalLog().note({ tag: 'gate', lane: 'items', check: 'row-clock', reason: ROW_CLOCK_TOO_FAR });
+          return;
+        }
         if (/unknown type/.test(String(err?.message ?? err))) {
           if (!notHeldTypes.has(item.type)) { notHeldTypes.add(item.type); console.warn(`[lane] ${circleId}: a "${item.type}" row is not held here (no such type on this node); kept on the log`); }
           return;

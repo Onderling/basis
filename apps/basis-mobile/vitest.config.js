@@ -27,8 +27,8 @@ export default defineConfig({
       // `expo-file-system` — same trap as async-storage above: the real entry is unparseable by vite in
       // node, so any module importing it fails to COLLECT even when the test injects its own fs.
       'expo-file-system': path.resolve(__dirname, 'test/stubs/expoFileSystem.js'),
-      // `expo-sharing` — the same: its entry reaches native code (hands a circle file to the phone's own viewer)
-      'expo-sharing': path.resolve(__dirname, 'test/stubs/expoSharing.js'),
+      // `expo-intent-launcher` — the same: its entry reaches native code (opens a circle file in the phone's viewer)
+      'expo-intent-launcher': path.resolve(__dirname, 'test/stubs/expoIntentLauncher.js'),
       '@onderling-app/basis': path.resolve(__dirname, '../basis'),
     },
   },

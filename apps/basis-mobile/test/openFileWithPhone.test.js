@@ -11,27 +11,40 @@ const fakeFs = (fail) => ({
   EncodingType: { Base64: 'base64' },
   makeDirectoryAsync: vi.fn(async () => {}),
   writeAsStringAsync: vi.fn(async () => { if (fail) throw new Error('disk full'); }),
+  getContentUriAsync: vi.fn(async (uri) => uri.replace('file:///cache/', 'content://org.onderling.basis.FileSystemFileProvider/cached_expo_files/')),
 });
-const fakeSharing = (available = true) => ({ isAvailableAsync: vi.fn(async () => available), shareAsync: vi.fn(async () => {}) });
+const fakeIntent = (fail) => ({ startActivityAsync: vi.fn(async () => { if (fail) throw new Error(fail); return { resultCode: 0 }; }) });
 
-describe('openFileWithPhone', () => {
-  it('writes the bytes to the cache under the chosen name and hands them to the phone with the type', async () => {
-    const fs = fakeFs(); const sharing = fakeSharing();
-    const r = await openFileWithPhone({ dataB64: 'aGk=', mime: 'application/pdf', name: 'Rooster.pdf' }, { fs, sharing, title: 'Open' });
+describe('openFileWithPhone: an OPEN in the phone\'s viewer, never a send', () => {
+  it('writes the bytes under the chosen name and opens them with VIEW on a content URI, reading only', async () => {
+    const fs = fakeFs(); const intent = fakeIntent();
+    const r = await openFileWithPhone({ dataB64: 'aGk=', mime: 'application/pdf', name: 'Rooster.pdf' }, { fs, intent });
     expect(r).toEqual({ ok: true, uri: 'file:///cache/circle-files/Rooster.pdf' });
     expect(fs.writeAsStringAsync).toHaveBeenCalledWith('file:///cache/circle-files/Rooster.pdf', 'aGk=', { encoding: 'base64' });
-    expect(sharing.shareAsync).toHaveBeenCalledWith('file:///cache/circle-files/Rooster.pdf', { mimeType: 'application/pdf', dialogTitle: 'Open' });
+    expect(intent.startActivityAsync).toHaveBeenCalledWith('android.intent.action.VIEW', {
+      data: 'content://org.onderling.basis.FileSystemFileProvider/cached_expo_files/circle-files/Rooster.pdf', type: 'application/pdf', flags: 1,
+    });
   });
-  it('a phone with no viewer to hand it to says so, before writing anything', async () => {
+  it('no app for the type is said in words, never turned into a send', async () => {
+    const r = await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs: fakeFs(), intent: fakeIntent('No Activity found to handle Intent { act=android.intent.action.VIEW }') });
+    expect(r).toEqual({ ok: false, error: 'no-viewer' });
+  });
+  it('a phone with no intent launcher says so before writing anything', async () => {
     const fs = fakeFs();
-    expect(await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs, sharing: fakeSharing(false) })).toEqual({ ok: false, error: 'no-viewer' });
+    expect(await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs, intent: {} })).toEqual({ ok: false, error: 'no-viewer' });
     expect(fs.writeAsStringAsync).not.toHaveBeenCalled();
   });
   it('a failed write says why', async () => {
-    expect(await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs: fakeFs(true), sharing: fakeSharing() })).toEqual({ ok: false, error: 'disk full' });
+    expect(await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs: fakeFs(true), intent: fakeIntent() })).toEqual({ ok: false, error: 'disk full' });
   });
   it('no bytes, nothing to open', async () => {
-    expect(await openFileWithPhone({ mime: 'text/plain', name: 'a.txt' }, { fs: fakeFs(), sharing: fakeSharing() })).toEqual({ ok: false, error: 'no-data' });
+    expect(await openFileWithPhone({ mime: 'text/plain', name: 'a.txt' }, { fs: fakeFs(), intent: fakeIntent() })).toEqual({ ok: false, error: 'no-data' });
+  });
+  it('the phone build carries no send module for this (Fable 2026-12-23: an open is never a share)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url).pathname, 'utf8'));
+    expect(pkg.dependencies['expo-sharing']).toBeUndefined();
+    expect(readFileSync(new URL('../src/core/fileSave.js', import.meta.url).pathname, 'utf8')).not.toMatch(/expo-sharing|shareAsync/);
   });
 });
 
@@ -55,7 +68,7 @@ describe('the circle screen: a tap on a file card opens it', () => {
     expect(src).toMatch(/disabled=\{!\(payload\.card\?\.kind === 'media-card'/);
   });
   it('the option reads through the shared side and opens through the phone, and says why when it cannot', () => {
-    expect(src).toMatch(/onOpenCardFile: async \(card, text\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia, text \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read/);
+    expect(src).toMatch(/onOpenCardFile: async \(card, text\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia, text \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read\) : read\);/);
     expect(src).toMatch(/if \(words\) appendCircleMessage\(\{ actor: 'bot', text: t\(words\.key, words\.params\) \}\)/);
   });
 });

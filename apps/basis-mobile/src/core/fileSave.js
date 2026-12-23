@@ -8,7 +8,7 @@
  * V1 caveats:
  *   - Saves to `documentDirectory` only (app-internal; user can
  *     access via a separate Files-app step on Android).  A circle file
- *     OPENS through `expo-sharing` (openFileWithPhone below).
+ *     OPENS in another app through ACTION_VIEW (openFileWithPhone below).
  *   - Returns the saved URI so the caller can show it in the bot
  *     bubble (matches web's "saved as <name>" UX).
  *   - No name collision handling — overwrites silently.  Names
@@ -19,7 +19,7 @@
  * lands (caller stays the same).
  */
 import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { localFileStamp } from '../../../basis/src/v2/localFileStamp.js';   // the person's own clock, shared with every shell
 
 /**
@@ -102,29 +102,38 @@ export function fileSaveWords(r) {
   return { key: 'circle.fileShare.save_failed', params: { error: r?.error ?? '' } };
 }
 
+/** Android's FLAG_GRANT_READ_URI_PERMISSION: the viewer may read this one file, and nothing else of the app's. */
+const GRANT_READ = 1;
+
 /**
  * OPEN A CIRCLE FILE IN THE PHONE'S OWN VIEWER (a PDF reader, a music player): the bytes are written to the app's
- * cache under the name the shared side chose (readCircleCardFile: the receiver's type, its extension), then handed to
- * the phone through its share sheet (expo-sharing), with that type. The cache copy is the app's own and is replaced the
- * next time the same name opens. A phone with nothing to hand it to says `no-viewer`; nothing is thrown.
+ * cache under the name the shared side chose (readCircleCardFile: the receiver's type, its extension), then opened
+ * with Android's VIEW intent on a content URI that grants the viewer read access to that file only. It is an OPEN,
+ * never a send: no share sheet, so no tap away from a private circle file reaching a chat or a mail. A phone with no
+ * app for the type (or no intent launcher) says `no-viewer`; nothing is thrown.
  *
  * @param {{dataB64?: string, mime?: string, name?: string}} file  from readCircleCardFile
- * @param {{fs?: object, sharing?: object, title?: string}} [opts]  injectable for tests; `title` heads the share sheet
+ * @param {{fs?: object, intent?: object}} [opts]  expo-file-system and expo-intent-launcher (injectable for tests)
  * @returns {Promise<{ok: true, uri: string} | {ok: false, error: string}>}
  */
-export async function openFileWithPhone({ dataB64, mime, name } = {}, { fs = FileSystem, sharing = Sharing, title } = {}) {
+export async function openFileWithPhone({ dataB64, mime, name } = {}, { fs = FileSystem, intent = IntentLauncher } = {}) {
   if (!dataB64 || typeof dataB64 !== 'string') return { ok: false, error: 'no-data' };
+  if (typeof intent?.startActivityAsync !== 'function' || typeof fs?.getContentUriAsync !== 'function' || !fs?.cacheDirectory) {
+    return { ok: false, error: 'no-viewer' };
+  }
   try {
-    if (!(await sharing?.isAvailableAsync?.())) return { ok: false, error: 'no-viewer' };
-    if (!fs?.cacheDirectory) return { ok: false, error: 'no-viewer' };
     const dir = `${fs.cacheDirectory}circle-files/`;
-    await fs.makeDirectoryAsync?.(dir, { intermediates: true }).catch?.(() => {});
+    try { await fs.makeDirectoryAsync?.(dir, { intermediates: true }); } catch { /* already there */ }
     const uri = `${dir}${String(name || 'file').replace(/[\\/:*?"<>|]/g, '_')}`;
     await fs.writeAsStringAsync(uri, dataB64, { encoding: fs.EncodingType?.Base64 ?? 'base64' });
-    await sharing.shareAsync(uri, { mimeType: mime || 'application/octet-stream', dialogTitle: title });
+    const data = await fs.getContentUriAsync(uri);
+    await intent.startActivityAsync('android.intent.action.VIEW', { data, type: mime || 'application/octet-stream', flags: GRANT_READ });
     return { ok: true, uri };
   } catch (err) {
-    return { ok: false, error: err?.message ?? String(err) };
+    const message = err?.message ?? String(err);
+    // Android has no app for this type: said in words, never turned into a send
+    if (/ActivityNotFound|No Activity found/i.test(message)) return { ok: false, error: 'no-viewer' };
+    return { ok: false, error: message };
   }
 }
 

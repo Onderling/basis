@@ -52,12 +52,13 @@ react-native-screens               ~3.34.0
 react-native-safe-area-context     ~4.12.0
 
 # Opening a file in another app
-expo-sharing                       ~13.0.1     (the version Expo 52's bundledNativeModules.json names. Added to the phone
+expo-intent-launcher               ~12.0.2     (the version Expo 52's bundledNativeModules.json names. Added to the phone
                                               2026-12-23: a circle file (a PDF, a song, a text) is written to the app's
-                                              cache and handed to the phone's own viewer through the share sheet,
-                                              apps/basis-mobile/src/core/fileSave.js openFileWithPhone; the type is the
-                                              receiver's, never the poster's. The pnpm lockfile only, as for push:
-                                              package-lock.json has been out of step since 2026-10, 17 deps missing)
+                                              cache and OPENED with Android's VIEW intent on a content URI, read access
+                                              granted for that file only, apps/basis-mobile/src/core/fileSave.js
+                                              openFileWithPhone. Never expo-sharing for this: an open is not a send (a
+                                              share sheet is one tap from a chat). The type is the receiver's. The pnpm
+                                              lockfile only, as for push: package-lock.json is out of step since 2026-10)
 ```
 
 ---

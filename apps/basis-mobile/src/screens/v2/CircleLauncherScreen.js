@@ -5380,7 +5380,7 @@ function CircleDetail({
             // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
             onOpenCardFile: async (card, text) => {
               const read = await readCircleCardFile({ card, media: circleMedia, text });
-              const words = fileOpenWords(read.ok ? await openFileWithPhone(read, { title: t('media.open.with') }) : read);
+              const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
               if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
             },
             deliveryStateFor,

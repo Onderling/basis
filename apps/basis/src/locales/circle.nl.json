@@ -370,6 +370,10 @@
       "text": "Ook aankondigen in de buurt-kamer (15 min)",
       "doc": "The door from the invite QR into the Nearby room broadcast (PLAN-nearby §5). Admin-only by construction: only an admin holds a uri."
     },
+    "announce_nearby_needs_point": {
+      "text": "Mensen in de buurt zien dit, maar kunnen nog niet meedoen: meedoen met een kring vraagt een verbindingspunt (hetzelfde wifi-netwerk is nog niet genoeg). Stel er een in bij Instellingen, Verbinding.",
+      "doc": "Under Also announce, on an invite that names no relay (this device has no connection point): a join leaves only as the joiner's circle address, which a local network does not carry, so nobody nearby can join it yet."
+    },
     "announce_nearby_done": {
       "text": "Aangekondigd aan {{reached}} van {{peers}} in de buurt",
       "doc": "Real reach, like an ask: peers the transport handed it to."
@@ -1659,6 +1663,10 @@
     "plus_own_confirm": {
       "text": "“{{line}}”: {{act}}. Zal ik dat doen?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
+    },
+    "plus_post_ask": {
+      "text": "Vraag aan de kring: “{{text}}”?",
+      "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
     },
     "plus_circle_ask": {
       "text": "“{{line}}”: in welke kring?",
@@ -7205,6 +7213,10 @@
     "attach_failed": {
       "text": "Kon die afbeelding niet toevoegen.",
       "doc": "S5 — image encode failed."
+    },
+    "attach_type_refused": {
+      "text": "Dit soort bestand kan er niet bij. Wel kan: {{types}}.",
+      "doc": "Shown when a picked file is of a type that cannot be attached; names the types that can (the one allowed list)."
     },
     "attach_fetching": {
       "text": "Volledige afbeelding ophalen…",

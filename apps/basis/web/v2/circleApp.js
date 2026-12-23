@@ -210,7 +210,7 @@ import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '..
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
 import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
-import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
 import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
@@ -252,7 +252,7 @@ import { makePickerFetcher, ceremonyChoices } from '../../src/forms/pickerChoice
 import { renderForm } from '../../src/web/domForm.js';
 // client-side image-attachment encoder (Canvas resize + thumbnail → the
 // inbound shape pinboard.postRequest expects).
-import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
+import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.js';
 // media — the LIVE sealed-media composition for the active circle: the circle's own
 // seal strategy + a (dev-grade, in-memory) bucket + the deny-by-default gate feed
 // createMediaEmbed's injected seams. Sealed-only: a p0/p1 circle composes to null and
@@ -812,7 +812,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -5049,7 +5049,7 @@ function showVandaagPlus({ edit = null } = {}) {
   // the person's OWN lists, of the self ticked in the header (read as that self, so another self's are never read)
   const ownLists = () => plusOwnLists((app, opId, args) => call({ app, opId, args }));
   let suggestionPool = [];
-  plusCircles().then((circles) => { suggestionPool = plusSuggestionPool({ circles, lang: currentLang() }); }).catch(() => {});
+  plusCircles().then((circles) => plusSuggestionPoolInSlices({ circles, lang: currentLang() })).then((pool) => { suggestionPool = pool; }).catch(() => {});
   // a circle's act the line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); the reply line says what happened
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)
@@ -6289,6 +6289,14 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   });
   card.appendChild(announce);
   card.appendChild(announced);
+  const reachNote = announceReachNote(r, t);   // no relay on the invite: nobody nearby can join it yet (decided once)
+  if (reachNote) {
+    const note = document.createElement('p');
+    note.dataset.testid = 'invite-announce-needs-point';
+    note.style.cssText = 'font-size:12px;opacity:.8';
+    note.textContent = reachNote;
+    card.appendChild(note);
+  }
   // A bot's own invite: single-use, and the admin's signed join then says the bot is one (only when it runs as a bot).
   if (!forFunction) {
     const forBot = document.createElement('button');
@@ -8481,7 +8489,9 @@ function showCircle(id, circle, policy) {
       if (!encoded) return;
       noticeboardPendingAttachment = { encoded, thumbnail: encoded.thumbnail, name: file?.name || '' };
     } catch (err) {
-      globalThis.alert?.(t('circle.noticeboard.attach_failed', { defaultValue: err?.message ?? 'attach failed' }));
+      // a type outside the one list names what is allowed (attachRefusal, the decision both shells call)
+      const refusal = attachRefusal(err);
+      globalThis.alert?.(t(refusal.key, refusal.vars));
       noticeboardPendingAttachment = null;
     }
     rerender();

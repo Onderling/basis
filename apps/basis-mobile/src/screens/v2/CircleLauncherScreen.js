@@ -38,7 +38,7 @@ import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
 import { readCircleCardFile } from '../../../../basis/src/v2/circleFileView.js';   // a card's file: the receiver's type and name
 import { openFileWithPhone, fileOpenWords } from '../../core/fileSave.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
-import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../../../basis/src/v2/nearbyRoomBinding.js';
+import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
@@ -2358,6 +2358,9 @@ export default function CircleLauncherScreen({
                     <Text style={styles.inviteHint} testID="invite-announce-result">
                       {announceInviteText(inviteFor.announced, t)}
                     </Text>
+                  ) : null}
+                  {announceReachNote(inviteFor, t) ? (
+                    <Text style={styles.inviteHint} testID="invite-announce-needs-point">{announceReachNote(inviteFor, t)}</Text>
                   ) : null}
                   {/* for someone who is not in the room: the invite through the phone's share sheet (web: share sheet or copy) */}
                   <Btn variant="primary" testID="invite-send-link" label={t('circle.invite.send_link')}

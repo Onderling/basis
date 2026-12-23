@@ -21,6 +21,7 @@ import * as appCards from '../../src/v2/help/appCards.js';
 /** text → the settings sections (or the door at the foot) it is about; `control`: the key of the control's own label, said too. */
 const ABOUT = {
   'circle.nearbyScreen.join_no_own_route':      { sections: ['connection-points'] },
+  'circle.invite.announce_nearby_needs_point':  { sections: ['connection-points'] },
   'circle.nearbyScreen.reach_not_shared_address': { sections: ['address-sharing'] },
   'circle.bot.feedback_no_contact':             { sections: ['feedback'] },
   'circle.mydata.mnemonic_no_lock':             { sections: ['app-lock'] },

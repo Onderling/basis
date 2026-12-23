@@ -45,6 +45,8 @@ describe('the Nearby room reaches both shells', () => {
     // a shell that chose the words had two refusals for three causes: a device outside the room read "0 of 2" (2026-12-07)
     for (const src of [read('../../web/v2/circleApp.js'), read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js')]) {
       expect(src).toMatch(/announceInviteText\(/);
+      expect(src, 'the invite with no relay says so, in the shared words').toMatch(/announceReachNote\(/);
+      expect(src).not.toMatch(/circle\.invite\.announce_nearby_needs_point/);
       expect(src).not.toMatch(/circle\.invite\.announce_nearby_(done|nobody|failed|not_in_room)/);
     }
   });

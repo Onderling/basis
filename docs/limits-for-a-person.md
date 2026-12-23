@@ -134,6 +134,17 @@ version does not wake a phone whose app is closed: messages come in when you ope
 What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
 has it".
 
+## Files in a circle
+
+A picture or file you post in a circle, up to about 150 KB, is sent to every member's device once, sealed. A member
+whose device was off or away when it was sent sees the small picture in the post and can tap it: their device then asks
+you for the file, or the circle's box, which keeps the circle's files for those away. That only works while your
+device or the box is on and connected. A file is kept on each device that received it; deleting your post deletes the
+file on your own device only, and a member who already had it keeps it, as they keep the words of the post. A member
+who is removed from the circle keeps the files they already had.
+
+What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

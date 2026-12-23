@@ -28,14 +28,14 @@ async function post({ comp, bytes }) {
 describe('a plain circle', () => {
   it('composes (it used to compose to nothing and refuse the file)', async () => {
     const comp = await createCircleMediaComposition({ circleId: 'p1', getSealStrategy: plain, localActor: 'anna',
-      bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
+      bucket: createFanMediaBucket({ circleId: 'p1', blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
     expect(comp).not.toBeNull();
   });
 
   it("each file gets its own key, in the post's line and nowhere in what the fan carries; a member opens file and thumbnail", async () => {
     const fanned = [];
     const anna = await createCircleMediaComposition({ circleId: 'p1', getSealStrategy: plain, localActor: 'anna',
-      bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async (m) => { fanned.push(m); return { sent: 1 }; } }) });
+      bucket: createFanMediaBucket({ circleId: 'p1', blobs: memoryBlobs(), fan: async (m) => { fanned.push(m); return { sent: 1 }; } }) });
     const first = await post({ comp: anna, bytes: [1, 2, 3] });
     const second = await post({ comp: anna, bytes: [4, 5] });
     expect(first.kind, JSON.stringify(first)).toBe('media-card');
@@ -51,7 +51,7 @@ describe('a plain circle', () => {
     const door = makeCircleMediaPeerHandler({ blobs, isMember: () => true });
     for (const m of fanned) await door('anna-addr', { circleId: 'p1', ...m });
     const bram = await createCircleMediaComposition({ circleId: 'p1', getSealStrategy: plain, localActor: 'bram',
-      bucket: createFanMediaBucket({ blobs, fan: async () => ({ sent: 0 }) }) });
+      bucket: createFanMediaBucket({ circleId: 'p1', blobs, fan: async () => ({ sent: 0 }) }) });
     const { bytes } = await bram.openFullImage(l1);
     expect([...bytes]).toEqual([1, 2, 3]);
     expect([...openThumbnail({ line: l1, opener: bram.mediaGateway.opener })]).toEqual([9, 9]);
@@ -59,7 +59,7 @@ describe('a plain circle', () => {
 
   it('a circle whose seal could not be read still composes to nothing (unresolved is not plain)', async () => {
     const comp = await createCircleMediaComposition({ circleId: 'p1', getSealStrategy: async () => { throw new Error('pod down'); }, localActor: 'anna',
-      bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
+      bucket: createFanMediaBucket({ circleId: 'p1', blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
     expect(comp).toBeNull();
   });
 });
@@ -69,7 +69,7 @@ describe('a plain circle', () => {
 describe("a circle file's rendition", () => {
   it("the encoder is asked for the fan bucket's cap", async () => {
     const comp = await createCircleMediaComposition({ circleId: 'p1', getSealStrategy: plain, localActor: 'anna',
-      bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
+      bucket: createFanMediaBucket({ circleId: 'p1', blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) }) });
     const asked = [];
     await createMediaEmbed({}, { file: { name: 'a.jpg', type: 'image/jpeg' }, mediaGateway: comp.mediaGateway, localActor: 'anna',
       encodeImage: async (_f, opts) => { asked.push(opts); return { mime: 'image/jpeg', dataB64: 'AQID', width: 1, height: 1 }; } });

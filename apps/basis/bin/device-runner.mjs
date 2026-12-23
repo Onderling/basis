@@ -148,6 +148,8 @@ import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from 
 import { createPresenceRounds } from '../src/v2/presenceRounds.js';
 import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { makePeerRouter } from '../src/core/handlers/peerRouter.js';
+import { circleMediaDoors } from '../src/v2/circleMediaFan.js';
+import { createFileBlobStore, sealedBlobStore } from '../src/v2/attachmentBlobStore.js';
 import { installBoxSignatureEquation, installBoxSigning } from '../src/v2/signatureEquations.js';
 import { buildCircleLanes, pullCircleLanes } from '../src/v2/circleLanes.js';
 import { runStartQueue, startQueueSiblings } from '../src/v2/startQueue.js';
@@ -397,6 +399,8 @@ onNotReadableChange((list) => {
 // the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
 // them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
 const boxPeerGraph = new PeerGraph();
+// a circle's files on disk (one file per key under the data dir), sealed at rest with the device's content key
+const boxCircleFiles = sealedBlobStore(createFileBlobStore({ dir: path.join(dataDir, 'circle-files') }));
 // WHO SHARES A CIRCLE WITH WHOM, as web and mobile keep it: filled by the members read at boot and at a join
 // (`bindCircleAddressKeysFor`) and when a membership lands (`reindexCircle`). Without it a co-member who is not a contact
 // is a stranger to the box: refused its person-key chain, and a direct message to them rides only this box's relay.
@@ -891,9 +895,17 @@ if (relayUrl) {
     return say(v.reason, v.in);
   };
 
+  // A CIRCLE'S FILES, kept as the shells keep them (Frits 2026-12-23: before the alpha): what a member fans lands in this
+  // box's store under the data dir, sealed at rest like the shells' copies, and a member who missed a file asks; the box
+  // answers for the files it holds, member-only, one asker once per key per few minutes. It is the device that is on
+  // while the poster is away.
+  const circleFileDoors = circleMediaDoors({ blobs: boxCircleFiles, agent, callSkill,
+    refusedAt: (subtype) => (why) => walkLog({ kind: 'circle-file-refused', subtype, why }) });
   const router = makePeerRouter({
     handlers: {
       ...lanes.handlers,
+      'circle-media-bytes': circleFileDoors.bytes,
+      'circle-media-request': circleFileDoors.request,
       // A live governance statement — a vote, a proposal, a rules or policy update — verified at this device's rail, as
       // web and mobile register theirs (the catch-up alone would leave an online box behind until its next reconnect)
       ...(govRail ? { 'circle-governance-broadcast': makeCircleGovernancePeerHandler({

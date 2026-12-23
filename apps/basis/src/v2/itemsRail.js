@@ -79,6 +79,9 @@ function inRowOrder(list, linksOf) {
 
 /** The wire subtypes for the items lane's fan + catch-up (the governance/membership pairs' sibling). */
 export const ITEMS_BROADCAST = 'circle-items-broadcast';
+/** The row a statement is about, as its body says it (a snapshot carries the item; a remove names it). Not for an own
+ *  lane's sealed snapshot, whose item only the rail can open. */
+export const statementRowId = (body) => (body?.kind === 'snapshot' ? (body.payload?.item?.id ?? body.subject) : body?.payload?.id ?? body?.subject);
 export const ITEMS_CATCHUP_SUBTYPES = Object.freeze({
   request: 'circle-items-catchup-request',
   batch:   'circle-items-catchup-batch',
@@ -662,7 +665,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     if (!store || typeof store.list !== 'function') return stored;
     const covered = new Set();
     for (const s of stored) {
-      const id = s?.body?.kind === 'snapshot' ? (s.body.payload?.item?.id ?? s.body.subject) : s?.body?.payload?.id ?? s?.body?.subject;
+      const id = statementRowId(s?.body);
       if (typeof id === 'string' && id) covered.add(id);
     }
     let rows = [];

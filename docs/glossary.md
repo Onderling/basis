@@ -140,6 +140,7 @@ they fit together.
 - **Companion** — your always-on device: the same agent your phone runs, with no screen, joined with add-a-device and
   speaking as you. It holds YOUR key. Not the household bot.
 - **Household bot** — a circle's own member that is a bot (a function profile), running on an always-on node with its
-  doors and tools. It holds its OWN key, never a person's; by default its node also serves the household's agenda
-  links.
+  doors and tools. It holds its OWN key, never a person's. The household's agenda links are served today by a
+  separate node the admin hands the bot (its card, with the admin's grant on that node); the decided default to come
+  is that the bot's own node serves them, unless a household chooses another always-on device.
 

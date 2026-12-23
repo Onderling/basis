@@ -18,6 +18,28 @@ export function openableMime(mime) {
   return ALLOWED_MIMES.has(m) ? m : 'application/octet-stream';
 }
 
+/** The extension each allowed type is saved with, so the phone's own viewer knows what it holds. */
+const EXTENSIONS = Object.freeze({
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf', 'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/ogg': 'ogg', 'audio/opus': 'opus', 'text/plain': 'txt',
+});
+
+/**
+ * THE TYPE AND THE NAME A FILE OPENS WITH: the receiver's type (openableMime) and a plain name from the caption, its
+ * own extension replaced by the one that type is saved with. A type outside the list keeps no extension at all, so a
+ * poster's "page.html" never reaches a viewer as a page.
+ * @param {{mime?: string, caption?: string}} f
+ * @returns {{mime: string, name: string}}
+ */
+export function openableFile({ mime, caption } = {}) {
+  const type = openableMime(mime);
+  const ext = EXTENSIONS[type];
+  let base = String(caption ?? '').trim();
+  if (ext && base.toLowerCase().endsWith(`.${ext}`)) base = base.slice(0, -(ext.length + 1));
+  base = base.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'file';
+  return { mime: type, name: ext ? `${base}.${ext}` : base };
+}
+
 const KINDS = Object.freeze({
   picture: Object.freeze({ kind: 'picture', icon: '📷', key: 'media.kind.picture' }),
   pdf:     Object.freeze({ kind: 'pdf',     icon: '📄', key: 'media.kind.pdf' }),

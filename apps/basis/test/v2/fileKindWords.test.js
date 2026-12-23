@@ -46,3 +46,36 @@ describe('the web card (renderMediaCard)', () => {
     expect(text).toContain(t('media.kind.pdf'));
   });
 });
+
+describe('opening a circle file on web (the card\'s View)', () => {
+  const view = async (mime) => {
+    document.body.innerHTML = '';
+    const embed = { kind: 'media-card', snapshot: { id: 'media-1', type: 'media', mime, source: { ref: 'r1', enc: { mime } } } };
+    const openFull = async () => ({ bytes: new Uint8Array([37, 80, 68, 70, 10]), media: { mime } });
+    const el = renderToDom({ kind: 'embed-card', embed, messageId: 'm1', lifecycleState: 'live' }, { doc: document, t, media: { openFull } });
+    document.body.appendChild(el);
+    el.querySelector('.cc-media-view').click();
+    await new Promise((r) => setTimeout(r, 20));
+    return document.querySelector('.cc-media-lightbox');
+  };
+  it('a PDF opens as itself (a link the browser opens), never as a broken picture', async () => {
+    const box = await view('application/pdf');
+    expect(box.querySelector('img')).toBeNull();
+    const open = box.querySelector('a.cc-media-lightbox__open');
+    expect(open?.getAttribute('href')).toMatch(/^(blob:|data:application\/pdf)/);
+    expect(open?.getAttribute('target')).toBe('_blank');
+    expect(open?.textContent).toBe(t('chat.file.open'));
+  });
+  it('a song or voice note plays where it is, and can be opened too', async () => {
+    const box = await view('audio/mpeg');
+    expect(box.querySelector('audio')?.getAttribute('controls')).not.toBeNull();
+    expect(box.querySelector('a.cc-media-lightbox__open')).not.toBeNull();
+  });
+});
+
+describe('the web circle wires the opener', () => {
+  it("the circle view gets this circle's openFull, so the card's View is there", () => {
+    const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/v2\/fileKindWords\.test\.js$/, 'web/v2/circleApp.js'), 'utf8');
+    expect(src).toMatch(/openFull: \(line\) => circleMedia\.openFullImage\(line\)/);
+  });
+});

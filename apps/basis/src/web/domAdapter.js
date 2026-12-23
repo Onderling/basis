@@ -1109,7 +1109,30 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
       if (closed) return;
       const bytes = res?.bytes;
       if (!bytes || bytes.length === 0) throw new Error('empty full-image read');
-      const img = mediaImageFromBytes(doc, bytes, { mime: res?.media?.mime ?? mime, alt });
+      const fileMime = res?.media?.mime ?? mime;
+      // not a picture (fileKindOf): a PDF, a song or a text opens as itself, never as a broken image. A link the person
+      // taps (a gesture, so no popup block) opens it in the browser; a song or voice note also plays here.
+      if (fileKindOf(fileMime).kind !== 'picture') {
+        objectUrl = fileUrlFromBytes(bytes, fileMime);
+        status.remove();
+        if (fileKindOf(fileMime).kind === 'audio') {
+          const audio = doc.createElement('audio');
+          audio.className = 'cc-media-lightbox__audio';
+          audio.setAttribute('controls', '');
+          audio.src = objectUrl;
+          sheet.appendChild(audio);
+        }
+        const link = doc.createElement('a');
+        link.className = 'cc-btn cc-media-lightbox__open';
+        link.href = objectUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = tt('chat.file.open', 'Open');
+        sheet.appendChild(link);
+        if (objectUrl.startsWith('data:')) objectUrl = null;   // nothing to revoke
+        return;
+      }
+      const img = mediaImageFromBytes(doc, bytes, { mime: fileMime, alt });
       img.classList.add('cc-media-lightbox__img');
       objectUrl = img._ccObjectUrl ?? null;   // captured so close() can revoke it
       status.remove();
@@ -1122,6 +1145,17 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
     });
 
   return { close };
+}
+
+/** File bytes → a URL a link or player can open: an object-URL where the runtime has one, else a data-URL. */
+function fileUrlFromBytes(bytes, mime) {
+  const type = mime || 'application/octet-stream';
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
+    try { return URL.createObjectURL(new Blob([bytes], { type })); } catch { /* data-URL below */ }
+  }
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
 }
 
 /** Thumbnail bytes → <img>. Object-URL when the runtime provides

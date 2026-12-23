@@ -165,6 +165,10 @@ export class MdnsTransport extends Transport {
   #inbox        = new Map();   // connectionId → the promise of its last opened frame (frames are judged in order)
   // pubKeys being dialled (a second discovery event mid-handshake must not open a second socket)
   #dialling     = new Set();
+  // Who is ANNOUNCING right now: LAN key → the service name the record came under (the phone reports a lost record by
+  // name). A connection is not an announcement: a device on Quiet, or one at rest, may dial us (to find its own
+  // siblings) without announcing, and a room that counted it would tell everyone someone hidden is here.
+  #announced    = new Map();
   // pubKey → ms timestamp of last successful send or inbound frame — used
   // by routing to detect zombie TCP connections (present in the maps but
   // not actually delivering).  A value of 0 means "never seen activity".
@@ -384,6 +388,7 @@ export class MdnsTransport extends Transport {
     await this.#native.stop().catch(() => {});
     this.#connToPubKey.clear();
     this.#pubKeyToConn.clear();
+    this.#announced.clear();
     this.#pending.clear();
     this.#lastActivity.clear();
     // a handshake in flight was proven under the key being left: it ends here, and its peer may be dialled again
@@ -410,8 +415,15 @@ export class MdnsTransport extends Transport {
    * never hears it — so a surface that starts late reads this once and then follows the events.
    * @returns {string[]} peer pubKeys
    */
-  /** The LAN keys of the live connections: the room. An address a whisper bound is reachable, never a row here. */
+  /** The LAN keys of the live connections. An address a whisper bound is reachable, never a row here. */
   connectedPeers() { return [...new Set(this.#connToPubKey.values())]; }
+
+  /**
+   * The LAN keys whose mDNS announcement is live (`peer-announced` / `peer-unannounced` follow it). The room is the
+   * connected peers that announce: a device on Quiet or at rest may hold a connection, but is in nobody's room.
+   * @returns {string[]}
+   */
+  announcedPeers() { return [...this.#announced.keys()]; }
 
   _hasPeer(pubKey) {
     return this.#pubKeyToConn.has(pubKey);
@@ -542,9 +554,15 @@ export class MdnsTransport extends Transport {
     if (this.#eventSubs.length) return;
     this.#eventSubs.push(
       // Peer discovered via mDNS — apply tiebreaker before connecting
-      this.#emitter.addListener('MdnsServiceDiscovered', async ({ host, port, pubKey }) => {
+      this.#emitter.addListener('MdnsServiceDiscovered', async ({ host, port, pubKey, name }) => {
         console.log('[MdnsTransport] ServiceDiscovered:', pubKey?.slice(0,12), host, port);
         if (pubKey === this.#lanKey) { console.log('[MdnsTransport] skipping self'); return; }
+        if (typeof pubKey === 'string' && pubKey) {
+          const fresh = !this.#announced.has(pubKey);
+          this.#announced.set(pubKey, typeof name === 'string' ? name : null);
+          // already connected (it dialled us while quiet, and now announces): it joins the room now
+          if (fresh && this.#pubKeyToConn.has(pubKey)) this.emit('peer-announced', pubKey);
+        }
         // Mapped already: leave a live connection alone — a re-announcement is not a reason for a second socket. But a
         // mapped connection that has gone SILENT past the freshness window may be a dead socket to a peer that
         // restarted (its close can take minutes to reach us), and that peer, now the responder, waits for our dial:
@@ -578,6 +596,16 @@ export class MdnsTransport extends Transport {
           console.warn('[MdnsTransport] connect/hello failed:', err?.message);
           this.emit('error', err);
         }
+      }),
+
+      // An announcement withdrawn (the device went Quiet, or left): it leaves the room, the connection may stay. The
+      // phone reports the record by its service name, the Node backend by its key.
+      this.#emitter.addListener('MdnsServiceLost', ({ name, pubKey } = {}) => {
+        let key = typeof pubKey === 'string' && pubKey ? pubKey : null;
+        if (!key && typeof name === 'string') {
+          for (const [k, n] of this.#announced) if (n === name) { key = k; break; }
+        }
+        if (key && this.#announced.delete(key)) this.emit('peer-unannounced', key);
       }),
 
       // New inbound connection — hold in pending until hello frame arrives

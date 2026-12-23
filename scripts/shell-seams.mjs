@@ -21,6 +21,9 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
+  // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.
+  { id: 'announce-says-point-needed', shells: ['web', 'mobile'], pattern: /announceReachNote\((?:r|inviteFor), t\)/, why: 'without it the announcer offers a circle nobody nearby can join, and is not told why' },
   // THE FEEDBACK CONTACT IS CALLED "FEEDBACK": the roster marks the row the build's feedback card names, and nameShown
   // says the locale's word for it; a shell that reads the roster without its card shows the card's name (the maker's
   // device, "Onderling", like the help bot). The box paints no contact names.

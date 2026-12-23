@@ -370,6 +370,10 @@
       "text": "Also announce in the Nearby room (15 min)",
       "doc": "The door from the invite QR into the Nearby room broadcast (PLAN-nearby §5). Admin-only by construction: only an admin holds a uri."
     },
+    "announce_nearby_needs_point": {
+      "text": "People nearby see this, but cannot join it yet: joining a circle needs a connection point (the same Wi-Fi is not enough yet). Set one in Settings, Connection.",
+      "doc": "Under Also announce, on an invite that names no relay (this device has no connection point): a join leaves only as the joiner's circle address, which a local network does not carry, so nobody nearby can join it yet."
+    },
     "announce_nearby_done": {
       "text": "Announced to {{reached}} of {{peers}} nearby",
       "doc": "Real reach, like an ask: peers the transport handed it to."

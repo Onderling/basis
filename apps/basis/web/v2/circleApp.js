@@ -809,7 +809,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -6282,6 +6282,14 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   });
   card.appendChild(announce);
   card.appendChild(announced);
+  const reachNote = announceReachNote(r, t);   // no relay on the invite: nobody nearby can join it yet (decided once)
+  if (reachNote) {
+    const note = document.createElement('p');
+    note.dataset.testid = 'invite-announce-needs-point';
+    note.style.cssText = 'font-size:12px;opacity:.8';
+    note.textContent = reachNote;
+    card.appendChild(note);
+  }
   // A bot's own invite: single-use, and the admin's signed join then says the bot is one (only when it runs as a bot).
   if (!forFunction) {
     const forBot = document.createElement('button');

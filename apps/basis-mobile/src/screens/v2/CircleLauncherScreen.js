@@ -318,6 +318,7 @@ import { createPlusThread, plusThreadId } from '../../../../basis/src/v2/plusThr
 import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
+import { sendCircleLine } from '../../../../basis/src/v2/circleLine.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
 import { circleAvailabilityFor } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
@@ -2513,6 +2514,17 @@ export default function CircleLauncherScreen({
         }}
         // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
         onCircleRun={async (card, circleId, asSelf) => {
+          // a message to the circle: the one send of a circle line (the composer's own two steps), no op (web twin)
+          if (card?.message?.text) {
+            const name = (card.to ?? []).find((r) => r?.circleId === circleId)?.name ?? '';
+            const r = await plusDoorNow().exchange({ asSelf }, async () => {
+              sendCircleLine({ eventLog, rawCallSkill: bundle?.callSkill, deliveryStateMap: deliveryStateMap ?? createAppDeliveryMap(), circleId, text: card.message.text,
+                signStatement: (cid, mid) => bundle?.agent?.chatRail?.signEntry?.(cid, mid) ?? null });
+              return { done: t('circle.vandaag.plus_message_sent', { name }) };
+            });
+            setPlusTurnsTick((n) => n + 1);
+            return r;
+          }
           const r = await plusDoorNow().exchange({ asSelf }, async () => {
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)

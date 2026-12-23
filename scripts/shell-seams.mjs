@@ -581,6 +581,9 @@ export const SEAMS = Object.freeze([
   // a post the scoped write refused (the circle's key not on the device yet, right after a join) keeps the words in
   // the field; a shell that empties the field before the call loses what the person typed.
   { id: 'post-keeps-words', pattern: /sendKeepingWords\(/, shells: ['web', 'mobile'], why: 'a refused post must leave the person\'s words in the field; a shell that clears before the post lands loses them' },
+  // a message to the circle from the "+" ("stuur een bericht naar de kring: …"): the card's yes is the one send of a circle
+  // line, the composer's own two steps; no op (a chat line is the circle's log). The box has no "+".
+  { id: 'plus-message-one-send', pattern: /sendCircleLine\(/, shells: ['web', 'mobile'], why: 'a message from the "+" must go the way a typed line goes (appended as the person, its signed statement fanned); a shell without it shows the card and sends nothing, or sends a second way' },
 ]);
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */

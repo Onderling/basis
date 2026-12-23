@@ -219,8 +219,8 @@
           "doc": "Join wizard: present the address used in another circle ({{name}} = that circle)."
         },
         "hint": {
-          "text": "The connection point cannot see that your circles belong together. Members who are in both circles can.",
-          "doc": "Join wizard: the honest sentence about a new address. It hides the link from the relay, not from members of both circles."
+          "text": "Other connection points and members of only one circle cannot see that your circles belong together. The connection point you share with both circles can, and so can members who are in both.",
+          "doc": "Join wizard: the honest sentence about a new address. It hides the link from other relays and from members of one circle; a relay both circles share sees it over one socket, as do members of both circles."
         },
         "hint_same": {
           "text": "The connection point and the members of both circles see that this is the same person.",

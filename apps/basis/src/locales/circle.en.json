@@ -4391,6 +4391,10 @@
       "text": "You appear here as {{name}}.",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
     },
+    "as_self_nobody": {
+      "text": "Nobody here sees your name: the room shows only that one more person is here.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: no name is shown to anyone."
+    },
     "as_self_pick": {
       "text": "Who do you appear as here?",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."

@@ -21,6 +21,20 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
+  // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.
+  { id: 'announce-says-point-needed', shells: ['web', 'mobile'], pattern: /announceReachNote\((?:r|inviteFor), t\)/, why: 'without it the announcer offers a circle nobody nearby can join, and is not told why' },
+  // A JOIN WITH NO CONNECTION POINT IS TOLD AT ONCE: the redeem asks `relayMayCome` whether a relay route can still come;
+  // a shell that does not pass it waits the whole 40 s for a route a local network can never give.
+  { id: 'join-says-no-point-at-once', pattern: /relayPending: relayMayCome\(agent\)/, why: 'without it a join from a device with no connection point waits out the whole wait before saying that one is needed' },
+  // THE FEEDBACK CONTACT IS CALLED "FEEDBACK": the roster marks the row the build's feedback card names, and nameShown
+  // says the locale's word for it; a shell that reads the roster without its card shows the card's name (the maker's
+  // device, "Onderling", like the help bot). The box paints no contact names.
+  { id: 'feedback-contact-named', shells: ['web', 'mobile'], pattern: /feedbackCard: (?:SEEDED_CONTACT_CARD|FEEDBACK_CARD) \}/, why: 'without the card the roster cannot mark the feedback contact, and it is shown under its card name' },
+  // THE WAKE SWITCH SHOWS WHAT THIS BUILD CAN: on by default (decisions 2026-07-31), so a phone build without push must
+  // show it off and greyed (wakeSwitchShown + pushBuilt into the route), never on while nothing can wake the phone. The
+  // web has no push path (canWakePush: false) and the box no switch.
+  { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).
   { id: 'fallback-offer-looks-again', shells: ['web', 'mobile'], pattern: /addressesLearned[:=]/, why: 'without it the offer to allow the main address stays in the conversation after everybody is reached' },
@@ -329,6 +343,19 @@ export const SEAMS = Object.freeze([
   // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
   // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
   { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
+  // A CIRCLE FILE'S BYTES reach the members through the fan bucket each painting shell hands its circle media composition
+  // (src/v2/circleMediaFan.js); the members keep them through the door the inbound wiring builds over the same store. A
+  // shell that kept the session bucket would post pointers whose bytes never leave it. The box posts no file and paints
+  // none, so it composes no fan bucket; it KEEPS files (the seam below).
+  { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
+  // A CIRCLE'S FILES ARE KEPT, AND A MEMBER WHO MISSED ONE IS ANSWERED, by every shell (circleMediaDoors in
+  // src/v2/circleMediaFan.js): web and mobile through the shared inbound wiring, the box in its own router. The box is
+  // the device that is on while the poster is away (Frits 2026-12-23), so it holds for those away.
+  { id: 'circle-files-keep', pattern: /circleMediaDoors\(|buildInboundWiring\(/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
+  // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
+  // saying it fetches while nothing is asked. The box paints no files.
+  { id: 'circle-file-view', pattern: /viewCircleFile\(/, shells: ['web', 'mobile'], why: "a member who missed a file's bytes taps it and gets the thumbnail forever: nobody asks the poster" },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds
@@ -470,6 +497,9 @@ export const SEAMS = Object.freeze([
   // turns each into the bubble's state. Without it a given-up message keeps looking fine, and a "waiting" bubble keeps
   // waiting after the message has gone. The box paints no bubbles: it has no delivery map to move.
   { id: 'delivery-outcomes-reach-the-bubble', pattern: /makeGiveUpConsumers\(/, shells: ['web', 'mobile'], why: 'a message given up on, or held and then sent, must change its bubble — else it looks fine, or waits for ever' },
+  // AN ITEM WRITTEN WITH NO CONNECTION says it waits (a list row, a task, an entry, a post), and stops saying it when its
+  // copy goes out: every painting shell follows the item fan entries into its one delivery map. The box paints no items.
+  { id: 'item-delivery-line', pattern: /followItemDelivery\(/, shells: ['web', 'mobile'], why: 'an item written offline looked sent: a list item, task or post said nothing while it waited on the device' },
   // A TYPED TURN TO A CONTACT carries its delivery state as a circle message does (the two-phone walk, rows 9 and 11): the
   // shell follows the send on the shared map (`trackContactTurn`) and hands the channel the receipt sender for turns that
   // land (`setLandedHook`), so the other side's bubble can reach "their app has it". The box paints no bubbles.
@@ -558,12 +588,16 @@ export const SEAMS = Object.freeze([
   // host deciding it itself turns "Alleen kijken" into a level, or sends a card the person did not save, on one shell only.
   { id: 'nearby-wizard-press', pattern: /nearbyWizardPress\(/, shells: ['web', 'mobile'], why: 'a first-time wizard that writes a level, a card or the chat differently on one shell than on the other' },
   { id: 'redeem-names-pod-webid', pattern: /podWebId:\s*\(?/, why: 'a joiner whose redeem names no pod WebID is admitted with a grant no session holds: the pod refuses every read' },
+  { id: 'nearby-screen-deps', pattern: /screenDeps\?*\.?\(\)/, shells: ['web', 'mobile'], why: 'the room screen takes leaving and arriving from the room binding; a shell that built it without them left a person who went quiet, chose Nobody or turned the radio off on the others\' lists, or never back on them' },
   // A "+" ENTRY'S FIXED ARGS RIDE WITH IT: the noticeboard's ask · offer · lend are one op with the intent a preset fixes
   // (`surfaces.attach.presets`); a shell that dispatched the form's args alone would post every one as the default. The box
   // paints no "+".
   { id: 'plus-preset-args', pattern: /attachEntryArgs\(/, shells: ['web', 'mobile'], why: 'a "+" entry made from a preset must dispatch the args it fixes, or an offer is posted as an ask' },
   { id: 'plus-admin-by-role', pattern: /adminStateOf\(/, shells: ['web', 'mobile'], why: 'an admin-only act (role: admin) is offered by the role the roster gives the viewer; a shell that skipped it offered the announcement to every member, or to no admin' },
   { id: 'plus-entry-pinnable', pattern: /attachEntryPinnable\(/, shells: ['web', 'mobile'], why: 'a bookmark is an address, never args: a preset entry offered "Pin to +" would open as its op\'s plain form, and a bookmark lookup by op alone would open the first preset' },
+  // a post the scoped write refused (the circle's key not on the device yet, right after a join) keeps the words in
+  // the field; a shell that empties the field before the call loses what the person typed.
+  { id: 'post-keeps-words', pattern: /sendKeepingWords\(/, shells: ['web', 'mobile'], why: 'a refused post must leave the person\'s words in the field; a shell that clears before the post lands loses them' },
 ]);
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */

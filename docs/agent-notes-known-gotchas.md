@@ -796,6 +796,15 @@ Found writing `apps/basis-mobile/e2e/walkFixes20261008.test.js`; each cost a run
 - **Verify by logcat, not by guessing**: `adb logcat -d -s ReactNativeJS | grep -E "\[link\]|addContactFromQr"` shows
   whether the link drained and whether the add ran.
 
+## Every Detox walk fails at once: watchman is poisoned (2026-12-22)
+
+Every walk ended in about a second with `Watchman error: A non-recoverable condition has triggered` and an `opendir(...)`
+in some OTHER worktree's `node_modules` (a worktree made or removed while watchman watched it). The state is
+machine-wide and stays until the watchman server restarts, and Jest's haste map asks watchman before any test runs.
+Pass `--no-watchman` to `npx detox test` (it reaches Jest); restarting the watchman server also clears it, but other
+sessions may be using it. A walk run from a worktree that never built the app also fails at once ("Failed to find the
+app binary"): copy `android/app/build/outputs/apk/{release,androidTest/release}/*.apk` from the worktree that built it.
+
 ## An accessibility role Android does not know closes the app (2026-11-11)
 
 React Native on Android maps `accessibilityRole` onto a native enum and throws `IllegalArgumentException: Invalid
@@ -989,3 +998,12 @@ recent phone. The USB link dropped mid-stream, that session failed with `INSTALL
 extract native libraries") and Android REMOVED the installed package with it (`ACTION_PACKAGE_REMOVED`); the next
 `install -r` was then a fresh install. Over a USB link that may drop, install with `adb install --no-incremental -r`,
 and read `firstInstallTime` before and after (`dumpsys package <id>`): a changed value means the app was removed.
+
+## Metro resolves a workspace subpath by its spelling, node by the exports map (2026-12-23)
+The phone's Metro runs with package exports off, so `apps/basis-mobile/metro.config.js` resolves `@onderling-app/*`
+subpaths itself. Its pinboard `/lib/*` resolver once built the path from the subpath (`lib/attachments` →
+`src/lib/attachments.js`), while pinboard's `exports` maps it to `src/lib/Attachments.js`. Node and every vitest suite read
+the map and passed; the phone bundle failed with `Failed to get the SHA-1 for: …/attachments.js` (a file that does not
+exist on a case-sensitive disk). No CI job bundles with Metro, so CI stayed green. The resolver now reads the exports map,
+pinned by `apps/basis-mobile/test/metroResolvesPinboardLib.test.js`. A new subpath import from a workspace app: check
+that the phone's resolver reaches the file the exports map names.

@@ -8,6 +8,7 @@
 
 const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
+const { answerRelayQuestion } = require('./support/makeCircle');
 
 let peer = null;
 /** Make a circle by the wizard; answers the relay question with the peer's relay if it comes. Returns the invite link. */
@@ -32,14 +33,7 @@ async function makeCircle(name) {
     await new Promise((r) => setTimeout(r, 600));
   }
   await element(by.id('create-group-create')).tap();
-  const first = await firstOf([by.id('relay-question'), by.id('invite-link')], 90_000);
-  if (first === 0) {
-    await element(by.id('relay-question-input')).replaceText(peer.ready.relayUrl);
-    for (let i = 0; i < 4 && await isVisible(by.id('relay-question-save')); i += 1) {
-      try { await element(by.id('relay-question-save')).tap(); } catch { /* the sheet moved */ }
-      await new Promise((r) => setTimeout(r, 3000));
-    }
-  }
+  await answerRelayQuestion(peer.ready.relayUrl);
   await soon(by.id('invite-link'), 90_000);
   const link = String((await element(by.id('invite-link')).getAttributes())?.text ?? '').trim();
   if (!link.startsWith('onderling-')) throw new Error(`the invite card's link reads ${JSON.stringify(link)}`);

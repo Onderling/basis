@@ -35,7 +35,9 @@
  *                            §12): it registers the profile and person addresses as primary on every relay, and
  *                            its per-circle addresses take the primary slot on the roster, so a direct message
  *                            lands HERE and not on the phone. The headless form of the tap on Mij / My data;
- *                            enrolling alone never makes a box primary. Claimed once per start, carried to the siblings.
+ *                            enrolling alone never makes a box primary. Asked at install (deploy/box/install.sh);
+ *                            claimed at start only while no other device holds it (claimAtStart), so a person who
+ *                            moved it to another device in the app keeps that choice; carried to the siblings.
  *
  * Flags: --data-dir · --lang · --walk-log · --walk-log-turns off|redacted|full (default off) · --show-offer (print an add-a-device offer and exit) ·
  *        --enrol (phone-first: paste the phone's offer, type the phrase, exit; then start as usual) ·
@@ -146,6 +148,8 @@ import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from 
 import { createPresenceRounds } from '../src/v2/presenceRounds.js';
 import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { makePeerRouter } from '../src/core/handlers/peerRouter.js';
+import { circleMediaDoors } from '../src/v2/circleMediaFan.js';
+import { createFileBlobStore, sealedBlobStore } from '../src/v2/attachmentBlobStore.js';
 import { installBoxSignatureEquation, installBoxSigning } from '../src/v2/signatureEquations.js';
 import { buildCircleLanes, pullCircleLanes } from '../src/v2/circleLanes.js';
 import { runStartQueue, startQueueSiblings } from '../src/v2/startQueue.js';
@@ -157,7 +161,7 @@ import { makeHandleThreadedChat } from '../src/core/handlers/threadedChat.js';
 import { makeCircleGovernancePeerHandler } from '../src/v2/circleLogReceiver.js';
 import { shareDisclosureToCircle } from '../src/core/handlers/personaPropsUpdate.js';
 import { makeCircleAddressAnnouncePeerHandler, announceOwnCircleAddress, propagateCircleAddressesAfterJoin } from '../src/v2/circleAddressAnnounce.js';
-import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest } from '../src/core/handlers/groupRedeem.js';
+import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest, relayMayCome } from '../src/core/handlers/groupRedeem.js';
 import { createPairRoster } from '../src/v2/pairRoster.js';
 import { makeCircleReachable } from '../src/v2/householdRosterPairing.js';
 import { makeCircleGroupsIndex } from '../src/v2/circleMembrane.js';
@@ -166,6 +170,7 @@ import { makeCirclePolicyLane, membersOfViaSkill } from '../src/v2/policyUpdateL
 import { createCirclePolicyStore, localStoragePolicyIo } from '../src/v2/circlePolicyStore.js';
 import { makeGovernanceRail } from '../src/v2/governanceAppWiring.js';
 import { runPendingForget } from '../src/v2/enrolForgets.js';
+import { claimAtStart } from '../src/v2/primaryDevice.js';
 import { renamedFrom } from '@onderling-app/pinboard/lib/moveRenamedStore';
 import { scrubSecrets } from '@onderling/logger';
 
@@ -394,6 +399,8 @@ onNotReadableChange((list) => {
 // the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
 // them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
 const boxPeerGraph = new PeerGraph();
+// a circle's files on disk (one file per key under the data dir), sealed at rest with the device's content key
+const boxCircleFiles = sealedBlobStore(createFileBlobStore({ dir: path.join(dataDir, 'circle-files') }));
 // WHO SHARES A CIRCLE WITH WHOM, as web and mobile keep it: filled by the members read at boot and at a join
 // (`bindCircleAddressKeysFor`) and when a membership lands (`reindexCircle`). Without it a co-member who is not a contact
 // is a stranger to the box: refused its person-key chain, and a direct message to them rides only this box's relay.
@@ -839,6 +846,7 @@ if (relayUrl) {
     podWebId: () => null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
+    relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
   });
   // After a join: presence in the new circle (the per-circle address on the relay, the announce) and the lanes'
   // catch-up — `registerCirclePresence` is defined below and runs at connect; a join later re-runs it for the one circle.
@@ -888,9 +896,17 @@ if (relayUrl) {
     return say(v.reason, v.in);
   };
 
+  // A CIRCLE'S FILES, kept as the shells keep them (Frits 2026-12-23: before the alpha): what a member fans lands in this
+  // box's store under the data dir, sealed at rest like the shells' copies, and a member who missed a file asks; the box
+  // answers for the files it holds, member-only, one asker once per key per few minutes. It is the device that is on
+  // while the poster is away.
+  const circleFileDoors = circleMediaDoors({ blobs: boxCircleFiles, agent, callSkill,
+    refusedAt: (subtype) => (why) => walkLog({ kind: 'circle-file-refused', subtype, why }) });
   const router = makePeerRouter({
     handlers: {
       ...lanes.handlers,
+      'circle-media-bytes': circleFileDoors.bytes,
+      'circle-media-request': circleFileDoors.request,
       // A live governance statement — a vote, a proposal, a rules or policy update — verified at this device's rail, as
       // web and mobile register theirs (the catch-up alone would leave an online box behind until its next reconnect)
       ...(govRail ? { 'circle-governance-broadcast': makeCircleGovernancePeerHandler({
@@ -1040,8 +1056,13 @@ if (relayUrl) {
     return r;
   }).catch((err) => { console.warn('device-runner: the offer could not be consumed now — retried on the next start:', err?.message ?? err); });
   agent.bootstrapFromStashedOffer().then(async () => {
-    // The operator's word that THIS box is the person's primary contact address — the tap, headless.
-    if (/^(1|true|yes)$/i.test(String(process.env.ONDERLING_PRIMARY_DEVICE ?? '').trim())) {
+    // The operator's word at install that THIS box is the person's primary contact address — the tap, headless. Only
+    // while nobody else holds it (claimAtStart): a person who moved it to another device in the app keeps that choice.
+    const primaryWanted = /^(1|true|yes)$/i.test(String(process.env.ONDERLING_PRIMARY_DEVICE ?? '').trim());
+    const primaryHeld = primaryWanted ? await agent.primaryDevice?.held?.().catch(() => null) : null;
+    if (primaryWanted && !claimAtStart({ wanted: true, held: primaryHeld, myDeviceId: agent.myDeviceId?.() ?? null })) {
+      console.log('device-runner: another of your devices is the primary contact address now; this box leaves it there.');
+    } else if (primaryWanted) {
       try {
         const { makeThisDevicePrimary } = await import('../src/v2/circleAddressAnnounce.js');
         const r = await makeThisDevicePrimary({ agent, logger: console });

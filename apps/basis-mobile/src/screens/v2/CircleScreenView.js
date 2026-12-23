@@ -40,6 +40,8 @@ import { whereTag } from '../../../../basis/src/v2/rowWhere.js';
 import { typedRowOp } from '../../../../basis/src/v2/rowPrimary.js';
 import { nounHeading } from '../../../../basis/src/v2/nounNames.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';
 
 // An embed `ref` may be a full URN (urn:dec:item:T2) while a rendered row
 // carries only the local id (T2).  Match the raw ref OR its local-id tail so a
@@ -49,7 +51,7 @@ function matchesHighlight(rowId, highlightRef) {
   return rowId === highlightRef || String(highlightRef).endsWith(String(rowId));
 }
 
-export default function CircleScreenView({ blocks = null, refreshing = false, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null }) {
+export default function CircleScreenView({ blocks = null, refreshing = false, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null, circleId = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   // null = still materializing (host hasn't resolved yet).  Distinguish
@@ -85,7 +87,7 @@ export default function CircleScreenView({ blocks = null, refreshing = false, on
         </Text>
       ) : null}
       {blocks.map((block) => (
-        <BlockSection key={block.blockId} block={block} onAction={onAction} onEmbedOpen={onEmbedOpen} onMore={onMore}
+        <BlockSection key={block.blockId} block={block} onAction={onAction} onEmbedOpen={onEmbedOpen} onMore={onMore} circleId={circleId}
           highlightRef={highlightRef} highlightRowRef={highlightRowRef} onHighlightLayout={onHighlightLayout} />
       ))}
     </View>
@@ -98,8 +100,10 @@ function blockName(block) {
   return block.titleKey ? t(block.titleKey) : block.type;
 }
 
-function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null }) {
+function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null, circleId = null }) {
   const theme = useTheme();
+  // a row written here that has not left this device says so (shared: followItemDelivery; web: itemDeliveryLine.js)
+  const deliveryOf = useItemDeliveryOf(circleId);
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const baseStyle = [styles.block, styles[`block_${block.type}`] ?? null];
 
@@ -129,15 +133,15 @@ function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRow
     case 'announcement': body = renderAnnouncement(block, styles); break;
     case 'text':         body = renderText(block, styles); break;
     case 'photo':        body = renderPhoto(block, styles); break;
-    case 'noticeboard':  body = renderNoticeboard(block, styles); break;
+    case 'noticeboard':  body = renderNoticeboard(block, styles, deliveryOf); break;
     case 'calendar':       body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction); break;
-    case 'tasks':        body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction); break;
-    case 'lists':        body = renderLists(block, styles, onAction); break;
+    case 'tasks':        body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf); break;
+    case 'lists':        body = renderLists(block, styles, onAction, deliveryOf); break;
     // ONE block for any item type across circles: chores and appointments in their own painters, any other type a list
     case 'items':
-      if (block.content?.noun === 'task') body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction);
+      if (block.content?.noun === 'task') body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf);
       else if (block.content?.noun === 'calendar-event') body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction);
-      else body = renderItems(block, styles, onAction);
+      else body = renderItems(block, styles, onAction, deliveryOf);
       break;
     case 'rules':        body = renderRules(block, styles); break;
     case 'forYou':       body = renderForYou(block, onAction, styles); break;
@@ -321,7 +325,7 @@ function renderAgents(block, onAction, styles) {
   );
 }
 
-function renderNoticeboard(block, styles) {
+function renderNoticeboard(block, styles, deliveryOf = null) {
   const items = block.content?.items ?? [];
   const isCompact = block.config?.compact === true;
   const rowStyle    = isCompact ? styles.noticeRowCompact    : styles.noticeRow;
@@ -340,6 +344,7 @@ function renderNoticeboard(block, styles) {
           <View key={row.id ?? Math.random().toString(36)} style={rowStyle}>
             {sender ? <Text style={senderStyle}>{sender}</Text> : null}
             <Text style={textStyle}>{text}</Text>
+            <ItemDeliveryLine presentation={deliveryOf?.(row) ?? null} itemId={row.id ?? ''} />
           </View>
         );
       })}
@@ -523,7 +528,7 @@ function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLa
 /** Rows of any item type across circles: the presenter's label, and which circle it is in. */
 // The circle's lists: each list's name, then its open entries, each a card with its one act (tick it off). Web twin:
 // circleScreen.js `renderLists`.
-function renderLists(block, styles, onAction = null) {
+function renderLists(block, styles, onAction = null, deliveryOf = null) {
   return (
     <View>
       <Text style={styles.blockTitle}>{t(block.titleKey ?? 'circle.recipe.block.lists')}</Text>
@@ -534,6 +539,7 @@ function renderLists(block, styles, onAction = null) {
           {(l.entries ?? []).map((e) => (
             <View key={e.id} style={styles.agendaRow} testID={`list-entry-${e.id}`}>
               <Text style={styles.agendaLabel}>{e.label ?? ''}</Text>
+              <ItemDeliveryLine presentation={deliveryOf?.(e) ?? null} itemId={e.id ?? ''} />
               <PrimaryButton item={e} noun="list-item" onAction={onAction} styles={styles} />
             </View>
           ))}
@@ -544,7 +550,7 @@ function renderLists(block, styles, onAction = null) {
   );
 }
 
-function renderItems(block, styles, onAction = null) {
+function renderItems(block, styles, onAction = null, deliveryOf = null) {
   const items = block.content?.items ?? [];
   return (
     <View>
@@ -552,6 +558,7 @@ function renderItems(block, styles, onAction = null) {
       {items.map((it) => (
         <OwnRow key={it.id ?? Math.random().toString(36)} item={it} noun={block.content?.noun ?? null} onAction={onAction} style={styles.agendaRow}>
           <Text style={styles.agendaLabel}>{whereTag(it, t) ? `${whereTag(it, t)} · ` : ''}{it.label ?? ''}</Text>
+          <ItemDeliveryLine presentation={deliveryOf?.(it) ?? null} itemId={it.id ?? ''} />
           <PrimaryButton item={it} noun={block.content?.noun ?? null} onAction={onAction} styles={styles} />
         </OwnRow>
       ))}
@@ -559,7 +566,7 @@ function renderItems(block, styles, onAction = null) {
   );
 }
 
-function renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null) {
+function renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null, deliveryOf = null) {
   const items = block.content?.items ?? [];
   const isCompact = block.config?.compact === true;
   const rowStyle    = isCompact ? styles.taskRowCompact    : styles.taskRow;
@@ -583,6 +590,7 @@ function renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef = null, o
           >
             {whereTag(task, t) ? <Text style={circleStyle}>{whereTag(task, t)}</Text> : null}
             <Text style={textStyle}>{task.text ?? ''}</Text>
+            <ItemDeliveryLine presentation={deliveryOf?.(task) ?? null} itemId={task.id ?? ''} />
             {embeds.length > 0 && (
               <View style={styles.embeds}>
                 {embeds.map((e) => {

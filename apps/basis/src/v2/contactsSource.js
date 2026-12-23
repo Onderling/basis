@@ -17,6 +17,7 @@ import { isPairCircleId } from './pairCircleId.js';
 import { personLabel, isKeyLike } from './personLabel.js';
 import { sealedKeyValue, jsonKv } from './localStoreSeal.js';
 import { isCircleAddressRecord } from './circleAddressPeers.js';
+import { feedbackTarget } from './feedbackContact.js';
 
 /** A peer is a bot/agent when it's an A2A/hybrid agent or exposes skills. */
 function isBot(peer) {
@@ -421,8 +422,25 @@ export async function loadBookRows(callSkill) {
  * @param {{ all: () => Promise<object[]> } | null} a.peerGraph
  * @param {object|null} a.agent  `identityOfAddress(addr)` and `ownAddresses()` are read off it when present
  * @param {(app: string, op: string, args?: object) => Promise<any>} a.callSkill
+ * @param {string|null} [a.feedbackCard]  the build's feedback contact card: its row is marked `feedback` (named from
+ *   the locale by `nameShown`, never by its card)
  */
-export async function loadContactRoster({ peerGraph = null, agent = null, callSkill = null, names = null } = {}) {
+export async function loadContactRoster({ peerGraph = null, agent = null, callSkill = null, names = null, feedbackCard = null } = {}) {
+  return markFeedbackContact(await readContactRoster({ peerGraph, agent, callSkill, names }), feedbackCard);
+}
+
+/**
+ * THE FEEDBACK CONTACT is the one the build's card names: marked, so every shell calls it by the locale's word
+ * ("Feedback") and not by its card, which names the maker's device like the help bot and the app's own sender
+ * (Frits 2026-12-22).
+ */
+function markFeedbackContact(rows, feedbackCard) {
+  const webid = feedbackTarget(feedbackCard);
+  if (!webid) return rows;
+  return rows.map((r) => (r && (r.contactId === webid || r.webid === webid) ? { ...r, feedback: true } : r));
+}
+
+async function readContactRoster({ peerGraph, agent, callSkill, names }) {
   const [peerRows, bookRows] = await Promise.all([
     listContacts(peerGraph, {
       identityOf: (a) => agent?.identityOfAddress?.(a) ?? null,

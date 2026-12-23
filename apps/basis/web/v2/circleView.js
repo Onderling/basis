@@ -67,6 +67,7 @@ import { timeWords } from '../../src/v2/whenWords.js';
 
 export function renderCircleView(container, {
   circle = {},
+  itemDeliveryOf = null,   // (item) => the line under an item written here that has not left this device (followItemDelivery)
   noRelay = false,   // this device knows no relay: the composer says the message waits
   rows = [],
   onBack,
@@ -370,11 +371,12 @@ export function renderCircleView(container, {
     // means "host hasn't loaded yet" — show the empty-state for
     // a clean first paint.  circleScreen handles per-block status
     // (ok / empty / error) internally.
-    renderCircleScreen(body, { blocks: screenBlocks ?? [], t: tr, onAction: onScreenAction, onEmbedOpen });
+    renderCircleScreen(body, { blocks: screenBlocks ?? [], t: tr, onAction: onScreenAction, onEmbedOpen, deliveryOf: itemDeliveryOf });
   } else if (effectiveTab === 'noticeboard' && noticeboard) {
     // S1 #1 — the circle noticeboard (its own composer + post list).
     renderCircleNoticeboard(body, {
       posts:    noticeboard.posts ?? [],
+      deliveryOf: itemDeliveryOf,
       intent:   noticeboard.intent ?? 'ask',
       busy:     noticeboard.busy ?? false,
       t:        tr,
@@ -1067,7 +1069,7 @@ function renderBubble(row, {
     toggle.className = 'cc-btn cc-btn--quiet circle-view__bubble-more';
     const paint = () => {
       text.textContent = open ? fullText : `${head}…`;
-      toggle.textContent = tr(open ? 'circle.bubble.show_less' : 'circle.bubble.show_more', { defaultValue: open ? 'Show less' : 'Show more' });
+      toggle.textContent = tr(open ? 'circle.bubble.show_less' : 'circle.bubble.show_more');
     };
     toggle.addEventListener('click', () => { open = !open; paint(); });
     paint();

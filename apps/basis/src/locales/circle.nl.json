@@ -370,6 +370,10 @@
       "text": "Ook aankondigen in de buurt-kamer (15 min)",
       "doc": "The door from the invite QR into the Nearby room broadcast (PLAN-nearby §5). Admin-only by construction: only an admin holds a uri."
     },
+    "announce_nearby_needs_point": {
+      "text": "Mensen in de buurt zien dit, maar kunnen nog niet meedoen: meedoen met een kring vraagt een verbindingspunt (hetzelfde wifi-netwerk is nog niet genoeg). Stel er een in bij Instellingen, Verbinding.",
+      "doc": "Under Also announce, on an invite that names no relay (this device has no connection point): a join leaves only as the joiner's circle address, which a local network does not carry, so nobody nearby can join it yet."
+    },
     "announce_nearby_done": {
       "text": "Aangekondigd aan {{reached}} van {{peers}} in de buurt",
       "doc": "Real reach, like an ask: peers the transport handed it to."
@@ -1660,6 +1664,10 @@
       "text": "“{{line}}”: {{act}}. Zal ik dat doen?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
     },
+    "plus_post_ask": {
+      "text": "Vraag aan de kring: “{{text}}”?",
+      "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
+    },
     "plus_circle_ask": {
       "text": "“{{line}}”: in welke kring?",
       "doc": "The \"+\" line reads to an act more than one of the person's circles holds: the card asks which circle (one button per circle, and Cancel); nothing runs until one is chosen."
@@ -2832,15 +2840,19 @@
     },
     "wakeNudges": {
       "text": "Dit apparaat wekken bij nieuwe berichten",
-      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; off by default)."
+      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; on by default: decisions 2026-07-31)."
     },
     "wakeNudges_hint": {
-      "text": "Staat standaard uit. Aan: het verbindingspunt stuurt een leeg weksignaal via de pushdienst van je platform zodra er een bericht klaarstaat. Die dienst ziet alleen dát er iets klaarstaat en wanneer — nooit van wie of wat.",
+      "text": "Staat standaard aan. Het verbindingspunt stuurt een leeg weksignaal via de pushdienst van je platform zodra er een bericht klaarstaat. Die dienst ziet alleen dát er iets klaarstaat en wanneer — nooit van wie of wat. Het verbindingspunt dat je gebruikt kan zien dat je kringen daar bij één apparaat horen; andere verbindingspunten niet.",
       "doc": "offline delivery M1 — states the metadata floor: what the push service learns."
     },
     "wakeNudges_disabled": {
       "text": "Niet beschikbaar op dit platform — een open tabblad ontvangt al live.",
       "doc": "offline delivery M1 — shown where the platform has no OS push path (web)."
+    },
+    "wakeNudges_not_built": {
+      "text": "Deze versie kan je telefoon nog niet wekken.",
+      "doc": "The phone wake switch, greyed where this build carries no push yet (expo-notifications not in it): on by default, so it says why it is off (Fable 2026-12-22, L767)."
     },
     "relay_applied": {
       "text": "Verbindingspunt ingesteld: {{url}}",
@@ -3728,7 +3740,7 @@
     },
     "join_no_own_route": {
       "text": "Je aanmelding kon niet worden verstuurd: dit apparaat heeft geen verbinding die je eigen adres draagt. Stel een verbindingspunt in bij Instellingen, Verbinding, en probeer het opnieuw. De uitnodiging blijft geldig.",
-      "doc": "At join, when the redeem found no route that carries the joiner's own address (no relay, no local network) within the wait: it was withdrawn, never sent another way. Not the admin's absence; the joiner's fix is a connection point."
+      "doc": "At join, when the redeem found no route that carries the joiner's own per-circle address: no relay, or a relay the admin is not on. A local network (the Nearby room, the same Wi-Fi) does not count: it carries only this device's own key, never a circle address. With no connection point set at all it is said at once; with one coming up, after the wait. Never sent another way. Not the admin's absence; the joiner's fix is a connection point."
     },
     "delivery_section": {
       "text": "Bezorging",
@@ -3984,15 +3996,23 @@
     },
     "menu_title": {
       "text": "In de buurt instellen",
-      "doc": "The gear menu's title on Nearby; also the gear button's accessible name."
+      "doc": "The Nearby menu's title; the state line at the top of Nearby opens it."
+    },
+    "unknown_title": {
+      "text": "In de buurt",
+      "doc": "The state line at the top of Nearby while the app cannot tell yet whether the room sees you; it opens the Nearby menu like any state."
+    },
+    "state_door": {
+      "text": "Wijzigen",
+      "doc": "The word that ends the state line at the top of Nearby: the line opens the Nearby menu (how you are here, your card, the room chat)."
     },
     "menu_close": {
       "text": "Sluiten",
-      "doc": "The gear menu's close button (its accessible name)."
+      "doc": "The Nearby menu's close button (its accessible name)."
     },
     "menu_here": {
       "text": "Hoe je hier bent",
-      "doc": "The gear menu's first group: the three ways to be in the Nearby room."
+      "doc": "The Nearby menu's first group: the three ways to be in the Nearby room."
     },
     "here_visible": {
       "text": "Zichtbaar",
@@ -4000,7 +4020,7 @@
     },
     "here_visible_body": {
       "text": "Mensen hier zien je naam en kaartje.",
-      "doc": "Under 'Visible' in the gear menu."
+      "doc": "Under 'Visible' in the Nearby menu."
     },
     "here_quiet": {
       "text": "Even stil",
@@ -4008,7 +4028,7 @@
     },
     "here_quiet_body": {
       "text": "Jij ziet wie er is, zij zien jou niet. Alleen deze keer.",
-      "doc": "Under 'Quiet for now' in the gear menu."
+      "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
       "text": "Helemaal uit",
@@ -4016,11 +4036,11 @@
     },
     "here_off_body": {
       "text": "Er wordt niets gezocht en niets aangekondigd.",
-      "doc": "Under 'Fully off' in the gear menu."
+      "doc": "Under 'Fully off' in the Nearby menu."
     },
     "menu_show": {
       "text": "Wat je laat zien",
-      "doc": "The gear menu's second group."
+      "doc": "The Nearby menu's second group."
     },
     "menu_appear_as": {
       "text": "Je verschijnt als {{name}}",
@@ -4036,11 +4056,11 @@
     },
     "menu_chat_off": {
       "text": "Je ziet het gesprek niet en niemand kan je daar iets zeggen.",
-      "doc": "Under the chat switch in the gear menu while it is off."
+      "doc": "Under the chat switch in the Nearby menu while it is off."
     },
     "menu_intro_again": {
       "text": "De uitleg van In de buurt nog eens lezen",
-      "doc": "The gear menu's last line."
+      "doc": "The Nearby menu's last line."
     },
     "card_title": {
       "text": "Jouw kaartje",
@@ -4440,7 +4460,7 @@
     },
     "wizard1_yes": {
       "text": "Ja, als {{name}}",
-      "doc": "First-time wizard, step 1: become visible as the chosen self (the gear menu's Zichtbaar)."
+      "doc": "First-time wizard, step 1: become visible as the chosen self (the Nearby menu's Zichtbaar)."
     },
     "wizard1_yes_plain": {
       "text": "Ja",
@@ -4496,10 +4516,10 @@
     },
     "wizard3_switch": {
       "text": "Meedoen met het gesprek",
-      "doc": "First-time wizard, step 3: the chat switch (the same allow as the gear menu's)."
+      "doc": "First-time wizard, step 3: the chat switch (the same allow as the Nearby menu's)."
     },
     "wizard3_under": {
-      "text": "Alles wat je hier koos, vind je terug achter het tandwiel in In de buurt.",
+      "text": "Alles wat je hier koos, open je weer met de regel bovenaan In de buurt.",
       "doc": "First-time wizard, step 3: where these choices live afterwards."
     },
     "wizard_back": {
@@ -7193,6 +7213,10 @@
     "attach_failed": {
       "text": "Kon die afbeelding niet toevoegen.",
       "doc": "S5 — image encode failed."
+    },
+    "attach_type_refused": {
+      "text": "Dit soort bestand kan er niet bij. Wel kan: {{types}}.",
+      "doc": "Shown when a picked file is of a type that cannot be attached; names the types that can (the one allowed list)."
     },
     "attach_fetching": {
       "text": "Volledige afbeelding ophalen…",
@@ -9949,6 +9973,22 @@
         "text": "Anders (voer URL in)",
         "doc": "Mobile settings wizard: the custom-relay option."
       },
+      "pod_hint": {
+        "text": "Log in bij je eigen Solid-pod om daar een kopie van je gegevens te bewaren. Inloggen opent je browser.",
+        "doc": "Mobile settings wizard, pod part: what signing in to a pod does here."
+      },
+      "pod_no_issuer": {
+        "text": "Kies een podaanbieder, of vul het adres in.",
+        "doc": "Mobile settings wizard: Sign in pressed with no provider chosen and no address entered."
+      },
+      "pod_disconnecting": {
+        "text": "Loskoppelen…",
+        "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
+      },
+      "saved": {
+        "text": "{{what}} bewaard.",
+        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
+      },
       "handle_placeholder": {
         "text": "bijv. alice",
         "doc": "Settings wizard (phone): the handle placeholder."
@@ -12055,6 +12095,10 @@
     }
   },
   "feedback": {
+    "contact_name": {
+      "text": "Feedback",
+      "doc": "The name every shell gives the build's feedback contact, whatever its card says: the card names the maker's device, like the help bot and the app's own sender (Frits 2026-12-22)."
+    },
     "plus": {
       "text": "Feedback geven",
       "doc": "The \"+\" sheet act and the Instellingen door that open the feedback contact's thread."

@@ -190,6 +190,18 @@ export function announceInviteText(res, t) {
   return t('circle.invite.announce_nearby_failed');
 }
 
+/**
+ * THE LINE UNDER "ALSO ANNOUNCE" when the invite names no relay (`buildCircleInviteUri`'s `noRelayPoint`), decided
+ * once for both shells: people nearby see the offer but cannot join it yet, a connection point is needed.
+ * @param {{noRelayPoint?: boolean}|null|undefined} invite  the builder's answer
+ * @param {(key: string, vars?: object) => string} t
+ * @returns {string|null}
+ */
+export function announceReachNote(invite, t) {
+  if (invite?.noRelayPoint !== true || typeof t !== 'function') return null;
+  return t('circle.invite.announce_nearby_needs_point');
+}
+
 /** A presence payload, rebuilt field by field; `from` from the wire. */
 export function receivePresence(payload, fromAddress, now = () => Date.now()) {
   if (payload?.subtype !== PRESENCE_MESSAGE) return null;
@@ -528,6 +540,8 @@ export function createNearbyRoomBinding({
         subscribeToInvites:  this.subscribeToInvites,
         subscribeToPresence: this.subscribeToPresence,
         announceLeaving:     (o) => this.announceLeaving(o),
+        // seen again (quiet ended, a level chosen, the radio on): my face to everyone connected, which lists me again
+        announceArriving:    () => this.announceFace(),
         subscribeToHeard:    (fn) => this.subscribeToHeard(fn),
         // an answer to my ask is shown under it (myAsks): the screen re-reads when one lands
         subscribeToAnswers:  this.subscribeToAnswers,

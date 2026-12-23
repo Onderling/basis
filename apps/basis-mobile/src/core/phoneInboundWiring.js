@@ -31,6 +31,8 @@
  * @returns {{ handlers: object, lanes: object, publishEvent: function }}
  */
 import { buildInboundWiring } from '../../../basis/src/v2/inboundWiring.js';
+import { followItemDelivery } from '../../../basis/src/v2/itemDelivery.js';
+import { setItemDelivery } from './itemDelivery.js';
 import { createShellReads } from '../../../basis/src/v2/burstWindow.js';
 import { makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState } from '../../../basis/src/v2/deliverySettings.js';
 import { makeGovernanceRail } from '../../../basis/src/v2/governanceAppWiring.js';
@@ -42,7 +44,7 @@ import { circleResolveRef, circlePodReadSince, circleSendDataMove, circleControl
 export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
   eventLog, deliveryStateMap = null, chatStoredReceipt = null, addressesLearned = null, onCirclesChanged = null,
-  recipe = null, rules = null, circlePolicyLane = null,
+  recipe = null, rules = null, circlePolicyLane = null, circleMediaBlobs = null,
   paint,
 }) {
   const { addMainBubble, chatCatchUpOffer } = paint;
@@ -97,6 +99,9 @@ export function buildPhoneInboundWiring({
   if (deliveryStateMap && eventLog) {
     try { rehydrateDeliveryState({ eventLog, deliveryMap: deliveryStateMap, localActor: 'me' }); }
     catch { /* the live ladder still works from here on */ }
+    // …and the line under an item written here that has not left (web parity: circleApp composes the same follower)
+    try { setItemDelivery(followItemDelivery({ eventLog, deliveryMap: deliveryStateMap })); }
+    catch { /* an item then shows no line; it still syncs */ }
   }
 
   // A contact's turn that lands in its thread answers with the SAME delivery receipt a circle member sends, under the
@@ -173,6 +178,8 @@ export function buildPhoneInboundWiring({
     applyIncomingReceipt: (payload, from) => applyIncomingReceipt?.(payload, from),
     nearbyRoom: bundle?.nearbyRoom ?? null,
     recipe,
+    // a circle file's sealed bytes a member fanned, kept where this device's own posts keep theirs
+    circleMedia: circleMediaBlobs ? { blobs: circleMediaBlobs } : null,
     rules,
     calendar: { addMainBubble },
     // A peer-wire file, or a reply to one of OUR noticeboard posts, lands in THAT SENDER's contact thread: persisted

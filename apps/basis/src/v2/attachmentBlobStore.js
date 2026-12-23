@@ -58,7 +58,7 @@ function tx(db, mode, fn) {
  *   returns null, so the thread still works and simply has no bytes to show.
  */
 export function createAttachmentBlobStore({ indexedDB = globalThis.indexedDB } = {}) {
-  if (!indexedDB) return { put: async () => {}, get: async () => null };
+  if (!indexedDB) return { put: async () => {}, get: async () => null, delete: async () => {} };
   let dbPromise = null;
   const db = () => (dbPromise ??= openDb(indexedDB));
   return {
@@ -71,6 +71,11 @@ export function createAttachmentBlobStore({ indexedDB = globalThis.indexedDB } =
       if (!id) return null;
       try { return await tx(await db(), 'readonly', (os) => os.get(String(id))); }
       catch { return null; }
+    },
+    // this device's copy only (a post deleted here): a failure leaves the sealed bytes, never a broken store
+    async delete(id) {
+      if (!id) return;
+      try { await tx(await db(), 'readwrite', (os) => os.delete(String(id))); } catch { /* the copy stays, sealed */ }
     },
   };
 }
@@ -89,7 +94,7 @@ export function sealedBlobStore(blobs) {
   const kv = sealedKeyValue({
     getItem: (id) => blobs.get(id),
     setItem: (id, v) => blobs.put(id, v),
-    removeItem: async () => {},
+    removeItem: async (id) => { if (typeof blobs.delete === 'function') await blobs.delete(id); },
   }, { name: storageName('attachmentBlobs'), strict: true, waitForKey: true, kind: 'messages' });
   const keyArrives = () => new Promise((resolve) => { onShellContentSeal(resolve); });
   return {
@@ -101,6 +106,48 @@ export function sealedBlobStore(blobs) {
     async get(id) {
       if (!id) return null;
       try { return (await kv.getItem(String(id))) ?? null; } catch { return null; }
+    },
+    // this device's copy only, where the store under it can forget one
+    async delete(id) {
+      if (!id) return;
+      try { await kv.removeItem(String(id)); } catch { /* the copy stays, sealed */ }
+    },
+  };
+}
+
+// a key a member named: a plain name only, so it cannot reach outside the folder
+const PLAIN_KEY = /^[A-Za-z0-9_-]{1,240}$/;   // under a filename's 255 bytes, with the ".tmp" neighbour
+
+/**
+ * THE BOX'S FILE STORE: the node twin of the web's IndexedDB store and the phone's filesystem store, one file per key
+ * under `dir` (the box's data folder). A write goes to a neighbour and is renamed over the target, so a process killed
+ * mid-write leaves the old file or none. A key that is not a plain name is neither written nor read. The node modules
+ * load on first use, so the web bundle never asks for them. Wrap it in `sealedBlobStore`, as the shells do.
+ * @param {{dir: string}} o
+ * @returns {{put: Function, get: Function, delete: Function}}
+ */
+export function createFileBlobStore({ dir }) {
+  if (typeof dir !== 'string' || !dir) throw new Error('createFileBlobStore: dir required');
+  const fs = () => import('node:fs/promises');
+  const at = (id) => `${dir}/${id}`;
+  return {
+    async put(id, value) {
+      if (!PLAIN_KEY.test(String(id ?? '')) || typeof value !== 'string') return;
+      const { writeFile, rename, mkdir } = await fs();
+      await mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => { /* it usually exists */ });
+      const tmp = `${at(id)}.tmp`;
+      await writeFile(tmp, value, { mode: 0o600 });
+      await rename(tmp, at(id));
+    },
+    async get(id) {
+      if (!PLAIN_KEY.test(String(id ?? ''))) return null;
+      const { readFile } = await fs();
+      try { return await readFile(at(id), 'utf8'); } catch (err) { if (err?.code === 'ENOENT') return null; throw err; }
+    },
+    async delete(id) {
+      if (!PLAIN_KEY.test(String(id ?? ''))) return;
+      const { rm } = await fs();
+      await rm(at(id), { force: true });
     },
   };
 }

@@ -64,12 +64,21 @@
 # a pull request into development, so the PR's own run is the whole gate and `tests passed` requires them there. The
 # queue run stays gate-only. The push the landing makes runs only the browser tail (`gated`): the queue run passed
 # the gate on that very commit. A merge outside the queue runs everything, as before.
+#
+# CI RUNS LESS (2026-12-23). The free plan runs 20 jobs at once for the whole organisation and one PR run is ~30, so
+# PR runs filled every slot and the merge queue's runs waited behind them (nothing merged for eight hours). Two cuts:
+# a DRAFT PR runs nothing (every job skips on it; marking it ready starts the run), so a PR stacked on another opens as
+# a draft until its base is queued; and a PR whose every changed file is on the skip list in scripts/browser-skip.mjs
+# (docs, the phone shell, unit tests) skips the eight browser shards. Any path not on that list runs them, and the
+# tail after the merge runs them regardless.
 # =============================================================================
 
 name: tests
 
 on:
   pull_request:
+    # ready_for_review: a draft runs nothing (every job below skips on it); marking it ready starts the run.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   push:
     branches: [development, live]
@@ -96,15 +105,18 @@ jobs:
   # a broken check must never turn into a green run where nothing ran). A dispatch by hand always runs.
   same-bytes:
     name: same bytes?
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
       contents: read
+      pull-requests: read   # the PR's changed files, for the browser skip list
     outputs:
       same: ${{ steps.verdict.outputs.same }}
       leaned: ${{ steps.verdict.outputs.leaned }}
       gated: ${{ steps.gated.outputs.gated }}
+      browser_skip: ${{ steps.browser-skip.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -125,6 +137,19 @@ jobs:
           if [ "${n:-0}" -gt 0 ]; then echo "gated=true" >> "$GITHUB_OUTPUT"; echo "the merge queue's run passed the gate on this commit: only the browser tail runs"; fi
         env:
           GH_TOKEN: ${{ github.token }}
+      # A PULL REQUEST WHOSE EVERY CHANGED FILE IS ON THE SKIP LIST (2026-12-23) skips the eight browser shards: docs, the
+      # phone shell, unit tests (the list and each entry's reason: scripts/browser-skip.mjs). A path not on it runs them.
+      # A failed lookup leaves `skip` empty and the shards run; the tail after the merge runs them either way.
+      - id: browser-skip
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        # the list goes to a file first: a lookup cut off halfway must never judge a partial list
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/pr-files.txt"
+          node scripts/browser-skip.mjs < "$RUNNER_TEMP/pr-files.txt" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
 
   # ── The one check `live` requires: did the tail pass on the bytes this release PR brings? ──
   # On a pull request into live only. The gate's own jobs are skipped on a normal release (same bytes), and a
@@ -132,7 +157,7 @@ jobs:
   # read where the merge happens.
   release-check:
     name: release-check
-    if: github.event_name == 'pull_request' && github.base_ref == 'live'
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'live' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -158,7 +183,7 @@ jobs:
   tests-passed:
     name: tests passed
     needs: [same-bytes, checks, suites, pod, journeys, lockfile-drift, browser]
-    if: ${{ always() }}
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -173,13 +198,16 @@ jobs:
           DRIFT: ${{ needs.lockfile-drift.result }}
           BROWSER: ${{ needs.browser.result }}
           GATED: ${{ needs.same-bytes.outputs.gated }}
+          BROWSER_SKIP: ${{ needs.same-bytes.outputs.browser_skip }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
         run: |
           if [ "$SAME_RESULT" = "success" ] && [ "$SAME" = "true" ]; then echo "same bytes: the gate passed on them before"; exit 0; fi
-          # the browser shards: required on a pull request into development, never skipped there; red is red anywhere
+          # the browser shards: required on a pull request into development, skipped there only when every changed file is
+          # on the skip list (scripts/browser-skip.mjs); red is red anywhere
           if [ "$EVENT" = "pull_request" ] && [ "$BASE" = "development" ]; then
-            [ "$BROWSER" = "success" ] || { echo "not passed: browser=$BROWSER"; exit 1; }
+            if [ "$BROWSER_SKIP" = "true" ] && [ "$BROWSER" = "skipped" ]; then echo "browser shards skipped: every changed file is on the skip list"
+            else [ "$BROWSER" = "success" ] || { echo "not passed: browser=$BROWSER"; exit 1; }; fi
           else
             [ "$BROWSER" = "success" ] || [ "$BROWSER" = "skipped" ] || { echo "not passed: browser=$BROWSER"; exit 1; }
           fi
@@ -200,7 +228,7 @@ jobs:
   # fails. On a pull request that touches a package.json or a lockfile, regenerating them must change nothing.
   lockfile-drift:
     needs: same-bytes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.same-bytes.outputs.same != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event_name == 'pull_request' && needs.same-bytes.outputs.same != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -239,7 +267,7 @@ jobs:
   checks:
     name: guards + doc lint
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -274,7 +302,7 @@ jobs:
   suites:
     name: ${{ matrix.suite.label }}
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60   # the basis suite alone took 42 minutes here on 2026-12-17 (it was 29 on 2026-12-11)
     strategy:
@@ -365,7 +393,7 @@ jobs:
   pod:
     name: live-pod integration
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -408,7 +436,7 @@ jobs:
     # after a merge (a push to development or live: the tail a release reads) and by hand. Never in the merge queue
     # (the push that lands the queued commit runs it), never on a release PR into live (its bytes have a tail).
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'development')) }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.browser_skip != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'development')) }}
     # Pinned, not ubuntu-latest: on 2026-11-12 ubuntu-latest became 26.04, and Playwright refuses it
     # ("Playwright does not support chromium on ubuntu26.04-x64"), so every shard failed before a test ran.
     # Move to latest when the Playwright in package.json lists 26.04.
@@ -505,7 +533,7 @@ jobs:
   journeys:
     name: e2e journeys
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -226,7 +226,8 @@ The Sunday week overview is such a row (`/overzicht aan` writes it, `sendWeekOve
   idempotency, never the cross-host truth.
 - **A row's authority is the authority that already exists for its case.** Three cases, two without any token: the op
   lives on the host that ticks it (the box running a member's overview) — the host's own door and the person's column
-  decide; the executor is another device of the same person (a companion) — device enrolment decides, it presents the
+  decide; the executor is another device of the same person (for instance their companion, defined in the Surfaces
+  home) — device enrolment decides, it presents the
   person's own identity; only when a different person's agent runs an op that lives on the author's agent does a
   task-scoped grant apply (`TaskGrantManager`: one token, no wider than the issuer's, naming its subject and its callee
   at mint time, revoked with the row). A capability token always names who may present it and to whom, so there is no
@@ -667,8 +668,8 @@ record and the agent registry refuse their writes), and key material (never mint
 unreadable). A value kept this way is **said to the person** through one register (`notReadableStores`) and one
 notice every shell shows (`apps/basis/src/v2/storeNotice.js`: the web and the phone on the circles launcher, the box in
 its log), naming what is affected as plain words (messages, lists, settings), never a store's name. The relay keeps a
-held row it cannot read until the hold window is past; the companion refuses its held-messages file rather than
-writing over it. `lint-store-reads` holds the rule: a stored value parsed by hand, or a persist adapter without the
+held row it cannot read until the hold window is past; a person's always-on device (the box, their companion) keeps an
+outbox it cannot read and says so in its log (`apps/basis/test/boxKeepsUnreadableOutbox.box.test.js`). `lint-store-reads` holds the rule: a stored value parsed by hand, or a persist adapter without the
 gate, is red.
 
 #### Where the runtime does NOT match this yet
@@ -1091,8 +1092,8 @@ closest to most indirect:
   offline store-and-forward: an indirect, third-party-mediated link.
 - **hop** — peer-as-relay (a third agent forwards a sealed or plaintext payload, hop-count + policy gated); a
   *routing* decision, not a transport class.
-- **companion** — a user-hostable node that consent-grants "route through me"; the last-resort carry when no
-  closer rung reaches the peer.
+- **companion** — your own always-on device (the companion, defined in the Surfaces home) carries for you; the
+  last-resort carry when no closer rung reaches the peer. Carrying for other people is the hop rung.
 
 **Per-peer is not enough for a circle.** The picker answers *"how do I reach this person?"*, which is the
 wrong question for circle traffic: a circle is reached the way **that circle** is reached. Left per-person,
@@ -1968,6 +1969,15 @@ CAUSAL: a grant stands only when every revoke of that view is in its causal past
 re-grant loses to the revoke it never saw, and re-admitting the view is a deliberate new grant made
 after the merge. Because the device map does not depend on circles, a person in no circles still has
 their devices in reach of each other.
+
+**The companion is your always-on device** (decided 2026-08-19 and 2026-11-10; one definition, here). It is the same
+agent your phone runs, with no screen, joined with add-a-device and speaking as you. Its one defining property is that
+it stays online, so you stay reachable while your phone or browser is away. Your apps run on it as they run on any
+device of yours. Other node-only work (serving a household's agenda files, the media edge, a bot's node) are roles that
+may run on the same machine; the companion is not their broker, and a household bot's node is the bot's, not anyone's
+companion. It is never vital: everything keeps a path without it. In the code it is the box running a person's profile
+(`apps/basis/bin/device-runner.mjs`, the `assistant` role). `apps/companion-node`, the original, had its own key, an
+owner claim and an owner-signed pod token; it is being retired, its parts moving to the device or to roles of their own.
 
 **Who you know belongs to the person too** (2026-09-13). A greeting binds a key on the ONE device it
 landed on, and a card scanned on the phone is a contact on the phone; on a relay the person's address

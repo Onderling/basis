@@ -103,6 +103,7 @@ export async function loadOwnName({ callSkill } = {}) {
  * @returns {string}
  */
 export function nameShown(row, t, { ids = [] } = {}) {
+  if (row?.feedback === true) return t('circle.feedback.contact_name');   // the build's feedback contact (contactsSource.js)
   if (typeof row?.label === 'string' && row.label) return row.label;
   const rowIds = [row?.contactId, row?.peerAddr, row?.webid, row?.personKey, row?.pubKey, row?.id];
   const l = personLabel({ displayName: row?.name ?? row?.displayName ?? null, handle: row?.handle ?? null, ids: [...ids, ...rowIds] });

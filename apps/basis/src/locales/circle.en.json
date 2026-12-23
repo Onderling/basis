@@ -370,6 +370,10 @@
       "text": "Also announce in the Nearby room (15 min)",
       "doc": "The door from the invite QR into the Nearby room broadcast (PLAN-nearby §5). Admin-only by construction: only an admin holds a uri."
     },
+    "announce_nearby_needs_point": {
+      "text": "People nearby see this, but cannot join it yet: joining a circle needs a connection point (the same Wi-Fi is not enough yet). Set one in Settings, Connection.",
+      "doc": "Under Also announce, on an invite that names no relay (this device has no connection point): a join leaves only as the joiner's circle address, which a local network does not carry, so nobody nearby can join it yet."
+    },
     "announce_nearby_done": {
       "text": "Announced to {{reached}} of {{peers}} nearby",
       "doc": "Real reach, like an ask: peers the transport handed it to."
@@ -1657,6 +1661,10 @@
       "text": "“{{line}}”: {{act}}. Shall I do that?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
     },
+    "plus_post_ask": {
+      "text": "Ask the circle: “{{text}}”?",
+      "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
+    },
     "plus_circle_ask": {
       "text": "“{{line}}”: in which circle?",
       "doc": "The \"+\" line reads to an act more than one of the person's circles holds: the card asks which circle (one button per circle, and Cancel); nothing runs until one is chosen."
@@ -2827,15 +2835,19 @@
     },
     "wakeNudges": {
       "text": "Wake this device for new messages",
-      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; off by default)."
+      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; on by default: decisions 2026-07-31)."
     },
     "wakeNudges_hint": {
-      "text": "Off by default. When on, the connection point sends an empty wake signal through your platform's push service when a message is waiting. That service only learns that something is pending, and when — never from whom or what.",
-      "doc": "offline delivery M1 — states the metadata floor: what the push service learns."
+      "text": "On by default. The connection point sends an empty wake signal through your platform's push service when a message is waiting. That service only learns that something is pending, and when — never from whom or what. The connection point you use can tell that your circles there belong to one device; other connection points cannot.",
+      "doc": "offline delivery M1 — states the metadata floor: what the push service learns, and the push-token concession (decisions 2026-07-31: the relay you use can tell your circles apart)."
     },
     "wakeNudges_disabled": {
       "text": "Not available on this platform — an open tab already receives live.",
       "doc": "offline delivery M1 — shown where the platform has no OS push path (web)."
+    },
+    "wakeNudges_not_built": {
+      "text": "This version cannot wake your phone yet.",
+      "doc": "The phone wake switch, greyed where this build carries no push yet (expo-notifications not in it): on by default, so it says why it is off (Fable 2026-12-22, L767)."
     },
     "relay_applied": {
       "text": "Connection point set: {{url}}",
@@ -3723,7 +3735,7 @@
     },
     "join_no_own_route": {
       "text": "Your join could not be sent: this device has no connection that carries your own address. Set a connection point in Settings, Connection, and try again. The invitation stays valid.",
-      "doc": "At join, when the redeem found no route that carries the joiner's own address (no relay, no local network) within the wait: it was withdrawn, never sent another way. Not the admin's absence; the joiner's fix is a connection point."
+      "doc": "At join, when the redeem found no route that carries the joiner's own per-circle address: no relay, or a relay the admin is not on. A local network (the Nearby room, the same Wi-Fi) does not count: it carries only this device's own key, never a circle address. With no connection point set at all it is said at once; with one coming up, after the wait. Never sent another way. Not the admin's absence; the joiner's fix is a connection point."
     },
     "delivery_section": {
       "text": "Delivery",
@@ -3979,15 +3991,23 @@
     },
     "menu_title": {
       "text": "Set up Nearby",
-      "doc": "The gear menu's title on Nearby; also the gear button's accessible name."
+      "doc": "The Nearby menu's title; the state line at the top of Nearby opens it."
+    },
+    "unknown_title": {
+      "text": "Nearby here",
+      "doc": "The state line at the top of Nearby while the app cannot tell yet whether the room sees you; it opens the Nearby menu like any state."
+    },
+    "state_door": {
+      "text": "Change",
+      "doc": "The word that ends the state line at the top of Nearby: the line opens the Nearby menu (how you are here, your card, the room chat)."
     },
     "menu_close": {
       "text": "Close",
-      "doc": "The gear menu's close button (its accessible name)."
+      "doc": "The Nearby menu's close button (its accessible name)."
     },
     "menu_here": {
       "text": "How you are here",
-      "doc": "The gear menu's first group: the three ways to be in the Nearby room."
+      "doc": "The Nearby menu's first group: the three ways to be in the Nearby room."
     },
     "here_visible": {
       "text": "Visible",
@@ -3995,7 +4015,7 @@
     },
     "here_visible_body": {
       "text": "People here see your name and card.",
-      "doc": "Under 'Visible' in the gear menu."
+      "doc": "Under 'Visible' in the Nearby menu."
     },
     "here_quiet": {
       "text": "Quiet for now",
@@ -4003,7 +4023,7 @@
     },
     "here_quiet_body": {
       "text": "You see who is here, they do not see you. This once only.",
-      "doc": "Under 'Quiet for now' in the gear menu."
+      "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
       "text": "Fully off",
@@ -4011,11 +4031,11 @@
     },
     "here_off_body": {
       "text": "Nothing is searched for and nothing is announced.",
-      "doc": "Under 'Fully off' in the gear menu."
+      "doc": "Under 'Fully off' in the Nearby menu."
     },
     "menu_show": {
       "text": "What you show",
-      "doc": "The gear menu's second group."
+      "doc": "The Nearby menu's second group."
     },
     "menu_appear_as": {
       "text": "You appear as {{name}}",
@@ -4031,11 +4051,11 @@
     },
     "menu_chat_off": {
       "text": "You do not see the conversation and nobody can say anything to you there.",
-      "doc": "Under the chat switch in the gear menu while it is off."
+      "doc": "Under the chat switch in the Nearby menu while it is off."
     },
     "menu_intro_again": {
       "text": "Read the introduction to Nearby again",
-      "doc": "The gear menu's last line."
+      "doc": "The Nearby menu's last line."
     },
     "card_title": {
       "text": "Your card",
@@ -4435,7 +4455,7 @@
     },
     "wizard1_yes": {
       "text": "Yes, as {{name}}",
-      "doc": "First-time wizard, step 1: become visible as the chosen self (the gear menu's Zichtbaar)."
+      "doc": "First-time wizard, step 1: become visible as the chosen self (the Nearby menu's Zichtbaar)."
     },
     "wizard1_yes_plain": {
       "text": "Yes",
@@ -4491,10 +4511,10 @@
     },
     "wizard3_switch": {
       "text": "Take part in the conversation",
-      "doc": "First-time wizard, step 3: the chat switch (the same allow as the gear menu's)."
+      "doc": "First-time wizard, step 3: the chat switch (the same allow as the Nearby menu's)."
     },
     "wizard3_under": {
-      "text": "Everything you chose here is behind the gear in Nearby.",
+      "text": "Everything you chose here opens again from the line at the top of Nearby.",
       "doc": "First-time wizard, step 3: where these choices live afterwards."
     },
     "wizard_back": {
@@ -7191,6 +7211,10 @@
     "attach_failed": {
       "text": "Couldn’t attach that image.",
       "doc": "S5 — image encode failed."
+    },
+    "attach_type_refused": {
+      "text": "That kind of file cannot be added. You can add: {{types}}.",
+      "doc": "Shown when a picked file is of a type that cannot be attached; names the types that can (the one allowed list)."
     },
     "attach_fetching": {
       "text": "Fetching the full image…",
@@ -9954,6 +9978,22 @@
         "text": "Other (enter URL)",
         "doc": "Mobile settings wizard: the custom-relay option."
       },
+      "pod_hint": {
+        "text": "Sign in to your own Solid pod to keep a copy of your data there. Signing in opens your browser.",
+        "doc": "Mobile settings wizard, pod part: what signing in to a pod does here."
+      },
+      "pod_no_issuer": {
+        "text": "Choose a pod provider, or enter its address.",
+        "doc": "Mobile settings wizard: Sign in pressed with no provider chosen and no address entered."
+      },
+      "pod_disconnecting": {
+        "text": "Disconnecting…",
+        "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
+      },
+      "saved": {
+        "text": "{{what}} saved.",
+        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
+      },
       "handle_placeholder": {
         "text": "e.g. alice",
         "doc": "Settings wizard (phone): the handle placeholder."
@@ -12060,6 +12100,10 @@
     }
   },
   "feedback": {
+    "contact_name": {
+      "text": "Feedback",
+      "doc": "The name every shell gives the build's feedback contact, whatever its card says: the card names the maker's device, like the help bot and the app's own sender (Frits 2026-12-22)."
+    },
     "plus": {
       "text": "Give feedback",
       "doc": "The \"+\" sheet act and the Instellingen door that open the feedback contact's thread."

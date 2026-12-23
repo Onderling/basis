@@ -33,9 +33,11 @@
  * contract translation (same placement argument as filePicker.js).
  */
 import { pickAndResize, DELIVERABLE_PRESET } from '@onderling/react-native/picker';
+import { FAN_FILE_MAX_BYTES } from '../../../basis/src/v2/circleMediaFan.js';
 
-/** Preset for chat media: 1280px JPEG + ~120px thumbnail. */
-export const MEDIA_PRESET = DELIVERABLE_PRESET;
+/** Preset for chat media: 1280px JPEG + ~120px thumbnail, encoded down to the circle's file cap (a media embed goes
+ *  into a circle, where every member gets a copy; the fan bucket refuses more). */
+export const MEDIA_PRESET = Object.freeze({ ...DELIVERABLE_PRESET, maxBytes: FAN_FILE_MAX_BYTES });
 
 /**
  * PickedImage ({mime, width, height, dataB64, bytes, thumbnail}) →

@@ -62,12 +62,13 @@ describe('the "+" line: own acts, else the circle act — at once when the circl
 
   it("a circle's manifest phrasing still reads (a request on the pinboard), only where the circle offers it", () => {
     const r = plusLineOutcome('vraag: wie heeft een boor?', { circles: [circle('c1', 'Straat', ['pinboard']), circle('c2', 'Werk', ['tasks'])] });
-    expect(r).toMatchObject({ kind: 'circle', atOnce: true, circleId: 'c1', command: { appOrigin: 'pinboard' } });
+    // a board post reaches every member: a card for that circle, never at once (Fable 2026-12-23, ledger L1786)
+    expect(r).toMatchObject({ kind: 'circle', atOnce: false, to: [{ circleId: 'c1', name: 'Straat' }], command: { appOrigin: 'pinboard' } });
   });
 
   it('only what works there: a circle whose availability hides the op is not offered', () => {
     const hidden = { ...circle('c1', 'Straat', ['pinboard']), availability: { of: () => ({ state: 'hidden' }) } };
-    expect(plusLineOutcome('vraag: wie heeft een boor?', { circles: [hidden, circle('c3', 'Buurt', ['pinboard'])] })).toMatchObject({ circleId: 'c3', atOnce: true });
+    expect(plusLineOutcome('vraag: wie heeft een boor?', { circles: [hidden, circle('c3', 'Buurt', ['pinboard'])] })).toMatchObject({ to: [{ circleId: 'c3', name: 'Buurt' }], atOnce: false });
   });
 
   it('a line no circle reads is no reading (the fields stay empty)', () => {

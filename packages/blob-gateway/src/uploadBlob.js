@@ -30,7 +30,7 @@ import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/core';
 // Parameter register (#36) — inline sealed-thumbnail envelope ceiling (scope:device, kind:internal).
 export const MAX_SEALED_THUMB_CHARS = param({ key: 'blobGateway.sealedThumbMaxChars', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 48 * 1024 });
 
-export async function uploadBlob({ bytes, bucket, sealer, keyRef, key, media }) {
+export async function uploadBlob({ bytes, bucket, sealer, keyRef, fileKey, key, media }) {
   if (!bytes) throw new Error('uploadBlob: bytes required');
   if (!bucket || typeof bucket.put !== 'function') {
     throw new Error('uploadBlob: bucket with put(key, bytes) required');
@@ -58,6 +58,7 @@ export async function uploadBlob({ bytes, bucket, sealer, keyRef, key, media }) 
   const manifestLine = makeManifestLine({
     key: bucketKey,
     keyRef,
+    fileKey,
     bytes: ciphertext.length,
     ...enrich,
   });

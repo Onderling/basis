@@ -87,6 +87,6 @@ describe('the tests workflow asks first', async () => {
   it('a dispatch by hand always runs; release-check runs on a pull request into live', () => {
     expect(wf.jobs['same-bytes'].steps.find((s) => s.id === 'verdict').if).toBe("github.event_name != 'workflow_dispatch'");
     expect(wf.jobs['release-check'].name).toBe('release-check');
-    expect(wf.jobs['release-check'].if).toBe("github.event_name == 'pull_request' && github.base_ref == 'live'");
+    expect(wf.jobs['release-check'].if).toBe("${{ github.event_name == 'pull_request' && github.base_ref == 'live' && !github.event.pull_request.draft }}");
   });
 });

@@ -117,6 +117,34 @@ A task marked done stays done when a change made to it earlier reaches a device 
 What you do: in a busy moment, let one person change the title, the date or the notes of a task at a time. A lost
 change can simply be made again.
 
+## What waits for someone who is away
+
+A message for someone whose phone is off or offline waits, sealed, on your own phone and at the connection point you
+share, for at most a day. When they come back within that day it arrives. After a day it is gone, and your phone shows
+it as not sent. While it waits, the chat says so ("Not sent yet: waiting for a connection", or "Sent to 3 of 5"), and
+"Their app has it" once it arrived.
+
+A connection point keeps only so much for one person who is away. When that share is full, or the connection point
+itself is full, it takes no more for now; your phone keeps the message and tries again within the same day. A new
+member's first messages are held in a smaller share until their phone has connected once.
+
+Without a connection point, and with NKN switched off, nobody can reach you, and the app says so on Today. This test
+version does not wake a phone whose app is closed: messages come in when you open it.
+
+What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
+has it".
+
+## Files in a circle
+
+A picture or file you post in a circle, up to about 150 KB, is sent to every member's device once, sealed. A member
+whose device was off or away when it was sent sees the small picture in the post and can tap it: their device then asks
+you for the file, or the circle's box, which keeps the circle's files for those away. That only works while your
+device or the box is on and connected. A file is kept on each device that received it; deleting your post deletes the
+file on your own device only, and a member who already had it keeps it, as they keep the words of the post. A member
+who is removed from the circle keeps the files they already had.
+
+What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

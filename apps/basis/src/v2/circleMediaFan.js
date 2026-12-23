@@ -1,0 +1,233 @@
+/**
+ * A circle file's bytes, carried to every member: the fan bucket (files in a circle, ruled 2026-12-22).
+ *
+ * `createMediaEmbed` (src/core/handlers/mediaEmbed.js) seals a picked file with the circle's seal and hands the sealed
+ * text to an injected bucket (`uploadBlob` → `bucket.put(key, sealed)`); the post carries the pointer and the sealed
+ * thumbnail. Until now that bucket was in memory, per session: the pointer reached the members, the bytes never did.
+ *
+ * This bucket keeps the sealed text on THIS device (the attachment blob store: IndexedDB on web, the filesystem on
+ * the phone) and sends it ONCE to every member of the circle through the injected `fan` (the pinboard op
+ * `broadcastCircleMedia`, over the one circle fan: hold-forward per member). A member's device keeps what arrives
+ * (`keepFannedMedia`, wired as the `circle-media-bytes` handler), so on every device the gate reads a local copy and
+ * `openBlob` and the chip work unchanged. The bytes travel beside the post, never inside it: a post is re-told and
+ * caught up many times, the file once.
+ *
+ * What is kept and what travels is only the sealed text: the circle's seal on it, the per-member seal of the carry
+ * around it in transit, the device store's own seal at rest (`sealedBlobStore`).
+ *
+ * The cap is a COST, not an envelope: the secure agent splits a payload too big for one envelope (peerChunking.js),
+ * but every member gets a copy, and the relay holds 5 MB for one away address. At ~150 KB a member away for a
+ * while can be sent twenty-odd files (~225 KB each, sealed) before the relay refuses the next. A larger file is the poster fetch's
+ * (the bytes from the poster while both are on); this bucket refuses it rather than fan it.
+ */
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { isSealed } from '@onderling/pod-client/sealing';
+
+/** The largest FILE (before its seal and base64) a circle fans to its members. */
+export const FAN_FILE_MAX_BYTES = param({ key: 'circleMedia.fanFileMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 150 * 1024 });
+
+/** What the sealed text of a file at the cap may weigh: base64 (4/3) and the seal's framing, with room. */
+const sealedCeiling = (maxBytes) => Math.ceil(maxBytes * 4 / 3 * 1.1) + 4096;
+
+/** A bucket key as uploadBlob makes them (opaque, random): nothing that could name a path. */
+const KEY_SHAPE = /^[A-Za-z0-9_-]{8,128}$/;
+
+/**
+ * WHERE A CIRCLE'S FILE IS KEPT on this device: the circle with the key, so a copy held for one circle is never found,
+ * kept over or answered for another (a member of circle A asking for a key held for circle B gets nothing). The circle
+ * goes in as base64url with its length in front, so no two (circle, key) pairs share a name; only [A-Za-z0-9_-].
+ * Null for a circle or key that is not one.
+ */
+export function circleFileId(circleId, key) {
+  if (typeof circleId !== 'string' || !circleId || typeof key !== 'string' || !KEY_SHAPE.test(key)) return null;
+  let bin = '';
+  for (const b of new TextEncoder().encode(circleId)) bin += String.fromCharCode(b);
+  const c = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${c.length}_${c}_${key}`;
+}
+
+/** This device's store, seen through one circle: get, put and delete by the file's own key. */
+function circleFiles(blobs, circleId) {
+  const id = (key) => { const v = circleFileId(circleId, key); if (!v) throw new Error('circle files: not a circle and key'); return v; };
+  return {
+    get: (key) => blobs.get(id(key)),
+    put: (key, v) => blobs.put(id(key), v),
+    delete: typeof blobs.delete === 'function' ? (key) => blobs.delete(id(key)) : null,
+  };
+}
+
+const PRESIGN_SCHEME = 'circle-fan://';
+
+/**
+ * The fan bucket: `put` keeps on this device and fans once; `presign` / `fetchPresigned` read the device copy (the
+ * gatekeeper and `openBlob` ask for them); `delete` forgets this device's copy only.
+ *
+ * @param {object} a
+ * @param {{put:(id:string,v:string)=>Promise<void>, get:(id:string)=>Promise<string|null>}} a.blobs  the device store
+ * @param {string} a.circleId  the circle this bucket is for: its files are kept with it (circleFileId)
+ * @param {(m:{key:string, sealed:string})=>Promise<object>} a.fan  sends the sealed text to the circle's members
+ * @param {number} [a.maxBytes]  the file cap (FAN_FILE_MAX_BYTES)
+ */
+export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
+  if (!deviceBlobs || typeof deviceBlobs.put !== 'function' || typeof deviceBlobs.get !== 'function') throw new Error('createFanMediaBucket: blobs {put, get} required');
+  if (typeof circleId !== 'string' || !circleId) throw new Error('createFanMediaBucket: circleId required (a file is kept with its circle)');
+  if (typeof fan !== 'function') throw new Error('createFanMediaBucket: fan required');
+  const blobs = circleFiles(deviceBlobs, circleId);
+  return {
+    maxBytes,
+    async put(key, sealed) {
+      if (typeof sealed !== 'string' || sealed.length > sealedCeiling(maxBytes)) {
+        throw new Error(`fan bucket: the file is over the circle's file limit (${maxBytes} bytes)`);
+      }
+      // the first copy under a key stays: a key is random, so one already held here is a replay or a spoil, never a file
+      if (await blobs.get(key)) throw new Error('fan bucket: this device already holds a file under that key');
+      await blobs.put(key, sealed);
+      await fan({ key, sealed });
+    },
+    /** Whether this device holds the key's sealed text (the composition's gate lets the local actor read it). */
+    async holds(key) { return KEY_SHAPE.test(String(key ?? '')) && Boolean(await blobs.get(key)); },
+    async presign(key) {
+      const v = KEY_SHAPE.test(String(key ?? '')) ? await blobs.get(key) : null;
+      return v ? `${PRESIGN_SCHEME}${key}` : null;   // null: the bytes have not come (yet); the chip waits
+    },
+    async fetchPresigned(url) {
+      if (typeof url !== 'string' || !url.startsWith(PRESIGN_SCHEME)) return null;
+      const key = url.slice(PRESIGN_SCHEME.length);
+      return KEY_SHAPE.test(key) ? blobs.get(key) : null;
+    },
+    async delete(key) {
+      // only this device's copy, and only where the store can forget one (the attachment store cannot yet): a copy that
+      // stays is still only the circle's ciphertext, under the device's own seal
+      if (typeof blobs.delete === 'function' && KEY_SHAPE.test(String(key ?? ''))) await blobs.delete(key);
+    },
+  };
+}
+
+/**
+ * A member's side: keep a fanned file's sealed text under its key, with the circle it came in (circleFileId). Only a
+ * sealing envelope, only under a key of the
+ * shape uploadBlob makes, and only the first copy under a key; anything else is refused and kept nowhere.
+ *
+ * @param {object} a
+ * @param {{put:Function}} a.blobs  this device's store
+ * @param {number} [a.maxBytes]
+ * @returns {(m:{key:string, sealed:string}) => Promise<{kept:boolean, reason?:string}>}
+ */
+export function keepFannedMedia({ blobs: deviceBlobs, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
+  return async function keep(m) {
+    const key = m?.key; const sealed = m?.sealed;
+    if (typeof key !== 'string' || !KEY_SHAPE.test(key)) return { kept: false, reason: 'bad-key' };
+    if (typeof m?.circleId !== 'string' || !m.circleId) return { kept: false, reason: 'no-circle' };
+    const blobs = circleFiles(deviceBlobs, m.circleId);   // kept with THAT circle: the first copy stays per circle
+    if (!isSealed(sealed)) return { kept: false, reason: 'not-sealed' };
+    if (sealed.length > sealedCeiling(maxBytes)) return { kept: false, reason: 'too-big' };
+    // THE FIRST COPY STAYS: every member reads the key in the post, so a second copy under it is a member spoiling
+    // someone's file (other sealed text, which the opener then fails on, for everyone), never a correction
+    if (await blobs.get(key)) return { kept: false, reason: 'already-held' };
+    await blobs.put(key, sealed);
+    return { kept: true };
+  };
+}
+
+/**
+ * The `circle-media-bytes` door: a fanned file is kept only from a member of THAT circle on this device's roster (a
+ * circle's broadcast arrives at the person address, which the wire authorizes against no roster). Built once, in
+ * `buildInboundWiring`, for every shell.
+ *
+ * @param {object} a
+ * @param {{put:Function}} a.blobs
+ * @param {(circleId:string, addr:string)=>boolean} a.isMember
+ * @param {(reason:string)=>void} [a.onRefused]
+ * @returns {(fromAddr:string, payload:object)=>Promise<void>}
+ */
+export function makeCircleMediaPeerHandler({ blobs, isMember, onRefused = () => {}, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
+  const keep = keepFannedMedia({ blobs, maxBytes });
+  // NOT TAKEN is said, as every peer handler says it (peerRouter's verdict): a sender not on this device's roster yet (a
+  // new member, folded later), a frame that is not a fanned file, a store that threw. A copy already held is taken: the
+  // file is here.
+  const NOT_TAKEN = { refused: true };
+  return async function circleMediaDoor(fromAddr, payload) {
+    const circleId = payload?.circleId;
+    // the roster's answer is AWAITED: the shells compose the agent's async isMemberOf, and a promise read as an answer is
+    // truthy (every sender a member); a check that throws is a no
+    let member = false;
+    try { member = typeof circleId === 'string' && typeof isMember === 'function' && (await isMember(circleId, fromAddr)) === true; } catch { member = false; }
+    if (!member) { onRefused('not-a-member'); return NOT_TAKEN; }
+    let r;
+    try { r = await keep(payload); } catch { onRefused('store-failed'); return NOT_TAKEN; }
+    if (r.kept) return undefined;
+    onRefused(r.reason);
+    return r.reason === 'already-held' ? undefined : NOT_TAKEN;
+  };
+}
+
+/** How often the poster's device answers ONE asker for ONE file: a member cannot make a phone send it in a loop. */
+export const CIRCLE_MEDIA_ANSWER_EVERY_MS = param({ key: 'circleMedia.answerEveryMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3 * 60 * 1000 });
+
+/**
+ * THE POSTER'S SIDE OF AN ASK (`circle-media-request`): a member whose device missed a fanned file asks the member who
+ * posted it. Answered with the sealed bytes, to the asker ALONE (`to`), only to a member on this device's roster, only
+ * for a file this device holds, and one asker once per key per `everyMs`. The answer is the ordinary fan frame
+ * (`circle-media-bytes`), so the asker's own door keeps it as any fanned file.
+ *
+ * @param {object} o
+ * @param {{get: Function}} o.blobs                       this device's sealed attachment store
+ * @param {(circleId: string, addr: string) => Promise<string|null>} o.memberRefOf  the asker's member ref, or null
+ * @param {(a: {circleId: string, key: string, sealed: string, to: string[]}) => Promise<*>} o.answer
+ * @returns {(fromAddr: string, payload: object) => Promise<undefined|{refused: true}>}
+ */
+export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRefused = () => {}, everyMs = CIRCLE_MEDIA_ANSWER_EVERY_MS, now = () => Date.now() } = {}) {
+  const NOT_TAKEN = { refused: true };
+  const lastAnswer = new Map();   // `${asker}\u0000${key}` → when it was last answered
+  return async function circleMediaRequestDoor(fromAddr, payload) {
+    const circleId = payload?.circleId; const key = payload?.key;
+    let asker = null;
+    try { asker = typeof circleId === 'string' && typeof memberRefOf === 'function' ? await memberRefOf(circleId, fromAddr) : null; } catch { asker = null; }
+    if (typeof asker !== 'string' || !asker) { onRefused('not-a-member'); return NOT_TAKEN; }
+    if (typeof key !== 'string' || !KEY_SHAPE.test(key)) { onRefused('bad-key'); return undefined; }
+    // only a copy held for THE CIRCLE ASKED: a member of one circle is never handed a file this device keeps for another
+    let sealed = null;
+    try { sealed = await circleFiles(blobs, circleId).get(key); } catch { sealed = null; }
+    if (typeof sealed !== 'string' || !sealed) { onRefused('not-held'); return undefined; }
+    const slot = `${asker}\u0000${circleId}\u0000${key}`;
+    const t = now();
+    // bounded: an answer older than the window holds nothing back any more, so it is forgotten
+    for (const [k, at] of lastAnswer) if (t - at >= everyMs) lastAnswer.delete(k);
+    if (lastAnswer.has(slot) && t - lastAnswer.get(slot) < everyMs) { onRefused('asked-too-soon'); return undefined; }
+    lastAnswer.set(slot, t);
+    try { await answer({ circleId, key, sealed, to: [asker] }); } catch { lastAnswer.delete(slot); onRefused('answer-failed'); }
+    return undefined;
+  };
+}
+
+/**
+ * What a tap on a file this device does not hold asks: the circle, the file's key (from the post's manifest line), and
+ * the poster as the only one asked (the `askCircleMedia` op's args). Null when there is nothing to ask.
+ */
+export function circleMediaAskArgs({ circleId, line, posterRef }) {
+  const ref = typeof line?.ref === 'string' ? line.ref : '';
+  if (!ref.startsWith('blob://') || typeof circleId !== 'string' || !circleId || typeof posterRef !== 'string' || !posterRef) return null;
+  const key = ref.slice('blob://'.length);
+  return KEY_SHAPE.test(key) ? { groupId: circleId, key, to: [posterRef] } : null;
+}
+
+/**
+ * THE TWO DOORS a device registers for circle files (`bytes`, `request`; the caller keys them by subtype), composed once (inboundWiring, and every harness that stands in
+ * for a shell): `circle-media-bytes` keeps what a member fans or answers; `circle-media-request` answers a member who
+ * asks for a file this device holds, through the fan op narrowed to that member.
+ *
+ * @param {object} o
+ * @param {{get: Function, put: Function}} o.blobs
+ * @param {{isMemberOf?: Function, memberRowOf?: Function}} o.agent
+ * @param {Function} o.callSkill
+ * @param {(subtype: string) => (why: string) => void} [o.refusedAt]
+ */
+export function circleMediaDoors({ blobs, agent, callSkill, refusedAt = () => () => {} }) {
+  return {
+    bytes: makeCircleMediaPeerHandler({ blobs, onRefused: refusedAt('circle-media-bytes'),
+      isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false }),
+    request: makeCircleMediaRequestHandler({ blobs, onRefused: refusedAt('circle-media-request'),
+      memberRefOf: async (cid, addr) => (await agent?.memberRowOf?.(cid, addr))?.webid ?? null,
+      answer: ({ circleId, key, sealed, to }) => callSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, to }) }),
+  };
+}

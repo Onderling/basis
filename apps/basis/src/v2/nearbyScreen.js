@@ -141,6 +141,25 @@ export function nearbyIsHidden(visibility) {
   return HIDDEN_KEYS.includes(nearbyVisibilityKey(visibility));
 }
 
+/**
+ * The state line at the top of Nearby, the one door to its menu (Nearby has no gear: one glyph, the global Settings, is
+ * enough). It is always there: a state the model cannot name (no visibility model loaded yet) gets a neutral line, so
+ * the menu is never out of reach. It ends in a word that reads as a door, since the menu holds more than the state (my
+ * card, the room chat, the introduction). Only "still visible" is an alert, and keeps its sentence in view.
+ * @returns {{ key: string, titleKey: string, bodyKey: (string|null), alert: boolean, doorKey: string }}
+ */
+export function nearbyStateLine(visibility) {
+  const key = nearbyVisibilityKey(visibility) ?? 'unknown';
+  const alert = key === 'still_visible';
+  return {
+    key,
+    titleKey: `circle.nearbyScreen.${key}_title`,
+    bodyKey: alert ? `circle.nearbyScreen.${key}_body` : null,
+    alert,
+    doorKey: 'circle.nearbyScreen.state_door',
+  };
+}
+
 export function nearbyVisibilityKey(visibility) {
   if (!visibility) return null;
   if (visibility.radioOff)    return 'radio_off';
@@ -206,6 +225,8 @@ export function createNearbyScreen({
   subscribeToPresence = null,
   // tell the room I left (`nearbyRoomBinding.announceLeaving`): leaving, the radio off, an unlisted level
   announceLeaving = null,
+  // tell the room I am here again (`nearbyRoomBinding.announceArriving`): quiet ended, a level chosen, the radio back on
+  announceArriving = null,
   subscribeToHeard = null,
   subscribeToAnswers = null,
   myAsks = null,
@@ -311,6 +332,22 @@ export function createNearbyScreen({
     if (typeof announceLeaving !== 'function') return;
     try { Promise.resolve(announceLeaving(hidden ? { hidden: true } : undefined)).catch((err) => { try { onError?.(err, 'announceLeaving'); } catch { /* */ } }); }
     catch (err) { try { onError?.(err, 'announceLeaving'); } catch { /* */ } }
+  };
+  const tellArriving = () => {
+    if (typeof announceArriving !== 'function') return;
+    try { Promise.resolve(announceArriving()).catch((err) => { try { onError?.(err, 'announceArriving'); } catch { /* */ } }); }
+    catch (err) { try { onError?.(err, 'announceArriving'); } catch { /* */ } }
+  };
+  // seen by the room: the view open, the radio on, not quiet, a level chosen. Each switch that changes it tells the room,
+  // both ways: a hidden leave drops me from the lists of those already connected, and only an arrival brings me back
+  // remembered, not re-read: a level is already changed when `levelChanged` is called
+  const seenNow = () => session.isOpen() && !radioIsOff() && !quiet && chosen();
+  let seenWas = false;
+  const tellSeenChange = () => {
+    const after = seenNow();
+    if (seenWas && !after) tellLeaving({ hidden: true });
+    else if (!seenWas && after) tellArriving();
+    seenWas = after;
   };
   let unsubscribePresence = null;
   let unsubscribeHeard = null;
@@ -551,6 +588,7 @@ export function createNearbyScreen({
     open() {
       if (!session.isOpen()) { numberFor = localNumbers(); lastNames = new Map(); }   // a new visit: numbers and names start again
       session.open();      // advertising + peer subscription
+      seenWas = seenNow();  // arriving is the announcement's work (greet); the switches below tell changes
       if (!unsubscribeControl && typeof control?.subscribe === 'function') {
         try { unsubscribeControl = control.subscribe(() => emit()) ?? null; }
         catch (err) { unsubscribeControl = null; try { onError?.(err, 'subscribeToControl'); } catch { /* */ } }
@@ -653,6 +691,7 @@ export function createNearbyScreen({
       faces.clear(); left.clear();
       session.close();
       quiet = false;    // session-only by design: the next open starts visible again
+      seenWas = false;
       emit();
     },
 
@@ -668,6 +707,7 @@ export function createNearbyScreen({
       if (session.isOpen() && !radioIsOff()) {
         if (quiet || !chosen()) adapter.goQuiet(); else adapter.goVisible();
       }
+      tellSeenChange();   // "quiet for now" promises they do not see me: off their lists, and back when it ends
       emit();
     },
 
@@ -677,8 +717,9 @@ export function createNearbyScreen({
      */
     levelChanged() {
       if (session.isOpen() && !radioIsOff() && !quiet) {
-        if (chosen()) adapter.goVisible(); else { adapter.goQuiet(); tellLeaving({ hidden: true }); }   // unlisted: off their lists too
+        if (chosen()) adapter.goVisible(); else adapter.goQuiet();
       }
+      tellSeenChange();   // unlisted: off their lists too; listed again: back on them
       emit();
     },
 
@@ -690,7 +731,8 @@ export function createNearbyScreen({
     setRadio(v) {
       if (v !== 'on' && v !== 'off') return;
       try { radio?.set?.(v); } catch (err) { try { onError?.(err, 'setRadio'); } catch { /* diagnostics only */ } }
-      if (v === 'off') { if (session.isOpen()) tellLeaving({ hidden: true }); roomKey?.leave?.()?.catch?.(() => { /* reported by the room key */ }); adapter.radioOff(); }
+      tellSeenChange();
+      if (v === 'off') { roomKey?.leave?.()?.catch?.(() => { /* reported by the room key */ }); adapter.radioOff(); }
       else if (session.isOpen()) { roomKey?.viewOpened?.()?.catch?.(() => { /* reported by the room key */ }); announceOrQuiet(); }
       else adapter.radioOn();
       emit();

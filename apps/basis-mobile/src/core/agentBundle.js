@@ -54,7 +54,7 @@ import { buildHouseholdDataSource } from '../../../basis/src/household/persist.j
 import { withCalendarOutbound } from '../../../basis/src/core/handlers/calendarOutbound.js';
 import { createActState, wrapCallSkillWithActState } from '../../../basis/src/v2/actState.js';
 // OBJ-2 membership — shared joiner-side peer-redeem sender (correlated by the bundle's pending-map).
-import { makeSendGroupRedeemRequest } from '../../../basis/src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../../basis/src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle" sender (member → admin roster-property push).
 import { createDisclosureShareMemo, shareDisclosureToCircle } from '../../../basis/src/core/handlers/personaPropsUpdate.js';
 import { sendA2ATask } from '@onderling/core';
@@ -146,6 +146,7 @@ import { VaultAsyncStorage } from '@onderling/react-native/identity/VaultAsyncSt
 import { RootKeyStoreVault } from '@onderling/vault';
 import { makeSecureStoreRootKeyStore } from './secureStoreRootKeyStore.js';
 import { makeDeviceLockPresence } from './deviceLockPresence.js';
+import { pushInThisBuild } from '../v2/nativePush.js';
 
 async function loadCreateRealHouseholdAgent() {
   const mod = await import('../../../basis/src/core/agent/realAgent.js');
@@ -929,6 +930,8 @@ export async function bootAgentBundle(opts = {}) {
         relay: agent.relay,
         asyncStorage: registerStore,
         projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
+        // a build without push (expo-notifications is its stand-in): nothing is asked, flipped or registered
+        deps: { inBuild: () => pushInThisBuild() },
       });
       wakeNudges.restore()
         .then((r) => { if (r.restored) console.log('[cc/boot] wake-nudges: token re-registered on the relay'); })
@@ -1008,6 +1011,7 @@ export async function bootAgentBundle(opts = {}) {
     podWebId: () => opts.podWebId?.() ?? null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
+    relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
   });
   pairSeams.sendPeerRedeem = sendPeerRedeem;
 

@@ -11,6 +11,10 @@ describe('feedbackContact', () => {
   it('the prefill is "[<screen> · <version>] " and nothing else', () => {
     expect(feedbackDraft({ screen: 'Instellingen', version: 'v0.1.74-alpha' })).toBe('[Instellingen · v0.1.74-alpha] ');
     expect(feedbackDraft({ screen: '', version: '' })).toBe('[? · dev] ');
+    // a version that is not a string is no version: a dev build's config carried `{}` (Expo's merge of a null), and
+    // the draft read "[circle · [object Object]]"
+    expect(feedbackDraft({ screen: 'circle', version: {} })).toBe('[circle · dev] ');
+    expect(feedbackDraft({ screen: 'circle', version: null })).toBe('[circle · dev] ');
   });
 
   it('the target is the seeded card\'s person; no card or a malformed one → none', async () => {

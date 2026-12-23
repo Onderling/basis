@@ -11,7 +11,7 @@ import { attachEntriesFor } from './attachEntries.js';
 import { catalogueManifests } from './manifestSources.js';
 import { renderGate } from '@onderling/app-manifest';
 import { listsGateRules, circleListsFor } from './circleGate.js';
-import { GATE_WORDS, helpWords, helpQuestionOpeners, referringWords, referringAround, leadWords, inCircleWords } from './gateWords.js';
+import { GATE_WORDS, helpWords, helpQuestionOpeners, askOpeners, referringWords, referringAround, leadWords, inCircleWords } from './gateWords.js';
 import { answerHelp } from './help/helpAnswer.js';
 import { HELP_CIRCLE_ID } from './helpCircle.js';
 import { replyLine } from './replyLine.js';
@@ -275,8 +275,11 @@ export function plusRead(line, { acts = PLUS_ACTS, manifestsByOrigin, now } = {}
   const timed = (a) => a.fields.some((f) => f.kind === 'datetime');
   const moment = readDayAndTime(rest, now ? { now: () => new Date(now) } : {});
   // a day alone makes a line an appointment, unless the line ASKS something ("wat is het weer morgen", "…?"): a question
-  // is not an act. The question openers are the gate's own (`_help.questions`); an act word above still names its act.
-  const asks = /\?\s*$/u.test(text) || helpQuestionOpeners().some((o) => lower.startsWith(o));
+  // is not an act, nor is a line that asks without one or tells someone to ask ("wie komt morgen", "vraag aan de kring").
+  // The openers are the gate's own (`_help.questions`, `_help.asks`); an act word above still names its act.
+  // a line that names its place first ("Straat: vraag of …") asks the same: the opener is read after that name
+  const opens = lower.replace(/^[^:]{1,60}:\s*/u, '');
+  const asks = /\?\s*$/u.test(text) || [...helpQuestionOpeners(), ...askOpeners()].some((o) => lower.startsWith(o) || opens.startsWith(o));
   // …and unless what is left only POINTS back ("zet dat morgen om 10 in mijn agenda"): the fixed phrases cannot know
   // what "dat" is; the person's own model, which has the previous turns, reads it (none set: the "+" says so)
   // (a pointing word, and nothing else but the words around one: "onthoud dat de vuilnis dinsdag buiten gaat" says what)
@@ -388,7 +391,10 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
     return card ? { kind: 'help', card: { cardId: card.source?.cardId ?? null, text: card.text } } : null;
   }
   const to = readers.map(({ circle: c }) => ({ circleId: c.id, name: c.name ?? '' }));
-  const pick = readers.length === 1 ? readers[0] : null;
+  // a post to the circle's board reaches every member: offered as a card, never sent at once, even in the one circle that
+  // reads it (Fable 2026-12-23). Whether every act that asks words waits for a yes is Frits's call (ledger L1786).
+  const reachesEveryone = (cmd) => cmd?.appOrigin === 'pinboard' && cmd?.opId === 'postRequest';
+  const pick = readers.length === 1 && !reachesEveryone(readers[0].command) ? readers[0] : null;
   const command = (pick ?? readers[0]).command;
   return {
     kind: 'circle', atOnce: !!pick, circleId: pick ? pick.circle.id : null, to,
@@ -486,6 +492,10 @@ export function plusCardWords(card, { t } = {}) {
     const named = t(key);
     const act = named && named !== key ? named : (card?.command?.opId ?? '');
     return { question: t('circle.vandaag.plus_own_confirm', { line: card?.line ?? '', act }), labelFor: () => t('circle.confirm.accept') };
+  }
+  // an ask to the circle's board says the ask itself (the words that led it are gone), the circle on its button
+  if (card?.command?.appOrigin === 'pinboard' && card?.command?.opId === 'postRequest') {
+    return { question: t('circle.vandaag.plus_post_ask', { text: card.command.args?.text ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
   }
   return { question: t('circle.vandaag.plus_circle_ask', { line: card?.line ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
 }
@@ -635,22 +645,62 @@ export const PLUS_SUGGESTIONS_SHOWN = param({ key: 'assistant.plusSuggestionsSho
  * @returns {string[]}
  */
 export function plusSuggestionPool({ circles = [], acts = PLUS_ACTS, manifestsByOrigin, words = GATE_WORDS, lang = null } = {}) {
+  return poolExamples(words, lang).filter((ex) => poolKeeps(ex, { circles, acts, manifestsByOrigin }));
+}
+
+// every gate example once, the person's own language first (the others after it, since the "+" reads every language)
+function poolExamples(words, lang) {
   const seen = new Set();
-  const out = [];
-  // the person's own language first; the others after it, since the "+" reads every language's lines
   const langs = Object.keys(words ?? {}).sort((a, b) => (b === lang) - (a === lang));
   for (const entries of langs.map((l) => words[l])) {
     for (const [id, entry] of Object.entries(entries ?? {})) {
       if (id.startsWith('_')) continue;   // a word list, not a rule
-      for (const ex of entry?.examples ?? []) {
-        if (typeof ex !== 'string' || seen.has(ex)) continue;
-        seen.add(ex);
-        let read = null;
-        try { read = plusLineOutcome(ex, { circles, acts, manifestsByOrigin }); } catch { read = null; }
-        // an example that would only ask to make a list nobody holds is no example of what the "+" does here
-        if (read && !read.makeList) out.push(ex);
-      }
+      for (const ex of entry?.examples ?? []) if (typeof ex === 'string') seen.add(ex);
     }
+  }
+  return [...seen];
+}
+
+// an example stays when the "+" reads it here; one that would only ask to make a list nobody holds is no example
+function poolKeeps(ex, { circles, acts, manifestsByOrigin }) {
+  let read = null;
+  try { read = plusLineOutcome(ex, { circles, acts, manifestsByOrigin }); } catch { read = null; }
+  return Boolean(read && !read.makeList);
+}
+
+/** How long one slice of the pool's reading may hold the screen's thread before it hands it back, in ms. */
+export const PLUS_POOL_SLICE_MS = param({ key: 'assistant.plusPoolSliceMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 12 });
+
+// The pools already read, by what they were read against (the circles as the "+" reads them, the language): opening
+// the "+" again with the same circles reads nothing. A few kept (another language, a circle added and removed).
+export const PLUS_POOLS_KEPT = param({ key: 'assistant.plusPoolsKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
+const keptPools = new Map();
+const poolKey = ({ circles, manifestsByOrigin, lang }) => JSON.stringify([lang ?? null, Object.keys(manifestsByOrigin ?? {}).sort(),
+  (circles ?? []).map((c) => [c?.id ?? null, c?.name ?? null, c?.unnamed === true, Object.keys(c?.manifestsByOrigin ?? {}).sort(), c?.availability ?? null, c?.lists ?? null])]);
+const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/**
+ * `plusSuggestionPool`, read in slices so the screen keeps drawing while it reads (each example goes through the
+ * whole "+" read; on a phone the full pool took 4.5 s in one go when the "+" opened), and kept while what it was read
+ * against is unchanged. Both shells and the "+" door take the pool from here.
+ * @param {{circles?: object[], acts?: object[], manifestsByOrigin?: object, words?: object, lang?: string|null}} [o]
+ * @param {{sliceMs?: number, yieldTurn?: () => Promise<void>, now?: () => number}} [opts]  yieldTurn: how a slice hands the thread back
+ * @returns {Promise<string[]>}
+ */
+export async function plusSuggestionPoolInSlices(o = {}, { sliceMs = PLUS_POOL_SLICE_MS, yieldTurn = nextTurn, now = () => Date.now() } = {}) {
+  const { circles = [], acts = PLUS_ACTS, manifestsByOrigin, words = GATE_WORDS, lang = null } = o;
+  const keepable = acts === PLUS_ACTS && words === GATE_WORDS;
+  const key = keepable ? poolKey({ circles, manifestsByOrigin, lang }) : null;
+  if (key !== null && keptPools.has(key)) return keptPools.get(key);
+  const out = [];
+  let sliceStart = now();
+  for (const ex of poolExamples(words, lang)) {
+    if (now() - sliceStart >= sliceMs) { await yieldTurn(); sliceStart = now(); }
+    if (poolKeeps(ex, { circles, acts, manifestsByOrigin })) out.push(ex);
+  }
+  if (key !== null) {
+    keptPools.set(key, out);
+    if (keptPools.size > PLUS_POOLS_KEPT) keptPools.delete(keptPools.keys().next().value);
   }
   return out;
 }

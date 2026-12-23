@@ -60,6 +60,7 @@ import { makePeerRouter }      from '../../../basis/src/core/handlers/peerRouter
 // The phone's inbound wiring, composed once (src/core/phoneInboundWiring.js) over the handler map every shell shares
 // (src/v2/inboundWiring.js); this screen hands in only its paint.
 import { buildPhoneInboundWiring } from '../core/phoneInboundWiring.js';
+import { circleMediaBlobs } from '../core/circleMedia.js';
 import { stashEnrollOffer }   from '../../../basis/src/v2/enrollOffer.js';
 import { useTheme }          from './v2/themeContext.js';
 import { consumeEnrollOffer, consumeCircleEntry } from '../../../basis/src/v2/enrollOffer.js';
@@ -470,6 +471,7 @@ export default function ChatScreen({
       eventLog: eventLogRef.current, deliveryStateMap, chatStoredReceipt, addressesLearned, onCirclesChanged,
       recipe: circleRecipePendingStore ? { pendingStore: circleRecipePendingStore, dedup: circleRecipeDedup } : null,
       circlePolicyLane,
+      circleMediaBlobs,
       paint: {
         addMainBubble,
         // Above the auto-allow ceiling the person gets the real question, as a platform dialog here.

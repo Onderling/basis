@@ -48,7 +48,7 @@ import { readTestModel, testModelProviders } from '../../src/v2/testModel.js';
 import { startsWhenFramed } from '../../src/web/ownWindow.js';
 import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
   parseInput, mergeManifests, resolveDispatch, runDispatch, scopeReadyDispatch,
-  scopePinboardCallSkill, scopedWriteFailureKey, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
+  scopePinboardCallSkill, sendKeepingWords, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
   circleStoreMode,
   isNoticeboardPost,
   NOTICEBOARD_REFRESH_EVENTS,
@@ -210,7 +210,7 @@ import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '..
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
 import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
-import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
 import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
@@ -229,6 +229,8 @@ import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
 } from '../../src/v2/deliverySettings.js';
 import { createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION } from '../../src/v2/addressFallback.js';
+import { followItemDelivery } from '../../src/v2/itemDelivery.js';
+import { repaintItemLines } from './itemDeliveryLine.js';
 import { membersStillWithoutAddress } from '../../src/v2/missingAddresses.js';
 import { setAddressFallbackReportHook } from '@onderling-app/pinboard';
 import { conversationKindsOf, knownConversationKindsOf, showsInConversation } from '../../src/v2/conversationKinds.js';
@@ -250,13 +252,15 @@ import { makePickerFetcher, ceremonyChoices } from '../../src/forms/pickerChoice
 import { renderForm } from '../../src/web/domForm.js';
 // client-side image-attachment encoder (Canvas resize + thumbnail → the
 // inbound shape pinboard.postRequest expects).
-import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
+import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.js';
 // media — the LIVE sealed-media composition for the active circle: the circle's own
 // seal strategy + a (dev-grade, in-memory) bucket + the deny-by-default gate feed
 // createMediaEmbed's injected seams. Sealed-only: a p0/p1 circle composes to null and
 // the circle composer shows NO attach affordance. Swap point for real infra (S3/R2 +
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
+import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+import { viewCircleFile, forgetPostFiles } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -411,7 +415,7 @@ import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEven
 import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
@@ -808,7 +812,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -1448,6 +1452,10 @@ const pullRosterForCircle = async ({ circleId }) => {
 // msgId 'pending' → 'sent' | 'failed' as broadcastCircleMessage
 // resolves; the circle renderer reads it at render time.
 const deliveryStateMap = createAppDeliveryMap();   // the substrate map + the 'waiting for a connection' words
+// the line under an item written here that has not left (a list row, a task, a post): the same map, followed from the log
+let itemDelivery = null;
+/** The line for an item, in its own circle (a cross-circle block names it), else the circle on screen. */
+const itemDeliveryOf = (item) => itemDelivery?.presentationOf(item?.circleId ?? getActiveCircle?.() ?? null, item?.id) ?? null;
 // …and REDRAW when a RECEIPT advances a message. `broadcastFanOut` announces its own transitions
 // (`onChange: rerender`), so the receipt was the one writer with nothing to announce it: it arrived, the
 // map advanced to `stored`, and the bubble kept saying "maybe received" until an unrelated render
@@ -2108,12 +2116,14 @@ async function buildCircleSealStrategy(circleId, policy) {
   return strat;
 }
 
-// media — one DEV bucket per app session (in-memory: uploads don't survive a reload
-// and never leave this device — honest v1; the real S3/R2 bucket is the recorded swap
-// point in circleMediaGateway.js). Compositions are cached per circle so the session
-// ACL's grants (which refs the local actor may re-read through the gate) persist across
-// circle re-opens.
-const devMediaBucket = makeDevMediaBucket();
+// media — a circle file's sealed bytes are kept in this device's attachment store and fanned once to every member
+// (circleMediaFan.js); a member's device keeps them through the `circle-media-bytes` door the inbound wiring builds
+// over the same store. Compositions are cached per circle so the session ACL's grants (which refs the local actor may
+// re-read through the gate) persist across circle re-opens.
+const circleMediaBlobs = sealedBlobStore(createAttachmentBlobStore());   // sealed at rest, like the thread
+// the owner-sealed SOURCE of a profile picture stays on this device, in memory, as before: what a circle sees is its
+// re-sealed copy, which goes through that circle's composition (and so is fanned)
+const selfMediaBucket = makeDevMediaBucket();
 const circleMediaCompositions = new Map();   // circleId → Promise<composition|null>
 // a policy write that changes the circle's pod or posture: the producer, the strategy, the media composition and the share
 // enforcement built from the old one go (mobile parity); the next use builds them from the policy in force
@@ -2161,7 +2171,11 @@ async function resolveCircleMediaComposition(circleId, policy) {
     return comp;
   }
   return createCircleMediaComposition({
-    circleId, getSealStrategy, localActor: LOCAL_ACTOR, bucket: devMediaBucket,
+    circleId, getSealStrategy, localActor: LOCAL_ACTOR,
+    bucket: createFanMediaBucket({
+      blobs: circleMediaBlobs, circleId,
+      fan: ({ key, sealed }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed }),
+    }),
   });
 }
 
@@ -3368,7 +3382,7 @@ async function contactCardArrived({ contactId, card }) {
 // The one Contacten read (shared with mobile): the graph less aliases and my own addresses, the book, merged, and
 // every contact with a pair roster here named by what they said on it.
 // every read of the roster also notes each contact's pair circle (`_contactPairCircle`, beside the turns above)
-const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames })
+const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames, feedbackCard: SEEDED_CONTACT_CARD })
   .then((rows) => { for (const r of rows ?? []) if (r?.contactId) _contactPairCircle.set(r.contactId, r.pairCircleId ?? null); return rows; });
 
 /**
@@ -4716,7 +4730,7 @@ let _vandaagOnMore;
 function paintVandaagBlocks(blocks) {
   if (!_vandaagBody || !_vandaagBody.isConnected) return;
   _screenViewBlocks = blocks;
-  renderCircleScreen(_vandaagBody, { blocks, t, refreshing: false, onAction: onScreenAction, onMore: _vandaagOnMore });
+  renderCircleScreen(_vandaagBody, { blocks, t, refreshing: false, onAction: onScreenAction, onMore: _vandaagOnMore, deliveryOf: itemDeliveryOf });
 }
 
 async function showScreens() {
@@ -4807,7 +4821,7 @@ async function _showVandaag({ landing = false } = {}) {
   if (token !== _showActiveScreenToken) return;
   if (Array.isArray(cached)) {
     _screenViewBlocks = cached;
-    renderCircleScreen(body, { blocks: cached, t, refreshing: true, onAction: onScreenAction, onMore });
+    renderCircleScreen(body, { blocks: cached, t, refreshing: true, onAction: onScreenAction, onMore, deliveryOf: itemDeliveryOf });
   } else {
     renderCircleScreen(body, { blocks: null, t });
   }
@@ -4828,7 +4842,7 @@ async function _showVandaag({ landing = false } = {}) {
   // read, so the live read normally replaces it at once; a landing before that keeps the kept day and is not kept
   const view = keptPictureView({ kept: Array.isArray(cached) ? cached : null, live: blocks, caughtUp: _circlesKnown });
   _screenViewBlocks = view.value ?? [];
-  renderCircleScreen(body, { blocks: _screenViewBlocks, t, refreshing: view.refreshing, onAction: onScreenAction, onMore });
+  renderCircleScreen(body, { blocks: _screenViewBlocks, t, refreshing: view.refreshing, onAction: onScreenAction, onMore, deliveryOf: itemDeliveryOf });
   if (cacheKey && mayKeepPicture({ caughtUp: _circlesKnown })) screenBlocksCache.set(cacheKey, blocks).catch(() => { /* ignore */ });
 }
 
@@ -5035,7 +5049,7 @@ function showVandaagPlus({ edit = null } = {}) {
   // the person's OWN lists, of the self ticked in the header (read as that self, so another self's are never read)
   const ownLists = () => plusOwnLists((app, opId, args) => call({ app, opId, args }));
   let suggestionPool = [];
-  plusCircles().then((circles) => { suggestionPool = plusSuggestionPool({ circles, lang: currentLang() }); }).catch(() => {});
+  plusCircles().then((circles) => plusSuggestionPoolInSlices({ circles, lang: currentLang() })).then((pool) => { suggestionPool = pool; }).catch(() => {});
   // a circle's act the line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); the reply line says what happened
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)
@@ -6275,6 +6289,14 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   });
   card.appendChild(announce);
   card.appendChild(announced);
+  const reachNote = announceReachNote(r, t);   // no relay on the invite: nobody nearby can join it yet (decided once)
+  if (reachNote) {
+    const note = document.createElement('p');
+    note.dataset.testid = 'invite-announce-needs-point';
+    note.style.cssText = 'font-size:12px;opacity:.8';
+    note.textContent = reachNote;
+    card.appendChild(note);
+  }
   // A bot's own invite: single-use, and the admin's signed join then says the bot is one (only when it runs as a bot).
   if (!forFunction) {
     const forBot = document.createElement('button');
@@ -7565,6 +7587,8 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
         circleNameOf: (id) => (circlesCache ?? []).find((c) => c?.id === id)?.name ?? null,
         onRowAction: ({ opId, itemId }) => { try { overlay.remove(); } catch { /* */ } circleDispatchReady?.({ opId, args: { id: itemId } }); },
         onRowOpen,
+        // a row written here that has not left this device says so (shared: followItemDelivery + the screen model)
+        deliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? circleId, item?.id) ?? null,
       });
     } catch { body.textContent = t('circle.screen.empty'); }
     return;
@@ -7575,7 +7599,7 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
     const mat = await materializeBlock({ block, circleId, hostOps: { callSkill: rawCallSkill, eventLog, circles: circlesCache, fetchImpl: circleAuthedFetch || undefined } });
     // highlightRef — when this panel was opened from a "See also" chip, scroll
     // to + flash the referenced item once its block has materialized.
-    renderCircleScreen(body, { blocks: [mat], t, highlightRef });
+    renderCircleScreen(body, { blocks: [mat], t, highlightRef, deliveryOf: itemDeliveryOf });
   } catch { renderCircleScreen(body, { blocks: [], t }); }
 }
 
@@ -7757,29 +7781,26 @@ function openGuidedSetupPanel({ onDone } = {}) {
 }
 
 // full-size image viewer for a noticeboard attachment, in a dismissable overlay.
-/** Uint8Array → standard base64 for a `data:` URL (web `btoa`, node `Buffer` fallback). */
-function bytesToStdB64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
-  return (typeof btoa === 'function') ? btoa(bin) : Buffer.from(bytes).toString('base64');
-}
-
+// returns a painter: called again, it puts the arrived picture in place of the waiting thumbnail (no second overlay)
 function showImageModal(src, { pending = false } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'cc-image-modal';
   const img = document.createElement('img');
   img.className = 'cc-image-modal__img';
-  img.src = src;
   img.alt = t('circle.noticeboard.attach');
   overlay.appendChild(img);
-  if (pending) {
-    const note = document.createElement('div');
-    note.className = 'cc-image-modal__note';
-    note.textContent = t('circle.noticeboard.attach_fetching');
-    overlay.appendChild(note);
-  }
+  const note = document.createElement('div');
+  note.className = 'cc-image-modal__note';
+  note.textContent = t('circle.noticeboard.attach_fetching');
+  const paint = (uri, { pending: waits = false } = {}) => {
+    img.src = uri;
+    if (waits && !note.isConnected) overlay.appendChild(note);
+    if (!waits && note.isConnected) note.remove();
+  };
+  paint(src, { pending });
   overlay.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
   document.body.appendChild(overlay);
+  return paint;
 }
 
 // availability/quiet-hours/hopping (the former Mij body), now a sub-screen of Mij.
@@ -8212,6 +8233,7 @@ function showCircle(id, circle, policy) {
   let noticeboardPosts = [];
   let noticeboardIntent = 'ask';
   let noticeboardBusy = false;
+  let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
   // circle by the explicit `circleId` arg the tasks resolver reads). Refreshed on open,
@@ -8462,28 +8484,31 @@ function showCircle(id, circle, policy) {
   // encode a picked image into the inbound-attachment shape + hold it pending.
   async function noticeboardAttach(file) {
     try {
-      const encoded = await encodeImageFile(file);
+      // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
+      const encoded = await encodeImageFile(file, { maxBytes: FAN_FILE_MAX_BYTES });
       if (!encoded) return;
       noticeboardPendingAttachment = { encoded, thumbnail: encoded.thumbnail, name: file?.name || '' };
     } catch (err) {
-      globalThis.alert?.(t('circle.noticeboard.attach_failed', { defaultValue: err?.message ?? 'attach failed' }));
+      // a type outside the one list names what is allowed (attachRefusal, the decision both shells call)
+      const refusal = attachRefusal(err);
+      globalThis.alert?.(t(refusal.key, refusal.vars));
       noticeboardPendingAttachment = null;
     }
     rerender();
   }
 
   async function noticeboardPost({ intent, text, dueAt }) {
+    noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
-    try {
-      await pinboardCall('pinboard', 'postRequest', {
-        intent, text,
-        ...(dueAt ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending.encoded] } : {}),
-      });
-      noticeboardPendingAttachment = null;   // consumed on success; keep it on failure so the user can retry
-    }
-    catch (err) { globalThis.alert?.(t(scopedWriteFailureKey(err))); }
+    const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
+      intent, text,
+      ...(dueAt ? { dueAt } : {}),
+      ...(pending ? { attachments: [pending.encoded] } : {}),
+    }));
+    // consumed when it landed; on a refusal the words and the image stay so the person can post again
+    if (landed) { noticeboardDraft = ''; noticeboardPendingAttachment = null; }
+    else globalThis.alert?.(t(failureKey));
     noticeboardBusy = false;
     await loadNoticeboard();
   }
@@ -8569,20 +8594,13 @@ function showCircle(id, circle, policy) {
 
   // Sealed media (2026-07-11): open the full-size image by unsealing the blob through THIS
   // circle's media gateway (`openFullImage` → `openBlob`, gated + decrypted client-side) —
-  // the SAME read path basis's own circle images use. No pinboard byte round-trip: pinboard
-  // holds only the opaque pointer. The sealed thumbnail (already opened for the chip) stands
-  // in while the full image resolves, and on a wrong key / denial we keep it.
-  async function noticeboardViewAttachment({ att }) {
-    const line = att && att.source;
-    if (circleMedia && line && typeof line === 'object' && line.enc) {
-      try {
-        const { bytes, media } = await circleMedia.openFullImage(line);
-        const mime = (media && media.mime) || att.mime || 'image/jpeg';
-        showImageModal(`data:${mime};base64,${bytesToStdB64(bytes)}`);
-        return;
-      } catch { /* denied / wrong key → fall back to the sealed thumbnail below */ }
-    }
-    if (att && att.thumbnail) showImageModal(att.thumbnail, { pending: true });
+  // the SAME read path basis's own circle images use. Not held here: the sealed thumbnail shows,
+  // marked waiting, the poster is asked, and the picture replaces it when it comes
+  // (`viewCircleFile`, the one decision web and phone call).
+  async function noticeboardViewAttachment({ post, att }) {
+    let paint = null;
+    await viewCircleFile({ media: circleMedia, att, post, circleId: id, callSkill: pinboardCall,
+      show: (uri, st) => { if (paint) paint(uri, st); else paint = showImageModal(uri, st); } });
   }
 
   async function noticeboardAction({ action, post, responder = null, match = null }) {
@@ -8603,7 +8621,10 @@ function showCircle(id, circle, policy) {
         toldTap(r);
         if (r.ok && r.toPubKey) openThreadWith = r.toPubKey;
       } else if (action === 'cancel') {
-        toldTap(await pinboardCall('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' }));
+        const done = await pinboardCall('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' });
+        toldTap(done);
+        // its files go from this device only (forgetPostFiles, decisions 2026-12-23)
+        await forgetPostFiles({ media: circleMedia, post, result: done });
       } else if (action === 'report') {
         // §8 unification — a post report is now a governance report event (propagates +
         // shows in the governance Reports section + act→remove), not the older reportPost item.
@@ -8711,6 +8732,8 @@ function showCircle(id, circle, policy) {
     }
     renderCircleView(rootEl, {
       noRelay: !_relayKnownNow,
+      // a task, an entry or a post written here that has not left this device says so (shared: followItemDelivery)
+      itemDeliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? id, item?.id) ?? null,
       circle, rows, t,
       // §8 — report another member's message to the admins (a governance `message` report).
       onReportMessage: (msgId, row) => {
@@ -8817,6 +8840,8 @@ function showCircle(id, circle, policy) {
         intent:   noticeboardIntent,
         busy:     noticeboardBusy,
         onPost:   noticeboardPost,
+        draft:    noticeboardDraft,
+        onDraft:  (v) => { noticeboardDraft = v; },
         onAction: noticeboardAction,
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME
@@ -9609,7 +9634,7 @@ let _selfMediaComp;
 function getSelfMediaComposition() {
   if (_selfMediaComp === undefined) {
     _selfMediaComp = buildSelfMediaComposition({
-      identity: circleCoreAgent?.identity, bucket: devMediaBucket, localActor: LOCAL_ACTOR,
+      identity: circleCoreAgent?.identity, bucket: selfMediaBucket, localActor: LOCAL_ACTOR,
     }).catch(() => null);
   }
   return _selfMediaComp;
@@ -10588,6 +10613,7 @@ async function boot() {
       podWebId: () => circleOwnerWebId,
       // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
       inviteExchange: agent.inviteExchange ?? null,
+      relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
     });
     // pinboard's own store is NOT attached to the person's pod: the write-through never reached a pod in this app
     // (no pod routing on the bundle, so the first flush refused a mem:// key and the store's cache went offline), and
@@ -10733,6 +10759,8 @@ async function boot() {
         nearbyRoom: ensureNearbyRoom(agent),
         // a recipe broadcast is stashed per circle; the editor pulls it on mount
         recipe: { pendingStore: circleRecipePendingStore, dedup: new Set() },
+        // a circle file's sealed bytes a member fanned, kept where this device's own posts keep theirs
+        circleMedia: { blobs: circleMediaBlobs },
         calendar: { addMainBubble: (bubble) => {
           const title = bubble?.embed?.snapshot?.title;
           if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
@@ -10839,6 +10867,14 @@ async function boot() {
       // circle-open re-fan pushes what is still owed.
       try { rehydrateDeliveryState({ eventLog, deliveryMap: deliveryStateMap, localActor: LOCAL_ACTOR }); }
       catch { /* the live ladder still works from here on */ }
+      try {
+        itemDelivery?.stop();
+        itemDelivery = followItemDelivery({ eventLog, deliveryMap: deliveryStateMap });
+        // an item's line moved (it waits, its copy went out): the rows on screen marked as that item repaint their line
+        // alone, wherever they are (a list, a task, a post); never a full render, which would rebuild the composer
+        itemDelivery.subscribe((circleId, itemId) => { repaintItemLines(document, itemId, itemDelivery?.presentationOf(circleId, itemId) ?? null, t); });
+      }
+      catch { /* an item then shows no line; it still syncs */ }
       tryConnectPeerTransport(agent, peerMessageRouter).catch(() => { /* logged inside */ });
 
       // OBJ-2 S1c-shell — feed the household no-pod sync roster from a circle's

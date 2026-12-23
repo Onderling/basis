@@ -86,6 +86,14 @@ export function makeNearbySessionAdapter({
     /** Back from quiet to announced, the view still open. */
     goVisible() { apply(DISCOVERABILITY.PUBLISH, 'unquiet'); },
 
+    /**
+     * Dial the peers this device discovers, or not: off while it hides on the open view (Quiet, or appearing as
+     * nobody), since a dial hands a newcomer its key and a connection; on again at rest and when announced.
+     */
+    setDialing(on) {
+      try { control?.setDialing?.(on !== false); } catch (err) { try { onError?.(err, 'dialing'); } catch { /* diagnostics only */ } }
+    },
+
     /** The full radio switch, off: nothing browsed, nothing announced, the transport disconnected. */
     radioOff() { apply(DISCOVERABILITY.OFF, 'radio-off'); },
 

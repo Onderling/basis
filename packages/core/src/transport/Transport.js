@@ -301,6 +301,13 @@ export class Transport extends Emitter {
   async _applyDiscoverability(state) { return state; }
 
   /**
+   * Dial the peers this transport discovers, or not (the discoverability control calls it: off while a device hides
+   * on an open Nearby view). A transport that never dials on discovery has nothing to switch: the base ignores it.
+   * @param {boolean} _on
+   */
+  setDialing(_on) {}
+
+  /**
    * Re-announce at the CURRENT state (Nearby step C).
    *
    * Discovery announcements are tied to a network interface, so switching Wi-Fi, coming back from

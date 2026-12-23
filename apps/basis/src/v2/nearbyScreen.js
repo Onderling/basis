@@ -277,16 +277,30 @@ export function createNearbyScreen({
   // ANNOUNCED ⇔ a level chosen on this self ∧ not quiet ∧ radio on. A port that throws counts as not chosen.
   const chosen = () => { try { return levelChosen?.() === true; } catch { return false; } };
   const announceOrQuiet = () => { if (quiet || !chosen()) adapter.goQuiet(); else adapter.startAdvertising(); };
+  // HIDING on the open view dials nobody: Quiet, no level chosen yet, or appearing as nobody. A dial hands a newcomer
+  // this device's key and a connection, and the room learns someone is here (two phones, 2026-12-23). At rest (the
+  // view closed) the device dials again, so a phone still finds its own siblings.
+  const hidingNow = async (open) => {
+    if (!open || radioIsOff()) return false;
+    if (quiet || !chosen()) return true;
+    if (typeof roomLevel !== 'function') return false;
+    try { return (await roomLevel()) === 'none'; } catch { return false; }
+  };
+  const applyDialing = (open) => {
+    void hidingNow(open).then((hiding) => adapter.setDialing?.(!hiding), () => adapter.setDialing?.(true));
+  };
 
   const session = createProximitySession({
     // The radio switch outranks the screen: opening the view must never turn a switched-off radio on.
     startAdvertising: () => {
       if (radioIsOff()) return;
       roomKey?.viewOpened?.()?.catch?.((err) => { try { onError?.(err, 'room-key'); } catch { /* diagnostics only */ } });
+      applyDialing(true);
       announceOrQuiet();
     },
     stopAdvertising:  () => {
       roomKey?.viewClosed?.()?.catch?.(() => { /* reported by the room key */ });
+      adapter.setDialing?.(true);   // at rest the device dials again: its own siblings are found that way
       if (radioIsOff()) return;
       adapter.stopAdvertising();
     },
@@ -715,6 +729,7 @@ export function createNearbyScreen({
       if (next === quiet) return;
       quiet = next;
       if (session.isOpen() && !radioIsOff()) {
+        applyDialing(true);
         if (quiet || !chosen()) adapter.goQuiet(); else adapter.goVisible();
       }
       tellSeenChange();   // "quiet for now" promises they do not see me: off their lists, and back when it ends
@@ -726,6 +741,7 @@ export function createNearbyScreen({
      * or stay unlisted to match — but never over the person's own quiet switch or the radio switch.
      */
     levelChanged() {
+      if (session.isOpen() && !radioIsOff()) applyDialing(true);
       if (session.isOpen() && !radioIsOff() && !quiet) {
         if (chosen()) adapter.goVisible(); else adapter.goQuiet();
       }

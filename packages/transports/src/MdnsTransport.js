@@ -169,6 +169,10 @@ export class MdnsTransport extends Transport {
   // name). A connection is not an announcement: a device on Quiet, or one at rest, may dial us (to find its own
   // siblings) without announcing, and a room that counted it would tell everyone someone hidden is here.
   #announced    = new Map();
+  // Off while this device hides on an open Nearby view (Quiet, or appearing as nobody): a dial hands a newcomer this
+  // device's key and a connection. At rest it dials, so a phone finds its own siblings (they match by the whisper,
+  // which runs on a connection: an announcement cannot tell a sibling from a stranger).
+  #dials        = true;
   // pubKey → ms timestamp of last successful send or inbound frame — used
   // by routing to detect zombie TCP connections (present in the maps but
   // not actually delivering).  A value of 0 means "never seen activity".
@@ -425,6 +429,9 @@ export class MdnsTransport extends Transport {
    */
   announcedPeers() { return [...this.#announced.keys()]; }
 
+  /** Dial the peers discovered from now on, or not (see `#dials`). */
+  setDialing(on) { this.#dials = on !== false; }
+
   _hasPeer(pubKey) {
     return this.#pubKeyToConn.has(pubKey);
   }
@@ -570,6 +577,11 @@ export class MdnsTransport extends Transport {
         if (this.#pubKeyToConn.has(pubKey)) {
           if (!this.isStale(pubKey)) { console.log('[MdnsTransport] already connected'); return; }
           console.log('[MdnsTransport] mapped but silent — dialling the rediscovered peer again');
+        }
+        // Hiding: no new connection to anyone. A peer already mapped passed above (its stale-socket redial included).
+        if (!this.#dials && !this.#pubKeyToConn.has(pubKey)) {
+          console.log('[MdnsTransport] hiding: not dialling');
+          return;
         }
         // Tiebreaker — but only when BOTH sides can see each other. It exists to stop two peers opening
         // duplicate sockets, and that can only happen if they can each discover the other. In ghost mode

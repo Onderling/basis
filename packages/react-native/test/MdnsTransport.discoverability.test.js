@@ -174,6 +174,23 @@ describe('the connection tiebreaker knows about ghost mode', () => {
     expect(h.native.connect).toHaveBeenCalledWith('10.0.0.5', 1234);
   });
 
+  it('HIDING (Quiet, or appearing as nobody) it dials nobody: a dial hands the newcomer its key and a connection', async () => {
+    // Two phones, 2026-12-23: the newcomer showed "1 more here" for a device on Quiet. At rest it still dials (the
+    // case above): siblings match by the whisper, which needs a connection.
+    const t = mk();
+    await t.setDiscoverability(DISCOVERABILITY.BROWSE);
+    t.setDialing(false);
+    fire('MdnsServiceDiscovered', { host: '10.0.0.5', port: 1234, pubKey: t.address.slice(0, -1) });
+    fire('MdnsServiceDiscovered', { host: '10.0.0.6', port: 1234, pubKey: higherPeer(t) });
+    await flush();
+    expect(h.native.connect).not.toHaveBeenCalled();
+
+    t.setDialing(true);
+    fire('MdnsServiceDiscovered', { host: '10.0.0.6', port: 1234, pubKey: higherPeer(t) });
+    await flush();
+    expect(h.native.connect).toHaveBeenCalledWith('10.0.0.6', 1234);
+  });
+
   it('still initiates to a higher-sorting peer while advertising (unchanged behaviour)', async () => {
     const t = mk();
     await t.setDiscoverability(DISCOVERABILITY.PUBLISH);

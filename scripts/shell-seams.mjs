@@ -28,6 +28,9 @@ export const SEAMS = Object.freeze([
   // THE WAKE SWITCH SHOWS WHAT THIS BUILD CAN: on by default (decisions 2026-07-31), so a phone build without push must
   // show it off and greyed (wakeSwitchShown + pushBuilt into the route), never on while nothing can wake the phone. The
   // web has no push path (canWakePush: false) and the box no switch.
+  // the circle composer's "+ → File" (the entry declaring via: 'media'): sealed into the circle's media by the one shared
+  // step; a shell that sends it through the waist instead makes an unsealed folio card (the box has no composer)
+  { id: 'circle-file-is-sealed', shells: ['web', 'mobile'], pattern: /circleFileMessage\(/, why: 'without it a file added in a circle becomes an unsealed folio card instead of the circle\'s own sealed picture' },
   { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).

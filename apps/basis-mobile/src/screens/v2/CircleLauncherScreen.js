@@ -35,6 +35,8 @@ const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
 import { TRANSPORT_MODES, wakeSwitchShown } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
 import { pushInThisBuild } from '../../v2/nativePush.js';
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
+import { readCircleCardFile } from '../../../../basis/src/v2/circleFileView.js';   // a card's file: the receiver's type and name
+import { openFileWithPhone, fileOpenWords } from '../../core/fileSave.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
 import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
@@ -249,7 +251,9 @@ import { sealedAnswer } from '../../../../basis/src/v2/circlePodProducer.js';
 // image seals per-circle instead of being refused. Do NOT reimplement sealing in the shell.
 import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } from '../../core/circleMedia.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../../../basis/src/v2/profileMediaReseal.js';
-import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { openMediaFilePicker, openCircleFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { buildMediaCardModel } from '../../core/mediaCardModel.js';
+import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
 import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../../../basis/src/v2/personaSet.js';
@@ -4105,13 +4109,30 @@ function CircleDetail({
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
   }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  // "+ → File" (the entry declaring `via: 'media'`): sealed into THIS circle's media by the shared step web runs too,
+  // then said in the conversation and fanned; never through the waist, which would make an unsealed folio card
+  const circleAttachMedia = useCallback(async () => {
+    // the tap never does nothing: a circle with no sealed media yet says so, before any picker opens
+    if (!circleMedia?.mediaGateway) { appendCircleMessage({ actor: 'bot', text: t('media.no_gateway') }); return; }
+    const r = await circleFileMessage({
+      openFilePicker: openCircleFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
+      localActor: 'me', t,
+    });
+    if (!r.ok) {
+      if (!r.cancelled) appendCircleMessage({ actor: 'bot', text: r.error });
+      return;
+    }
+    const sent = appendCircleMessage({ actor: 'me', text: r.text, scope: 'circle', card: r.embed });
+    if (sent) broadcastFanOut({ msgId: sent.msgId, text: r.text, ts: sent.ts, card: r.embed });
+  }, [circleMedia, appendCircleMessage, broadcastFanOut, t]);
   // one entry run, from the attach menu and from a bookmark the "+" sheet opened alike: an entry that needs input opens the
   // op's OWN form (the shared page sheet the Advanced drawer uses); one that needs none dispatches straight away
   const runAttachEntry = useCallback((e) => {
+    if (e.via === 'media') { circleAttachMedia(); return; }
     const required = (Array.isArray(e.params) ? e.params : []).filter((p) => p?.required);
     if (required.length > 0) setAttachForm(e);
     else runComposerOp(e.opId, attachEntryArgs(e), e.appOrigin);
-  }, [runComposerOp]);
+  }, [runComposerOp, circleAttachMedia]);
   // a BOOKMARK from the "+" sheet: this circle, that op's form — once the circle's menu has resolved (web twin:
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
   useEffect(() => {
@@ -5354,6 +5375,14 @@ function CircleDetail({
           <Text style={styles.muted}>{t('circle.view.empty')}</Text>
         ) : (
           renderBubblesWithDayDividers(rows, t, {
+            // a picture in the conversation opens with THIS circle's key
+            mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
+            onOpenCardFile: async (card, text) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text });
+              const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
+              if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
+            },
             deliveryStateFor,
             deliveryReasonFor,
             deliveryWaitingFor,
@@ -5761,11 +5790,21 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
       {(() => {
         const summary = cardSummary(payload.card);
         if (!summary) return null;
+        // a picture draws: its sealed inline thumbnail, opened with THIS circle's key (web's chip does the same)
+        const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
+          ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
         return (
-          <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
-            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title}</Text>
+          <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
+            disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
+            {picture?.thumbUri ? (
+              <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
+                accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
+            ) : null}
+            {/* a file with no caption is titled by what it is ("PDF document"): the same word web's card shows */}
+            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
             {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
-          </View>
+          </Pressable>
         );
       })()}
       {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT
@@ -7199,6 +7238,7 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
   attachItemText:     { fontSize: 14, color: theme.color.ink },
   // A card riding a message — the shared `cardSummary` reading, painted.
+  bubbleCardThumb:    { borderRadius: theme.radius.md, marginBottom: 6 },
   bubbleCard:         { marginTop: 6, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 8, backgroundColor: theme.color.card },
   bubbleCardTitle:    { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   bubbleCardDetail:   { fontSize: 12, color: theme.color.inkSoft, marginTop: 2 },

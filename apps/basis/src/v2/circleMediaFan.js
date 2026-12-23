@@ -16,15 +16,26 @@
  * around it in transit, the device store's own seal at rest (`sealedBlobStore`).
  *
  * The cap is a COST, not an envelope: the secure agent splits a payload too big for one envelope (peerChunking.js),
- * but every member gets a copy, and the relay holds 5 MB for one away address. At ~150 KB a member away for a
+ * but every member gets a copy, and the relay holds 5 MB for one away address. At ~94 KB (~225 KB sealed) a member away for a
  * while can be sent twenty-odd files (~225 KB each, sealed) before the relay refuses the next. A larger file is the poster fetch's
  * (the bytes from the poster while both are on); this bucket refuses it rather than fan it.
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { isSealed } from '@onderling/pod-client/sealing';
 
-/** The largest FILE (before its seal and base64) a circle fans to its members. */
-export const FAN_FILE_MAX_BYTES = param({ key: 'circleMedia.fanFileMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 150 * 1024 });
+/** The largest FILE (before its seal and base64) a circle fans to its members: its sealed text is ~225 KB. */
+export const FAN_FILE_MAX_BYTES = param({ key: 'circleMedia.fanFileMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 94 * 1024 });
+
+// How much a file grows on its way into the bucket, as a post seals it (the circle's media composition, its group
+// seal): 64/27, base64 three times over (measured: 100 KB became 242,852 characters). The bucket used to assume 4/3,
+// so every picture the encoders made to the cap was refused at the post. fanFileFitsItsSeal.test.js holds the two
+// together through the real seal path.
+const SEAL_GROWTH = 64 / 27;
+const SEAL_FRAMING = 2048;
+/** What the sealed text of a file at the cap may weigh. */
+const sealedCeiling = (maxBytes) => Math.ceil(maxBytes * SEAL_GROWTH) + SEAL_FRAMING;
+/** The most sealed text one fanned file may be: what the bucket sends at most, and what a member keeps at most. */
+export const FAN_SEALED_MAX_CHARS = sealedCeiling(FAN_FILE_MAX_BYTES);
 
 /**
  * The largest file a device keeps as the ANSWER TO ITS OWN ASK (a file over the fan's cap stays on the poster's device;
@@ -41,8 +52,6 @@ export const ASKED_FILE_MAX_BYTES = param({ key: 'circleMedia.askedFileMaxBytes'
 const asksByStore = new WeakMap();
 const asksOf = (deviceBlobs) => { let s = asksByStore.get(deviceBlobs); if (!s) asksByStore.set(deviceBlobs, (s = new Set())); return s; };
 
-/** What the sealed text of a file at the cap may weigh: base64 (4/3) and the seal's framing, with room. */
-const sealedCeiling = (maxBytes) => Math.ceil(maxBytes * 4 / 3 * 1.1) + 4096;
 
 /**
  * The most the secure agent's reassembler holds for one chunked transfer: the answer that carries a file at the asked
@@ -99,7 +108,8 @@ export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxByt
     askedMaxBytes,
     async put(key, sealed) {
       if (typeof sealed !== 'string' || sealed.length > sealedCeiling(askedMaxBytes)) {
-        throw new Error(`fan bucket: the file is over the limit of a file in a circle (${askedMaxBytes} bytes)`);
+        // the code is what a person's line is read from (`mediaErrorText`); the message is for the log
+        throw Object.assign(new Error(`fan bucket: the file is over the limit of a file in a circle (${askedMaxBytes} bytes)`), { code: 'FILE_OVER_CAP' });
       }
       // the first copy under a key stays: a key is random, so one already held here is a replay or a spoil, never a file
       if (await blobs.get(key)) throw new Error('fan bucket: this device already holds a file under that key');

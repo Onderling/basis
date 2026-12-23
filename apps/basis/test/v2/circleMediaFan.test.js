@@ -59,12 +59,13 @@ describe('the fan bucket', () => {
 });
 
 // THE CAP IS A COST, NOT AN ENVELOPE (the secure agent chunks a large payload, peerChunking.js). Every member gets a
-// copy, and the relay holds 5 MB for one away address: a file at the cap travels as ~225 KB (base64 and the seal), so a
+// copy, and the relay holds 5 MB for one away address: a file at the cap travels as ~225 KB (base64 three times and the seal), so a
 // member away for a while can still be sent twenty-odd files before the relay refuses the next.
 describe('the fan cap', () => {
-  it('is about 150 KB, and twenty capped files, sealed and base64, fit what the relay holds for one away member', () => {
-    expect(FAN_FILE_MAX_BYTES).toBeLessThanOrEqual(150 * 1024);
-    const sealedEach = Math.ceil(FAN_FILE_MAX_BYTES * 4 / 3) * 1.1 + 1024;   // base64url of the file, the seal's framing
+  it('is about 94 KB, and twenty capped files, as a post seals them, fit what the relay holds for one away member', () => {
+    expect(FAN_FILE_MAX_BYTES).toBeLessThanOrEqual(94 * 1024);
+    // the growth a post's seal gives a file (64/27, measured through the real composition: fanFileFitsItsSeal.test.js)
+    const sealedEach = Math.ceil(FAN_FILE_MAX_BYTES * 64 / 27) + 2048;
     expect(sealedEach * 20).toBeLessThanOrEqual(5 * 1024 * 1024);
   });
   it('a file over the cap is kept on the poster\'s device and not fanned (members ask the poster for it)', async () => {

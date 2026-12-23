@@ -10,9 +10,10 @@ import {
 } from '../../src/v2/circleMediaFan.js';
 
 const memoryBlobs = () => { const m = new Map(); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; };
-const sealedOf = (bytes) => `fp1:${'A'.repeat(Math.ceil((bytes * 4) / 3))}`;
+// sealed as a post seals it (64/27: base64 three times over, circleMediaFan.js SEAL_GROWTH)
+const sealedOf = (bytes) => `fp1:${'A'.repeat(Math.ceil((bytes * 64) / 27))}`;
 const KEY = 'k7abcdefgh';
-// clearly over: the limit on the SEALED text leaves room for base64 and the seal's framing (10 %), as the fan's cap does
+// clearly over (the limit on the SEALED text leaves the seal's framing room)
 const OVER_ASKED = Math.ceil(ASKED_FILE_MAX_BYTES * 1.2);
 
 describe("the poster's device and a file over the fan's cap", () => {

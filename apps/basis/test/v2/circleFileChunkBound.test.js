@@ -14,7 +14,7 @@ import { ASKED_FILE_MAX_BYTES, CHUNK_TRANSFER_MAX_CHARS } from '../../src/v2/cir
 // what the reassembler counts: the serialised payload (peerChunking chunks the JSON of it)
 const answerChars = (fileBytes) => JSON.stringify({
   subtype: 'circle-media-bytes', circleId: 'c'.repeat(64), msgId: 'm'.repeat(96), ts: Date.now(), key: 'k'.repeat(128),
-  sealed: `fp1:${'A'.repeat(Math.ceil((fileBytes * 4) / 3 * 1.05))}`,
+  sealed: `fp1:${'A'.repeat(Math.ceil((fileBytes * 64) / 27))}`,   // sealed as a post seals it
 }).length;
 
 describe('the chunk bound and the asked file agree', () => {

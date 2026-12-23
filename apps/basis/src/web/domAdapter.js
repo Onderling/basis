@@ -17,6 +17,7 @@
 // Media (2026-07) — the media-card chip opens the manifest line's sealed
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
+import { fileKindOf } from '../v2/fileKind.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -982,10 +983,13 @@ function renderMediaCard(rendered, state, ctx) {
     ph.className = 'cc-media-placeholder';
     const icon = doc.createElement('span');
     icon.className = 'cc-media-icon';
-    icon.textContent = '🖼';
+    // what the file is (fileKindOf, the phone's card wears the same): a picture keeps its mime and size, the rest a word
+    const file = fileKindOf(mime);
+    icon.textContent = file.kind === 'picture' ? '🖼' : file.icon;
     ph.appendChild(icon);
     const details = [];
-    if (typeof mime === 'string') details.push(mime);
+    if (file.kind !== 'picture') details.push(ctx.t ? ctx.t(file.key) : file.kind);
+    else if (typeof mime === 'string') details.push(mime);
     if (width != null && height != null) details.push(`${width}×${height}`);
     const txt = doc.createElement('span');
     txt.className = 'cc-media-details';

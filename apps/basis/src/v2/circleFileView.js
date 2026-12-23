@@ -53,3 +53,24 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
   }
   return 'asked';
 }
+
+/**
+ * A POST DELETED ON THIS DEVICE takes its files with it, on this device only (Frits 2026-12-23, decisions.md): each of
+ * the post's files this circle's bucket holds is forgotten; the other members' copies are theirs. Called by the shells
+ * with the delete's answer: a delete that was refused or failed forgets nothing. Returns how many files it forgot.
+ * @param {{mediaGateway?: {bucket?: {delete?: Function}}}|null} media  this circle's media composition
+ * @param {{attachments?: Array<{source?: {ref?: string}}>}} post
+ * @param {object} result  what `cancelRequest` answered
+ */
+export async function forgetPostFiles({ media, post, result }) {
+  if (!result || result.error || result.refusal || result.ok === false) return 0;
+  const bucket = media?.mediaGateway?.bucket;
+  if (typeof bucket?.delete !== 'function') return 0;
+  let forgot = 0;
+  for (const att of Array.isArray(post?.attachments) ? post.attachments : []) {
+    const ref = att?.source?.ref;
+    if (typeof ref !== 'string' || !ref.startsWith('blob://')) continue;
+    try { await bucket.delete(ref.slice('blob://'.length)); forgot += 1; } catch { /* the copy stays, sealed */ }
+  }
+  return forgot;
+}

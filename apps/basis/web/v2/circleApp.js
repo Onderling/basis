@@ -260,7 +260,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
-import { viewCircleFile } from '../../src/v2/circleFileView.js';
+import { viewCircleFile, forgetPostFiles } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -8611,7 +8611,10 @@ function showCircle(id, circle, policy) {
         toldTap(r);
         if (r.ok && r.toPubKey) openThreadWith = r.toPubKey;
       } else if (action === 'cancel') {
-        toldTap(await pinboardCall('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' }));
+        const done = await pinboardCall('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' });
+        toldTap(done);
+        // its files go from this device only (forgetPostFiles, decisions 2026-12-23)
+        await forgetPostFiles({ media: circleMedia, post, result: done });
       } else if (action === 'report') {
         // §8 unification — a post report is now a governance report event (propagates +
         // shows in the governance Reports section + act→remove), not the older reportPost item.

@@ -57,3 +57,21 @@ describe('a tap on a circle file', () => {
     expect([...a.asked, ...b.asked]).toEqual([]);
   });
 });
+
+// A POST DELETED HERE TAKES ITS FILES FROM THIS DEVICE ONLY (Frits 2026-12-23, decisions.md)
+describe('a post deleted on this device', () => {
+  it("forgets the post's files in this circle's bucket once the delete is done; a refused delete forgets nothing", async () => {
+    const { forgetPostFiles } = await import('../../src/v2/circleFileView.js');
+    const { createFanMediaBucket, circleFileId } = await import('../../src/v2/circleMediaFan.js');
+    const m = new Map();
+    const blobs = { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } };
+    m.set(circleFileId('c1', KEY), 'fp1:x'); m.set(circleFileId('c2', KEY), 'fp1:y');
+    const media = { mediaGateway: { bucket: createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({}) }) } };
+    const post = { id: 'p1', attachments: [{ source: line }, { source: { ref: 'https://elsewhere' } }] };
+    expect(await forgetPostFiles({ media, post, result: { refusal: { layer: 'availability' } } })).toBe(0);
+    expect(m.has(circleFileId('c1', KEY))).toBe(true);
+    expect(await forgetPostFiles({ media, post, result: { ok: true } })).toBe(1);
+    expect(m.has(circleFileId('c1', KEY))).toBe(false);
+    expect(m.has(circleFileId('c2', KEY)), 'the same key in another circle is not this post').toBe(true);
+  });
+});

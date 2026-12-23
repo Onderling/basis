@@ -17,7 +17,7 @@
 // Media (2026-07) — the media-card chip opens the manifest line's sealed
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
-import { fileKindOf } from '../v2/fileKind.js';
+import { fileKindOf, openableMime } from '../v2/fileKind.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -971,7 +971,8 @@ function renderMediaCard(rendered, state, ctx) {
     try {
       const bytes = openThumbnail({ ref: line, opener });
       if (bytes && bytes.length > 0) {
-        thumbEl = mediaImageFromBytes(doc, bytes, { mime, width, height, alt: snap.caption });
+        // the poster's mime clamped here too: a blob URL opened from the image ("open in new tab") runs in Basis's origin
+        thumbEl = mediaImageFromBytes(doc, bytes, { mime: openableMime(mime), width, height, alt: snap.caption });
       }
     } catch { thumbEl = null; /* wrong key / plaintext-refused thumb → placeholder */ }
   }
@@ -1109,7 +1110,8 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
       if (closed) return;
       const bytes = res?.bytes;
       if (!bytes || bytes.length === 0) throw new Error('empty full-image read');
-      const fileMime = res?.media?.mime ?? mime;
+      // what the poster declared is clamped to the one list first: anything else downloads, never renders (openableMime)
+      const fileMime = openableMime(res?.media?.mime ?? mime);
       // not a picture (fileKindOf): a PDF, a song or a text opens as itself, never as a broken image. A link the person
       // taps (a gesture, so no popup block) opens it in the browser; a song or voice note also plays here.
       if (fileKindOf(fileMime).kind !== 'picture') {

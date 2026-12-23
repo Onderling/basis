@@ -79,3 +79,24 @@ describe('the web circle wires the opener', () => {
     expect(src).toMatch(/openFull: \(line\) => circleMedia\.openFullImage\(line\)/);
   });
 });
+
+describe('the receiver decides how a file opens, never the poster (a poster can skip the sender\'s list)', () => {
+  it.each([['text/html'], ['image/svg+xml'], ['application/xhtml+xml']])('a file declared %s opens as a download, never rendered in Basis\'s origin', async (mime) => {
+    const types = [];
+    const real = URL.createObjectURL;
+    URL.createObjectURL = (blob) => { types.push(blob?.type); return 'blob:clamped'; };
+    try {
+      document.body.innerHTML = '';
+      const embed = { kind: 'media-card', snapshot: { id: 'media-x', type: 'media', mime, source: { ref: 'r1', enc: { mime } } } };
+      const openFull = async () => ({ bytes: new TextEncoder().encode('<script>alert(1)</script>'), media: { mime } });
+      const el = renderToDom({ kind: 'embed-card', embed, messageId: 'm1', lifecycleState: 'live' }, { doc: document, t, media: { openFull } });
+      document.body.appendChild(el);
+      el.querySelector('.cc-media-view').click();
+      await new Promise((r) => setTimeout(r, 30));
+      const box = document.querySelector('.cc-media-lightbox');
+      expect(box.querySelector('img, iframe, object, embed, audio')).toBeNull();
+      expect(types.length).toBeGreaterThan(0);
+      expect(types.every((ty) => ty === 'application/octet-stream'), JSON.stringify(types)).toBe(true);
+    } finally { URL.createObjectURL = real; }
+  });
+});

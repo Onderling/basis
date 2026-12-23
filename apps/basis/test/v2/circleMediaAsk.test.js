@@ -4,16 +4,16 @@
  * per key per few minutes (a member cannot make a phone send in a loop).
  */
 import { describe, it, expect } from 'vitest';
-import { makeCircleMediaRequestHandler, circleMediaAskArgs } from '../../src/v2/circleMediaFan.js';
+import { makeCircleMediaRequestHandler, circleMediaAskArgs, circleFileId } from '../../src/v2/circleMediaFan.js';
 
 const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
 const blobsWith = (entries) => { const m = new Map(entries); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; };
 const KEY = 'k1abcdefgh';
 
-function poster({ refs = { 'bram-addr': 'bram' }, everyMs = 180_000 } = {}) {
+function poster({ refs = { 'bram-addr': 'bram' }, everyMs = 180_000, heldFor = 'c1' } = {}) {
   const answered = []; const refused = []; let clock = 1_000;
   const door = makeCircleMediaRequestHandler({
-    blobs: blobsWith([[KEY, sealer('the file')]]),
+    blobs: blobsWith([[circleFileId(heldFor, KEY), sealer('the file')]]),
     memberRefOf: async (_cid, addr) => refs[addr] ?? null,
     answer: async (a) => { answered.push(a); return { sent: 1 }; },
     onRefused: (why) => refused.push(why),
@@ -54,6 +54,15 @@ describe("the poster's door answers a member's ask", () => {
     p.later(180_001);
     await p.door('bram-addr', { circleId: 'c1', key: KEY });
     expect(p.answered.map((a) => a.to[0])).toEqual(['bram', 'cor', 'bram']);
+  });
+});
+
+describe('a file is answered only for the circle it is held for', () => {
+  it("a member of circle c1 asking for a key this device holds for circle c2 gets nothing", async () => {
+    const p = poster({ heldFor: 'c2' });
+    await p.door('bram-addr', { circleId: 'c1', key: KEY });
+    expect(p.answered).toEqual([]);
+    expect(p.refused).toEqual(['not-held']);
   });
 });
 

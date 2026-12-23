@@ -32,6 +32,30 @@ const sealedCeiling = (maxBytes) => Math.ceil(maxBytes * 4 / 3 * 1.1) + 4096;
 /** A bucket key as uploadBlob makes them (opaque, random): nothing that could name a path. */
 const KEY_SHAPE = /^[A-Za-z0-9_-]{8,128}$/;
 
+/**
+ * WHERE A CIRCLE'S FILE IS KEPT on this device: the circle with the key, so a copy held for one circle is never found,
+ * kept over or answered for another (a member of circle A asking for a key held for circle B gets nothing). The circle
+ * goes in as base64url with its length in front, so no two (circle, key) pairs share a name; only [A-Za-z0-9_-].
+ * Null for a circle or key that is not one.
+ */
+export function circleFileId(circleId, key) {
+  if (typeof circleId !== 'string' || !circleId || typeof key !== 'string' || !KEY_SHAPE.test(key)) return null;
+  let bin = '';
+  for (const b of new TextEncoder().encode(circleId)) bin += String.fromCharCode(b);
+  const c = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${c.length}_${c}_${key}`;
+}
+
+/** This device's store, seen through one circle: get, put and delete by the file's own key. */
+function circleFiles(blobs, circleId) {
+  const id = (key) => { const v = circleFileId(circleId, key); if (!v) throw new Error('circle files: not a circle and key'); return v; };
+  return {
+    get: (key) => blobs.get(id(key)),
+    put: (key, v) => blobs.put(id(key), v),
+    delete: typeof blobs.delete === 'function' ? (key) => blobs.delete(id(key)) : null,
+  };
+}
+
 const PRESIGN_SCHEME = 'circle-fan://';
 
 /**
@@ -40,12 +64,15 @@ const PRESIGN_SCHEME = 'circle-fan://';
  *
  * @param {object} a
  * @param {{put:(id:string,v:string)=>Promise<void>, get:(id:string)=>Promise<string|null>}} a.blobs  the device store
+ * @param {string} a.circleId  the circle this bucket is for: its files are kept with it (circleFileId)
  * @param {(m:{key:string, sealed:string})=>Promise<object>} a.fan  sends the sealed text to the circle's members
  * @param {number} [a.maxBytes]  the file cap (FAN_FILE_MAX_BYTES)
  */
-export function createFanMediaBucket({ blobs, fan, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
-  if (!blobs || typeof blobs.put !== 'function' || typeof blobs.get !== 'function') throw new Error('createFanMediaBucket: blobs {put, get} required');
+export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
+  if (!deviceBlobs || typeof deviceBlobs.put !== 'function' || typeof deviceBlobs.get !== 'function') throw new Error('createFanMediaBucket: blobs {put, get} required');
+  if (typeof circleId !== 'string' || !circleId) throw new Error('createFanMediaBucket: circleId required (a file is kept with its circle)');
   if (typeof fan !== 'function') throw new Error('createFanMediaBucket: fan required');
+  const blobs = circleFiles(deviceBlobs, circleId);
   return {
     maxBytes,
     async put(key, sealed) {
@@ -58,25 +85,27 @@ export function createFanMediaBucket({ blobs, fan, maxBytes = FAN_FILE_MAX_BYTES
       await fan({ key, sealed });
     },
     /** Whether this device holds the key's sealed text (the composition's gate lets the local actor read it). */
-    async holds(key) { return Boolean(await blobs.get(key)); },
+    async holds(key) { return KEY_SHAPE.test(String(key ?? '')) && Boolean(await blobs.get(key)); },
     async presign(key) {
-      const v = await blobs.get(key);
+      const v = KEY_SHAPE.test(String(key ?? '')) ? await blobs.get(key) : null;
       return v ? `${PRESIGN_SCHEME}${key}` : null;   // null: the bytes have not come (yet); the chip waits
     },
     async fetchPresigned(url) {
       if (typeof url !== 'string' || !url.startsWith(PRESIGN_SCHEME)) return null;
-      return blobs.get(url.slice(PRESIGN_SCHEME.length));
+      const key = url.slice(PRESIGN_SCHEME.length);
+      return KEY_SHAPE.test(key) ? blobs.get(key) : null;
     },
     async delete(key) {
       // only this device's copy, and only where the store can forget one (the attachment store cannot yet): a copy that
       // stays is still only the circle's ciphertext, under the device's own seal
-      if (typeof blobs.delete === 'function') await blobs.delete(key);
+      if (typeof blobs.delete === 'function' && KEY_SHAPE.test(String(key ?? ''))) await blobs.delete(key);
     },
   };
 }
 
 /**
- * A member's side: keep a fanned file's sealed text under its key. Only a sealing envelope, only under a key of the
+ * A member's side: keep a fanned file's sealed text under its key, with the circle it came in (circleFileId). Only a
+ * sealing envelope, only under a key of the
  * shape uploadBlob makes, and only the first copy under a key; anything else is refused and kept nowhere.
  *
  * @param {object} a
@@ -84,10 +113,12 @@ export function createFanMediaBucket({ blobs, fan, maxBytes = FAN_FILE_MAX_BYTES
  * @param {number} [a.maxBytes]
  * @returns {(m:{key:string, sealed:string}) => Promise<{kept:boolean, reason?:string}>}
  */
-export function keepFannedMedia({ blobs, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
+export function keepFannedMedia({ blobs: deviceBlobs, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
   return async function keep(m) {
     const key = m?.key; const sealed = m?.sealed;
     if (typeof key !== 'string' || !KEY_SHAPE.test(key)) return { kept: false, reason: 'bad-key' };
+    if (typeof m?.circleId !== 'string' || !m.circleId) return { kept: false, reason: 'no-circle' };
+    const blobs = circleFiles(deviceBlobs, m.circleId);   // kept with THAT circle: the first copy stays per circle
     if (!isSealed(sealed)) return { kept: false, reason: 'not-sealed' };
     if (sealed.length > sealedCeiling(maxBytes)) return { kept: false, reason: 'too-big' };
     // THE FIRST COPY STAYS: every member reads the key in the post, so a second copy under it is a member spoiling
@@ -154,11 +185,14 @@ export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRe
     try { asker = typeof circleId === 'string' && typeof memberRefOf === 'function' ? await memberRefOf(circleId, fromAddr) : null; } catch { asker = null; }
     if (typeof asker !== 'string' || !asker) { onRefused('not-a-member'); return NOT_TAKEN; }
     if (typeof key !== 'string' || !KEY_SHAPE.test(key)) { onRefused('bad-key'); return undefined; }
+    // only a copy held for THE CIRCLE ASKED: a member of one circle is never handed a file this device keeps for another
     let sealed = null;
-    try { sealed = await blobs?.get?.(key); } catch { sealed = null; }
+    try { sealed = await circleFiles(blobs, circleId).get(key); } catch { sealed = null; }
     if (typeof sealed !== 'string' || !sealed) { onRefused('not-held'); return undefined; }
-    const slot = `${asker}\u0000${key}`;
+    const slot = `${asker}\u0000${circleId}\u0000${key}`;
     const t = now();
+    // bounded: an answer older than the window holds nothing back any more, so it is forgotten
+    for (const [k, at] of lastAnswer) if (t - at >= everyMs) lastAnswer.delete(k);
     if (lastAnswer.has(slot) && t - lastAnswer.get(slot) < everyMs) { onRefused('asked-too-soon'); return undefined; }
     lastAnswer.set(slot, t);
     try { await answer({ circleId, key, sealed, to: [asker] }); } catch { lastAnswer.delete(slot); onRefused('answer-failed'); }

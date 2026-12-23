@@ -2173,7 +2173,7 @@ async function resolveCircleMediaComposition(circleId, policy) {
   return createCircleMediaComposition({
     circleId, getSealStrategy, localActor: LOCAL_ACTOR,
     bucket: createFanMediaBucket({
-      blobs: circleMediaBlobs,
+      blobs: circleMediaBlobs, circleId,
       fan: ({ key, sealed }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed }),
     }),
   });

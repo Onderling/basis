@@ -3736,7 +3736,7 @@
     },
     "join_no_own_route": {
       "text": "Je aanmelding kon niet worden verstuurd: dit apparaat heeft geen verbinding die je eigen adres draagt. Stel een verbindingspunt in bij Instellingen, Verbinding, en probeer het opnieuw. De uitnodiging blijft geldig.",
-      "doc": "At join, when the redeem found no route that carries the joiner's own address (no relay, no local network) within the wait: it was withdrawn, never sent another way. Not the admin's absence; the joiner's fix is a connection point."
+      "doc": "At join, when the redeem found no route that carries the joiner's own per-circle address: no relay, or a relay the admin is not on. A local network (the Nearby room, the same Wi-Fi) does not count: it carries only this device's own key, never a circle address. With no connection point set at all it is said at once; with one coming up, after the wait. Never sent another way. Not the admin's absence; the joiner's fix is a connection point."
     },
     "delivery_section": {
       "text": "Bezorging",

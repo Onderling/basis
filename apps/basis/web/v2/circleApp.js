@@ -412,7 +412,7 @@ import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEven
 import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
@@ -10607,6 +10607,7 @@ async function boot() {
       podWebId: () => circleOwnerWebId,
       // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
       inviteExchange: agent.inviteExchange ?? null,
+      relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
     });
     // pinboard's own store is NOT attached to the person's pod: the write-through never reached a pod in this app
     // (no pod routing on the bundle, so the first flush refused a mem:// key and the store's cache went offline), and

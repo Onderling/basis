@@ -24,6 +24,9 @@ export const SEAMS = Object.freeze([
   // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
   // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.
   { id: 'announce-says-point-needed', shells: ['web', 'mobile'], pattern: /announceReachNote\((?:r|inviteFor), t\)/, why: 'without it the announcer offers a circle nobody nearby can join, and is not told why' },
+  // A JOIN WITH NO CONNECTION POINT IS TOLD AT ONCE: the redeem asks `relayMayCome` whether a relay route can still come;
+  // a shell that does not pass it waits the whole 40 s for a route a local network can never give.
+  { id: 'join-says-no-point-at-once', pattern: /relayPending: relayMayCome\(agent\)/, why: 'without it a join from a device with no connection point waits out the whole wait before saying that one is needed' },
   // THE FEEDBACK CONTACT IS CALLED "FEEDBACK": the roster marks the row the build's feedback card names, and nameShown
   // says the locale's word for it; a shell that reads the roster without its card shows the card's name (the maker's
   // device, "Onderling", like the help bot). The box paints no contact names.

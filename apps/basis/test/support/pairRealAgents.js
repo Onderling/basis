@@ -660,6 +660,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     sendPeer,
     pendingMap,
     inviteExchange: agent.inviteExchange ?? null,   // as both shells: the request to the invite's address
+    relayPending: () => true,   // the harness's bus stands in for the relay: a route may come (the shells pass relayMayCome)
     joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // as the shells: what this self brings on the join
     circleAddressFor: agent.circleAddressFor,
     // …and prove it (web ≡ mobile ≡ harness): a fresh per-circle address is signed with its own key.

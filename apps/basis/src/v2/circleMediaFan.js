@@ -85,7 +85,8 @@ export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxByt
     maxBytes,
     async put(key, sealed) {
       if (typeof sealed !== 'string' || sealed.length > sealedCeiling(maxBytes)) {
-        throw new Error(`fan bucket: the file is over the circle's file limit (${maxBytes} bytes)`);
+        // the code is what a person's line is read from (`mediaErrorText`); the message is for the log
+        throw Object.assign(new Error(`fan bucket: the file is over the circle's file limit (${maxBytes} bytes)`), { code: 'FILE_OVER_CAP' });
       }
       // the first copy under a key stays: a key is random, so one already held here is a replay or a spoil, never a file
       if (await blobs.get(key)) throw new Error('fan bucket: this device already holds a file under that key');

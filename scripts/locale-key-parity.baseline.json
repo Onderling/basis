@@ -38,7 +38,6 @@
     "circle.mij.col_shared",
     "circle.mij.new_persona_unavailable",
     "circle.noticeboard.attach",
-    "circle.noticeboard.attach_failed",
     "circle.noticeboard.attach_remove",
     "circle.pairedDevices.copied",
     "circle.pairedDevices.copy",

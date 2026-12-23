@@ -7204,6 +7204,10 @@
       "text": "Couldn’t attach that image.",
       "doc": "S5 — image encode failed."
     },
+    "attach_type_refused": {
+      "text": "That kind of file cannot be added. You can add: {{types}}.",
+      "doc": "Shown when a picked file is of a type that cannot be attached; names the types that can (the one allowed list)."
+    },
     "attach_fetching": {
       "text": "Fetching the full image…",
       "doc": "S5 — recipient is fetching full bytes."

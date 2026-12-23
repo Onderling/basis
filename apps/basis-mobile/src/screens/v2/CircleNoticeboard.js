@@ -32,6 +32,7 @@ import { getCirclePodFetch } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
 import { viewCircleFile, forgetPostFiles } from '../../../../basis/src/v2/circleFileView.js';
+import { attachRefusal } from '../../../../basis/src/v2/attachmentEncoder.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -57,6 +58,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [errorVars, setErrorVars] = useState({});
   const [myWebid, setMyWebid] = useState(null);
   const [replyingTo, setReplyingTo] = useState(null);
   const [replyText, setReplyText] = useState('');
@@ -149,7 +151,11 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
       // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
       const att = await pickAndEncodeImage({ maxBytes: FAN_FILE_MAX_BYTES });
       if (att) setAttachment(att);
-    } catch { setError('circle.noticeboard.post_failed'); }
+    } catch (err) {
+      // the same words as web: a type outside the one list names what is allowed (attachRefusal)
+      const refusal = attachRefusal(err);
+      setError(refusal.key); setErrorVars(refusal.vars);
+    }
   }, []);
 
   const submitPost = useCallback(async () => {
@@ -157,7 +163,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
     if ((!body && !attachment) || typeof callSkill !== 'function') return;
     const dueAt = intent === 'lend' && dueText ? Date.parse(dueText) : undefined;
     const pending = attachment;
-    setError(false); setBusy(true);
+    setError(false); setErrorVars({}); setBusy(true);
     // the words stay in the field until the post lands (the rule both shells follow); a refusal leaves them, and says why
     const { landed, failureKey } = await sendKeepingWords(() => callSkill('pinboard', 'postRequest', {
       intent, text: body,
@@ -281,7 +287,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
       )}
       </>)}
       {busy && <Text style={styles.busy}>{t('circle.noticeboard.posting')}</Text>}
-      {error && <Text style={styles.error}>{t(error)}</Text>}
+      {error && <Text style={styles.error}>{t(error, errorVars)}</Text>}
 
       {posts.length === 0 ? (
         <Text style={styles.empty}>{t('circle.noticeboard.empty')}</Text>

@@ -663,7 +663,7 @@ export const PLUS_POOL_SLICE_MS = param({ key: 'assistant.plusPoolSliceMs', scop
 
 // The pools already read, by what they were read against (the circles as the "+" reads them, the language): opening
 // the "+" again with the same circles reads nothing. A few kept (another language, a circle added and removed).
-const POOLS_KEPT = 4;
+export const PLUS_POOLS_KEPT = param({ key: 'assistant.plusPoolsKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
 const keptPools = new Map();
 const poolKey = ({ circles, manifestsByOrigin, lang }) => JSON.stringify([lang ?? null, Object.keys(manifestsByOrigin ?? {}).sort(),
   (circles ?? []).map((c) => [c?.id ?? null, c?.name ?? null, c?.unnamed === true, Object.keys(c?.manifestsByOrigin ?? {}).sort(), c?.availability ?? null, c?.lists ?? null])]);
@@ -690,7 +690,7 @@ export async function plusSuggestionPoolInSlices(o = {}, { sliceMs = PLUS_POOL_S
   }
   if (key !== null) {
     keptPools.set(key, out);
-    if (keptPools.size > POOLS_KEPT) keptPools.delete(keptPools.keys().next().value);
+    if (keptPools.size > PLUS_POOLS_KEPT) keptPools.delete(keptPools.keys().next().value);
   }
   return out;
 }

@@ -96,6 +96,13 @@ catalogue baseline until it is.
   `broadcastCircleMedia` narrowed to the asker, only to a member on its own roster, only for a file it holds, and one
   asker once per key per few minutes (`circleMedia.answerEveryMs`). The ask is a tap on the file (`circleFileView.js`
   `viewCircleFile`, web and phone): the thumbnail shows marked waiting, and the picture takes its place when it comes.
+- **A file over the fan's cap stays with the poster** (`circleMediaFan.js` `createFanMediaBucket`, `keepFannedMedia`): a
+  file between the cap and `circleMedia.askedFileMaxBytes` (5 MB) is kept on the poster's device and not fanned; a member
+  gets it only by the ask above. The tap notes the ask on this device's bucket first (`bucket.expect`), and the member's
+  door keeps a file over the cap only as the answer to that ask, for that circle, once. The answer travels in chunks (the
+  secure agent's `peerChunking.js`); its reassembler holds no more for one transfer than such an answer
+  (`CHUNK_TRANSFER_MAX_CHARS`, handed by `realAgent` as `chunkMaxTransferChars`). The box keeps only what is fanned, so
+  it does not keep these.
 - **The box keeps a circle's files** (`apps/basis/bin/device-runner.mjs`, `attachmentBlobStore.js` `createFileBlobStore`):
   what a member fans is kept on the box's disk, sealed at rest, and a member who missed a file can ask the box, which
   answers by the same rules as a phone. A post deleted on a device takes its files from that device only

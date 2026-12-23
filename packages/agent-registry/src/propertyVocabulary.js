@@ -34,8 +34,10 @@ export function isPropertyType(t) { return PROPERTY_TYPES.includes(t); }
  * @param {string[]} [d.ladder=null]                rung names, COARSEST→finest (null = no ladder)
  * @param {(value:any, rung:?string)=>any} [d.coarsen=null]  coarsen a value to a rung (default: identity)
  * @param {string} [d.sensitivity='normal']         'normal' | 'sensitive' | 'special-category'
+ * @param {(released:any)=>(string|undefined)} [d.releaseKey=null]  the key a released value goes under, where the
+ *   property's own key would say more than the value does; undefined = it is not released at all
  */
-export function descriptor({ key, type = 'scalar', ladder = null, coarsen = null, sensitivity = 'normal' } = {}) {
+export function descriptor({ key, type = 'scalar', ladder = null, coarsen = null, sensitivity = 'normal', releaseKey = null } = {}) {
   if (typeof key !== 'string' || !key) throw new TypeError('descriptor: key required');
   if (!isPropertyType(type)) throw new RangeError(`descriptor: unknown type ${JSON.stringify(type)}`);
   if (ladder != null && (!Array.isArray(ladder) || ladder.some((r) => typeof r !== 'string'))) {
@@ -48,6 +50,7 @@ export function descriptor({ key, type = 'scalar', ladder = null, coarsen = null
     ladder: ladder ? Object.freeze([...ladder]) : null,
     coarsen: coarsen || null,
     sensitivity,
+    releaseKey: typeof releaseKey === 'function' ? releaseKey : null,
   });
 }
 
@@ -67,15 +70,14 @@ export function createVocabulary(descriptors = []) {
     keys: () => [...byKey.keys()],
     /**
      * Coarsen a value for `key` to `rung`. Uses the descriptor's coarsen fn when present;
-     * otherwise returns the value unchanged (the rung is then only a label). A value shape
-     * the coarsen fn doesn't understand is returned as-is (never throws) — coarsening is a
-     * privacy REDUCTION, so "couldn't coarsen" must never accidentally reveal MORE than asked;
-     * callers gate on the descriptor when that matters.
+     * otherwise returns the value unchanged (the rung is then only a label). Never throws: a
+     * coarsen fn that fails gives undefined, which a release withholds — coarsening is a
+     * privacy REDUCTION, so "couldn't coarsen" never reveals MORE than asked.
      */
     coarsen: (k, value, rung) => {
       const d = byKey.get(k);
       if (!d?.coarsen) return value;
-      try { return d.coarsen(value, rung ?? null); } catch { return value; }
+      try { return d.coarsen(value, rung ?? null); } catch { return undefined; }
     },
   });
 }

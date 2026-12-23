@@ -707,7 +707,7 @@ rung. Everything else is ABSENT (default-withhold, no marker). Pure.
 - `contextId` `string`
 - `[vocabulary]` `object` — a createVocabulary(...) — for coarsening (optional)
 
-**Returns:** `object` — { [key]: releasedValue } for enabled + resolvable keys only
+**Returns:** `object` — { [key]: releasedValue } for enabled + resolvable keys only (a coarsened value may go under its descriptor's own `releaseKey`)
 
 ### `changedReleaseKeys`
 
@@ -1766,6 +1766,9 @@ the `full` rung releases the item itself; `category` — and any null/unknown ru
 `{ categoryId }` ONLY (text/tags dropped; a user-picked `item.categoryId` wins over
 derivation; no match → `{ categoryId: null }`, which reveals nothing).
 
+A category goes out under a key of its own (`offering-category:<id>`): an offering's own key is made from its words.
+Two in one category are then one entry, and one that fits no category is not released.
+
 **Parameters**
 
 - `[key='offering']` `string`
@@ -2159,7 +2162,7 @@ True iff `t` is one of the PROPERTY_TYPES.
 **Kind:** function · **Import:** `descriptor` from `'@onderling/agent-registry'`
 
 ```js
-descriptor({ key, type = 'scalar', ladder = null, coarsen = null, sensitivity = 'normal' } = {})
+descriptor({ key, type = 'scalar', ladder = null, coarsen = null, sensitivity = 'normal', releaseKey = null } = {})
 ```
 
 Build a validated, frozen descriptor for one property key.
@@ -2172,6 +2175,7 @@ Build a validated, frozen descriptor for one property key.
 - `[d.ladder=null]` `string[]` — rung names, COARSEST→finest (null = no ladder)
 - `[d.coarsen=null]` `(value:any, rung:?string)=>any` — coarsen a value to a rung (default: identity)
 - `[d.sensitivity='normal']` `string` — 'normal' | 'sensitive' | 'special-category'
+- `[d.releaseKey=null]` `(released:any)=>(string|undefined)` — the key a released value goes under, where the property's own key would say more than the value does; undefined = it is not released at all
 
 ### `createVocabulary`
 
@@ -2203,6 +2207,29 @@ Re-registration is idempotent (CAS upsert keyed on `agentId`).
 - `args` `object` — `{ pseudoPod, podDeviceId, agent, opts?, onError? }`
 
 **Returns:** `Promise<object|null>` — the live registry handle, or `null` on failure
+
+## `src/releaseVocabulary.js`
+
+### `releaseVocabulary`
+
+**Kind:** function · **Import:** `releaseVocabulary` from `'@onderling/agent-registry'`
+
+```js
+releaseVocabulary({ getProfile, profileId, defaultProfileId = null, policy, contextId })
+```
+
+_No JSDoc block in the source (recorded gap — see the coverage table)._
+
+**Parameters**
+
+- `a` `object`
+- `a.getProfile` `(id: string) => (object|null)`
+- `a.profileId` `string`
+- `[a.defaultProfileId]` `string|null`
+- `a.policy` `object` — the persona's disclosure policy
+- `a.contextId` `string`
+
+**Returns:** `object` — a `createVocabulary(...)`
 
 ## `src/request.js`
 

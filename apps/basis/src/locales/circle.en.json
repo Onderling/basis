@@ -1665,6 +1665,20 @@
       "text": "Ask the circle: “{{text}}”?",
       "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
     },
+    "plus_circle_confirm": {
+      "text": "Put “{{line}}” in as {{act}}?",
+      "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."
+    },
+    "plus_card_act": {
+      "calendar_addEvent": {
+        "text": "an appointment in the circle's calendar",
+        "doc": "What a \"+\" line becomes in a circle's calendar, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      },
+      "tasks_addTask": {
+        "text": "a chore for the circle",
+        "doc": "What a \"+\" line becomes in a circle's chores, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      }
+    },
     "plus_circle_ask": {
       "text": "“{{line}}”: in which circle?",
       "doc": "The \"+\" line reads to an act more than one of the person's circles holds: the card asks which circle (one button per circle, and Cancel); nothing runs until one is chosen."

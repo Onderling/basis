@@ -44,6 +44,12 @@ const asksOf = (deviceBlobs) => { let s = asksByStore.get(deviceBlobs); if (!s) 
 /** What the sealed text of a file at the cap may weigh: base64 (4/3) and the seal's framing, with room. */
 const sealedCeiling = (maxBytes) => Math.ceil(maxBytes * 4 / 3 * 1.1) + 4096;
 
+/**
+ * The most the secure agent's reassembler holds for one chunked transfer: the answer that carries a file at the asked
+ * limit (its sealed text and the answer's few fields). realAgent hands it to every shell's agent.
+ */
+export const CHUNK_TRANSFER_MAX_CHARS = sealedCeiling(ASKED_FILE_MAX_BYTES) + 64 * 1024;
+
 /** A bucket key as uploadBlob makes them (opaque, random): nothing that could name a path. */
 const KEY_SHAPE = /^[A-Za-z0-9_-]{8,128}$/;
 

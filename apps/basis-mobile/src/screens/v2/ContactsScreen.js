@@ -16,6 +16,7 @@ import { useTheme } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
 import FaceView from './FaceView.js';
 import { splitShownHidden, loadContactRoster, sealedContactNameStore } from '../../../../basis/src/v2/contactsSource.js';
+import { FEEDBACK_CARD } from '../../core/feedbackCard.js';
 // Circles and Contacts are one kind of list: one row, one header, one name filter (web parity: web/v2/listRow.js)
 import { contactRowView, filterByName } from '../../../../basis/src/v2/listRows.js';
 import { ListRow, ListHeader, LIST_FACE_SIZE } from './ListRow.js';
@@ -75,7 +76,7 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   const reload = useCallback(async () => {
     // The one Contacten read (web parity): the graph less aliases and my own addresses, the book, merged, and every
     // contact with a pair roster here named by what they said on it.
-    try { const all = await loadContactRoster({ peerGraph, agent: bundle?.agent ?? null, callSkill, names: contactNames }); const kept = typeof keep === 'function' ? keep(all) : all; setContacts(withHelpContact(kept, { t, available: helpAvailable })); }
+    try { const all = await loadContactRoster({ peerGraph, agent: bundle?.agent ?? null, callSkill, names: contactNames, feedbackCard: FEEDBACK_CARD }); const kept = typeof keep === 'function' ? keep(all) : all; setContacts(withHelpContact(kept, { t, available: helpAvailable })); }
     catch { setContacts([]); }
     try { setRequests(messageRequestRows((await callSkill?.('pinboard', 'listMessageRequests', {}))?.requests ?? [])); } catch { setRequests([]); }
   }, [peerGraph, callSkill, contactNames, helpAvailable]);

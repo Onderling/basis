@@ -10,8 +10,9 @@
 // Decisions screen, reached from the circle's menu (the alpha had trimmed that entry: L887 brought it back).
 // Runs against the RELEASE APK; deletes the app, so emulator only. The member's half: governanceProposal.test.js.
 
-const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
+const { tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
+const { answerRelayQuestion } = require('./support/makeCircle');
 
 const NAME = `Beheer ${Date.now().toString(36)}`;
 let peer = null;
@@ -62,12 +63,7 @@ describe('governance on the phone — the admin sees a signed report and removes
       await new Promise((r) => setTimeout(r, 600));
     }
     await element(by.id('create-group-create')).tap();
-    const first = await firstOf([by.id('relay-question'), by.id('invite-link')], 60_000);
-    if (first === 0) {
-      await element(by.id('relay-question-input')).replaceText(peer.ready.relayUrl);
-      await tapSoon(by.id('relay-question-save'));
-      await new Promise((r) => setTimeout(r, 2000));   // one modal closes as the next opens
-    }
+    await answerRelayQuestion(peer.ready.relayUrl, 60_000);
     await soon(by.id('invite-link'), 60_000);
     const link = String((await element(by.id('invite-link')).getAttributes())?.text ?? '').trim();
     if (!link.startsWith('onderling-')) throw new Error(`the invite card's link reads ${JSON.stringify(link)}`);
@@ -98,6 +94,9 @@ describe('governance on the phone — the admin sees a signed report and removes
 
   it('the phone, the admin, lets the members decide removals (its Decisions screen)', async () => {
     await openFromMenu('governance', 'circle-governance');
+    // the admin's settings paint once the screen has read the circle's roles (load); scrolling a page still too short to
+    // scroll gives up at once, so wait for the setting to EXIST first
+    await waitFor(element(by.id('gov-setting-removeMember'))).toExist().withTimeout(20_000);
     await waitFor(element(by.id('gov-setting-removeMember-member-vote'))).toBeVisible().whileElement(by.id('circle-governance')).scroll(300, 'down');
     await element(by.id('gov-setting-removeMember-member-vote')).tap();
     await new Promise((r) => setTimeout(r, 1500));
@@ -120,7 +119,8 @@ describe('governance on the phone — the admin sees a signed report and removes
     }
     if (!found) throw new Error('the admin panel never offered a remove control for Bram');
     await element(removeBtn).atIndex(0).tap();
-    await tapSoon(by.text('Confirm'), 10_000);   // the confirm the op declares
+    // the confirm the op declares
+    if (!await tapAlertButton('Confirm', 10_000)) throw new Error('the removal asked for no confirm');
     await new Promise((r) => setTimeout(r, 3000));
     peer.send({ do: 'my-circles' });
     const proposed = await peer.next('my-circles', () => true, 30_000);

@@ -6,7 +6,7 @@
 // them, and the sheet says what it did. Bram's own store has melk on Boodschappen. Web twin:
 // apps/basis/test-browser/plus-circle-act.spec.js. Release APK, emulator only.
 
-const { launch, isVisible, soon, tapSoon, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
+const { adbSerial, launch, isVisible, soon, tapSoon, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
 const { pressPlusChat } = require('./support/plusWalk');
 const { startPeer, joinByInvite, peerListsHold, listsTabReached } = require('./support/peer');
 
@@ -25,8 +25,8 @@ async function typeLine(text) {
   await element(by.id('vandaag-plus-line')).clearText();
   await element(by.id('vandaag-plus-line')).tap();
   await new Promise((r) => setTimeout(r, 2000));   // the keyboard up and the field focused before the keys come
-  const serial = process.env.ANDROID_SERIAL || 'emulator-17110';
-  execFileSync('adb', ['-s', serial, 'shell', 'input', 'text', text.replace(/ /g, '%s')]);
+  const serial = adbSerial();
+  execFileSync('adb', [...(serial ? ['-s', serial] : []), 'shell', 'input', 'text', text.replace(/ /g, '%s')]);
   await new Promise((r) => setTimeout(r, 1500));
   // the words are in the line before Read (a probe that cannot say this would blame the read). On a phone whose keyboard
   // did not come up (the Samsung) the adb keys go nowhere: then Detox types them, key by key, which also fires the change.

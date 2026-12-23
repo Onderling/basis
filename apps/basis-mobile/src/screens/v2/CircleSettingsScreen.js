@@ -466,7 +466,7 @@ export default function CircleSettingsScreen({
                         onValueChange={(v) => runControl(ctl.opId, { [ctl.arg]: v })} testID={`control-${ctl.id}-switch`} />
                     </View>
                     {ctl.hintKey ? <Text style={styles.hintText}>{t(ctl.hintKey)}</Text> : null}
-                    {!cs.enabled && ctl.disabledHintKey ? <Text style={styles.note}>{t(ctl.disabledHintKey)}</Text> : null}
+                    {!cs.enabled && (cs.hintKey || ctl.disabledHintKey) ? <Text style={styles.note}>{t(cs.hintKey || ctl.disabledHintKey)}</Text> : null}
                   </View>
                 );
               }
@@ -480,7 +480,7 @@ export default function CircleSettingsScreen({
                       onValueChange={(v) => patch({ [ctl.policyField]: v })} testID={`control-${ctl.id}-switch`} />
                   </View>
                   {ctl.hintKey ? <Text style={styles.hintText}>{t(ctl.hintKey)}</Text> : null}
-                  {!cs.enabled && ctl.disabledHintKey ? <Text style={styles.note}>{t(ctl.disabledHintKey)}</Text> : null}
+                  {!cs.enabled && (cs.hintKey || ctl.disabledHintKey) ? <Text style={styles.note}>{t(cs.hintKey || ctl.disabledHintKey)}</Text> : null}
                 </View>
               );
             })}
@@ -498,7 +498,7 @@ export default function CircleSettingsScreen({
           <Text style={styles.advancedToggleText}>{advancedOpen ? '▾' : '▸'} {t('circle.settings.advanced')}</Text>
         </Pressable>
         {/* the folded group, in one place (web parity: the <details> fold sits below the essentials) */}
-        {ENUM_AXES.filter((axis) => isAdvancedSetting(`axis:${axis}`)).map((axis) => (
+        {ENUM_AXES.filter((axis) => advancedOpen && isAdvancedSetting(`axis:${axis}`)).map((axis) => (
           <View key={axis}>
             <Text style={styles.section}>{t(`circle.settings.${axis}`)}</Text>
             {CIRCLE_POLICY_ENUMS[axis].map((opt) => {

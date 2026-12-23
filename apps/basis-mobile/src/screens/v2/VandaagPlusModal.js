@@ -83,7 +83,15 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   // is the general self's (as the door reads it); with several, none until the sheet's question is answered
   const turnsSelf = conversationSelf(asSelf, Array.isArray(selves) ? selves.length : 0);
   const shownTurns = typeof turns === 'function' ? (turnsSelf ? turns(turnsSelf) : []) : turns;
-  const [line, setLine] = useState('');
+  const [line, setLineState] = useState('');
+  // What the line holds NOW, set in the same event that changes it: a Read (or Enter) right after the last keystroke runs
+  // the `read` of the render before that keystroke landed, whose `line` was still the old one (the phone walk: the change
+  // and the press 47 ms apart, an empty line read, the person's words never in the thread). The web reads the field itself.
+  const lineNow = useRef('');
+  const setLine = (next) => {
+    if (typeof next !== 'function') { lineNow.current = next; setLineState(next); return; }
+    setLineState((cur) => { const v = next(cur); lineNow.current = v; return v; });
+  };
   const [card, setCard] = useState(null);
   const [done, setDone] = useState(null);
   const [opening, setOpening] = useState(null);
@@ -132,7 +140,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
     setDone(null);
     // the ticked self goes with the line: the person's own lists are read and written as that self
     // a slow model is said while the person waits ("even geduld"); its answer replaces it (web twin: circleApp.js)
-    const r = await onRead?.(line, asSelf, { onSlow: () => { setDone(t('circle.bot.slow')); setError(null); } });
+    const r = await onRead?.(lineNow.current, asSelf, { onSlow: () => { setDone(t('circle.bot.slow')); setError(null); } });
     setCard(r?.card && Array.isArray(r.card.to) && r.card.to.length ? r.card : null);
     // the question gives way once the thread holds its answer (shared rule; the web repaints its line empty)
     setLine((cur) => assistantLineAfterRead(cur, r));

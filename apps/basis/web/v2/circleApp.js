@@ -10599,6 +10599,7 @@ async function boot() {
       podWebId: () => circleOwnerWebId,
       // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
       inviteExchange: agent.inviteExchange ?? null,
+      relayPending: () => agent.relay?.status !== 'idle',   // no connection point at all: a join without a route is told at once
     });
     // pinboard's own store is NOT attached to the person's pod: the write-through never reached a pod in this app
     // (no pod routing on the bundle, so the first flush refused a mem:// key and the store's cache went offline), and

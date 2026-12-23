@@ -1011,6 +1011,7 @@ export async function bootAgentBundle(opts = {}) {
     podWebId: () => opts.podWebId?.() ?? null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
+    relayPending: () => agent.relay?.status !== 'idle',   // no connection point at all: a join without a route is told at once
   });
   pairSeams.sendPeerRedeem = sendPeerRedeem;
 

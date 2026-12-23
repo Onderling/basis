@@ -842,6 +842,7 @@ if (relayUrl) {
     podWebId: () => null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
+    relayPending: () => agent.relay?.status !== 'idle',   // no connection point at all: a join without a route is told at once
   });
   // After a join: presence in the new circle (the per-circle address on the relay, the announce) and the lanes'
   // catch-up — `registerCirclePresence` is defined below and runs at connect; a join later re-runs it for the one circle.

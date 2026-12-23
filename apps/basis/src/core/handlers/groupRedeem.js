@@ -287,6 +287,10 @@ export function makeSendGroupRedeemRequest({
   // The agent's invite-exchange registrations (`agent.inviteExchange`): the request to the invite's address may leave on
   // the person key for this redeem's lifetime (the send gate's person-key allowlist), released on answer/timeout/error.
   inviteExchange = null,
+  // () => boolean — is a relay up or coming up on this device (the agent's relay status is not idle)? With none, and no
+  // relay named by the invite, no route that carries this self's address can appear within the wait (a local network
+  // carries only the device's own key), so the joiner is told at once. Absent: the redeem waits, as before.
+  relayPending = null,
 } = {}) {
   if (typeof sendPeer !== 'function') {
     throw new Error('makeSendGroupRedeemRequest: sendPeer required');
@@ -420,6 +424,17 @@ export function makeSendGroupRedeemRequest({
         }
       };
       if (!(await attempt())) {
+        // nothing can bring a route that carries this self: say so now, not after the wait
+        let mayCome = true;
+        try { mayCome = typeof relayPending !== 'function' || !!relayPending() || !!points.points; } catch { mayCome = true; }
+        if (noOwnRoute && !mayCome) {
+          const entry = pendingMap.get(requestId);
+          over = true;
+          if (entry) { clearTimeout(entry.timer); pendingMap.delete(requestId); }
+          logger.warn?.(`[group-redeem] no route that carries this self's address to ${who}…, and no connection point: not sent`);
+          entry?.reject(Object.assign(new Error('no-own-route'), { reason: 'no-own-route' }));
+          return promise;
+        }
         logger.warn?.(`[group-redeem] no route that carries this self's address to ${who}… yet: trying again within the wait`);
         (async () => {
           while (!over) {

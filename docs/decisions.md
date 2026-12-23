@@ -3607,3 +3607,5 @@ copies are theirs, as the post they already read is.
 
 **Not:** a delete that reaches other devices (a member who has the file keeps it, as they keep the post's words); a box
 that keeps what no member posted.
+
+Limits for a person: changed, Files in a circle

@@ -11,7 +11,8 @@ import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
 } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
-import { createFanMediaBucket, makeCircleMediaPeerHandler } from '../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, makeCircleMediaPeerHandler, FAN_SEALED_MAX_CHARS } from '../src/v2/circleMediaFan.js';
+import { MAX_ENVELOPE_BYTES } from '@onderling/core';
 
 const soon = (fn, timeout = 20_000) => until(async () => ((await fn()) ? true : null), { timeout, step: 200 }).catch(() => null);
 // a test seal (the real one's sentinel, the text in base64): this test is about the carry, the seal has its own
@@ -62,6 +63,27 @@ describe('over a relay', () => {
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
     expect(bytes.length).toBe(file.length);
     expect(bytes[1234]).toBe(file[1234]);
+  }, 60_000);
+
+  // THE CAP AGAINST THE WIRE: the largest sealed text the bucket sends (a file at the cap, as a post seals it) goes out
+  // as circle-media-bytes, and the fan seals it again for each member. No frame Anna hands the relay may be over the
+  // envelope limit (the relay refuses those), and the file still reaches Bram.
+  it('a file at the cap fits the wire: every frame within the envelope limit, and it arrives', async () => {
+    const frames = [];
+    const stop = relay.tapBoth((raw, _no, dir) => { if (dir === 'in') frames.push(Buffer.byteLength(typeof raw === 'string' ? raw : Buffer.from(raw))); });
+    const key = `atcap${Date.now().toString(36)}`;
+    // the test seal is `fp1:` + base64, so this many plain characters make exactly the bucket's ceiling
+    const sealed = sealer('x'.repeat(Math.floor((FAN_SEALED_MAX_CHARS - 4) / 4) * 3));
+    expect(sealed.length).toBeLessThanOrEqual(FAN_SEALED_MAX_CHARS);
+    expect(sealed.length).toBeGreaterThan(FAN_SEALED_MAX_CHARS - 8);
+    const before = frames.length;
+    await anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key, sealed });
+    const arrived = await soon(() => bram.blobs.m.has(key), 40_000);
+    stop();
+    const sent = frames.slice(before);
+    expect(sent.length, 'nothing reached the relay').toBeGreaterThan(0);
+    expect(Math.max(...sent), `largest frame of ${sent.length}`).toBeLessThanOrEqual(MAX_ENVELOPE_BYTES);
+    expect(arrived, `not kept on Bram's device; refused: ${bram.refused.join(',')}`).toBe(true);
   }, 60_000);
 
   it("a member's second copy under a key Bram holds does not replace his: the file still opens", async () => {

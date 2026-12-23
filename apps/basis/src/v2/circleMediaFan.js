@@ -34,6 +34,8 @@ const SEAL_GROWTH = 64 / 27;
 const SEAL_FRAMING = 2048;
 /** What the sealed text of a file at the cap may weigh. */
 const sealedCeiling = (maxBytes) => Math.ceil(maxBytes * SEAL_GROWTH) + SEAL_FRAMING;
+/** The most sealed text one fanned file may be: what the bucket sends at most, and what a member keeps at most. */
+export const FAN_SEALED_MAX_CHARS = sealedCeiling(FAN_FILE_MAX_BYTES);
 
 /** A bucket key as uploadBlob makes them (opaque, random): nothing that could name a path. */
 const KEY_SHAPE = /^[A-Za-z0-9_-]{8,128}$/;

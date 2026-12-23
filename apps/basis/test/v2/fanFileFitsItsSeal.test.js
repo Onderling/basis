@@ -39,6 +39,8 @@ describe('the fan cap and the bucket agree, through the real seal', () => {
   it('a picture a tenth over the cap is refused (the allowance is not loose)', async () => {
     const r = await postPicture(Math.ceil(FAN_FILE_MAX_BYTES * 1.1));
     expect(r.landed).toBe(false);
-    expect(r.error).toMatch(/over the circle's file limit/);
+    // said as the plain refusal (media.too_big), never the bucket's internal words
+    expect(r.error).toMatch(/too.big/);
+    expect(r.error).not.toMatch(/bucket|bytes/);
   });
 });

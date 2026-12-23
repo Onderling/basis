@@ -144,7 +144,7 @@ export async function createMediaEmbed(args, {
       media,
     });
   } catch (err) {
-    return { ok: false, error: tt('media.upload_failed', { error: err?.message ?? String(err) }) };
+    return { ok: false, error: mediaErrorText(err, t) };
   }
 
   // The canonical media item — `source` IS the manifest line, unchanged.
@@ -204,6 +204,14 @@ async function fileToBytes(file) {
     return new Uint8Array(await file.arrayBuffer());
   }
   throw new Error('unreadable file (no dataB64, no arrayBuffer)');
+}
+
+/** The line a person reads when a sealed upload fails: a refusal they can act on in plain words (a picture over the
+ *  circle's file cap), anything else as the upload failure with its reason. */
+export function mediaErrorText(err, t) {
+  const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
+  if (err?.code === 'FILE_OVER_CAP') return tt('media.too_big');
+  return tt('media.upload_failed', { error: err?.message ?? String(err) });
 }
 
 /**

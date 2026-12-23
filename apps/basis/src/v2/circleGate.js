@@ -26,7 +26,7 @@ import { mockTasksManifest, mockPinboardManifest, mockFolioManifest } from '../c
 import { calendarManifest } from '../../../calendar/manifest.js';
 import { CIRCLE_GATE_TRAIL, DEFAULT_GATE_LOCALE } from './circleGateLexicon.js';
 import { readDayAndTime } from '../forms/parseDate.js';
-import { compileGateWords, GATE_WORDS, helpQuestionOpeners, listWords } from './gateWords.js';
+import { compileGateWords, GATE_WORDS, helpQuestionOpeners, listWords, notStockWords } from './gateWords.js';
 import { compilePhrase } from './gatePhrases.js';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 
@@ -183,7 +183,7 @@ const GATE_RULES = [
   // "we hebben geen eieren meer": what ran out goes on the shopping list (its role, never a name); one thing only
   { id: 'lists.addToList.ranOut', name: 'lists:addToList(ran-out)', build: (m, _t, { shopping }) => {
     const items = splitItems(String(m.items ?? '').replace(/[.!?]+$/, ''));
-    return shopping && items.length === 1 ? { opId: 'addToList', args: { list: shopping, text: items[0] } } : null;
+    return shopping && items.length === 1 && !notStockWords().has(items[0].toLowerCase()) ? { opId: 'addToList', args: { list: shopping, text: items[0] } } : null;
   } },
   // "wat hebben we nodig?" — the shopping list (the template's shopping role, never a name)
   { id: 'lists.listEntries.need', name: 'lists:listEntries(what-we-need)', build: (_m, _t, { shopping }) => (shopping ? { opId: 'listEntries', args: { list: shopping } } : null) },

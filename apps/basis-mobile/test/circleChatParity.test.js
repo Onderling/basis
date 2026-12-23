@@ -22,6 +22,7 @@ const chatScreen = read('../src/screens/ChatScreen.js');
 const launcher   = read('../src/screens/v2/CircleLauncherScreen.js');
 const appJs      = read('../App.js');
 const webShell   = read('../../basis/web/v2/circleApp.js');
+const circleLine = read('../../basis/src/v2/circleLine.js');
 const webView    = read('../../basis/web/v2/circleView.js');
 const mobileChip = read('../src/rn/DeliveryChip.js');
 
@@ -44,10 +45,13 @@ describe('circle chat — no inbox, card-fan parity (web ≡ mobile)', () => {
   });
 
   it('BOTH shells thread `card` through the shared circle fan helper', () => {
-    // The agreement: the shared broadcastCircleFanOut receives the embed card on both platforms.
-    const mobileFan = launcher.slice(launcher.indexOf('broadcastCircleFanOut({'));
-    expect(mobileFan.slice(0, 300)).toMatch(/\bcard\b/);
-    const webFanIdx = webShell.indexOf('broadcastCircleFanOut({');
+    // The agreement: the one fan of a circle line (circleLine.js, over the shared broadcastCircleFanOut) receives the
+    // embed card on both platforms, and hands it on.
+    const mobileFanIdx = launcher.indexOf('fanCircleLine({');
+    expect(mobileFanIdx).toBeGreaterThan(-1);
+    expect(launcher.slice(mobileFanIdx, mobileFanIdx + 300)).toMatch(/\bcard\b/);
+    expect(circleLine).toMatch(/broadcastCircleFanOut\(\{[^}]*\bcard\b/);
+    const webFanIdx = webShell.indexOf('fanCircleLine({');
     expect(webFanIdx).toBeGreaterThan(-1);
     expect(webShell.slice(webFanIdx, webFanIdx + 300)).toMatch(/\bcard\b/);
     // And the mobile retry re-fans the ORIGINAL card, exactly like web's retry.

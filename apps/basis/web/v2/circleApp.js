@@ -377,7 +377,8 @@ import { runFind } from '../../src/find.js';
 // time by circleView to surface pending/failed icons.
 import { createAppDeliveryMap } from '../../src/v2/deliveryState.js';
 // Phase 2 — shared circle chat send primitives (optimistic event + best-effort fan-out), web + mobile.
-import { circleChatMessageEvent, broadcastCircleFanOut } from '@onderling/kring-host/circleBroadcast';
+import { circleChatMessageEvent } from '@onderling/kring-host/circleBroadcast';
+import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../src/v2/circleLine.js';
 import { makeKeyEventLogSink, recipientAddrsFromRoster, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 // "only you" vs "whole circle" — message scope (a data property; the badge renders it).
 import { scopeForReply } from '../../src/v2/messageScope.js';
@@ -5151,6 +5152,18 @@ function showVandaagPlus({ edit = null } = {}) {
     onCircleRun: async (circleId) => {
       const card = circleCard; circleCard = null;
       if (!card) return;
+      // a message to the circle: the one send of a circle line (the composer's own two steps), no op (phone twin)
+      if (card.message?.text) {
+        const name = (card.to ?? []).find((r) => r?.circleId === circleId)?.name ?? '';
+        await plusDoorNow().exchange({ asSelf }, async () => {
+          sendCircleLine({ eventLog, rawCallSkill, deliveryStateMap, circleId, text: card.message.text,
+            signStatement: (cid, mid) => _peerAgent?.chatRail?.signEntry?.(cid, mid) ?? null });
+          done = t('circle.vandaag.plus_message_sent', { name }); error = null;
+          return { done };
+        });
+        paint();
+        return;
+      }
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
       await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; });   // the yes by the door of the line, as the no is
@@ -8222,13 +8235,9 @@ function showCircle(id, circle, policy) {
       return;
     }
     const { embed, text } = r;
-    const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
-    const ts = Date.now();
     // Local append keeps the FULL embed (incl. `stored`); the fan-out's wire copy is
     // whitelist-projected inside broadcastCircleFanOut.
-    eventLog.append(circleChatMessageEvent({
-      msgId, ts, circleId: id, actor: LOCAL_ACTOR, text, scope: 'circle', card: embed,
-    }));
+    const { msgId, ts } = appendCircleLine({ eventLog, circleId: id, text, card: embed });
     rerender();
     broadcastFanOut({ msgId, text, ts, card: embed });
   }
@@ -8578,18 +8587,14 @@ function showCircle(id, circle, policy) {
     // A note is the bot's local answer to the person who asked — `botBubble` defaults it to scope
     // 'self', which is exactly right: `/whoami` carries a session id and nobody else's business.
     if (out.kind === 'note') { _circleRender?.botBubble(out.text); return; }
-    const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
-    const ts = Date.now();
     // The card's own row actions — claim the task, RSVP the event, share it on. A card without them is
     // a picture of a thing; with them it is the thing, which is the whole reason a card beats a line of
     // text. The buttons are the manifest's answer (`computeEmbedButtons`), not this shell's.
     let buttons;
     try { buttons = computeEmbedButtons({ manifestsByOrigin: circleManifestsByOrigin ?? {}, embed: out.card }); }
     catch { buttons = undefined; }
-    eventLog.append(circleChatMessageEvent({
-      msgId, ts, circleId: id, actor: LOCAL_ACTOR, text: out.text, scope: 'circle', card: out.card,
-      buttons: buttons?.length ? buttons : undefined,
-    }));
+    const { msgId, ts } = appendCircleLine({ eventLog, circleId: id, text: out.text, card: out.card,
+      buttons: buttons?.length ? buttons : undefined });
     rerender();
     broadcastFanOut({ msgId, text: out.text, ts, card: out.card });
   }
@@ -8676,7 +8681,7 @@ function showCircle(id, circle, policy) {
     // Shared fan-out (Phase 2); onChange = web's rerender. `signStatement` is the chat lane's cutover
     // hook: the already-appended entry is signed in place and the SIGNED statement fans (receivers
     // verify at their rail); without a rail/circle key the legacy plain envelope goes, honestly.
-    broadcastCircleFanOut({
+    fanCircleLine({
       rawCallSkill, circleId: id, msgId, text, ts, card, deliveryStateMap, onChange: rerender,
       signStatement: (cid, mid) => _peerAgent?.chatRail?.signEntry?.(cid, mid) ?? null,
     });
@@ -9098,11 +9103,10 @@ function showCircle(id, circle, policy) {
         // fanning out; replies render into the circle stream via _circleRender. 
         // Optimistic local append + best-effort peer fan-out. The msgId is shared so receiver-side dedup
         // suppresses any echo. δ.2 tracks delivery state (pending → sent | failed) for the bubble icon.
-        const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
-        const ts    = Date.now();
         // A plain typed line fans out to the whole circle → scope 'circle'. (A line the bot
-        // intercepts as a command posts its OWN scoped reply; the user's words still went out.)
-        eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: id, actor: LOCAL_ACTOR, text: line, scope: 'circle' }));
+        // intercepts as a command posts its OWN scoped reply; the user's words still went out.) Step one of the one
+        // send of a circle line (`circleLine.js`, the "+" message takes the same); the bot or the fallback fans it.
+        const { msgId, ts } = appendCircleLine({ eventLog, circleId: id, text: line });
         rerender();
         // Task #13 Phase 2 — standing help Q&A. When the Onderling-bot is ADDRESSED in this circle (the
         // 1:1 help circle: always; a group: only when @-tagged, per the shared `botIsAddressed` gate),

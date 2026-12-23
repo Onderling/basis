@@ -110,3 +110,33 @@ test('"nieuwe taak gras maaien" in the "+" is a card, and its yes makes the chor
   await expect.poll(chores, { timeout: 15_000, message: 'the yes makes the chore in the circle' }).toContain('gras maaien');
   expect(errs, errs.join('\n')).toEqual([]);
 });
+
+// A MESSAGE TO THE CIRCLE from the "+" reaches everyone: a card naming the message, nothing said before the yes, and the
+// yes says it in the circle's conversation as the person, the way a typed line goes (Frits 2026-12-23).
+test('"stuur een bericht naar de kring: ik ben later" in the "+" is a card, and its yes says it in the circle', async ({ page }) => {
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
+  await bootCircle(page, 'Bericht Kring');
+  await page.locator('.circle-view__back').click();
+  await page.waitForTimeout(800);
+  const circleId = await page.locator('.circle-tile', { hasText: 'Bericht Kring' }).first().getAttribute('data-circle-id');
+  expect(circleId, 'the circle exists').toBeTruthy();
+
+  await page.locator('[data-tab="screens"]').first().click();
+  await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
+  await page.locator('.circle-vandaag__plus').dblclick();
+  await page.locator('.circle-vandaag-plus__line').fill('stuur een bericht naar de kring: ik ben vandaag later');
+  await page.locator('.circle-vandaag-plus__line').press('Enter');
+  const card = page.locator('.circle-vandaag-plus__card');
+  await expect(card, 'a message to everyone waits for a yes').toBeVisible({ timeout: 15_000 });
+  await expect(card).toContainText('ik ben vandaag later');
+  await card.locator(`.circle-vandaag-plus__card-in[data-circle-id="${circleId}"]`).click();
+  await expect(page.locator('.circle-vandaag-plus__turn--assistant').last(), 'the thread says where it went').toContainText('Bericht Kring', { timeout: 15_000 });
+
+  // the circle's conversation holds the line, as the person's own
+  await page.locator('.circle-vandaag-plus__close').first().click();
+  await page.locator('[data-tab="circles"]').click();
+  await page.locator('.circle-tile', { hasText: 'Bericht Kring' }).first().click();
+  await expect(page.locator('.circle-view').getByText('ik ben vandaag later'), 'the line is in the circle').toBeVisible({ timeout: 15_000 });
+  expect(errs, errs.join('\n')).toEqual([]);
+});

@@ -277,7 +277,9 @@ export function plusRead(line, { acts = PLUS_ACTS, manifestsByOrigin, now } = {}
   // a day alone makes a line an appointment, unless the line ASKS something ("wat is het weer morgen", "…?"): a question
   // is not an act, nor is a line that asks without one or tells someone to ask ("wie komt morgen", "vraag aan de kring").
   // The openers are the gate's own (`_help.questions`, `_help.asks`); an act word above still names its act.
-  const asks = /\?\s*$/u.test(text) || [...helpQuestionOpeners(), ...askOpeners()].some((o) => lower.startsWith(o));
+  // a line that names its place first ("Straat: vraag of …") asks the same: the opener is read after that name
+  const opens = lower.replace(/^[^:]{1,60}:\s*/u, '');
+  const asks = /\?\s*$/u.test(text) || [...helpQuestionOpeners(), ...askOpeners()].some((o) => lower.startsWith(o) || opens.startsWith(o));
   // …and unless what is left only POINTS back ("zet dat morgen om 10 in mijn agenda"): the fixed phrases cannot know
   // what "dat" is; the person's own model, which has the previous turns, reads it (none set: the "+" says so)
   // (a pointing word, and nothing else but the words around one: "onthoud dat de vuilnis dinsdag buiten gaat" says what)

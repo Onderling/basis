@@ -1,7 +1,12 @@
 {
   "pinboard.postRequest": {
-    "doc": "Post something to the noticeboard (an ask, an offer, a loan); the rest of the line is the post.",
+    "doc": "Post something to the noticeboard (an ask, an offer, a loan); the rest of the line is the post. \"Ask the circle whether/if …\" leads an ask: those words are not its text.",
     "verbs": [
+      "ask the circle whether",
+      "ask the circle if",
+      "ask the circle",
+      "ask whether",
+      "ask if",
       "post",
       "ask",
       "borrow"
@@ -12,7 +17,8 @@
     ],
     "examples": [
       "borrow a ladder",
-      "post a drill in"
+      "post a drill in",
+      "ask the circle whether someone can on Saturday"
     ]
   },
   "pinboard.listMyRequests": {

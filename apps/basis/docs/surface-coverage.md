@@ -139,7 +139,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `grantSurface` | grant-surface | · | · | · | · | · | · | · | · |  |
 |  | `revokeSurface` | revoke-surface | · | · | · | · | · | · | · | · |  |
 |  | `listSurfaceGrants` | list-surface-grants | read | · | · | · | · | · | · | · |  |
-| **pinboard** | `postRequest` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | post, ask, borrow, vraag, plaats, leen, bied aan |
+| **pinboard** | `postRequest` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | ask the circle whether, ask the circle if, ask the circle, ask whether, ask if, post, ask, borrow, vraag aan de kring of, vraag de kring of, vraag aan de kring, vraag de kring, vraag of, vraag, plaats, leen, bied aan |
 |  | `listOpenRequests` | list | read | ✅ | ✅ | · | · | · | · | · |  |
 |  | `listMyRequests` | list | read | ✅ | ✅ | ✅ | · | · | · | · | mine, mijn |
 |  | `respondToItem` | claim | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | help with, respond to, offer, ik help, help met, reageer op, bied hulp |

@@ -31,6 +31,8 @@
  * @returns {{ handlers: object, lanes: object, publishEvent: function }}
  */
 import { buildInboundWiring } from '../../../basis/src/v2/inboundWiring.js';
+import { followItemDelivery } from '../../../basis/src/v2/itemDelivery.js';
+import { setItemDelivery } from './itemDelivery.js';
 import { createShellReads } from '../../../basis/src/v2/burstWindow.js';
 import { makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState } from '../../../basis/src/v2/deliverySettings.js';
 import { makeGovernanceRail } from '../../../basis/src/v2/governanceAppWiring.js';
@@ -97,6 +99,9 @@ export function buildPhoneInboundWiring({
   if (deliveryStateMap && eventLog) {
     try { rehydrateDeliveryState({ eventLog, deliveryMap: deliveryStateMap, localActor: 'me' }); }
     catch { /* the live ladder still works from here on */ }
+    // …and the line under an item written here that has not left (web parity: circleApp composes the same follower)
+    try { setItemDelivery(followItemDelivery({ eventLog, deliveryMap: deliveryStateMap })); }
+    catch { /* an item then shows no line; it still syncs */ }
   }
 
   // A contact's turn that lands in its thread answers with the SAME delivery receipt a circle member sends, under the

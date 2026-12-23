@@ -50,6 +50,7 @@ import { renderCircleScreen } from './circleScreen.js';
 import { renderCircleNoticeboard } from './circleNoticeboard.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
 import { buildAttachControl, attachMenuWasOpen } from './attachControl.js';
+import { PICKABLE_MIMES } from '../../src/v2/attachmentEncoder.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { pickRowText } from '../../src/v2/rowText.js';
 import { embedButtonText } from '../../src/v2/replyEmbeds.js';
@@ -67,6 +68,7 @@ import { timeWords } from '../../src/v2/whenWords.js';
 
 export function renderCircleView(container, {
   circle = {},
+  itemDeliveryOf = null,   // (item) => the line under an item written here that has not left this device (followItemDelivery)
   noRelay = false,   // this device knows no relay: the composer says the message waits
   rows = [],
   onBack,
@@ -370,11 +372,12 @@ export function renderCircleView(container, {
     // means "host hasn't loaded yet" — show the empty-state for
     // a clean first paint.  circleScreen handles per-block status
     // (ok / empty / error) internally.
-    renderCircleScreen(body, { blocks: screenBlocks ?? [], t: tr, onAction: onScreenAction, onEmbedOpen });
+    renderCircleScreen(body, { blocks: screenBlocks ?? [], t: tr, onAction: onScreenAction, onEmbedOpen, deliveryOf: itemDeliveryOf });
   } else if (effectiveTab === 'noticeboard' && noticeboard) {
     // S1 #1 — the circle noticeboard (its own composer + post list).
     renderCircleNoticeboard(body, {
       posts:    noticeboard.posts ?? [],
+      deliveryOf: itemDeliveryOf,
       intent:   noticeboard.intent ?? 'ask',
       busy:     noticeboard.busy ?? false,
       t:        tr,
@@ -513,6 +516,8 @@ export function renderCircleView(container, {
     const attachControl = buildAttachControl({
       attachMenu, attachFileOpId,
       onAttach: onAttachMedia, onAttachCommand, onPinEntry,
+      // the circle's "+ → File" offers every type the one list stores (PDF, songs, voice notes, text), not pictures only
+      fileAccept: [...PICKABLE_MIMES].join(','),
       cls: (s) => `circle-view__${s}`,
       tr, menuLabelKey: 'circle.view.attach', open: kept?.menuOpen === true,
     });

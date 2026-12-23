@@ -170,8 +170,9 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
   // 2026-11-26: -1, `broadcastCircleRules` retired — nothing called it and its receivers' pending store was never
   // read; a rules change travels the rules-update lane → 93.
   // +1 broadcastCircleMedia (2026-12-22): a circle file's sealed bytes fan to the members beside the post → 94.
-  it('ships the full chat+slash surface (one pinboard manifest, 94 ops)', () => {
-    expect(pinboardManifest.operations.length).toBe(94);
+  // +1 askCircleMedia (2026-12-23): a member whose device missed a circle file asks the poster for it → 95.
+  it('ships the full chat+slash surface (one pinboard manifest, 95 ops)', () => {
+    expect(pinboardManifest.operations.length).toBe(95);
   });
 
   // No two ops may declare the same slash command (Part G hard guardrail

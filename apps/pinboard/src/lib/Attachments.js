@@ -95,10 +95,35 @@ export const MAX_NOTICEBOARD_BYTES_PER_ATT = param({ key: 'attachment.maxNoticeb
 // Flagged as a production-dead export (an unenforced cap) for review/cleanup.
 export const MAX_CHAT_BYTES_PER_ATT = 250_000;         // ~250 KB
 
-/** Allowed mime types. */
+/**
+ * THE ONE ALLOWED LIST (Frits 2026-12-23): the types an attachment is stored and sent as. The sender's encoder, the web
+ * picker and the refusal a person sees all read it (`@onderling-app/pinboard/lib/attachments`); nothing keeps a copy.
+ */
 export const ALLOWED_MIMES = Object.freeze(new Set([
   'image/jpeg', 'image/png', 'image/webp',
+  // sent as they are (no conversion): a PDF, a song or a voice note (an m4a is named two ways), plain text
+  'application/pdf',
+  'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/opus',
+  'text/plain',
 ]));
+
+/**
+ * What a person may PICK as a picture: the stored image types, plus those the sender converts to a JPEG still before
+ * anything leaves the device (a GIF goes as its first frame; an iPhone photo a browser hands over as HEIC is decoded and
+ * re-encoded). None of the added types is ever stored or sent.
+ */
+export const PICKABLE_IMAGE_MIMES = Object.freeze(new Set([
+  ...[...ALLOWED_MIMES].filter((m) => m.startsWith('image/')),
+  'image/gif', 'image/heic', 'image/heif',
+]));
+
+/** What a picker offers: every stored type, plus the pictures converted at the sender. */
+export const PICKABLE_MIMES = Object.freeze(new Set([...ALLOWED_MIMES, ...PICKABLE_IMAGE_MIMES]));
+
+/** The names a refusal shows for what may be picked, format names the same in every language: for a picture… */
+export const PICTURE_TYPE_NAMES = Object.freeze(['JPEG', 'PNG', 'WebP', 'GIF', 'HEIC']);
+/** …and for a file (a circle's "+ → File"): the pictures, then the types sent as they are. */
+export const ATTACH_TYPE_NAMES = Object.freeze([...PICTURE_TYPE_NAMES, 'PDF', 'MP3', 'M4A', 'OGG', 'TXT']);
 
 /**
  * Generate a fresh attachment id.  ULID-ish: time-prefixed +

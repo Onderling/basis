@@ -45,6 +45,16 @@ describe('received files, sealed at rest', () => {
     expect(await blobs.get('f1')).toBe(PHOTO);
   });
 
+  it('a file deleted on this device is gone from IndexedDB, through the seal (a post deleted here)', async () => {
+    setShellContentSeal(groupKeyStrategy({ groupKey: KEY }));
+    const blobs = sealedBlobStore(createAttachmentBlobStore());
+    await blobs.put('f9', PHOTO);
+    expect(await rawIdb('f9')).toBeTruthy();
+    await blobs.delete('f9');
+    expect(await rawIdb('f9')).toBeFalsy();
+    expect(await blobs.get('f9')).toBe(null);
+  });
+
   it('phone: the file written is not the file, and reads back as the file', async () => {
     setShellContentSeal(groupKeyStrategy({ groupKey: KEY }));
     const inner = memoryBlobs();

@@ -10,6 +10,7 @@
 
 import { buildScreenModel, audienceScopeLine } from '../../src/v2/screenModel.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { paintItemLine } from './itemDeliveryLine.js';
 
 /**
  * Render just the rows list (label + capability-gated action buttons); re-callable for partial updates.
@@ -47,6 +48,8 @@ export function renderListRows(listEl, { rows = [], t, onRowAction, onRowOpen } 
     }
     labelEl.textContent = row.label;
     li.appendChild(labelEl);
+    // the line under an item written here that has not left this device (the model's `delivery`)
+    if (row.item) paintItemLine(li, row.item, () => row.delivery ?? null, tr);
 
     for (const a of (row.actions || [])) {
       const btn = document.createElement('button');
@@ -143,7 +146,7 @@ export function renderListScreen(container, {
  *
  * @param {object} block  { items, categoryField?, labelField?, searchFields?, manifestsByOrigin?, appOrigin?, title? }
  */
-export function renderListBlock(container, { block = {}, t, onRowAction, onRowOpen, capabilityMatrix = [], circleNameOf = null } = {}) {
+export function renderListBlock(container, { block = {}, t, onRowAction, onRowOpen, capabilityMatrix = [], circleNameOf = null, deliveryOf = null } = {}) {
   const tr = translatorOr(t, 'listScreen.js');
   container.innerHTML = '';
   container.classList.add('list-screen');
@@ -152,7 +155,7 @@ export function renderListBlock(container, { block = {}, t, onRowAction, onRowOp
 
   // D-mig-2 — `searchFields` (WHICH item fields the text search matches) is
   // sourced from the projected section, alongside labelField/categoryField.
-  const shared = { items: block.items, categoryField: block.categoryField, labelField: block.labelField, searchFields: block.searchFields, defaultAudience: block.defaultAudience, manifestsByOrigin: block.manifestsByOrigin, appOrigin: block.appOrigin, capabilityMatrix };
+  const shared = { items: block.items, categoryField: block.categoryField, labelField: block.labelField, searchFields: block.searchFields, defaultAudience: block.defaultAudience, manifestsByOrigin: block.manifestsByOrigin, appOrigin: block.appOrigin, capabilityMatrix, deliveryOf };
 
   // Build the base model ONCE for the chrome: its categories seed the category
   // bar and its `audienceScope` drives the scope caption (both are

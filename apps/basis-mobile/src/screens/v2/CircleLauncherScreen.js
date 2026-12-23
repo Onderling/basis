@@ -317,7 +317,7 @@ import VandaagPlusModal from './VandaagPlusModal.js';
 import { createPlusThread, plusThreadId } from '../../../../basis/src/v2/plusThread.js';
 import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
-import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
 import { circleAvailabilityFor } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
@@ -2444,7 +2444,7 @@ export default function CircleLauncherScreen({
   useEffect(() => {
     if (!plusOpen) return undefined;
     let alive = true;
-    plusCircles().then((list) => { if (alive) setPlusPool(plusSuggestionPool({ circles: list, lang: lang() })); }).catch(() => {});
+    plusCircles().then((list) => plusSuggestionPoolInSlices({ circles: list, lang: lang() })).then((pool) => { if (alive) setPlusPool(pool); }).catch(() => {});
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plusOpen]);

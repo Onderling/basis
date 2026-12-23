@@ -205,3 +205,30 @@ async function fileToBytes(file) {
   }
   throw new Error('unreadable file (no dataB64, no arrayBuffer)');
 }
+
+/**
+ * The circle composer's "+ → File": one picture, sealed into the circle's media and said as a chat line. Both shells
+ * run THIS step for the entry that declares `via: 'media'` (basis manifest, embed-file's attach entry) and only paint
+ * and fan what it returns; that entry never reaches the waist, which would make an unsealed folio card instead.
+ *
+ * @param {object} a
+ * @param {object} [a.file]             an already-picked file (web's file input); else `openFilePicker` picks one
+ * @param {Function} [a.openFilePicker]  the shell's picker (the phone's RN image picker)
+ * @param {object} a.mediaGateway       the CIRCLE's sealed-media gateway
+ * @returns {Promise<{ok:true, embed:object, text:string}|{ok:false, cancelled?:true, error?:string}>}
+ */
+export async function circleFileMessage({ file, openFilePicker, mediaGateway, encodeImage, localActor, t } = {}) {
+  const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
+  let picked = file ?? null;
+  if (!picked) {
+    if (typeof openFilePicker !== 'function') return { ok: false, error: tt('media.no_picker') };
+    try { picked = await openFilePicker(); } catch (err) {
+      return { ok: false, error: tt('media.read_failed', { error: err?.message ?? String(err) }) };
+    }
+    // a cancel says nothing: the person put the picker away
+    if (!picked) return { ok: false, cancelled: true };
+  }
+  const embed = await createMediaEmbed({}, { file: picked, mediaGateway, encodeImage, localActor, t });
+  if (!embed || embed.ok === false) return { ok: false, error: embed?.error ?? tt('media.upload_failed', { error: '' }) };
+  return { ok: true, embed, text: tt('circle.media.outgoing', { name: picked?.name ?? '' }) };
+}

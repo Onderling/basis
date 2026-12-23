@@ -250,6 +250,8 @@ import { sealedAnswer } from '../../../../basis/src/v2/circlePodProducer.js';
 import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } from '../../core/circleMedia.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../../../basis/src/v2/profileMediaReseal.js';
 import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { buildMediaCardModel } from '../../core/mediaCardModel.js';
+import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
 import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../../../basis/src/v2/personaSet.js';
@@ -4108,13 +4110,30 @@ function CircleDetail({
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
   }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  // "+ → File" (the entry declaring `via: 'media'`): sealed into THIS circle's media by the shared step web runs too,
+  // then said in the conversation and fanned; never through the waist, which would make an unsealed folio card
+  const circleAttachMedia = useCallback(async () => {
+    // the tap never does nothing: a circle with no sealed media yet says so, before any picker opens
+    if (!circleMedia?.mediaGateway) { appendCircleMessage({ actor: 'bot', text: t('media.no_gateway') }); return; }
+    const r = await circleFileMessage({
+      openFilePicker: openMediaFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
+      localActor: 'me', t,
+    });
+    if (!r.ok) {
+      if (!r.cancelled) appendCircleMessage({ actor: 'bot', text: r.error });
+      return;
+    }
+    const sent = appendCircleMessage({ actor: 'me', text: r.text, scope: 'circle', card: r.embed });
+    if (sent) broadcastFanOut({ msgId: sent.msgId, text: r.text, ts: sent.ts, card: r.embed });
+  }, [circleMedia, appendCircleMessage, broadcastFanOut, t]);
   // one entry run, from the attach menu and from a bookmark the "+" sheet opened alike: an entry that needs input opens the
   // op's OWN form (the shared page sheet the Advanced drawer uses); one that needs none dispatches straight away
   const runAttachEntry = useCallback((e) => {
+    if (e.via === 'media') { circleAttachMedia(); return; }
     const required = (Array.isArray(e.params) ? e.params : []).filter((p) => p?.required);
     if (required.length > 0) setAttachForm(e);
     else runComposerOp(e.opId, attachEntryArgs(e), e.appOrigin);
-  }, [runComposerOp]);
+  }, [runComposerOp, circleAttachMedia]);
   // a BOOKMARK from the "+" sheet: this circle, that op's form — once the circle's menu has resolved (web twin:
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
   useEffect(() => {
@@ -5357,6 +5376,8 @@ function CircleDetail({
           <Text style={styles.muted}>{t('circle.view.empty')}</Text>
         ) : (
           renderBubblesWithDayDividers(rows, t, {
+            // a picture in the conversation opens with THIS circle's key
+            mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
             deliveryStateFor,
             deliveryReasonFor,
             deliveryWaitingFor,
@@ -5764,8 +5785,15 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
       {(() => {
         const summary = cardSummary(payload.card);
         if (!summary) return null;
+        // a picture draws: its sealed inline thumbnail, opened with THIS circle's key (web's chip does the same)
+        const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
+          ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
         return (
           <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
+            {picture?.thumbUri ? (
+              <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
+                accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
+            ) : null}
             <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title}</Text>
             {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
           </View>
@@ -7202,6 +7230,7 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
   attachItemText:     { fontSize: 14, color: theme.color.ink },
   // A card riding a message — the shared `cardSummary` reading, painted.
+  bubbleCardThumb:    { borderRadius: theme.radius.md, marginBottom: 6 },
   bubbleCard:         { marginTop: 6, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 8, backgroundColor: theme.color.card },
   bubbleCardTitle:    { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   bubbleCardDetail:   { fontSize: 12, color: theme.color.inkSoft, marginTop: 2 },

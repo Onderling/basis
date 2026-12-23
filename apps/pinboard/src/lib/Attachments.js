@@ -101,6 +101,10 @@ export const MAX_CHAT_BYTES_PER_ATT = 250_000;         // ~250 KB
  */
 export const ALLOWED_MIMES = Object.freeze(new Set([
   'image/jpeg', 'image/png', 'image/webp',
+  // sent as they are (no conversion): a PDF, a song or a voice note (an m4a is named two ways), plain text
+  'application/pdf',
+  'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/opus',
+  'text/plain',
 ]));
 
 /**
@@ -113,8 +117,13 @@ export const PICKABLE_IMAGE_MIMES = Object.freeze(new Set([
   'image/gif', 'image/heic', 'image/heif',
 ]));
 
-/** The names a refusal shows for what may be picked: format names, the same in every language. */
-export const ATTACH_TYPE_NAMES = Object.freeze(['JPEG', 'PNG', 'WebP', 'GIF', 'HEIC']);
+/** What a picker offers: every stored type, plus the pictures converted at the sender. */
+export const PICKABLE_MIMES = Object.freeze(new Set([...ALLOWED_MIMES, ...PICKABLE_IMAGE_MIMES]));
+
+/** The names a refusal shows for what may be picked, format names the same in every language: for a picture… */
+export const PICTURE_TYPE_NAMES = Object.freeze(['JPEG', 'PNG', 'WebP', 'GIF', 'HEIC']);
+/** …and for a file (a circle's "+ → File"): the pictures, then the types sent as they are. */
+export const ATTACH_TYPE_NAMES = Object.freeze([...PICTURE_TYPE_NAMES, 'PDF', 'MP3', 'M4A', 'OGG', 'TXT']);
 
 /**
  * Generate a fresh attachment id.  ULID-ish: time-prefixed +

@@ -252,7 +252,7 @@ import { makePickerFetcher, ceremonyChoices } from '../../src/forms/pickerChoice
 import { renderForm } from '../../src/web/domForm.js';
 // client-side image-attachment encoder (Canvas resize + thumbnail → the
 // inbound shape pinboard.postRequest expects).
-import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
+import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.js';
 // media — the LIVE sealed-media composition for the active circle: the circle's own
 // seal strategy + a (dev-grade, in-memory) bucket + the deny-by-default gate feed
 // createMediaEmbed's injected seams. Sealed-only: a p0/p1 circle composes to null and
@@ -8481,7 +8481,9 @@ function showCircle(id, circle, policy) {
       if (!encoded) return;
       noticeboardPendingAttachment = { encoded, thumbnail: encoded.thumbnail, name: file?.name || '' };
     } catch (err) {
-      globalThis.alert?.(t('circle.noticeboard.attach_failed', { defaultValue: err?.message ?? 'attach failed' }));
+      // a type outside the one list names what is allowed (attachRefusal, the decision both shells call)
+      const refusal = attachRefusal(err);
+      globalThis.alert?.(t(refusal.key, refusal.vars));
       noticeboardPendingAttachment = null;
     }
     rerender();

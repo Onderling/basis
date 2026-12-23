@@ -62,8 +62,17 @@ describe('encodeImageFile (injected canvas)', () => {
   });
 
   it('rejects a disallowed mime', async () => {
-    await expect(encodeImageFile({ type: 'image/gif' }, { loadImage: async () => ({ drawable: {}, width: 10, height: 10 }) }))
+    await expect(encodeImageFile({ type: 'image/tiff' }, { loadImage: async () => ({ drawable: {}, width: 10, height: 10 }) }))
       .rejects.toThrow(/mime-not-allowed/);
+  });
+
+  // a GIF goes as a still, and an iPhone photo the browser hands over as HEIC is converted here, at the sender: both
+  // leave as JPEG (Frits 2026-12-23). A browser that cannot decode HEIC refuses it, naming what is allowed (attachRefusal).
+  it.each(['image/gif', 'image/heic', 'image/heif'])('takes %s in and sends a JPEG still', async (type) => {
+    let n = 0;
+    const out = await encodeImageFile({ type }, { loadImage: async () => ({ drawable: {}, width: 800, height: 600 }), makeCanvas: () => fakeCanvas(n++ ? 'T' : 'F') });
+    expect(out.mime).toBe('image/jpeg');
+    expect(out.dataB64).toBe('F');
   });
 
   it('returns null for a non-File input', async () => {

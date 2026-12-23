@@ -64,18 +64,36 @@ describe('the merge queue runs the gate, the PR runs the shards too', () => {
   });
 });
 
+// CI RUNS LESS (2026-12-23): a draft runs nothing, its run starts when it is marked ready; a PR whose every changed file
+// is on the skip list (scripts/browser-skip.mjs) skips the shards, and only then may `tests passed` read a skip as a pass.
+describe('a draft runs nothing; the skip list decides the shards on a PR', () => {
+  const on = wf.on ?? wf[true] ?? {};
+  it('marking a draft ready starts the run, and every job skips while it is a draft', () => {
+    expect(on.pull_request?.types).toEqual(expect.arrayContaining(['opened', 'synchronize', 'reopened', 'ready_for_review']));
+    for (const j of Object.keys(jobs)) expect(String(jobs[j].if ?? ''), j).toContain('!github.event.pull_request.draft');
+  });
+  it('the shards skip only on the skip list\'s verdict, read from a complete file list', () => {
+    expect(String(jobs.browser?.if ?? '')).toContain("needs.same-bytes.outputs.browser_skip != 'true'");
+    const step = (jobs['same-bytes']?.steps ?? []).find((s) => s.id === 'browser-skip');
+    expect(step?.if).toBe("github.event_name == 'pull_request'");
+    expect(step?.run).toContain('node scripts/browser-skip.mjs <');   // from a file, never a pipe a failed lookup cut short
+  });
+});
+
 describe('the verdict, run on each case', () => {
   const script = jobs['tests-passed']?.steps?.[0]?.run ?? '';
-  const verdict = ({ gate = 'success', browser, gated = '', event, base = '' }) => spawnSync('bash', ['-c', script], {
+  const verdict = ({ gate = 'success', browser, gated = '', skipList = '', event, base = '' }) => spawnSync('bash', ['-c', script], {
     env: {
       PATH: process.env.PATH, SAME_RESULT: 'success', SAME: 'false',
       CHECKS: gate, SUITES: gate, POD: gate, JOURNEYS: gate, DRIFT: 'skipped',
-      BROWSER: browser, GATED: gated, EVENT: event, BASE: base,
+      BROWSER: browser, GATED: gated, BROWSER_SKIP: skipList, EVENT: event, BASE: base,
     },
   }).status;
   const cases = [
     ['a PR into development, all green', { browser: 'success', event: 'pull_request', base: 'development' }, 0],
     ['a PR into development with the shards skipped', { browser: 'skipped', event: 'pull_request', base: 'development' }, 1],
+    ['a PR into development, every changed file on the skip list, shards skipped', { browser: 'skipped', skipList: 'true', event: 'pull_request', base: 'development' }, 0],
+    ['a PR into development on the skip list whose shards ran red anyway', { browser: 'failure', skipList: 'true', event: 'pull_request', base: 'development' }, 1],
     ['a PR into development with a red shard', { browser: 'failure', event: 'pull_request', base: 'development' }, 1],
     ['the merge queue, gate green, no shards', { browser: 'skipped', event: 'merge_group' }, 0],
     ['a queue-gated landing push, shards green', { gate: 'skipped', browser: 'success', gated: 'true', event: 'push' }, 0],

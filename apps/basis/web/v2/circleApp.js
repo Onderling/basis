@@ -210,7 +210,7 @@ import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '..
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
 import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
-import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
 import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
@@ -5049,7 +5049,7 @@ function showVandaagPlus({ edit = null } = {}) {
   // the person's OWN lists, of the self ticked in the header (read as that self, so another self's are never read)
   const ownLists = () => plusOwnLists((app, opId, args) => call({ app, opId, args }));
   let suggestionPool = [];
-  plusCircles().then((circles) => { suggestionPool = plusSuggestionPool({ circles, lang: currentLang() }); }).catch(() => {});
+  plusCircles().then((circles) => plusSuggestionPoolInSlices({ circles, lang: currentLang() })).then((pool) => { suggestionPool = pool; }).catch(() => {});
   // a circle's act the line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); the reply line says what happened
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)

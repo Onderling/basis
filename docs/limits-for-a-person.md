@@ -61,7 +61,24 @@ and then it says it could not finish. Your own devices already refuse the lost d
 still take it for you, also when only one of them did not answer: it reads and writes there until you try again and it
 goes through.
 
+A phone lost before the test version of 19 December 2026 kept one more key in each circle it was in, a key nobody can name.
+With it, it can read on in those circles, also after you removed it. A circle made after that version has no such key.
+
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
+
+## A member you removed
+
+When you remove a member from a circle, the circle gets a new key and their devices are taken out of it. Until that has
+happened they can still read what is said there; the screen tells you when changing the key did not work. Two cases stay
+open longer:
+
+- a device of that member that a restored phone of yours never noted, when that phone is the one that removes them;
+- a key another admin of the circle gave them, to an address that is not on their row in the member list.
+
+In both cases that device reads on until an admin who knows it changes the key again.
+
+What you do: when the screen says the key did not change, try again. With several admins, let the one who added the
+member also remove them.
 
 ## What a removed device still has
 

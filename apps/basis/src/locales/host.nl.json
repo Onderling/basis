@@ -236,6 +236,24 @@
       "text": "Versleutelde upload mislukt: {{error}}",
       "doc": "uploadBlob refused (plaintext sealer, oversized thumbnail) or the bucket errored."
     },
+    "open": {
+      "with": {
+        "text": "Openen met",
+        "doc": "Heads the phone's share sheet when a circle file is handed to another app to open it."
+      },
+      "not_here": {
+        "text": "Dit bestand staat nog niet op deze telefoon. Vraag wie het deelde de kring te openen.",
+        "doc": "A circle file's bytes are not held on this device (the member who posted it has not been reached), said when the card is tapped to open it."
+      },
+      "no_viewer": {
+        "text": "Deze telefoon heeft geen app om dit bestand mee te openen.",
+        "doc": "The phone could not hand a circle file to another app (expo-sharing unavailable)."
+      },
+      "failed": {
+        "text": "Het bestand kon niet worden geopend ({{error}}).",
+        "doc": "Opening a circle file failed for another reason; the reason follows in brackets."
+      }
+    },
     "too_big": {
       "text": "Dit bestand is te groot om in de kring te delen. Kies een kleiner bestand.",
       "doc": "A sealed upload the circle refused: the file is over the circle's file cap (the fan bucket's FILE_OVER_CAP), said so the person can act on it."

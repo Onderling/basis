@@ -17,6 +17,7 @@
 // Media (2026-07) — the media-card chip opens the manifest line's sealed
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
+import { pictureBlobType } from '../v2/mediaType.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -1046,7 +1047,7 @@ function renderMediaCard(rendered, state, ctx) {
  * @param {object} a
  * @param {(line: object|string) => Promise<{bytes: Uint8Array, media?: object}>} a.openFull
  * @param {object|string} a.line   the blob-gateway manifest line (the chip carries it)
- * @param {string} [a.mime]        writer-asserted mime (layout hint / Blob type)
+ * @param {string} [a.mime]        writer-asserted mime (a layout hint only; the Blob type comes from the bytes)
  * @param {string} [a.alt]         alt text for the full <img>
  * @param {(k: string) => string} [a.t]  translate fn (chrome strings)
  * @returns {{ close: () => void }}
@@ -1132,7 +1133,9 @@ function mediaImageFromBytes(doc, bytes, { mime, width, height, alt } = {}) {
   let src = null;
   try {
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
-      src = URL.createObjectURL(new Blob([bytes], mime ? { type: mime } : undefined));
+      // the URL's type comes from the bytes, never the sender's `mime`: a blob URL is this page's origin, and a
+      // sender's text/html or svg would run as a page of the app when the picture is opened in a tab of its own
+      src = URL.createObjectURL(new Blob([bytes], { type: pictureBlobType(bytes) }));
       // Stash the object-URL so a caller that owns the element's lifetime (the
       // full-image lightbox) can revoke it on close; the chip thumbnail lives
       // for the element's life so it never revokes.
@@ -1145,7 +1148,7 @@ function mediaImageFromBytes(doc, bytes, { mime, width, height, alt } = {}) {
     for (let i = 0; i < bytes.length; i += 0x8000) {
       bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     }
-    src = `data:${mime || 'application/octet-stream'};base64,${btoa(bin)}`;
+    src = `data:${pictureBlobType(bytes)};base64,${btoa(bin)}`;
   }
   img.src = src;
   return img;

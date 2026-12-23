@@ -8202,7 +8202,8 @@ function showCircle(id, circle, policy) {
   // so PEERS render the same chip — the inline thumb is sealed with the circle key the
   // receiving shell's gateway already composes an opener for.
   async function circleAttachMedia(file) {
-    if (!circleMedia) return;
+    // the tap never does nothing: a circle with no sealed media yet says so (the phone says the same)
+    if (!circleMedia) { _circleRender?.botBubble(t('media.no_gateway')); return; }
     // the one shared step both shells run for the "+ → File" entry: seal it, then the line that says it
     const r = await circleFileMessage({
       file, mediaGateway: circleMedia.mediaGateway, encodeImage: encodeImageFile,

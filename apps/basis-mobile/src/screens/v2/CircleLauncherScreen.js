@@ -4110,7 +4110,8 @@ function CircleDetail({
   // "+ → File" (the entry declaring `via: 'media'`): sealed into THIS circle's media by the shared step web runs too,
   // then said in the conversation and fanned; never through the waist, which would make an unsealed folio card
   const circleAttachMedia = useCallback(async () => {
-    if (!circleMedia?.mediaGateway) return;
+    // the tap never does nothing: a circle with no sealed media yet says so, before any picker opens
+    if (!circleMedia?.mediaGateway) { appendCircleMessage({ actor: 'bot', text: t('media.no_gateway') }); return; }
     const r = await circleFileMessage({
       openFilePicker: openMediaFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
       localActor: 'me', t,

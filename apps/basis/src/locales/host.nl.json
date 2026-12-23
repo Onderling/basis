@@ -240,6 +240,28 @@
       "text": "Deze foto is te groot om in de kring te delen. Kies een kleinere, of maak hem opnieuw op een kleiner formaat.",
       "doc": "A sealed upload the circle refused: the picture is over the circle's file cap (the fan bucket's FILE_OVER_CAP), said so the person can act on it."
     },
+    "kind": {
+      "picture": {
+        "text": "Foto",
+        "doc": "What a circle file is, on its card (fileKindOf): picture."
+      },
+      "pdf": {
+        "text": "PDF-document",
+        "doc": "What a circle file is, on its card (fileKindOf): pdf."
+      },
+      "audio": {
+        "text": "Liedje of spraakbericht",
+        "doc": "What a circle file is, on its card (fileKindOf): audio."
+      },
+      "text": {
+        "text": "Tekstbestand",
+        "doc": "What a circle file is, on its card (fileKindOf): text."
+      },
+      "file": {
+        "text": "Bestand",
+        "doc": "What a circle file is, on its card (fileKindOf): file."
+      }
+    },
     "invalid_item": {
       "text": "Ongeldig media-item gebouwd: {{error}}",
       "doc": "Drift guard — the media item failed @onderling/item-types validation. A bug, not a user error."

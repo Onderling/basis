@@ -5794,7 +5794,8 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
               <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
                 accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
             ) : null}
-            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title}</Text>
+            {/* a file with no caption is titled by what it is ("PDF document"): the same word web's card shows */}
+            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
             {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
           </View>
         );

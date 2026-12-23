@@ -288,3 +288,22 @@ describe('renderSlash — trailing-verb pass (per-locale, opt-in)', () => {
     expect(rs.parse('all done')).toEqual({ skillId: 'completeTask', args: { id: 'all' } });   // matches single 'done', body 'all'
   });
 });
+
+describe('renderSlash — the verb takes its own words (colon, the longer phrase first)', () => {
+  const tasks = {
+    app: 'demo',
+    operations: [{ id: 'addTask', verb: 'add', surfaces: { slash: { command: '/task', match: { verbs: ['add', ['add', 'task'], ['new', 'task']], body: 'text-only' } } } }],
+  };
+  const { parse } = renderSlash(tasks);
+  it('a colon after the verb is not part of the text', () => {
+    expect(parse('new task: replace the lamp')).toEqual({ skillId: 'addTask', args: { text: 'replace the lamp' } });
+    expect(parse('add: milk')).toEqual({ skillId: 'addTask', args: { text: 'milk' } });
+  });
+  it('the longer phrase wins over a shorter one that opens the same way, whatever the declared order', () => {
+    expect(parse('add task mow the lawn')).toEqual({ skillId: 'addTask', args: { text: 'mow the lawn' } });
+    expect(parse('add milk')).toEqual({ skillId: 'addTask', args: { text: 'milk' } });
+  });
+  it('a colon further on stays in the text', () => {
+    expect(parse('add note to self: call back')).toEqual({ skillId: 'addTask', args: { text: 'note to self: call back' } });
+  });
+});

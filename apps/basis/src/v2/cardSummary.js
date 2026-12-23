@@ -37,7 +37,8 @@ export function cardSummary(card) {
     return null;
   }
   const snap = card.snapshot && typeof card.snapshot === 'object' ? card.snapshot : {};
-  const title = String(snap.title ?? snap.name ?? snap.caption ?? snap.id ?? '').trim();
+  // a picture has no name of its own: its caption, else nothing (the line it rides says the file), never its media id
+  const title = String(snap.title ?? snap.name ?? snap.caption ?? (card.kind === 'media-card' ? '' : snap.id) ?? '').trim();
 
   let detail = '';
   if (card.kind === 'time-card') {

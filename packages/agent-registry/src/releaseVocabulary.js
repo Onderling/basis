@@ -14,6 +14,7 @@ import { locationDescriptor } from './location.js';
 const BY_KEY = Object.freeze({ availability: availabilityDescriptor, location: locationDescriptor });
 
 /**
+ * The vocabulary for one persona in one context: a descriptor per key with a chosen rung.
  * @param {object} a
  * @param {(id: string) => (object|null)} a.getProfile
  * @param {string} a.profileId

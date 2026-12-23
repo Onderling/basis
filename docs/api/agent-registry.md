@@ -2218,7 +2218,7 @@ Re-registration is idempotent (CAS upsert keyed on `agentId`).
 releaseVocabulary({ getProfile, profileId, defaultProfileId = null, policy, contextId })
 ```
 
-_No JSDoc block in the source (recorded gap — see the coverage table)._
+The vocabulary for one persona in one context: a descriptor per key with a chosen rung.
 
 **Parameters**
 

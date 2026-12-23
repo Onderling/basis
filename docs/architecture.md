@@ -1869,7 +1869,8 @@ cross-pod integration proof (`apps/basis/test/circlePod2Pod.css.test.js`) declar
 server and fails on a WAC one, which is what keeps this honest rather than aspirational.
 
 **The store rides the pod as a cache feed.** A pod-backed circle's store attaches the pod as a
-read-through, write-behind medium: local is reality, the pod catches up. For the owner's own settings
+write-behind medium: local is reality, the pod catches up. It reads no row back from the pod: any member can
+write there, so a row enters a member's store only as a signed statement its rail judged. For the owner's own settings
 the same idea gets a **restoration gate**: before the attach's bulk flush may touch the pod, a
 read-only probe classifies the blob — openable, missing, sealed-under-another-key, or unreachable —
 and only the first two attach. A key mismatch (a fresh install without the phrase) *holds*, surfaces a

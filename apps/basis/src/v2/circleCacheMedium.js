@@ -1,10 +1,10 @@
 // circleCacheMedium.js — a pod-backed circle's store MEDIUM: a cache-mode PseudoPod that write-throughs
-// (sealed) to the circle's pod and reads-through (opened) on a local miss. "pod is truth, local cache is
+// (sealed) to the circle's pod; it never reads a row through (a local miss stays a miss). "pod is truth, local cache is
 // reality" (architecture.md) for a pod-backed circle — the runtime of `storeMode:'cache'`.
 //
 // It REUSES the battle-tested PseudoPod cache primitive wholesale (its write-through queue, offline drain,
-// read-miss-through, restart-durability, Lamport conflict — all already tested in PseudoPod.cacheMode.test.js).
-// This module adds only two thin things around it: (1) the per-resource SEAL — seal on upload, open on fetch,
+// restart-durability, Lamport conflict — all already tested in PseudoPod.cacheMode.test.js); its read-miss-through
+// is switched off here (the fetcher always misses). It adds two thin things around it: (1) the per-resource SEAL on upload,
 // using the circle's live group-key strategy (slice-1 custody), so the pod never holds plaintext for a p2/p3
 // circle; (2) the ASYNC pod-backend resolution — `resolvePod()` returns the circle's live
 // `{ backend, sealed, strategy }` (or null when the pod is unreachable / no key), which lets the sync
@@ -17,7 +17,6 @@
 import { createPseudoPod } from '@onderling/pseudo-pod';
 
 const applySeal = (strategy, bytes) => (strategy?.seal ? strategy.seal(bytes) : bytes);
-const applyOpen = (strategy, bytes) => (strategy?.open ? strategy.open(bytes) : bytes);
 
 /**
  * @param {object} a
@@ -52,13 +51,10 @@ export function createCircleCacheMedium({ localBackend, deviceId, resolvePod, ve
       await c.backend.put(uri, applySeal(c.strategy, bytes));
       return {};
     },
-    podFetcher: async (uri) => {
-      const c = await resolvePod();
-      if (!c?.backend || (c.sealed && !c.strategy)) return null;   // no pod / can't open → treat as a local miss
-      const raw = await c.backend.get(uri);
-      if (raw == null) return null;
-      return { bytes: applyOpen(c.strategy, raw) };
-    },
+    // No read-through: a local miss stays a miss. Any member can write a row to the circle's pod, and the lanes ask
+    // the store for a statement's row before they judge it, so a row read (and cached) from the pod would be held
+    // unjudged. A pod row enters a member's store only as a signed statement its rail accepted (`podLaneCatchUp.js`).
+    podFetcher: async () => null,
   });
 
   // The store expects a core.DataSource (`read` → the stored VALUE, `write(uri,value,{ifMatch})`), but a
@@ -71,9 +67,8 @@ export function createCircleCacheMedium({ localBackend, deviceId, resolvePod, ve
     write:  async (uri, value, opts) => pod.write(uri, value, opts?.ifMatch),
     delete: async (uri) => (typeof pod.delete === 'function' ? pod.delete(uri) : undefined),
     list:   async (containerUri) => pod.list(containerUri),
-    // No catch-up over the rows: a pod row enters a member's store only through a signed statement its rail accepted
-    // (the lanes' pod read-back, `podLaneCatchUp.js`), never by being on the pod. Read-through per key stays: it opens a
-    // row this device already knows the id of.
+    // No catch-up over the rows and no read-through per key: a pod row enters a member's store only through a signed
+    // statement its rail accepted (the lanes' pod read-back, `podLaneCatchUp.js`), never by being on the pod.
     /** The underlying PseudoPod — for drain / introspection (the write-through queue lives on it). */
     get pseudoPod() { return pod; },
   };

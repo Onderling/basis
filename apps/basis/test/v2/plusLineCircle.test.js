@@ -66,6 +66,23 @@ describe('the "+" line: own acts, else the circle act — at once when the circl
     expect(r).toMatchObject({ kind: 'circle', atOnce: false, to: [{ circleId: 'c1', name: 'Straat' }], command: { appOrigin: 'pinboard' } });
   });
 
+  it("what lands on the others' screens is a card first, even in the one circle that reads it; a list item stays at once (Frits 2026-12-23)", async () => {
+    const one = [circle('c1', 'Thuis', ['calendar', 'tasks', 'lists'], [SHOP])];
+    for (const [line, opId] of [['Thuis: new appointment dentist', 'addEvent'], ['nieuwe taak gras maaien', 'addTask'], ['Thuis: nieuwe taak gras maaien', 'addTask']]) {
+      const r = plusLineOutcome(line, { circles: one });
+      expect(r, line).toMatchObject({ kind: 'circle', atOnce: false, circleId: null, to: [{ circleId: 'c1', name: 'Thuis' }], command: { opId } });
+    }
+    expect(plusLineOutcome('zet melk op de boodschappen', { circles: one })).toMatchObject({ atOnce: true, circleId: 'c1', command: { opId: 'addToList' } });
+    // the card for one circle confirms the act by name, the circle on its button; it does not ask "which circle?"
+    const { plusCardWords } = await import('../../src/v2/vandaagPlus.js');
+    const t = (k, v) => `${k}${v ? JSON.stringify(v) : ''}`;
+    const w = plusCardWords({ line: 'Thuis: new appointment dentist', ...plusLineOutcome('Thuis: new appointment dentist', { circles: one }) }, { t });
+    expect(w.question).toContain('circle.vandaag.plus_circle_confirm');
+    expect(w.question).toContain('circle.vandaag.plus_card_act.calendar_addEvent');
+    expect(w.question).toContain('Thuis: new appointment dentist');
+    expect(w.labelFor({ circleId: 'c1', name: 'Thuis' })).toContain('plus_circle_in');
+  });
+
   it('only what works there: a circle whose availability hides the op is not offered', () => {
     const hidden = { ...circle('c1', 'Straat', ['pinboard']), availability: { of: () => ({ state: 'hidden' }) } };
     expect(plusLineOutcome('vraag: wie heeft een boor?', { circles: [hidden, circle('c3', 'Buurt', ['pinboard'])] })).toMatchObject({ to: [{ circleId: 'c3', name: 'Buurt' }], atOnce: false });

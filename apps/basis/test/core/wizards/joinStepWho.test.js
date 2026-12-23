@@ -1,5 +1,6 @@
 // Join step 3, "who joins": one line naming the name members will see, and a fold for another name or more privacy.
 // The name is for people (any letters, spaces, capitals); it is no longer an identifier with a format rule.
+// @reads-source
 import { describe, it, expect } from 'vitest';
 import {
   initialState, isValidName, joinName, joinAsLine, joinNeedsName, joinAsNewPersona, addressHintKey, setLinkChoice,

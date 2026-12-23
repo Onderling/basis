@@ -391,16 +391,24 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
     return card ? { kind: 'help', card: { cardId: card.source?.cardId ?? null, text: card.text } } : null;
   }
   const to = readers.map(({ circle: c }) => ({ circleId: c.id, name: c.name ?? '' }));
-  // a post to the circle's board reaches every member: offered as a card, never sent at once, even in the one circle that
-  // reads it (Fable 2026-12-23). Whether every act that asks words waits for a yes is Frits's call (ledger L1786).
-  const reachesEveryone = (cmd) => cmd?.appOrigin === 'pinboard' && cmd?.opId === 'postRequest';
-  const pick = readers.length === 1 && !reachesEveryone(readers[0].command) ? readers[0] : null;
+  // what lands on the others' screens is a card first, even in the one circle that reads it (Frits 2026-12-23)
+  const pick = readers.length === 1 && !plusCardFirst(readers[0].command) ? readers[0] : null;
   const command = (pick ?? readers[0]).command;
   return {
     kind: 'circle', atOnce: !!pick, circleId: pick ? pick.circle.id : null, to,
     command: pick ? { ...command, args: { ...command.args, circleId: pick.circle.id } } : command,
   };
 }
+
+/**
+ * The circle acts the "+" shows as a card first, even where exactly one circle reads the line: what lands on the
+ * other members' screens (a post on the board, an appointment in the circle's calendar, a task), so a line read wrong
+ * (a question taken for an appointment, a date misread) is caught before anyone else sees it. An item on a list stays
+ * at once: fast, and a mistake costs little (Frits 2026-12-23).
+ */
+const PLUS_CARD_FIRST = new Set(['pinboard.postRequest', 'calendar.addEvent', 'tasks.addTask']);
+const isBoardPost = (cmd) => cmd?.appOrigin === 'pinboard' && cmd?.opId === 'postRequest';
+export const plusCardFirst = (cmd) => PLUS_CARD_FIRST.has(`${cmd?.appOrigin}.${cmd?.opId}`);
 
 /** The list ops a person's own lists answer in the "+" (what the phrase table reads to; a chore or a person is a circle's). */
 /** Stands in for the list words while a person has no own list (a control character: never typed). */
@@ -487,6 +495,11 @@ export function plusCardWords(card, { t } = {}) {
   const to = Array.isArray(card?.to) ? card.to : [];
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
   if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };
+  // an appointment or a task for a circle: the line as that act, the circle (or the circles) on the buttons
+  if (plusCardFirst(card?.command) && !isBoardPost(card?.command)) {
+    const act = t(`circle.vandaag.plus_card_act.${card.command.appOrigin}_${card.command.opId}`);
+    return { question: t('circle.vandaag.plus_circle_confirm', { line: card?.line ?? '', act }), labelFor: (r) => plusCardLabel(t, r) };
+  }
   if (to.length === 1 && to[0]?.own) {
     const key = `circle.bot.help.ops.${card?.command?.appOrigin ?? ''}.${card?.command?.opId ?? ''}`;
     const named = t(key);
@@ -494,7 +507,7 @@ export function plusCardWords(card, { t } = {}) {
     return { question: t('circle.vandaag.plus_own_confirm', { line: card?.line ?? '', act }), labelFor: () => t('circle.confirm.accept') };
   }
   // an ask to the circle's board says the ask itself (the words that led it are gone), the circle on its button
-  if (card?.command?.appOrigin === 'pinboard' && card?.command?.opId === 'postRequest') {
+  if (isBoardPost(card?.command)) {
     return { question: t('circle.vandaag.plus_post_ask', { text: card.command.args?.text ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
   }
   return { question: t('circle.vandaag.plus_circle_ask', { line: card?.line ?? '' }), labelFor: (r) => plusCardLabel(t, r) };

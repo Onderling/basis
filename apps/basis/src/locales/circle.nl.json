@@ -1664,6 +1664,20 @@
       "text": "Vraag aan de kring: “{{text}}”?",
       "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
     },
+    "plus_circle_confirm": {
+      "text": "“{{line}}” zetten als {{act}}?",
+      "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."
+    },
+    "plus_card_act": {
+      "calendar_addEvent": {
+        "text": "een afspraak in de agenda van de kring",
+        "doc": "What a \"+\" line becomes in a circle's calendar, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      },
+      "tasks_addTask": {
+        "text": "een klusje voor de kring",
+        "doc": "What a \"+\" line becomes in a circle's chores, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      }
+    },
     "plus_circle_ask": {
       "text": "“{{line}}”: in welke kring?",
       "doc": "The \"+\" line reads to an act more than one of the person's circles holds: the card asks which circle (one button per circle, and Cancel); nothing runs until one is chosen."

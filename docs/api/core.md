@@ -6221,6 +6221,51 @@ bytesFromBase32(s)
 
 @param {string} s base32 (case ignored) @returns {number[]|null}
 
+### `checksum`
+
+**Kind:** function · **Import:** `checksum` from `'@onderling/core'`
+
+```js
+checksum(bytes)
+```
+
+Fletcher-16 over a body, as two bytes to append: a code cut or altered in transit is refused whole, not read in part
+(a cut between two fields would otherwise still parse).
+
+### `checkedBody`
+
+**Kind:** function · **Import:** `checkedBody` from `'@onderling/core'`
+
+```js
+checkedBody(bytes)
+```
+
+The body without its two checksum bytes, or null when they do not match.
+
+### `packValue`
+
+**Kind:** function · **Import:** `packValue` from `'@onderling/core'`
+
+```js
+packValue(v, out = [], depth = 0)
+```
+
+Pack any JSON value losslessly: a key or an id costs its bytes (raw hex / base64url), a whole number LEB128, the
+rest UTF-8. Whatever is not one of those (a negative or a fractional number) rides as JSON.
+
+**Returns:** `number[]`
+
+### `unpackValue`
+
+**Kind:** function · **Import:** `unpackValue` from `'@onderling/core'`
+
+```js
+unpackValue(bytes)
+```
+
+Read back what `packValue` wrote. Throws on anything else: a cut, an unknown type, a prototype key (someone else's
+bytes never set a decoded object's prototype), trailing bytes.
+
 ## `src/wire/inviteWire.js`
 
 ### `INVITE_SCHEME`

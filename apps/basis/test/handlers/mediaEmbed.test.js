@@ -393,3 +393,32 @@ describe('circleFileMessage — the circle composer\'s "+ → File"', () => {
     expect((await circleFileMessage({ file: stubFile(), mediaGateway: null, t })).error).toBe(t('media.no_gateway'));
   });
 });
+
+import { ALLOWED_MIMES, PICKABLE_MIMES, ATTACH_TYPE_NAMES } from '@onderling-app/pinboard/lib/attachments';
+describe('a circle file of another type (the alpha types: PDF, songs and voice notes, plain text)', () => {
+  const bytes = () => new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3]);
+  it.each([
+    ['notes.pdf', 'application/pdf'], ['song.mp3', 'audio/mpeg'], ['voice.m4a', 'audio/mp4'],
+    ['voice.m4a', 'audio/x-m4a'], ['voice.ogg', 'audio/ogg'], ['voice.opus', 'audio/opus'], ['list.txt', 'text/plain'],
+  ])('%s (%s) goes sealed, as it is, with the line that says it', async (name, type) => {
+    const gw = makeGateway();
+    const r = await circleFileMessage({ openFilePicker: async () => stubFile(bytes(), { name, type }), mediaGateway: gw, encodeImage: stubEncodeImage(), localActor: WEBID, t });
+    expect(r.ok, r.error).toBe(true);
+    expect(gw.bucket.store.size).toBeGreaterThan(0);
+    for (const stored of gw.bucket.store.values()) expect(isSealed(stored)).toBe(true);
+    expect(r.text).toBe(t('circle.media.outgoing', { name }));
+  });
+  it('a type outside the one list is refused, naming what may be added, and nothing is stored', async () => {
+    const gw = makeGateway();
+    const r = await circleFileMessage({ openFilePicker: async () => stubFile(bytes(), { name: 'photos.zip', type: 'application/zip' }), mediaGateway: gw, localActor: WEBID, t });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe(t('circle.noticeboard.attach_type_refused', { types: ATTACH_TYPE_NAMES.join(', ') }));
+    for (const name of ['PDF', 'MP3', 'M4A', 'OGG', 'TXT']) expect(r.error).toContain(name);
+    expect(gw.bucket.store.size).toBe(0);
+  });
+  it('what the pickers offer is the stored list plus the pictures converted at the sender', () => {
+    for (const m of ALLOWED_MIMES) expect(PICKABLE_MIMES.has(m)).toBe(true);
+    for (const m of ['image/gif', 'image/heic', 'application/pdf', 'text/plain']) expect(PICKABLE_MIMES.has(m)).toBe(true);
+    expect(PICKABLE_MIMES.has('application/zip')).toBe(false);
+  });
+});

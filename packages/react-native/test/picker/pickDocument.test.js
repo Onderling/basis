@@ -35,6 +35,7 @@ describe('pickDocument — SDK 50+ assets shape', () => {
     const out = await pickDocument({ _modules });
     expect(out).toHaveLength(1);
     expect(out[0]).toEqual({
+      uri:     'file:///cache/note.txt',
       name:    'note.txt',
       mime:    'text/plain',
       bytes:   12,

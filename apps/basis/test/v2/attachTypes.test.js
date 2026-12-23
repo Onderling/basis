@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ALLOWED_MIMES as PINBOARD_ALLOWED, PICKABLE_IMAGE_MIMES } from '@onderling-app/pinboard/lib/attachments';
+import { ALLOWED_MIMES as PINBOARD_ALLOWED, PICKABLE_IMAGE_MIMES, PICKABLE_MIMES, PICTURE_TYPE_NAMES } from '@onderling-app/pinboard/lib/attachments';
 import { ALLOWED_MIMES, attachRefusal, encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 import { buildAttachControl } from '../../web/v2/attachControl.js';
 
@@ -25,11 +25,14 @@ describe('one allowed list', () => {
 describe('the names a refusal shows follow the pickable list', () => {
   // the one name each pickable type is shown as (HEIF is the HEIC family): a type added to the list without a name,
   // or a name left after its type went, is red here
-  const NAME_OF = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/gif': 'GIF', 'image/heic': 'HEIC', 'image/heif': 'HEIC' };
+  const NAME_OF = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/gif': 'GIF', 'image/heic': 'HEIC', 'image/heif': 'HEIC',
+    'application/pdf': 'PDF', 'audio/mpeg': 'MP3', 'audio/mp4': 'M4A', 'audio/x-m4a': 'M4A', 'audio/ogg': 'OGG', 'audio/opus': 'OGG', 'text/plain': 'TXT' };
+  const namesOf = (mimes) => [...new Set([...mimes].map((m) => NAME_OF[m]))].sort();
   it('every pickable type has its name, and every name a pickable type', async () => {
     const { ATTACH_TYPE_NAMES } = await import('@onderling-app/pinboard/lib/attachments');
-    for (const m of PICKABLE_IMAGE_MIMES) expect(NAME_OF[m], m).toBeTruthy();
-    expect([...new Set([...PICKABLE_IMAGE_MIMES].map((m) => NAME_OF[m]))].sort()).toEqual([...ATTACH_TYPE_NAMES].sort());
+    for (const m of PICKABLE_MIMES) expect(NAME_OF[m], m).toBeTruthy();
+    expect(namesOf(PICKABLE_MIMES)).toEqual([...ATTACH_TYPE_NAMES].sort());
+    expect(namesOf(PICKABLE_IMAGE_MIMES), 'a picture refusal names the picture types').toEqual([...PICTURE_TYPE_NAMES].sort());
   });
 });
 
@@ -39,6 +42,10 @@ describe('a refused attachment says what is allowed', () => {
     expect(attachRefusal(err)).toEqual({ key: 'circle.noticeboard.attach_type_refused', vars: { types: 'JPEG, PNG, WebP, GIF, HEIC' } });
   });
 
+  it('a file outside the list (a circle\'s "+ → File") names every type', () => {
+    expect(attachRefusal(new Error('file-mime-not-allowed:application/zip'))).toEqual({ key: 'circle.noticeboard.attach_type_refused', vars: { types: 'JPEG, PNG, WebP, GIF, HEIC, PDF, MP3, M4A, OGG, TXT' } });
+  });
+
   it('anything else is the plain attach failure', () => {
     expect(attachRefusal(new Error('image-decode-failed'))).toEqual({ key: 'circle.noticeboard.attach_failed', vars: {} });
     expect(attachRefusal(null)).toEqual({ key: 'circle.noticeboard.attach_failed', vars: {} });
@@ -46,7 +53,18 @@ describe('a refused attachment says what is allowed', () => {
 });
 
 describe("the web picker's accept", () => {
-  it('is the pickable list', () => {
+  it("the circle composer's \"+ → File\" offers every pickable type", () => {
+    const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/v2\/attachTypes\.test\.js$/, 'web/v2/circleView.js'), 'utf8');
+    expect(src).toMatch(/fileAccept: \[\.\.\.PICKABLE_MIMES\]\.join\(','\)/);
+  });
+  it("the phone's circle \"+ → File\" picks with the same list (openCircleFilePicker)", () => {
+    const src = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/attachTypes\.test\.js$/, 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+    const step = src.slice(src.indexOf('const circleAttachMedia = useCallback'), src.indexOf('const circleAttachMedia = useCallback') + 900);
+    expect(step).toMatch(/openFilePicker: openCircleFilePicker,/);
+    const picker = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/attachTypes\.test\.js$/, 'apps/basis-mobile/src/core/mediaPicker.js'), 'utf8');
+    expect(picker).toMatch(/type: \[\.\.\.PICKABLE_MIMES\]/);
+  });
+  it('is the pickable picture list by default (the noticeboard)', () => {
     const el = buildAttachControl({ onAttach: () => {}, cls: (s) => s, attachMenu: [{ opId: 'embed-file', label: 'x' }] });
     const input = el?.querySelector?.('input[type="file"]');
     expect(input?.accept.split(',').sort()).toEqual([...PICKABLE_IMAGE_MIMES].sort());

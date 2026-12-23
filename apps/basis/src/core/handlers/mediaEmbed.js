@@ -46,7 +46,7 @@
 
 import { uploadBlob, b64uToBytes } from '@onderling/blob-gateway';
 import { validate } from '@onderling/item-types';
-import { dataUrlToB64 } from '../../v2/attachmentEncoder.js';
+import { dataUrlToB64, attachRefusal, ALLOWED_MIMES } from '../../v2/attachmentEncoder.js';
 
 /** True when the injected media gateway carries the two seams uploadBlob
  *  actually needs (bucket.put + sealer). Used by createFileEmbed to decide
@@ -128,6 +128,12 @@ export async function createMediaEmbed(args, {
   }
   if (!bytes || bytes.length === 0) {
     return { ok: false, error: tt('media.read_failed', { error: 'empty file' }) };
+  }
+  // THE ONE ALLOWED LIST decides what is stored, after the sender's conversion (a GIF or HEIC left the encoder as a
+  // JPEG still; one it could not convert is still a GIF or HEIC, and is refused here in words, never sent)
+  if (!ALLOWED_MIMES.has(media.mime)) {
+    const no = attachRefusal(new Error(`file-mime-not-allowed:${media.mime}`));
+    return { ok: false, error: tt(no.key, no.vars) };
   }
 
   // Sealed upload — blob-gateway owns the invariants (refuses plaintext;

@@ -4,13 +4,14 @@
  * says so; nothing is thrown at the person.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { openFileWithPhone, fileOpenWords } from '../src/core/fileSave.js';
+import { openFileWithPhone, fileOpenWords, sweepCircleFileCopies } from '../src/core/fileSave.js';
 
 const fakeFs = (fail) => ({
   cacheDirectory: 'file:///cache/',
   EncodingType: { Base64: 'base64' },
   makeDirectoryAsync: vi.fn(async () => {}),
   writeAsStringAsync: vi.fn(async () => { if (fail) throw new Error('disk full'); }),
+  deleteAsync: vi.fn(async () => {}),
   getContentUriAsync: vi.fn(async (uri) => uri.replace('file:///cache/', 'content://org.onderling.basis.FileSystemFileProvider/cached_expo_files/')),
 });
 const fakeIntent = (fail) => ({ startActivityAsync: vi.fn(async () => { if (fail) throw new Error(fail); return { resultCode: 0 }; }) });
@@ -70,5 +71,33 @@ describe('the circle screen: a tap on a file card opens it', () => {
   it('the option reads through the shared side and opens through the phone, and says why when it cannot', () => {
     expect(src).toMatch(/onOpenCardFile: async \(card, text\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia, text \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read\) : read\);/);
     expect(src).toMatch(/if \(words\) appendCircleMessage\(\{ actor: 'bot', text: t\(words\.key, words\.params\) \}\)/);
+  });
+});
+
+describe('the opened copy goes: a sealed circle file never stays plain on disk (Fable 2026-12-23)', () => {
+  it('the copy is deleted when the viewer returns', async () => {
+    const fs = fakeFs(); const order = [];
+    const intent = { startActivityAsync: vi.fn(async () => { order.push('viewer'); return { resultCode: 0 }; }) };
+    fs.deleteAsync.mockImplementation(async () => { order.push('delete'); });
+    await openFileWithPhone({ dataB64: 'aGk=', mime: 'application/pdf', name: 'Rooster.pdf' }, { fs, intent });
+    expect(fs.deleteAsync).toHaveBeenCalledWith('file:///cache/circle-files/Rooster.pdf', { idempotent: true });
+    expect(order).toEqual(['viewer', 'delete']);
+  });
+  it('a copy written for a type no app opens goes too', async () => {
+    const fs = fakeFs();
+    await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs, intent: fakeIntent('No Activity found to handle Intent') });
+    expect(fs.deleteAsync).toHaveBeenCalledWith('file:///cache/circle-files/a.txt', { idempotent: true });
+  });
+  it('a copy left by an app that was ended while a viewer had it goes at the next start', async () => {
+    const fs = fakeFs();
+    expect(await sweepCircleFileCopies({ fs })).toBe(true);
+    expect(fs.deleteAsync).toHaveBeenCalledWith('file:///cache/circle-files/', { idempotent: true });
+    expect(await sweepCircleFileCopies({ fs: { cacheDirectory: null } })).toBe(false);
+  });
+  it('App.js sweeps at start', async () => {
+    const { readFileSync } = await import('node:fs');
+    const app = readFileSync(new URL('../App.js', import.meta.url).pathname, 'utf8');
+    expect(app).toMatch(/import \{[^}]*\bsweepCircleFileCopies\b[^}]*\} from '\.\/src\/core\/fileSave\.js'/);
+    expect(app).toMatch(/useEffect\(\(\) => \{\s*sweepCircleFileCopies\(\)\.catch\(\(\) => \{\}\);\s*\}, \[\]\);/);
   });
 });

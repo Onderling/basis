@@ -35,6 +35,8 @@ const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
 import { TRANSPORT_MODES, wakeSwitchShown } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
 import { pushInThisBuild } from '../../v2/nativePush.js';
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
+import { readCircleCardFile } from '../../../../basis/src/v2/circleFileView.js';   // a card's file: the receiver's type and name
+import { openFileWithPhone, fileOpenWords } from '../../core/fileSave.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
 import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
@@ -5378,6 +5380,12 @@ function CircleDetail({
           renderBubblesWithDayDividers(rows, t, {
             // a picture in the conversation opens with THIS circle's key
             mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
+            onOpenCardFile: async (card, text) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text });
+              const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
+              if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
+            },
             deliveryStateFor,
             deliveryReasonFor,
             deliveryWaitingFor,
@@ -5789,7 +5797,9 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
         const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
           ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
         return (
-          <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
+          <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
+            disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
             {picture?.thumbUri ? (
               <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
                 accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
@@ -5797,7 +5807,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
             {/* a file with no caption is titled by what it is ("PDF document"): the same word web's card shows */}
             <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
             {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
-          </View>
+          </Pressable>
         );
       })()}
       {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT

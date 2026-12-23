@@ -110,13 +110,14 @@ export function createDiscoverabilityControl({ transports, onChange = null, onDe
   // Has anyone asked for a state yet? `requested` alone cannot say: OFF is both "never asked" and "asked to
   // be hidden", and `settle()` must re-apply the latter while merely reading the former.
   let asked = false;
-  // Does this device DIAL the peers it discovers? Yes at rest (a phone finds its own siblings that way) and while
-  // announced; no while it hides on an open Nearby view (Quiet, or appearing as nobody): a dial hands the newcomer a
-  // key and a connection, listed or not. Kept here so a transport that lands later is told too (`set`, `settle`).
-  let dialing = true;
-  const tellDialing = () => {
+  // Does this device HIDE on an open Nearby view (Quiet, or appearing as nobody)? Then it opens no link, answers no
+  // hello and keeps only its siblings' links: a dial or a hello hands a newcomer its key, listed or not. At rest and
+  // while announced it does not hide (a phone at rest finds its own siblings by dialling). Kept here so a transport
+  // that lands later is told too (`set`, `settle`).
+  let hiding = false;
+  const tellHiding = () => {
     for (const t of Object.values(transports() ?? {})) {
-      try { t?.setDialing?.(dialing); } catch { /* a transport that cannot be told keeps dialling; reported nowhere */ }
+      try { t?.setHiding?.(hiding); } catch { /* a transport that cannot be told does not hide; reported nowhere */ }
     }
   };
   const subscribers = new Set();
@@ -151,7 +152,7 @@ export function createDiscoverabilityControl({ transports, onChange = null, onDe
       requested = norm.value;
       asked = true;
 
-      tellDialing();
+      tellHiding();
       const named = Object.entries(transports() ?? {}).filter(([, t]) => t && t.supportsDiscoverability);
       const results = [];
       for (const [name, t] of named) {
@@ -239,22 +240,22 @@ export function createDiscoverabilityControl({ transports, onChange = null, onDe
      * discover") would stand for as long as the screen is open, however wrong it became.
      */
     async settle() {
-      tellDialing();
+      tellHiding();
       return asked ? this.set(requested) : this.refresh();
     },
 
     /**
-     * Dial the peers this device discovers, or not. Off: no new connection to anyone (a peer already held keeps its
-     * link). Applied to every transport now and to one that lands later.
+     * Hide on an open Nearby view, or stop: hiding, no link is opened, no hello answered, and every link but a
+     * sibling's closes. Applied to every transport now and to one that lands later.
      * @param {boolean} on
      */
-    setDialing(on) {
-      dialing = on !== false;
-      tellDialing();
+    setHiding(on) {
+      hiding = on === true;
+      tellHiding();
     },
 
-    /** Whether this device dials the peers it discovers. */
-    get dialing() { return dialing; },
+    /** Whether this device hides on an open Nearby view. */
+    get hiding() { return hiding; },
     /**
      * Observe every report the control produces (`set`, `reannounce`, `refresh`, `settle`). A surface that
      * holds the control from boot needs this to redraw when the answer changes underneath it.

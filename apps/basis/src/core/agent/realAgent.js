@@ -3943,7 +3943,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { devId = await AgentIdentity.fromSeed(rt.deviceDerivationSeed, new VaultMemory()); } catch { devId = null; }
       if (!devId || devId.pubKey !== dev) continue;
       out.push({
-        material: rt.circleRoot.seed, label: `lan-whisper-sibling:${rt.circleRoot.epoch}`, address: dev,
+        material: rt.circleRoot.seed, label: `lan-whisper-sibling:${rt.circleRoot.epoch}`, address: dev, sibling: true,
         sign: (message) => devId.sign(message),
         accept: async (address) => address !== dev && (await deviceSiblingRowsOf(pid)).some((d) => d.address === address),
       });

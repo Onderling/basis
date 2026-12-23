@@ -16,7 +16,7 @@ function build({ chosen = true, level = 'handle' } = {}) {
   const control = {
     set(state) { last = { requested: state, effective: state }; return last; },
     report: () => last,
-    setDialing(on) { dialing.push(on); },
+    setHiding(on) { dialing.push(!on); },   // recorded as "dials": hiding = dials nobody
   };
   const state = { chosen, level };
   const screen = createNearbyScreen({

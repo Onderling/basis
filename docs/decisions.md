@@ -3609,3 +3609,19 @@ copies are theirs, as the post they already read is.
 that keeps what no member posted.
 
 Limits for a person: changed, Files in a circle
+
+## 2026-12-23 — Quiet on Nearby is not seen and not seeing (Frits gets a later choice)
+
+**Context:** on two phones a device on Quiet still made a newcomer show "1 more here". The quiet device dialled every
+device it discovered; a dial hands the newcomer its key and a link, and names come over links. A link opened before it
+went quiet kept carrying its key, and a hello that reached it was answered with a challenge it signs, which shows its key.
+
+**Decision:** while a device hides on an open Nearby view (Quiet, no level chosen yet, or appearing as nobody), it opens
+no link, answers no hello, and closes every link it holds except a sibling's (another device of the same person, proven
+by the whisper). The room lists only devices that announce right now. So a quiet device is not seen, and it sees nobody
+either; the screen says so. At rest (the view closed) it dials again, so a phone still finds its own siblings. Siblings
+both on Quiet meet over their other routes (relay, NKN).
+
+**Not:** seeing the room while unseen. That would need names without a link; Frits may choose it later.
+
+Limits for a person: changed, Quiet on Nearby

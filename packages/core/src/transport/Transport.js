@@ -301,11 +301,11 @@ export class Transport extends Emitter {
   async _applyDiscoverability(state) { return state; }
 
   /**
-   * Dial the peers this transport discovers, or not (the discoverability control calls it: off while a device hides
-   * on an open Nearby view). A transport that never dials on discovery has nothing to switch: the base ignores it.
+   * Hide on an open Nearby view, or stop (the discoverability control calls it): a hiding transport opens no link,
+   * answers no one, and closes the links it holds except a sibling's. A transport that cannot hide ignores it.
    * @param {boolean} _on
    */
-  setDialing(_on) {}
+  setHiding(_on) {}
 
   /**
    * Re-announce at the CURRENT state (Nearby step C).

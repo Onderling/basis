@@ -87,11 +87,11 @@ export function makeNearbySessionAdapter({
     goVisible() { apply(DISCOVERABILITY.PUBLISH, 'unquiet'); },
 
     /**
-     * Dial the peers this device discovers, or not: off while it hides on the open view (Quiet, or appearing as
-     * nobody), since a dial hands a newcomer its key and a connection; on again at rest and when announced.
+     * Hide on the open view, or stop: hiding (Quiet, or appearing as nobody) the device opens no link, answers no
+     * hello and closes every link but its siblings'; at rest and when announced it does not hide.
      */
-    setDialing(on) {
-      try { control?.setDialing?.(on !== false); } catch (err) { try { onError?.(err, 'dialing'); } catch { /* diagnostics only */ } }
+    setHiding(on) {
+      try { control?.setHiding?.(on === true); } catch (err) { try { onError?.(err, 'hiding'); } catch { /* diagnostics only */ } }
     },
 
     /** The full radio switch, off: nothing browsed, nothing announced, the transport disconnected. */

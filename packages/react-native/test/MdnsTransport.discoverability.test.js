@@ -179,13 +179,13 @@ describe('the connection tiebreaker knows about ghost mode', () => {
     // case above): siblings match by the whisper, which needs a connection.
     const t = mk();
     await t.setDiscoverability(DISCOVERABILITY.BROWSE);
-    t.setDialing(false);
+    t.setHiding(true);
     fire('MdnsServiceDiscovered', { host: '10.0.0.5', port: 1234, pubKey: t.address.slice(0, -1) });
     fire('MdnsServiceDiscovered', { host: '10.0.0.6', port: 1234, pubKey: higherPeer(t) });
     await flush();
     expect(h.native.connect).not.toHaveBeenCalled();
 
-    t.setDialing(true);
+    t.setHiding(false);
     fire('MdnsServiceDiscovered', { host: '10.0.0.6', port: 1234, pubKey: higherPeer(t) });
     await flush();
     expect(h.native.connect).toHaveBeenCalledWith('10.0.0.6', 1234);

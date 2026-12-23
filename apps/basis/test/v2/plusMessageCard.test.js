@@ -6,7 +6,10 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { plusLineOutcome, plusCardWords, plusCardCommands } from '../../src/v2/vandaagPlus.js';
-import { sendCircleLine } from '../../src/v2/circleLine.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../src/v2/circleLine.js';
 
 const circles = [{ id: 'c1', name: 'Thuis', lists: [], manifestsByOrigin: {} }, { id: 'c2', name: 'Werk', lists: [], manifestsByOrigin: {} }];
 
@@ -56,5 +59,31 @@ describe('sendCircleLine: the one send of a circle line', () => {
     expect(signStatement).toHaveBeenCalledWith('c2', msgId);
     expect(rawCallSkill.mock.calls[0].slice(0, 2)).toEqual(['pinboard', 'broadcastCircleChatStatement']);
     expect(rawCallSkill.mock.calls[0][2]).toMatchObject({ groupId: 'c2', msgId });
+  });
+
+  it('a composer\'s typed line and the "+" make the same entry: its two steps are the send\'s own two steps', () => {
+    const entries = [];
+    const eventLog = { append: (e) => entries.push(e) };
+    const noFan = { rawCallSkill: null, deliveryStateMap: { set() {} } };
+    sendCircleLine({ eventLog, ...noFan, circleId: 'c2', text: 'I am late', now: 5 });
+    const { msgId, ts } = appendCircleLine({ eventLog, circleId: 'c2', text: 'I am late', now: 5 });
+    fanCircleLine({ ...noFan, circleId: 'c2', msgId, text: 'I am late', ts });
+    const shape = (e) => ({ ...e, id: 'x', payload: { ...e.payload, msgId: 'x' } });
+    expect(entries).toHaveLength(2);
+    expect(shape(entries[1])).toEqual(shape(entries[0]));
+  });
+
+  it('both composers (web and phone) append their typed line and fan it through circleLine, never inline', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const web = readFileSync(join(here, '../../web/v2/circleApp.js'), 'utf8');
+    const phone = readFileSync(join(here, '../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+    for (const [name, src] of [['web', web], ['phone', phone]]) {
+      expect(src, name).toMatch(/import \{[^}]*appendCircleLine[^}]*fanCircleLine[^}]*\} from '[^']*circleLine\.js'/);
+      // the fan-out is the circle line's fan (one call site per shell: the helper the retry and the bot use too)
+      expect(src.match(/broadcastCircleFanOut\(/g) ?? [], name).toHaveLength(0);
+      // a typed line of the person's, shared with the circle, is appended by appendCircleLine only
+      expect(src, name).not.toMatch(/circleChatMessageEvent\(\{[^}]*actor: (LOCAL_ACTOR|'me')[^}]*text: line, scope: 'circle'/);
+      expect(src, name).not.toMatch(/appendCircleMessage\(\{\s*actor: 'me',[^}]*scope: 'circle'/);
+    }
   });
 });

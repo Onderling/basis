@@ -60,10 +60,11 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
  * A CIRCLE CARD'S FILE, read to open it elsewhere (the phone hands it to its own viewer): the bytes through this
  * circle's media, as base64, with the receiver's type and a name that carries its extension (openableFile). The type
  * the bytes' own record names wins over the card's, and both go through the one list. Says which branch it took.
- * @param {{card: object, media: {openFullImage: Function}|null}} o
+ * A card with no caption is named by its message's own text (the message's text is the caption: the file's name).
+ * @param {{card: object, media: {openFullImage: Function}|null, text?: string}} o
  * @returns {Promise<{ok: true, dataB64: string, mime: string, name: string} | {ok: false, error: 'no-media'|'no-line'|'not-here'}>}
  */
-export async function readCircleCardFile({ card, media }) {
+export async function readCircleCardFile({ card, media, text }) {
   if (typeof media?.openFullImage !== 'function') return { ok: false, error: 'no-media' };
   const snap = card?.snapshot ?? {};
   const line = snap.source && typeof snap.source === 'object' ? snap.source : null;
@@ -71,7 +72,7 @@ export async function readCircleCardFile({ card, media }) {
   let res;
   try { res = await media.openFullImage(line); } catch { return { ok: false, error: 'not-here' }; }
   if (!res?.bytes?.length) return { ok: false, error: 'not-here' };
-  const { mime, name } = openableFile({ mime: res.media?.mime ?? line.enc?.mime ?? snap.mime, caption: snap.caption });
+  const { mime, name } = openableFile({ mime: res.media?.mime ?? line.enc?.mime ?? snap.mime, caption: snap.caption || text });
   return { ok: true, dataB64: bytesToStdB64(res.bytes), mime, name };
 }
 

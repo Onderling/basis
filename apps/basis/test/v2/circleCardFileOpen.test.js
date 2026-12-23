@@ -18,6 +18,7 @@ describe('openableFile: the type and the name a file opens with', () => {
     ['image/jpeg', undefined, 'image/jpeg', 'file.jpg'],
     ['text/html', 'page', 'application/octet-stream', 'page'],
     ['image/svg+xml', 'x.svg', 'application/octet-stream', 'x_svg'],
+    ['application/pdf', '📷 rung2-notes.pdf', 'application/pdf', 'rung2-notes.pdf'],
   ])('%s "%s" → %s %s', (mime, caption, outMime, name) => {
     expect(openableFile({ mime, caption })).toEqual({ mime: outMime, name });
   });
@@ -30,6 +31,11 @@ describe('readCircleCardFile: the bytes of a card, through this circle\'s media'
     const r = await readCircleCardFile({ card: card('application/pdf', 'Rooster'), media });
     expect(seen[0]).toMatchObject({ ref: 'blob://r1' });
     expect(r).toEqual({ ok: true, dataB64: 'aGk=', mime: 'application/pdf', name: 'Rooster.pdf' });
+  });
+  it('a card with no caption is named by its message\'s own text (the file\'s name, as the circle shows it)', async () => {
+    const media = { openFullImage: async () => ({ bytes: new Uint8Array([1]), media: { mime: 'application/pdf' } }) };
+    expect((await readCircleCardFile({ card: card('application/pdf'), media, text: 'rung2-notes.pdf' })).name).toBe('rung2-notes.pdf');
+    expect((await readCircleCardFile({ card: card('application/pdf', 'Rooster'), media, text: 'rung2-notes.pdf' })).name).toBe('Rooster.pdf');
   });
   it('a poster\'s text/html opens as a plain download, whichever side declared it', async () => {
     const media = { openFullImage: async () => ({ bytes: new Uint8Array([60]), media: { mime: 'text/html' } }) };

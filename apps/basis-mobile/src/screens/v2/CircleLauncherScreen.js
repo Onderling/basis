@@ -5378,8 +5378,8 @@ function CircleDetail({
             // a picture in the conversation opens with THIS circle's key
             mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
             // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
-            onOpenCardFile: async (card) => {
-              const read = await readCircleCardFile({ card, media: circleMedia });
+            onOpenCardFile: async (card, text) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text });
               const words = fileOpenWords(read.ok ? await openFileWithPhone(read, { title: t('media.open.with') }) : read);
               if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
             },
@@ -5796,7 +5796,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
         return (
           <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
             disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
-            onPress={() => deliveryOpts.onOpenCardFile(payload.card)}>
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
             {picture?.thumbUri ? (
               <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
                 accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />

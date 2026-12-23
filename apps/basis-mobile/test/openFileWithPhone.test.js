@@ -51,11 +51,11 @@ import { fileURLToPath } from 'node:url';
 describe('the circle screen: a tap on a file card opens it', () => {
   const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/openFileWithPhone\.test\.js$/, 'src/screens/v2/CircleLauncherScreen.js'), 'utf8');
   it('the card is pressable for a media card and calls the delivery option', () => {
-    expect(src).toMatch(/<Pressable style=\{styles\.bubbleCard\}[^>]*onPress=\{\(\) => deliveryOpts\.onOpenCardFile\(payload\.card\)\}/s);
+    expect(src).toMatch(/<Pressable style=\{styles\.bubbleCard\}[^>]*onPress=\{\(\) => deliveryOpts\.onOpenCardFile\(payload\.card, text\)\}/s);
     expect(src).toMatch(/disabled=\{!\(payload\.card\?\.kind === 'media-card'/);
   });
   it('the option reads through the shared side and opens through the phone, and says why when it cannot', () => {
-    expect(src).toMatch(/onOpenCardFile: async \(card\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read/);
+    expect(src).toMatch(/onOpenCardFile: async \(card, text\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia, text \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read/);
     expect(src).toMatch(/if \(words\) appendCircleMessage\(\{ actor: 'bot', text: t\(words\.key, words\.params\) \}\)/);
   });
 });

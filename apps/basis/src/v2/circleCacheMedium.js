@@ -17,6 +17,13 @@
 import { createPseudoPod } from '@onderling/pseudo-pod';
 
 const applySeal = (strategy, bytes) => (strategy?.seal ? strategy.seal(bytes) : bytes);
+/**
+ * The store writes at its logical root (`mem://circles/<circleId>/items/<id>.json`, `createCircleStores`); the circle's
+ * pod backend roots a RELATIVE key at the circle's pod root and passes an absolute one through, which the pod refuses as
+ * outside it. So the logical root comes off: the row lands at `<circleRootUri>/items/<id>.json`. Without this every row
+ * write parked, a new queue entry each time.
+ */
+export const podKeyOf = (uri) => (typeof uri === 'string' ? uri.replace(/^mem:\/\/circles\/[^/]+\//, '') : uri);
 
 /**
  * @param {object} a
@@ -48,7 +55,7 @@ export function createCircleCacheMedium({ localBackend, deviceId, resolvePod, ve
       const c = await resolvePod();
       if (!c?.backend) throw new Error('circle pod unreachable — parking write for drain');       // → queued (honest degrade)
       if (c.sealed && !c.strategy) throw new Error('sealed circle has no group key — refusing to write plaintext to the pod');
-      await c.backend.put(uri, applySeal(c.strategy, bytes));
+      await c.backend.put(podKeyOf(uri), applySeal(c.strategy, bytes));
       return {};
     },
     // No read-through: a local miss stays a miss. Any member can write a row to the circle's pod, and the lanes ask

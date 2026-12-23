@@ -64,6 +64,13 @@ export const NEARBY_ASK_LABELS = Object.freeze({
 /** Broadcast-invite action → locale key. Shared, so neither shell can offer what the other does not. */
 export const NEARBY_INVITE_LABELS = Object.freeze({
   'join-published-circle': 'circle.nearbyScreen.action_join_published',
+  'open-joined-circle':    'circle.nearbyScreen.action_open_joined',
+});
+
+/** Broadcast-invite note → locale key: what the offer says under its circle's name. Shared, like the labels. */
+export const NEARBY_INVITE_NOTES = Object.freeze({
+  'join-is-a-join': 'circle.nearbyScreen.join_is_a_join',
+  'joined':         'circle.nearbyScreen.invite_joined',
 });
 
 /**
@@ -179,6 +186,7 @@ export function nearbyVisibilityKey(visibility) {
  * @param {() => Array} [deps.mySkills]  published skills, read at render time
  * @param {string} [deps.myPseudonym]
  * @param {(peerId: string) => boolean} [deps.isKnownMember]  the ROSTER answer, never proximity
+ * @param {(circleId: string) => boolean} [deps.isInCircle]  this device is in that circle (an offer for it opens it)
  * @param {() => boolean} [deps.canInvite]
  * @param {string[]} [deps.supportedActions]  which actions this host can actually SERVICE. Defaults to all.
  * @param {(onAsk: (ask: object) => void) => (() => void)} [deps.subscribeToAsks]  incoming room asks
@@ -214,6 +222,8 @@ export function createNearbyScreen({
   mySkills = () => [],
   myPseudonym = null,
   isKnownMember = () => false,
+  // whether this device is in a circle (the shell's own list): an offer for one says so and opens it
+  isInCircle = () => false,
   canInvite = () => false,
   supportedActions = null,
   subscribeToAsks = null,
@@ -547,7 +557,7 @@ export function createNearbyScreen({
     // out — offering a dead code is worse than offering nothing.
     const inviteRows = [...roomInvites.values()]
       .filter((inv) => isInviteLive(inv, now))
-      .map((inv) => ({ invite: inv, ...inviteActions(inv, { now }) }));
+      .map((inv) => ({ invite: inv, ...inviteActions(inv, { now, isInCircle }) }));
 
     // who asked, who offers the circle: named as their chat lines are (`nearbyWho`), for the cards in the stream
     const whoOf = nearbyWho({ rows: withCards, t, numberFor, lastNames });

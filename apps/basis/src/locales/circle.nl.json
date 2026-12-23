@@ -3972,6 +3972,14 @@
       "text": "Dit is echt meedoen — de kring controleert je nog steeds.",
       "doc": "Note on every broadcast invite: nothing about the carrier weakens the gate."
     },
+    "invite_joined": {
+      "text": "Je zit in deze kring.",
+      "doc": "Under a circle offered in the Nearby room when this device is already in it (the join from the offer worked); its one action opens the circle."
+    },
+    "action_open_joined": {
+      "text": "Open de kring",
+      "doc": "The one action on a Nearby room offer for a circle this device is in: opens that circle."
+    },
     "invite_expired": {
       "text": "Deze uitnodiging is verlopen.",
       "doc": "A broadcast invite expires in minutes by design."

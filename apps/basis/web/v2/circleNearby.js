@@ -30,7 +30,7 @@
 
 import { NEARBY_LEVELS, nearbyLevelLabelKey } from '../../src/v2/nearbyLevel.js';
 import {
-  NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyStateLine,
+  NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES, nearbyStateLine,
 } from '../../src/v2/nearbyScreen.js';
 import { ASK_MAX_TEXT } from '../../src/v2/nearbyAsks.js';
 import { CARD_MAX_LABEL, CARD_MAX_LINE, CHAT_MAX_TEXT } from '../../src/v2/nearbyRoom.js';
@@ -743,10 +743,10 @@ export function renderCircleNearby(container, {
     name.textContent = entry.invite?.circleName || entry.invite?.circleId || '';
     el.appendChild(name);
 
-    // On every invite: the carrier changed, the gate did not.
+    // What the offer says: a real join (the carrier changed, the gate did not), or that this device is in it
     const note = document.createElement('div');
     note.className = 'circle-nearby__invite-note';
-    note.textContent = tr('circle.nearbyScreen.join_is_a_join');
+    note.textContent = tr(NEARBY_INVITE_NOTES[entry.note] ?? NEARBY_INVITE_NOTES['join-is-a-join']);
     el.appendChild(note);
 
     const actionBar = document.createElement('div');

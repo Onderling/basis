@@ -137,5 +137,9 @@ they fit together.
 - **Door** — an input route a person's act comes in through (Basis, Telegram, a screen); it carries a link to a person
   only when the act must be theirs.
 - **Node** — a machine that is on; doors end at a node, and tools are called from a node.
-- **Companion** — the circle's always-on node with its doors and tools: the household bot.
+- **Companion** — your always-on device: the same agent your phone runs, with no screen, joined with add-a-device and
+  speaking as you. It holds YOUR key. Not the household bot.
+- **Household bot** — a circle's own member that is a bot (a function profile), running on an always-on node with its
+  doors and tools. It holds its OWN key, never a person's; by default its node also serves the household's agenda
+  links.
 

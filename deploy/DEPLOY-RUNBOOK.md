@@ -397,6 +397,27 @@ machine + the tunnels stay up for the test run.
 
 ---
 
+## The web app is served from its own origin, never the site's
+
+**Why.** A browser keeps a page's storage per origin (scheme, host and port), not per path. The web app keeps a
+person's sealed account and the door to their key in that storage. A page at `https://example.org/` and the app at
+`https://example.org/basis/` share one origin, so any script on any page of the site (a plug-in, an analytics tag, a
+page someone else edits) can read and change what the app keeps, and the app's script policy cannot stop it: that
+policy holds only for the app's own pages. On its own origin (`https://basis.example.org/`, or another domain) a site
+script reaches nothing of the app.
+
+**How.** Give the app a host name of its own and publish to it: the target's `WEB_URL` names that host and `WEB_BASE`
+stays `/` (`deploy/web/README.md`). Nothing else on that host: no site pages, no other app.
+
+**How to check, at every release.**
+- The origin of `WEB_URL` (scheme, host, port) is not the origin of any page of the site.
+- `curl -sI <WEB_URL>` answers from the app's host, and the site's root on that host is the app itself.
+- In the browser, the app's storage (developer tools → Application → Storage) lists only the app's host.
+
+Until the app has its own host name, the release says so: it ships on a shared origin, with that risk named.
+
+---
+
 ## The confidential LLM proxy — not deployable here
 
 There is no server to host for the confidential LLM path: `deploy/llm-proxy/` is

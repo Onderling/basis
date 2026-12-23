@@ -18,6 +18,7 @@ import {
   b64urlFromBytes, hexFromBytes, base32FromBytes, bytesFromBase32,
 } from './fieldCodec.js';
 
+/** The scheme of a circle invite code; lower case, because Android matches a link's scheme case-sensitively. */
 export const INVITE_SCHEME = 'onderling-invite://';
 const FORMAT = 1;
 
@@ -118,6 +119,7 @@ export function encodeInviteUri(payload) {
 }
 
 /**
+ * Read an invite code back into the invite object, or refuse it whole.
  * @param {string} uri  `onderling-invite://<base32>` (the scheme in any case, `:`, `:/` or `/` after it, as a slash
  *   parser may leave it), or the bare body
  * @returns {object|null} the invite, or null when it is not one (cut, altered, another format)

@@ -3592,3 +3592,18 @@ circle with chat lines and items.
 **A report is told again to its readers only**, the admins and the person who filed it, worked out at that moment
 (`reportLane.js` `reportRetellTo`, the rule the catch-up serve applies). When nobody can be named, nobody is told; it is
 never the whole circle.
+
+## 2026-12-23 — A circle's files are kept by every device, the box included; deleting a post deletes its file on that device only (Frits ruled)
+
+**Context:** a file posted in a circle travels to the members' devices (the fan bucket, up to about 150 KB) or is asked
+for from the member who posted it (`circle-media-request`). A member who was away asks while the poster may be away too.
+The box is the device that is on all along, and it kept no file.
+
+**Decision:** the box keeps a circle's files as the shells do (one file per key under its data folder, sealed at rest,
+`createFileBlobStore` under `sealedBlobStore`) and answers a member's ask for a file it holds, by the same rules as a
+phone: only a member on its own roster, only for the circle the file is held for, one asker once per key per few
+minutes. **Deleting a post deletes its file on the device where it is deleted, and nowhere else**: the other members'
+copies are theirs, as the post they already read is.
+
+**Not:** a delete that reaches other devices (a member who has the file keeps it, as they keep the post's words); a box
+that keeps what no member posted.

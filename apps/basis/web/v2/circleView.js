@@ -1067,7 +1067,7 @@ function renderBubble(row, {
     toggle.className = 'cc-btn cc-btn--quiet circle-view__bubble-more';
     const paint = () => {
       text.textContent = open ? fullText : `${head}…`;
-      toggle.textContent = tr(open ? 'circle.bubble.show_less' : 'circle.bubble.show_more', { defaultValue: open ? 'Show less' : 'Show more' });
+      toggle.textContent = tr(open ? 'circle.bubble.show_less' : 'circle.bubble.show_more');
     };
     toggle.addEventListener('click', () => { open = !open; paint(); });
     paint();

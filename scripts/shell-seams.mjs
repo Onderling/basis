@@ -21,6 +21,14 @@
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
  *  seam to the shells it applies to (a view seam has no meaning on the box) — with the reason beside it. */
 export const SEAMS = Object.freeze([
+  // THE FEEDBACK CONTACT IS CALLED "FEEDBACK": the roster marks the row the build's feedback card names, and nameShown
+  // says the locale's word for it; a shell that reads the roster without its card shows the card's name (the maker's
+  // device, "Onderling", like the help bot). The box paints no contact names.
+  { id: 'feedback-contact-named', shells: ['web', 'mobile'], pattern: /feedbackCard: (?:SEEDED_CONTACT_CARD|FEEDBACK_CARD) \}/, why: 'without the card the roster cannot mark the feedback contact, and it is shown under its card name' },
+  // THE WAKE SWITCH SHOWS WHAT THIS BUILD CAN: on by default (decisions 2026-07-31), so a phone build without push must
+  // show it off and greyed (wakeSwitchShown + pushBuilt into the route), never on while nothing can wake the phone. The
+  // web has no push path (canWakePush: false) and the box no switch.
+  { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).
   { id: 'fallback-offer-looks-again', shells: ['web', 'mobile'], pattern: /addressesLearned[:=]/, why: 'without it the offer to allow the main address stays in the conversation after everybody is reached' },
@@ -329,6 +337,11 @@ export const SEAMS = Object.freeze([
   // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
   // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
   { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
+  // A CIRCLE FILE'S BYTES reach the members through the fan bucket each painting shell hands its circle media composition
+  // (src/v2/circleMediaFan.js); the members keep them through the door the inbound wiring builds over the same store. A
+  // shell that kept the session bucket would post pointers whose bytes never leave it. The box composes no content media
+  // (it posts no file and paints none), so it neither fans nor keeps one.
+  { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds
@@ -565,6 +578,9 @@ export const SEAMS = Object.freeze([
   { id: 'plus-preset-args', pattern: /attachEntryArgs\(/, shells: ['web', 'mobile'], why: 'a "+" entry made from a preset must dispatch the args it fixes, or an offer is posted as an ask' },
   { id: 'plus-admin-by-role', pattern: /adminStateOf\(/, shells: ['web', 'mobile'], why: 'an admin-only act (role: admin) is offered by the role the roster gives the viewer; a shell that skipped it offered the announcement to every member, or to no admin' },
   { id: 'plus-entry-pinnable', pattern: /attachEntryPinnable\(/, shells: ['web', 'mobile'], why: 'a bookmark is an address, never args: a preset entry offered "Pin to +" would open as its op\'s plain form, and a bookmark lookup by op alone would open the first preset' },
+  // a post the scoped write refused (the circle's key not on the device yet, right after a join) keeps the words in
+  // the field; a shell that empties the field before the call loses what the person typed.
+  { id: 'post-keeps-words', pattern: /sendKeepingWords\(/, shells: ['web', 'mobile'], why: 'a refused post must leave the person\'s words in the field; a shell that clears before the post lands loses them' },
 ]);
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */

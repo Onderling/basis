@@ -48,7 +48,7 @@ import { readTestModel, testModelProviders } from '../../src/v2/testModel.js';
 import { startsWhenFramed } from '../../src/web/ownWindow.js';
 import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
   parseInput, mergeManifests, resolveDispatch, runDispatch, scopeReadyDispatch,
-  scopePinboardCallSkill, scopedWriteFailureKey, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
+  scopePinboardCallSkill, sendKeepingWords, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
   circleStoreMode,
   isNoticeboardPost,
   NOTICEBOARD_REFRESH_EVENTS,
@@ -257,6 +257,7 @@ import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
 // the circle composer shows NO attach affordance. Swap point for real infra (S3/R2 +
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
+import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -2108,12 +2109,14 @@ async function buildCircleSealStrategy(circleId, policy) {
   return strat;
 }
 
-// media — one DEV bucket per app session (in-memory: uploads don't survive a reload
-// and never leave this device — honest v1; the real S3/R2 bucket is the recorded swap
-// point in circleMediaGateway.js). Compositions are cached per circle so the session
-// ACL's grants (which refs the local actor may re-read through the gate) persist across
-// circle re-opens.
-const devMediaBucket = makeDevMediaBucket();
+// media — a circle file's sealed bytes are kept in this device's attachment store and fanned once to every member
+// (circleMediaFan.js); a member's device keeps them through the `circle-media-bytes` door the inbound wiring builds
+// over the same store. Compositions are cached per circle so the session ACL's grants (which refs the local actor may
+// re-read through the gate) persist across circle re-opens.
+const circleMediaBlobs = sealedBlobStore(createAttachmentBlobStore());   // sealed at rest, like the thread
+// the owner-sealed SOURCE of a profile picture stays on this device, in memory, as before: what a circle sees is its
+// re-sealed copy, which goes through that circle's composition (and so is fanned)
+const selfMediaBucket = makeDevMediaBucket();
 const circleMediaCompositions = new Map();   // circleId → Promise<composition|null>
 // a policy write that changes the circle's pod or posture: the producer, the strategy, the media composition and the share
 // enforcement built from the old one go (mobile parity); the next use builds them from the policy in force
@@ -2161,7 +2164,11 @@ async function resolveCircleMediaComposition(circleId, policy) {
     return comp;
   }
   return createCircleMediaComposition({
-    circleId, getSealStrategy, localActor: LOCAL_ACTOR, bucket: devMediaBucket,
+    circleId, getSealStrategy, localActor: LOCAL_ACTOR,
+    bucket: createFanMediaBucket({
+      blobs: circleMediaBlobs,
+      fan: ({ key, sealed }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed }),
+    }),
   });
 }
 
@@ -3368,7 +3375,7 @@ async function contactCardArrived({ contactId, card }) {
 // The one Contacten read (shared with mobile): the graph less aliases and my own addresses, the book, merged, and
 // every contact with a pair roster here named by what they said on it.
 // every read of the roster also notes each contact's pair circle (`_contactPairCircle`, beside the turns above)
-const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames })
+const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames, feedbackCard: SEEDED_CONTACT_CARD })
   .then((rows) => { for (const r of rows ?? []) if (r?.contactId) _contactPairCircle.set(r.contactId, r.pairCircleId ?? null); return rows; });
 
 /**
@@ -8212,6 +8219,7 @@ function showCircle(id, circle, policy) {
   let noticeboardPosts = [];
   let noticeboardIntent = 'ask';
   let noticeboardBusy = false;
+  let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
   // circle by the explicit `circleId` arg the tasks resolver reads). Refreshed on open,
@@ -8462,7 +8470,8 @@ function showCircle(id, circle, policy) {
   // encode a picked image into the inbound-attachment shape + hold it pending.
   async function noticeboardAttach(file) {
     try {
-      const encoded = await encodeImageFile(file);
+      // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
+      const encoded = await encodeImageFile(file, { maxBytes: FAN_FILE_MAX_BYTES });
       if (!encoded) return;
       noticeboardPendingAttachment = { encoded, thumbnail: encoded.thumbnail, name: file?.name || '' };
     } catch (err) {
@@ -8473,17 +8482,17 @@ function showCircle(id, circle, policy) {
   }
 
   async function noticeboardPost({ intent, text, dueAt }) {
+    noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
-    try {
-      await pinboardCall('pinboard', 'postRequest', {
-        intent, text,
-        ...(dueAt ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending.encoded] } : {}),
-      });
-      noticeboardPendingAttachment = null;   // consumed on success; keep it on failure so the user can retry
-    }
-    catch (err) { globalThis.alert?.(t(scopedWriteFailureKey(err))); }
+    const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
+      intent, text,
+      ...(dueAt ? { dueAt } : {}),
+      ...(pending ? { attachments: [pending.encoded] } : {}),
+    }));
+    // consumed when it landed; on a refusal the words and the image stay so the person can post again
+    if (landed) { noticeboardDraft = ''; noticeboardPendingAttachment = null; }
+    else globalThis.alert?.(t(failureKey));
     noticeboardBusy = false;
     await loadNoticeboard();
   }
@@ -8817,6 +8826,8 @@ function showCircle(id, circle, policy) {
         intent:   noticeboardIntent,
         busy:     noticeboardBusy,
         onPost:   noticeboardPost,
+        draft:    noticeboardDraft,
+        onDraft:  (v) => { noticeboardDraft = v; },
         onAction: noticeboardAction,
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME
@@ -9609,7 +9620,7 @@ let _selfMediaComp;
 function getSelfMediaComposition() {
   if (_selfMediaComp === undefined) {
     _selfMediaComp = buildSelfMediaComposition({
-      identity: circleCoreAgent?.identity, bucket: devMediaBucket, localActor: LOCAL_ACTOR,
+      identity: circleCoreAgent?.identity, bucket: selfMediaBucket, localActor: LOCAL_ACTOR,
     }).catch(() => null);
   }
   return _selfMediaComp;
@@ -10733,6 +10744,8 @@ async function boot() {
         nearbyRoom: ensureNearbyRoom(agent),
         // a recipe broadcast is stashed per circle; the editor pulls it on mount
         recipe: { pendingStore: circleRecipePendingStore, dedup: new Set() },
+        // a circle file's sealed bytes a member fanned, kept where this device's own posts keep theirs
+        circleMedia: { blobs: circleMediaBlobs },
         calendar: { addMainBubble: (bubble) => {
           const title = bubble?.embed?.snapshot?.title;
           if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));

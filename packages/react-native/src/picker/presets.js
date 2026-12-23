@@ -16,6 +16,7 @@
  * @property {number} thumbEdgePx   thumbnail max edge length
  * @property {number} quality       JPEG quality (0..1) for full
  * @property {number} thumbQuality  JPEG quality (0..1) for thumbnail
+ * @property {number} [maxBytes]    a byte target for the full image: encoded smaller, a step at a time, until it fits
  */
 
 /** Plan default for tasks deliverable photos: 1280px JPEG, q=0.82. */

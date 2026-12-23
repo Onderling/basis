@@ -83,6 +83,7 @@ import { circlePodWriterFor, openPodSessionDoor } from './src/core/phonePodSessi
 // One store per app; shared between ChatScreen (receiver) and
 // CircleLauncherScreen (editor pull + send-side clear).
 import { makeCircleRecipePendingStoreRN } from './src/core/circleRecipePendingStorageRN.js';
+import { setCircleMediaCallSkill } from './src/core/circleMedia.js';
 import { initCirclePods, circleControlAgentRouter, setCirclePodSession, setCircleKeyEventWiring, setCircleWriteGate, provisionCircleMedium, circleSendDataMove, circlePodWrite, getCirclePodFetch, getActiveRealPodRouting, getCirclePodWebId } from './src/core/circlePods.js';
 // γ-next.rules — per-circle pending-rules cache (AsyncStorage-backed).
 // Mirrors the recipe wire: ChatScreen writes via the receiver,
@@ -622,7 +623,8 @@ export default function App() {
           podWebId: getCirclePodWebId,   // a pod-backed circle's redeem names this device's pod WebID to the admin
           // G11 — the no-pod key-event fan's transport (a REMOVE → rotation fans the new key to the
           // remaining members). The bundle injects its peer sender + skill dispatch at boot.
-          setKeyEventWiring: setCircleKeyEventWiring,
+          // …and the same skill dispatch carries a circle file's bytes to the members (circleMedia.js)
+          setKeyEventWiring: (wiring) => { setCircleKeyEventWiring(wiring); setCircleMediaCallSkill(wiring?.callSkill ?? null); },
           setWriteGate: setCircleWriteGate,
           // Extension mappings (feedback-extension) — load installed extensions from AsyncStorage at boot,
           // verify them against the base catalogue, and merge the accepted ones into the dispatch catalogue.

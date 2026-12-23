@@ -14,10 +14,11 @@ import { View, Text, Pressable, StyleSheet, Image, Modal } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { pickAndEncodeImage } from '../../v2/attachmentPicker.js';
+import { FAN_FILE_MAX_BYTES } from '../../../../basis/src/v2/circleMediaFan.js';
 // embeds[] — cross-object reference chips ("See also"), shared with web.
 import { embedChipsOf, embedTypeLabelKey, shortRef, screenForEmbedType } from '../../../../basis/src/v2/embedChips.js';
 import { enrichEmbedsWithTitles } from '../../../../basis/src/v2/embedResolve.js';
-import { isNoticeboardPost, responderChoices, NOTICEBOARD_REFRESH_EVENTS, scopedWriteFailureKey } from '../../../../basis/src/v2/circlePinboardScope.js';
+import { isNoticeboardPost, responderChoices, NOTICEBOARD_REFRESH_EVENTS, sendKeepingWords } from '../../../../basis/src/v2/circlePinboardScope.js';
 import { NOTICEBOARD_INTENTS, noticeboardIntentOf } from '@onderling/item-types';
 import { memberLabelFor } from '../../../../basis/src/v2/circleStream.js';
 import { replyToPost } from '../../../../basis/src/v2/replyToPost.js';
@@ -142,7 +143,8 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
   // S5 — pick + encode an image into the inbound-attachment shape, held pending.
   const attachImage = useCallback(async () => {
     try {
-      const att = await pickAndEncodeImage();
+      // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
+      const att = await pickAndEncodeImage({ maxBytes: FAN_FILE_MAX_BYTES });
       if (att) setAttachment(att);
     } catch { setError('circle.noticeboard.post_failed'); }
   }, []);
@@ -152,16 +154,15 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
     if ((!body && !attachment) || typeof callSkill !== 'function') return;
     const dueAt = intent === 'lend' && dueText ? Date.parse(dueText) : undefined;
     const pending = attachment;
-    setText(''); setDueText(''); setError(false); setBusy(true);
-    try {
-      await callSkill('pinboard', 'postRequest', {
-        intent, text: body,
-        ...(Number.isFinite(dueAt) ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending] } : {}),
-      });
-      setAttachment(null);
-    }
-    catch (err) { setError(scopedWriteFailureKey(err)); }   // the sentence decided once for both shells
+    setError(false); setBusy(true);
+    // the words stay in the field until the post lands (the rule both shells follow); a refusal leaves them, and says why
+    const { landed, failureKey } = await sendKeepingWords(() => callSkill('pinboard', 'postRequest', {
+      intent, text: body,
+      ...(Number.isFinite(dueAt) ? { dueAt } : {}),
+      ...(pending ? { attachments: [pending] } : {}),
+    }));
+    if (landed) { setText(''); setDueText(''); setAttachment(null); }
+    else setError(failureKey);
     setBusy(false);
     reload();
   }, [text, intent, dueText, attachment, callSkill, reload]);

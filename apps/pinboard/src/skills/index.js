@@ -3370,6 +3370,30 @@ export function buildSkills({
     }),
 
     /**
+     * broadcastCircleMedia({groupId, key, sealed, msgId?, ts?})
+     *   — a circle file's sealed bytes, to every member once (files in a circle). The circle media composition's fan
+     *   bucket calls it when a member posts a file; receivers keep the bytes in their device blob store
+     *   (basis `circleMediaFan.js`, the `circle-media-bytes` door). Only the sealed text travels.
+     */
+    defineSkill('broadcastCircleMedia', async ({ parts, from }) => {
+      const a = dataArgs(parts);
+      const _groupId = a.groupId ?? groupId;
+      if (!_groupId)                                          return { error: 'groupId-required' };
+      if (typeof a.key !== 'string' || !a.key)                return { error: 'key-required' };
+      if (typeof a.sealed !== 'string' || !a.sealed)          return { error: 'sealed-required' };
+      const msgId = typeof a.msgId === 'string' && a.msgId ? a.msgId : `circle-media-${a.key}`;
+      const ts = typeof a.ts === 'number' && Number.isFinite(a.ts) ? a.ts : Date.now();
+      return broadcastToCircle({
+        circleId: _groupId, kind: 'circle-media-bytes', from,
+        extras: { circleId: _groupId, msgId, ts, key: a.key, sealed: a.sealed, fromActor: a.fromActor ?? from ?? null },
+        metric: 'circle-media-fanout',
+      });
+    }, {
+      description: "Send a circle file's sealed bytes to every other member once (chat.send subtype:circle-media-bytes); receivers keep them in their device blob store.",
+      visibility:  'authenticated',
+    }),
+
+    /**
      * broadcastCircleRecipe({groupId, recipe, msgId, ts?})
      *   — γ-next.recipe — circle screen recipe fan-out to every member
      *   of a circle.  Sibling of `broadcastCircleMessage`: same fan-out

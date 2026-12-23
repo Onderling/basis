@@ -66,7 +66,9 @@ export async function openBlob({ ref, gate, token, opener, fetch: fetchImpl } = 
   // 4 + 5: client-side decrypt, then decode the b64u back to the original bytes.
   let opened;
   try {
-    opened = opener(ciphertext);
+    // the line goes along: a file sealed with its own key carries that key in it (`enc.fileKey`); an opener that
+    // needs no line (a circle's group opener) ignores it
+    opened = opener(ciphertext, typeof ref === 'object' ? ref : null);
   } catch (err) {
     throw new Error(`openBlob: unseal failed — ${err.message}`);
   }
@@ -99,7 +101,7 @@ export function openThumbnail({ ref, line, opener } = {}) {
   }
   let opened;
   try {
-    opened = opener(thumb);
+    opened = opener(thumb, manifestLine);
   } catch (err) {
     throw new Error(`openThumbnail: unseal failed — ${err.message}`);
   }

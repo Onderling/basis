@@ -30,7 +30,7 @@
 
 import { NEARBY_LEVELS, nearbyLevelLabelKey } from '../../src/v2/nearbyLevel.js';
 import {
-  NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyVisibilityKey,
+  NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyStateLine,
 } from '../../src/v2/nearbyScreen.js';
 import { ASK_MAX_TEXT } from '../../src/v2/nearbyAsks.js';
 import { CARD_MAX_LABEL, CARD_MAX_LINE, CHAT_MAX_TEXT } from '../../src/v2/nearbyRoom.js';
@@ -65,8 +65,8 @@ export function renderCircleNearby(container, {
   onPersonTap = null,     // (tap) — a tap on a person's row: the model's `row.tap` (a contact's thread, or how to reach them)
   onSetQuiet = null,      // (bool) — "even stil" for this once; the controller's setQuiet (a host with a radio control)
   onSetRadio = null,      // ('on'|'off') — the persisted radio switch; the controller's setRadio
-  onHereChoose = null,    // ('visible'|'quiet'|'off') — the gear menu's choice; the host runs `nearbyHereChoose`
-  onIntroAgain = null,    // () — the gear menu's "read the introduction again"
+  onHereChoose = null,    // ('visible'|'quiet'|'off') — the Nearby menu's choice; the host runs `nearbyHereChoose`
+  onIntroAgain = null,    // () — the Nearby menu's "read the introduction again"
 } = {}) {
   const tr = translatorOr(t, 'circleNearby.js');
   container.innerHTML = '';
@@ -77,21 +77,13 @@ export function renderCircleNearby(container, {
   const head = document.createElement('h2');
   head.className = 'circle-nearby__title';
   head.textContent = tr('circle.nearbyScreen.title');
-  // the title row: the title, and the gear right after it (not at the right edge: the header's help and avatar are there)
+  // the title row: the title alone. Nearby has no gear: the state line below is the door to its menu, and the one gear
+  // on the screen is the global Settings beside the persona button
   const topRow = document.createElement('div');
   topRow.className = 'circle-nearby__top';
   topRow.appendChild(head);
   container.appendChild(topRow);
 
-  // THE GEAR: everything about how you are here sits behind it (`nearbyMenu`), not on the page;
-  // its glyph is the stylesheet's (a button with a name, no untranslated text)
-  const gear = document.createElement('button');
-  gear.type = 'button';
-  gear.className = 'circle-nearby__gear';
-  gear.setAttribute('aria-label', tr('circle.nearbyScreen.menu_title'));
-  gear.title = tr('circle.nearbyScreen.menu_title');
-  gear.hidden = !!wizard;   // while the wizard is open it is the page; its last line says where the gear holds it all
-  topRow.appendChild(gear);
 
   const safeModel = model && typeof model === 'object' ? model : { rows: [], counts: { total: 0, sharingAny: 0 }, ownProfile: {}, headerLabel: '' };
   const {
@@ -190,40 +182,36 @@ export function renderCircleNearby(container, {
   // ── Visibility banner ──────────────────────────────────────────────────────
   // Ordered by what a person most needs to know, not by what we asked for:
   // being visible when you asked to be hidden outranks everything else here.
-  if (visibility) {
-    const key = nearbyVisibilityKey(visibility);
+  // THE STATE LINE IS THE DOOR to the Nearby menu (`nearbyStateLine`, shared with the phone): always there, a state not
+  // known yet gets a neutral line, and it ends in a word that reads as a door. It used to be a title above a `<summary>`
+  // holding "…", a control that named nothing (walked 2026-08-31); the phone had it right: the line itself is pressed.
+  {
+    const state = nearbyStateLine(visibility);
     const banner = document.createElement('div');
-    banner.className = `circle-nearby__visibility is-${key.replace(/_/g, '-')}`;
-    banner.dataset.visibility = key;
-    if (visibility.degraded) banner.setAttribute('role', 'alert');
-
-    // The sentence behind the state, one tap away rather than three lines on every open. A degraded
-    // state keeps its sentence in view: that one is a warning, not an explanation.
-    const bBody = document.createElement('div');
-    bBody.className = 'circle-nearby__visibility-body';
-    bBody.textContent = tr(`circle.nearbyScreen.${key}_body`);
-
-    if (visibility.degraded) {
-      const bTitle = document.createElement('div');
-      bTitle.className = 'circle-nearby__visibility-title';
-      bTitle.textContent = tr(`circle.nearbyScreen.${key}_title`);
-      banner.appendChild(bTitle);
+    banner.className = `circle-nearby__visibility is-${state.key.replace(/_/g, '-')}`;
+    banner.dataset.visibility = state.key;
+    if (state.alert) banner.setAttribute('role', 'alert');
+    const line = document.createElement('button');
+    line.type = 'button';
+    line.className = 'circle-nearby__visibility-title';
+    line.setAttribute('aria-label', `${tr(state.titleKey)}: ${tr('circle.nearbyScreen.menu_title')}`);
+    const title = document.createElement('span');
+    title.textContent = tr(state.titleKey);
+    const door = document.createElement('span');
+    door.className = 'circle-nearby__visibility-door';
+    door.textContent = tr(state.doorKey);
+    line.appendChild(title);
+    line.appendChild(document.createTextNode(' '));
+    line.appendChild(door);
+    line.addEventListener('click', () => openMenu(menuEl.hidden ? 'main' : ''));
+    banner.appendChild(line);
+    // A degraded state keeps its sentence in view: that one is a warning, not an explanation
+    if (state.bodyKey) {
+      const bBody = document.createElement('div');
+      bBody.className = 'circle-nearby__visibility-body';
+      bBody.textContent = tr(state.bodyKey);
       banner.appendChild(bBody);
-    } else {
-      // THE STATE LINE IS THE AFFORDANCE. It used to be a title above a `<summary>` holding "…",
-      // which rendered as a bare "▶ …" under the state — a control that named nothing and looked
-      // like a rendering fault (walked 2026-08-31). Mobile had it right: the state line itself is
-      // what you press. Putting the title in the summary says what opening it will explain, and
-      // makes the two shells the same gesture.
-      // …and it opens the gear menu, where the state is changed (one menu, not a second sheet behind the line)
-      const line = document.createElement('button');
-      line.type = 'button';
-      line.className = 'circle-nearby__visibility-title';
-      line.textContent = tr(`circle.nearbyScreen.${key}_title`);
-      line.addEventListener('click', () => openMenu('main'));
-      banner.appendChild(line);
     }
-
     container.appendChild(banner);
   }
 
@@ -232,10 +220,9 @@ export function renderCircleNearby(container, {
   header.textContent = headerLabel;
   container.appendChild(header);
 
-  // ── Behind the gear: how you are here, who you appear as, the card and the offer, the chat switch ────────
+  // ── The Nearby menu, behind the state line: how you are here, who you appear as, the card and the offer, the chat ──
   const menuEl = paintMenu();
   container.appendChild(menuEl);
-  gear.addEventListener('click', () => openMenu(menuEl.hidden ? 'main' : ''));
 
   // ── The two tabs ───────────────────────────────────────────────────────────
   // What each tab holds, in what order, and which one opens first is `nearbyTabs` (shared with the phone); a part

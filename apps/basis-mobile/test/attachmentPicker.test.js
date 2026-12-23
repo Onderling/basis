@@ -65,3 +65,24 @@ describe('pickAndEncodeImage', () => {
     expect(picker.launchImageLibraryAsync).not.toHaveBeenCalled();
   });
 });
+
+// A BYTE TARGET (a circle file: every member gets a copy, the fan bucket takes 150 KB): encoded smaller, a step at a
+// time, until the picture fits.
+describe('pickAndEncodeImage — a byte target', () => {
+  it('steps down until the picture fits', async () => {
+    const manipulateAsync = vi.fn(async (_uri, actions, opts) => {
+      const r = actions[0]?.resize ?? {};
+      if (r.width === 120) return { uri: 't', width: 120, height: 90, base64: 'THUMB' };
+      const w = r.width ?? Math.round((r.height ?? 1280) * 4 / 3); const h = Math.round(w * 3 / 4);
+      const bytes = Math.round(w * h * (opts?.compress ?? 1) * 0.25);
+      return { uri: 'f', width: w, height: h, base64: 'A'.repeat(Math.ceil(bytes / 3) * 4) };
+    });
+    const picker = {
+      requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: true })),
+      launchImageLibraryAsync: vi.fn(async () => ({ canceled: false, assets: [{ uri: 'file://x.jpg', width: 4000, height: 3000 }] })),
+      MediaTypeOptions: { Images: 'Images' },
+    };
+    const out = await pickAndEncodeImage({ picker, manipulator: { manipulateAsync, SaveFormat: { JPEG: 'jpeg' } }, maxBytes: 60 * 1024 });
+    expect(Math.floor(out.dataB64.length * 0.75)).toBeLessThanOrEqual(60 * 1024);
+  });
+});

@@ -18,7 +18,7 @@ async function postPicture(bytes) {
   const key = generateGroupKey();
   const strategy = { seal: makeGroupSealer(key), open: makeGroupOpener(key) };
   const kept = new Map();
-  const bucket = createFanMediaBucket({ blobs: { put: async (k, v) => { kept.set(k, v); }, get: async (k) => kept.get(k) ?? null }, fan: async () => ({ sent: 1 }) });
+  const bucket = createFanMediaBucket({ circleId: 'c1', blobs: { put: async (k, v) => { kept.set(k, v); }, get: async (k) => kept.get(k) ?? null }, fan: async () => ({ sent: 1 }) });
   const composition = await createCircleMediaComposition({ circleId: 'c1', getSealStrategy: async () => strategy, localActor: 'webid:me', bucket });
   const getMedia = async () => ({ mediaGateway: composition.mediaGateway, localActor: 'webid:me', t: (k, v) => `${k} ${v?.error ?? ''}` });
   const sent = [];

@@ -96,6 +96,10 @@ catalogue baseline until it is.
   `broadcastCircleMedia` narrowed to the asker, only to a member on its own roster, only for a file it holds, and one
   asker once per key per few minutes (`circleMedia.answerEveryMs`). The ask is a tap on the file (`circleFileView.js`
   `viewCircleFile`, web and phone): the thumbnail shows marked waiting, and the picture takes its place when it comes.
+- **The box keeps a circle's files** (`apps/basis/bin/device-runner.mjs`, `attachmentBlobStore.js` `createFileBlobStore`):
+  what a member fans is kept on the box's disk, sealed at rest, and a member who missed a file can ask the box, which
+  answers by the same rules as a phone. A post deleted on a device takes its files from that device only
+  (`forgetPostFiles`); the other members keep theirs.
 
 ## Proof
 

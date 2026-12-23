@@ -13,7 +13,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { startRelay } from '../src/server.js';
 import { SqliteForwardStore } from '../src/queueStores/SqliteForwardStore.js';
-import { openClient, send, addr } from './helpers/provenClient.js';
+import { openClient, send, addr, seenBefore } from './helpers/provenClient.js';
 
 async function waitFor(predicate, timeoutMs = 3_000) {
   const start = Date.now();
@@ -39,6 +39,8 @@ describe('the relay\'s held messages survive a restart', () => {
     // relay 1: alice sends to bob, who is not connected → held
     const store1 = open();
     const relay1 = await startRelay({ port: 0, forwardStore: store1 }); relays.push(relay1);
+    // bob registered on relay 1 before; relay 2 knows him only from what it still holds (the seed after a restart)
+    await seenBefore(`ws://127.0.0.1:${relay1.port}`, addr('bob'));
     const alice = await openClient(`ws://127.0.0.1:${relay1.port}`);
     send(alice, { type: 'register', address: addr('alice') });
     await waitFor(() => alice.messages.some((m) => m.type === 'registered'));
@@ -64,6 +66,7 @@ describe('the relay\'s held messages survive a restart', () => {
     const dbPath = path.join(dir, 'queue.sqlite');
     const s = new SqliteForwardStore({ path: dbPath, Database }); stores.push(s);
     const relay = await startRelay({ port: 0, forwardStore: s }); relays.push(relay);
+    await seenBefore(`ws://127.0.0.1:${relay.port}`, addr('bob'));
     const alice = await openClient(`ws://127.0.0.1:${relay.port}`);
     send(alice, { type: 'register', address: addr('alice') });
     await waitFor(() => alice.messages.some((m) => m.type === 'registered'));

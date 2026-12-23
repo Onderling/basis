@@ -18,6 +18,7 @@ export {
   pickAndResize,
   captureWithCamera,
   pickFromLibrary,
+  resizeImageAt,
 } from './pickAndResize.js';
 
 export {

@@ -122,6 +122,22 @@ export async function pickAndResize({ mode, preset, max = 4, _modules } = {}) {
   return [];
 }
 
+/**
+ * Resize a picture this module did not pick (the document picker handed over its uri): its size is read first, since
+ * nothing reported it and a resize without it would draw a square, then it takes the same steps as a library pick.
+ *
+ * @param {string}       uri
+ * @param {PickerPreset} preset
+ * @param {object}       [opts._modules]  inject {manipulateAsync, SaveFormat} for tests
+ * @returns {Promise<PickedImage>}  throws when the uri is no picture the manipulator can read
+ */
+export async function resizeImageAt(uri, preset, { _modules } = {}) {
+  if (!preset) throw new Error('resizeImageAt: preset required');
+  const { manipulateAsync, SaveFormat } = _modules ?? await _loadDefaults();
+  const asItIs = await manipulateAsync(uri, [], {});
+  return _processAsset({ uri, width: asItIs?.width, height: asItIs?.height }, preset, { manipulateAsync, SaveFormat });
+}
+
 // ── Internals ────────────────────────────────────────────────────────────────
 
 async function _loadDefaults() {

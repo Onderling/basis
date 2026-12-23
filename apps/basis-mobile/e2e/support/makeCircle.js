@@ -26,15 +26,7 @@ async function makeCircle(name, { relayUrl = null, handle = 'anna' } = {}) {
     await new Promise((r) => setTimeout(r, 600));
   }
   await element(by.id('create-group-create')).tap();
-  const first = await firstOf([by.id('relay-question'), by.id('invite-link')], 90_000);
-  if (first === 0) {
-    if (!relayUrl) throw new Error('the wizard asked for a relay and the walk named none');
-    await element(by.id('relay-question-input')).replaceText(relayUrl);
-    for (let i = 0; i < 4 && await isVisible(by.id('relay-question-save')); i += 1) {
-      try { await element(by.id('relay-question-save')).tap(); } catch { /* the sheet moved */ }
-      await new Promise((r) => setTimeout(r, 3000));
-    }
-  }
+  await answerRelayQuestion(relayUrl);
   await soon(by.id('invite-link'), 90_000);
   const link = String((await element(by.id('invite-link')).getAttributes())?.text ?? '').trim();
   if (!link.startsWith('onderling-')) throw new Error(`the invite card's link reads ${JSON.stringify(link)}`);
@@ -42,4 +34,21 @@ async function makeCircle(name, { relayUrl = null, handle = 'anna' } = {}) {
   return link;
 }
 
-module.exports = { makeCircle };
+/**
+ * Create was tapped: the relay question comes first on a device that knows no relay, else the invite card. One Save tap
+ * is sometimes lost while the sheet still moves (the Samsung, 2026-12-22: the address filled in, the sheet still up), so
+ * Save is tapped again until the sheet is gone.
+ */
+async function answerRelayQuestion(relayUrl, ms = 90_000, { beforeSave } = {}) {
+  const first = await firstOf([by.id('relay-question'), by.id('invite-link')], ms);
+  if (first !== 0) return;
+  if (!relayUrl) throw new Error('the wizard asked for a relay and the walk named none');
+  await element(by.id('relay-question-input')).replaceText(relayUrl);
+  if (beforeSave) await beforeSave();
+  for (let i = 0; i < 4 && await isVisible(by.id('relay-question-save')); i += 1) {
+    try { await element(by.id('relay-question-save')).tap(); } catch { /* the sheet moved */ }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
+module.exports = { makeCircle, answerRelayQuestion };

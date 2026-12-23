@@ -537,10 +537,10 @@ function renderConnectionControls(container, { controls, policy, transport, tr, 
       span.textContent = tr(ctl.labelKey);
       wrap.append(box, span);
       row.appendChild(wrap);
-      if (!state.enabled && ctl.disabledHintKey) {
+      if (!state.enabled && (state.hintKey || ctl.disabledHintKey)) {
         const why = document.createElement('div');
         why.className = 'circle-settings__control-why';
-        why.textContent = tr(ctl.disabledHintKey);
+        why.textContent = tr(state.hintKey || ctl.disabledHintKey);   // the gate's own why first (circleSettingsControls.js)
         row.appendChild(why);
       }
     } else {   // toggle → a circle-policy field (emit), route-gated by enabledWhen.
@@ -557,10 +557,10 @@ function renderConnectionControls(container, { controls, policy, transport, tr, 
       wrap.append(box, span);
       row.appendChild(wrap);
       // When route-disabled, surface WHY (the §7 rule) instead of a silent grey checkbox.
-      if (!state.enabled && ctl.disabledHintKey) {
+      if (!state.enabled && (state.hintKey || ctl.disabledHintKey)) {
         const why = document.createElement('div');
         why.className = 'circle-settings__control-why';
-        why.textContent = tr(ctl.disabledHintKey);
+        why.textContent = tr(state.hintKey || ctl.disabledHintKey);   // the gate's own why first (circleSettingsControls.js)
         row.appendChild(why);
       }
     }

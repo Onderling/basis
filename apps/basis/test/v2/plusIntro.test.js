@@ -164,9 +164,9 @@ describe('"help" says what the "+" offers HERE, generated, never a kept list (th
   const t = (k, v) => (v ? `${k} ${JSON.stringify(v)}` : k);
   it('what it reads, what it makes, the circle line only with a circle, and the model line last', async () => {
     const { plusHelp } = await import('../../src/v2/plusIntro.js');
-    const r = plusHelp({ reads: ['/agenda', '/notities'], acts: ['Een notitie', 'Een afspraak'], hasCircle: true, routeLine: 'route: lokaal', t });
+    const r = plusHelp({ reads: ['Laat zien wat er gepland staat.', 'Laat je notities zien.'], acts: ['Een notitie', 'Een afspraak'], hasCircle: true, routeLine: 'route: lokaal', t });
     expect(r).toEqual([
-      'circle.vandaag.plus_help_reads {"reads":"/agenda, /notities"}',
+      'circle.vandaag.plus_help_reads {"reads":"laat zien wat er gepland staat, laat je notities zien"}',
       'circle.vandaag.plus_help_makes {"acts":"Een notitie, Een afspraak"}',
       'circle.vandaag.plus_intro_circle',
       'circle.vandaag.plus_help_ask {"example":"circle.vandaag.plus_help_ask_example"}',
@@ -186,7 +186,7 @@ describe('"help" says what the "+" offers HERE, generated, never a kept list (th
     const log = new EventLog({ initial: [], muted: [] });
     const d = createPlusDoor({ llm: null, t: tNl, lang: 'nl', threads: createBotThreads({ eventLog: log, store: memoryThreadStore() }), threadId: 'own:me', circles: async () => [thuis], ownListsOf: async () => [shopping] });
     const r = await d.read('help');
-    expect(r.done).toMatch(/^Ik kan laten zien: \//);
+    expect(r.done).toMatch(/^Je kunt me vragen: laat /);   // each read in its description's words, never a "/" name
     expect(r.done).toMatch(/Ik kan voor je maken: /);
     expect(r.done).toContain(tNl('circle.vandaag.plus_intro_circle'));
     expect(r.done).toMatch(/Zonder model lees ik vaste zinnen/);

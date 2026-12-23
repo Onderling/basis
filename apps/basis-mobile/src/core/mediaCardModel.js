@@ -25,15 +25,9 @@ import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 // Parameter register (#36) — thumbnail max edge (scope:device, kind:internal render cap).
 const THUMB_MAX_EDGE = param({ key: 'basisMobile.thumbMaxEdge', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 220 });
 
-/** Uint8Array → standard base64 (chunked — a big spread/apply would
- *  blow the arg limit; Hermes ships atob/btoa). */
-export function bytesToStdB64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(bin);
-}
+// Uint8Array → standard base64: the one helper (shared with web's file viewer)
+import { bytesToStdB64 } from '../../../basis/src/v2/circleFileView.js';
+export { bytesToStdB64 };
 
 /** Fit the (full-image) hint dims into the thumb display box, keeping
  *  aspect.  No usable hints → a square default. */

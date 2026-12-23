@@ -37,6 +37,7 @@
  * @returns {DocumentFragment|null}
  */
 import { attachEntryKey, attachEntryPinnable } from '../../src/v2/attachEntries.js';
+import { PICKABLE_IMAGE_MIMES } from '../../src/v2/attachmentEncoder.js';
 
 export function buildAttachControl({
   attachMenu = [],
@@ -45,7 +46,7 @@ export function buildAttachControl({
   onAttachCommand,
   // "Pin to +": a bookmark to this entry's op in the person's "+" sheet (Vastgezet) — an address only, never the op run
   onPinEntry = null,
-  fileAccept = 'image/png,image/jpeg,image/webp',
+  fileAccept = [...PICKABLE_IMAGE_MIMES].join(','),   // the one allowed list (pinboard's)
   cls,
   tr = (k) => k,
   menuLabelKey,

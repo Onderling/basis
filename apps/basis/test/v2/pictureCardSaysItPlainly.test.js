@@ -23,7 +23,7 @@ describe('a picture card in a circle', () => {
 describe('a picture too big for the circle', () => {
   it('the bucket refuses it with a code, and the refusal reads as plain words', async () => {
     const blobs = { m: new Map(), async put(k, v) { this.m.set(k, v); }, async get(k) { return this.m.get(k); } };
-    const bucket = createFanMediaBucket({ blobs, fan: async () => ({ sent: 0 }) });
+    const bucket = createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) });
     const err = await bucket.put('k1', 'x'.repeat(FAN_FILE_MAX_BYTES * 4)).catch((e) => e);
     expect(err?.code).toBe('FILE_OVER_CAP');
     const { mediaErrorText } = await import('../../src/core/handlers/mediaEmbed.js');

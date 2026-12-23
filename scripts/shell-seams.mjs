@@ -28,6 +28,9 @@ export const SEAMS = Object.freeze([
   // THE WAKE SWITCH SHOWS WHAT THIS BUILD CAN: on by default (decisions 2026-07-31), so a phone build without push must
   // show it off and greyed (wakeSwitchShown + pushBuilt into the route), never on while nothing can wake the phone. The
   // web has no push path (canWakePush: false) and the box no switch.
+  // the circle composer's "+ → File" (the entry declaring via: 'media'): sealed into the circle's media by the one shared
+  // step; a shell that sends it through the waist instead makes an unsealed folio card (the box has no composer)
+  { id: 'circle-file-is-sealed', shells: ['web', 'mobile'], pattern: /circleFileMessage\(/, why: 'without it a file added in a circle becomes an unsealed folio card instead of the circle\'s own sealed picture' },
   { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).
@@ -339,9 +342,17 @@ export const SEAMS = Object.freeze([
   { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
   // A CIRCLE FILE'S BYTES reach the members through the fan bucket each painting shell hands its circle media composition
   // (src/v2/circleMediaFan.js); the members keep them through the door the inbound wiring builds over the same store. A
-  // shell that kept the session bucket would post pointers whose bytes never leave it. The box composes no content media
-  // (it posts no file and paints none), so it neither fans nor keeps one.
+  // shell that kept the session bucket would post pointers whose bytes never leave it. The box posts no file and paints
+  // none, so it composes no fan bucket; it KEEPS files (the seam below).
   { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
+  // A CIRCLE'S FILES ARE KEPT, AND A MEMBER WHO MISSED ONE IS ANSWERED, by every shell (circleMediaDoors in
+  // src/v2/circleMediaFan.js): web and mobile through the shared inbound wiring, the box in its own router. The box is
+  // the device that is on while the poster is away (Frits 2026-12-23), so it holds for those away.
+  { id: 'circle-files-keep', pattern: /circleMediaDoors\(|buildInboundWiring\(/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
+  // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
+  // saying it fetches while nothing is asked. The box paints no files.
+  { id: 'circle-file-view', pattern: /viewCircleFile\(/, shells: ['web', 'mobile'], why: "a member who missed a file's bytes taps it and gets the thumbnail forever: nobody asks the poster" },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds
@@ -483,6 +494,9 @@ export const SEAMS = Object.freeze([
   // turns each into the bubble's state. Without it a given-up message keeps looking fine, and a "waiting" bubble keeps
   // waiting after the message has gone. The box paints no bubbles: it has no delivery map to move.
   { id: 'delivery-outcomes-reach-the-bubble', pattern: /makeGiveUpConsumers\(/, shells: ['web', 'mobile'], why: 'a message given up on, or held and then sent, must change its bubble — else it looks fine, or waits for ever' },
+  // AN ITEM WRITTEN WITH NO CONNECTION says it waits (a list row, a task, an entry, a post), and stops saying it when its
+  // copy goes out: every painting shell follows the item fan entries into its one delivery map. The box paints no items.
+  { id: 'item-delivery-line', pattern: /followItemDelivery\(/, shells: ['web', 'mobile'], why: 'an item written offline looked sent: a list item, task or post said nothing while it waited on the device' },
   // A TYPED TURN TO A CONTACT carries its delivery state as a circle message does (the two-phone walk, rows 9 and 11): the
   // shell follows the send on the shared map (`trackContactTurn`) and hands the channel the receipt sender for turns that
   // land (`setLandedHook`), so the other side's bubble can reach "their app has it". The box paints no bubbles.

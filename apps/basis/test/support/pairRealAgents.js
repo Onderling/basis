@@ -31,6 +31,7 @@
  * needs the booted agent's callSkill/sendPeerMessage — is attached after boot). No
  * production code changed; this uses only already-exported seams.
  */
+import { circleMediaDoors } from '../../src/v2/circleMediaFan.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { flushPendingSaves } from '@onderling/local-store';
 
@@ -452,7 +453,15 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     get task() { return itemsCatchUpRef.current; },
     chat: chatCatchUp,
   }, { membership: agent.membershipRail, key: agent.keyRail, get gov() { return govRailRef.current; }, task: agent.itemsRail, chat: chatRail });
+  // this device's blob store for circle files, and what its two doors refused (the shells hand the inbound wiring theirs)
+  const circleMediaBlobs = (() => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v); }, get: async (k) => m.get(k) ?? null }; })();
+  const circleMediaRefused = [];
   const handlers = {
+    // as the shells compose them (inboundWiring → circleMediaDoors): a member's file kept, a member's ask answered
+    ...(() => {
+      const doors = circleMediaDoors({ blobs: circleMediaBlobs, agent, callSkill: agent.callSkill, refusedAt: () => (why) => circleMediaRefused.push(why) });
+      return { 'circle-media-bytes': doors.bytes, 'circle-media-request': doors.request };
+    })(),
     // as every shell composes it (`circleLanes.js`): a statement that landed from a member, or passed without being
     // kept, goes on to my other devices by the one sibling carry (a no-op on a one-device person)
     [CHAT_STATEMENT_BROADCAST]: makeChatPeerHandler({
@@ -689,6 +698,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   });
 
   const node = { agent, pubKey, received, sendPeerRedeem, pendingMap, label, pairRoster, onJoined, points, relayRef,
+    circleMediaBlobs, circleMediaRefused,
     // the inbound subtypes this node answers (a fitness test compares them with the lane table the shells compose)
     handlerSubtypes: Object.keys(handlers),
     // this device's presence in a circle: its per-circle address bound on its transport (the shells' `registerCirclePresence`)

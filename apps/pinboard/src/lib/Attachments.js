@@ -95,10 +95,26 @@ export const MAX_NOTICEBOARD_BYTES_PER_ATT = param({ key: 'attachment.maxNoticeb
 // Flagged as a production-dead export (an unenforced cap) for review/cleanup.
 export const MAX_CHAT_BYTES_PER_ATT = 250_000;         // ~250 KB
 
-/** Allowed mime types. */
+/**
+ * THE ONE ALLOWED LIST (Frits 2026-12-23): the types an attachment is stored and sent as. The sender's encoder, the web
+ * picker and the refusal a person sees all read it (`@onderling-app/pinboard/lib/attachments`); nothing keeps a copy.
+ */
 export const ALLOWED_MIMES = Object.freeze(new Set([
   'image/jpeg', 'image/png', 'image/webp',
 ]));
+
+/**
+ * What a person may PICK as a picture: the stored image types, plus those the sender converts to a JPEG still before
+ * anything leaves the device (a GIF goes as its first frame; an iPhone photo a browser hands over as HEIC is decoded and
+ * re-encoded). None of the added types is ever stored or sent.
+ */
+export const PICKABLE_IMAGE_MIMES = Object.freeze(new Set([
+  ...[...ALLOWED_MIMES].filter((m) => m.startsWith('image/')),
+  'image/gif', 'image/heic', 'image/heif',
+]));
+
+/** The names a refusal shows for what may be picked: format names, the same in every language. */
+export const ATTACH_TYPE_NAMES = Object.freeze(['JPEG', 'PNG', 'WebP', 'GIF', 'HEIC']);
 
 /**
  * Generate a fresh attachment id.  ULID-ish: time-prefixed +

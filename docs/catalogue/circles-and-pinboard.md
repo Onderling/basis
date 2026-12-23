@@ -30,8 +30,11 @@ catalogue baseline until it is.
   the new join.
 - As the circle's admin, see the current invite code, and what became of an earlier one: still open, superseded by a
   new code, used up, or expired.
-- Post a small file in a circle (up to about 150 KB) and have it reach every member's device, sealed: the post shows
+- Post a small file in a circle (up to about 94 KB) and have it reach every member's device, sealed: the post shows
   the thumbnail at once, the file once its bytes have arrived.
+- See whether a noticeboard post they wrote has left this device: written with no connection, it says "Nog niet verzonden: wacht op een
+  verbinding" under it ("bezig met versturen" for the first half minute), and the line goes when the copy goes out.
+  Nothing is said once it left. Web and phone, from one follower of the log (`apps/basis/src/v2/itemDelivery.js`).
 
 ## Where
 
@@ -83,10 +86,20 @@ catalogue baseline until it is.
   media embed seals the file with the circle's seal and hands it to the circle's fan bucket, which keeps the sealed
   text in this device's blob store and sends it once to every member over the circle fan (subtype
   `circle-media-bytes`); a member's device keeps it from a member of that circle only. The post carries the pointer and
-  the sealed thumbnail, never the bytes. The cap (`circleMedia.fanFileMaxBytes`, 150 KB) is a cost: every member gets
+  the sealed thumbnail, never the bytes. The cap (`circleMedia.fanFileMaxBytes`, 94 KB, about 225 KB once sealed) is a cost: every member gets
   a copy, and the relay holds 5 MB for one away address. A circle with no key of its own (no pod) seals each file with a
   fresh key that rides in the post's line (`enc.fileKey`): the file is exactly as private as the post, which travels
   sealed per member, and a removed member keeps the old posts and so the old files.
+- **Ask the poster for a file this device missed** (`circleMediaFan.js` `makeCircleMediaRequestHandler`; `pinboard` op
+  `askCircleMedia`): a member whose device did not get a file's bytes asks the member who posted it (`circle-media-request`
+  `{circleId, key}`, to the poster alone). The poster's device answers with the sealed bytes through
+  `broadcastCircleMedia` narrowed to the asker, only to a member on its own roster, only for a file it holds, and one
+  asker once per key per few minutes (`circleMedia.answerEveryMs`). The ask is a tap on the file (`circleFileView.js`
+  `viewCircleFile`, web and phone): the thumbnail shows marked waiting, and the picture takes its place when it comes.
+- **The box keeps a circle's files** (`apps/basis/bin/device-runner.mjs`, `attachmentBlobStore.js` `createFileBlobStore`):
+  what a member fans is kept on the box's disk, sealed at rest, and a member who missed a file can ask the box, which
+  answers by the same rules as a phone. A post deleted on a device takes its files from that device only
+  (`forgetPostFiles`); the other members keep theirs.
 
 ## Proof
 
@@ -139,4 +152,5 @@ catalogue baseline until it is.
 pinboard: memberStatus
 pinboard: getCurrentMembershipCode
 pinboard: broadcastCircleMedia
+pinboard: askCircleMedia
 -->

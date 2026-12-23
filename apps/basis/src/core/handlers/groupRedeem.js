@@ -268,6 +268,21 @@ export function ownProvenCircleAddress(groupId, { circleAddressFor, signCircleAd
  * @param {{info?, warn?, error?}}                         [args.logger]
  * @returns {(args: {adminPeerAddr: string, groupId: string, code: string, shareCard?: boolean, peerDisplay?: string}) => Promise<{ok?: boolean, codeId?: string, validUntil?: number, error?: string}>}
  */
+/**
+ * Can a relay route still come on this device, for a redeem to `adminAddr`? True while the device's own relay is set
+ * (connected, connecting or reconnecting after an error) or any relay-kind route exists (a circle's own point); false
+ * only with no connection point at all. The shells hand it to `makeSendGroupRedeemRequest` as `relayPending`.
+ */
+export function relayMayCome(agent) {
+  return async (adminAddr) => {
+    if (agent?.relay?.status && agent.relay.status !== 'idle') return true;
+    const explain = agent?.peer?.explainRoute;
+    if (typeof explain !== 'function') return true;
+    const seen = await Promise.resolve().then(() => explain(adminAddr)).catch(() => null);
+    return !seen || (seen.candidates ?? []).some((c) => c?.kind === 'relay');
+  };
+}
+
 export function makeSendGroupRedeemRequest({
   joinPairFor = null,   // (groupId) => joinPair | null — what the joining self brings, signed by it (core joinPair.js)
   // (groupId) => { webid, sendAs, personKey } | null — WHO joins this circle: the persona it is being joined as. A
@@ -287,9 +302,9 @@ export function makeSendGroupRedeemRequest({
   // The agent's invite-exchange registrations (`agent.inviteExchange`): the request to the invite's address may leave on
   // the person key for this redeem's lifetime (the send gate's person-key allowlist), released on answer/timeout/error.
   inviteExchange = null,
-  // () => boolean — is a relay up or coming up on this device (the agent's relay status is not idle)? With none, and no
-  // relay named by the invite, no route that carries this self's address can appear within the wait (a local network
-  // carries only the device's own key), so the joiner is told at once. Absent: the redeem waits, as before.
+  // (adminAddr) => boolean | Promise<boolean> — can a relay route still come on this device (`relayMayCome`)? With
+  // none, and no relay named by the invite, no route that carries this self's address can appear within the wait (a
+  // local network carries only the device's own key), so the joiner is told at once. Absent: the redeem waits.
   relayPending = null,
 } = {}) {
   if (typeof sendPeer !== 'function') {
@@ -426,7 +441,7 @@ export function makeSendGroupRedeemRequest({
       if (!(await attempt())) {
         // nothing can bring a route that carries this self: say so now, not after the wait
         let mayCome = true;
-        try { mayCome = typeof relayPending !== 'function' || !!relayPending() || !!points.points; } catch { mayCome = true; }
+        try { mayCome = typeof relayPending !== 'function' || !!points.points || !!(await relayPending(adminPeerAddr)); } catch { mayCome = true; }
         if (noOwnRoute && !mayCome) {
           const entry = pendingMap.get(requestId);
           over = true;

@@ -54,7 +54,7 @@ import { buildHouseholdDataSource } from '../../../basis/src/household/persist.j
 import { withCalendarOutbound } from '../../../basis/src/core/handlers/calendarOutbound.js';
 import { createActState, wrapCallSkillWithActState } from '../../../basis/src/v2/actState.js';
 // OBJ-2 membership — shared joiner-side peer-redeem sender (correlated by the bundle's pending-map).
-import { makeSendGroupRedeemRequest } from '../../../basis/src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../../basis/src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle" sender (member → admin roster-property push).
 import { createDisclosureShareMemo, shareDisclosureToCircle } from '../../../basis/src/core/handlers/personaPropsUpdate.js';
 import { sendA2ATask } from '@onderling/core';
@@ -1011,7 +1011,7 @@ export async function bootAgentBundle(opts = {}) {
     podWebId: () => opts.podWebId?.() ?? null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
-    relayPending: () => agent.relay?.status !== 'idle',   // no connection point at all: a join without a route is told at once
+    relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
   });
   pairSeams.sendPeerRedeem = sendPeerRedeem;
 

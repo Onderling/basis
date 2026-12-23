@@ -6,6 +6,7 @@ import {
   makeHandleGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
   makeSendGroupRedeemRequest,
+  relayMayCome,
   REDEEM_REPLY_BOUND_MS,
   REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
@@ -61,6 +62,15 @@ describe('makeSendGroupRedeemRequest — a redeem with no route that carries its
       expect(err?.reason).toBe('no-own-route');
       expect(sendPeer.mock.calls.length, `tried again (${relayUrl ?? 'connecting'})`).toBeGreaterThan(1);
     }
+  });
+
+  it('relayMayCome: no only with no relay set and no relay-kind route', async () => {
+    const ex = (kinds) => async () => ({ candidates: kinds.map((kind) => ({ kind })) });
+    expect(await relayMayCome({ relay: { status: 'idle' }, peer: { explainRoute: ex(['mdns', 'nkn']) } })('admin')).toBe(false);
+    expect(await relayMayCome({ relay: { status: 'connecting' }, peer: { explainRoute: ex([]) } })('admin')).toBe(true);
+    expect(await relayMayCome({ relay: { status: 'error' }, peer: { explainRoute: ex([]) } })('admin')).toBe(true);
+    expect(await relayMayCome({ relay: { status: 'idle' }, peer: { explainRoute: ex(['relay']) } })('admin'), "a circle's own point").toBe(true);
+    expect(await relayMayCome({ relay: { status: 'idle' } })('admin'), 'cannot tell: waits').toBe(true);
   });
 
   it('no route of any kind ("not connected": the admin is not reachable) is tried again, and ends as no admin online', async () => {

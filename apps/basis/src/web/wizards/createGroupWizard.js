@@ -27,7 +27,7 @@ import {
   REVIEW_STEP, nextCreateStep, prevCreateStep, createStepDots, setAdvanced, withCreateDefaults, purposeOrDefault,
   REVEAL_POLICIES, setRevealPolicy, revealPolicyLabelKey,
   initialState, slugify, isValidSlug, labelOf,
-  buildRulesObjectFromState, finalSubmit,
+  buildRulesObjectFromState, finalSubmit, encodeMembershipCodeUrl,
   newOfferingRow, OFFERING_AXES,
   // N1+E8 — kind picker + neighbourhood size/chat advice + policy patch.
   CREATE_KIND_CHOICES, chooseKind, setSize, setChatEnabled, chatAdvice, policyPatchFromState,
@@ -582,11 +582,8 @@ function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onS
 function renderSuccessStep(container, doc, state, onClose) {
   const wrap = makeBody(doc, t('circle.wizard.create.created_title'), t('circle.wizard.create.created_intro', { circleId: state.successResult.groupId }));
 
-  // Encode {kind, groupId, code, expiresAt, adminPeerAddr?} as a onderling-invite://
-  // URL so the invitee can paste a single string into /join-group.  The
-  // wizard's decoder reads `kind` to pick the right substrate path; if
-  // `adminPeerAddr` is set, the joiner falls back to a peer-redeem when its
-  // local substrate has no copy of the code (cross-browser/-device).
+  // The invite as one string (the shared encoder, the one the phone uses): the invitee scans or pastes it. If
+  // `adminPeerAddr` is set, the joiner falls back to a peer-redeem when its local substrate has no copy of the code.
   const inviteUrl = encodeMembershipCodeUrl(state.successResult);
 
   // ── QR block (primary on mobile — scan + done) ──
@@ -692,28 +689,6 @@ function renderSuccessStep(container, doc, state, onClose) {
   renderActions(container, doc, [
     { label: t('common.done'), onClick: onClose, kind: 'primary' },
   ]);
-}
-
-function encodeMembershipCodeUrl(result) {
-  const payload = {
-    kind:      'membershipCode',
-    groupId:   result.groupId,
-    code:      result.code,
-    expiresAt: result.expiresAt,
-    // Optional: admin's peer address for peer-redeem fallback when the
-    // joiner has no local copy of the code (cross-browser/-device).
-    ...(result.adminPeerAddr ? { adminPeerAddr: result.adminPeerAddr } : {}),
-    // 2026-05-24 — embed the rules object so the joiner's wizard can
-    // show them without needing to fetch from the admin's substrate
-    // (joiner has no local group-rules item for groups they haven't
-    // joined yet).  Compact: only the fields with values.
-    ...(result.rules ? { rules: result.rules } : {}),
-  };
-  const json = JSON.stringify(payload);
-  if (typeof globalThis.btoa !== 'function') return `onderling-invite://${json}`;
-  const b64 = globalThis.btoa(json)
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `onderling-invite://${b64}`;
 }
 
 /* ─── helpers ──────────────────────────────────────────────── */

@@ -24,7 +24,7 @@ import { endpointToDialForInvite } from '../../v2/connectionPoints.js';
 import { personaPresetKeys } from '../../v2/memberCards.js';
 import { newPersonaArgs } from '../../v2/newPersona.js';
 import { isKeyLike } from '../../v2/personLabel.js';
-import { parseUntrustedJson } from '@onderling/core';
+import { parseUntrustedJson, decodeInviteUri } from '@onderling/core';
 import { validateHandle } from '@onderling-app/pinboard/lib/handle';
 
 
@@ -84,10 +84,8 @@ export async function loadPriorHandles({ callSkill } = {}) {
  * Decode an invite arg (URL form OR pre-decoded object) and write
  * the result into `state.invite` / `state.inviteParseError`.
  *
- * Supports three URL forms (slash-arg parsers sometimes mangle "://"):
- *   - `onderling-invite://<base64url>`  (canonical)
- *   - `onderling-invite:<base64url>`
- *   - `onderling-invite/<base64url>`
+ * The code is read by `decodeInviteUri` (`../inviteWire.js`): `onderling-invite://<base32>`, also with `:` or `/` after
+ * the scheme (slash-arg parsers sometimes mangle "://"). A cut or altered code is refused whole.
  *
  * And accepts a JSON-encoded invite directly (starts with `{`).
  *
@@ -102,35 +100,14 @@ export function decodeInvite(invite, state) {
     state.invite = invite;
     return;
   }
-  const PREFIX = 'onderling-invite://';
-  let str = String(invite).trim();
-  if (str.startsWith(PREFIX)) {
-    str = str.slice(PREFIX.length);
-  } else if (str.startsWith('onderling-invite:')) {
-    str = str.replace(/^onderling-invite:[/]*/i, '');
-  } else if (str.startsWith('onderling-invite/')) {
-    str = str.replace(/^onderling-invite[/]+/i, '');
+  const str = String(invite).trim();
+  if (str.startsWith('{')) {
+    try { state.invite = parseUntrustedJson(str); } catch (err) { state.inviteParseError = `Bad invite: ${err.message ?? err}`; }
+    return;
   }
-  try {
-    if (str.startsWith('{')) {
-      state.invite = parseUntrustedJson(str);
-      return;
-    }
-    const padded = str.replace(/-/g, '+').replace(/_/g, '/')
-                       + '=='.slice(0, (4 - str.length % 4) % 4);
-    if (typeof globalThis.atob !== 'function') {
-      throw new Error('no base64 decoder available (browser/RN only)');
-    }
-    const bin = globalThis.atob(padded);
-    try {
-      state.invite = parseUntrustedJson(bin);
-    } catch {
-      const snippet = bin.slice(0, 50).replace(/[^\x20-\x7e]/g, '·');
-      throw new Error(`base64 decoded to non-JSON: "${snippet}…" — likely the URL was corrupted in transit (paste mangled?).  Try copy-pasting the full URL again.`);
-    }
-  } catch (err) {
-    state.inviteParseError = `Bad invite: ${err.message ?? err}`;
-  }
+  const decoded = decodeInviteUri(str);
+  if (decoded) { state.invite = decoded; return; }
+  state.inviteParseError = 'Bad invite: the code is cut, altered or not an invite. Try copying the whole link again.';
 }
 
 /* ─── Peer-address population from an invite ─────────────────── */

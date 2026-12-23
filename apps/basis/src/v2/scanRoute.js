@@ -21,6 +21,7 @@
  * Pure JS, no camera.
  */
 import { classifyQrPayload } from '@onderling/qr';
+import { INVITE_SCHEME } from '@onderling/core';   // the invite codec's own scheme
 import { parseInviteDeepLink } from './inviteDeepLink.js';
 import { enrollOfferFromLink } from './enrollOffer.js';
 import { contactCardFromLink } from './contactCardLink.js';
@@ -31,7 +32,6 @@ import { LINK_OFFER_SCHEME } from './identityLink.js';
 import { ENROLL_SCHEME } from './enrollOffer.js';
 
 const CONTACT_SCHEME = 'onderling-contact://';
-const INVITE_SCHEME  = 'onderling-invite://';
 
 /** @type {ReadonlyArray<{kind: string, classify: (text: string) => unknown|null}>} first match wins */
 export const SCAN_CLASSIFIERS = Object.freeze([

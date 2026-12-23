@@ -8,13 +8,14 @@ import { withAssistantOps } from '../src/v2/assistantOps.js';
 import { createBotUsers } from '../src/v2/botUsers.js';
 import { createBotCircles } from '../src/v2/botCircles.js';
 import { assistantManifest } from '../src/v2/assistantManifest.js';
+import { encodeInviteUri } from '@onderling/core';
 
 const t = (k, p) => (p ? `${k} ${JSON.stringify(p)}` : k);
 const ADMIN = 'telegram:1';
 const MEMBER = 'telegram:7';
 const PRIVATE = { caller: ADMIN, threadId: ADMIN, chatId: '1' };
 const GROUP = { caller: ADMIN, threadId: ADMIN, chatId: '-100777' };
-const invite = `onderling-invite://${Buffer.from(JSON.stringify({ groupId: 'circle-1', code: 'C0DE', name: 'Huize Rood' })).toString('base64url')}`;
+const invite = encodeInviteUri({ groupId: 'circle-1', code: 'C0DE', name: 'Huize Rood' });
 
 function memStore() {
   const m = new Map();

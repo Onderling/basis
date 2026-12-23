@@ -391,7 +391,10 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
     return card ? { kind: 'help', card: { cardId: card.source?.cardId ?? null, text: card.text } } : null;
   }
   const to = readers.map(({ circle: c }) => ({ circleId: c.id, name: c.name ?? '' }));
-  const pick = readers.length === 1 ? readers[0] : null;
+  // a post to the circle's board reaches every member: offered as a card, never sent at once, even in the one circle that
+  // reads it (Fable 2026-12-23). Whether every act that asks words waits for a yes is Frits's call (ledger L1786).
+  const reachesEveryone = (cmd) => cmd?.appOrigin === 'pinboard' && cmd?.opId === 'postRequest';
+  const pick = readers.length === 1 && !reachesEveryone(readers[0].command) ? readers[0] : null;
   const command = (pick ?? readers[0]).command;
   return {
     kind: 'circle', atOnce: !!pick, circleId: pick ? pick.circle.id : null, to,
@@ -489,6 +492,10 @@ export function plusCardWords(card, { t } = {}) {
     const named = t(key);
     const act = named && named !== key ? named : (card?.command?.opId ?? '');
     return { question: t('circle.vandaag.plus_own_confirm', { line: card?.line ?? '', act }), labelFor: () => t('circle.confirm.accept') };
+  }
+  // an ask to the circle's board says the ask itself (the words that led it are gone), the circle on its button
+  if (card?.command?.appOrigin === 'pinboard' && card?.command?.opId === 'postRequest') {
+    return { question: t('circle.vandaag.plus_post_ask', { text: card.command.args?.text ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
   }
   return { question: t('circle.vandaag.plus_circle_ask', { line: card?.line ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
 }

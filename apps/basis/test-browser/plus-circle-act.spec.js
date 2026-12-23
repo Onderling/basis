@@ -53,3 +53,31 @@ test('"zet melk op de boodschappen" in the "+" lands on the one circle that has 
   expect((entries?.items ?? []).map((e) => e.label), JSON.stringify(entries)).toContain('melk');
   expect(errs, errs.join('\n')).toEqual([]);
 });
+
+// AN ASK TO THE CIRCLE reaches every member: the "+" offers it as a card naming the ask, nothing is posted before the
+// yes, and the yes posts it on the circle's board with only the ask as its text (ledger L1786).
+test('"vraag aan de kring of iemand zaterdag kan" in the "+" is a card, and its yes posts the ask', async ({ page }) => {
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
+  await bootCircle(page, 'Vraag Kring');
+  await page.locator('.circle-view__back').click();
+  await page.waitForTimeout(800);
+  const circleId = await page.locator('.circle-tile', { hasText: 'Vraag Kring' }).first().getAttribute('data-circle-id');
+  expect(circleId, 'the circle exists').toBeTruthy();
+  const open = async () => ((await page.evaluate((cid) => window.onderlingCall('pinboard', 'listOpenRequests', { circleId: cid }), circleId))?.items ?? [])
+    .map((p) => p?.text ?? p?.title ?? p?.body ?? '');
+
+  await page.locator('[data-tab="screens"]').first().click();
+  await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
+  await page.locator('.circle-vandaag__plus').dblclick();
+  await page.locator('.circle-vandaag-plus__line').fill('vraag aan de kring of iemand zaterdag kan');
+  await page.locator('.circle-vandaag-plus__line').press('Enter');
+  const card = page.locator('.circle-vandaag-plus__card');
+  await expect(card, 'an ask to everyone waits for a yes').toBeVisible({ timeout: 15_000 });
+  await expect(card).toContainText('iemand zaterdag kan');
+  expect(await open(), 'nothing is posted before the yes').not.toContain('iemand zaterdag kan');
+
+  await card.locator(`.circle-vandaag-plus__card-in[data-circle-id="${circleId}"]`).click();
+  await expect.poll(open, { timeout: 15_000, message: 'the yes posts the ask, its words only' }).toContain('iemand zaterdag kan');
+  expect(errs, errs.join('\n')).toEqual([]);
+});

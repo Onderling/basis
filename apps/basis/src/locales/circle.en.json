@@ -1657,6 +1657,10 @@
       "text": "“{{line}}”: {{act}}. Shall I do that?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
     },
+    "plus_post_ask": {
+      "text": "Ask the circle: “{{text}}”?",
+      "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
+    },
     "plus_circle_ask": {
       "text": "“{{line}}”: in which circle?",
       "doc": "The \"+\" line reads to an act more than one of the person's circles holds: the card asks which circle (one button per circle, and Cancel); nothing runs until one is chosen."

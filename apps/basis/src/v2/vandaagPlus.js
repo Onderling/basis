@@ -277,7 +277,9 @@ export function plusRead(line, { acts = PLUS_ACTS, manifestsByOrigin, now } = {}
   // a day alone makes a line an appointment, unless the line ASKS something ("wat is het weer morgen", "…?"): a question
   // is not an act, nor is a line that asks without one or tells someone to ask ("wie komt morgen", "vraag aan de kring").
   // The openers are the gate's own (`_help.questions`, `_help.asks`); an act word above still names its act.
-  const asks = /\?\s*$/u.test(text) || [...helpQuestionOpeners(), ...askOpeners()].some((o) => lower.startsWith(o));
+  // a line that names its place first ("Straat: vraag of …") asks the same: the opener is read after that name
+  const opens = lower.replace(/^[^:]{1,60}:\s*/u, '');
+  const asks = /\?\s*$/u.test(text) || [...helpQuestionOpeners(), ...askOpeners()].some((o) => lower.startsWith(o) || opens.startsWith(o));
   // …and unless what is left only POINTS back ("zet dat morgen om 10 in mijn agenda"): the fixed phrases cannot know
   // what "dat" is; the person's own model, which has the previous turns, reads it (none set: the "+" says so)
   // (a pointing word, and nothing else but the words around one: "onthoud dat de vuilnis dinsdag buiten gaat" says what)
@@ -389,7 +391,10 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
     return card ? { kind: 'help', card: { cardId: card.source?.cardId ?? null, text: card.text } } : null;
   }
   const to = readers.map(({ circle: c }) => ({ circleId: c.id, name: c.name ?? '' }));
-  const pick = readers.length === 1 ? readers[0] : null;
+  // a post to the circle's board reaches every member: offered as a card, never sent at once, even in the one circle that
+  // reads it (Fable 2026-12-23). Whether every act that asks words waits for a yes is Frits's call (ledger L1786).
+  const reachesEveryone = (cmd) => cmd?.appOrigin === 'pinboard' && cmd?.opId === 'postRequest';
+  const pick = readers.length === 1 && !reachesEveryone(readers[0].command) ? readers[0] : null;
   const command = (pick ?? readers[0]).command;
   return {
     kind: 'circle', atOnce: !!pick, circleId: pick ? pick.circle.id : null, to,
@@ -487,6 +492,10 @@ export function plusCardWords(card, { t } = {}) {
     const named = t(key);
     const act = named && named !== key ? named : (card?.command?.opId ?? '');
     return { question: t('circle.vandaag.plus_own_confirm', { line: card?.line ?? '', act }), labelFor: () => t('circle.confirm.accept') };
+  }
+  // an ask to the circle's board says the ask itself (the words that led it are gone), the circle on its button
+  if (card?.command?.appOrigin === 'pinboard' && card?.command?.opId === 'postRequest') {
+    return { question: t('circle.vandaag.plus_post_ask', { text: card.command.args?.text ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
   }
   return { question: t('circle.vandaag.plus_circle_ask', { line: card?.line ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
 }

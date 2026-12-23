@@ -315,7 +315,7 @@
       "doc": "The invite right after a circle is made, while it is being built (a few seconds): on screen at once, so nothing else is tapped meanwhile."
     },
     "nkn_kept_on": {
-      "text": "Zonder verbindingspunt blijft NKN aan voor deze persona tot de uitnodiging afloopt, zodat wie je uitnodigt je kan bereiken.",
+      "text": "Zonder verbindingspunt blijft NKN aan voor deze persona tot de uitnodiging afloopt. Wie je uitnodigt kan er alleen over meedoen als een eigen persona met NKN aan; anders is een verbindingspunt nodig.",
       "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so."
     },
     "hint": {

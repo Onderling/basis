@@ -250,6 +250,7 @@ import { sealedAnswer } from '../../../../basis/src/v2/circlePodProducer.js';
 import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } from '../../core/circleMedia.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../../../basis/src/v2/profileMediaReseal.js';
 import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
 import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../../../basis/src/v2/personaSet.js';
@@ -4105,13 +4106,29 @@ function CircleDetail({
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
   }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  // "+ → File" (the entry declaring `via: 'media'`): sealed into THIS circle's media by the shared step web runs too,
+  // then said in the conversation and fanned; never through the waist, which would make an unsealed folio card
+  const circleAttachMedia = useCallback(async () => {
+    if (!circleMedia?.mediaGateway) return;
+    const r = await circleFileMessage({
+      openFilePicker: openMediaFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
+      localActor: 'me', t,
+    });
+    if (!r.ok) {
+      if (!r.cancelled) appendCircleMessage({ actor: 'bot', text: r.error });
+      return;
+    }
+    const sent = appendCircleMessage({ actor: 'me', text: r.text, scope: 'circle', card: r.embed });
+    if (sent) broadcastFanOut({ msgId: sent.msgId, text: r.text, ts: sent.ts, card: r.embed });
+  }, [circleMedia, appendCircleMessage, broadcastFanOut, t]);
   // one entry run, from the attach menu and from a bookmark the "+" sheet opened alike: an entry that needs input opens the
   // op's OWN form (the shared page sheet the Advanced drawer uses); one that needs none dispatches straight away
   const runAttachEntry = useCallback((e) => {
+    if (e.via === 'media') { circleAttachMedia(); return; }
     const required = (Array.isArray(e.params) ? e.params : []).filter((p) => p?.required);
     if (required.length > 0) setAttachForm(e);
     else runComposerOp(e.opId, attachEntryArgs(e), e.appOrigin);
-  }, [runComposerOp]);
+  }, [runComposerOp, circleAttachMedia]);
   // a BOOKMARK from the "+" sheet: this circle, that op's form — once the circle's menu has resolved (web twin:
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
   useEffect(() => {

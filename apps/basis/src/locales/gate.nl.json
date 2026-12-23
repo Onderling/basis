@@ -88,6 +88,22 @@
       "wat moet de kat doen"
     ]
   },
+  "lists.addToList.ranOut": {
+    "doc": "Something ran out (\"we hebben geen eieren meer\"): it goes on the household's shopping list (the template's shopping role, never a name).",
+    "patterns": [
+      "we hebben geen {items} meer",
+      "(de|het) {items} (is|zijn) op"
+    ],
+    "examples": [
+      "we hebben geen eieren meer",
+      "de melk is op",
+      "Het brood is op."
+    ],
+    "not": [
+      "we hebben geen melk nodig",
+      "het feest is op zaterdag"
+    ]
+  },
   "lists.listEntries.need": {
     "doc": "\"Wat hebben we nodig?\" — read the household's shopping list (with or without a shop or place after it).",
     "patterns": [
@@ -114,6 +130,20 @@
     ],
     "not": [
       "wat moet ik nog doen"
+    ]
+  },
+  "lists.listEntries.isThere": {
+    "doc": "\"Staat er melk op de lijst?\": read the list the line names, or the shopping list when it says only \"the list\"; the person sees whether it is there.",
+    "patterns": [
+      "staat er {item} op (de|het|mijn)? {list}",
+      "staat er {item} op (de|het|mijn)? (lijst|lijstje)"
+    ],
+    "examples": [
+      "staat er melk op de lijst?",
+      "staat er kaas op de boodschappen"
+    ],
+    "not": [
+      "staat er iets in de agenda"
     ]
   },
   "tasks.listMine": {
@@ -167,11 +197,12 @@
     "doc": "One day of the person's week: that day's appointments with who comes, and its chores with who does them.",
     "patterns": [
       "wie (is|zijn) er {day} (thuis)?",
-      "wat (is|staat) er (op|voor)? {day} (op de agenda|te doen)?",
+      "wat (is|staat) er (op|voor)? {day} (op de agenda|op de planning|op het programma|te doen)?",
       "wat gebeurt er {day}"
     ],
     "examples": [
       "wie is er zaterdag",
+      "wat staat er vandaag op de planning?",
       "Wat is er morgen?",
       "wat staat er vrijdag",
       "wie is er volgende week maandag thuis"

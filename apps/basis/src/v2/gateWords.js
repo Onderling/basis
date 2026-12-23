@@ -41,6 +41,14 @@ export function helpQuestionOpeners(words = GATE_WORDS) {
   return out;
 }
 
+/** How a line OPENS when it asks something or tells someone to ask ("wie …", "what's …", "vraag …"; the gate files'
+ *  `_help.asks`), every language together, lower-cased: a day in such a line makes no appointment. */
+export function askOpeners(words = GATE_WORDS) {
+  const out = [];
+  for (const entries of Object.values(words)) for (const w of entries?._help?.asks ?? []) out.push(String(w).toLowerCase());
+  return out;
+}
+
 /** How a person opens a line saying what they will do ("ik moet", "I need to"; the gate files' `_lead.words`), every
  *  language together, lower-cased, longest first: not part of the title of what the line makes. */
 export function leadWords(words = GATE_WORDS) {

@@ -2055,8 +2055,8 @@
       "doc": "A later open of the \"+\": the circles ({{circle}}, comma-separated) the person joined since they were last told; said once."
     },
     "plus_help_reads": {
-      "text": "Ik kan laten zien: {{reads}}",
-      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: its read ops by their \"/\" names), generated."
+      "text": "Je kunt me vragen: {{reads}}",
+      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: each read op's description, as parts of one line: \"show the lists, show what is planned\"), generated."
     },
     "plus_help_makes": {
       "text": "Ik kan voor je maken: {{acts}}",

@@ -289,7 +289,7 @@ import { backendSnapshotIo } from '../../src/v2/eventLogPersistence.js';
 import { buildSubjectLabeler, subjectLabelerFor } from '../../src/v2/governanceView.js';
 import { noticeWants } from '../../src/v2/noticeSettings.js';
 import { renderGovernancePanel } from './circleGovernancePanel.js';
-import { createMediaEmbed } from '../../src/core/handlers/mediaEmbed.js';
+import { createMediaEmbed, circleFileMessage } from '../../src/core/handlers/mediaEmbed.js';
 import { openThumbnail } from '@onderling/blob-gateway';
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected "inline menu").
 import { embedButtonsForReply, embedsFromReply } from '../../src/v2/replyEmbeds.js';
@@ -8197,17 +8197,18 @@ function showCircle(id, circle, policy) {
   // receiving shell's gateway already composes an opener for.
   async function circleAttachMedia(file) {
     if (!circleMedia) return;
-    const embed = await createMediaEmbed({}, {
+    // the one shared step both shells run for the "+ → File" entry: seal it, then the line that says it
+    const r = await circleFileMessage({
       file, mediaGateway: circleMedia.mediaGateway, encodeImage: encodeImageFile,
       localActor: LOCAL_ACTOR, t,
     });
-    if (!embed || embed.ok === false) {
-      _circleRender?.botBubble(embed?.error ?? t('media.upload_failed', { error: '' }));
+    if (!r.ok) {
+      if (!r.cancelled) _circleRender?.botBubble(r.error);
       return;
     }
+    const { embed, text } = r;
     const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
     const ts = Date.now();
-    const text = t('circle.media.outgoing', { name: file?.name ?? '' });
     // Local append keeps the FULL embed (incl. `stored`); the fan-out's wire copy is
     // whitelist-projected inside broadcastCircleFanOut.
     eventLog.append(circleChatMessageEvent({

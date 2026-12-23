@@ -39,16 +39,18 @@ describe('createCircleCacheMedium — sealed write-through / read-through', () =
     expect(await pod.backend.get(URI)).toBe('SEALED(hello)');   // ciphertext on the pod, never 'hello'
   });
 
-  it('a FRESH device opens the item by reading through the pod (A writes → pod → B opens)', async () => {
+  it('a FRESH device does NOT read a row through the pod: a row enters only as a judged statement', async () => {
     const pod = mockPod();
     const resolvePod = async () => ({ backend: pod.backend, sealed: true, strategy: pod.strategy });
     const a = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod });
     await a.write(URI, 'device-A-note');
+    expect(await pod.backend.get(URI)).toBe('SEALED(device-A-note)');   // the write still goes through
 
-    // Device B: a fresh LOCAL cache, same pod → local miss → read-through → OPENED plaintext.
-    // (The medium is a core.DataSource adapter: `read` returns the VALUE, not the PseudoPod's {bytes} record.)
-    const b = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod });
-    expect(await b.read(URI)).toBe('device-A-note');
+    // Device B: a fresh local cache, same pod → a local miss stays a miss, and nothing is cached.
+    const localB = createMemoryBackend();
+    const b = createCircleCacheMedium({ localBackend: localB, deviceId: 'B', resolvePod });
+    expect(await b.read(URI)).toBeNull();
+    expect(await b.read(URI)).toBeNull();
   });
 
   it('honest degrade: no pod (offline) → the write PARKS in the queue, nothing hits the pod', async () => {
@@ -98,5 +100,17 @@ describe('createCircleCacheMedium — a fresh device does not take rows from the
     const b = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumB });
     expect(await b.getStore('c1').list()).toHaveLength(0);
     expect(typeof mediumB.catchUp, 'a row catch-up would put pod rows in the store unjudged').toBe('undefined');
+  });
+
+  it("a row only on the pod is not in the store by its id: the lane's read of a statement's row finds nothing", async () => {
+    const pod = mockPod();
+    const resolvePod = async () => ({ backend: pod.backend, sealed: true, strategy: pod.strategy });
+    const mediumA = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod });
+    const a = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumA });
+    const forged = await a.getStore('c1').put({ type: 'task', text: 'put on the pod, never stated' });
+    const mediumB = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod });
+    const b = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumB });
+    expect(await b.getStore('c1').get(forged.id)).toBeNull();
+    expect(await b.getStore('c1').list()).toHaveLength(0);   // and it was not cached by that read
   });
 });

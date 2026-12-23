@@ -30,7 +30,7 @@ import { makeOpAvailability } from '../v2/opAvailability.js';
 import { ownPlacePolicy } from '../v2/circlePolicy.js';
 import { plusIntro, plusNews, plusHelp, plusNearest, readPlusTold, writePlusTold } from '../v2/plusIntro.js';
 import { HELP_CIRCLE_ID } from '../v2/helpCircle.js';
-import { plusSuggestionPool } from '../v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
 import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
 import { plusAnswerLine, plusThreadId, PLUS_TURNS_SHOWN } from '../v2/plusThread.js';
 import { interpretToCommand } from '../v2/interpretCommand.js';
@@ -476,7 +476,7 @@ export function createPlusDoor({
     const aboutCircle = names.find((c) => new RegExp(`[^\\p{L}\\p{N}]${c.name.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\\p{L}\\p{N}]`, 'u').test(low));
     if (aboutCircle) { const r = { error: t('circle.vandaag.plus_not_my_reach', { circle: aboutCircle.name.trim() }) }; placedNowhere.add(r); return r; }
     const lists = await Promise.resolve(ownListsOf(asSelf)).catch(() => []);
-    const pool = [...plusIntro({ ownLists: lists, circles: cs, t }).examples, ...plusSuggestionPool({ circles: cs, lang })];
+    const pool = [...plusIntro({ ownLists: lists, circles: cs, t }).examples, ...(await plusSuggestionPoolInSlices({ circles: cs, lang }))];
     const ex = plusNearest(text, pool);
     const line = !ex ? said
       : understood ? `${said} ${t('circle.vandaag.plus_try_example', { example: ex })}`

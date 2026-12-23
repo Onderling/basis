@@ -95,6 +95,15 @@ groupId = (await createCircle(peer, { name: circleName, handle })).groupId;   //
 await bindCircleAddresses([peer], groupId);
 await bindCircleAddressKeysFor({ agent: peer.agent, circleId: groupId });
 
+// The founder's first policy goes on the governance lane at creation, as both shells' create step does
+// (circlePolicyLane.state after the create): a joiner holds a joined circle's policy as NOT KNOWN until it arrived, and
+// refuses every write there meanwhile ("this circle's key is not on this device yet"). Without it the phone joined, and
+// could post nothing.
+{
+  const st = await peer.agent.emitPolicyUpdate?.({ groupId, policy: DEFAULT_CIRCLE_POLICY, version: 1 }).catch((e) => ({ error: String(e?.message ?? e) }));
+  say({ step: 'policy', ok: !!st && !st?.error });
+}
+
 // `--features lists,calendar`: the admin switches circle features ON, as the settings screen's save does: a signed
 // policy update on the governance lane, which every member (the phone too) folds into its copy of the policy
 const features = (arg('features', '') ?? '').split(',').map((x) => x.trim()).filter(Boolean);

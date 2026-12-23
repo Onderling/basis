@@ -210,7 +210,7 @@ import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '..
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
 import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
-import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
 import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
@@ -416,7 +416,7 @@ import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEven
 import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
@@ -813,7 +813,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -5050,7 +5050,7 @@ function showVandaagPlus({ edit = null } = {}) {
   // the person's OWN lists, of the self ticked in the header (read as that self, so another self's are never read)
   const ownLists = () => plusOwnLists((app, opId, args) => call({ app, opId, args }));
   let suggestionPool = [];
-  plusCircles().then((circles) => { suggestionPool = plusSuggestionPool({ circles, lang: currentLang() }); }).catch(() => {});
+  plusCircles().then((circles) => plusSuggestionPoolInSlices({ circles, lang: currentLang() })).then((pool) => { suggestionPool = pool; }).catch(() => {});
   // a circle's act the line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); the reply line says what happened
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)
@@ -6302,6 +6302,14 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   });
   card.appendChild(announce);
   card.appendChild(announced);
+  const reachNote = announceReachNote(r, t);   // no relay on the invite: nobody nearby can join it yet (decided once)
+  if (reachNote) {
+    const note = document.createElement('p');
+    note.dataset.testid = 'invite-announce-needs-point';
+    note.style.cssText = 'font-size:12px;opacity:.8';
+    note.textContent = reachNote;
+    card.appendChild(note);
+  }
   // A bot's own invite: single-use, and the admin's signed join then says the bot is one (only when it runs as a bot).
   if (!forFunction) {
     const forBot = document.createElement('button');
@@ -10612,6 +10620,7 @@ async function boot() {
       podWebId: () => circleOwnerWebId,
       // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
       inviteExchange: agent.inviteExchange ?? null,
+      relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
     });
     // pinboard's own store is NOT attached to the person's pod: the write-through never reached a pod in this app
     // (no pod routing on the bundle, so the first flush refused a mem:// key and the store's cache went offline), and

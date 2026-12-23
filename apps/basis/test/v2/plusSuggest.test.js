@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { plusSuggestionPool, plusSuggest } from '../../src/v2/vandaagPlus.js';
+import { plusSuggestionPool, plusSuggestionPoolInSlices, plusSuggest } from '../../src/v2/vandaagPlus.js';
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
 import { GATE_WORDS } from '../../src/v2/gateWords.js';
 
@@ -59,7 +59,36 @@ describe('the person\'s own language first', () => {
 
   it('both shells hand the person\'s language to the pool', () => {
     const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-    expect(read('../../web/v2/circleApp.js')).toMatch(/plusSuggestionPool\(\{ circles, lang: currentLang\(\) \}\)/);
-    expect(read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js')).toMatch(/plusSuggestionPool\(\{ circles: list, lang: lang\(\) \}\)/);
+    expect(read('../../web/v2/circleApp.js')).toMatch(/plusSuggestionPoolInSlices\(\{ circles, lang: currentLang\(\) \}\)/);
+    expect(read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js')).toMatch(/plusSuggestionPoolInSlices\(\{ circles: list, lang: lang\(\) \}\)/);
+  });
+});
+
+// Opening the "+" froze the phone for 4.5 s: the whole pool (every gate example through the full "+" read) was read in
+// one go on the screen's thread. It is read in slices that hand the thread back, and kept while the circles are the same.
+describe('the pool is read without holding the screen', () => {
+  const circles = [{ id: 'k1', name: 'Kring', manifestsByOrigin, lists: [shopping] }];
+  it('hands the thread back between slices and gives the same pool as the one-go read', async () => {
+    let clock = 0; let turns = 0;
+    const pool = await plusSuggestionPoolInSlices({ circles, lang: 'nl', words: { ...GATE_WORDS } },
+      { sliceMs: 10, now: () => (clock += 5), yieldTurn: async () => { turns += 1; } });
+    expect(turns).toBeGreaterThan(10);
+    expect(pool).toEqual(plusSuggestionPool({ circles, lang: 'nl' }));
+  });
+  it('the same circles again read nothing: the pool is kept', async () => {
+    let reads = 0;
+    const now = () => { reads += 1; return 0; };
+    const first = await plusSuggestionPoolInSlices({ circles, lang: 'en' }, { now });
+    const before = reads;
+    const again = await plusSuggestionPoolInSlices({ circles: circles.map((c) => ({ ...c })), lang: 'en' }, { now });
+    expect(reads).toBe(before);
+    expect(again).toEqual(first);
+    const other = await plusSuggestionPoolInSlices({ circles: [], lang: 'en' }, { now });
+    expect(reads).toBeGreaterThan(before);
+    expect(other).not.toContain('zet melk op de boodschappen');
+  });
+  it('the "+" door\'s nearest example takes the pool from the same sliced, kept read', () => {
+    const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+    expect(read('../../src/assistant/plusDoor.js')).toMatch(/await plusSuggestionPoolInSlices\(\{ circles: cs, lang \}\)/);
   });
 });

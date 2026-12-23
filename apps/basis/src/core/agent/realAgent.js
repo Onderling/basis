@@ -9764,7 +9764,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           // both gate `type: 'post'`).  Substrate item.type carries
           // the canonical 'request'|'offer'|'report' taxonomy, so we
           // map them all to chat-shell 'post' here.
-          type:  'post',
+          type:  'post', postType: p.type,   // the stored type stays beside it: the board's badge reads it (noticeboardIntentOf)
           // Chat-shell convention: `state: open|done`.  Pinboard posts
           // are "open" while addedBy is set + not closed; "done"
           // when there's a `closedAt`.

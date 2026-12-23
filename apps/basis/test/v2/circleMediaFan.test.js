@@ -67,9 +67,12 @@ describe('the fan cap', () => {
     const sealedEach = Math.ceil(FAN_FILE_MAX_BYTES * 4 / 3) * 1.1 + 1024;   // base64url of the file, the seal's framing
     expect(sealedEach * 20).toBeLessThanOrEqual(5 * 1024 * 1024);
   });
-  it('the bucket refuses a sealed file far over the cap (the caller offers the poster fetch instead)', async () => {
-    const bucket = createFanMediaBucket({ circleId: 'c1', blobs: memoryBlobs(), fan: async () => ({ sent: 1 }) });
-    await expect(uploadBlob({ bytes: new Uint8Array(FAN_FILE_MAX_BYTES * 2), bucket, sealer })).rejects.toThrow(/over the circle's file limit/);
+  it('a file over the cap is kept on the poster\'s device and not fanned (members ask the poster for it)', async () => {
+    const fanned = [];
+    const bucket = createFanMediaBucket({ circleId: 'c1', blobs: memoryBlobs(), fan: async (m) => { fanned.push(m); return { sent: 1 }; } });
+    const up = await uploadBlob({ bytes: new Uint8Array(FAN_FILE_MAX_BYTES * 2), bucket, sealer });
+    expect(await bucket.holds(up.key)).toBe(true);
+    expect(fanned).toEqual([]);
   });
 });
 

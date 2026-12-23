@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { cardSummary } from '../../src/v2/cardSummary.js';
-import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, ASKED_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
 import { initLocalisation, t } from '../../src/localisation.js';
 
 beforeAll(async () => { await initLocalisation({ lng: 'en' }); });
@@ -24,7 +24,8 @@ describe('a picture too big for the circle', () => {
   it('the bucket refuses it with a code, and the refusal reads as plain words', async () => {
     const blobs = { m: new Map(), async put(k, v) { this.m.set(k, v); }, async get(k) { return this.m.get(k); } };
     const bucket = createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) });
-    const err = await bucket.put('k1', 'x'.repeat(FAN_FILE_MAX_BYTES * 4)).catch((e) => e);
+    // over the limit of a file in a circle (a file over only the fan's cap is kept on the poster's device, not refused)
+    const err = await bucket.put('k1', 'x'.repeat(ASKED_FILE_MAX_BYTES * 3)).catch((e) => e);
     expect(err?.code).toBe('FILE_OVER_CAP');
     const { mediaErrorText } = await import('../../src/core/handlers/mediaEmbed.js');
     expect(mediaErrorText(err, t)).toBe(t('media.too_big'));

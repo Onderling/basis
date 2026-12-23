@@ -375,6 +375,10 @@ export class MdnsTransport extends Transport {
     if (!this.#started) return;
     this.#started    = false;
     this.#advertising = false;
+    // Whoever a live connection held is said gone, here: the listeners go before the sockets close, so no native
+    // close event will say it, and a peer never said gone stays a row in the room list (a re-key left a nameless
+    // ghost of the other phone's rest key beside its named row).
+    const held = [...this.#pubKeyToConn.keys()];
     for (const sub of this.#eventSubs) sub.remove();
     this.#eventSubs = [];
     await this.#native.stop().catch(() => {});
@@ -389,6 +393,7 @@ export class MdnsTransport extends Transport {
     this.#channels.clear();
     for (const connId of [...this.#ownBound.keys(), ...this.#peerBound.keys()]) this.#forgetWhisper(connId);
     this.#mine.clear(); this.#theirTags.clear();
+    for (const address of held) this.emit('peer-disconnected', address);
   }
 
   get _pubKeyToConn() { return this.#pubKeyToConn; }

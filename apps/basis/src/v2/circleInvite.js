@@ -167,6 +167,9 @@ export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr 
     ...(redemptionsUsed != null ? { redemptionsUsed } : {}),
     // the admin's own screen says NKN stays on until this invite ends (never on the wire)
     ...(nknKeptOn ? { nknKeptOn: true } : {}),
+    // …and that the invite names no relay: nobody can join it over the Nearby room or the same Wi-Fi (a join leaves as
+    // the joiner's circle address, which a local network does not carry); the announcer's screen says so
+    ...(isRelayUrl(relayUrl) ? {} : { noRelayPoint: true }),
   };
 }
 

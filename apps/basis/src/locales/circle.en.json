@@ -370,6 +370,10 @@
       "text": "Also announce in the Nearby room (15 min)",
       "doc": "The door from the invite QR into the Nearby room broadcast (PLAN-nearby §5). Admin-only by construction: only an admin holds a uri."
     },
+    "announce_nearby_needs_point": {
+      "text": "People nearby see this, but cannot join it yet: joining a circle needs a connection point (the same Wi-Fi is not enough yet). Set one in Settings, Connection.",
+      "doc": "Under Also announce, on an invite that names no relay (this device has no connection point): a join leaves only as the joiner's circle address, which a local network does not carry, so nobody nearby can join it yet."
+    },
     "announce_nearby_done": {
       "text": "Announced to {{reached}} of {{peers}} nearby",
       "doc": "Real reach, like an ask: peers the transport handed it to."
@@ -1656,6 +1660,10 @@
     "plus_own_confirm": {
       "text": "“{{line}}”: {{act}}. Shall I do that?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
+    },
+    "plus_post_ask": {
+      "text": "Ask the circle: “{{text}}”?",
+      "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
     },
     "plus_circle_ask": {
       "text": "“{{line}}”: in which circle?",
@@ -3727,7 +3735,7 @@
     },
     "join_no_own_route": {
       "text": "Your join could not be sent: this device has no connection that carries your own address. Set a connection point in Settings, Connection, and try again. The invitation stays valid.",
-      "doc": "At join, when the redeem found no route that carries the joiner's own address (no relay, no local network) within the wait: it was withdrawn, never sent another way. Not the admin's absence; the joiner's fix is a connection point."
+      "doc": "At join, when the redeem found no route that carries the joiner's own per-circle address: no relay, or a relay the admin is not on. A local network (the Nearby room, the same Wi-Fi) does not count: it carries only this device's own key, never a circle address. With no connection point set at all it is said at once; with one coming up, after the wait. Never sent another way. Not the admin's absence; the joiner's fix is a connection point."
     },
     "delivery_section": {
       "text": "Delivery",

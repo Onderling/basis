@@ -415,7 +415,7 @@ import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEven
 import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
@@ -812,7 +812,7 @@ import {
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -6289,6 +6289,14 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   });
   card.appendChild(announce);
   card.appendChild(announced);
+  const reachNote = announceReachNote(r, t);   // no relay on the invite: nobody nearby can join it yet (decided once)
+  if (reachNote) {
+    const note = document.createElement('p');
+    note.dataset.testid = 'invite-announce-needs-point';
+    note.style.cssText = 'font-size:12px;opacity:.8';
+    note.textContent = reachNote;
+    card.appendChild(note);
+  }
   // A bot's own invite: single-use, and the admin's signed join then says the bot is one (only when it runs as a bot).
   if (!forFunction) {
     const forBot = document.createElement('button');
@@ -10608,6 +10616,7 @@ async function boot() {
       podWebId: () => circleOwnerWebId,
       // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
       inviteExchange: agent.inviteExchange ?? null,
+      relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
     });
     // pinboard's own store is NOT attached to the person's pod: the write-through never reached a pod in this app
     // (no pod routing on the bundle, so the first flush refused a mem:// key and the store's cache went offline), and

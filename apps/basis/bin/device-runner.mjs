@@ -161,7 +161,7 @@ import { makeHandleThreadedChat } from '../src/core/handlers/threadedChat.js';
 import { makeCircleGovernancePeerHandler } from '../src/v2/circleLogReceiver.js';
 import { shareDisclosureToCircle } from '../src/core/handlers/personaPropsUpdate.js';
 import { makeCircleAddressAnnouncePeerHandler, announceOwnCircleAddress, propagateCircleAddressesAfterJoin } from '../src/v2/circleAddressAnnounce.js';
-import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest } from '../src/core/handlers/groupRedeem.js';
+import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest, relayMayCome } from '../src/core/handlers/groupRedeem.js';
 import { createPairRoster } from '../src/v2/pairRoster.js';
 import { makeCircleReachable } from '../src/v2/householdRosterPairing.js';
 import { makeCircleGroupsIndex } from '../src/v2/circleMembrane.js';
@@ -846,6 +846,7 @@ if (relayUrl) {
     podWebId: () => null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
+    relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
   });
   // After a join: presence in the new circle (the per-circle address on the relay, the announce) and the lanes'
   // catch-up — `registerCirclePresence` is defined below and runs at connect; a join later re-runs it for the one circle.

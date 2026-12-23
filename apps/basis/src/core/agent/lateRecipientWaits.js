@@ -9,6 +9,7 @@ import { awaitingChatRecipients, ON_ITS_WAY, CHAT_STATEMENT_BROADCAST } from '..
 import { classifyFanOut, fanOutReason } from '@onderling/kring-host/circleBroadcast';
 import { ITEMS_BROADCAST } from '../../v2/itemsRail.js';
 import { isReportStatementKind, reportRetellTo } from '../../v2/reportLane.js';
+import { itemFanEntry } from '../../v2/itemDelivery.js';
 
 const CHAT_FAN = 'broadcastCircleChatStatement';
 const REPORT_FAN = 'broadcastCircleReport';
@@ -114,10 +115,14 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
     } catch { /* remembering is best-effort: the member's own catch-up remains */ }
   };
   /** After it: a copy REFUSED to an address this device had given up on is told again when the address shows life, to that
-   *  member alone; and a chat line that left members without an address, or a re-tell that reached them, is said on the log. */
+   *  member alone; a chat line that left members without an address, or a re-tell that reached them, is said on the log;
+   *  and so is whether an item's fan left this device. */
   const contentFanEnded = (op, args, out) => {
     try {
       if (isContentFan(op, args)) lateRecipients.notReached(args.groupId, args.event, REFUSED(out), retellBy(op, args));
+      // an ITEM's fan says on the log whether it left this device: the line under the item follows it (itemDelivery.js)
+      const item = itemFanEntry(op, args, out);
+      if (item) deviceLog?.appendSilentEntry?.({ circleId: args.groupId, kind: 'delivery-state', payload: item });
       if (op === CHAT_FAN && typeof args?.groupId === 'string' && typeof args?.msgId === 'string') {
         chatFanEnded(args.groupId, args.msgId, out);
         sayRetold(args, out);

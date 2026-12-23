@@ -151,3 +151,23 @@ describe('renderListBlock (stateful, focus-safe)', () => {
     expect([...el.querySelectorAll('.list-screen__row-label')].map((n) => n.textContent)).toEqual(['Alpha', 'Charlie']);
   });
 });
+
+// THE LINE UNDER AN ITEM (2026-12-22): a row written here that has not left the device says so under its label, in the
+// bubble's words; when its copy goes out the row repaints and the line is gone.
+describe('a list row\'s delivery line', () => {
+  it('paints the line for a row that waits, none for the rest, and its line alone repaints when it moves', async () => {
+    const { renderListBlock } = await import('../../web/v2/listScreen.js');
+    const { repaintItemLines } = await import('../../web/v2/itemDeliveryLine.js');
+    const el = mount();
+    let waiting = true; let tell = null;
+    const deliveryOf = (item) => (item.id === 'a' && waiting ? { state: 'pending', glyph: '○', tone: 'muted', labelKey: 'circle.chat.delivery.waiting_for_connection' } : null);
+    renderListBlock(el, { block: { items: contacts }, t, deliveryOf });
+    tell = () => repaintItemLines(el, 'a', deliveryOf({ id: 'a' }), t);
+    const lineOf = (id) => el.querySelector(`.list-screen__row[data-item-id="${id}"] .item-delivery-line`);
+    expect(lineOf('a').textContent).toContain('circle.chat.delivery.waiting_for_connection');
+    expect(lineOf('a').dataset.deliveryState).toBe('pending');
+    expect(lineOf('b')).toBe(null);
+    waiting = false; tell();
+    expect(lineOf('a')).toBe(null);
+  });
+});

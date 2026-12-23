@@ -23,6 +23,9 @@ still to be described.
   the own lists first; a name that is both theirs and a circle's asks which, with 'mine' first. An own list belongs to
   the self ticked in the "+" when it was made: it is carried to that self's devices only, and shown only with that self
   ticked.
+- See whether an entry they wrote has left this device: written with no connection, it says "Nog niet verzonden: wacht op een
+  verbinding" under it ("bezig met versturen" for the first half minute), and the line goes when the copy goes out.
+  Nothing is said once it left. Web and phone, from one follower of the log (`apps/basis/src/v2/itemDelivery.js`).
 
 ## Where
 

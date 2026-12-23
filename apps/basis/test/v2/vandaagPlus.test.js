@@ -153,6 +153,12 @@ describe('Vandaag — the free line at the top of the sheet', () => {
     for (const line of ['what is the weather tomorrow', 'wat is het weer morgen', 'is het morgen mooi weer?', 'hoe laat begint het morgen']) {
       expect(plusRead(line), line).toBe(null);
     }
+    // …nor one that asks without a question mark, or tells someone to ask (the model-off walk: these became appointments)
+    for (const line of ["what's on tomorrow", 'what do we have on friday', 'who is coming tomorrow', 'when is the market on saturday',
+      'vraag aan de kring of iemand zaterdag kan', 'wie komt er morgen', 'wanneer is de markt zaterdag', 'wat staat er morgen op de planning',
+      'ask the circle if someone can help on saturday']) {
+      expect(plusRead(line), line).toBe(null);
+    }
     // an act word still names its act, question mark or not; a plain line with a day stays an appointment
     expect(plusRead('afspraak morgen 14:00 tandarts?')?.actId).toBe('calendar.calendar-event');
     expect(plusRead('tandarts vrijdag 10:30')?.actId).toBe('calendar.calendar-event');

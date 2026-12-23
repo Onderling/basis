@@ -389,13 +389,28 @@
   "_list": { "doc": "The word for a list, before or at the end of its name (\"the list Party\", \"party list\"): said with the name it is the list Party itself.", "words": ["list"] },
   "_inCircle": { "doc": "How a line says at its END which circle it is for (\"... in the circle Home\"): the words before the circle's name. The bare \"in\" before a name counts too; that word is listed under `bare`.", "words": ["in the circle", "in circle"], "bare": ["in"] },
   "_help": {
-    "doc": "Whole lines that ask the assistant for help (\"help\", \"?\"): it answers with what it can do. Read whole, case and trailing punctuation aside; a person may write either language. `questions`: how a line OPENS when it asks how something works (\"hoe …\"): only such a line is looked up in the help cards (their matcher alone hits ordinary lines on a keyword).",
+    "doc": "Whole lines that ask the assistant for help (\"help\", \"?\"): it answers with what it can do. Read whole, case and trailing punctuation aside; a person may write either language. `questions`: how a line OPENS when it asks how something works (\"hoe …\"): only such a line is looked up in the help cards (their matcher alone hits ordinary lines on a keyword). `asks`: how a line opens when it ASKS something or tells someone to ask (no question mark needed): a day in such a line does not make it an appointment.",
     "words": [
       "help",
       "?",
       "what can you do",
       "what can i do here",
       "how does this work"
+    ],
+    "asks": [
+      "what's ",
+      "what do ",
+      "what does ",
+      "who ",
+      "when ",
+      "which ",
+      "is there ",
+      "are there ",
+      "do we ",
+      "does anyone ",
+      "can someone ",
+      "can anyone ",
+      "ask "
     ],
     "questions": [
       "how ",

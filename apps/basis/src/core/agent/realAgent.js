@@ -7212,6 +7212,14 @@ export async function createRealHouseholdAgent(opts = {}) {
    * delete is a hide that also left the pair circle), and one that came back is unhidden and kept again. Null otherwise.
    * The ONE answer to "did the person choose this address" for the send gate and the delivery receipt alike.
    */
+  // is this address a member of THAT circle on this device's own roster? Its row, or null (fails closed: a circle I am not
+  // in has no roster here). By the address, or the key the resolver binds it to.
+  async function memberRowOf(circleId, address) {
+    if (typeof circleId !== 'string' || !circleId || typeof address !== 'string' || !address) return null;
+    let rows = [];
+    try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
+    return rosterRowNaming(rows, [address, (() => { try { return sa.resolver?.pubKeyForAddr?.(address) ?? null; } catch { return null; } })()].filter(Boolean));
+  }
   async function keptContactOf(address) {
     if (typeof address !== 'string' || !address) return null;
     let rows = [];
@@ -9764,7 +9772,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           // both gate `type: 'post'`).  Substrate item.type carries
           // the canonical 'request'|'offer'|'report' taxonomy, so we
           // map them all to chat-shell 'post' here.
-          type:  'post',
+          type:  'post', postType: p.type,   // the stored type stays beside it: the board's badge reads it (noticeboardIntentOf)
           // Chat-shell convention: `state: open|done`.  Pinboard posts
           // are "open" while addedBy is set + not closed; "done"
           // when there's a `closedAt`.
@@ -10427,12 +10435,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     isKeptContact: async (address) => !!(await keptContactOf(address)),
     // is this address a member of THAT circle, on this device's own roster? (a circle's broadcast to my person address
     // is not authorized by the wire; the receiver asks this). Fails closed: a circle I am not in has no roster here.
-    isMemberOf: async (circleId, address) => {
-      if (typeof circleId !== 'string' || !circleId || typeof address !== 'string' || !address) return false;
-      let rows = [];
-      try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
-      return !!rosterRowNaming(rows, [address, (() => { try { return sa.resolver?.pubKeyForAddr?.(address) ?? null; } catch { return null; } })()].filter(Boolean));
-    },
+    isMemberOf: async (circleId, address) => !!(await memberRowOf(circleId, address)),
+    // THAT member's roster row (null: not a member here): a door that answers one member alone needs its webid
+    memberRowOf: (circleId, address) => memberRowOf(circleId, address),
     // is this address one of this person's own devices (this one, or a sibling on any self's device list)?
     isOwnDevice: async (address) => {
       if (typeof address !== 'string' || !address) return false;

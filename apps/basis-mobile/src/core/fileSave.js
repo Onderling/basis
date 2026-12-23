@@ -121,12 +121,15 @@ export async function openFileWithPhone({ dataB64, mime, name } = {}, { fs = Fil
   if (typeof intent?.startActivityAsync !== 'function' || typeof fs?.getContentUriAsync !== 'function' || !fs?.cacheDirectory) {
     return { ok: false, error: 'no-viewer' };
   }
+  const dir = circleFileCopies(fs);
+  const uri = `${dir}${String(name || 'file').replace(/[\\/:*?"<>|]/g, '_')}`;
+  let written = false;
   try {
-    const dir = `${fs.cacheDirectory}circle-files/`;
     try { await fs.makeDirectoryAsync?.(dir, { intermediates: true }); } catch { /* already there */ }
-    const uri = `${dir}${String(name || 'file').replace(/[\\/:*?"<>|]/g, '_')}`;
     await fs.writeAsStringAsync(uri, dataB64, { encoding: fs.EncodingType?.Base64 ?? 'base64' });
+    written = true;
     const data = await fs.getContentUriAsync(uri);
+    // resolves when the viewer RETURNS (startActivityForResult): the copy is not needed after that
     await intent.startActivityAsync('android.intent.action.VIEW', { data, type: mime || 'application/octet-stream', flags: GRANT_READ });
     return { ok: true, uri };
   } catch (err) {
@@ -134,7 +137,24 @@ export async function openFileWithPhone({ dataB64, mime, name } = {}, { fs = Fil
     // Android has no app for this type: said in words, never turned into a send
     if (/ActivityNotFound|No Activity found/i.test(message)) return { ok: false, error: 'no-viewer' };
     return { ok: false, error: message };
+  } finally {
+    // a sealed circle file never stays plain on disk: the copy goes once the viewer is done (or never came)
+    if (written) { try { await fs.deleteAsync?.(uri, { idempotent: true }); } catch { /* the sweep at start takes it */ } }
   }
+}
+
+/** The folder the opened copies are written to (the app's own cache). */
+const circleFileCopies = (fs) => `${fs.cacheDirectory}circle-files/`;
+
+/**
+ * At start, the opened copies an earlier run left behind go: an app ended while a viewer still had a file never came
+ * back to delete it. Returns whether it could look.
+ * @param {{fs?: object}} [opts]
+ */
+export async function sweepCircleFileCopies({ fs = FileSystem } = {}) {
+  if (!fs?.cacheDirectory || typeof fs.deleteAsync !== 'function') return false;
+  await fs.deleteAsync(circleFileCopies(fs), { idempotent: true });
+  return true;
 }
 
 /** The words for a file that did not open (it opened: nothing to say, the viewer shows it). */

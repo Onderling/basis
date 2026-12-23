@@ -7,8 +7,8 @@
  *
  * V1 caveats:
  *   - Saves to `documentDirectory` only (app-internal; user can
- *     access via a separate Files-app step on Android).  Share-sheet
- *     integration via `expo-sharing` is a follow-up.
+ *     access via a separate Files-app step on Android).  A circle file
+ *     OPENS through `expo-sharing` (openFileWithPhone below).
  *   - Returns the saved URI so the caller can show it in the bot
  *     bubble (matches web's "saved as <name>" UX).
  *   - No name collision handling — overwrites silently.  Names
@@ -19,6 +19,7 @@
  * lands (caller stays the same).
  */
 import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { localFileStamp } from '../../../basis/src/v2/localFileStamp.js';   // the person's own clock, shared with every shell
 
 /**
@@ -99,4 +100,37 @@ export function fileSaveWords(r) {
   if (r?.ok) return { key: 'circle.fileShare.saved', params: { name: r.name ?? '' } };
   if (r?.error === 'not-chosen') return null;
   return { key: 'circle.fileShare.save_failed', params: { error: r?.error ?? '' } };
+}
+
+/**
+ * OPEN A CIRCLE FILE IN THE PHONE'S OWN VIEWER (a PDF reader, a music player): the bytes are written to the app's
+ * cache under the name the shared side chose (readCircleCardFile: the receiver's type, its extension), then handed to
+ * the phone through its share sheet (expo-sharing), with that type. The cache copy is the app's own and is replaced the
+ * next time the same name opens. A phone with nothing to hand it to says `no-viewer`; nothing is thrown.
+ *
+ * @param {{dataB64?: string, mime?: string, name?: string}} file  from readCircleCardFile
+ * @param {{fs?: object, sharing?: object, title?: string}} [opts]  injectable for tests; `title` heads the share sheet
+ * @returns {Promise<{ok: true, uri: string} | {ok: false, error: string}>}
+ */
+export async function openFileWithPhone({ dataB64, mime, name } = {}, { fs = FileSystem, sharing = Sharing, title } = {}) {
+  if (!dataB64 || typeof dataB64 !== 'string') return { ok: false, error: 'no-data' };
+  try {
+    if (!(await sharing?.isAvailableAsync?.())) return { ok: false, error: 'no-viewer' };
+    if (!fs?.cacheDirectory) return { ok: false, error: 'no-viewer' };
+    const dir = `${fs.cacheDirectory}circle-files/`;
+    await fs.makeDirectoryAsync?.(dir, { intermediates: true }).catch?.(() => {});
+    const uri = `${dir}${String(name || 'file').replace(/[\\/:*?"<>|]/g, '_')}`;
+    await fs.writeAsStringAsync(uri, dataB64, { encoding: fs.EncodingType?.Base64 ?? 'base64' });
+    await sharing.shareAsync(uri, { mimeType: mime || 'application/octet-stream', dialogTitle: title });
+    return { ok: true, uri };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? String(err) };
+  }
+}
+
+/** The words for a file that did not open (it opened: nothing to say, the viewer shows it). */
+export function fileOpenWords(r) {
+  if (r?.ok) return null;
+  const key = { 'not-here': 'media.open.not_here', 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
+  return { key, params: { error: r?.error ?? '' } };
 }

@@ -1,0 +1,61 @@
+/**
+ * A CIRCLE FILE OPENS IN THE PHONE'S OWN VIEWER: the bytes go to the app's cache under the name the shared side chose,
+ * then to the phone (expo-sharing), with the type the receiver allows. A phone without a viewer, or a failed write,
+ * says so; nothing is thrown at the person.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { openFileWithPhone, fileOpenWords } from '../src/core/fileSave.js';
+
+const fakeFs = (fail) => ({
+  cacheDirectory: 'file:///cache/',
+  EncodingType: { Base64: 'base64' },
+  makeDirectoryAsync: vi.fn(async () => {}),
+  writeAsStringAsync: vi.fn(async () => { if (fail) throw new Error('disk full'); }),
+});
+const fakeSharing = (available = true) => ({ isAvailableAsync: vi.fn(async () => available), shareAsync: vi.fn(async () => {}) });
+
+describe('openFileWithPhone', () => {
+  it('writes the bytes to the cache under the chosen name and hands them to the phone with the type', async () => {
+    const fs = fakeFs(); const sharing = fakeSharing();
+    const r = await openFileWithPhone({ dataB64: 'aGk=', mime: 'application/pdf', name: 'Rooster.pdf' }, { fs, sharing, title: 'Open' });
+    expect(r).toEqual({ ok: true, uri: 'file:///cache/circle-files/Rooster.pdf' });
+    expect(fs.writeAsStringAsync).toHaveBeenCalledWith('file:///cache/circle-files/Rooster.pdf', 'aGk=', { encoding: 'base64' });
+    expect(sharing.shareAsync).toHaveBeenCalledWith('file:///cache/circle-files/Rooster.pdf', { mimeType: 'application/pdf', dialogTitle: 'Open' });
+  });
+  it('a phone with no viewer to hand it to says so, before writing anything', async () => {
+    const fs = fakeFs();
+    expect(await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs, sharing: fakeSharing(false) })).toEqual({ ok: false, error: 'no-viewer' });
+    expect(fs.writeAsStringAsync).not.toHaveBeenCalled();
+  });
+  it('a failed write says why', async () => {
+    expect(await openFileWithPhone({ dataB64: 'aGk=', mime: 'text/plain', name: 'a.txt' }, { fs: fakeFs(true), sharing: fakeSharing() })).toEqual({ ok: false, error: 'disk full' });
+  });
+  it('no bytes, nothing to open', async () => {
+    expect(await openFileWithPhone({ mime: 'text/plain', name: 'a.txt' }, { fs: fakeFs(), sharing: fakeSharing() })).toEqual({ ok: false, error: 'no-data' });
+  });
+});
+
+describe('fileOpenWords: what the person hears when it cannot open', () => {
+  it.each([
+    [{ ok: true }, null],
+    [{ ok: false, error: 'not-here' }, 'media.open.not_here'],
+    [{ ok: false, error: 'no-media' }, 'media.no_gateway'],
+    [{ ok: false, error: 'no-viewer' }, 'media.open.no_viewer'],
+    [{ ok: false, error: 'disk full' }, 'media.open.failed'],
+  ])('%j → %s', (r, key) => { expect(fileOpenWords(r)?.key ?? null).toBe(key); });
+});
+
+// @reads-source: the circle screen has no test runtime (src/screens is excluded), so its wiring is read as text
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+describe('the circle screen: a tap on a file card opens it', () => {
+  const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/openFileWithPhone\.test\.js$/, 'src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+  it('the card is pressable for a media card and calls the delivery option', () => {
+    expect(src).toMatch(/<Pressable style=\{styles\.bubbleCard\}[^>]*onPress=\{\(\) => deliveryOpts\.onOpenCardFile\(payload\.card\)\}/s);
+    expect(src).toMatch(/disabled=\{!\(payload\.card\?\.kind === 'media-card'/);
+  });
+  it('the option reads through the shared side and opens through the phone, and says why when it cannot', () => {
+    expect(src).toMatch(/onOpenCardFile: async \(card\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read/);
+    expect(src).toMatch(/if \(words\) appendCircleMessage\(\{ actor: 'bot', text: t\(words\.key, words\.params\) \}\)/);
+  });
+});

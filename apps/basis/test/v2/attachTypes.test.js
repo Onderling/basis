@@ -57,6 +57,13 @@ describe("the web picker's accept", () => {
     const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/v2\/attachTypes\.test\.js$/, 'web/v2/circleView.js'), 'utf8');
     expect(src).toMatch(/fileAccept: \[\.\.\.PICKABLE_MIMES\]\.join\(','\)/);
   });
+  it("the phone's circle \"+ → File\" picks with the same list (openCircleFilePicker)", () => {
+    const src = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/attachTypes\.test\.js$/, 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+    const step = src.slice(src.indexOf('const circleAttachMedia = useCallback'), src.indexOf('const circleAttachMedia = useCallback') + 900);
+    expect(step).toMatch(/openFilePicker: openCircleFilePicker,/);
+    const picker = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/attachTypes\.test\.js$/, 'apps/basis-mobile/src/core/mediaPicker.js'), 'utf8');
+    expect(picker).toMatch(/type: \[\.\.\.PICKABLE_MIMES\]/);
+  });
   it('is the pickable picture list by default (the noticeboard)', () => {
     const el = buildAttachControl({ onAttach: () => {}, cls: (s) => s, attachMenu: [{ opId: 'embed-file', label: 'x' }] });
     const input = el?.querySelector?.('input[type="file"]');

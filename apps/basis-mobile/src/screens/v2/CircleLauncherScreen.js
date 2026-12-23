@@ -249,7 +249,7 @@ import { sealedAnswer } from '../../../../basis/src/v2/circlePodProducer.js';
 // image seals per-circle instead of being refused. Do NOT reimplement sealing in the shell.
 import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } from '../../core/circleMedia.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../../../basis/src/v2/profileMediaReseal.js';
-import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { openMediaFilePicker, openCircleFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
 import { buildMediaCardModel } from '../../core/mediaCardModel.js';
 import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
@@ -4113,7 +4113,7 @@ function CircleDetail({
     // the tap never does nothing: a circle with no sealed media yet says so, before any picker opens
     if (!circleMedia?.mediaGateway) { appendCircleMessage({ actor: 'bot', text: t('media.no_gateway') }); return; }
     const r = await circleFileMessage({
-      openFilePicker: openMediaFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
+      openFilePicker: openCircleFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
       localActor: 'me', t,
     });
     if (!r.ok) {

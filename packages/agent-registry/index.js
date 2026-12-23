@@ -54,8 +54,6 @@ export { exportProfileRegistry, importProfileRegistry, restoreProfilesInto } fro
 export { registerAgentBundle } from './src/registerAgentBundle.js';
 // property layer (design Phase 0) — the typed vocabulary + the shared disclosure mechanism.
 export { PROPERTY_TYPES, isPropertyType, descriptor, createVocabulary } from './src/propertyVocabulary.js';
-// what a persona's release is coarsened with: the rung its owner chose, per key
-export { releaseVocabulary } from './src/releaseVocabulary.js';
 // personal drivers (#3) — the `driver` property type: an open { kind, text, tags[] } value, governed
 // by the same disclosure policy as any property. The matcher (#4) builds on this shape.
 export { DRIVER_KINDS, isDriverKind, normalizeDriverKind, normalizeTag, normalizeTags, createDriver, isDriverValue, driverDescriptor, driversFromProperties,

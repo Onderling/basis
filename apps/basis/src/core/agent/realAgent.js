@@ -202,7 +202,7 @@ import {
   setOwn, removeOwn,
   isReservedPropertyKey,
   setDisclosure as setDisclosurePolicy, forgetDisclosureKey,
-  releasedValues as releaseFromPolicy, releaseVocabulary,
+  releasedValues as releaseFromPolicy,
   createDriver, isDriverValue,
   driversFromProperties,
   effectiveDrivers,
@@ -2365,10 +2365,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         const named = (Array.isArray(keys) ? keys : []).filter(Boolean);
         const requested = named.length ? named : Object.keys(self?.disclosure?.perContext?.[contextId] ?? {});
         const request = { items: requested.map((k) => ({ key: k })) };
-        const of = { getProfile: (id) => byId[id] ?? null, profileId, defaultProfileId };
-        const policy = self?.disclosure ?? { perContext: {} };
-        // at the rung the person chose per key; a rung that cannot be applied releases nothing
-        return releaseFromPolicy(of, request, policy, contextId, releaseVocabulary({ ...of, policy, contextId }));
+        return releaseFromPolicy({ getProfile: (id) => byId[id] ?? null, profileId, defaultProfileId }, request, self?.disclosure ?? { perContext: {} }, contextId);
       },
     };
     // each writer of a profile takes that profile's turn (see `profileTurn`)

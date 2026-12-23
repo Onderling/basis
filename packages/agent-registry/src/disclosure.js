@@ -26,6 +26,7 @@
 
 import { resolveProperty, isMarkerKey } from './profileProperties.js';
 import { isPresentedAttributeKey } from './personaHandle.js';
+import { releaseVocabulary } from './releaseVocabulary.js';
 
 /** A fresh, share-nothing policy. */
 export function createDisclosurePolicy() {
@@ -138,11 +139,13 @@ function atRung(vocabulary, key, value, rung) {
  * @param {{ items?: Array<{key:string}> }} request   the consumer's typed request
  * @param {object} policy                              the user's disclosure policy
  * @param {string} contextId
- * @param {object} [vocabulary]                        a createVocabulary(...) — for coarsening (optional)
+ * @param {object|null} [vocabulary]                   a createVocabulary(...) to coarsen with; left out = the one for
+ *   the rungs chosen here (`releaseVocabulary`), so no caller can forget it; null = none, and a chosen rung withholds
  * @returns {object}  { [key]: releasedValue } for enabled + resolvable keys only (a coarsened value may go under its
  *   descriptor's own `releaseKey`)
  */
-export function releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null) {
+export function releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId,
+  vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId })) {
   const out = {};
   const items = Array.isArray(request?.items) ? request.items : [];
   for (const item of items) {
@@ -221,10 +224,11 @@ export function releaseUnchanged(before, after) {
  * @param {{ items?: Array<{key:string}> }|null} [request]  optional key filter; null = all matchable keys
  * @param {object} policy       the user's disclosure policy
  * @param {string} contextId
- * @param {object} [vocabulary] a createVocabulary(...) — for coarsening (optional)
+ * @param {object|null} [vocabulary] as `releasedValues`
  * @returns {object}  { [key]: matchableValue } for matchable + resolvable keys only
  */
-export function releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null) {
+export function releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId,
+  vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId })) {
   const out = {};
   // An explicit request restricts to its keys; otherwise every key the policy marks for this context
   // (we then keep only the matchable ones) — the request-less match-proposal path.

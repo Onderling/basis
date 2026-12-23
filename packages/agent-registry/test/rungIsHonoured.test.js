@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createVocabulary, descriptor, createDisclosurePolicy, setDisclosure, releasedValues, releasedForMatching,
-  releaseVocabulary, createDriver,
+  createDriver,
 } from '../index.js';
 
 const own = (value) => ({ mode: 'own', value });
@@ -23,7 +23,7 @@ const ctx = { getProfile, profileId: 'default', defaultProfileId: 'default' };
 const policyOf = (key, patch) => setDisclosure(createDisclosurePolicy(), 'c', key, { enabled: true, matchable: true, ...patch });
 const release = (key, patch, vocab) => {
   const policy = policyOf(key, patch);
-  return releasedValues(ctx, { items: [{ key }] }, policy, 'c', vocab === undefined ? releaseVocabulary({ ...ctx, policy, contextId: 'c' }) : vocab);
+  return releasedValues(ctx, { items: [{ key }] }, policy, 'c', vocab);
 };
 
 describe('a chosen rung is kept, or nothing goes', () => {
@@ -34,7 +34,7 @@ describe('a chosen rung is kept, or nothing goes', () => {
     let policy = policyOf('fietsen repareren', { rung: 'category' });
     policy = setDisclosure(policy, 'c', 'fietsen lenen', { enabled: true, rung: 'category' });
     const items = [{ key: 'fietsen repareren' }, { key: 'fietsen lenen' }];
-    expect(releasedValues(ctx, { items }, policy, 'c', releaseVocabulary({ ...ctx, policy, contextId: 'c' }))).toEqual({ 'offering-category:klusjes': { categoryId: 'klusjes' } });
+    expect(releasedValues(ctx, { items }, policy, 'c')).toEqual({ 'offering-category:klusjes': { categoryId: 'klusjes' } });
   });
   it('no category fits: nothing goes', () => {
     expect(release('zzz qqq', { rung: 'category' })).toEqual({});
@@ -52,7 +52,8 @@ describe('a chosen rung is kept, or nothing goes', () => {
     expect(release('goal:rust', { rung: 'category' })).toEqual({});
     expect(release('place', { rung: 'municipality' })).toEqual({});
     expect(release('fietsen repareren', { rung: 'category' }, null)).toEqual({});
-    expect(releasedForMatching(ctx, null, policyOf('fietsen repareren', { rung: 'category' }), 'c')).toEqual({});
+    expect(releasedForMatching(ctx, null, policyOf('fietsen repareren', { rung: 'category' }), 'c', null)).toEqual({});
+    expect(releasedForMatching(ctx, null, policyOf('fietsen repareren', { rung: 'category' }), 'c')).toEqual({ 'offering-category:klusjes': { categoryId: 'klusjes' } });
   });
   it('a coarsen that throws withholds', () => {
     const vocab = createVocabulary([descriptor({ key: 'place', ladder: ['x'], coarsen: () => { throw new Error('no'); } })]);

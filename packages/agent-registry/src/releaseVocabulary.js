@@ -5,7 +5,6 @@
  */
 import { createVocabulary } from './propertyVocabulary.js';
 import { resolveProperty } from './profileProperties.js';
-import { getDisclosure } from './disclosure.js';
 import { isDriverValue, normalizeDriverKind } from './drivers.js';
 import { offeringDescriptor } from './offeringsTaxonomy.js';
 import { availabilityDescriptor } from './availability.js';
@@ -25,8 +24,8 @@ const BY_KEY = Object.freeze({ availability: availabilityDescriptor, location: l
  */
 export function releaseVocabulary({ getProfile, profileId, defaultProfileId = null, policy, contextId }) {
   const descriptors = [];
-  for (const key of Object.keys(policy?.perContext?.[contextId] ?? {})) {
-    if (getDisclosure(policy, contextId, key).rung == null) continue;
+  for (const [key, choice] of Object.entries(policy?.perContext?.[contextId] ?? {})) {
+    if (choice?.rung == null) continue;
     const value = resolveProperty(getProfile, profileId, key, { defaultProfileId });
     if (isDriverValue(value)) { if (normalizeDriverKind(value.kind) === 'offering') descriptors.push(offeringDescriptor(key)); }
     else if (Object.hasOwn(BY_KEY, key)) descriptors.push(BY_KEY[key](key));

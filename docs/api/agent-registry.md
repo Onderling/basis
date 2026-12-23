@@ -688,7 +688,7 @@ May others' agents invoke/ping about this property for this context? (default fa
 **Kind:** function · **Import:** `releasedValues` from `'@onderling/agent-registry'`
 
 ```js
-releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null)
+releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId }))
 ```
 
 The values a REQUEST may see for a CONTEXT, given the user's profile + disclosure policy.
@@ -705,7 +705,7 @@ rung. Everything else is ABSENT (default-withhold, no marker). Pure.
 - `request` `{ items?: Array<{key:string}> }` — the consumer's typed request
 - `policy` `object` — the user's disclosure policy
 - `contextId` `string`
-- `[vocabulary]` `object` — a createVocabulary(...) — for coarsening (optional)
+- `[vocabulary]` `object|null` — a createVocabulary(...) to coarsen with; left out = the one for the rungs chosen here (`releaseVocabulary`), so no caller can forget it; null = none, and a chosen rung withholds
 
 **Returns:** `object` — { [key]: releasedValue } for enabled + resolvable keys only (a coarsened value may go under its descriptor's own `releaseKey`)
 
@@ -746,7 +746,7 @@ True when two releases are the same — the no-op save.
 **Kind:** function · **Import:** `releasedForMatching` from `'@onderling/agent-registry'`
 
 ```js
-releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null)
+releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId }))
 ```
 
 The MATCHING counterpart to `releasedValues` — the values the on-device matcher may consult for a
@@ -774,7 +774,7 @@ property change / circle-join runs the matcher with no incoming request).
 - `[request]` `{ items?: Array<{key:string}> }|null` — optional key filter; null = all matchable keys
 - `policy` `object` — the user's disclosure policy
 - `contextId` `string`
-- `[vocabulary]` `object` — a createVocabulary(...) — for coarsening (optional)
+- `[vocabulary]` `object|null` — as `releasedValues`
 
 **Returns:** `object` — { [key]: matchableValue } for matchable + resolvable keys only
 
@@ -2207,29 +2207,6 @@ Re-registration is idempotent (CAS upsert keyed on `agentId`).
 - `args` `object` — `{ pseudoPod, podDeviceId, agent, opts?, onError? }`
 
 **Returns:** `Promise<object|null>` — the live registry handle, or `null` on failure
-
-## `src/releaseVocabulary.js`
-
-### `releaseVocabulary`
-
-**Kind:** function · **Import:** `releaseVocabulary` from `'@onderling/agent-registry'`
-
-```js
-releaseVocabulary({ getProfile, profileId, defaultProfileId = null, policy, contextId })
-```
-
-The vocabulary for one persona in one context: a descriptor per key with a chosen rung.
-
-**Parameters**
-
-- `a` `object`
-- `a.getProfile` `(id: string) => (object|null)`
-- `a.profileId` `string`
-- `[a.defaultProfileId]` `string|null`
-- `a.policy` `object` — the persona's disclosure policy
-- `a.contextId` `string`
-
-**Returns:** `object` — a `createVocabulary(...)`
 
 ## `src/request.js`
 

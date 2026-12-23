@@ -96,7 +96,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
   const { composePhonePodReadBack } = await import('../../src/core/phonePodReadBack.js');
   const { scopePinboardCallSkill } = await import('../../../basis/src/v2/circlePinboardScope.js');
   const { sealedAnswer } = await import('../../../basis/src/v2/circlePodProducer.js');
-  const { getCircleMediaComposition } = await import('../../src/core/circleMedia.js');
+  const { getCircleMediaComposition, setCircleMediaCallSkill, circleMediaBlobs } = await import('../../src/core/circleMedia.js');
   // imported in THIS phone's module graph (a later boot resets the registry; a lazy import would get the other phone's)
   const { feedHouseholdRoster } = await import('../../../basis/src/v2/householdRosterPairing.js');
   const { subscribeContactReplies } = await import('../../src/core/contactReplyInbox.js');
@@ -192,7 +192,8 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     pinboardCircleDataMove: pods.circleSendDataMove,
     pinboardPodWrite: pods.circlePodWrite,
     podWebId: pods.getCirclePodWebId,
-    setKeyEventWiring: pods.setCircleKeyEventWiring,
+    // as App.js: the same skill dispatch carries a circle file's bytes to the members
+    setKeyEventWiring: (wiring) => { pods.setCircleKeyEventWiring(wiring); setCircleMediaCallSkill(wiring?.callSkill ?? null); },
     setWriteGate: pods.setCircleWriteGate,
     mappingsStore: asyncStorageMappingsStore(AsyncStorage),
     mappingsDeviceId: MAPPINGS_DEVICE,
@@ -230,6 +231,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     onCirclesChanged: () => { landed.circleListReads = (landed.circleListReads ?? 0) + 1; },
     recipe: { pendingStore: recipePendingStore, dedup: new Set() },
     circlePolicyLane,
+    circleMediaBlobs,
     paint: {
       addMainBubble: (bubble) => { landed.mainBubbles.push(bubble); },
       chatCatchUpOffer: ({ count, approxBytes, allow }) => {

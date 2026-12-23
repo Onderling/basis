@@ -150,3 +150,17 @@ describe('the stored name in circles is a last resort, never a key piece', () =>
     expect(s.ownIds).toEqual([KEY]);
   });
 });
+
+// THE SENTENCE UNDER A NEW ADDRESS SAYS WHAT HOLDS (2026-12-23): one relay, over one socket, sees that the addresses
+// belong together (the per-relay concession, decisions 2026-07-28). The sentence used to say the connection point
+// cannot see it, which on a shared relay is untrue for everyone. Other members and other connection points do not.
+describe('the new-address sentence', () => {
+  it('names the connection point both circles share as one that does see it, in English and Dutch', async () => {
+    const { readFileSync } = await import('node:fs');
+    const text = (lang) => JSON.parse(readFileSync(new URL(`../../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8')).join.wizard.link.hint.text;
+    expect(text('en')).not.toMatch(/^The connection point cannot see/);
+    expect(text('en')).toMatch(/connection point you share/i);
+    expect(text('nl')).not.toMatch(/^Het verbindingspunt ziet niet/);
+    expect(text('nl')).toMatch(/verbindingspunt dat je .*deelt/i);
+  });
+});

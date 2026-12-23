@@ -6,6 +6,7 @@ import {
   makeHandleGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
   makeSendGroupRedeemRequest,
+  relayMayCome,
   REDEEM_REPLY_BOUND_MS,
   REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
@@ -32,6 +33,44 @@ describe('makeSendGroupRedeemRequest — a redeem with no route that carries its
       logger: { info: () => {}, warn: () => {}, error: () => {} },
     });
     expect((await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC' }).catch((e) => e))?.reason).toBe('no-own-route');
+  });
+
+  // THE JOINER WITH NO CONNECTION POINT is told at once: no relay is up or coming up and the invite names none, so no
+  // route that carries this self's address can appear within the wait (a LAN carries only the device's own key)
+  it('with no connection point and no relay in the invite, it says no-own-route at once and tries no more', async () => {
+    const sendPeer = vi.fn(async () => ({ held: false, delivered: false, reason: 'no-eligible-route' }));
+    const send = makeSendGroupRedeemRequest({
+      sendPeer, pendingMap: new Map(), timeoutMs: 5_000, retryMs: 10, relayPending: () => false,
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    const t0 = Date.now();
+    const err = await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC' }).catch((e) => e);
+    expect(err?.reason).toBe('no-own-route');
+    expect(Date.now() - t0, 'not after the wait').toBeLessThan(1_000);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sendPeer.mock.calls.length, 'one try, none after').toBe(1);
+  });
+
+  it('a relay still coming up, or one the invite names, keeps the wait (a route may come)', async () => {
+    for (const [relayPending, relayUrl] of [[() => true, undefined], [() => false, 'wss://relay.test']]) {
+      const sendPeer = vi.fn(async () => ({ held: false, delivered: false, reason: 'no-eligible-route' }));
+      const send = makeSendGroupRedeemRequest({
+        sendPeer, pendingMap: new Map(), timeoutMs: 60, retryMs: 10, relayPending,
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+      });
+      const err = await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC', relayUrl }).catch((e) => e);
+      expect(err?.reason).toBe('no-own-route');
+      expect(sendPeer.mock.calls.length, `tried again (${relayUrl ?? 'connecting'})`).toBeGreaterThan(1);
+    }
+  });
+
+  it('relayMayCome: no only with no relay set and no relay-kind route', async () => {
+    const ex = (kinds) => async () => ({ candidates: kinds.map((kind) => ({ kind })) });
+    expect(await relayMayCome({ relay: { status: 'idle' }, peer: { explainRoute: ex(['mdns', 'nkn']) } })('admin')).toBe(false);
+    expect(await relayMayCome({ relay: { status: 'connecting' }, peer: { explainRoute: ex([]) } })('admin')).toBe(true);
+    expect(await relayMayCome({ relay: { status: 'error' }, peer: { explainRoute: ex([]) } })('admin')).toBe(true);
+    expect(await relayMayCome({ relay: { status: 'idle' }, peer: { explainRoute: ex(['relay']) } })('admin'), "a circle's own point").toBe(true);
+    expect(await relayMayCome({ relay: { status: 'idle' } })('admin'), 'cannot tell: waits').toBe(true);
   });
 
   it('no route of any kind ("not connected": the admin is not reachable) is tried again, and ends as no admin online', async () => {

@@ -18,6 +18,7 @@
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
 import { fileKindOf, openableMime } from '../v2/fileKind.js';
+import { paintQr } from './paintQr.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -579,24 +580,8 @@ function renderQrField(container, doc, text, tt) {
   urlLine.appendChild(copyBtn);
   container.appendChild(urlLine);
 
-  // Lazy-load qrcode; if it fails (e.g. SSR / test env), keep the
-  // text fallback (already rendered above).
-  import('qrcode').then((mod) => {
-    const qrcode = mod.default ?? mod;
-    qrcode.toCanvas(canvas, text, {
-      width: 240,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-    }, (err) => {
-      if (err && typeof console !== 'undefined') {
-        console.warn('[qr] render failed', err);
-      }
-    });
-  }).catch((err) => {
-    if (typeof console !== 'undefined') {
-      console.warn('[qr] qrcode lib failed to load', err);
-    }
-  });
+  // the shared painter: the text fallback above stays whatever happens to the code
+  void paintQr(canvas, text, { width: 240, ecl: 'M', t: (key) => tt(key, key) });
 }
 
 /**

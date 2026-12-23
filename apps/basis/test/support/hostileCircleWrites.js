@@ -120,6 +120,8 @@ export const HOSTILE_CIRCLE_WRITES = Object.freeze({
   'circle-recipe-broadcast': raw('circle-recipe-broadcast', () => ({ msgId: 'adv-recipe', ts: Date.now(), recipe: { id: 'adv-recipe', title: 'na verwijdering' } })),
   // a file's sealed bytes: kept on the device, it would sit beside the circle's own files
   'circle-media-bytes': raw('circle-media-bytes', () => ({ msgId: 'adv-media', ts: Date.now(), key: 'advMediaKey01', sealed: `fp1:${'A'.repeat(64)}` })),
+  // an ask for a file: answered, it would hand a circle file's sealed bytes to someone outside the circle
+  'circle-media-request': raw('circle-media-request', () => ({ msgId: 'adv-media-ask', ts: Date.now(), key: 'advMediaKey01' })),
   'circle-chat-catchup-batch': batch('circle-chat-catchup-batch'),
   'circle-items-catchup-batch': batch('circle-items-catchup-batch'),
   'circle-key-catchup-batch': batch('circle-key-catchup-batch'),

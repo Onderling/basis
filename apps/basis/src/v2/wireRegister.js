@@ -160,6 +160,7 @@ export const WIRE = Object.freeze({
   'circle-recipe-broadcast': row('circle', { circleId: 'string', msgId: 'string', ts: 'number', recipe: 'object', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['recipes'], v: 2, additive: 'the sender already sent fromActor (the register named it late); a receiver never reads it' }),   // read from its receiver
   // a circle file's sealed bytes, fanned once by the member who posted it; kept in the device blob store (circleMediaFan.js)
   'circle-media-bytes':    row('circle', { circleId: 'string', msgId: 'string', ts: 'number', key: 'string', sealed: 'string', fromActor: 'string?' }, { inMap: true, admits: 'member', writes: ['circle-files'] }),
+  'circle-media-request':  row('circle', { circleId: 'string', msgId: 'string', ts: 'number', key: 'string' }, { inMap: true, admits: 'member', writes: [], serves: 'member' }),
   'circle-chat-catchup-request': row('circle', CONTENT_REQUEST, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:request', serves: 'member', ...CONTENT_REQUEST_ROW }),
   'circle-chat-catchup-batch':   row('circle', CATCHUP_BATCH, { inMap: true, admits: 'member', writes: ['circle-log'], mapKey: 'catchup:batch', ...CATCHUP_BATCH_ROW }),
   'circle-chat-catchup-offer':   row('circle', CATCHUP_OFFER, { inMap: true, admits: 'member', writes: [], mapKey: 'catchup:offer' }),

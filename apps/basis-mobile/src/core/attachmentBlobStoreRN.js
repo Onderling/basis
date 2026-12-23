@@ -44,7 +44,7 @@ function safeName(id) {
  */
 export function createAttachmentBlobStoreRN({ fs = FileSystem } = {}) {
   const dir = dirFor(fs);
-  if (!dir) return { put: async () => {}, get: async () => null };
+  if (!dir) return { put: async () => {}, get: async () => null, delete: async () => {} };
   let ready = null;
   const ensureDir = () => (ready ??= fs.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {}));
   const pathFor = (id) => `${dir}${safeName(id)}`;
@@ -66,6 +66,11 @@ export function createAttachmentBlobStoreRN({ fs = FileSystem } = {}) {
         if (!info?.exists) return null;
         return await fs.readAsStringAsync(pathFor(id), { encoding });
       } catch { return null; }
+    },
+    // this device's copy only (a post deleted here)
+    async delete(id) {
+      if (!id) return;
+      try { await fs.deleteAsync(pathFor(id), { idempotent: true }); } catch { /* the copy stays, sealed */ }
     },
   };
 }

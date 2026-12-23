@@ -3387,9 +3387,33 @@ export function buildSkills({
         circleId: _groupId, kind: 'circle-media-bytes', from,
         extras: { circleId: _groupId, msgId, ts, key: a.key, sealed: a.sealed, fromActor: a.fromActor ?? from ?? null },
         metric: 'circle-media-fanout',
+        // `to` narrows it to the members named: the answer to a member who asked for a file goes to that member alone
+        only: Array.isArray(a.to) ? a.to.filter((x) => typeof x === 'string' && x) : null,
       });
     }, {
-      description: "Send a circle file's sealed bytes to every other member once (chat.send subtype:circle-media-bytes); receivers keep them in their device blob store.",
+      description: "Send a circle file's sealed bytes to every other member once (chat.send subtype:circle-media-bytes), or with `to` to those members alone; receivers keep them in their device blob store.",
+      visibility:  'authenticated',
+    }),
+
+    /**
+     * A member whose device missed a circle file asks the member who posted it (`to`: the poster alone) for its bytes
+     * (chat.send subtype:circle-media-request, `{circleId, key}`). The poster's device answers through
+     * `broadcastCircleMedia` narrowed to the asker (basis `circleMediaFan.js`, the `circle-media-request` door).
+     */
+    defineSkill('askCircleMedia', async ({ parts, from }) => {
+      const a = dataArgs(parts);
+      const _groupId = a.groupId ?? groupId;
+      const to = Array.isArray(a.to) ? a.to.filter((x) => typeof x === 'string' && x) : [];
+      if (!_groupId)                                          return { error: 'groupId-required' };
+      if (typeof a.key !== 'string' || !a.key)                return { error: 'key-required' };
+      if (to.length === 0)                                    return { error: 'to-required' };
+      return broadcastToCircle({
+        circleId: _groupId, kind: 'circle-media-request', from,
+        extras: { circleId: _groupId, msgId: `circle-media-request-${a.key}-${Date.now()}`, ts: Date.now(), key: a.key },
+        metric: 'circle-media-request', only: to,
+      });
+    }, {
+      description: "Ask the member who posted a circle file for its bytes (chat.send subtype:circle-media-request to that member alone).",
       visibility:  'authenticated',
     }),
 

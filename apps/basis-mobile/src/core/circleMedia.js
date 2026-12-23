@@ -60,7 +60,7 @@ export function getCircleMediaComposition(circleId, policy) {
       circleId,
       getSealStrategy: () => getCircleSealStrategy(circleId, policy),
       localActor: getCircleActorWebId() || 'me',
-      bucket: createFanMediaBucket({ blobs: circleMediaBlobs, fan: fanFor(circleId) }),
+      bucket: createFanMediaBucket({ blobs: circleMediaBlobs, circleId, fan: fanFor(circleId) }),
     }).catch(() => null).then((c) => {
       // "none" is not kept: a policy that arrives later (the circle's posture on the governance lane) may make this
       // circle able to seal, and the next ask should find out rather than reuse the old answer.

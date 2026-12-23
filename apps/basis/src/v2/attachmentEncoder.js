@@ -14,19 +14,20 @@
  *
  * The browser primitives (Image decode + Canvas) are injected (`loadImage`,
  * `makeCanvas`) so the geometry + plumbing are unit-testable with fakes; the
- * real Canvas round-trip is exercised in a browser. Mirrors the byte caps in
- * `apps/pinboard/src/lib/Attachments.js` (kept in sync by value, not import, to
- * avoid an app→app dependency).
+ * real Canvas round-trip is exercised in a browser. The allowed types are pinboard's one list, imported; the byte cap
+ * below is still a by-value mirror of `Attachments.MAX_NOTICEBOARD_BYTES_PER_ATT` (see the note there).
  */
 
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { ALLOWED_MIMES, PICKABLE_IMAGE_MIMES, ATTACH_TYPE_NAMES } from '@onderling-app/pinboard/lib/attachments';
+
+export { ALLOWED_MIMES, PICKABLE_IMAGE_MIMES };
 
 // Parameter register (#36) — attachment size/dimension caps (scope:device, kind:internal — safety bounds).
 // `param()` returns each existing default. NOTE the by-value mirror below is a known duplication with
-// pinboard's Attachments.MAX_NOTICEBOARD_BYTES_PER_ATT (app→app import is forbidden); unifying both on the shared
+// pinboard's Attachments.MAX_NOTICEBOARD_BYTES_PER_ATT (now importable, as the type list is); unifying both on the shared
 // `attachment.maxNoticeboardBytesPerAtt` key is a follow-up once the register is read at runtime (L24).
 export const MAX_NOTICEBOARD_BYTES_PER_ATT = param({ key: 'attachment.maxNoticeboardBytesPerAtt', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 600_000 });     // mirror Attachments.MAX_NOTICEBOARD_BYTES_PER_ATT
-export const ALLOWED_MIMES = Object.freeze(new Set(['image/jpeg', 'image/png', 'image/webp']));
 const THUMB_DIM = param({ key: 'attachment.thumbDim', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 120 });
 const DEFAULT_MAX_DIM = param({ key: 'attachment.maxImageDim', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1280 });
 
@@ -46,7 +47,21 @@ export function dataUrlToB64(dataUrl) {
   return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }
 
-/** Choose the output mime: keep png/webp; everything else (incl. jpeg) → jpeg. */
+/**
+ * What a person is told when a picture cannot be attached (Frits 2026-12-23: a refusal names what is allowed). One
+ * decision both shells call; they paint `t(key, vars)`.
+ * @param {unknown} err  what the encoder or the picker threw
+ * @returns {{key: string, vars: object}}
+ */
+export function attachRefusal(err) {
+  const msg = typeof err?.message === 'string' ? err.message : '';
+  if (msg.startsWith('attachment-mime-not-allowed')) {
+    return { key: 'circle.noticeboard.attach_type_refused', vars: { types: ATTACH_TYPE_NAMES.join(', ') } };
+  }
+  return { key: 'circle.noticeboard.attach_failed', vars: {} };
+}
+
+/** Choose the output mime: keep png/webp; everything else (jpeg, and the GIF and HEIC sent as a JPEG still) → jpeg. */
 export function outputMimeFor(inputMime) {
   if (inputMime === 'image/png' || inputMime === 'image/webp') return inputMime;
   return 'image/jpeg';
@@ -88,7 +103,7 @@ export async function encodeImageFile(file, {
 } = {}) {
   if (!file || typeof file !== 'object') return null;
   const inputMime = file.type || 'image/jpeg';
-  if (!ALLOWED_MIMES.has(inputMime)) throw new Error(`attachment-mime-not-allowed:${inputMime}`);
+  if (!PICKABLE_IMAGE_MIMES.has(inputMime)) throw new Error(`attachment-mime-not-allowed:${inputMime}`);
   const mime = outputMimeFor(inputMime);
 
   const src = await loadImage(file);

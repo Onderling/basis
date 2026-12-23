@@ -11,7 +11,7 @@ import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
 } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
-import { createFanMediaBucket, makeCircleMediaPeerHandler, FAN_SEALED_MAX_CHARS } from '../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, circleFileId, FAN_SEALED_MAX_CHARS } from '../src/v2/circleMediaFan.js';
 import { MAX_ENVELOPE_BYTES } from '@onderling/core';
 
 const soon = (fn, timeout = 20_000) => until(async () => ((await fn()) ? true : null), { timeout, step: 200 }).catch(() => null);
@@ -20,18 +20,10 @@ const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
 const opener = (sealed) => Buffer.from(sealed.slice(4), 'base64').toString();
 const allowAll = { verifyToken: async () => ({ webId: 'me' }), acl: { canRead: async () => true } };
 
-function memoryBlobs() {
-  const m = new Map();
-  return { m, put: async (id, v) => { m.set(id, v); }, get: async (id) => m.get(id) ?? null };
-}
-
-/** The door as the shells register it (inboundWiring): what a member fans is kept in this device's blob store. */
+/** The doors as the shells register them (inboundWiring → circleMediaDoors): the harness composes them, as a shell does. */
 function wireFiles(node) {
-  node.blobs = memoryBlobs();
-  node.refused = [];
-  const door = makeCircleMediaPeerHandler({ blobs: node.blobs, isMember: (c, addr) => node.agent.isMemberOf(c, addr), onRefused: (why) => node.refused.push(why) });
-  const inner = node._routerRef.fn;
-  node._routerRef.fn = (env) => (env?.payload?.subtype === 'circle-media-bytes' ? door(env.from, env.payload) : inner?.(env));
+  node.blobs = node.circleMediaBlobs;
+  node.refused = node.circleMediaRefused;
 }
 
 describe('over a relay', () => {
@@ -52,13 +44,14 @@ describe('over a relay', () => {
 
   it("Anna's file is on Bram's device, and opens there", async () => {
     const bucket = createFanMediaBucket({
+      circleId: C,
       blobs: anna.blobs,
       fan: ({ key, sealed }) => anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key, sealed }),
     });
     const file = new Uint8Array(40 * 1024).map((_, i) => i % 251);
     const up = await uploadBlob({ bytes: file, bucket, sealer });
-    expect(await soon(() => bram.blobs.m.has(up.key)), `not kept on Bram's device; refused: ${bram.refused.join(',')}`).toBe(true);
-    const his = createFanMediaBucket({ blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
+    expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key))), `not kept on Bram's device; refused: ${bram.refused.join(',')}`).toBe(true);
+    const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
     const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
     expect(bytes.length).toBe(file.length);
@@ -78,7 +71,7 @@ describe('over a relay', () => {
     expect(sealed.length).toBeGreaterThan(FAN_SEALED_MAX_CHARS - 8);
     const before = frames.length;
     await anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key, sealed });
-    const arrived = await soon(() => bram.blobs.m.has(key), 40_000);
+    const arrived = await soon(() => bram.blobs.m.has(circleFileId(C, key)), 40_000);
     stop();
     const sent = frames.slice(before);
     expect(sent.length, 'nothing reached the relay').toBeGreaterThan(0);
@@ -88,19 +81,49 @@ describe('over a relay', () => {
 
   it("a member's second copy under a key Bram holds does not replace his: the file still opens", async () => {
     const bucket = createFanMediaBucket({
+      circleId: C,
       blobs: anna.blobs,
       fan: ({ key, sealed }) => anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key, sealed }),
     });
     const up = await uploadBlob({ bytes: new Uint8Array([3, 1, 4, 1, 5]), bucket, sealer });
-    expect(await soon(() => bram.blobs.m.has(up.key))).toBe(true);
+    expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key)))).toBe(true);
     const refusedBefore = bram.refused.length;
     // the same key, other sealed text, sent by a member as any hostile client would (the op, around the bucket)
     await anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key: up.key, sealed: sealer('spoilt') });
     expect(await soon(() => bram.refused.length > refusedBefore)).toBe(true);
     expect(bram.refused.at(-1)).toBe('already-held');
-    const his = createFanMediaBucket({ blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
+    const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
     const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
     expect([...bytes]).toEqual([3, 1, 4, 1, 5]);
+  }, 60_000);
+
+  it("a file Bram's device missed: he asks Anna, her device answers him alone, and it opens", async () => {
+    // Anna's device holds the file; its fan reached nobody (Bram was away)
+    const bucket = createFanMediaBucket({ circleId: C, blobs: anna.blobs, fan: async () => ({ sent: 0 }) });
+    const file = new Uint8Array(30 * 1024).map((_, i) => (i * 7) % 253);
+    const up = await uploadBlob({ bytes: file, bucket, sealer });
+    expect(bram.blobs.m.has(circleFileId(C, up.key))).toBe(false);
+    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
+    expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
+    expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key))), `not answered; Anna refused: ${anna.refused.join(',')}; Bram refused: ${bram.refused.join(',')}`).toBe(true);
+    const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
+    const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
+    const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
+    expect(bytes[4321]).toBe(file[4321]);
+  }, 60_000);
+
+  it("a file Anna holds for another circle is never handed to a member of this one, who asks for it here", async () => {
+    let D;
+    await createCircle(anna, { setId: (id) => { D = id; }, name: 'Alleen Anna' });
+    const elsewhere = createFanMediaBucket({ blobs: anna.blobs, circleId: D, fan: async () => ({ sent: 0 }) });
+    const up = await uploadBlob({ bytes: new Uint8Array(4096).map((_, i) => i % 7), bucket: elsewhere, sealer });
+    const refusedBefore = anna.refused.length;
+    // Bram is a member of C, not D: he names C, with the key of D's file
+    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
+    expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
+    expect(await soon(() => anna.refused.slice(refusedBefore).includes('not-held'), 15_000), `Anna's door did not refuse: ${anna.refused.join(',')}`).toBe(true);
+    expect(bram.blobs.m.has(circleFileId(C, up.key))).toBe(false);
+    expect(bram.blobs.m.has(circleFileId(D, up.key))).toBe(false);
   }, 60_000);
 });

@@ -4,7 +4,7 @@
 // the gate reads the device copy, so `openBlob` and the chip work unchanged.
 import { describe, it, expect } from 'vitest';
 import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
-import { createFanMediaBucket, keepFannedMedia, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, keepFannedMedia, FAN_FILE_MAX_BYTES, circleFileId } from '../../src/v2/circleMediaFan.js';
 
 function memoryBlobs() {
   const m = new Map();
@@ -20,11 +20,11 @@ describe('the fan bucket', () => {
   it('keeps the sealed bytes on this device and fans them once; the poster opens its own copy', async () => {
     const blobs = memoryBlobs();
     const fanned = [];
-    const bucket = createFanMediaBucket({ blobs, fan: async (m) => { fanned.push(m); return { sent: 2 }; } });
+    const bucket = createFanMediaBucket({ circleId: 'c1', blobs, fan: async (m) => { fanned.push(m); return { sent: 2 }; } });
     const up = await uploadBlob({ bytes: new Uint8Array([1, 2, 3, 4]), bucket, sealer });
     expect(fanned).toHaveLength(1);
     expect(fanned[0].key).toBe(up.key);
-    expect(fanned[0].sealed).toBe(blobs.m.get(up.key));
+    expect(fanned[0].sealed).toBe(blobs.m.get(circleFileId('c1', up.key)));
     const gate = createBlobGatekeeper({ bucket, ...allowAll });
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => bucket.fetchPresigned(url) });
     expect([...bytes]).toEqual([1, 2, 3, 4]);
@@ -33,12 +33,12 @@ describe('the fan bucket', () => {
   it('a member keeps what arrives, and opens it the same way', async () => {
     const poster = memoryBlobs();
     let sent = null;
-    const bucket = createFanMediaBucket({ blobs: poster, fan: async (m) => { sent = m; return { sent: 1 }; } });
+    const bucket = createFanMediaBucket({ circleId: 'c1', blobs: poster, fan: async (m) => { sent = m; return { sent: 1 }; } });
     const up = await uploadBlob({ bytes: new Uint8Array([9, 8, 7]), bucket, sealer });
     const member = memoryBlobs();
     const keep = keepFannedMedia({ blobs: member });
-    expect(await keep(sent)).toEqual({ kept: true });
-    const theirs = createFanMediaBucket({ blobs: member, fan: async () => ({ sent: 0 }) });
+    expect(await keep({ circleId: 'c1', ...sent })).toEqual({ kept: true });
+    const theirs = createFanMediaBucket({ circleId: 'c1', blobs: member, fan: async () => ({ sent: 0 }) });
     const gate = createBlobGatekeeper({ bucket: theirs, ...allowAll });
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => theirs.fetchPresigned(url) });
     expect([...bytes]).toEqual([9, 8, 7]);
@@ -47,13 +47,13 @@ describe('the fan bucket', () => {
   it('a member keeps only a sealing envelope under a plain key', async () => {
     const member = memoryBlobs();
     const keep = keepFannedMedia({ blobs: member });
-    expect(await keep({ key: 'k1abcdefgh', sealed: 'plain text' })).toEqual({ kept: false, reason: 'not-sealed' });
+    expect(await keep({ circleId: 'c1', key: 'k1abcdefgh', sealed: 'plain text' })).toEqual({ kept: false, reason: 'not-sealed' });
     expect(await keep({ key: '../x', sealed: sealer('a') })).toEqual({ kept: false, reason: 'bad-key' });
     expect(member.m.size).toBe(0);
   });
 
   it('nothing to read before the bytes came: presign says so (the chip waits; it does not fail)', async () => {
-    const bucket = createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) });
+    const bucket = createFanMediaBucket({ circleId: 'c1', blobs: memoryBlobs(), fan: async () => ({ sent: 0 }) });
     expect(await bucket.presign('never-came')).toBeNull();
   });
 });
@@ -69,7 +69,7 @@ describe('the fan cap', () => {
     expect(sealedEach * 20).toBeLessThanOrEqual(5 * 1024 * 1024);
   });
   it('the bucket refuses a sealed file far over the cap (the caller offers the poster fetch instead)', async () => {
-    const bucket = createFanMediaBucket({ blobs: memoryBlobs(), fan: async () => ({ sent: 1 }) });
+    const bucket = createFanMediaBucket({ circleId: 'c1', blobs: memoryBlobs(), fan: async () => ({ sent: 1 }) });
     await expect(uploadBlob({ bytes: new Uint8Array(FAN_FILE_MAX_BYTES * 2), bucket, sealer })).rejects.toThrow(/over the circle's file limit/);
   });
 });
@@ -86,7 +86,7 @@ describe('the circle-media-bytes door', () => {
     await door('ann', { circleId: 'c1', key: 'k1abcdefgh', sealed });
     await door('mal', { circleId: 'c1', key: 'k2abcdefgh', sealed });
     await door('ann', { circleId: 'c2', key: 'k3abcdefgh', sealed });
-    expect([...blobs.m.keys()]).toEqual(['k1abcdefgh']);
+    expect([...blobs.m.keys()]).toEqual([circleFileId('c1', 'k1abcdefgh')]);
     expect(refused).toEqual(['not-a-member', 'not-a-member']);
   });
   it('the inbound wiring every shell builds carries the door when it is handed the device store', () => {
@@ -109,14 +109,14 @@ describe("the circle's composition over the fan bucket", () => {
     let sent = null;
     const poster = await createCircleMediaComposition({
       circleId: 'g1', getSealStrategy: async () => strategy, localActor: 'anna',
-      bucket: createFanMediaBucket({ blobs: memoryBlobs(), fan: async (m) => { sent = m; return { sent: 1 }; } }),
+      bucket: createFanMediaBucket({ circleId: 'g1', blobs: memoryBlobs(), fan: async (m) => { sent = m; return { sent: 1 }; } }),
     });
     const up = await uploadBlob({ bytes: new Uint8Array([5, 6, 7]), bucket: poster.mediaGateway.bucket, sealer: strategy.seal });
     const blobs = memoryBlobs();
     await makeCircleMediaPeerHandler({ blobs, isMember: () => true })('anna-addr', { circleId: 'g1', ...sent });
     const member = await createCircleMediaComposition({
       circleId: 'g1', getSealStrategy: async () => strategy, localActor: 'bram',
-      bucket: createFanMediaBucket({ blobs, fan: async () => ({ sent: 0 }) }),
+      bucket: createFanMediaBucket({ circleId: 'g1', blobs, fan: async () => ({ sent: 0 }) }),
     });
     const { bytes } = await member.openFullImage(up.manifestLine);
     expect([...bytes]).toEqual([5, 6, 7]);
@@ -132,15 +132,15 @@ describe('a key already held', () => {
     const door = makeCircleMediaPeerHandler({ blobs, isMember: () => true, onRefused: (why) => refused.push(why) });
     await door('ann', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('the real file') });
     await door('mal', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('spoilt') });
-    expect(opener(blobs.m.get('k1abcdefgh'))).toBe('the real file');
+    expect(opener(blobs.m.get(circleFileId('c1', 'k1abcdefgh')))).toBe('the real file');
     expect(refused).toEqual(['already-held']);
   });
   it("the poster's own put does not replace a held key either, and fans nothing", async () => {
     const blobs = memoryBlobs(); const fanned = [];
-    const bucket = createFanMediaBucket({ blobs, fan: async (m) => { fanned.push(m); return { sent: 1 }; } });
-    await blobs.put('k2abcdefgh', sealer('first'));
+    const bucket = createFanMediaBucket({ circleId: 'c1', blobs, fan: async (m) => { fanned.push(m); return { sent: 1 }; } });
+    await blobs.put(circleFileId('c1', 'k2abcdefgh'), sealer('first'));
     await expect(bucket.put('k2abcdefgh', sealer('second'))).rejects.toThrow(/already holds/);
-    expect(opener(blobs.m.get('k2abcdefgh'))).toBe('first');
+    expect(opener(blobs.m.get(circleFileId('c1', 'k2abcdefgh')))).toBe('first');
     expect(fanned).toEqual([]);
   });
 });
@@ -152,10 +152,30 @@ describe('the door asks the roster, as the shells compose it (async)', () => {
     const blobs = memoryBlobs(); const refused = [];
     const no = makeCircleMediaPeerHandler({ blobs, isMember: async () => false, onRefused: (why) => refused.push(why) });
     expect((await no('stranger', { circleId: 'c1', key: 'k3abcdefgh', sealed: sealer('x') }))?.refused).toBe(true);
-    expect(blobs.m.has('k3abcdefgh')).toBe(false);
+    expect(blobs.m.has(circleFileId('c1', 'k3abcdefgh'))).toBe(false);
     expect(refused).toEqual(['not-a-member']);
     const yes = makeCircleMediaPeerHandler({ blobs, isMember: async () => true });
     await yes('ann', { circleId: 'c1', key: 'k3abcdefgh', sealed: sealer('x') });
-    expect(blobs.m.has('k3abcdefgh')).toBe(true);
+    expect(blobs.m.has(circleFileId('c1', 'k3abcdefgh'))).toBe(true);
+  });
+});
+
+// A FILE IS KEPT WITH ITS CIRCLE (2026-12-23): the same key in two circles is two copies; one held for a circle is never
+// found, kept over or served for another.
+describe('a file is kept with its circle', () => {
+  it("a copy held for one circle does not count as held in another, and each opens in its own circle's bucket", async () => {
+    const { createFanMediaBucket: bucketOf, keepFannedMedia: keepOf } = await import('../../src/v2/circleMediaFan.js');
+    const blobs = memoryBlobs();
+    const keep = keepOf({ blobs });
+    expect(await keep({ circleId: 'c1', key: 'k5abcdefgh', sealed: sealer('one') })).toEqual({ kept: true });
+    expect(await keep({ circleId: 'c2', key: 'k5abcdefgh', sealed: sealer('two') })).toEqual({ kept: true });
+    const c1 = bucketOf({ blobs, circleId: 'c1', fan: async () => ({}) });
+    const c3 = bucketOf({ blobs, circleId: 'c3', fan: async () => ({}) });
+    expect(await c1.fetchPresigned(await c1.presign('k5abcdefgh'))).toBe(sealer('one'));
+    expect(await c3.presign('k5abcdefgh')).toBe(null);
+  });
+  it('a frame that names no circle is kept nowhere', async () => {
+    const { keepFannedMedia: keepOf } = await import('../../src/v2/circleMediaFan.js');
+    expect(await keepOf({ blobs: memoryBlobs() })({ key: 'k6abcdefgh', sealed: sealer('x') })).toEqual({ kept: false, reason: 'no-circle' });
   });
 });

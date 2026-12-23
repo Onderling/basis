@@ -7206,6 +7206,10 @@
       "text": "Kon die afbeelding niet toevoegen.",
       "doc": "S5 — image encode failed."
     },
+    "attach_type_refused": {
+      "text": "Dit soort bestand kan er niet bij. Wel kan: {{types}}.",
+      "doc": "Shown when a picked file is of a type that cannot be attached; names the types that can (the one allowed list)."
+    },
     "attach_fetching": {
       "text": "Volledige afbeelding ophalen…",
       "doc": "S5 — recipient is fetching full bytes."

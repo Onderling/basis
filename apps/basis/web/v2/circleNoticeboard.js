@@ -16,6 +16,7 @@
 import { embedChipsOf, embedTypeLabelKey, shortRef, screenForEmbedType } from '../../src/v2/embedChips.js';
 import { buildAttachControl } from './attachControl.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { paintItemLine } from './itemDeliveryLine.js';
 import { NOTICEBOARD_INTENTS } from '../../src/v2/circlePinboardScope.js';
 import { renderOfferingMatches } from './circleOfferingMatches.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
@@ -24,6 +25,7 @@ const INTENTS = NOTICEBOARD_INTENTS;
 
 export function renderCircleNoticeboard(container, {
   posts = [],
+  deliveryOf = null,        // (post) => the line under a post written here that has not left this device, or null
   t,
   busy = false,
   intent = 'ask',
@@ -285,6 +287,8 @@ export function renderCircleNoticeboard(container, {
       li.appendChild(box);
     }
 
+    // a post written here that has not left this device says so (shared: followItemDelivery)
+    paintItemLine(li, p, deliveryOf, tr);
     list.appendChild(li);
   }
   container.appendChild(list);

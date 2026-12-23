@@ -160,6 +160,12 @@ device or the box is on and connected. A file is kept on each device that receiv
 file on your own device only, and a member who already had it keeps it, as they keep the words of the post. A member
 who is removed from the circle keeps the files they already had.
 
+A bigger file, up to 5 MB (a song, a PDF), is not sent to anyone when you post it: it stays on your device, and the
+post shows it to the members. A member who taps it asks your device for it, and it comes to them alone, while both
+devices are on and connected. The circle's box does not keep these, so when your device is off nobody can get the file
+until it is on again. A member's device keeps such a file only when it asked for it. A file over 5 MB cannot be posted
+in a circle.
+
 What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
 
 ## A test account may have to be made anew

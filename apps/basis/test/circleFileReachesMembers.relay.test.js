@@ -120,7 +120,7 @@ describe('over a relay', () => {
     const up = await uploadBlob({ bytes: file, bucket, sealer });
     expect(fanned).toEqual([]);
     const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
-    his.expect(up.key);
+    his.expect(up.key, anna.pubKey);
     const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
     expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key)), 45_000), `not answered; Anna refused: ${anna.refused.join(',')}; Bram refused: ${bram.refused.join(',')}`).toBe(true);

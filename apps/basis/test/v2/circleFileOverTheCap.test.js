@@ -41,7 +41,7 @@ describe("the poster's device and a file over the fan's cap", () => {
 });
 
 describe("a member's device and a file over the fan's cap", () => {
-  const door = (blobs, refused) => makeCircleMediaPeerHandler({ blobs, isMember: async () => true, onRefused: (w) => refused.push(w) });
+  const door = (blobs, refused) => makeCircleMediaPeerHandler({ blobs, isMember: async () => true, memberRefOf: async (cid, addr) => addr, onRefused: (w) => refused.push(w) });
 
   it('a big file nobody here asked for is not kept', async () => {
     const blobs = memoryBlobs(); const refused = [];
@@ -54,7 +54,7 @@ describe("a member's device and a file over the fan's cap", () => {
   it('a big file this device asked for, for that circle, is kept; once kept the ask is spent', async () => {
     const blobs = memoryBlobs(); const refused = [];
     const mine = createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) });
-    mine.expect(KEY);
+    mine.expect(KEY, 'ann');
     await door(blobs, refused)('ann', { circleId: 'c1', key: KEY, sealed: sealedOf(FAN_FILE_MAX_BYTES * 3) });
     expect(blobs.m.has(circleFileId('c1', KEY))).toBe(true);
     // asked in c1, not in c2: the same key in another circle stays a stranger's big file
@@ -63,9 +63,27 @@ describe("a member's device and a file over the fan's cap", () => {
     expect(refused).toEqual(['too-big']);
   });
 
-  it('even an asked file over the asked limit is not kept', async () => {
+  it('the ask is bound to the member asked: the same key from another member is not kept, and the ask still waits for the one asked', async () => {
+    const blobs = memoryBlobs(); const refused = [];
+    createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) }).expect(KEY, 'ann');
+    // mallory is a member too: a race with garbage under the post's key is refused, not kept as the first copy
+    await door(blobs, refused)('mallory', { circleId: 'c1', key: KEY, sealed: sealedOf(FAN_FILE_MAX_BYTES * 3) });
+    expect(blobs.m.size).toBe(0);
+    expect(refused).toEqual(['not-asked-of']);
+    await door(blobs, refused)('ann', { circleId: 'c1', key: KEY, sealed: sealedOf(FAN_FILE_MAX_BYTES * 3) });
+    expect(blobs.m.has(circleFileId('c1', KEY))).toBe(true);
+  });
+
+  it('an ask that names nobody keeps nothing over the cap', async () => {
     const blobs = memoryBlobs(); const refused = [];
     createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) }).expect(KEY);
+    await door(blobs, refused)('ann', { circleId: 'c1', key: KEY, sealed: sealedOf(FAN_FILE_MAX_BYTES * 3) });
+    expect(blobs.m.size).toBe(0);
+  });
+
+  it('even an asked file over the asked limit is not kept', async () => {
+    const blobs = memoryBlobs(); const refused = [];
+    createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) }).expect(KEY, 'ann');
     await door(blobs, refused)('ann', { circleId: 'c1', key: KEY, sealed: sealedOf(OVER_ASKED) });
     expect(blobs.m.size).toBe(0);
   });

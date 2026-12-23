@@ -1,3 +1,4 @@
+// @reads-source
 /**
  * A MESSAGE TO THE CIRCLE FROM THE "+" (Frits 2026-12-23): "stuur een bericht naar de kring: ik ben later" is read without a
  * model and offered as a card, always: a message reaches everyone. Its yes hands the words to the one send a circle's

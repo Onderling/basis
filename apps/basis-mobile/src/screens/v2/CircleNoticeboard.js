@@ -31,7 +31,7 @@ import { annotateResonantPosts } from '../../../../basis/src/core/handlers/drive
 import { getCirclePodFetch } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
-import { viewCircleFile } from '../../../../basis/src/v2/circleFileView.js';
+import { viewCircleFile, forgetPostFiles } from '../../../../basis/src/v2/circleFileView.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -183,7 +183,11 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
       if (action === 'respond') { setReplyingTo(post.id); setReplyText(''); return; }
       if (action === 'assign') { setAssigningTo(post.id); setAssignText(''); return; }
       // a person's tap names its door, so the circle is asked at the waist (L1042); a refusal is told as a typed line's
-      if (action === 'cancel') told(await callSkill('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' }));
+      if (action === 'cancel') {
+        const done = told(await callSkill('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' }));
+        // its files go from this device only (forgetPostFiles, decisions 2026-12-23)
+        await forgetPostFiles({ media, post, result: done });
+      }
       // a post report is a signed governance report (to the circle's admins only) — the one report door
       else if (action === 'report') { if (typeof onReportPost === 'function') onReportPost(post); }
       else if (action === 'markReturned') told(await callSkill('pinboard', 'markReturned', { requestId: post.id }, { door: 'tap' }));
@@ -196,7 +200,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
       }
     } catch { /* reload reflects the real state */ }
     reload();
-  }, [callSkill, reload, onPeerMuted]);
+  }, [callSkill, reload, onPeerMuted, media]);
 
   // Ask: the contact thread with the person who offers it (nothing is sent until I write). Skip: hidden on this device.
   const askMatch = useCallback((post, webid) => {

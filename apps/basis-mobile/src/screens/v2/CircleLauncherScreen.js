@@ -250,6 +250,7 @@ import { sealedAnswer } from '../../../../basis/src/v2/circlePodProducer.js';
 import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } from '../../core/circleMedia.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../../../basis/src/v2/profileMediaReseal.js';
 import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { buildMediaCardModel } from '../../core/mediaCardModel.js';
 import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
 import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
@@ -5371,6 +5372,8 @@ function CircleDetail({
           <Text style={styles.muted}>{t('circle.view.empty')}</Text>
         ) : (
           renderBubblesWithDayDividers(rows, t, {
+            // a picture in the conversation opens with THIS circle's key
+            mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
             deliveryStateFor,
             deliveryReasonFor,
             deliveryWaitingFor,
@@ -5778,8 +5781,15 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
       {(() => {
         const summary = cardSummary(payload.card);
         if (!summary) return null;
+        // a picture draws: its sealed inline thumbnail, opened with THIS circle's key (web's chip does the same)
+        const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
+          ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
         return (
           <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
+            {picture?.thumbUri ? (
+              <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
+                accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
+            ) : null}
             <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title}</Text>
             {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
           </View>
@@ -7216,6 +7226,7 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
   attachItemText:     { fontSize: 14, color: theme.color.ink },
   // A card riding a message — the shared `cardSummary` reading, painted.
+  bubbleCardThumb:    { borderRadius: theme.radius.md, marginBottom: 6 },
   bubbleCard:         { marginTop: 6, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 8, backgroundColor: theme.color.card },
   bubbleCardTitle:    { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   bubbleCardDetail:   { fontSize: 12, color: theme.color.inkSoft, marginTop: 2 },

@@ -8827,7 +8827,8 @@ function showCircle(id, circle, policy) {
       // media — the sealed attach affordance + the chip's opener. Both null until the
       // circle's media composition resolves (and forever for p0/p1 — sealed-only).
       onAttachMedia: circleMedia ? circleAttachMedia : null,
-      media: circleMedia ? { opener: circleMedia.mediaGateway.opener } : null,
+      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself)
+      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: (line) => circleMedia.openFullImage(line) } : null,
       // (J4) — the projected attach menu for the chat composer's "+". The FILE
       // entry (embed-file) uses onAttachMedia above; every other entry dispatches
       // via onAttachCommand → dispatchReady (params gathered by the form machinery).

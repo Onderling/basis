@@ -11,7 +11,7 @@ import { attachEntriesFor } from './attachEntries.js';
 import { catalogueManifests } from './manifestSources.js';
 import { renderGate } from '@onderling/app-manifest';
 import { listsGateRules, circleListsFor } from './circleGate.js';
-import { GATE_WORDS, helpWords, helpQuestionOpeners, askOpeners, referringWords, referringAround, leadWords, inCircleWords } from './gateWords.js';
+import { GATE_WORDS, helpWords, helpQuestionOpeners, askOpeners, referringWords, referringAround, leadWords, inCircleWords, circleMessageText } from './gateWords.js';
 import { answerHelp } from './help/helpAnswer.js';
 import { HELP_CIRCLE_ID } from './helpCircle.js';
 import { replyLine } from './replyLine.js';
@@ -334,6 +334,13 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
   // "help", "?": what the "+" can do (read first: the help cards' matcher alone answers "help" with the wrong card)
   const asked = word(line).toLowerCase();
   if (helpWords().has(asked.replace(/[!.?]+$/u, '') || asked)) return { kind: 'help', acts: acts.map((a) => a.id) };
+  // a message to the circle ("stuur een bericht naar de kring: ik ben later"): always a card, every circle a place to send
+  // it (it reaches everyone); its yes hands the words to the one send of a circle line (`sendCircleLine`). No op.
+  const message = circleMessageText(line);
+  if (message) {
+    const places = (Array.isArray(circles) ? circles : []).filter((c) => c?.id && c.id !== HELP_CIRCLE_ID);
+    if (places.length) return { kind: 'circle', atOnce: false, circleId: null, to: places.map((c) => ({ circleId: c.id, name: c.name ?? '' })), command: null, message: { text: message } };
+  }
   const ownAct = plusRead(line, { acts, manifestsByOrigin, now });
   if (ownAct) return { kind: 'own', ...ownAct };
   const text = word(line);
@@ -495,6 +502,8 @@ export function plusCardWords(card, { t } = {}) {
   const to = Array.isArray(card?.to) ? card.to : [];
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
   if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };
+  // a message to the circle: the message itself, the circle on its button
+  if (card?.message?.text) return { question: t('circle.vandaag.plus_message_ask', { text: card.message.text }), labelFor: (r) => plusCardLabel(t, r) };
   // an appointment or a task for a circle: the line as that act, the circle (or the circles) on the buttons
   if (plusCardFirst(card?.command) && !isBoardPost(card?.command)) {
     const act = t(`circle.vandaag.plus_card_act.${card.command.appOrigin}_${card.command.opId}`);

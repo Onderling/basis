@@ -516,7 +516,7 @@ export function createPlusDoor({
     if (o?.kind === 'circle' && turnCeiling < 3) return { error: t('circle.vandaag.plus_ceiling_refused') };
     // a circle act the plain reading runs at once: what the run says (`{error}` or `{done}`, its reply line)
     if (o?.kind === 'circle' && o.atOnce) return (typeof runInCircle === 'function' ? await runInCircle(o.command, o.circleId, asSelf, 'phrase') : null) ?? unread();
-    if (o?.kind === 'circle') return { card: { line: text, to: o.to, command: o.command, door: 'phrase', ...(o.makeList ? { makeList: o.makeList } : {}), ...(o.followUp ? { followUp: o.followUp } : {}) } };
+    if (o?.kind === 'circle') return { card: { line: text, to: o.to, command: o.command, door: 'phrase', ...(o.makeList ? { makeList: o.makeList } : {}), ...(o.followUp ? { followUp: o.followUp } : {}), ...(o.message ? { message: o.message } : {}) } };
     // an own act's form, filled as the primary self (the form may change it)
     if (o?.kind === 'own' && o.actId && overCeiling(acts.find((x) => x.id === o.actId)?.opId)) return { error: t('circle.vandaag.plus_ceiling_refused') };
     if (o?.kind === 'own') return o.actId ? { actId: o.actId, values: o.values ?? {}, asSelf } : o;

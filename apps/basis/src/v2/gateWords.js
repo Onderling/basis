@@ -105,3 +105,28 @@ export function trailingLexicon(words = GATE_WORDS) {
   }
   return out;
 }
+
+/** What "we have run out of" never puts on the shopping list (the gate files' `_notStock`), every language together,
+ *  lower-cased: "we're out of time" is no shopping. */
+export function notStockWords(words = GATE_WORDS) {
+  const out = new Set();
+  for (const entries of Object.values(words)) for (const w of entries?._notStock?.words ?? []) out.add(String(w).toLowerCase());
+  return out;
+}
+
+let messageForms = null;
+/** The message a line sends to a circle ("stuur een bericht naar de kring: ik ben later" → "ik ben later"; the gate
+ *  files' `_message`), or null: the words after the lead, as typed. */
+export function circleMessageText(line, words = GATE_WORDS) {
+  if (!messageForms || words !== GATE_WORDS) {
+    const forms = [];
+    for (const entries of Object.values(words)) for (const p of entries?._message?.patterns ?? []) forms.push(compilePhrase(p, {}));
+    if (words !== GATE_WORDS) return readMessage(forms, line);
+    messageForms = forms;
+  }
+  return readMessage(messageForms, line);
+}
+const readMessage = (forms, line) => {
+  for (const f of forms) { const m = f.match(String(line ?? '').trim()); const text = String(m?.text ?? '').trim(); if (text) return text; }
+  return null;
+};

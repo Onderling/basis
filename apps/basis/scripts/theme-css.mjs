@@ -21,7 +21,7 @@ const NAME = {
   botBg: '--bot-bg', botLine: '--bot-line', consentBg: '--consent-bg',
   green: '--green', greenBg: '--green-bg', blue: '--blue', blueBg: '--blue-bg',
   amber: '--amber', amberBg: '--amber-bg', danger: '--danger', dangerBg: '--danger-bg',
-  trackOff: '--track-off', white: '--white', onTint: '--on-tint',
+  trackOff: '--track-off', white: '--white', onTint: '--on-tint', scrim: '--scrim', shadow: '--shadow',
 };
 
 function colorVars(colors, indent) {

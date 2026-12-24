@@ -32,6 +32,8 @@
   --track-off: #c9c8c0;
   --white: #ffffff;
   --on-tint: #17181a;
+  --scrim: rgba(0,0,0,0.40);
+  --shadow: rgba(0,0,0,0.25);
 
   --radius-sm: 4px;
   --radius:    8px;
@@ -70,6 +72,8 @@
     --track-off: #3a3c34;
     --white: #1e1f1a;
     --on-tint: #17181a;
+    --scrim: rgba(0,0,0,0.60);
+    --shadow: rgba(0,0,0,0.50);
   }
 }
 :root[data-theme="dark"] {
@@ -98,6 +102,8 @@
   --track-off: #3a3c34;
   --white: #1e1f1a;
   --on-tint: #17181a;
+  --scrim: rgba(0,0,0,0.60);
+  --shadow: rgba(0,0,0,0.50);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -125,6 +131,8 @@
   --track-off: #c9c8c0;
   --white: #ffffff;
   --on-tint: #17181a;
+  --scrim: rgba(0,0,0,0.40);
+  --shadow: rgba(0,0,0,0.25);
 }
 
 * { box-sizing: border-box; }

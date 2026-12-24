@@ -99,3 +99,12 @@ describe('the header, label, row and empty line', () => {
     expect(rule('.cc-empty')).toMatch(/font-style: normal/);
   });
 });
+
+describe('the parts hold no colour of their own: a new palette is one change to theme.js', () => {
+  it("no colour value in the parts' CSS or in web's parts", () => {
+    const parts = css.slice(css.indexOf('the shared parts (src/v2/uiParts.js'));
+    expect(parts.length).toBeGreaterThan(100);
+    expect(parts).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expect(readFileSync(resolve(__dirname, '../../web/v2/uiParts.js'), 'utf8')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  });
+});

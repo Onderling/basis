@@ -21,9 +21,12 @@ export default function PartWindow({ visible, title = '', children = null, actio
   const sheetCap = useSheetCap(0.85);   // the cap in window pixels: a percentage does not bound a sheet on Android
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  // the swipe is on the head (the grip and the title), so a scroll in the body stays a scroll
+  // the swipe is on the head (the grip and the title), so a scroll in the body stays a scroll. The head claims the
+  // touch the moment it lands and keeps it: the sheet around it is a Pressable, and once that holds the touch a move is
+  // never offered to the head inside it. The ✕ lies deeper, so a tap on it still goes to the ✕.
   const pan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
     onPanResponderRelease: (_, g) => { if (swipeCloses({ dy: g.dy, vy: g.vy })) closeRef.current?.(); },
   })).current;
   const close = () => closeRef.current?.();

@@ -48,6 +48,13 @@ describe('the window', () => {
     expect(src).toMatch(/if \(swipeCloses\(\{ dy: g\.dy, vy: g\.vy \}\)\) closeRef\.current\?\.\(\)/);   // swipe down
     expect(src).toMatch(/accessibilityLabel=\{closeLabel \|\| t\('circle\.window\.close'\)\}/);
   });
+  // the sheet is a Pressable, so it takes the touch the moment a finger lands; while it holds it, a move is offered
+  // only to the sheet and what holds the sheet, never to the head inside it. The head claims the touch at the start
+  // and keeps it, or a swipe on it does nothing (the Samsung, 2026-12-24).
+  it('the head takes the swipe at the touch, before the sheet can, and does not give it up', () => {
+    expect(src).toMatch(/onStartShouldSetPanResponder: \(\) => true/);
+    expect(src).toMatch(/onPanResponderTerminationRequest: \(\) => false/);
+  });
   it('the confirm question is that window, mounted once, and the screens hand the gate its presenter', () => {
     const host = read('../src/screens/v2/ConfirmWindowHost.js');
     expect(host).toMatch(/<PartWindow visible=\{!!open\}[^>]*onClose=\{\(\) => open\?\.settle\(false\)\}/s);

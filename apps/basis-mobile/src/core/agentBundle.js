@@ -976,6 +976,7 @@ export async function bootAgentBundle(opts = {}) {
     keyEmit: (gid, event) => agent.keyEmit?.(gid, event) ?? null,
     // ONE sealing key family: the producer opens with the device's per-circle address key's image.
     circleSealingKeyPairFor: (gid) => agent.circleSealingKeyPairFor?.(gid) ?? null,
+    sealingKeysLeftIn: (gid) => agent.sealingKeysLeftIn?.(gid) ?? [],
     // the seal hold after an address move (web parity): the key version the address this device left held there
     sealHeldAbove: (gid) => agent.sealHeldAbove?.(gid) ?? null,
     // a seal the hold refused: the agent tries the circle's missing rotation again (web parity)

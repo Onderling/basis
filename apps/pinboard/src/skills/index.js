@@ -1073,6 +1073,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // The signed spine deltas fold ON TOP of the trail head (the cutover model — no data migration).
     spineStatements,
     ceremonyRetirements,
+    earliestCut: typeof membershipRead?.earliestCut === 'function' ? (address, cuts) => membershipRead.earliestCut(groupId, address, cuts) : null,
     joinPairs,
     unheardJoins,
     // The fold's compaction verdict goes back to the rail (L121): only on the rail path, only when the fold names

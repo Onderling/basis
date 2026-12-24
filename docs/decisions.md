@@ -2633,6 +2633,13 @@ person's next address, admitted by the retire ceremony (it takes the phrase, whi
 forked, so what it signs counts. Votes are still discounted by the person's ref (`disputed`). A fork the roster fold
 sees still removes the author there (2026-09-25, 2026-12-04).
 
+**A statement of the phrase is not the key's act (2026-12-24):** a retirement (`address-revoke`) and a person key bind by
+the root's reveal, checked before the roster reads them, whoever's key signed the envelope. So a fork of that key does
+not take them away. Otherwise a lost phone, which holds the retired address's key, undid its own retirement with one
+statement off the same parent. The exemption is by the statement's kind, never by a field on it: a field is the signer's
+to add. Where an address has two retirements that say differently where it stopped, the earlier in its chain counts, on
+every device, in whatever order they came.
+
 **Why:** a fork proves the key, not the person, is no longer trusted. A causal cut keeps what the key did before the
 fork (an old removal stays a removal) and is the same on every device. Arrival order would differ per device for good.
 

@@ -124,6 +124,9 @@ export function deriveRoster({
   founderFacts = {},
   spineStatements = [],
   ceremonyRetirements = [],
+  // `(address, cuts) → hash`: where a retired address stopped when several retirements say it differently, by its own chain
+  // (the host's; the chain is not here). Without it the smallest hash: one answer in any order, not the earliest
+  earliestCut = null,
   // what each member brought when they joined, for a read that folds no statements (the spineless one); else the fold's own
   joinPairs: givenPairs = null,
   // joins left out of `spineStatements` for their author's fork: they admit nobody, what the joiner brought stands
@@ -521,7 +524,7 @@ export function deriveRoster({
   // that position keep binding to the retired address — revocation cuts the future, not the past. A
   // revocation whose position is unknown (the legacy store path) retires everything (deny-favouring).
   const revokedAddresses = new Map();   // webid → Map<address, atSeq|null> (their OWN revoked device addresses)
-  const revokedUpTo = new Map();        // webid → Map<address, hash> (where a retired address stopped, when said)
+  const revokedUpTo = new Map();        // webid → Map<address, Set<hash>> (where a retired address stopped, when said)
   {
     for (const s of [...(Array.isArray(spineStatements) ? spineStatements : []), ...(Array.isArray(ceremonyRetirements) ? ceremonyRetirements : [])]) {
       if (s?.kind !== 'address-revoke') continue;
@@ -538,7 +541,7 @@ export function deriveRoster({
       if (typeof s.payload?.upTo === 'string' && s.payload.upTo) {
         let cuts = revokedUpTo.get(s.author);
         if (!cuts) revokedUpTo.set(s.author, (cuts = new Map()));
-        if (!cuts.has(s.subject)) cuts.set(s.subject, s.payload.upTo);
+        cuts.set(s.subject, (cuts.get(s.subject) ?? new Set()).add(s.payload.upTo));
       }
     }
   }
@@ -608,7 +611,9 @@ export function deriveRoster({
     const revoked = revokedAddresses.get(rec.webid);
     if (revoked?.size) {
       const cuts = revokedUpTo.get(rec.webid);
-      const retiredOf = (a) => ({ address: a, atSeq: revoked.get(a), ...(cuts?.has(a) ? { upTo: cuts.get(a) } : {}) });
+      // ONE CUT FROM ALL THAT WERE SAID, whatever their order: two members who heard them differently hold one roster
+      const cutOf = (a) => { const said = [...cuts.get(a)].sort(); return said.length > 1 && typeof earliestCut === 'function' ? (earliestCut(a, said) ?? said[0]) : said[0]; };
+      const retiredOf = (a) => ({ address: a, atSeq: revoked.get(a), ...(cuts?.has(a) ? { upTo: cutOf(a) } : {}) });
       const retired = addressSet.filter((a) => revoked.has(a)).map(retiredOf);
       addressSet = addressSet.filter((a) => !revoked.has(a));
       if (primary && revoked.has(primary)) {

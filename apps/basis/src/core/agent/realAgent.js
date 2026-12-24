@@ -6752,7 +6752,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       .filter((st) => st?.body && st.tombstone !== true && typeof st.body.payload?.authorRef === 'string')
       .map(({ body }) => ({ ...body, author: body.payload.authorRef, authorKey: body.author }));
     // a forked key's acts on others are judged by causal place (forkedKeyActs.js); the roster read applies it
-    membershipRead.forkedActJudge = forkedActJudge; membershipRead.kept = (...a) => rosterReads.kept(...a);   // …and the circle list keeps its part per circle (rosterReadCache.js)
+    membershipRead.forkedActJudge = forkedActJudge; membershipRead.earliestCut = membershipRail.earliestCut; membershipRead.kept = (...a) => rosterReads.kept(...a);   // …and the circle list keeps its part per circle (rosterReadCache.js)
     // The fold's compaction verdict comes back the same road the statements went out on (L121): pinboard hands
     // `rosterFold.superseded` to this and the rail drops those entries. A property on the reader, so nothing
     // between here and the fold has to learn a new name.

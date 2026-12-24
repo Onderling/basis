@@ -4108,6 +4108,22 @@ function CircleDetail({
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
   }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  // the "+" form's choosers: a field that names a thing already here (the list an entry goes on) offers THIS circle's,
+  // through the shared fetcher, never a typed name (web twin: openAttachEntryForm's pickerFetcher)
+  const [attachChoices, setAttachChoices] = useState(null);
+  useEffect(() => {
+    setAttachChoices(null);
+    if (!attachForm || typeof rawCallSkill !== 'function') return undefined;
+    let alive = true;
+    const origin = attachForm.appOrigin ?? 'basis';
+    const declared = (manifestsByOrigin?.[origin]?.operations ?? basisManifest.operations).find((o) => o.id === attachForm.opId) ?? null;
+    const pickFrom = makePickerFetcher((app, op, a = {}) => rawCallSkill(app, op, { ...a, circleId: circle?.id ?? null }), origin, t);
+    const picked = (attachFormOp(attachForm, declared, t).params ?? []).filter((p) => p?.pickerSource);
+    Promise.all(picked.map(async (p) => [p.name, await pickFrom(p.pickerSource).catch(() => [])]))
+      .then((pairs) => { if (alive) setAttachChoices(Object.fromEntries(pairs)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [attachForm, rawCallSkill, manifestsByOrigin, circle?.id, t]);
   // one entry run, from the attach menu and from a bookmark the "+" sheet opened alike: an entry that needs input opens the
   // op's OWN form (the shared page sheet the Advanced drawer uses); one that needs none dispatches straight away
   const runAttachEntry = useCallback((e) => {
@@ -5537,6 +5553,7 @@ function CircleDetail({
             op={attachFormOp(attachForm, (manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
               .find((o) => o.id === attachForm.opId) ?? null, t)}
             callSkill={async (app, opId, args) => runComposerOp(opId, attachEntryArgs(attachForm, args), app)}   // a preset's fixed args ride along
+            choices={attachChoices}
             onClose={() => setAttachForm(null)}
             onDispatched={() => setAttachForm(null)}
           />

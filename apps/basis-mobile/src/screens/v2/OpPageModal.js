@@ -13,6 +13,7 @@ import { buildFormSpec, validateAndCoerce } from '../../../../basis/src/forms/bu
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
 import { replyErrorText } from '../../../../basis/src/v2/refusal.js';
+import { pickSubmits } from '../../../../basis/src/forms/pickerChoices.js';
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -29,6 +30,8 @@ export default function OpPageModal({ visible, appOrigin, op, callSkill, onClose
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   if (!visible || !op || !spec) return null;
+  // a pick sends the form only when it is the form's one question; beside a typed field it selects (web twin: domForm)
+  const pickSends = pickSubmits(spec);
 
   // what is known rides along (a field the form shows read-only)
   const known = Object.fromEntries(spec.fields.filter((f) => f.readOnly && f.value !== undefined).map((f) => [f.name, f.value]));
@@ -65,11 +68,17 @@ export default function OpPageModal({ visible, appOrigin, op, callSkill, onClose
               // a pick: one button per choice; a tap is the answer (single pick, as the web form)
               <View key={f.name} style={styles.field}>
                 <Text style={styles.label}>{f.labelKey ? t(f.labelKey) : f.name}</Text>
-                {choices[f.name].map((c) => (
-                  <Pressable key={c.id} style={styles.btnGhost} disabled={busy} onPress={() => submit({ [f.name]: c.id })} testID={`op-page-pick-${f.name}-${c.id}`}>
-                    <Text style={styles.btnGhostText}>{c.label}</Text>
-                  </Pressable>
-                ))}
+                {choices[f.name].map((c) => {
+                  const on = values[f.name] === c.id;
+                  return (
+                    <Pressable key={c.id} style={[styles.btnGhost, on ? styles.pickOn : null]} disabled={busy}
+                      accessibilityState={{ selected: on }}
+                      onPress={() => (pickSends ? submit({ [f.name]: c.id }) : setValues((cur) => ({ ...cur, [f.name]: c.id })))}
+                      testID={`op-page-pick-${f.name}-${c.id}`}>
+                      <Text style={styles.btnGhostText}>{c.label}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             ) : (
               <View key={f.name} style={styles.field}>
@@ -119,4 +128,5 @@ const makeStyles = (theme) => StyleSheet.create({
   btnText: { color: theme.color.accentContrast, fontWeight: '600' },
   btnGhost: { borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
   btnGhostText: { color: theme.color.inkSoft, fontWeight: '600' },
+  pickOn: { borderWidth: 1, borderColor: theme.color.accent },   // the chosen row, where a pick selects
 });

@@ -1151,9 +1151,11 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
   return { close };
 }
 
-/** File bytes → a URL a link or player can open: an object-URL where the runtime has one, else a data-URL. */
+/** File bytes → a URL a link or player can open: an object-URL where the runtime has one, else a data-URL. The type is
+ *  clamped to the one allowed list HERE (openableMime), whatever the caller passes: outside it the bytes download as
+ *  application/octet-stream, so a poster's text/html or image/svg+xml never opens in Basis's origin. */
 function fileUrlFromBytes(bytes, mime) {
-  const type = mime || 'application/octet-stream';
+  const type = openableMime(mime);
   if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
     try { return URL.createObjectURL(new Blob([bytes], { type })); } catch { /* data-URL below */ }
   }

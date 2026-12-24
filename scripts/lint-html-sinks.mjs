@@ -98,6 +98,7 @@ export const HTML_SINKS = Object.freeze({
 /** Per file: the count of object URLs not made from a typed Blob of a literal or sniffed type, and why each is safe. */
 export const OBJECT_URLS = Object.freeze({
   'apps/basis/src/v2/attachmentEncoder.js': { urls: 1, why: 'a File the person picked on this device, read to resize it before it is sealed; never bytes from someone else' },
+  'apps/basis/src/web/domAdapter.js': { urls: 1, why: "a circle file the person taps open on purpose (fileUrlFromBytes): its type is clamped by openableMime to the one allowed list inside that function, so a type outside it (html, svg) is application/octet-stream and downloads, never renders" },
 });
 
 /** Files that answer an HTTP request with `text/html`, and what they put in the page. */

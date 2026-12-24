@@ -25,6 +25,18 @@ export function pickerChoices(reply, t) {
 }
 
 /**
+ * Whether a pick SENDS the form: only when the pick is the form's one question. On a form that also asks something typed
+ * ("+ → List item": which list, and what goes on it), a pick selects and the person sends the form themselves; sent at
+ * the pick, the entry would go without its words. One answer for both forms (web `domForm`, phone `OpPageModal`).
+ * @param {{fields?: Array<{readOnly?: boolean, value?: unknown}>}} spec  a `buildFormSpec` spec
+ * @returns {boolean}
+ */
+export function pickSubmits(spec) {
+  const asked = (Array.isArray(spec?.fields) ? spec.fields : []).filter((f) => !(f?.readOnly && f.value !== undefined));
+  return asked.length <= 1;
+}
+
+/**
  * A field's choices, fetched through the shell's waist.
  * @param {(app: string, op: string, args: object) => Promise<unknown>} call
  * @param {string} appOrigin   the field's own app, for a source that names none

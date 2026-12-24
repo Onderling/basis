@@ -8545,6 +8545,8 @@ function showCircle(id, circle, policy) {
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.
       callSkill: async (app, opId, args) => runComposerOp(opId, attachEntryArgs(entry, args), app),   // a preset's fixed args ride along
       onClose: () => {}, onDispatched: () => {}, t,
+      // a field that names a thing already here (the list an entry goes on) is chosen from THIS circle's, not typed
+      pickerFetcher: makePickerFetcher((app, op, a = {}) => rawCallSkill(app, op, { ...a, circleId: id }), origin, t),
     });
   }
 

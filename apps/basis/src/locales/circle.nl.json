@@ -12202,6 +12202,48 @@
       "doc": "'Nieuw voor jou' on Today: the notification projection's rows (what came in for the person, from others, not yet read on any of their devices)."
     }
   },
+  "looks": {
+    "group": {
+      "text": "Uiterlijk",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "cool": {
+      "text": "Koel",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "neutral": {
+      "text": "Neutraal",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "warm": {
+      "text": "Warm",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening": {
+      "text": "Warmer in de avond",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening_sub": {
+      "text": "Vanaf de avond een stap warmer",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode": {
+      "text": "Licht of donker",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_system": {
+      "text": "Zoals de telefoon staat",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_light": {
+      "text": "Licht",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_dark": {
+      "text": "Donker",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    }
+  },
   "introDeck": {
     "welcome_title": {
       "text": "Welkom",
@@ -12210,6 +12252,14 @@
     "welcome_body": {
       "text": "Basis is een app van Onderling om dingen te regelen met de mensen om je heen: je huishouden, je straat, je club. Je gegevens staan op je eigen apparaat, niet bij ons.",
       "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+    },
+    "look_title": {
+      "text": "Hoe moet het eruitzien",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
+    },
+    "look_body": {
+      "text": "Kies wat prettig is voor je ogen. Je kunt het altijd veranderen in Instellingen.",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
     },
     "circles_title": {
       "text": "Kringen",

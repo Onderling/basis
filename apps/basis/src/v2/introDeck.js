@@ -1,6 +1,8 @@
 /**
- * THE INTRODUCTION — seven short cards a new person can read once: what Basis is, circles, contacts, the "+", selves,
- * Nearby, the recovery phrase. One card per screen, "Next" (the last one: "Get started"), "Skip" under each. Opened from
+ * THE INTRODUCTION — eight short cards a new person can read once: what Basis is, how it should look, circles, contacts,
+ * the "+", selves, Nearby, the recovery phrase. The look card holds a choice (the look, "Warmer in the evening", light
+ * or dark: `lookChoiceModel` in ./looks.js); Skip or Next without a pick leaves the standard. Settings > Introduction
+ * reopens the deck, so the choice can be made again. One card per screen, "Next" (the last one: "Get started"), "Skip" under each. Opened from
  * Today's "New to Basis?" card ("Read more"); both shells paint this one model, so the cards, their order and the
  * buttons cannot drift between web and the phone.
  *
@@ -10,13 +12,13 @@
  */
 
 /** The cards, in order: each id names its title and body keys (`circle.introDeck.<id>_title` / `_body`). */
-export const INTRO_CARDS = Object.freeze(['welcome', 'circles', 'contacts', 'plus', 'selves', 'nearby', 'keys']);
+export const INTRO_CARDS = Object.freeze(['welcome', 'look', 'circles', 'contacts', 'plus', 'selves', 'nearby', 'keys']);
 
 /**
  * What one step of the deck shows.
  * @param {number} index  0-based; clamped into the deck
  * @returns {{ index: number, id: string, titleKey: string, bodyKey: string, isLast: boolean, nextKey: string,
- *   skipKey: string, position: { at: number, of: number } }}
+ *   skipKey: string, position: { at: number, of: number }, choice: 'look'|null }}
  */
 export function introStep(index = 0) {
   const last = INTRO_CARDS.length - 1;
@@ -32,6 +34,8 @@ export function introStep(index = 0) {
     nextKey: i === last ? 'circle.introDeck.start' : 'circle.introDeck.next',
     skipKey: 'circle.introDeck.skip',
     position: { at: i + 1, of: INTRO_CARDS.length },
+    // a card that holds a choice: the shell paints that choice's model under the body
+    choice: id === 'look' ? 'look' : null,
   };
 }
 

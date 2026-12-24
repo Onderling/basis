@@ -20,7 +20,6 @@ export function btnStyles(theme) {
     // the theme's accent (cream in the dark theme): one per screen or window
     primary: look('primary'),
     danger: look('danger'),
-    // dangerText: a red text button, what destroys said in a row (web: .cc-btn--ghost.is-danger)
-    ghost: { box: { ...ghost.box, paddingHorizontal: 6, borderWidth: 0 }, text: { ...ghost.text, fontWeight: '400' }, dangerText: { ...ghost.text, fontWeight: '400', color: c.danger } },
+    ghost: { box: { ...ghost.box, paddingHorizontal: 6, borderWidth: 0 }, text: { ...ghost.text, fontWeight: '400' } },
   };
 }

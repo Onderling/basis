@@ -51,10 +51,6 @@ describe('the short choice (the fifth part)', () => {
     expect(parts).toMatch(/if \(!isShortChoice\(options\)\) return null;/);
     expect(parts).toMatch(/accessibilityRole="radio" accessibilityState=\{\{ checked: on \}\}/);
   });
-  it('a red text button is the ghost with the danger colour (web: .cc-btn--ghost.is-danger)', () => {
-    expect(btnStyles(theme).ghost.dangerText.color).toBe(THEME.color.danger);
-    expect(read('../src/screens/v2/Btn.js')).toMatch(/danger && s\.dangerText \? s\.dangerText : s\.text/);
-  });
 });
 
 describe('the window', () => {

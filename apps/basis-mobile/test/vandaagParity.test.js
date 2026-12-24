@@ -36,12 +36,14 @@ describe('Vandaag on the phone', () => {
     expect(sheet).toMatch(/c\.form === 'pick'[\s\S]*?<ShortChoice /);
     expect(sheet).toMatch(/c\.form === 'text'/);
     expect(sheet).toMatch(/circlesWords\(c\.value, c\.options, t\)/);
-    // one block open at a time; its Remove is the red text button; the foot holds Undo and Remove page
+    // one block open at a time; its Remove is the danger shape with its word (never a text button); the foot holds Undo
+    // and Remove page
     expect(sheet).toMatch(/const isOpen = openId === b\.blockId;/);
     // a block just added opens, as on web
     expect(sheet).toMatch(/model\.blocks\.length > openAfter \? model\.blocks\[model\.blocks\.length - 1\]\.blockId : open/);
     expect(sheet).toMatch(/setOpenAfter\(model\.blocks\.length\); onAct\?\.\('add'/);
-    expect(sheet).toMatch(/<Btn variant="ghost" danger label=\{t\('circle\.vandaag\.remove_from_page'\)\}/);
+    expect(sheet).toMatch(/<Btn variant="danger" label=\{t\('circle\.vandaag\.remove_from_page'\)\}/);
+    expect(sheet).not.toMatch(/variant="ghost" danger/);
     expect(sheet).toMatch(/const actions = [\s\S]*?customise-undo[\s\S]*?variant="danger" label=\{t\('circle\.vandaag\.remove_page'\)\}/);
   });
   it('the cards outside the fold stand above the closed line, always painted; both shells ask the agent if the words are here', () => {

@@ -149,7 +149,7 @@ export default function VandaagCustomiseModal({ visible, model, onAct, onClose }
                   return <OpenRow key={c.kind} label={title} sub={sub} onOpen={() => setList({ kind: 'block', blockId: b.blockId, control: c.kind })} testID={`customise-${b.type}-${c.kind}`} />;
                 })}
                 <View style={styles.start}>
-                  <Btn variant="ghost" danger label={t('circle.vandaag.remove_from_page')} testID={`customise-remove-${b.blockId}`}
+                  <Btn variant="danger" label={t('circle.vandaag.remove_from_page')} testID={`customise-remove-${b.blockId}`}
                     onPress={() => { setOpenAfter(null); setOpen(null); onAct?.('remove', base); }} />
                 </View>
               </View>

@@ -508,6 +508,9 @@ export const SEAMS = Object.freeze([
   // …AND THE LISTS TAB ASKS IT: each entry row asks the line by `listNodeItem(node, circleId)` (the entry's store id in its
   // circle). Without it an entry added offline said nothing on the lists tab while it waited on the device.
   { id: 'lists-tab-item-line', pattern: /listNodeItem\(/, shells: ['web', 'mobile'], why: 'a list entry added offline said nothing on the lists tab while it waited on the device' },
+  // …AND THE AGENDA ASKS IT: each appointment row asks the line by `agendaRowItem(event)` (its store id and circle). Without it
+  // an appointment added offline said nothing in the agenda while it waited on the device.
+  { id: 'agenda-item-line', pattern: /agendaRowItem\(/, shells: ['web', 'mobile'], why: 'an appointment added offline said nothing in the agenda while it waited on the device' },
   // A TYPED TURN TO A CONTACT carries its delivery state as a circle message does (the two-phone walk, rows 9 and 11): the
   // shell follows the send on the shared map (`trackContactTurn`) and hands the channel the receipt sender for turns that
   // land (`setLandedHook`), so the other side's bubble can reach "their app has it". The box paints no bubbles.

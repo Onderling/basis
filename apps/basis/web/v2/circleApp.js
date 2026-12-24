@@ -363,6 +363,7 @@ import { EventLog } from '../../src/eventLog.js';
 import { createLocalBuiltins } from '../../src/core/localBuiltins.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { composerReplyToStream } from '../../src/v2/composerReply.js';
+import { fileLineIcon } from '../../src/v2/cardSummary.js';   // a file's line wears its kind's icon, a picture the camera
 import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryPinnable } from '../../src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
@@ -8221,7 +8222,7 @@ function showCircle(id, circle, policy) {
     }
     const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
     const ts = Date.now();
-    const text = t('circle.media.outgoing', { name: file?.name ?? '' });
+    const text = t('circle.media.outgoing', { name: file?.name ?? '', icon: fileLineIcon({ name: file?.name, mime: file?.type }) });
     // Local append keeps the FULL embed (incl. `stored`); the fan-out's wire copy is
     // whitelist-projected inside broadcastCircleFanOut.
     eventLog.append(circleChatMessageEvent({

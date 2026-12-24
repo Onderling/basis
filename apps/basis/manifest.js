@@ -230,7 +230,15 @@ export const basisManifest = {
         // (J4) — attach-menu entry "Afspraak". Its required params (title
         // when) trip the composer's form machinery (buildFormSpec) on tap, then
         // dispatch — exactly like `/embed-time` with no flags does today.
-        attach: { label: 'circle.attach.appointment', itemType: 'event', group: 'media' },
+        attach: { label: 'circle.attach.appointment', itemType: 'event', group: 'media',
+          // the form it opens, in a person's words (not the op's param names)
+          fields: [
+            { name: 'title', kind: 'text', labelKey: 'circle.attach.appt_title' },
+            { name: 'when', kind: 'date', labelKey: 'circle.attach.appt_when' },
+            { name: 'duration', kind: 'text', labelKey: 'circle.attach.appt_duration' },
+            { name: 'location', kind: 'text', labelKey: 'circle.attach.appt_location' },
+            { name: 'share', kind: 'text', labelKey: 'circle.attach.appt_share' },
+          ] },
       },
     },
 

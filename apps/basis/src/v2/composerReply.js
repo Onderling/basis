@@ -20,6 +20,8 @@
  *
  * Pure: no DOM, no React, no agent, no locale bundle — `t` is injected.
  */
+import { replyErrorText } from './refusal.js';
+import { fileLineIcon } from './cardSummary.js';
 
 /** A card is any `*-card` embed. The variants live in the manifest and the renderers, not in a list here. */
 export function isCardReply(reply) {
@@ -49,13 +51,14 @@ export function composerReplyToStream(reply, { t = (k) => k } = {}) {
     // caption and the card can never describe different things.
     const title = String(reply.snapshot?.title ?? reply.snapshot?.name ?? reply.snapshot?.id ?? '').trim();
     const key = CAPTION_KEY[reply.kind] ?? 'circle.card.item';
-    return { kind: 'card', card: reply, text: t(key, { title }) };
+    // a sealed file's line wears its kind's icon (a text file 📝, a song 🎵); only a picture wears the camera
+    const icon = reply.kind === 'media-card' ? fileLineIcon(reply.snapshot) : undefined;
+    return { kind: 'card', card: reply, text: t(key, { title, icon }) };
   }
 
-  // A refusal is the person's own business — it says what THIS device could not do.
+  // A refusal is the person's own business — it says what THIS device could not do, in words, never a code.
   if (reply.ok === false) {
-    const said = typeof reply.error === 'string' ? reply.error
-      : typeof reply.message === 'string' ? reply.message : '';
+    const said = replyErrorText(reply, t);
     return said ? { kind: 'note', text: said } : null;
   }
 

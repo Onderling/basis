@@ -29,6 +29,7 @@
 
 import { buildFormSpec, validateAndCoerce } from '../forms/buildFormSpec.js';
 import { renderForm }                       from './domForm.js';
+import { replyErrorText }                   from '../v2/refusal.js';
 import { renderFloatingButton }             from '@onderling/chat-nav';
 
 /**
@@ -263,8 +264,8 @@ function renderSimplePage(body, doc, opts, teardown) {
       const reply = await callSkill(appOrigin, op.id, validated.args);
       if (reply?.ok === false) {
         status.classList.add('cc-page-status-error');
-        status.textContent = reply.error
-          ?? (t ? t('common.failed') : 'Failed');
+        // a code ('admin-only') is never what a person reads: its sentence, through the one refusal wording
+        status.textContent = replyErrorText(reply, t) || (t ? t('common.failed') : 'Failed');
         return;
       }
       if (typeof onDispatched === 'function') {

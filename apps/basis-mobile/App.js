@@ -32,6 +32,7 @@ import { ThemeProvider } from './src/screens/v2/themeContext.js';
 
 import ChatScreen from './src/screens/ChatScreen.js';
 import CircleLauncherScreen from './src/screens/v2/CircleLauncherScreen.js';
+import ConfirmWindowHost from './src/screens/v2/ConfirmWindowHost.js';
 import RestoreFlowModal from './src/screens/v2/RestoreFlowModal.js';
 import { pendingEnrollOffer, restoreFinishApplies } from '../basis/src/v2/enrollOffer.js';
 import RestoreFinishModal from './src/screens/v2/RestoreFinishModal.js';
@@ -834,6 +835,8 @@ export default function App() {
           // no connection point after a restore: the finish screen's button opens the launcher's connection points
           onOpenPoints={() => setOpenPointsRequest((n) => n + 1)}
         />
+        {/* the confirm gate's question, in the shared window (any screen's runConfirmGate hands it windowConfirmPresenter) */}
+        <ConfirmWindowHost />
         {/* last, over everything: the stop after a restart-required result — no close, no input */}
         <RestartRequiredScreen visible={restartStop} />
       </View>

@@ -65,3 +65,9 @@ export function headerParts({ back = null, title = '', button = null } = {}) {
     ? { label: String(button.label).trim(), onPress: button.onPress, variant: button.variant ?? 'primary' } : null;
   return { back: b, title: String(title ?? ''), button: btn };
 }
+
+/**
+ * The tab bar's words at a large OS text size: they grow with it only this far (a cap on that part's scaling), stay
+ * on one line and shrink to fit rather than break mid-word. The rest of the app follows the OS size fully.
+ */
+export const TAB_LABEL_LOOK = Object.freeze({ maxScale: 1.3, lines: 1, minScale: 0.75 });

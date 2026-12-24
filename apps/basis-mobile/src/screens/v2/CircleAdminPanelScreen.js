@@ -26,7 +26,7 @@ import { memberAdminStatus } from '@onderling/kring-host/circleMembers';
 import { roleControlFor, roleChangeConfirm, removeMemberConfirm, roleChangeNoticeWords, ownSpineOutboxLine, removeControlFor, announceControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
 // The confirm the op declares, run through the SAME gate the chat path uses — Alert.alert is only
 // this platform's presenter.
-import { runConfirmGate, alertConfirmPresenter } from '../../core/confirmDispatch.js';
+import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
 import { useTheme } from './themeContext.js';
 import { buildBlockedList } from '../../../../basis/src/v2/blockedList.js';
 import { blockedRowWords } from '../../../../basis/src/v2/blockedWords.js';
@@ -103,7 +103,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
   // a confirm first, as making someone an admin has (the op's own `ui.confirm`): a removal is one tap from a list
   const remove = useCallback((m) => runConfirmGate({
     request: removeMemberConfirm({ name: rosterRowShown(m, { viewerId: myWebid, policy: revealPolicy, t }), t }),
-    present: alertConfirmPresenter(Alert.alert),
+    present: windowConfirmPresenter,
     execute: () => removeConfirmed(m),
   }), [removeConfirmed]);
   // "Stop sharing": take ONE share back in place (a canonical circle only — the shared decision says which)
@@ -122,7 +122,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
     const name = rosterRowShown(m, { viewerId: myWebid, policy: revealPolicy, t });
     await runConfirmGate({
       request: roleChangeConfirm({ control, name, t }),
-      present: alertConfirmPresenter(Alert.alert),
+      present: windowConfirmPresenter,
       execute: async () => {
         setNotice(null);
         try {

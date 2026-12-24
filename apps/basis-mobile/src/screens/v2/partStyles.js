@@ -1,0 +1,40 @@
+/** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
+ *  the empty line, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
+ *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+
+export function partStyles(theme) {
+  const c = theme.color;
+  return {
+    header: {
+      box: { paddingTop: 8, paddingBottom: 12 },
+      back: { alignSelf: 'flex-start', paddingVertical: 6 },
+      backText: { fontSize: 14, color: c.inkSoft },
+      row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+      title: { flex: 1, fontSize: 22, fontWeight: '700', color: c.ink },
+    },
+    window: {
+      backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
+      sheet: { backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 24 },
+      grip: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.line, marginBottom: 8 },
+      head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
+      title: { flex: 1, fontSize: 17, fontWeight: '700', color: c.ink },
+      close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+      closeText: { fontSize: 18, color: c.inkSoft },
+      foot: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, marginTop: 16 },
+      message: { fontSize: 15, lineHeight: 21, color: c.ink },
+    },
+    label: {
+      fontSize: SECTION_LABEL_LOOK.size, fontWeight: SECTION_LABEL_LOOK.weight, letterSpacing: SECTION_LABEL_LOOK.spacing,
+      textTransform: SECTION_LABEL_LOOK.upper ? 'uppercase' : 'none', color: c[SECTION_LABEL_LOOK.fg], marginTop: 16, marginBottom: 6,
+    },
+    row: {
+      box: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line },
+      words: { flex: 1, minWidth: 0 },
+      label: { fontSize: 15, color: c.ink },
+      sub: { fontSize: 13, color: c.inkSoft, marginTop: 2 },
+      mark: { fontSize: 20, color: c.inkSoft, marginLeft: 8 },
+    },
+    empty: { fontSize: EMPTY_LINE_LOOK.size, fontStyle: EMPTY_LINE_LOOK.italic ? 'italic' : 'normal', color: c[EMPTY_LINE_LOOK.fg], marginVertical: 8 },
+  };
+}

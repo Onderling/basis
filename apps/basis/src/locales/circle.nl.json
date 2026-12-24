@@ -4046,10 +4046,10 @@
     },
     "here_quiet": {
       "text": "Even stil",
-      "doc": "Gear menu, how you are here: see the room without being seen, for this visit only."
+      "doc": "Gear menu, how you are here: not seen and not seeing (no link is opened or answered), for this visit only."
     },
     "here_quiet_body": {
-      "text": "Jij ziet wie er is, zij zien jou niet. Alleen deze keer.",
+      "text": "Niemand hier ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en stil maak je er geen. Je eigen apparaten blijven verbonden. Alleen deze keer.",
       "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
@@ -4209,7 +4209,7 @@
       "doc": "Visibility banner heading in ghost mode."
     },
     "hidden_body": {
-      "text": "Jij ziet wie er is; zij zien jou niet.",
+      "text": "Niemand in de buurt ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en verborgen maak je er geen.",
       "doc": "Visibility banner body in ghost mode."
     },
     "not_chosen_title": {

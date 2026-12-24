@@ -78,6 +78,8 @@ export function createNearbyPeerSource({ transports, now = () => Date.now() } = 
     for (const { transport, onFound, onLost } of bound) {
       try { transport.off?.('peer-discovered', onFound); } catch { /* best-effort */ }
       try { transport.off?.('peer-disconnected', onLost); } catch { /* best-effort */ }
+      try { transport.off?.('peer-announced', onFound); } catch { /* best-effort */ }
+      try { transport.off?.('peer-unannounced', onLost); } catch { /* best-effort */ }
     }
     bound = [];
   }
@@ -90,23 +92,34 @@ export function createNearbyPeerSource({ transports, now = () => Date.now() } = 
       // room by those. An address it reports beyond them is a known person's own address bound onto a connection it
       // already holds (two people who share a circle): the same person, never a second row, and never a piece of their
       // own key on the screen.
+      // AND ONLY WHO ANNOUNCES: a transport that says who announces (mDNS) lists a connection only while its peer's
+      // announcement is live. A device on Quiet, or one at rest that dialled to find its own siblings, holds a
+      // connection but announces nothing: counting it would tell the room someone hidden is here (two phones,
+      // 2026-12-23: "1 more here"). Going Quiet withdraws the record, and the row goes while the link stays.
+      const announces = (address) => {
+        if (typeof t.announcedPeers !== 'function') return true;
+        try { return t.announcedPeers().includes(address); } catch { return false; }
+      };
       const onFound = (address) => {
         if (typeof t.connectedPeers === 'function') {
           let held = null;
           try { held = t.connectedPeers(); } catch { held = null; }
           if (Array.isArray(held) && !held.includes(address)) return;
         }
+        if (!announces(address)) return;
         seen(address, name);
       };
       const onLost  = (address) => lost(address, name);
       t.on('peer-discovered', onFound);
       t.on('peer-disconnected', onLost);
+      t.on('peer-announced', onFound);
+      t.on('peer-unannounced', onLost);
       bound.push({ transport: t, onFound, onLost });
       // Seed with whoever the transport already holds: `peer-discovered` fired before we listened (the
       // screen opened after the handshake), and an event nobody heard must not mean an empty room.
       let already = [];
       try { already = t.connectedPeers?.() ?? []; } catch { /* a transport that cannot say is just empty */ }
-      for (const address of already) seen(address, name);
+      for (const address of already) if (announces(address)) seen(address, name);
     }
   }
 

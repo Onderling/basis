@@ -18,6 +18,7 @@
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
 import { fileKindOf, openableMime } from '../v2/fileKind.js';
+import { fileOpenWords, FILE_NOT_HELD_ERRORS } from '../v2/circleFileView.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -1140,10 +1141,15 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
       status.remove();
       sheet.appendChild(img);
     })
-    .catch(() => {
+    .catch((err) => {
       if (closed) return;
       status.className = 'cc-media-lightbox__status cc-media-lightbox__status--error';
-      status.textContent = tt('circle.media.view.error', "Couldn't open this image.");
+      // a file this device does not hold says what happened (asked of its poster, or nobody to ask), in the phone's
+      // words (fileOpenWords); any other failure stays the quiet notice
+      const error = err?.message;
+      status.textContent = FILE_NOT_HELD_ERRORS.includes(error)
+        ? tt(fileOpenWords({ error }).key, error)
+        : tt('circle.media.view.error', "Couldn't open this image.");
     });
 
   return { close };

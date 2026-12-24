@@ -260,7 +260,7 @@ import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.j
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
-import { viewCircleFile, forgetPostFiles } from '../../src/v2/circleFileView.js';
+import { viewCircleFile, forgetPostFiles, openCircleCardLine } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -406,7 +406,7 @@ import {
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
-import { buildTaskRows } from '../../src/v2/taskRows.js';
+import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
 import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/actionFrequency.js';
 import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
@@ -2352,8 +2352,9 @@ function ensureCirclePodSeeded(circleId, policy) {
     .then((prod) => {
       if (!prod?.controlAgent) return prod;
       return seedCircleRoster({ callSkill: rawCallSkill, circleId, router: circleControlAgentRouter, deriveSealingKey: podSealingPublicKeyFromNetworkKey })
-        // the producer has started and its roster is seeded: one audience round (the key owner's device only)
-        .then(() => runKeyAudienceCheck({ circleId, producer: prod, callSkill: rawCallSkill }))
+        // the producer has started and its roster is seeded: one audience round (the key owner's device only), through
+        // the router's one-round-per-circle runner, never beside a round a landing started
+        .then(() => circleControlAgentRouter.audienceRound(circleId))
         .then(() => prod);
     });
 }
@@ -8751,6 +8752,7 @@ function showCircle(id, circle, policy) {
       noRelay: !_relayKnownNow,
       // a task, an entry or a post written here that has not left this device says so (shared: followItemDelivery)
       itemDeliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? id, item?.id) ?? null,
+      taskItemOf: (row) => taskRowItem(row),   // the tasks tab asks the line by the task's own id, not the row's
       circle, rows, t,
       // §8 — report another member's message to the admins (a governance `message` report).
       onReportMessage: (msgId, row) => {
@@ -8842,8 +8844,13 @@ function showCircle(id, circle, policy) {
       // media — the sealed attach affordance + the chip's opener. Both null until the
       // circle's media composition resolves (and forever for p0/p1 — sealed-only).
       onAttachMedia: circleMedia ? circleAttachMedia : null,
-      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself)
-      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: (line) => circleMedia.openFullImage(line) } : null,
+      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself);
+      // one this device does not hold is asked of the member who posted the message (openCircleCardLine, as the phone does)
+      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: async (line, { posterRef = null } = {}) => {
+        const r = await openCircleCardLine({ media: circleMedia, line, circleId: id, posterRef, callSkill: pinboardCall });
+        if (r.error) throw new Error(r.error);
+        return r.res;
+      } } : null,
       // (J4) — the projected attach menu for the chat composer's "+". The FILE
       // entry (embed-file) uses onAttachMedia above; every other entry dispatches
       // via onAttachCommand → dispatchReady (params gathered by the form machinery).

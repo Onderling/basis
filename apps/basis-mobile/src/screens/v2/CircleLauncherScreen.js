@@ -97,7 +97,7 @@ import {
   // the small kind chip on a conversation item (the shared item-kind vocabulary)
   itemKindChip,
   // Taken (tasks) tab — task-store item → stream-row projection (shared web≡mobile).
-  buildTaskRows, taskStatusShown,
+  buildTaskRows, taskStatusShown, taskRowItem,
   // the /transports line (the mode by its label; shared with web)
   transportsStatusLine,
   // per-circle bottom tabs from policy.features (v2 §1).
@@ -228,7 +228,9 @@ import { pickRowText } from '../../../../basis/src/v2/rowText.js';
 import { makeOpAvailability, adminStateOf } from '../../../../basis/src/v2/opAvailability.js';
 import { composerReplyToStream } from '../../../../basis/src/v2/composerReply.js';
 import { cardSummary } from '../../../../basis/src/v2/cardSummary.js';
-import { mountPhoneAppOps } from '../../core/phoneAppOps.js';   // the lists + basis's ops on the waist, composed once
+import { mountPhoneAppOps } from '../../core/phoneAppOps.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + basis's ops on the waist, composed once
 import { openFilePicker as openMobileFilePicker } from '../../core/filePicker.js';
 import { QrCodeView } from '@onderling/react-native/qr/view';
 import { buildCircleInviteUri } from '../../../../basis/src/v2/circleInvite.js';
@@ -3943,6 +3945,9 @@ function CircleDetail({
   // uses. Loads lazily when the tab opens; `tasksReloadTick` forces a refresh after a task
   // op or an /addtask turn. The explicit circleId scopes the read (basis is multi-pod).
   const [circleTasks, setCircleTasks] = useState([]);
+  // a task added here that has not left this device says so on the tasks tab (shared: followItemDelivery), asked by the
+  // task's own id (`taskRowItem`: the row's id is not the item's); a new function when a line moves, so the tab repaints
+  const taskDeliveryOf = useItemDeliveryOf(circle?.id ?? null);
   const [tasksReloadTick, setTasksReloadTick] = useState(0);
   useEffect(() => {
     if (activeTab !== 'tasks' || !circle?.id || typeof rawCallSkill !== 'function') return undefined;
@@ -5411,6 +5416,7 @@ function CircleDetail({
                       </Pressable>
                     ))}
                   </View>
+                  <ItemDeliveryLine presentation={taskDeliveryOf(taskRowItem(row))} itemId={row.taskId ?? ''} />
                 </View>
               ))
             )}
@@ -5422,9 +5428,10 @@ function CircleDetail({
           renderBubblesWithDayDividers(rows, t, {
             // a picture in the conversation opens with THIS circle's key
             mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
-            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
-            onOpenCardFile: async (card, text) => {
-              const read = await readCircleCardFile({ card, media: circleMedia, text });
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); a file this phone does not
+            // hold is asked of the member who posted it (the message's author); one that cannot open says why
+            onOpenCardFile: async (card, text, posterRef) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text, circleId: circle?.id ?? null, posterRef, callSkill: pinboardCall });
               const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
               if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
             },
@@ -5842,7 +5849,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
         return (
           <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
             disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
-            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
             {picture?.thumbUri ? (
               <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
                 accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />

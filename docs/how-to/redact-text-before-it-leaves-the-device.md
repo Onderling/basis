@@ -46,7 +46,7 @@ redact('Order 123456789 is ready.', bsnConfig).text;  // unchanged (fails the 11
 redact('BSN 123456782 please.', bsnConfig).text;      // → 'BSN [id] please.'
 ```
 
-The registry ships `bsn-11proef`, `nl-phone`, `iban`, and `luhn`; an unknown validator name
+The registry ships `bsn-11proef`, `nl-phone`, `phone`, `iban`, and `luhn`; an unknown validator name
 throws, so a typo fails loudly at first use, not silently in production.
 
 ## 4. Redact known names with the gazetteer

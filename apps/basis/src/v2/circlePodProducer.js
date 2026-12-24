@@ -493,8 +493,9 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
       const out = await fn(prod.controlAgent);
       await prod.persist?.();
       // after a membership event: one audience round on the key owner's device (its own rotation is not a membership
-      // event, so a revoke there never starts another round)
-      if (typeof audienceCheck === 'function' && prod.ownsRoot === true) { try { await audienceCheck(groupId, prod); } catch { /* said inside */ } }
+      // event, so a revoke there never starts another round). Through runRound, never beside it: two rounds on one circle
+      // at once can drop a device before the other bans a retired address (oneAudienceRoundAtATime.test.js)
+      if (typeof audienceCheck === 'function' && prod.ownsRoot === true) await runRound(groupId);
       return out ?? { routed: true };
     }
     catch (err) {

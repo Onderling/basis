@@ -497,7 +497,15 @@ export function createNearbyRoomBinding({
   const greetings = new Set();   // the greetings still under way (`settled` waits for them)
   // ONE GREETING PER PEER, each on its own: a peer that never answers waits out its own handshake and holds up no
   // other peer's greeting (one chain for the whole room made every later greeting wait behind it, and it grew)
+  // the room key the greetings went out from: a NEW KEY IS A NEW PRESENCE (nearbyRoomKey.js), so the peers met under the
+  // old one are greeted again from the new one. A peer's id does not change when mine does; when the radio's drop and
+  // redial fell inside one list update, the peer stayed known and never heard the new key's name (two phones: a phone
+  // set to Visible was not named by the one already in the room until that one restarted).
+  let greetedFrom = null;
   const onPeers = (peers) => {
+    let me = null;
+    try { me = myAddress?.() ?? null; } catch { me = null; }
+    if (me !== greetedFrom) { known.clear(); greetedFrom = me; }
     const ids = new Set((peers ?? []).map(peerId).filter(Boolean));
     for (const id of ids) if (!known.has(id)) {
       known.add(id);

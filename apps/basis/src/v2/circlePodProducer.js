@@ -635,6 +635,8 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         ? async () => { const st = await memberStatusOf(groupId, ownerWebId, null); return st === 'in' ? true : st === 'out' ? false : null; }
         : null;
       return route(groupId, async (ca) => {
+        // a banned key is not let in at the door either: its address can still be on the person's row, and announced again
+        if (ownDevice !== true && (await getProducer(groupId))?.keyHolders?.isBanned?.(publicKey)) return { granted: false, banned: true };
         const out = await ca.grantRecipient?.({ publicKey, isMember });
         if (out?.granted && ownerWebId) { const prod = await getProducer(groupId); await prod?.keyHolders?.note?.(publicKey, ownerWebId); }
         return out;

@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { PodClient, generateKeypair, makeOpener, rotateKeyEvent } from '@onderling/pod-client';
-import { createCirclePodProducer } from '../src/v2/circlePodProducer.js';
+import { createCirclePodProducer, createCircleControlAgentRouter } from '../src/v2/circlePodProducer.js';
 import { storageName } from '../src/v2/storageRegister.js';
 import { checkKeyAudience } from '../src/v2/keyAudienceCheck.js';
 
@@ -98,6 +98,16 @@ for (const withPod of [true, false]) describe(`the owner's own key in the circle
     await checkKeyAudience({ circleId: 'c1', producer: p, storagePosture: 'p2', memberStatusOf: async () => 'in', rowsOf: async () => rows, keyOfAddress: (a) => a });
     const f = await file(p);
     expect([f.version, opens(s.at, f), opens(old, f)]).toEqual([2, true, false]);
+  });
+
+  it('…nor at the door, when the lost phone announces that address again; a good second device is let in there', async () => {
+    const s = phone({ withPod }); const old = s.at; const p = await s.start({ roster: [{ webId: 'bea', publicKey: bea.publicKey }] });
+    s.at = generateKeypair();
+    await p.controlAgent.grantRecipient({ publicKey: s.at.publicKey }); await p.controlAgent.revokeRecipient({ publicKey: old.publicKey });
+    const router = createCircleControlAgentRouter(() => p, { memberStatusOf: async () => 'in' }); const tablet = generateKeypair();
+    for (const k of [old, tablet]) await router.grantRecipient({ groupId: 'c1', publicKey: k.publicKey, ownerWebId: 'anna' });
+    const f = await file(p);
+    expect([opens(old, f), opens(tablet, f), opens(s.at, f)]).toEqual([false, true, true]);
   });
 
   it('the controller key of an older build is taken out of the key once, with one rotation, and leaves the vault', async () => {

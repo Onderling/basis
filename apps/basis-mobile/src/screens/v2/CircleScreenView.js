@@ -42,6 +42,7 @@ import { nounHeading } from '../../../../basis/src/v2/nounNames.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';
+import { agendaRowItem } from '../../../../basis/src/v2/itemDelivery.js';
 
 // An embed `ref` may be a full URN (urn:dec:item:T2) while a rendered row
 // carries only the local id (T2).  Match the raw ref OR its local-id tail so a
@@ -134,13 +135,13 @@ function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRow
     case 'text':         body = renderText(block, styles); break;
     case 'photo':        body = renderPhoto(block, styles); break;
     case 'noticeboard':  body = renderNoticeboard(block, styles, deliveryOf); break;
-    case 'calendar':       body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction); break;
+    case 'calendar':       body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf); break;
     case 'tasks':        body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf); break;
     case 'lists':        body = renderLists(block, styles, onAction, deliveryOf); break;
     // ONE block for any item type across circles: chores and appointments in their own painters, any other type a list
     case 'items':
       if (block.content?.noun === 'task') body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf);
-      else if (block.content?.noun === 'calendar-event') body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction);
+      else if (block.content?.noun === 'calendar-event') body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf);
       else body = renderItems(block, styles, onAction, deliveryOf);
       break;
     case 'rules':        body = renderRules(block, styles); break;
@@ -488,7 +489,7 @@ function Group({ label, open: openAtFirst, styles, testID, children }) {
   );
 }
 
-function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null) {
+function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null, deliveryOf = null) {
   const isCompact = block.config?.compact === true;
   const rowStyle   = isCompact ? styles.agendaRowCompact   : styles.agendaRow;
   const labelStyle = isCompact ? styles.agendaLabelCompact : styles.agendaLabel;
@@ -507,6 +508,8 @@ function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLa
       >
         {ev.moment ? <Text style={styles.agendaMoment}>{ev.moment}</Text> : null}
         <Text style={labelStyle}>{whereTag(ev, t) ? `${whereTag(ev, t)} · ` : ''}{(ev.moment ? ev.title : null) || ev.label || ''}</Text>
+        {/* an appointment added here that has not left this device says so, asked by its own id and circle */}
+        <ItemDeliveryLine presentation={deliveryOf?.(agendaRowItem(ev)) ?? null} itemId={ev.id ?? ''} />
         <PrimaryButton item={ev} noun="calendar-event" onAction={onAction} styles={styles} />
       </OwnRow>
     );

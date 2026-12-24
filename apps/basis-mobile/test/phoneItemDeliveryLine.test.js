@@ -37,7 +37,7 @@ describe('every phone item surface paints the one line', () => {
     expect(src('screens/v2/CircleListScreen.js')).toMatch(/buildScreenModel\(\{ \.\.\.shared, query, activeCategories, deliveryOf \}\)/);
     expect(src('screens/v2/CircleListScreen.js')).toMatch(/<ItemDeliveryLine presentation=\{row\.delivery/);
     const screen = src('screens/v2/CircleScreenView.js');
-    expect(screen.match(/<ItemDeliveryLine presentation=\{deliveryOf\?\.\(/g)?.length).toBe(4);   // noticeboard, lists, items, tasks
+    expect(screen.match(/<ItemDeliveryLine presentation=\{deliveryOf\?\.\(/g)?.length).toBe(5);   // noticeboard, lists, items, tasks, agenda
     expect(src('screens/v2/CircleNoticeboard.js')).toMatch(/<ItemDeliveryLine presentation=\{deliveryOf\(p\)\}/);
     expect(src('core/phoneInboundWiring.js')).toMatch(/setItemDelivery\(followItemDelivery\(\{ eventLog, deliveryMap: deliveryStateMap \}\)\)/);
   });

@@ -46,8 +46,8 @@ describe('every declared scan target has a painter in each shell', () => {
     const modal = read('../../../basis-mobile/src/screens/v2/OpPageModal.js');
     expect(modal).toMatch(/f\.pickerSource && choices\?\.\[f\.name\]\?\.length/);
     // a pick sends the form when it is the form's one question (a scan form's lone picker), through the shared rule
-    expect(modal).toMatch(/onPress=\{\(\) => \(pickSends \? submit\(\{ \[f\.name\]: c\.id \}\) : setValues/);
-    expect(modal).toMatch(/const pickSends = pickSubmits\(spec\)/);
+    expect(modal).toMatch(/onPress=\{\(\) => \(pickSends\(f\.name, c\.id\) \? submit\(\{ \[f\.name\]: c\.id \}\) : setValues/);
+    expect(modal).toMatch(/const pickSends = \(name, id\) => pickSubmits\(spec, /);
   });
   it('mobile: ONE scanner mount, in the overlay painted beside every view', () => {
     const m = SHELLS.mobile;

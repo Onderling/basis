@@ -30,8 +30,9 @@ export default function OpPageModal({ visible, appOrigin, op, callSkill, onClose
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   if (!visible || !op || !spec) return null;
-  // a pick sends the form only when it is the form's one question; beside a typed field it selects (web twin: domForm)
-  const pickSends = pickSubmits(spec);
+  // a pick sends the form when it is the last open question (every other required field filled); else it selects
+  // (web twin: domForm)
+  const pickSends = (name, id) => pickSubmits(spec, { ...values, [name]: id }, name);
 
   // what is known rides along (a field the form shows read-only)
   const known = Object.fromEntries(spec.fields.filter((f) => f.readOnly && f.value !== undefined).map((f) => [f.name, f.value]));
@@ -73,7 +74,7 @@ export default function OpPageModal({ visible, appOrigin, op, callSkill, onClose
                   return (
                     <Pressable key={c.id} style={[styles.btnGhost, on ? styles.pickOn : null]} disabled={busy}
                       accessibilityState={{ selected: on }}
-                      onPress={() => (pickSends ? submit({ [f.name]: c.id }) : setValues((cur) => ({ ...cur, [f.name]: c.id })))}
+                      onPress={() => (pickSends(f.name, c.id) ? submit({ [f.name]: c.id }) : setValues((cur) => ({ ...cur, [f.name]: c.id })))}
                       testID={`op-page-pick-${f.name}-${c.id}`}>
                       <Text style={styles.btnGhostText}>{c.label}</Text>
                     </Pressable>

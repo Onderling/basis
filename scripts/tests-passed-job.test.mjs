@@ -80,15 +80,44 @@ describe('a draft runs nothing; the skip list decides the shards on a PR', () =>
   });
 });
 
+// A PR'S OWN RUN IS AN EARLY SIGNAL (2026-12-24): the suites matrix, the live-pod tier, the journeys and the shards follow
+// scripts/ci-affected.mjs, worked out in `same bytes?` before anything can fail there; the queue and pushes run everything.
+describe('a light PR run takes what it runs from ci-affected', () => {
+  const steps = jobs['same-bytes']?.steps ?? [];
+  const at = (id) => steps.findIndex((s) => s.id === id);
+  it('the matrix is the script\'s list, and an empty list skips the job instead of expanding nothing', () => {
+    expect(String(jobs.suites?.strategy?.matrix?.suite)).toContain('fromJSON(needs.same-bytes.outputs.suites)');
+    expect(String(jobs.suites?.if)).toContain("needs.same-bytes.outputs.suites != '[]'");
+  });
+  it('a job is left out only on an explicit false, so a missing answer runs it', () => {
+    expect(String(jobs.pod?.if)).toContain("needs.same-bytes.outputs.run_pod != 'false'");
+    expect(String(jobs.journeys?.if)).toContain("needs.same-bytes.outputs.run_journeys != 'false'");
+    expect(String(jobs.browser?.if)).toContain("needs.same-bytes.outputs.run_browser != 'false'");
+    for (const j of ['checks', 'lockfile-drift']) expect(String(jobs[j]?.if), j).not.toMatch(/run_|outputs\.suites|outputs\.light/);
+  });
+  it('the affected step runs on every event, before the same-bytes lookup, and reads the file list the shards skip reads', () => {
+    expect(at('affected')).toBeGreaterThan(-1);
+    expect(at('affected')).toBeLessThan(at('verdict'));
+    expect(steps[at('affected')].if).toBeUndefined();
+    expect(steps[at('affected')].run).toContain('node scripts/ci-affected.mjs "$RUNNER_TEMP/pr-files.txt"');
+    expect(steps[at('browser-skip')].run).toContain('"$RUNNER_TEMP/pr-files.txt"');
+    expect(steps[at('files')].run).toContain('mv ');   // a list cut off halfway never lands under the name the judges read
+    for (const o of ['suites', 'run_pod', 'run_journeys', 'run_browser', 'light']) expect(String(jobs['same-bytes'].outputs[o]), o).toContain(`steps.affected.outputs.${o}`);
+  });
+});
+
 describe('the verdict, run on each case', () => {
   const script = jobs['tests-passed']?.steps?.[0]?.run ?? '';
-  const verdict = ({ gate = 'success', browser, gated = '', skipList = '', event, base = '' }) => spawnSync('bash', ['-c', script], {
+  const verdict = ({ gate = 'success', browser, gated = '', skipList = '', event, base = '', light = '', suitesList = '', runPod = '', runJourneys = '', runBrowser = '', suites, pod, journeys }) => spawnSync('bash', ['-c', script], {
     env: {
       PATH: process.env.PATH, SAME_RESULT: 'success', SAME: 'false',
-      CHECKS: gate, SUITES: gate, POD: gate, JOURNEYS: gate, DRIFT: 'skipped',
+      CHECKS: gate, SUITES: suites ?? gate, POD: pod ?? gate, JOURNEYS: journeys ?? gate, DRIFT: 'skipped',
       BROWSER: browser, GATED: gated, BROWSER_SKIP: skipList, EVENT: event, BASE: base,
+      LIGHT: light, SUITES_LIST: suitesList, RUN_POD: runPod, RUN_JOURNEYS: runJourneys, RUN_BROWSER: runBrowser,
     },
   }).status;
+  // a light PR run (scripts/ci-affected.mjs): a pull request into development whose changed files reach some suites only
+  const lightPr = { event: 'pull_request', base: 'development', light: 'true', suitesList: '[{"label":"qr"}]', runPod: 'false', runJourneys: 'false', runBrowser: 'false' };
   const cases = [
     ['a PR into development, all green', { browser: 'success', event: 'pull_request', base: 'development' }, 0],
     ['a PR into development with the shards skipped', { browser: 'skipped', event: 'pull_request', base: 'development' }, 1],
@@ -101,6 +130,14 @@ describe('the verdict, run on each case', () => {
     ['a push the queue did not gate, a red gate job', { gate: 'failure', browser: 'success', event: 'push' }, 1],
     ['a push the queue did not gate, the gate skipped', { gate: 'skipped', browser: 'success', event: 'push' }, 1],
     ['a release PR into live', { browser: 'skipped', event: 'pull_request', base: 'live' }, 0],
+    ['a light PR: its suites green, live-pod, journeys and shards skipped as meant', { ...lightPr, browser: 'skipped', pod: 'skipped', journeys: 'skipped' }, 0],
+    ['a light PR that reaches no suite: the suites job skipped as meant', { ...lightPr, suitesList: '[]', suites: 'skipped', browser: 'skipped', pod: 'skipped', journeys: 'skipped' }, 0],
+    ['a light PR whose selected suite is red', { ...lightPr, suites: 'failure', browser: 'skipped', pod: 'skipped', journeys: 'skipped' }, 1],
+    ['a light PR whose skipped-as-meant job was cancelled instead', { ...lightPr, browser: 'skipped', pod: 'cancelled', journeys: 'skipped' }, 1],
+    ['a light PR where a job it reaches was skipped', { ...lightPr, runJourneys: 'true', browser: 'skipped', pod: 'skipped', journeys: 'skipped' }, 1],
+    ['a light PR where the shards it reaches were skipped', { ...lightPr, runBrowser: 'true', browser: 'skipped', pod: 'skipped', journeys: 'skipped' }, 1],
+    ['a light PR where a job meant to skip ran red anyway', { ...lightPr, browser: 'skipped', pod: 'failure', journeys: 'skipped' }, 1],
+    ['the merge queue claiming a light run: a skipped suite is still red', { event: 'merge_group', light: 'true', suitesList: '[]', runPod: 'false', suites: 'skipped', pod: 'skipped', browser: 'skipped' }, 1],
   ];
   for (const [name, c, want] of cases) {
     it(`${name}: ${want === 0 ? 'passes' : 'refuses'}`, () => { expect(verdict(c)).toBe(want); });

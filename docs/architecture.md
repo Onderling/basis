@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-23** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-24** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -765,7 +765,8 @@ becomes reachable to others only through the disclosure policy.
 That policy is **three independent axes** per property, not one show/hide flag:
 
 - **disclosed** `{enabled, rung}` — the only axis that releases a value, at a chosen rung on the coarsening
-  ladder.
+  ladder. A chosen rung is applied or nothing goes: what cannot be coarsened is withheld, and an offering at its
+  category rung goes out under a key made from the category, never from its words.
 - **matchable** — may participate in on-device matching *without* being disclosed (`matchable` can be true while
   `disclosed` is false). Matching runs on the matchable set (`matchProfilesMatchable`) and never forces a
   disclosure.

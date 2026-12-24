@@ -26,6 +26,7 @@
 
 import { resolveProperty, isMarkerKey } from './profileProperties.js';
 import { isPresentedAttributeKey } from './personaHandle.js';
+import { releaseVocabulary } from './releaseVocabulary.js';
 
 /** A fresh, share-nothing policy. */
 export function createDisclosurePolicy() {
@@ -112,6 +113,20 @@ export function isRequestable(policy, contextId, key) {
 }
 
 /**
+ * A value at the rung its owner chose: `[key, value]` as it may leave, or null = withhold it.
+ * FAIL-CLOSED: a chosen rung nobody can apply (no vocabulary, no coarsen fn for the key, a value it cannot reduce)
+ * withholds the value, never the whole one instead. No rung chosen and no descriptor: shown whole.
+ */
+function atRung(vocabulary, key, value, rung) {
+  const d = vocabulary?.get(key) ?? null;
+  if (rung != null && !d?.coarsen) return null;
+  const out = d ? vocabulary.coarsen(key, value, rung) : value;
+  if (out === undefined) return null;
+  const as = d?.releaseKey ? d.releaseKey(out, key) : key;
+  return as ? [as, out] : null;
+}
+
+/**
  * The values a REQUEST may see for a CONTEXT, given the user's profile + disclosure policy.
  * For each requested key: if the user enabled it for this context AND the profile resolves a
  * value (own, or inherited up the profile chain), release that value coarsened to the chosen
@@ -124,10 +139,13 @@ export function isRequestable(policy, contextId, key) {
  * @param {{ items?: Array<{key:string}> }} request   the consumer's typed request
  * @param {object} policy                              the user's disclosure policy
  * @param {string} contextId
- * @param {object} [vocabulary]                        a createVocabulary(...) — for coarsening (optional)
- * @returns {object}  { [key]: releasedValue } for enabled + resolvable keys only
+ * @param {object|null} [vocabulary]                   a createVocabulary(...) to coarsen with; left out = the one for
+ *   the rungs chosen here (`releaseVocabulary`), so no caller can forget it; null = none, and a chosen rung withholds
+ * @returns {object}  { [key]: releasedValue } for enabled + resolvable keys only (a coarsened value may go under its
+ *   descriptor's own `releaseKey`)
  */
-export function releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null) {
+export function releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId,
+  vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId })) {
   const out = {};
   const items = Array.isArray(request?.items) ? request.items : [];
   for (const item of items) {
@@ -140,11 +158,8 @@ export function releasedValues({ getProfile, profileId, defaultProfileId = null 
     if (!enabled) continue;                                              // default-withhold → absent
     const value = resolveProperty(getProfile, profileId, key, { defaultProfileId });
     if (value === undefined) continue;                                   // nothing to share
-    // Fail-CLOSED: if a declared coarsen fn can't reduce the value (returns undefined), WITHHOLD
-    // it — never leak the raw fine value because coarsening failed. No coarsen fn → value as-is.
-    const released = vocabulary ? vocabulary.coarsen(key, value, rung) : value;
-    if (released === undefined) continue;
-    out[key] = released;
+    const released = atRung(vocabulary, key, value, rung);
+    if (released) out[released[0]] = released[1];
   }
   return out;
 }
@@ -209,10 +224,11 @@ export function releaseUnchanged(before, after) {
  * @param {{ items?: Array<{key:string}> }|null} [request]  optional key filter; null = all matchable keys
  * @param {object} policy       the user's disclosure policy
  * @param {string} contextId
- * @param {object} [vocabulary] a createVocabulary(...) — for coarsening (optional)
+ * @param {object|null} [vocabulary] as `releasedValues`
  * @returns {object}  { [key]: matchableValue } for matchable + resolvable keys only
  */
-export function releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null) {
+export function releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId,
+  vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId })) {
   const out = {};
   // An explicit request restricts to its keys; otherwise every key the policy marks for this context
   // (we then keep only the matchable ones) — the request-less match-proposal path.
@@ -227,9 +243,8 @@ export function releasedForMatching({ getProfile, profileId, defaultProfileId = 
     if (!matchable) continue;                                            // not matchable → absent
     const value = resolveProperty(getProfile, profileId, key, { defaultProfileId });
     if (value === undefined) continue;                                   // nothing to match on
-    const forMatch = vocabulary ? vocabulary.coarsen(key, value, rung) : value;
-    if (forMatch === undefined) continue;                                // fail-closed (as releasedValues)
-    out[key] = forMatch;
+    const forMatch = atRung(vocabulary, key, value, rung);               // fail-closed (as releasedValues)
+    if (forMatch) out[forMatch[0]] = forMatch[1];
   }
   return out;
 }

@@ -394,7 +394,7 @@ function renderPeers() {
     const label = p.label ?? (pk.slice(0, 14) + '…');
     const badge = p.hops === 0
       ? `<span class="peer-badge badge-direct">direct</span>`
-      : `<span class="peer-badge badge-hop">1 hop via ${(p.via ?? '').slice(0,8)}…</span>`;
+      : `<span class="peer-badge badge-hop">1 hop via ${esc((p.via ?? '').slice(0,8))}…</span>`;
     el.innerHTML = `
       <div class="peer-label">${esc(label)}</div>
       <div class="peer-key">${esc(pk.slice(0,20))}…</div>

@@ -41,8 +41,9 @@ export function createAddressRetirement({
       facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: upTo ? { upTo } : {} }),
     }),
   });
-  /** …and said, with the ban of its key. Needs no root. True when the statement went out. */
-  const sayRetirement = async ({ circleId, address, reveal, upTo = null }) => {
+  /** …and said, with the ban of its key (`ban: false`: the statement only, while this device still presents the address).
+   *  Needs no root. True when the statement went out. */
+  const sayRetirement = async ({ circleId, address, reveal, upTo = null }, { ban = true } = {}) => {
     const emit = membershipEmit();
     if (typeof emit !== 'function') return false;
     const me = circleSelfRef(circleId);
@@ -52,6 +53,7 @@ export function createAddressRetirement({
     }).catch(() => null);
     // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
     if (stmt) { speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId); }
+    if (!ban) return !!stmt;
     try {
       // the ban is a key-lane statement on the shared circle key: only the point writes it (handed the ADDRESS — public,
       // on the person's own row — never a key)

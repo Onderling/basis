@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+/**
+ * ci-affected — which of CI's test jobs can a pull request's change affect?
+ *
+ * Why: GitHub's free plan runs 20 jobs at once for the whole organisation, one CI run is about 34 jobs, and every PR
+ * ran it twice (its own run, then the merge queue's). So about one run fitted at a time and the queue crawled. Now a
+ * PR's own run is an EARLY SIGNAL: it runs the cheap checks every change needs (guards, doc lint, lockfile drift) and
+ * only the suites the change can reach. The merge queue's run, and every push, still run everything: the queue stays
+ * the full gate (.github/workflows/test.yml, `same bytes?` writes this script's answer as job outputs).
+ *
+ * WHAT A SUITE CAN BE AFFECTED BY: every file of every workspace package its tests reach. Reach is read from the tree
+ * itself, never from a hand list:
+ *   • a package.json's dependencies, optionalDependencies, devDependencies and peerDependencies (`workspacePackages`
+ *     from box-role-paths.mjs, the same reader the box images use);
+ *   • every `@onderling…/<name>` a source OR TEST file imports (several packages import siblings they never declared;
+ *     relink-workspace.mjs step 2 exists for the same reason);
+ *   • every relative import that leaves its own app or package (`../../pinboard/src/lib/x.js`), tests included,
+ *     followed FILE by file (a test that imports another app's manifest reaches that file and what it imports).
+ * Transitively. Comments are dropped first, so an import named in prose is not an edge.
+ *
+ * WHAT IT CAN MISS, said plainly: a file read with `fs` at run time (a fixture, a JSON another package reads by path),
+ * and an import built from a template string. Such a PR's own run may skip a suite it does affect; the merge queue's
+ * run still runs every suite, so the miss costs a red queue run, never a red trunk.
+ *
+ * FAIL OPEN: everything runs when the change touches anything outside apps/<x>/ and packages/<x>/ that is not prose
+ * (the workflows, root package.json, lockfiles, scripts/, deploy/, root configs), when the file list is empty or
+ * GitHub may have cut it (3000 files), when the event is not a pull request, or when this script throws.
+ *
+ *   node scripts/ci-affected.mjs <changed-files.txt>     (EVENT=pull_request BASE=development; GITHUB_OUTPUT lines)
+ *   node scripts/ci-affected.mjs --all                   (the full set, for any other event)
+ */
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { workspacePackages } from './box-role-paths.mjs';
+import { INTEGRATION_TESTS, pkgOf } from './integration-index.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * The unit and integration suites, one CI job each (the `suites` matrix of test.yml reads this list). `dir` is the
+ * package whose `npm test` runs; `args` are passed after it.
+ */
+export const SUITES = Object.freeze([
+  // `core` keeps vitest's --retry=2 for one known timing-flaky scenario (mesh-scenario.test.js, the WebRTC auto-upgrade
+  // phase). Two retries failing in a row is a real regression.
+  { label: 'core', dir: 'packages/core', args: '-- --retry=2' },
+  { label: 'pinboard', dir: 'apps/pinboard', args: '' },
+  { label: 'tasks-v0', dir: 'apps/tasks-v0', args: '' },
+  { label: 'item-store', dir: 'packages/item-store', args: '' },
+  // the type dictionary: absent from the matrix until 2026-09-03, which is how three container types shipped without
+  // the `dec:` IRI every other canonical type carries
+  { label: 'item-types', dir: 'packages/item-types', args: '' },
+  { label: 'circles', dir: 'packages/circles', args: '' },
+  { label: 'pod-client', dir: 'packages/pod-client', args: '' },
+  { label: 'relay', dir: 'packages/relay', args: '' },
+  { label: 'integration-tests', dir: 'packages/integration-tests', args: '' },
+  // folio: --retry=2 for ONE load-sensitive test (SyncEngine "caps total wait at maxStableWaitMs for an ever-changing
+  // file": it writes every 10 ms to beat a 25 ms stability window, which a contended runner cannot guarantee)
+  { label: 'folio', dir: 'apps/folio', args: '-- --retry=2' },
+  { label: 'react-native', dir: 'packages/react-native', args: '' },
+  // the one first-match loop a scanned text is classified by (web router and phone scanner share it)
+  { label: 'qr', dir: 'packages/qr', args: '' },
+  // basis in three jobs (2026-12-17): its serial project (a real agent booted per test) alone took most of a 42-minute
+  // job; the parallel project is one job, the serial one two shards
+  { label: 'basis', dir: 'apps/basis', args: '-- --project parallel' },
+  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2' },
+  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2' },
+  { label: 'basis-mobile', dir: 'apps/basis-mobile', args: '' },
+  // household, calendar and agents are composed into basis (their manifests are what the shells paint)
+  { label: 'household', dir: 'apps/household', args: '' },
+  { label: 'calendar', dir: 'apps/calendar', args: '' },
+  { label: 'agents', dir: 'apps/agents', args: '' },
+  // the companion node: its gate and its stranger test (every skill refuses an unknown key)
+  { label: 'companion-node', dir: 'apps/companion-node', args: '' },
+]);
+
+/** Changed paths that are read by people only: never a reason to run a suite. */
+const PROSE = [/\.md$/, /^docs\//, /^\.changeset\//];
+/** GitHub's PR files list stops at 3000: a list that long may be cut, so it proves nothing. */
+const FILES_CAP = 3000;
+/** The dirs whose tests the other jobs run: the browser shards (the web shell and its specs) and the journeys. */
+const BROWSER_DIR = 'apps/basis';
+const JOURNEYS_DIR = 'apps/e2e-journeys';
+
+const topDir = (f) => { const m = /^((?:apps|packages)\/[^/]+)\//.exec(f); return m ? m[1] : null; };
+
+/** Every file under a dir that can import something (no node_modules, no build output). */
+function codeFiles(dir) {
+  const out = [];
+  const walk = (rel) => {
+    let entries = [];
+    try { entries = readdirSync(path.join(ROOT, rel), { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const r = path.posix.join(rel, e.name);
+      if (e.isDirectory()) { if (!/^(node_modules|dist|build|coverage|\.expo|android|ios)$/.test(e.name)) walk(r); }
+      else if (/\.(m?js|cjs|jsx|ts|tsx)$/.test(e.name)) out.push(r);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+const SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)['"]([^'"]+)['"]/g;
+/** Comments out, so an import written in prose is not an edge (a URL's `//` inside a string is kept). */
+const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+const RESOLVE = ['', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '/index.js'];
+
+/**
+ * The import index the reach walks: each package's declared workspace deps (as dirs), and per file what it imports.
+ * @param {{ pkgs?: Map<string, {dir: string, deps: string[]}>, filesOf?: (dir: string) => string[], read?: (f: string) => string|undefined }} [io]
+ */
+export function packageGraph({ pkgs = workspacePackages({ dev: true }), filesOf = codeFiles, read = (f) => readFileSync(path.join(ROOT, f), 'utf8') } = {}) {
+  const dirOf = new Map([...pkgs].map(([name, p]) => [name, p.dir]));
+  const deps = new Map([...pkgs.values()].map((p) => [p.dir, new Set(p.deps.map((d) => dirOf.get(d)).filter(Boolean))]));
+  const cache = new Map();
+  const readable = (f) => { try { return read(f) != null; } catch { return false; } };
+  /** What one file imports: other files by relative path (resolved), and workspace packages by name (as dirs). */
+  const importsOf = (f) => {
+    if (cache.has(f)) return cache.get(f);
+    const out = { files: new Set(), dirs: new Set() };
+    cache.set(f, out);
+    let text = '';
+    try { text = stripComments(read(f) ?? ''); } catch { return out; }
+    for (const m of text.matchAll(SPECIFIER)) {
+      const spec = m[1];
+      if (spec.startsWith('.')) {
+        const base = path.posix.normalize(path.posix.join(path.posix.dirname(f), spec));
+        out.files.add(RESOLVE.map((x) => base + x).find(readable) ?? base);
+      } else if (spec.startsWith('@onderling')) {
+        const dir = dirOf.get(spec.split('/').slice(0, 2).join('/'));
+        if (dir) out.dirs.add(dir);
+      }
+    }
+    return out;
+  };
+  return { deps, filesOf, importsOf };
+}
+
+/**
+ * Everything a suite's tests can reach from a dir: whole packages (the dir itself, its declared workspace deps, every
+ * workspace package any of their files imports by name, transitively) and single FILES of other packages reached by a
+ * relative import (followed file by file: a test that imports another app's manifest reaches that manifest and what it
+ * imports, not the whole app). Entries are dirs (`apps/x`) and files (`apps/x/src/y.js`).
+ */
+export function reach(graph, start) {
+  const dirs = new Set();
+  const files = new Set();
+  const dirQ = [start];
+  const fileQ = [];
+  const takeImports = (f) => {
+    const im = graph.importsOf(f);
+    for (const d of im.dirs) dirQ.push(d);
+    for (const g of im.files) fileQ.push(g);
+  };
+  while (dirQ.length || fileQ.length) {
+    if (dirQ.length) {
+      const d = dirQ.pop();
+      if (dirs.has(d)) continue;
+      dirs.add(d);
+      for (const n of graph.deps.get(d) ?? []) dirQ.push(n);
+      for (const f of graph.filesOf(d)) takeImports(f);
+      continue;
+    }
+    const f = fileQ.pop();
+    if (files.has(f)) continue;
+    files.add(f);
+    takeImports(f);
+  }
+  for (const f of files) if (dirs.has(topDir(f))) files.delete(f);
+  return new Set([...dirs, ...files]);
+}
+
+/** Does a reach set hold a changed file: its whole package, or the file itself? */
+const holds = (r, f) => r.has(topDir(f)) || r.has(f) || r.has(f.replace(/\.[cm]?[jt]sx?$/, ''));
+
+const everything = (why) => ({ all: true, why, suites: SUITES.map((s) => s.label), pod: true, journeys: true, browser: true });
+
+/**
+ * What a pull request's changed files can affect.
+ * @param {string[]} changed  repo-relative paths
+ * @param {ReturnType<typeof packageGraph>} graph
+ * @param {{ podDirs?: string[] }} [o]  dirs holding live-pod suites (default: the integration index)
+ * @returns {{ all: boolean, why: string, suites: string[], pod: boolean, journeys: boolean, browser: boolean }}
+ */
+export function affected(changed, graph, { podDirs = [...new Set(INTEGRATION_TESTS.map((t) => pkgOf(t.file)))] } = {}) {
+  if (!changed.length || changed.length >= FILES_CAP) return everything('cannot tell from the file list');
+  const code = changed.filter((f) => !PROSE.some((re) => re.test(f)));
+  const outside = code.filter((f) => !topDir(f));
+  if (outside.length) return everything(`a change outside apps/ and packages/ (${outside.slice(0, 3).join(', ')})`);
+  const touched = new Set(code.map(topDir));
+  const reaches = new Map();
+  const hits = (dir) => {
+    if (!reaches.has(dir)) reaches.set(dir, reach(graph, dir));
+    return code.some((f) => holds(reaches.get(dir), f));
+  };
+  return {
+    all: false,
+    why: touched.size ? `touched: ${[...touched].sort().join(', ')}` : 'prose only',
+    suites: SUITES.filter((s) => hits(s.dir)).map((s) => s.label),
+    pod: podDirs.some(hits),
+    journeys: hits(JOURNEYS_DIR),
+    browser: hits(BROWSER_DIR),
+  };
+}
+
+/** The GITHUB_OUTPUT lines for a verdict: the matrix list, the three job switches, and whether this is a light run. */
+export function outputLines(v) {
+  const list = SUITES.filter((s) => v.suites.includes(s.label));
+  return [
+    `suites=${JSON.stringify(list)}`,
+    `run_pod=${v.pod}`,
+    `run_journeys=${v.journeys}`,
+    `run_browser=${v.browser}`,
+    `light=${!v.all}`,
+  ];
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  let v;
+  try {
+    const file = process.argv[2];
+    if (process.env.EVENT !== 'pull_request' || process.env.BASE !== 'development' || !file || file === '--all') {
+      v = everything('not a pull request into development: the full gate');
+    } else {
+      try { statSync(file); } catch { throw new Error(`no file list at ${file}`); }
+      const changed = readFileSync(file, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
+      v = affected(changed, packageGraph());
+    }
+  } catch (err) {
+    v = everything(`could not work it out (${err?.message ?? err})`);
+  }
+  process.stdout.write(`${outputLines(v).join('\n')}\n`);
+  process.stderr.write(`ci-affected: ${v.all ? 'EVERYTHING runs' : 'a light run'}: ${v.why}\n`
+    + `  suites (${v.suites.length}/${SUITES.length}): ${v.suites.join(', ') || 'none'}\n`
+    + `  live-pod ${v.pod ? 'runs' : 'skipped'} · journeys ${v.journeys ? 'run' : 'skipped'} · browser ${v.browser ? 'may run' : 'skipped'}\n`);
+}

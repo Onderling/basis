@@ -9,7 +9,7 @@ import { startRelay } from '../src/server.js';
 // and must be PROVED, so the client and the addresses come from the shared helper rather than being
 // string literals. `addr('alice')` is a real key this suite holds; `useIdentity` teaches the helper
 // about the identities the group-proof suites below connect as.
-import { openClient, send, addr, useIdentity } from './helpers/provenClient.js';
+import { openClient, send, addr, useIdentity, seenBefore } from './helpers/provenClient.js';
 import { AgentIdentity, GroupManager } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 
@@ -84,7 +84,8 @@ describe('startRelay — ws://', () => {
     send(alice, { type: 'register', address: addr('alice') });
     await waitFor(() => alice.messages.some(m => m.type === 'registered'));
 
-    // Send to bob while he's offline.
+    // Send to bob while he's offline (he registered here before: the relay holds only for addresses it knows).
+    await seenBefore(`ws://127.0.0.1:${relay.port}`, addr('bob'));
     send(alice, { type: 'send', to: addr('bob'), envelope: { _p: 'OW', payload: { n: 1 } } });
     send(alice, { type: 'send', to: addr('bob'), envelope: { _p: 'OW', payload: { n: 2 } } });
     // Small delay to let the relay buffer them.

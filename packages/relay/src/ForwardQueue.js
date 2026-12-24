@@ -26,6 +26,19 @@
  *                       bucket per address (the WsServerTransport shape).
  *   - `queueCap`      — per-bucket cap (topic-aware path). `null` = uncapped.
  *   - `queueCapTotal` — global per-address safety valve. `null` = uncapped.
+ *   - `queueBytesPerAddress` / `queueBytesTotal` — what the held envelopes may weigh, per offline address and over
+ *                       the whole relay (bytes of their JSON). Over the per-address cap an envelope is REFUSED, not
+ *                       queued (`address-bytes-full` through `onGiveUp`, no wake); at the relay-wide cap the biggest
+ *                       sender gives way (see `queueBytesPerSender`). `null` = uncapped. The count caps alone let one
+ *                       address hold ~50 MB (200 × 256 KB) and bounded nothing relay-wide (Frits 2026-12-22).
+ *   - `queueBytesPerSender` — what one SENDER (the sending connection's own address, as the caller names it) may
+ *                       have standing in the queue, over every recipient: `sender-bytes-full` past it. When the
+ *                       relay-wide cap is reached, the sender holding most gives way (its newest envelopes are
+ *                       given up, its senders told `relay-bytes-full`) unless it is the one sending, which is then
+ *                       refused: one sender filling the relay no longer refuses everyone (second opinion 2026-12-22).
+ *   - `acceptsFor(to)` — has `to` been seen here? The server answers "an address that has registered here". For one
+ *                       that has not (a new member's, or a made-up one), a sender may have only
+ *                       `queueBytesUnknownPerSender` waiting: `address-unknown` past it. Absent = every address is seen.
  *   - `evictOnWrite`  — drop that address's expired entries on each enqueue
  *                       (the WsServerTransport lazy-purge shape). When false,
  *                       eviction is driven externally by `evictExpired()` on
@@ -57,6 +70,18 @@ export class ForwardQueue {
   #topicAware;
   #queueCap;
   #queueCapTotal;
+  #queueBytesPerAddress;
+  #queueBytesTotal;
+  #bytesTotal = 0;
+  /** @type {Map<string, number>} what each offline address's held envelopes weigh */
+  #bytesOf = new Map();
+  /** @type {Map<string, number>} what each sender has standing in the queue ('' = not named: a stored row) */
+  #bytesBySender = new Map();
+  /** @type {Map<string, number>} of that, what waits for addresses not seen here (a new member's, or a made-up one) */
+  #unknownBySender = new Map();
+  #queueBytesPerSender;
+  #acceptsFor;
+  #queueBytesUnknownPerSender;
   #evictOnWrite;
   #onGiveUp;
   #onWake;
@@ -68,6 +93,8 @@ export class ForwardQueue {
    * @param {boolean}  [opts.topicAware=false]
    * @param {number|null} [opts.queueCap=null]        per-bucket cap (topic-aware)
    * @param {number|null} [opts.queueCapTotal=null]   global per-address cap
+   * @param {number|null} [opts.queueBytesPerAddress=null]  bytes one offline address may have held
+   * @param {number|null} [opts.queueBytesTotal=null]       bytes the whole queue may hold
    * @param {boolean}  [opts.evictOnWrite=false]      lazy-purge on enqueue
    * @param {((to: string) => void)|null} [opts.onWake=null]
    */
@@ -76,6 +103,11 @@ export class ForwardQueue {
     topicAware    = false,
     queueCap      = null,
     queueCapTotal = null,
+    queueBytesPerAddress = null,
+    queueBytesTotal      = null,
+    queueBytesPerSender  = null,
+    queueBytesUnknownPerSender = null,
+    acceptsFor           = null,
     evictOnWrite  = false,
     onWake        = null,
     onGiveUp      = null,
@@ -85,6 +117,11 @@ export class ForwardQueue {
     this.#topicAware    = topicAware;
     this.#queueCap      = queueCap;
     this.#queueCapTotal = queueCapTotal;
+    this.#queueBytesPerAddress = queueBytesPerAddress;
+    this.#queueBytesTotal      = queueBytesTotal;
+    this.#queueBytesPerSender  = queueBytesPerSender;
+    this.#queueBytesUnknownPerSender = queueBytesUnknownPerSender;
+    this.#acceptsFor           = typeof acceptsFor === 'function' ? acceptsFor : null;
     this.#evictOnWrite  = evictOnWrite;
     this.#onWake        = onWake;
     this.#onGiveUp      = onGiveUp;
@@ -93,7 +130,9 @@ export class ForwardQueue {
     // dropped by the next sweep like any other — its `at` is the original enqueue time, so the TTL is unchanged.
     for (const row of store?.load?.({ ttlMs }) ?? []) {
       if (!this.#buffers.has(row.address)) this.#buffers.set(row.address, []);
-      this.#buffers.get(row.address).push({ envelope: row.envelope, topic: row.topic ?? null, at: row.at, id: row.id });
+      const bytes = ForwardQueue.bytesOf(row.envelope);
+      this.#buffers.get(row.address).push({ envelope: row.envelope, topic: row.topic ?? null, at: row.at, id: row.id, bytes, sender: '' });
+      this.#hold(row.address, bytes, '');
     }
   }
 
@@ -106,8 +145,66 @@ export class ForwardQueue {
    */
   #giveUp(to, entry, reason) {
     this.#forget(entry);
+    this.#hold(to, -(entry?.bytes ?? 0), entry?.sender ?? '', entry?.unknown === true);
     try { this.#onGiveUp?.({ to, envelope: entry?.envelope ?? null, reason, at: entry?.at ?? null }); }
     catch { /* a reporting failure must never break the queue it reports on */ }
+  }
+
+  /** What an envelope weighs in the queue: the bytes of its JSON. */
+  static bytesOf(envelope) {
+    try { return new TextEncoder().encode(JSON.stringify(envelope) ?? '').length; } catch { return 0; }
+  }
+
+  /** Add (or, negative, give back) `bytes` held for `to`, standing to `sender`'s account (and its allowance for
+   *  addresses not seen here, when `unknown`). */
+  #hold(to, bytes, sender = '', unknown = false) {
+    if (!bytes) return;
+    this.#bytesTotal = Math.max(0, this.#bytesTotal + bytes);
+    const next = Math.max(0, (this.#bytesOf.get(to) ?? 0) + bytes);
+    if (next === 0) this.#bytesOf.delete(to); else this.#bytesOf.set(to, next);
+    const mine = Math.max(0, (this.#bytesBySender.get(sender) ?? 0) + bytes);
+    if (mine === 0) this.#bytesBySender.delete(sender); else this.#bytesBySender.set(sender, mine);
+    if (unknown) {
+      const fresh = Math.max(0, (this.#unknownBySender.get(sender) ?? 0) + bytes);
+      if (fresh === 0) this.#unknownBySender.delete(sender); else this.#unknownBySender.set(sender, fresh);
+    }
+  }
+
+  /** Why `bytes` more for `to` from `sender` may not wait, or null when they may (the relay-wide cap is #makeRoom's). */
+  #refusal(to, bytes, sender) {
+    // an address not seen here waits only within the sender's small allowance for such addresses
+    if (this.#acceptsFor && !this.#acceptsFor(to) && this.#queueBytesUnknownPerSender != null
+      && (this.#unknownBySender.get(sender) ?? 0) + bytes > this.#queueBytesUnknownPerSender) return 'address-unknown';
+    if (this.#queueBytesPerSender != null && sender && (this.#bytesBySender.get(sender) ?? 0) + bytes > this.#queueBytesPerSender) return 'sender-bytes-full';
+    if (this.#queueBytesPerAddress != null && (this.#bytesOf.get(to) ?? 0) + bytes > this.#queueBytesPerAddress) return 'address-bytes-full';
+    return null;
+  }
+
+  /**
+   * The relay-wide cap: room for `bytes` from `sender`, made by the sender holding most giving way (its newest
+   * envelopes first, each given up as `relay-bytes-full`). The biggest holder sending itself is refused instead:
+   * a flooder fills its own share, never everyone's. Returns false when there is no room to make.
+   */
+  #makeRoom(bytes, sender) {
+    if (this.#queueBytesTotal == null) return true;
+    if (bytes > this.#queueBytesTotal) return false;
+    while (this.#bytesTotal + bytes > this.#queueBytesTotal) {
+      let top = null; let most = -1;
+      for (const [who, held] of this.#bytesBySender) if (held > most) { top = who; most = held; }
+      if (top === null || top === sender) return false;
+      // its newest held envelope: the one it added last costs the least to lose
+      let at = -Infinity; let where = null; let index = -1;
+      for (const [addr, buf] of this.#buffers) {
+        for (let i = buf.length - 1; i >= 0; i -= 1) {
+          if (buf[i].sender === top && buf[i].at >= at) { at = buf[i].at; where = addr; index = i; break; }
+        }
+      }
+      if (where === null) return false;
+      const buf = this.#buffers.get(where);
+      this.#giveUp(where, buf.splice(index, 1)[0], 'relay-bytes-full');
+      if (buf.length === 0) this.#buffers.delete(where);
+    }
+    return true;
   }
 
   /** The wire frame both prior forwards emitted to deliver an envelope. */
@@ -132,22 +229,34 @@ export class ForwardQueue {
    *   push wake — the relay's per-message no-wake gate for routine events
    *   (governance votes/resolves, reports). The buffering itself is unchanged;
    *   only the wake is suppressed.
-   * @returns {'delivered'|'queued'}
+   * @returns {'delivered'|'queued'|'refused'}  `refused`: over a byte cap, the sender was told (`onGiveUp`)
    */
-  deliverOrEnqueue(to, envelope, { socket = null, topic = null, wake = true } = {}) {
+  deliverOrEnqueue(to, envelope, { socket = null, topic = null, wake = true, sender = null } = {}) {
     if (socket && socket.readyState === WS_OPEN) {
       try { socket.send(ForwardQueue.messageFrame(envelope)); }
       catch { /* socket may have raced a close */ }
       return 'delivered';
     }
-    this.enqueue(to, envelope, topic);
+    if (this.enqueue(to, envelope, topic, sender) === 'refused') return 'refused';
     if (wake && this.#onWake) this.#onWake(to);
     return 'queued';
   }
 
-  /** Buffer an envelope for an offline address under the configured policy. */
-  enqueue(to, envelope, topic = null) {
+  /**
+   * Buffer an envelope for an offline address under the configured policy.
+   * @param {string|null} [sender]  whose account the bytes stand to: the sending connection's own address
+   * @returns {'queued'|'refused'}  `refused`: not for this address, or over a byte cap; the sender was told through `onGiveUp`
+   */
+  enqueue(to, envelope, topic = null, sender = null) {
     if (this.#evictOnWrite) this.#dropExpired(to);
+    const bytes = ForwardQueue.bytesOf(envelope);
+    const who = sender ?? '';
+    const over = this.#refusal(to, bytes, who) ?? (this.#makeRoom(bytes, who) ? null : 'relay-bytes-full');
+    if (over) {
+      try { this.#onGiveUp?.({ to, envelope, reason: over, at: Date.now() }); }
+      catch { /* see #giveUp */ }
+      return 'refused';
+    }
     if (!this.#buffers.has(to)) this.#buffers.set(to, []);
     const buf       = this.#buffers.get(to);
     const bucketKey = this.#topicAware ? (topic ?? null) : null;
@@ -155,7 +264,9 @@ export class ForwardQueue {
     let id = null;
     try { id = this.#store?.add?.(to, bucketKey, envelope, at) ?? null; }
     catch { /* a disk failure costs durability, never the delivery path */ }
-    buf.push({ envelope, topic: bucketKey, at, id });
+    const unknown = Boolean(this.#acceptsFor && !this.#acceptsFor(to));
+    buf.push({ envelope, topic: bucketKey, at, id, bytes, sender: who, unknown });
+    this.#hold(to, bytes, who, unknown);
 
     // Per-bucket cap (topic-aware path): evict the oldest entry in this bucket.
     if (this.#queueCap != null) {
@@ -170,6 +281,7 @@ export class ForwardQueue {
     if (this.#queueCapTotal != null) {
       while (buf.length > this.#queueCapTotal) this.#giveUp(to, buf.shift(), 'address-full');
     }
+    return 'queued';
   }
 
   /**
@@ -183,9 +295,10 @@ export class ForwardQueue {
    * @param {((envelope: object) => void)|null} [opts.onEach=null]  per-envelope hook
    */
   drain(to, socket, { evictFirst = false, onEach = null } = {}) {
-    let buf = this.#buffers.get(to) ?? [];
-    if (evictFirst) buf = buf.filter(m => !this.#isExpired(m));
+    const held = this.#buffers.get(to) ?? [];
+    const buf = evictFirst ? held.filter(m => !this.#isExpired(m)) : held;
     this.#buffers.delete(to);
+    for (const m of held) this.#hold(to, -(m.bytes ?? 0), m.sender ?? '', m.unknown === true);
     try { this.#store?.removeAddress?.(to); } catch { /* see enqueue */ }
     for (const { envelope } of buf) {
       if (socket.readyState === WS_OPEN) {
@@ -207,6 +320,16 @@ export class ForwardQueue {
       if (fresh.length === 0) this.#buffers.delete(addr);
       else this.#buffers.set(addr, fresh);
     }
+  }
+
+  /** The addresses something is held for (a restarted relay's server seeds the addresses it knows from these). */
+  addresses() {
+    return [...this.#buffers.keys()];
+  }
+
+  /** What every held envelope weighs together, in bytes (introspection, the load script). */
+  get bytes() {
+    return this.#bytesTotal;
   }
 
   /** Total buffered envelopes across all addresses (introspection/tests). */

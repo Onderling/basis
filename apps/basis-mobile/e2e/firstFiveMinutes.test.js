@@ -8,7 +8,7 @@
 
 const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
-const { answerRelayQuestion } = require('./support/makeCircle');
+const { answerRelayQuestion, fillCreateWizard } = require('./support/makeCircle');
 
 const HELP_BOT = 'urn:onderling:bot';   // ONDERLING_BOT_WEBID (apps/basis/src/v2/helpCircle.js): the help row's contact
 const stamp = Date.now().toString(36);
@@ -58,17 +58,8 @@ describe("a stranger's first five minutes on the phone: the help circle, a first
     await tapSoon(by.id('circle-tab-circles'), 30_000);
     await tapSoon(by.id('launcher-new'), 30_000);
     await soon(by.id('create-group-wizard'), 15_000);
-    // the wizard is two steps now (who you are here, then review): a circle type is asked only where the build offers it
-    if (await isVisible(by.id('wizard-radio-household'))) await element(by.id('wizard-radio-household')).tap();
-    await element(by.id('create-group-name')).typeText(NAME);
-    await device.pressBack();   // the keyboard covers the handle field below
-    if (await isVisible(by.id('wizard-handle'))) await element(by.id('wizard-handle')).replaceText('anna');
-    await tapSoon(by.text('Household').withAncestor(by.id('create-group-kind')), 20_000);   // the kind, asked here
-    for (let i = 0; i < 6; i += 1) {
-      if (await isVisible(by.id('create-group-create'))) break;
-      await element(by.id('create-group-next')).tap();
-      await new Promise((r) => setTimeout(r, 600));
-    }
+    // the wizard is two steps (who you are here, then review); filled as every walk fills it (support/makeCircle.js)
+    await fillCreateWizard(NAME, { handle: 'anna' });
     await device.takeScreenshot('ffm-02-review');
     await element(by.id('create-group-create')).tap();
   });

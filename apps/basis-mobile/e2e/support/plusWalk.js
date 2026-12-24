@@ -19,6 +19,9 @@ async function openPlus() {
   await tapSoon(by.id('circle-tab-screens'));
   await pressPlusChat();
   await soon(by.id('vandaag-plus'), 20_000);
+  // the sheet opens on the tab last chosen (assistantTabs.js, remembered on the device, as on the web): after a form on
+  // Make it opens there, and the line is on Conversation, so a person taps it, and so does the walk
+  if (await isVisible(by.id('vandaag-plus-tab-gesprek'))) await tapSoon(by.id('vandaag-plus-tab-gesprek'));
 }
 
 /** Put a line in the "+" line; resolves when the field holds it. Just after the sheet opens it is still settling and a
@@ -48,8 +51,15 @@ async function say(line) {
     // the sheet must have TAKEN the line before Read (a tap that comes first goes nowhere: measured 2026-11-16)
     await pause(1500);
     await tapSoon(by.id('vandaag-plus-read'));
-    // the same line may be in the thread already (an earlier journey asked it too): the first match is enough
-    try { await present(inThread, i < 2 ? 8_000 : 20_000); return; } catch (err) { lastErr = err; }
+    // the same line may be in the thread already (an earlier journey asked it too): the first match is enough. A phrase
+    // that opens a form ("onthoud dat ...") took the line too: the sheet shows the form on Make (assistantTabFor), where
+    // the thread is not drawn, so the form's Save is the sign there
+    const until = Date.now() + (i < 2 ? 8_000 : 20_000);
+    let taken = false;
+    while (!taken && Date.now() < until) {
+      taken = (await isVisible(by.id('vandaag-plus-save'))) || (await present(inThread, 600).then(() => true, (err) => { lastErr = err; return false; }));
+    }
+    if (taken) return;
     try { await device.takeScreenshot(`plus-walk-not-in-thread-${i}-${Date.now()}`); } catch { /* the device may be gone */ }
   }
   throw new Error(`"${line}" never showed in the thread: ${lastErr?.message}`);

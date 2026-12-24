@@ -64,12 +64,28 @@
 # a pull request into development, so the PR's own run is the whole gate and `tests passed` requires them there. The
 # queue run stays gate-only. The push the landing makes runs only the browser tail (`gated`): the queue run passed
 # the gate on that very commit. A merge outside the queue runs everything, as before.
+#
+# CI RUNS LESS (2026-12-23). The free plan runs 20 jobs at once for the whole organisation and one PR run is ~30, so
+# PR runs filled every slot and the merge queue's runs waited behind them (nothing merged for eight hours). Two cuts:
+# a DRAFT PR runs nothing (every job skips on it; marking it ready starts the run), so a PR stacked on another opens as
+# a draft until its base is queued; and a PR whose every changed file is on the skip list in scripts/browser-skip.mjs
+# (docs, the phone shell, unit tests) skips the eight browser shards. Any path not on that list runs them, and the
+# tail after the merge runs them regardless.
+#
+# A PR'S OWN RUN IS AN EARLY SIGNAL, THE QUEUE IS THE GATE (2026-12-24). Every PR still ran ~34 jobs twice (its own run,
+# then the queue's), so about one run fitted in the 20 slots. Now a pull request into development runs the cheap checks
+# every change needs (guards, doc lint, lockfile drift) and only the suites, the live-pod tier, the journeys and the
+# browser shards its changed files can reach through the workspace's imports (scripts/ci-affected.mjs). The merge
+# queue's run and every push run everything, as before. A change the graph cannot judge (the workflows, root files,
+# lockfiles, scripts/, deploy/) or a failed lookup runs everything on the PR too.
 # =============================================================================
 
 name: tests
 
 on:
   pull_request:
+    # ready_for_review: a draft runs nothing (every job below skips on it); marking it ready starts the run.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   push:
     branches: [development, live]
@@ -96,19 +112,48 @@ jobs:
   # a broken check must never turn into a green run where nothing ran). A dispatch by hand always runs.
   same-bytes:
     name: same bytes?
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
       contents: read
+      pull-requests: read   # the PR's changed files, for the browser skip list
     outputs:
       same: ${{ steps.verdict.outputs.same }}
       leaned: ${{ steps.verdict.outputs.leaned }}
       gated: ${{ steps.gated.outputs.gated }}
+      browser_skip: ${{ steps.browser-skip.outputs.skip }}
+      # what the jobs below run (scripts/ci-affected.mjs): the suites matrix as JSON, three switches, and whether this is
+      # a light run (a PR into development whose changed files the workspace graph could judge)
+      suites: ${{ steps.affected.outputs.suites }}
+      run_pod: ${{ steps.affected.outputs.run_pod }}
+      run_journeys: ${{ steps.affected.outputs.run_journeys }}
+      run_browser: ${{ steps.affected.outputs.run_browser }}
+      light: ${{ steps.affected.outputs.light }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 30
+      # THE PR'S CHANGED FILES, once, for the two steps that judge them. Written to a temporary name and moved only when
+      # the lookup finished: a lookup cut off halfway leaves no list, and no list means everything runs.
+      - id: files
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/pr-files.part"
+          mv "$RUNNER_TEMP/pr-files.part" "$RUNNER_TEMP/pr-files.txt"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+      # WHAT THIS RUN TESTS (2026-12-24). On a pull request into development: the suites, the live-pod tier, the journeys
+      # and the browser shards the changed files reach; on every other event, and whenever the script cannot tell, all of
+      # them. It runs before the same-bytes lookup, so a failed lookup cannot leave the matrix empty.
+      - id: affected
+        run: node scripts/ci-affected.mjs "$RUNNER_TEMP/pr-files.txt" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
       - id: verdict
         if: github.event_name != 'workflow_dispatch'
         run: node scripts/release-check.mjs --same-bytes "$GITHUB_SHA"
@@ -125,6 +170,14 @@ jobs:
           if [ "${n:-0}" -gt 0 ]; then echo "gated=true" >> "$GITHUB_OUTPUT"; echo "the merge queue's run passed the gate on this commit: only the browser tail runs"; fi
         env:
           GH_TOKEN: ${{ github.token }}
+      # A PULL REQUEST WHOSE EVERY CHANGED FILE IS ON THE SKIP LIST (2026-12-23) skips the eight browser shards: docs, the
+      # phone shell, unit tests (the list and each entry's reason: scripts/browser-skip.mjs). A path not on it runs them.
+      # A failed lookup leaves `skip` empty and the shards run; the tail after the merge runs them either way.
+      - id: browser-skip
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        # the list from the `files` step: no list (a lookup that failed or was cut off) and this step fails, so the shards run
+        run: node scripts/browser-skip.mjs < "$RUNNER_TEMP/pr-files.txt" >> "$GITHUB_OUTPUT"
 
   # ── The one check `live` requires: did the tail pass on the bytes this release PR brings? ──
   # On a pull request into live only. The gate's own jobs are skipped on a normal release (same bytes), and a
@@ -132,7 +185,7 @@ jobs:
   # read where the merge happens.
   release-check:
     name: release-check
-    if: github.event_name == 'pull_request' && github.base_ref == 'live'
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'live' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -158,7 +211,7 @@ jobs:
   tests-passed:
     name: tests passed
     needs: [same-bytes, checks, suites, pod, journeys, lockfile-drift, browser]
-    if: ${{ always() }}
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -173,13 +226,27 @@ jobs:
           DRIFT: ${{ needs.lockfile-drift.result }}
           BROWSER: ${{ needs.browser.result }}
           GATED: ${{ needs.same-bytes.outputs.gated }}
+          BROWSER_SKIP: ${{ needs.same-bytes.outputs.browser_skip }}
+          LIGHT: ${{ needs.same-bytes.outputs.light }}
+          SUITES_LIST: ${{ needs.same-bytes.outputs.suites }}
+          RUN_POD: ${{ needs.same-bytes.outputs.run_pod }}
+          RUN_JOURNEYS: ${{ needs.same-bytes.outputs.run_journeys }}
+          RUN_BROWSER: ${{ needs.same-bytes.outputs.run_browser }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
         run: |
           if [ "$SAME_RESULT" = "success" ] && [ "$SAME" = "true" ]; then echo "same bytes: the gate passed on them before"; exit 0; fi
-          # the browser shards: required on a pull request into development, never skipped there; red is red anywhere
+          # a LIGHT run (a pull request into development, scripts/ci-affected.mjs): a job its changed files cannot reach was
+          # skipped on purpose, and only that skip passes; anything that ran must pass, and red or cancelled is red
+          light=""; [ "$LIGHT" = "true" ] && [ "$EVENT" = "pull_request" ] && [ "$BASE" = "development" ] && light=1
+          meant_skip() { [ -n "$light" ] && [ "$2" = "skipped" ] && [ "$1" = "false" ]; }
+          suites_meant=$([ "$SUITES_LIST" = "[]" ] && echo false || echo true)
+          # the browser shards: required on a pull request into development, skipped there only when every changed file is
+          # on the skip list (scripts/browser-skip.mjs); red is red anywhere
           if [ "$EVENT" = "pull_request" ] && [ "$BASE" = "development" ]; then
-            [ "$BROWSER" = "success" ] || { echo "not passed: browser=$BROWSER"; exit 1; }
+            if [ "$BROWSER_SKIP" = "true" ] && [ "$BROWSER" = "skipped" ]; then echo "browser shards skipped: every changed file is on the skip list"
+            elif meant_skip "$RUN_BROWSER" "$BROWSER"; then echo "browser shards skipped: the change cannot reach the web shell"
+            else [ "$BROWSER" = "success" ] || { echo "not passed: browser=$BROWSER"; exit 1; }; fi
           else
             [ "$BROWSER" = "success" ] || [ "$BROWSER" = "skipped" ] || { echo "not passed: browser=$BROWSER"; exit 1; }
           fi
@@ -187,12 +254,15 @@ jobs:
             [ "$BROWSER" = "success" ] || { echo "not passed: browser=$BROWSER (the gate ran in the merge queue)"; exit 1; }
             echo "the merge queue's run passed the gate on this commit; the browser tail passed"; exit 0
           fi
-          for r in "checks=$CHECKS" "suites=$SUITES" "pod=$POD" "journeys=$JOURNEYS"; do
-            [ "${r#*=}" = "success" ] || { echo "not passed: $r"; exit 1; }
+          [ "$CHECKS" = "success" ] || { echo "not passed: checks=$CHECKS"; exit 1; }
+          for r in "suites=$SUITES=$suites_meant" "pod=$POD=$RUN_POD" "journeys=$JOURNEYS=$RUN_JOURNEYS"; do
+            name=${r%%=*}; rest=${r#*=}; result=${rest%%=*}; meant=${rest#*=}
+            if meant_skip "$meant" "$result"; then echo "$name skipped: the change cannot reach it (the merge queue runs it)"; continue; fi
+            [ "$result" = "success" ] || { echo "not passed: $name=$result"; exit 1; }
           done
           # the lockfile check runs on pull requests only: skipped on a push is a pass, red anywhere is not
           [ "$DRIFT" = "success" ] || [ "$DRIFT" = "skipped" ] || { echo "not passed: lockfile-drift=$DRIFT"; exit 1; }
-          echo "every gate job passed"
+          echo "every gate job passed${light:+ (a light run: the merge queue runs the rest)}"
 
   # ── The lockfiles say what pnpm resolves today. ─────────────────────────────
   # `--frozen-lockfile` never re-resolves, so a lockfile can record a version no install uses (2026-10-22: four
@@ -200,7 +270,7 @@ jobs:
   # fails. On a pull request that touches a package.json or a lockfile, regenerating them must change nothing.
   lockfile-drift:
     needs: same-bytes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.same-bytes.outputs.same != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event_name == 'pull_request' && needs.same-bytes.outputs.same != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -239,7 +309,7 @@ jobs:
   checks:
     name: guards + doc lint
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -274,60 +344,15 @@ jobs:
   suites:
     name: ${{ matrix.suite.label }}
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    # the matrix is scripts/ci-affected.mjs's list: every suite, or on a light PR run the ones the change reaches (none: skipped)
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' && needs.same-bytes.outputs.suites != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60   # the basis suite alone took 42 minutes here on 2026-12-17 (it was 29 on 2026-12-11)
     strategy:
       fail-fast: false
       matrix:
-        suite:
-          # `core` keeps vitest's --retry=2 for one known timing-flaky scenario
-          # (mesh-scenario.test.js, WebRTC auto-upgrade phase 10b). Two retries
-          # failing in a row is a real regression.
-          - { label: core,              dir: packages/core,              args: '-- --retry=2' }
-          - { label: pinboard,             dir: apps/pinboard,                 args: '' }
-          - { label: tasks-v0,          dir: apps/tasks-v0,              args: '' }
-          - { label: item-store,        dir: packages/item-store,        args: '' }
-          # The type dictionary. Absent from this matrix until 2026-09-03, which is how three container
-          # types shipped without the `dec:` IRI every other canonical type carries: the suite that says
-          # so had been red for days with nobody running it.
-          - { label: item-types,        dir: packages/item-types,        args: '' }
-          - { label: circles,           dir: packages/circles,           args: '' }
-          - { label: pod-client,        dir: packages/pod-client,        args: '' }
-          - { label: relay,             dir: packages/relay,             args: '' }
-          - { label: integration-tests, dir: packages/integration-tests, args: '' }
-          # folio: --retry=2 for ONE load-sensitive test —
-          #   SyncEngine > "caps total wait at maxStableWaitMs for an ever-changing file".
-          # It writes every 10ms expecting to beat a 25ms stability window, which a contended
-          # runner cannot guarantee; it passed run 1 and failed run 2 on identical code, and
-          # passes 514/514 locally. Same rule as core: failing twice in a row is a real
-          # regression, not a flake — investigate rather than raising the retry count.
-          - { label: folio,             dir: apps/folio,                 args: '-- --retry=2' }
-          # react-native was `continue-on-error` for "known parser failures in
-          # BleTransport/MdnsTransport". Measured 2026-08-24: 396 pass, 1 skip,
-          # zero failures — the exemption outlived its reason by some margin.
-          - { label: react-native,      dir: packages/react-native,      args: '' }
-          # the one first-match loop a scanned text is classified by (web router and phone scanner share it)
-          - { label: qr,                dir: packages/qr,                args: '' }
-          # basis + basis-mobile joined 2026-09-01 (the largest suites in the repo, ~5,500 and ~780). Since
-          # 2026-09-05 they carry no optional sibling-repo suites: the whole suite runs here.
-          # basis in three jobs (2026-12-17): its serial project (a real agent booted per test, one file at a time) alone
-          # took most of a 42-minute job, and one more restore case cancelled it at the cap with every test green. The
-          # parallel project is one job; the serial one is two shards, so no job sits within 10 minutes of its cap.
-          - { label: basis,             dir: apps/basis,                 args: '-- --project parallel' }
-          - { label: basis serial 1/2,  dir: apps/basis,                 args: '-- --project boot-serial --shard=1/2' }
-          - { label: basis serial 2/2,  dir: apps/basis,                 args: '-- --project boot-serial --shard=2/2' }
-          - { label: basis-mobile,      dir: apps/basis-mobile,          args: '' }
-          # household, calendar and agents are composed into basis (their manifests are what the shells paint) and
-          # had never been in this matrix. Found 2026-09-15: calendar had two tests red on the trunk since 2026-08-01
-          # — a date-fixed fixture that rotted — and nobody could have seen it here.
-          - { label: household,         dir: apps/household,             args: '' }
-          - { label: calendar,          dir: apps/calendar,              args: '' }
-          - { label: agents,            dir: apps/agents,                args: '' }
-          # The companion node was never in this matrix either (found 2026-10-29): its gate and its stranger test —
-          # every skill refuses an unknown key — never ran in CI. Its one skipped file needs a Community Solid Server
-          # (CSS_URL + client credentials); its nearby tests use a loopback discovery, so they need no LAN.
-          - { label: companion-node,    dir: apps/companion-node,        args: '' }
+        # the suites and why each is there: scripts/ci-affected.mjs (SUITES); an empty output fails the job, never passes it
+        suite: ${{ fromJSON(needs.same-bytes.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -365,7 +390,7 @@ jobs:
   pod:
     name: live-pod integration
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' && needs.same-bytes.outputs.run_pod != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -408,7 +433,7 @@ jobs:
     # after a merge (a push to development or live: the tail a release reads) and by hand. Never in the merge queue
     # (the push that lands the queued commit runs it), never on a release PR into live (its bytes have a tail).
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'development')) }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.browser_skip != 'true' && needs.same-bytes.outputs.run_browser != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'development')) }}
     # Pinned, not ubuntu-latest: on 2026-11-12 ubuntu-latest became 26.04, and Playwright refuses it
     # ("Playwright does not support chromium on ubuntu26.04-x64"), so every shard failed before a test ran.
     # Move to latest when the Playwright in package.json lists 26.04.
@@ -505,7 +530,7 @@ jobs:
   journeys:
     name: e2e journeys
     needs: same-bytes
-    if: ${{ !cancelled() && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' && needs.same-bytes.outputs.run_journeys != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

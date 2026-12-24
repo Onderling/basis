@@ -16,13 +16,20 @@ before the next is started.
 | 0 | **The one test** | the test you wrote red-first for the thing you are changing (a unit test, a relay walk, one browser spec) | you, while working — every edit | seconds to 2 min |
 | 1 | **The affected tests + the guards** | the tests your change reaches (`npx vitest related <changed files> --run` in the package), ALWAYS with the tests that read source as text, which `related` cannot follow: the package's `test/fitness` folder, every `*Parity.test.js`, every test tagged `@reads-source` (`git grep -l @reads-source -- '*.test.*'` in the package; `lint-source-reading-tests` keeps an untagged one red), and at the root the guards' self-tests (`lint-*.test.mjs`, run by `npm run guards`), then `npm run guards` at the root. The WHOLE package suite (`npx vitest run`) only when the change touches a shared table or register, a package's exports, the kernel (`packages/core`) or a rail; otherwise rung 3 is the whole-suite run | you, before pushing | 1–8 min |
 | 2 | **The cheapest real thing** | the change on a REAL composition: the relay walks in `apps/basis/test/*.relay.test.js` (real agents over a real relay), one browser spec (`npx playwright test test-browser/<spec>.spec.js`), a headless browser against the published app, a throwaway profile against the real box | you, when the change touches a shell, a transport, or the box — before opening the PR | 1–10 min |
-| 3 | **The gate** (CI) | the guards, every package suite, the live-pod tier, the e2e journeys — on the PR's merge result | GitHub, on every PR and every push to `development`/`live` | ~8 min |
-| 4 | **The tail** (CI) | the browser suite, eight shards — the only thing that tests a **shell composition** | GitHub, after a merge to `development` or `live`, or by hand (`workflow_dispatch`) — never on a PR | 10–20 min |
+| 3 | **The gate** (CI) | the guards, every package suite, the live-pod tier, the e2e journeys — on the commit the merge queue will land | GitHub, in the merge queue and on every push to `development`/`live`. A pull request's own run into `development` is an early signal: the guards, doc lint and lockfile check always, and only the suites, live-pod tier and journeys its changed files reach through the workspace's imports (`scripts/ci-affected.mjs`); everything when it touches the workflows, root files, lockfiles, `scripts/` or `deploy/`, or when the lookup fails | ~8 min |
+| 4 | **The tail** (CI) | the browser suite, eight shards — the only thing that tests a **shell composition** | GitHub, on a pull request into `development` (unless every changed file is on the skip list in `scripts/browser-skip.mjs`, or the change cannot reach `apps/basis`: `scripts/ci-affected.mjs`), after a merge to `development` or `live`, or by hand (`workflow_dispatch`) — never in the merge queue | 10–20 min |
 | 5 | **The release check** | that `development`'s head has a completed post-merge run with every job green, the tail included | `npm run release:check`, before the release PR | seconds |
 | 6 | **The release** | `development → live` (a PR, merged on rung 5's verdict), a tag, **the merge back into `development` — also a PR** (see below), the box's own health gate (the wire smoke) and rollback, `publish:web`'s verify of `version.json` | the person releasing | minutes; the box follows within five |
 
 **The rule in one line:** rungs 0–2 before the PR, rung 3 gates the merge, rung 4 gates the *release*,
 rung 5 says whether rung 4 passed on the bytes about to ship.
+
+**A PR's own run is an early signal, the merge queue is the gate (2026-12-24).** GitHub's free plan runs 20 jobs at once
+and one full run is about 34, so every PR running everything twice (its own run, then the queue's) let about one run
+through at a time. A pull request into `development` now runs only what its change can reach; a suite it skips still
+runs in the queue, so a miss (a file read with `fs`, an import built from a template string) costs a red queue run,
+never a red trunk. `tests passed` lets a job be skipped only where `scripts/ci-affected.mjs` said so; red or cancelled
+is red everywhere.
 
 **Rung 1 since 2026-11-25 (Frits, after the first retro on where the time goes):** the whole suite ran 471 times in two
 weeks before a push (14.6 hours). It now runs locally only for the changes named in the row; a red that rung 1 missed

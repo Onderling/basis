@@ -29,6 +29,7 @@
 
 import { buildFormSpec, validateAndCoerce } from '../forms/buildFormSpec.js';
 import { renderForm }                       from './domForm.js';
+import { replyErrorText }                   from '../v2/refusal.js';
 import { renderFloatingButton }             from '@onderling/chat-nav';
 
 /**
@@ -54,6 +55,9 @@ import { renderFloatingButton }             from '@onderling/chat-nav';
  *   container contents.
  * @property {object}                                   [t]
  *   Localisation function (basis's `i18next.t`).
+ * @property {Function}                                 [pickerFetcher]
+ *   `(pickerSource) => Promise<{id, label}[]>` — a field declaring `pickerSource` is drawn as a chooser over it
+ *   (`makePickerFetcher`); without it the field is typed in.
  * @property {object}                                   [backTo]
  *   chat-nav "← back to chat" affordance (E4).  When present, a
  *   floating button closes the panel and refocuses the origin thread.
@@ -220,7 +224,7 @@ export function openContentPanel(opts) {
  * dispatches on submit, closes on success.
  */
 function renderSimplePage(body, doc, opts, teardown) {
-  const { op, appOrigin, args, callSkill, onDispatched, t } = opts;
+  const { op, appOrigin, args, callSkill, onDispatched, t, pickerFetcher } = opts;
   // buildFormSpec takes a named-args object, NOT (op, args).  All
   // params render as fields (missing=[] means inline strategy = show
   // every field as editable).  prefilledArgs populates initial values.
@@ -263,8 +267,8 @@ function renderSimplePage(body, doc, opts, teardown) {
       const reply = await callSkill(appOrigin, op.id, validated.args);
       if (reply?.ok === false) {
         status.classList.add('cc-page-status-error');
-        status.textContent = reply.error
-          ?? (t ? t('common.failed') : 'Failed');
+        // a code ('admin-only') is never what a person reads: its sentence, through the one refusal wording
+        status.textContent = replyErrorText(reply, t) || (t ? t('common.failed') : 'Failed');
         return;
       }
       if (typeof onDispatched === 'function') {
@@ -284,6 +288,7 @@ function renderSimplePage(body, doc, opts, teardown) {
     onSubmit: handleSubmit,
     onCancel: teardown,
     t,
+    pickerFetcher,
   });
   formEl.appendChild(formWrap);
 }

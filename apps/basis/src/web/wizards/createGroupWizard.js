@@ -91,25 +91,29 @@ export function renderCreateGroupWizard(opts) {
   // Which persona founds the circle: the join wizard's list, read once at mount. Until it lands the picker is
   // not painted and the default stays chosen — the same value the picker would show preselected.
   // Does the founder need a handle? Read once at mount, like the personas.
+  // Both land while a person may be typing the circle's name, so neither redraws the step: each adds its own piece to
+  // the step on screen. A redraw replaces the field in use; the caret goes and the next keys land nowhere.
+  let identityStep = null;   // the painted identity step, null on every other screen
   loadFounderHandle({ callSkill }).then((r) => {
     Object.assign(state, r);
-    if (r.needsHandle && state.step === 1 && !state.successResult) rerender();
+    if (r.needsHandle) identityStep?.addHandle();
   }).catch(() => {});
   loadPersonas({ callSkill }).then((personas) => {
     Object.assign(state, withPersonas(state, personas));
-    if (state.step === 1 && !state.successResult) rerender();
+    identityStep?.addPersona();
   }).catch(() => {});
 
   rerender();
 
   function rerender() {
     container.innerHTML = '';
+    identityStep = null;
     if (state.successResult) {
       renderSuccessStep(container, doc, state, onClose);
       return;
     }
     renderStepHeader(container, doc, state);
-    if (state.step === 1) renderIdentityStep(container, doc, state, advance, onClose, rerender);
+    if (state.step === 1) identityStep = renderIdentityStep(container, doc, state, advance, onClose, rerender);
     if (state.step === 2) renderGovernanceStep(container, doc, state, advance, back, onClose, rerender);
     if (state.step === 3) renderRulesStep(container, doc, state, advance, back, onClose, rerender);
     if (state.step === 4) renderOfferingsStep(container, doc, state, advance, back, onClose, rerender);
@@ -160,6 +164,7 @@ function renderStepHeader(container, doc, state) {
   container.appendChild(header);
 }
 
+/** Paints the identity step; answers how to add what loads after the paint, without touching the fields already there. */
 function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   const wrap = makeBody(doc, t('circle.wizard.create.step_identity'), t('circle.wizard.create.step_identity_intro'));
 
@@ -179,7 +184,7 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   // identifier was always the wrong question: they are naming a circle, not addressing one.
   //
   // Not derived from anything typed here at all now: the create mints it (above).
-  appendField(wrap, doc, t('circle.wizard.create.name'), 'name',
+  const nameEl = appendField(wrap, doc, t('circle.wizard.create.name'), 'name',
     state.name, (v) => {
       state.name = v;
       // typing never makes an id: the create mints it
@@ -189,8 +194,10 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
 
   // The founder's handle, asked only when their profile has none — the join wizard's field (a founder without one
   // reached every member as `peer-xxxxxx`).
-  if (state.needsHandle) {
-    mkHandleField(wrap, doc, {
+  const addHandle = () => {
+    if (!state.needsHandle) return;
+    const piece = doc.createDocumentFragment();
+    mkHandleField(piece, doc, {
       t, value: state.handle, suggestions: founderHandleSuggestionsFor(state),
       // Under the circle's own name, "Name" read twice: here it is the person's own name, which every circle sees
       // (setMyHandle sets the profile), so the hint is the Today name card's sentence.
@@ -198,7 +205,10 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
       onInput: (v) => { state.handle = v; refreshNextBtn(); },
       onPick: (v) => { state.handle = v; rerender(); },
     });
-  }
+    nameEl.after(piece);
+    refreshNextBtn();
+  };
+  addHandle();
 
   // THE KIND AND THE PURPOSE, asked here and never assumed: the kind's template fills what the circle can do; its
   // sentence goes into the purpose field as a suggestion the person sees and can change ("other": none). A
@@ -244,11 +254,15 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
     (v) => { Object.assign(state, setRevealPolicy(state, v)); rerender(); },
     { consequenceGroup: 'revealPolicy' });
 
-  appendFounderPersona(fold, doc, state);
-
-  appendField(fold, doc, t('circle.wizard.create.tags'), 'tags',
+  const tagsEl = appendField(fold, doc, t('circle.wizard.create.tags'), 'tags',
     state.tags, (v) => { state.tags = v; },
     { placeholder: t('circle.wizard.create.tags_placeholder') });
+  const addPersona = () => {
+    const piece = doc.createDocumentFragment();
+    appendFounderPersona(piece, doc, state);
+    tagsEl.before(piece);
+  };
+  addPersona();
   wrap.appendChild(fold);
 
   container.appendChild(wrap);
@@ -258,6 +272,7 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
       disabled: !identityComplete(state),
       validate: 'identityOk' },
   ]);
+  return { addHandle, addPersona };
 }
 
 // Which persona founds the circle (Frits 2026-09-24). Painted only once the list has loaded, so a person never
@@ -754,6 +769,7 @@ function appendField(wrap, doc, label, name, value, onInput, extra = {}) {
     labelEl.appendChild(hint);
   }
   wrap.appendChild(labelEl);
+  return labelEl;
 }
 
 function appendRadioField(wrap, doc, label, value, options, onPick, opts = {}) {

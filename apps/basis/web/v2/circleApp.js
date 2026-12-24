@@ -23,7 +23,7 @@ import { storageName } from '../../src/v2/storageRegister.js';   // every storag
 import { pinsOf, pinKey, paintablePins, openPin } from '../../src/v2/plusPins.js';
 import { usageRows } from '../../src/v2/actionFrequency.js';
 import { processRefusalLog, noteKeyFanFailed } from '../../src/v2/refusalLog.js';
-import { circleAvailabilityFor, adminStateOf } from '../../src/v2/opAvailability.js';
+import { circleAvailabilityFor, adminStateOf, viewerAdminState } from '../../src/v2/opAvailability.js';
 import { isPairCircleId } from '../../src/v2/pairCircleId.js';
 import { dayHeader, dateLocaleOf } from '../../src/v2/whenWords.js';
 import { startScreenShell } from './screenShell.js';
@@ -260,7 +260,7 @@ import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.j
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
-import { viewCircleFile, forgetPostFiles } from '../../src/v2/circleFileView.js';
+import { viewCircleFile, forgetPostFiles, openCircleCardLine } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -2351,8 +2351,9 @@ function ensureCirclePodSeeded(circleId, policy) {
     .then((prod) => {
       if (!prod?.controlAgent) return prod;
       return seedCircleRoster({ callSkill: rawCallSkill, circleId, router: circleControlAgentRouter, deriveSealingKey: podSealingPublicKeyFromNetworkKey })
-        // the producer has started and its roster is seeded: one audience round (the key owner's device only)
-        .then(() => runKeyAudienceCheck({ circleId, producer: prod, callSkill: rawCallSkill }))
+        // the producer has started and its roster is seeded: one audience round (the key owner's device only), through
+        // the router's one-round-per-circle runner, never beside a round a landing started
+        .then(() => circleControlAgentRouter.audienceRound(circleId))
         .then(() => prod);
     });
 }
@@ -5019,7 +5020,7 @@ function showVandaagPlus({ edit = null } = {}) {
   const refreshPins = async () => {
     const pins = pinsOf(_screensBook ?? {});
     const ids = [...new Set(pins.filter((p) => p.kind === 'bookmark').map((p) => p.circleId))];
-    const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleOpAvailability(cid).catch(() => null)])));
+    const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleOpAvailability(cid, { isAdmin: await viewerAdminState(cid, { callSkill: rawCallSkill, self: mySelfIn(cid) }) }).catch(() => null)])));
     const entries = attachEntriesFor({ manifestsByOrigin: circleManifestsByOrigin ?? {} });
     pinnedView = paintablePins(pins, { circles: myCircles(), availabilityOf: (cid) => avs[cid] ?? null, ownActIds: PLUS_ACTS.map((x) => x.id) }).map((p) => {
       if (p.kind === 'own') { const a = PLUS_ACTS.find((x) => x.id === p.actId); return { ...p, key: pinKey(p), label: a ? plusLabel(t, a) : p.actId }; }
@@ -5050,7 +5051,8 @@ function showVandaagPlus({ edit = null } = {}) {
   // pool of suggestions, computed once at open — a suggestion is a line the "+" reads here
   const plusCircles = () => Promise.all((circlesCache ?? []).filter((c) => c?.id && !isPairCircleId(c.id)).map(async (c) => ({
     // `unnamed`: no name reached this circle yet (its name is the placeholder): the "+" waits for the real one
-    id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: circleManifestsByOrigin ?? {}, availability: await circleOpAvailability(c.id).catch(() => null),
+    // the viewer named: an admin-only act only for an admin, and an unknown role keeps it out (phone twin `plusCircles`)
+    id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: circleManifestsByOrigin ?? {}, availability: await circleOpAvailability(c.id, { isAdmin: await viewerAdminState(c.id, { callSkill: rawCallSkill, self: mySelfIn(c.id) }) }).catch(() => null),
     lists: await circleListsFor((app, op, args = {}) => rawCallSkill(app, op, { ...args, circleId: c.id })).catch(() => []),
   })));
   // the person's OWN lists, of the self ticked in the header (read as that self, so another self's are never read)
@@ -8555,6 +8557,8 @@ function showCircle(id, circle, policy) {
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.
       callSkill: async (app, opId, args) => runComposerOp(opId, attachEntryArgs(entry, args), app),   // a preset's fixed args ride along
       onClose: () => {}, onDispatched: () => {}, t,
+      // a field that names a thing already here (the list an entry goes on) is chosen from THIS circle's, not typed
+      pickerFetcher: makePickerFetcher((app, op, a = {}) => rawCallSkill(app, op, { ...a, circleId: id }), origin, t),
     });
   }
 
@@ -8837,8 +8841,13 @@ function showCircle(id, circle, policy) {
       // media — the sealed attach affordance + the chip's opener. Both null until the
       // circle's media composition resolves (and forever for p0/p1 — sealed-only).
       onAttachMedia: circleMedia ? circleAttachMedia : null,
-      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself)
-      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: (line) => circleMedia.openFullImage(line) } : null,
+      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself);
+      // one this device does not hold is asked of the member who posted the message (openCircleCardLine, as the phone does)
+      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: async (line, { posterRef = null } = {}) => {
+        const r = await openCircleCardLine({ media: circleMedia, line, circleId: id, posterRef, callSkill: pinboardCall });
+        if (r.error) throw new Error(r.error);
+        return r.res;
+      } } : null,
       // (J4) — the projected attach menu for the chat composer's "+". The FILE
       // entry (embed-file) uses onAttachMedia above; every other entry dispatches
       // via onAttachCommand → dispatchReady (params gathered by the form machinery).

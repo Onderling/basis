@@ -260,3 +260,52 @@ describe('the room is the room', () => {
     expect(src.list().map((p) => p.pubKey)).toEqual(['visit-key-fair']);
   });
 });
+
+describe('the room is who ANNOUNCES, not who is connected', () => {
+  // the shape of MdnsTransport: whom it holds connections to, and whose announcement is live
+  class AnnouncingTransport extends Emitter {
+    held = new Set(); live = new Set();
+    connectedPeers() { return [...this.held]; }
+    announcedPeers() { return [...this.live]; }
+    connect(addr) { this.held.add(addr); this.emit('peer-discovered', addr); }
+    announce(addr) { this.live.add(addr); if (this.held.has(addr)) this.emit('peer-announced', addr); }
+    withdraw(addr) { this.live.delete(addr); this.emit('peer-unannounced', addr); }
+  }
+  const room = () => {
+    const mdns = new AnnouncingTransport();
+    const src = createNearbyPeerSource({ transports: () => ({ mdns }) });
+    let rows = [];
+    src.subscribe((r) => { rows = r; });
+    return { mdns, rows: () => rows.map((r) => r.pubKey) };
+  };
+
+  it('a device on Quiet that dials us is in nobody\'s room (two phones: "1 more here")', () => {
+    const { mdns, rows } = room();
+    mdns.connect('quiet');
+    expect(rows()).toEqual([]);
+  });
+
+  it('one that announces and connects is; going Quiet takes the row away while the link stays', () => {
+    const { mdns, rows } = room();
+    mdns.announce('ada'); mdns.connect('ada');
+    expect(rows()).toEqual(['ada']);
+    mdns.withdraw('ada');
+    expect(rows()).toEqual([]);
+    expect(mdns.connectedPeers()).toEqual(['ada']);
+  });
+
+  it('connected while quiet, then visible: it joins the room when it announces', () => {
+    const { mdns, rows } = room();
+    mdns.connect('bo');
+    mdns.announce('bo');
+    expect(rows()).toEqual(['bo']);
+  });
+
+  it('a transport that cannot say who announces (BLE) lists its connections as before', () => {
+    const { src, ble } = build(['ble']);
+    let rows = [];
+    src.subscribe((r) => { rows = r; });
+    ble.found('cy');
+    expect(rows.map((r) => r.pubKey)).toEqual(['cy']);
+  });
+});

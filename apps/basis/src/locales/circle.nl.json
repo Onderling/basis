@@ -4046,10 +4046,10 @@
     },
     "here_quiet": {
       "text": "Even stil",
-      "doc": "Gear menu, how you are here: see the room without being seen, for this visit only."
+      "doc": "Gear menu, how you are here: not seen and not seeing (no link is opened or answered), for this visit only."
     },
     "here_quiet_body": {
-      "text": "Jij ziet wie er is, zij zien jou niet. Alleen deze keer.",
+      "text": "Niemand hier ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en stil maak je er geen. Je eigen apparaten blijven verbonden. Alleen deze keer.",
       "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
@@ -4209,7 +4209,7 @@
       "doc": "Visibility banner heading in ghost mode."
     },
     "hidden_body": {
-      "text": "Jij ziet wie er is; zij zien jou niet.",
+      "text": "Niemand in de buurt ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en verborgen maak je er geen.",
       "doc": "Visibility banner body in ghost mode."
     },
     "not_chosen_title": {
@@ -8376,7 +8376,7 @@
   },
   "media": {
     "outgoing": {
-      "text": "📷 {{name}}",
+      "text": "{{icon}} {{name}}",
       "doc": "media P1 — tekstregel van een uitgaand media-bericht (de fan-out draagt nu alleen tekst; de lokale bubbel toont ook de verzegelde chip)."
     },
     "view": {
@@ -9182,6 +9182,50 @@
     }
   },
   "attach": {
+    "appt_title": {
+      "text": "Wat is het?",
+      "doc": "The appointment form (+ → Appointment in a circle): what the appointment is."
+    },
+    "appt_when": {
+      "text": "Wanneer?",
+      "doc": "The appointment form (+ → Appointment in a circle): the moment."
+    },
+    "appt_duration": {
+      "text": "Hoe lang (niet verplicht)",
+      "doc": "The appointment form (+ → Appointment in a circle): how long it lasts, in a person's words (\"1 hour\")."
+    },
+    "appt_location": {
+      "text": "Waar (niet verplicht)",
+      "doc": "The appointment form (+ → Appointment in a circle): the place."
+    },
+    "appt_share": {
+      "text": "Ook sturen naar (een naam, niet verplicht)",
+      "doc": "The appointment form (+ → Appointment in a circle): a contact it is sent to as well."
+    },
+    "list_name": {
+      "text": "Naam van de lijst",
+      "doc": "The new-list form (+ → New list): the list's name."
+    },
+    "list_which": {
+      "text": "Welke lijst?",
+      "doc": "The list-item form (+ → List item): the list it goes on."
+    },
+    "list_item_text": {
+      "text": "Wat komt erop?",
+      "doc": "The list-item form (+ → List item): the entry's words."
+    },
+    "list_quantity": {
+      "text": "Hoeveel (niet verplicht)",
+      "doc": "The list-item form (+ → List item): how many, a whole number; empty means one."
+    },
+    "list_assignee": {
+      "text": "Voor wie (niet verplicht)",
+      "doc": "The list-item form (+ → List item): on a chores list, the person it is for."
+    },
+    "list_due": {
+      "text": "Wanneer klaar (niet verplicht)",
+      "doc": "The list-item form (+ → List item): on a chores list, the day it is due."
+    },
     "card": {
       "text": "Kaart",
       "doc": "P2/J4 — attach-menu label for the /embed op (attach an existing item card)."
@@ -10475,7 +10519,7 @@
       "doc": "Onderschrift bij een bericht met een bestandskaart."
     },
     "photo": {
-      "text": "📷 {{title}}",
+      "text": "{{icon}} {{title}}",
       "doc": "Onderschrift bij een bericht met een fotokaart."
     }
   },
@@ -11320,6 +11364,18 @@
     }
   },
   "refusal": {
+    "admin-only": {
+      "text": "Dat kan alleen een kringbeheerder.",
+      "doc": "A door's words for a refusal, by its code: an act only a circle admin may do (posting an announcement, the circle's code), asked by a member."
+    },
+    "attachments-need-cache": {
+      "text": "Foto's kunnen hier nog niet bij een bericht. Plaats het zonder.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with pictures on a device that has no place to keep them."
+    },
+    "attachments-too-many": {
+      "text": "Dat zijn te veel foto's voor één bericht.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with more pictures than one post carries."
+    },
     "role": {
       "text": "Dat kan jouw rol hier niet: je kunt alleen kijken.",
       "doc": "A door's words for a refusal, by its code (the one refusal shape: {layer, code})."

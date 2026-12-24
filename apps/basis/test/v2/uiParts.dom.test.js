@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * THE SHARED PARTS (src/v2/uiParts.js): what each part is, said once, and web's paint of it (web/v2/uiParts.js). The
  * phone reads the same declaration (partStyles.js, basis-mobile test/uiPartsParity.test.js).

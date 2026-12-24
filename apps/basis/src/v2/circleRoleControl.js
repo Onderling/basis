@@ -44,6 +44,7 @@ import { mockPinboardManifest as pinboardManifest } from '../core/manifests/mock
 import { confirmRequestForOp } from './confirmGate.js';
 import { translatorOr } from '../locales/translatorOr.js';
 import { memberRefOf as refOf } from './memberRef.js';
+import { isCircleAdminRole } from '@onderling/core';
 
 /** The op this control drives, and its declaration. */
 const SET_MEMBER_ROLE = 'setMemberRole';
@@ -79,7 +80,8 @@ export const ROLE_CONTROL_KEYS = Object.freeze({
 });
 
 /** The roster row's identity, in the order the roster shapes carry it (same reading as `caretakerNotice`). */
-const isAdminRow = (row) => row?.role === 'admin';
+// the admin-only gates' own predicate: the panel offers an act exactly where the handler takes it
+const isAdminRow = (row) => isCircleAdminRole(row?.role);
 const FOUNDER_STAYS_KEY = ROLE_CONTROL_KEYS.founder_stays;
 const rows = (members) => (Array.isArray(members) ? members.filter((m) => m && typeof m === 'object') : []);
 

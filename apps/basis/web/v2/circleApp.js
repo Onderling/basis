@@ -8776,7 +8776,7 @@ function showCircle(id, circle, policy) {
       // via the row's `isOwn` path inside the renderer.
       viewerWebid: myWebid || null,
       // null while the roster has not answered (an admin-only ⋯ entry waits greyed), then known: true or false
-      viewerIsAdmin: myCircleRole === null ? null : myCircleRole === 'admin',
+      viewerIsAdmin: adminStateOf(myCircleRole),
       // D / Surface 2 — feeds the ⋯ overflow menu's manifest-projected feature gate.
       policy,
       tabs, activeTab,

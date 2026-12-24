@@ -170,6 +170,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `isBackgroundSend` | function | [`core.md`](core.md#isbackgroundsend) |
 | `isCeremonyKind` | function | [`core.md`](core.md#isceremonykind) |
 | `isChained` | function | [`core.md`](core.md#ischained) |
+| `isCircleAdminRole` | function | [`core.md`](core.md#iscircleadminrole) |
 | `isDiscoverability` | function | [`core.md`](core.md#isdiscoverability) |
 | `isEd25519PubKey` | function | [`core.md`](core.md#ised25519pubkey) |
 | `isEnvelope` | function | [`core.md`](core.md#isenvelope) |

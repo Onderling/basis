@@ -51,5 +51,8 @@ describe('the phone start', () => {
     expect(v31).toMatch(/windowSplashScreenAnimatedIcon">@drawable\/start_logo</);
     expect(v31).toMatch(/windowSplashScreenBackground">@color\/splashscreen_background</);
     expect(res('drawable/ic_launcher_background.xml')).toMatch(/@drawable\/start_logo/);
+    // after the splash, until React Native draws, the app's own window shows the start too (seen white on the Samsung)
+    const appTheme = res('values/styles.xml').match(/<style name="AppTheme"[\s\S]*?<\/style>/)?.[0] ?? '';
+    expect(appTheme).toMatch(/windowBackground">@drawable\/ic_launcher_background</);
   });
 });

@@ -40,6 +40,9 @@ export const SEAMS = Object.freeze([
   // the circle composer's "+ → File" (the entry declaring via: 'media'): sealed into the circle's media by the one shared
   // step; a shell that sends it through the waist instead makes an unsealed folio card (the box has no composer)
   { id: 'circle-file-is-sealed', shells: ['web', 'mobile'], pattern: /circleFileMessage\(/, why: 'without it a file added in a circle becomes an unsealed folio card instead of the circle\'s own sealed picture' },
+  // THE LOOK AND THE PERSON'S COLOUR: both painting shells resolve the look (Cool · Neutral · Warm, one step warmer in
+  // the evening) and the accent from the header avatar's self through the one shared decision; the box paints nothing
+  { id: 'look-and-own-colour', shells: ['web', 'mobile'], pattern: /headerColourSeed\(/, why: 'without it a shell paints the standard look in the text colour, whatever the person chose, and its accent is nobody\'s' },
   { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).

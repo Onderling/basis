@@ -15,7 +15,9 @@
  *
  * THEME and THEME_DARK have the identical shape; consumers pick one.
  * `accent` is the ACTION color (ink — the bulletin's black button) and
- * `accentContrast` its text; `accentInk` is accent-colored TEXT (green).
+ * `accentContrast` its text; `accentInk` is accent-colored TEXT: the colour of the
+ * person's own avatar, set at paint time (./looks.js). THEME / THEME_DARK are the
+ * Warm look; ./looks.js holds all three (Cool, Neutral the standard, Warm).
  */
 
 export const THEME = {
@@ -27,12 +29,12 @@ export const THEME = {
     line:      '#d8d8cf', // borders / hairlines
     accent:    '#17181a', // primary buttons, active state — ink
     accentContrast: '#f7f7f4', // text/icons on accent
-    accentInk: '#a3402f', // accent-colored text, links, active tab — THE rust (A+C decision 2026-07-17)
+    accentInk: '#17181a', // accent-colored text, links, the "+": the person's own colour at paint time (looks.js palette); ink until it is known
     card:      '#ffffff', // framed-card inner / bot card container
     meBg:      '#e8e6da', // "me" chat bubble — warm light grey (right-aligned)
     botBg:     '#f1f4ee', // bot/other chat bubble fill (left-aligned)
     botLine:   '#dfe6da', // bot bubble hairline border (soft green-grey)
-    consentBg: '#faf1ea', // consent/handoff card fill (light peach; border = accentInk dashed)
+    consentBg: '#faf1ea', // consent/handoff card fill (light peach; border = accentInk dashed, the person's colour)
     green:   '#2e7d4f', greenBg: '#e9efe6', // STATUS only: delivered / lokaal / OFFER
     blue:    '#3f4f76', blueBg:  '#e0e4ee', // betaald / ASK / "via hop"
     amber:   '#7a5a1f', amberBg: '#ede5cf', // LEND
@@ -66,7 +68,7 @@ export const THEME_DARK = {
     line:      '#34362e',
     accent:    '#eceade',
     accentContrast: '#161713',
-    accentInk: '#d98a70',
+    accentInk: '#eceade',
     card:      '#1e1f1a',
     meBg:      '#2b2d25',
     botBg:     '#22291f', // bot/other chat bubble fill (dark)

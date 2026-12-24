@@ -401,6 +401,11 @@ export {
   THEME_PREFS, DEFAULT_THEME_PREF, THEME_PREF_KEY,
   normalizeThemePref, resolveThemeName, createThemePrefStore, asyncStorageThemePrefIo,
 } from './v2/themePref.js';
+export {
+  LOOK_IDS, DEFAULT_LOOK, LOOKS, PERSON_COLOURS, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY, EVENING_FROM_PARAM_KEY,
+  EVENING_UNTIL_PARAM_KEY, normalizeLook, personColour, isEvening, lookAt, palette, lookChoiceModel, lookNow,
+  lookSettingsFrom, headerColourSeed,
+} from './v2/looks.js';
 export { buildMijViewModel } from './v2/personaView.js';
 export { loadMijModel } from './v2/mijLoader.js';
 export { offeringKeyFor } from './v2/offeringKey.js';

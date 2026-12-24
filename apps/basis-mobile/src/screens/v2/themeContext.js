@@ -20,17 +20,19 @@
  * their next mount. See ./theme.js for that seam.
  */
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_THEME_PREF, normalizeThemePref,
   createThemePrefStore, asyncStorageThemePrefIo,
+  lookSettingsFrom, lookChoiceModel, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY,
 } from '@onderling-app/basis';
 import { resolveTheme, applyTheme, theme as singletonTheme } from './theme.js';
 
 // One store per launch (cached synchronous get + async hydrate), mirroring
 // surfacePrefStore. Persists to the shared 'basis.theme' key.
-const store = createThemePrefStore(asyncStorageThemePrefIo(AsyncStorage));
+const themeIo = asyncStorageThemePrefIo(AsyncStorage);
+const store = createThemePrefStore(themeIo);
 
 const ThemeContext = createContext(null);
 
@@ -45,9 +47,27 @@ export function attachThemeAgent(agent) {
   if (_agent && typeof _onAgentAttached === 'function') _onAgentAttached(_agent);
 }
 
+// THE LOOK (apps/basis/src/v2/looks.js): its settings live in the register (they follow the person), the accent's seed
+// is the self the header shows (the launcher says it, as web's persona button does). Both are read again when the app
+// comes to the front, so the evening step happens on opening, never under someone's eyes.
+const readLook = () => lookSettingsFrom((k) => _agent?.getParamValue?.(k));
+
 export function ThemeProvider({ children }) {
   const osScheme = useColorScheme();                     // live OS scheme: 'light' | 'dark' | null
   const [pref, setPrefState] = useState(store.get());    // cached default ('system') until hydrate resolves
+  const [lookSettings, setLookSettings] = useState(() => readLook());
+  const [seed, setSeed] = useState(null);
+  // the look and colour painted last (the pre-boot cache), until the register and the header's self are known
+  const [cached, setCached] = useState(null);
+  const [agentUp, setAgentUp] = useState(!!_agent);
+  useEffect(() => { themeIo.getLook().then((c) => setCached(c)).catch(() => {}); }, []);
+  const [hour, setHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const sub = AppState.addEventListener?.('change', (st) => {
+      if (st === 'active') { setHour(new Date().getHours()); setLookSettings(readLook()); }
+    });
+    return () => sub?.remove?.();
+  }, []);
 
   // Hydrate the persisted preference once.
   useEffect(() => {
@@ -57,6 +77,8 @@ export function ThemeProvider({ children }) {
     // the cache follows via store.set so the next pre-boot paint agrees.
     _onAgentAttached = (agent) => {
       if (!alive) return;
+      setLookSettings(readLook());
+      setAgentUp(true);
       const v = agent.getParamValue?.('display.theme');
       const next = normalizeThemePref(v);
       if ((v === 'system' || v === 'light' || v === 'dark') && next !== store.get()) {
@@ -68,11 +90,26 @@ export function ThemeProvider({ children }) {
     return () => { alive = false; _onAgentAttached = null; };
   }, []);
 
-  const resolved = useMemo(() => resolveTheme(pref, osScheme), [pref, osScheme]);
+  const look = useMemo(() => (agentUp
+    ? { settings: lookSettings, seed, colourId: cached?.colour ?? null, hour }
+    // before the agent: the look painted last, as it was (the evening step was already in it)
+    : { settings: { look: cached?.look ?? undefined, evening: false }, colourId: cached?.colour ?? null, hour }),
+  [agentUp, lookSettings, seed, cached, hour]);
+  const resolved = useMemo(() => resolveTheme(pref, osScheme, look), [pref, osScheme, look]);
+  // the next launch's first paint is this look and colour
+  useEffect(() => {
+    if (agentUp) themeIo.setLook({ look: resolved.look, colour: resolved.personColour?.id ?? null }).catch(() => {});
+  }, [agentUp, resolved.look, resolved.personColour]);
 
   // Keep the module singleton in step so screens that read `theme` (module-level
   // or at render) track the active choice on their next render/mount.
-  useEffect(() => { applyTheme(pref, osScheme); }, [pref, osScheme]);
+  useEffect(() => { applyTheme(pref, osScheme, look); }, [pref, osScheme, look]);
+
+  // one look setting (the look, the evening switch) through the one kind-gated write, then the theme follows
+  const setLookParam = useCallback(async (key, value) => {
+    try { await _agent?.callSkill?.('params', 'set-param', { key, value }); } catch { /* the old value stands */ }
+    setLookSettings(readLook());
+  }, []);
 
   const setPref = useCallback((v) => {
     const next = normalizeThemePref(v);
@@ -83,7 +120,8 @@ export function ThemeProvider({ children }) {
       .catch(() => { /* the cache stands */ });
   }, []);
 
-  const value = useMemo(() => ({ theme: resolved, pref, setPref }), [resolved, pref, setPref]);
+  const value = useMemo(() => ({ theme: resolved, pref, setPref, lookSettings, setLookParam, setSeed }),
+    [resolved, pref, setPref, lookSettings, setLookParam]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
@@ -98,6 +136,27 @@ export function useThemePref() {
   const ctx = useContext(ThemeContext);
   if (!ctx) return [DEFAULT_THEME_PREF, () => {}];
   return [ctx.pref, ctx.setPref];
+}
+
+/**
+ * The look choice for the introduction's look card: the shared model (`lookChoiceModel`) and where each pick goes.
+ * Outside a provider: the standard, picks do nothing.
+ */
+export function useLookChoice() {
+  const ctx = useContext(ThemeContext);
+  return useMemo(() => ({
+    model: lookChoiceModel({ ...(ctx?.lookSettings ?? {}), themePref: ctx?.pref }),
+    onLook: (id) => ctx?.setLookParam?.(LOOK_PARAM_KEY, id),
+    onEvening: (on) => ctx?.setLookParam?.(LOOK_EVENING_PARAM_KEY, on === true),
+    onMode: (id) => ctx?.setPref?.(id),
+  }), [ctx]);
+}
+
+const NO_SEED = () => {};
+/** Tell the theme which self the header shows (its address seeds the accent's colour). */
+export function useSetLookSeed() {
+  const ctx = useContext(ThemeContext);
+  return ctx?.setSeed ?? NO_SEED;
 }
 
 export default ThemeProvider;

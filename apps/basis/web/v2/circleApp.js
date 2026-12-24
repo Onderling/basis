@@ -217,6 +217,8 @@ import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
 import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
+import { parseThemeCache, themeCacheValue } from '../../src/v2/themePref.js';
+import { lookNow, lookSettingsFrom, headerColourSeed, lookChoiceModel, DEFAULT_LOOK, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY } from '../../src/v2/looks.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../src/v2/personaSet.js';
 import { renderPersonaSwitcher } from './personaSwitcher.js';
 import { renderCircleAdminPanel } from './circleAdminPanel.js';
@@ -1377,8 +1379,19 @@ let personClock = null;
  * the theme control. The pre-paint hook in index.html reads the same key at boot; 'system' = follow the OS.
  */
 function getThemePref() {
-  // pre-boot cache of display.theme
-  try { return localStorage.getItem(storageName('theme')) || 'system'; } catch { return 'system'; }
+  // pre-boot cache of display.theme (its value also carries the painted look and colour: themePref.js parseThemeCache)
+  try { return parseThemeCache(localStorage.getItem(storageName('theme'))).pref; } catch { return 'system'; }
+}
+/** Write the pre-boot cache: the preference, the look painted and the avatar's colour, in the one value. */
+function writeThemeCache(part) {
+  try {
+    // pre-boot cache of display.theme
+    const cur = parseThemeCache(localStorage.getItem(storageName('theme')));
+    const v = themeCacheValue({ ...cur, ...part });
+    // pre-boot cache of display.theme — written through so the pre-paint hook sees the new choice
+    if (v == null) localStorage.removeItem(storageName('theme'));
+    else localStorage.setItem(storageName('theme'), v);
+  } catch { /* best-effort */ }
 }
 
 /**
@@ -1389,11 +1402,7 @@ function getThemePref() {
  */
 function setThemePref(v) {
   if (v !== 'system' && v !== 'light' && v !== 'dark') return false;
-  try {
-    // pre-boot cache of display.theme — written through so the pre-paint hook sees the new choice
-    if (v === 'system') localStorage.removeItem(storageName('theme'));
-    else localStorage.setItem(storageName('theme'), v);
-  } catch { /* best-effort */ }
+  writeThemeCache({ pref: v });
   // The register is the AUTHORITY (device-params consolidation); localStorage stays the
   // PRE-PAINT CACHE (index.html's boot hook reads it before any script runs). Same-value
   // echoes from the reconcile are idempotent.
@@ -1402,6 +1411,43 @@ function setThemePref(v) {
   if (v === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = v;
   return true;
+}
+
+/**
+ * THE LOOK (src/v2/looks.js): Cool, Neutral or Warm, one step warmer in the evening, and the accent in the colour of
+ * the header avatar. theme.css holds every look's values; this only stamps which one (data-look; none = the standard)
+ * and the person's two colour forms. Called at boot, when the page comes to the front, when the header's self changes
+ * and when a look setting is set — never on a clock while the page is in view.
+ */
+let _lookColour = null;
+function applyLook() {
+  const root = document.documentElement;
+  const now = lookNow({
+    settings: lookSettingsFrom((k) => circleHouseholdAgent?.getParamValue?.(k)),
+    seed: headerColourSeed(_selfSet.held, writeAs(_selfSet.on) ?? 'default'),
+  });
+  if (now.look === DEFAULT_LOOK) delete root.dataset.look;
+  else root.dataset.look = now.look;
+  _lookColour = now.colour;
+  if (now.colour) root.dataset.colour = now.colour.id;
+  else delete root.dataset.colour;
+  // the next load's first paint is already this look and colour (the pre-paint hook in index.html reads the cache)
+  writeThemeCache({ look: now.look, colour: now.colour?.id ?? null });
+  return now;
+}
+/** The introduction's look card: the choice as it stands, and where each pick goes. */
+function introLookChoice() {
+  return {
+    model: () => lookChoiceModel({ ...lookSettingsFrom((k) => circleHouseholdAgent?.getParamValue?.(k)), themePref: getThemePref() }),
+    onLook: (id) => setLookParam(LOOK_PARAM_KEY, id),
+    onEvening: (on) => setLookParam(LOOK_EVENING_PARAM_KEY, on === true),
+    onMode: (id) => { setThemePref(id); },
+  };
+}
+/** Set one look setting (the look, the evening switch) through the one kind-gated write, then repaint the look. */
+async function setLookParam(key, value) {
+  try { await circleHouseholdAgent?.callSkill?.('params', 'set-param', { key, value }); } catch { /* the old value stands */ }
+  applyLook();
 }
 
 /**
@@ -3230,7 +3276,7 @@ function paintPersonaButton() {
   }
   placePersonaButton();
   // the persona button opens the persona panel over the tab; the settings button beside it, the settings home
-  renderPersonaButton(_personaButtonEl, { avatar: _personaButton, pictureUrl: _personaButtonUrl, availability: _availabilityNow, connected: connectedNow(), t,
+  renderPersonaButton(_personaButtonEl, { avatar: _personaButton, pictureUrl: _personaButtonUrl, colour: _lookColour, availability: _availabilityNow, connected: connectedNow(), t,
     onOpen: () => showPersonaPanel(), onSettings: () => showSettingsHome({ from: _activeTab }) });
 }
 async function refreshPersonaButton() {
@@ -3244,6 +3290,7 @@ async function refreshPersonaButton() {
     const resolve = makeCirclePictureResolver(opener);
     _personaButtonUrl = _personaButton.picture && resolve ? (await Promise.resolve(resolve(_personaButton.picture)).catch(() => null)) : null;
   } catch { /* the initials stand */ }
+  applyLook();   // the accent is the colour of the self the header shows
   _availabilityNow = await Promise.resolve().then(() => availabilityStore.get()).catch(() => null);
   paintPersonaButton();
 }
@@ -5920,7 +5967,7 @@ function showFirstOpen() {
 function openIntroDeck() {
   // every way out (its buttons, a click outside the card) paints Today again: the repaint the flag write sets off is not
   // reliably there in time (the click-outside spec was flaky under a full-suite load, 2026-11-17)
-  mountMyDataWizard(({ container, onClose }) => renderIntroDeck({ container, t, onClose }), { afterClose: () => _showVandaag() });
+  mountMyDataWizard(({ container, onClose }) => renderIntroDeck({ container, t, onClose, look: introLookChoice() }), { afterClose: () => _showVandaag() });
 }
 
 function openHelpDoor() {
@@ -10584,6 +10631,10 @@ async function boot() {
         }
       } catch { /* the caches stand — the next explicit set converges both */ }
     })();
+    // the look follows the person (the register is up now); again whenever the page comes back to the front, so the
+    // evening step happens on opening, never under someone's eyes
+    applyLook();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyLook(); });
     // #36 — apply the persisted chat-retention (hydrated into the register at agent boot) to the live eventLog,
     // so a value set on another device (via shared.json/pod) — or last session — takes effect on this boot.
     try { eventLog.setRetention(retentionFromDays(agent.getParamValue('retention.chatDays'))); } catch { /* prune failure must not block boot */ }

@@ -511,6 +511,9 @@ export const SEAMS = Object.freeze([
   // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
   // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
   { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
+  // …AND THE LISTS TAB ASKS IT: each entry row asks the line by `listNodeItem(node, circleId)` (the entry's store id in its
+  // circle). Without it an entry added offline said nothing on the lists tab while it waited on the device.
+  { id: 'lists-tab-item-line', pattern: /listNodeItem\(/, shells: ['web', 'mobile'], why: 'a list entry added offline said nothing on the lists tab while it waited on the device' },
   // A TYPED TURN TO A CONTACT carries its delivery state as a circle message does (the two-phone walk, rows 9 and 11): the
   // shell follows the send on the shared map (`trackContactTurn`) and hands the channel the receipt sender for turns that
   // land (`setLandedHook`), so the other side's bubble can reach "their app has it". The box paints no bubbles.

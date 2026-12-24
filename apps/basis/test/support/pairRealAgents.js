@@ -521,7 +521,10 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       });
       keyCatchUpRef.current = keyCU;
       return {
-        [KEY_STATEMENT_BROADCAST]: makeKeyPeerHandler({ rail: agent.keyRail, onChange: refresh }),
+        // …and handed to the person's other devices, as every shell does (circleLanes.js): the relay gives a shared
+        // circle address to one socket, so without it only one of them ever holds a key another admin made
+        [KEY_STATEMENT_BROADCAST]: makeKeyPeerHandler({ rail: agent.keyRail, onChange: refresh,
+          onLanded: (circleId, statement, fromPeerAddr) => carryLandedStatement({ carry: carryToSiblings, subtype: KEY_STATEMENT_BROADCAST, circleId, statement, fromPeerAddr, msgId: `key:${statement?.body?.hash ?? ''}` }) }),
         [keyCU.subtypes.request]: keyCU.onRequest,
         [keyCU.subtypes.batch]:   keyCU.onBatch,
       };

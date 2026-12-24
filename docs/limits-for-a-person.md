@@ -91,6 +91,11 @@ once. Whoever takes that box has the account, as if they had the paper.
 
 What you do: treat such a box as you treat the paper.
 
+Whose key a box holds depends on what it runs. A box that runs your account (your companion: your always-on device)
+holds your key, as above. A box shared by a household that runs the household bot holds the bot's own key, never a
+member's: whoever takes it can act as the bot in the circles it is in, not as any of you. A box that runs both holds
+both, and taking it gives both.
+
 ## An old vote whose admin has left
 
 When an admin closes a vote, the closing names the members it counted, and the vote stays decided on those members:

@@ -30,13 +30,29 @@ const pickOnlySpec = () => buildFormSpec({
   missing: [], prefilledArgs: {}, opId: 'openList', appOrigin: 'lists',
 });
 
-describe('a pick sends the form only when it is the only question', () => {
-  it('pickSubmits: a lone picker yes; a picker beside a typed field no', () => {
-    expect(pickSubmits(pickOnlySpec())).toBe(true);
-    expect(pickSubmits(listItemSpec())).toBe(false);
+describe('a pick sends the form when it is the last open question', () => {
+  it('pickSubmits: a lone picker yes; beside an empty required field no; beside a filled one yes', () => {
+    expect(pickSubmits(pickOnlySpec(), {}, 'list')).toBe(true);
+    expect(pickSubmits(listItemSpec(), { text: '' }, 'list')).toBe(false);
+    expect(pickSubmits(listItemSpec(), { text: '  ' }, 'list')).toBe(false);
+    expect(pickSubmits(listItemSpec(), { text: 'stofzuigen' }, 'list')).toBe(true);
   });
 
-  it('the web form: a pick beside a typed field selects the list and sends nothing; the submit sends both', async () => {
+  it('the web form: words first, then the pick, sends both at once (the screen\'s own flow)', async () => {
+    const onSubmit = vi.fn();
+    const pickerFetcher = async () => [{ id: 'l1', label: 'Boodschappen' }];
+    const el = renderForm(listItemSpec(), { doc: document, onSubmit, pickerFetcher });
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 0));
+    el.querySelector('input[name="text"]').value = 'kaas';
+    el.querySelector('form').requestSubmit = undefined;   // happy-dom: the dispatch fallback
+    el.querySelector('.cc-picker-row').click();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ list: 'l1', text: 'kaas' });
+    el.remove();
+  });
+
+  it('the web form: a pick before the words selects the list and sends nothing; the submit sends both', async () => {
     const onSubmit = vi.fn();
     const pickerFetcher = async () => [{ id: 'l1', label: 'Boodschappen' }, { id: 'l2', label: 'Klusjes' }];
     const el = renderForm(listItemSpec(), { doc: document, onSubmit, pickerFetcher });
@@ -69,7 +85,7 @@ describe('both shells hand their "+" form the circle\'s lists', () => {
     const at = mobile.indexOf('<OpPageModal', mobile.indexOf('{attachForm ? ('));
     expect(mobile.slice(at, at + 900)).toMatch(/choices=\{attachChoices\}/);
     expect(mobile).toMatch(/attachChoices[\s\S]{0,1200}makePickerFetcher\(/);
-    expect(read('../../basis-mobile/src/screens/v2/OpPageModal.js')).toMatch(/pickSubmits\(spec\)/);
-    expect(read('../src/web/domForm.js')).toMatch(/pickSubmits\(spec\)/);
+    expect(read('../../basis-mobile/src/screens/v2/OpPageModal.js')).toMatch(/pickSubmits\(spec, /);
+    expect(read('../src/web/domForm.js')).toMatch(/pickSubmits\(spec, /);
   });
 });

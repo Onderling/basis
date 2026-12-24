@@ -52,8 +52,9 @@ export function renderForm(spec, ctx) {
   const form = doc.createElement('form');
   form.className = 'cc-form-body';
 
-  // a pick sends the form only when it is the form's one question; beside a typed field it selects (shared rule)
-  const autoSubmit = pickSubmits(spec);
+  // a pick sends the form when it is the last open question (every other required field filled); else it selects
+  const autoSubmit = (formEl, picked) => pickSubmits(spec, Object.fromEntries(spec.fields
+    .map((f) => [f.name, formEl?.elements?.namedItem?.(f.name)?.value])), picked);
   for (const field of spec.fields) {
     form.appendChild(renderField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit }));
   }
@@ -117,7 +118,7 @@ export function renderForm(spec, ctx) {
   return wrap;
 }
 
-function renderField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit = true }) {
+function renderField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit = () => true }) {
   // v0.7. — pickerSource overrides the input kind. Render a
   // clickable list whose rows pick the value + submit the form
   // immediately (the bare-/claim, bare-/done UX flow).
@@ -159,7 +160,7 @@ function renderField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit = tru
  * Fetches the list at render time + renders one button per row.
  * Clicking a row sets a hidden input + auto-submits the form.
  */
-function renderPickerField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit = true }) {
+function renderPickerField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit = () => true }) {
   const row = doc.createElement('div');
   row.className = `cc-form-field cc-field-picker cc-field-${field.kind}`;
   row.dataset.fieldName = field.name;
@@ -202,10 +203,10 @@ function renderPickerField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit
         btn.addEventListener('click', () => {
           hidden.value = it.id;
           for (const b of list.querySelectorAll('.cc-picker-row')) b.setAttribute('aria-pressed', String(b === btn));
-          if (!autoSubmit) return;   // beside a typed field: the pick selects, the person sends the form
-          // the form's one question: the pick sends it (single-pick UX)
           const form = btn.closest('form');
-          if (form) form.requestSubmit?.() ?? form.dispatchEvent(new Event('submit', { cancelable: true }));
+          // a required field still empty: the pick selects and waits for it; the last open question: the pick sends
+          if (!form || !autoSubmit(form, field.name)) return;
+          form.requestSubmit?.() ?? form.dispatchEvent(new Event('submit', { cancelable: true }));
         });
         list.appendChild(btn);
       }

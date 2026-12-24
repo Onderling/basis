@@ -25,15 +25,19 @@ export function pickerChoices(reply, t) {
 }
 
 /**
- * Whether a pick SENDS the form: only when the pick is the form's one question. On a form that also asks something typed
- * ("+ → List item": which list, and what goes on it), a pick selects and the person sends the form themselves; sent at
- * the pick, the entry would go without its words. One answer for both forms (web `domForm`, phone `OpPageModal`).
- * @param {{fields?: Array<{readOnly?: boolean, value?: unknown}>}} spec  a `buildFormSpec` spec
+ * Whether a pick SENDS the form: when it is the form's last open question, i.e. every other required field already has
+ * a value. A lone picker (scan forms, /claim) sends at once; on "+ → List item" (which list, and what goes on it) a pick
+ * made after the words sends, a pick made before them selects and waits for the words. Sent while a required field is
+ * still empty, the entry would go without its words. One answer for both forms (web `domForm`, phone `OpPageModal`).
+ * @param {{fields?: Array<{name: string, required?: boolean, readOnly?: boolean, value?: unknown}>}} spec  a `buildFormSpec` spec
+ * @param {Record<string, unknown>} [values]  what the form holds now
+ * @param {string} [picked]  the field the pick fills
  * @returns {boolean}
  */
-export function pickSubmits(spec) {
-  const asked = (Array.isArray(spec?.fields) ? spec.fields : []).filter((f) => !(f?.readOnly && f.value !== undefined));
-  return asked.length <= 1;
+export function pickSubmits(spec, values = {}, picked = null) {
+  const open = (Array.isArray(spec?.fields) ? spec.fields : [])
+    .filter((f) => f?.name !== picked && f?.required && !(f.readOnly && f.value !== undefined));
+  return open.every((f) => { const v = values?.[f.name]; return v !== undefined && v !== null && String(v).trim() !== ''; });
 }
 
 /**

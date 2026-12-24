@@ -1668,6 +1668,14 @@
       "text": "Vraag aan de kring: “{{text}}”?",
       "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
     },
+    "plus_message_ask": {
+      "text": "“{{text}}” naar de kring sturen?",
+      "doc": "The \"+\" card for a message to a circle (\"stuur een bericht naar de kring: ik ben later\"): the message itself, one button per circle; it reaches everyone, so nothing is sent before a button."
+    },
+    "plus_message_sent": {
+      "text": "Gestuurd naar {{name}}.",
+      "doc": "What the \"+\" says after a message from its card went to a circle: the circle's name."
+    },
     "plus_circle_confirm": {
       "text": "“{{line}}” zetten als {{act}}?",
       "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."

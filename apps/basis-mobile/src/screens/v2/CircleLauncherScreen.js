@@ -116,7 +116,7 @@ import {
   // δ.2 — per-message delivery state for optimistic circle chat sends.
   createAppDeliveryMap,
   // Phase 2 — shared circle chat send primitives (optimistic event + best-effort fan-out).
-  circleChatMessageEvent, broadcastCircleFanOut,
+  circleChatMessageEvent,
   // Phase 3 — the shared circle label→candidate lookup (base items + app-qualified live fetch).
   makeCircleLookup,
   // Composer parity — the classic shell's slash-command suggest, shared so mobile renders the same set.
@@ -322,6 +322,7 @@ import { createPlusThread, plusThreadId } from '../../../../basis/src/v2/plusThr
 import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
+import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../../../basis/src/v2/circleLine.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
 import { circleAvailabilityFor, viewerAdminState } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
@@ -2523,6 +2524,17 @@ export default function CircleLauncherScreen({
         }}
         // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
         onCircleRun={async (card, circleId, asSelf) => {
+          // a message to the circle: the one send of a circle line (the composer's own two steps), no op (web twin)
+          if (card?.message?.text) {
+            const name = (card.to ?? []).find((r) => r?.circleId === circleId)?.name ?? '';
+            const r = await plusDoorNow().exchange({ asSelf }, async () => {
+              sendCircleLine({ eventLog, rawCallSkill: bundle?.callSkill, deliveryStateMap: deliveryStateMap ?? createAppDeliveryMap(), circleId, text: card.message.text,
+                signStatement: (cid, mid) => bundle?.agent?.chatRail?.signEntry?.(cid, mid) ?? null });
+              return { done: t('circle.vandaag.plus_message_sent', { name }) };
+            });
+            setPlusTurnsTick((n) => n + 1);
+            return r;
+          }
           const r = await plusDoorNow().exchange({ asSelf }, async () => {
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
@@ -4051,7 +4063,7 @@ function CircleDetail({
     // so a media-carrying message fans with its embed instead of arriving as bare text. `signStatement`
     // is the chat lane's cutover hook (web parity): the appended entry is signed in place and the
     // SIGNED statement fans; no rail/circle key yet → the legacy plain envelope, honestly.
-    broadcastCircleFanOut({
+    fanCircleLine({
       rawCallSkill, circleId: circle?.id, msgId, text, ts, card,
       deliveryStateMap: deliveryStateMapRef.current,
       onChange: () => setDeliveryTick((n) => n + 1),
@@ -4079,6 +4091,14 @@ function CircleDetail({
     eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: circle.id, actor, text, buttons, scope: review ? 'self' : scope, embeds, card, review, provenance, consent }));
     setStreamTick((n) => n + 1);
     return { msgId, ts };
+  }, [eventLog, circle?.id]);
+  // the person's own line, shared with the circle: step one of the one send of a circle line (`circleLine.js`, web and
+  // the "+" message take the same); the bot, or the card's own send, fans it with `broadcastFanOut`
+  const appendOwnLine = useCallback(({ text, card, buttons }) => {
+    if (!eventLog?.append || !circle?.id) return null;
+    const sent = appendCircleLine({ eventLog, circleId: circle.id, text, card, buttons });
+    setStreamTick((n) => n + 1);
+    return sent;
   }, [eventLog, circle?.id]);
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told in the circle's thread, in the typed
   // line's words (web parity: circleApp's toldTap)
@@ -4111,13 +4131,13 @@ function CircleDetail({
     // The card's own row actions — web parity: a card without them is a picture of a thing.
     let buttons;
     try { buttons = computeEmbedButtons({ manifestsByOrigin, embed: out.card }); } catch { buttons = undefined; }
-    const sent = appendCircleMessage({
-      actor: 'me', text: out.text, scope: 'circle', card: out.card,
+    const sent = appendOwnLine({
+      text: out.text, card: out.card,
       buttons: buttons?.length ? buttons.map((b) => ({ ...b, id: b.callbackData ?? b.opId })) : undefined,
     });
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
-  }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, appendOwnLine, broadcastFanOut, t, circle?.id]);
   // the "+" form's choosers: a field that names a thing already here (the list an entry goes on) offers THIS circle's,
   // through the shared fetcher, never a typed name (web twin: openAttachEntryForm's pickerFetcher)
   const [attachChoices, setAttachChoices] = useState(null);
@@ -4147,9 +4167,9 @@ function CircleDetail({
       if (!r.cancelled) appendCircleMessage({ actor: 'bot', text: r.error });
       return;
     }
-    const sent = appendCircleMessage({ actor: 'me', text: r.text, scope: 'circle', card: r.embed });
+    const sent = appendOwnLine({ text: r.text, card: r.embed });
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: r.text, ts: sent.ts, card: r.embed });
-  }, [circleMedia, appendCircleMessage, broadcastFanOut, t]);
+  }, [circleMedia, appendCircleMessage, appendOwnLine, broadcastFanOut, t]);
   // one entry run, from the attach menu and from a bookmark the "+" sheet opened alike: an entry that needs input opens the
   // op's OWN form (the shared page sheet the Advanced drawer uses); one that needs none dispatches straight away
   const runAttachEntry = useCallback((e) => {
@@ -5041,12 +5061,12 @@ function CircleDetail({
       // Strip the @-tag from a GROUP mention before matching; a 1:1 line (no tag) is passed verbatim.
       const solo = oneToOneBotLabel({ members, selfWebid: myWebidRef.current || null, fallbackLabel: 'bot' }) != null;
       const q = solo ? text : stripBotTag(text, helpBot.name ?? helpBot.displayName ?? helpBot.label ?? '');
-      appendCircleMessage({ actor: 'me', text, scope: 'circle' });
+      appendOwnLine({ text });
       await answerHelpMessage(q);
       return;
     }
     // A plain typed line fans out to the whole circle → scope 'circle' (web parity).
-    const appended = appendCircleMessage({ actor: 'me', text, scope: 'circle' });
+    const appended = appendOwnLine({ text });
     // Fire-and-forget: the bot posts its own reply bubble; swallow rejections so a failed turn can't
     // surface as an unhandled promise rejection. noteBotTurn arms the conversational follow-up if the
     // bot replied with a question.
@@ -5056,7 +5076,7 @@ function CircleDetail({
       // so a newly-created task appears there without a manual reload.
       if (activeTab === 'tasks') setTasksReloadTick((n) => n + 1);
     }).catch(() => {});
-  }, [composerText, eventLog, circle?.id, appendCircleMessage, circleBot, awaitingBotReply, noteBotTurn, manifestsByOrigin, postHelpTopicChips, answerHelpMessage, activeTab, onCircleControl, circleTransport, onSettings, composerCommands, t]);
+  }, [composerText, eventLog, circle?.id, appendCircleMessage, appendOwnLine, circleBot, awaitingBotReply, noteBotTurn, manifestsByOrigin, postHelpTopicChips, answerHelpMessage, activeTab, onCircleControl, circleTransport, onSettings, composerCommands, t]);
 
   // δ.2 — tap-to-retry on the failed icon.  Looks up the original
   // text from the eventLog so we don't have to remember it elsewhere.

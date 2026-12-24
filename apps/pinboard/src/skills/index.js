@@ -1011,7 +1011,9 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         ? membershipRead.forkedActJudge({ forkedKeys, statements: bodies ?? [] }) : () => true;
       unheardJoins = (bodies ?? []).filter((b) => b.kind === 'join' && b.author !== b.subject && !stands(b));
       spineStatements = (bodies ?? []).filter((b) => {
-        if (b.author !== b.subject && !stands(b)) return false;
+        // a statement of the phrase is not that key's act: its reveal was checked at the rail, whoever's key is on the
+        // envelope. By KIND: a field on the payload is the signer's to add
+        if (b.author !== b.subject && !isCeremonyStatementKind(b.kind) && !stands(b)) return false;
         if (b.kind !== 'join') return true;
         if (b.author === b.subject) {
           const ref = b.payload?.redemptionRef;

@@ -886,6 +886,7 @@ import { renderMemberPersonaCard, renderSelfViewCard } from './circleMemberCard.
 import { memberPersonaView, selfViewSplit } from '../../src/v2/memberCards.js';
 import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
+import { armStartLine, landStartLine, leaveStartLine } from './startScreen.js';
 import { renderCircleSettings } from './circleSettings.js';
 import { renderCircleOverride } from './circleOverride.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../src/v2/circleSecurityPriming.js';
@@ -3185,6 +3186,7 @@ function hideTabBar() {
   _mijShown += 1;
   _plusOpen = false;   // a screen without the bar has no "+" to keep open
   hideCircleTabBar(tabBarEl);
+  leaveStartLine();   // the start's logo goes at once: this screen does not stand on the bar
 }
 
 function showTabBar(active) {
@@ -3211,6 +3213,7 @@ function paintTabBar() {
     badges: { contacten: totalUnread(_contactUnread) },
     plus: { dial: plusDialNow(), open: _plusOpen, onPress: onPlusPress },
   });
+  landStartLine(tabBarEl);   // the first time only: the start's line becomes this bar's edge
 }
 
 // THE "+", docked in the bar (manifest `plus`, shared plusDial.js): which button sits where, and what a press does, are
@@ -10318,13 +10321,14 @@ async function initAppLocale() {
 }
 
 async function boot() {
+  armStartLine();   // the start's logo goes after a while even if no screen says so
   // FIRST OF ALL (L1115): a start-over cut short, or the start-over page asked for, opens its phrase page before anything
   // reads or opens a store. A mark clears nothing by itself: the phrase is asked again.
   try {
     const mark = await readStartOverMark(markerVaultOver(window.localStorage));
     let asked = false;
     try { asked = window.sessionStorage.getItem(START_OVER_PAGE_KEY) === '1'; window.sessionStorage.removeItem(START_OVER_PAGE_KEY); } catch { /* no page asked */ }
-    if (mark || asked) { await initAppLocale().catch(() => {}); showStartOver({ mark }); return; }
+    if (mark || asked) { await initAppLocale().catch(() => {}); leaveStartLine(); showStartOver({ mark }); return; }
   } catch { /* the ordinary boot */ }
   // THE KEY DOOR, next (the browser lock): built ONCE here and asked before anything else starts. A locked door paints
   // the lock screen and the boot waits for the person's secret: no relay socket, no sync, no store opened before it.
@@ -10333,6 +10337,7 @@ async function boot() {
   try {
     if ((await keyDoor.status()) === 'locked') {
       await initAppLocale().catch(() => {});
+      leaveStartLine();
       const screen = keyDoorLockScreen();
       await openKeyDoorAtBoot(keyDoor, { askSecret: screen.ask });
       screen.close();

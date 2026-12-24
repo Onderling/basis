@@ -49,6 +49,7 @@
  */
 
 import { affordanceTreatment, canonicalAtom, buildCapabilityMatrix } from '@onderling/app-manifest';
+import { isCircleAdminRole } from '@onderling/core';
 import { isFeatureEnabled } from './circlePolicy.js';
 import { isAppSurfaceEnabled } from './appFeature.js';
 
@@ -205,7 +206,8 @@ export async function circleAvailabilityFor(circleId, { policyStore, overrideSto
  * @returns {boolean|null}
  */
 export function adminStateOf(role) {
-  return role === null || role === undefined ? null : role === 'admin';
+  // the admin-only gates' own predicate (core `isCircleAdminRole`): offered exactly where the act will be taken
+  return role === null || role === undefined ? null : isCircleAdminRole(role);
 }
 
 /**

@@ -2956,6 +2956,24 @@ privileged); undefined for unknown roles.
 
 **Returns:** `number|undefined` — numeric rank, or undefined for unknown roles.
 
+### `isCircleAdminRole`
+
+**Kind:** function · **Import:** `isCircleAdminRole` from `'@onderling/core'`
+
+```js
+isCircleAdminRole(role)
+```
+
+Whether a role holds a circle's admin authority: it outranks or equals `coordinator`. An unknown or missing role does
+not (fail closed). The ONE answer the admin-only gates (pinboard's handlers, the membership writers) and the menus that
+offer those acts (basis `adminStateOf`) both ask, so an act is offered exactly where it will be taken.
+
+**Parameters**
+
+- `role` `string|null|undefined`
+
+**Returns:** `boolean`
+
 ### `isKnownRole`
 
 **Kind:** function · **Import:** `isKnownRole` from `'@onderling/core'`

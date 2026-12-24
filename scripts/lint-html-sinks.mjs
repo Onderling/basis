@@ -18,8 +18,14 @@
  * Server side: a file that answers with `text/html` is listed in `SERVES_HTML` with what it puts in the page. A new
  * one is red; the guard does not read its holes (said plainly: it checks that the place is known, not its escaping).
  *
+ * Object URLs: a blob URL lives in this page's origin, so a blob made with a sender's type (`text/html`, an svg with
+ * a script) runs as a page of the app when it is opened in a tab of its own. Every `URL.createObjectURL(…)` therefore
+ * takes `new Blob([…], { type: … })` whose type is a string literal or `pictureBlobType(…)` (apps/basis/src/v2/mediaType.js:
+ * the type from the bytes), or its file is in `OBJECT_URLS` with why. A `data:` URL is not checked: it has an opaque
+ * origin (it cannot reach the app's storage) and browsers refuse to open it as a top-level page.
+ *
  * WHAT IT MISSES: a sink reached through an alias (`el['inner' + 'HTML']`), a URL sink (`a.href = peerValue` with a
- * `javascript:` scheme), and a blob/object URL made with a peer's MIME type. Those are other doors.
+ * `javascript:` scheme), and an object URL whose Blob was built elsewhere and passed in under a listed file.
  *
  * Scope: tracked files under apps/ and packages/ (js, mjs, cjs, jsx, ts, tsx, html); tests, fixtures, vendored and
  * built files are skipped as not code that runs in a page.
@@ -87,6 +93,12 @@ export const HTML_SINKS = Object.freeze({
     why: `${DEMO}; peer names, text and errors go through esc()`,
     markup: { badge: 'a literal badge around an escaped relay name', meta: 'a literal status around an escaped error', ts: 'the local clock', html: 'log lines: literal spans around escaped values' },
   },
+});
+
+/** Per file: the count of object URLs not made from a typed Blob of a literal or sniffed type, and why each is safe. */
+export const OBJECT_URLS = Object.freeze({
+  'apps/basis/src/v2/attachmentEncoder.js': { urls: 1, why: 'a File the person picked on this device, read to resize it before it is sealed; never bytes from someone else' },
+  'apps/basis/src/web/domAdapter.js': { urls: 1, why: "a circle file the person taps open on purpose (fileUrlFromBytes): its type is clamped by openableMime to the one allowed list inside that function, so a type outside it (html, svg) is application/octet-stream and downloads, never renders" },
 });
 
 /** Files that answer an HTTP request with `text/html`, and what they put in the page. */
@@ -270,6 +282,27 @@ export function checkFile(rel, src, entry) {
   return problems;
 }
 
+const OBJECT_URL = /\bURL\.createObjectURL\s*\(/g;
+const SAFE_BLOB_TYPE = /^(['"])[\w.+/-]+\1$|^pictureBlobType\(/;
+
+/** The object URLs in a source whose Blob type is not a literal or the sniffed picture type: `{ line, arg }`. */
+export function looseObjectUrls(src) {
+  const out = [];
+  for (const m of src.matchAll(OBJECT_URL)) {
+    const line = lineAt(src, m.index);
+    const text = src.split('\n')[line - 1].trim();
+    if (text.startsWith('//') || text.startsWith('*') || text.startsWith('/*')) continue;
+    const open = m.index + m[0].length - 1;
+    const arg = src.slice(open + 1, skipBalanced(src, open) - 1).trim();
+    const blob = /^new Blob\(/.exec(arg) ? arg.slice('new Blob('.length, skipBalanced(arg, 'new Blob'.length) - 1) : null;
+    const typeAt = blob ? blob.search(/\btype\s*:/) : -1;
+    const type = typeAt >= 0 ? valueAt(blob, blob.indexOf(':', typeAt) + 1, { call: true }) : null;
+    if (type && SAFE_BLOB_TYPE.test(type)) continue;
+    out.push({ line, arg: arg.replace(/\s+/g, ' ').slice(0, 90) });
+  }
+  return out;
+}
+
 function trackedSources(root) {
   return execSync('git ls-files apps packages', { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     .split('\n').filter((f) => SOURCE.test(f) && !SKIP.test(f) && !SKIP_FILE.test(f));
@@ -281,15 +314,27 @@ function main() {
   const problems = [];
   const seenSink = new Set();
   const seenServe = new Set();
+  const seenUrl = new Set();
   const files = trackedSources(ROOT);
   for (const rel of files) {
     let src;
     try { src = readFileSync(path.join(ROOT, rel), 'utf8'); } catch { continue; }
     if (src.search(SINK) >= 0) { seenSink.add(rel); problems.push(...checkFile(rel, src, HTML_SINKS[rel])); }
+    const loose = looseObjectUrls(src);
+    if (loose.length) {
+      seenUrl.add(rel);
+      const want = OBJECT_URLS[rel]?.urls ?? 0;
+      if (loose.length !== want) {
+        for (const u of loose) problems.push(`  ${rel}:${u.line}: an object URL from \`${u.arg}\`, its type not from the bytes (${loose.length} here, OBJECT_URLS says ${want}).\n    Fix: new Blob([bytes], { type: pictureBlobType(bytes) }) (apps/basis/src/v2/mediaType.js) or a literal type; a URL of the person's own file goes in OBJECT_URLS with why.`);
+      }
+    }
     if (SERVES.test(src)) {
       seenServe.add(rel);
       if (!SERVES_HTML[rel]) problems.push(`  ${rel}:${lineAt(src, src.search(SERVES))}: answers with text/html and is not in SERVES_HTML.\n    Fix: escape every value it puts in the page, then list it with what that is.`);
     }
+  }
+  for (const rel of Object.keys(OBJECT_URLS)) {
+    if (!seenUrl.has(rel)) problems.push(`  scripts/lint-html-sinks.mjs: OBJECT_URLS '${rel}' makes no such object URL any more.\n    Fix: remove the entry.`);
   }
   for (const rel of Object.keys(HTML_SINKS)) if (!seenSink.has(rel)) problems.push(`  scripts/lint-html-sinks.mjs: HTML_SINKS '${rel}' has no sink any more.\n    Fix: remove the entry.`);
   for (const rel of Object.keys(SERVES_HTML)) if (!seenServe.has(rel)) problems.push(`  scripts/lint-html-sinks.mjs: SERVES_HTML '${rel}' serves no HTML any more.\n    Fix: remove the entry.`);
@@ -298,7 +343,7 @@ function main() {
     console.error(`✖ lint-html-sinks: ${problems.length} problem(s) — a value reaches the page as HTML unchecked, or the list is stale`);
     process.exit(1);
   }
-  console.log(`lint-html-sinks: ${files.length} files — every HTML sink is a literal or listed with its source, every listed hole escaped`);
+  console.log(`lint-html-sinks: ${files.length} files — every HTML sink is a literal or listed with its source, every listed hole escaped, every object URL typed from its bytes or a literal`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

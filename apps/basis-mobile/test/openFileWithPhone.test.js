@@ -53,6 +53,7 @@ describe('fileOpenWords: what the person hears when it cannot open', () => {
   it.each([
     [{ ok: true }, null],
     [{ ok: false, error: 'not-here' }, 'media.open.not_here'],
+    [{ ok: false, error: 'asked' }, 'media.open.asked'],
     [{ ok: false, error: 'no-media' }, 'media.no_gateway'],
     [{ ok: false, error: 'no-viewer' }, 'media.open.no_viewer'],
     [{ ok: false, error: 'disk full' }, 'media.open.failed'],
@@ -65,11 +66,12 @@ import { fileURLToPath } from 'node:url';
 describe('the circle screen: a tap on a file card opens it', () => {
   const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/openFileWithPhone\.test\.js$/, 'src/screens/v2/CircleLauncherScreen.js'), 'utf8');
   it('the card is pressable for a media card and calls the delivery option', () => {
-    expect(src).toMatch(/<Pressable style=\{styles\.bubbleCard\}[^>]*onPress=\{\(\) => deliveryOpts\.onOpenCardFile\(payload\.card, text\)\}/s);
+    // the message's author goes with the tap: a file this phone does not hold is asked of them
+    expect(src).toMatch(/<Pressable style=\{styles\.bubbleCard\}[^>]*onPress=\{\(\) => deliveryOpts\.onOpenCardFile\(payload\.card, text, row\.event\?\.actor \?\? null\)\}/s);
     expect(src).toMatch(/disabled=\{!\(payload\.card\?\.kind === 'media-card'/);
   });
   it('the option reads through the shared side and opens through the phone, and says why when it cannot', () => {
-    expect(src).toMatch(/onOpenCardFile: async \(card, text\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia, text \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read\) : read\);/);
+    expect(src).toMatch(/onOpenCardFile: async \(card, text, posterRef\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia, text, circleId: circle\?\.id \?\? null, posterRef, callSkill: pinboardCall \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read\) : read\);/);
     expect(src).toMatch(/if \(words\) appendCircleMessage\(\{ actor: 'bot', text: t\(words\.key, words\.params\) \}\)/);
   });
 });

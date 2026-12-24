@@ -979,6 +979,12 @@ export function paintDeliveryChip(root, rowId, state, {
   return true;
 }
 
+/** The card's media with its View bound to the message's author: a file this device does not hold is asked of them. */
+function withPoster(media, posterRef) {
+  if (typeof media?.openFull !== 'function') return media ?? {};
+  return { ...media, openFull: (line) => media.openFull(line, { posterRef }) };
+}
+
 function renderBubble(row, {
   tr, onAction,
   // δ.2 — delivery-icon plumbing; all three are optional.
@@ -1097,7 +1103,8 @@ function renderBubble(row, {
     try {
       el.appendChild(renderToDom(
         { kind: 'embed-card', embed: cardEmbed, messageId: row.id, lifecycleState: 'live' },
-        { doc: document, media: media ?? {}, t: tr },
+        // the card's View asks the message's author for a file this device does not hold
+        { doc: document, media: withPoster(media, row.event?.actor ?? null), t: tr },
       ));
     } catch { /* placeholder-less failure — the text line stands */ }
   }

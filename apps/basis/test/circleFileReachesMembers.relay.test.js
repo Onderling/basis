@@ -13,6 +13,7 @@ import {
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { createFanMediaBucket, circleFileId, FAN_SEALED_MAX_CHARS } from '../src/v2/circleMediaFan.js';
 import { MAX_ENVELOPE_BYTES } from '@onderling/core';
+import { readCircleCardFile } from '../src/v2/circleFileView.js';
 
 const soon = (fn, timeout = 20_000) => until(async () => ((await fn()) ? true : null), { timeout, step: 200 }).catch(() => null);
 // a test seal (the real one's sentinel, the text in base64): this test is about the carry, the seal has its own
@@ -127,6 +128,25 @@ describe('over a relay', () => {
     const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
     expect(bytes[777777]).toBe(file[777777]);
+  }, 90_000);
+
+  it("a PDF card over the fan's cap: Bram's tap on the card asks Anna, and the file opens as a PDF with its name", async () => {
+    const bucket = createFanMediaBucket({ circleId: C, blobs: anna.blobs, fan: async () => ({ sent: 1 }) });
+    const file = new Uint8Array(400 * 1024).map((_, i) => (i * 11) % 251);
+    const up = await uploadBlob({ bytes: file, bucket, sealer });
+    const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
+    const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
+    // Bram's circle media as the shells compose it: the gated read, and the bucket an ask is noted in
+    const media = {
+      openFullImage: (line) => openBlob({ ref: line, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) }),
+      mediaGateway: { bucket: his },
+    };
+    const card = { kind: 'media-card', snapshot: { id: 'media-pdf', type: 'media', caption: 'Rooster', source: { ...up.manifestLine, enc: { ...(up.manifestLine.enc ?? {}), mime: 'application/pdf' } } } };
+    const r = await readCircleCardFile({ card, media, circleId: C, posterRef: anna.pubKey, callSkill: (a, o, x, opts) => bram.agent.callSkill(a, o, x, opts), waitMs: 45_000, stepMs: 300 });
+    expect(r.ok, `${JSON.stringify(r).slice(0, 120)}; Anna refused: ${anna.refused.join(',')}; Bram refused: ${bram.refused.join(',')}`).toBe(true);
+    expect(r.mime).toBe('application/pdf');
+    expect(r.name).toBe('Rooster.pdf');
+    expect(Buffer.from(r.dataB64, 'base64')[123456]).toBe(file[123456]);
   }, 90_000);
 
   it("a file Anna holds for another circle is never handed to a member of this one, who asks for it here", async () => {

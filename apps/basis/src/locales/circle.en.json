@@ -4041,10 +4041,10 @@
     },
     "here_quiet": {
       "text": "Quiet for now",
-      "doc": "Gear menu, how you are here: see the room without being seen, for this visit only."
+      "doc": "Gear menu, how you are here: not seen and not seeing (no link is opened or answered), for this visit only."
     },
     "here_quiet_body": {
-      "text": "You see who is here, they do not see you. This once only.",
+      "text": "Nobody here sees you, and you see nobody either: names come over a link, and while quiet you open none. Your own devices stay in touch. This once only.",
       "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
@@ -4204,7 +4204,7 @@
       "doc": "Visibility banner heading in ghost mode."
     },
     "hidden_body": {
-      "text": "You can see who is around; they cannot see you.",
+      "text": "Nobody around sees you, and you see nobody either: names come over a link, and while hidden you open none.",
       "doc": "Visibility banner body in ghost mode."
     },
     "not_chosen_title": {

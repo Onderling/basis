@@ -8,7 +8,7 @@
 import net from 'node:net';
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { AgentIdentity } from '@onderling/core';
+import { AgentIdentity, createNearbyPeerSource } from '@onderling/core';
 import { MdnsTransport } from '../src/MdnsTransport.js';
 import {
   createMdnsNodeBackend, createLoopbackDiscovery, createFrameReader, frameEncode,
@@ -188,5 +188,30 @@ describe('two Node transports over real sockets', () => {
     const seen = [];
     a.transport.on('peer-discovered', (k) => seen.push(k));
     expect(await settle(() => seen.includes(b.identity.pubKey))).toBe(true);
+  });
+
+  it('a device on Quiet that dials us is in nobody\'s room; visible, it is; Quiet again, its row goes and the link stays', async () => {
+    // Two phones, 2026-12-23: the newcomer showed "1 more here" for a device on Quiet. Browse still dials (a phone at
+    // rest finds its own siblings that way), so the room is the peers that ANNOUNCE, read through the surface.
+    const discovery = createLoopbackDiscovery();
+    const quiet = await peer(discovery);
+    await quiet.transport.connect();
+    await quiet.transport._applyDiscoverability('browse');
+    const shown = await peer(discovery);
+    const room = createNearbyPeerSource({ transports: () => ({ mdns: shown.transport }) });
+    let rows = [];
+    room.subscribe((r) => { rows = r.map((p) => p.pubKey); });
+    await shown.transport.connect();
+
+    expect(await settle(() => shown.transport.connectedPeers().includes(quiet.identity.pubKey))).toBe(true);
+    await wait(100);
+    expect(rows).toEqual([]);
+
+    await quiet.transport._applyDiscoverability('browse+publish');
+    expect(await settle(() => rows.includes(quiet.identity.pubKey))).toBe(true);
+
+    await quiet.transport._applyDiscoverability('browse');
+    expect(await settle(() => rows.length === 0)).toBe(true);
+    expect(shown.transport.connectedPeers()).toContain(quiet.identity.pubKey);
   });
 });

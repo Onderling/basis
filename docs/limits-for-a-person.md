@@ -190,6 +190,14 @@ in a circle.
 
 What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
 
+## Quiet on Nearby
+
+On Quiet, or before you choose what a room may see of you, nobody near you sees you, and you see nobody either: names
+come over a link between two devices, and while quiet your device opens none and answers none. Links it had to others
+close at once; only your own other devices stay in touch. You cannot look around a room without being seen.
+
+What you do: to see who is here, choose what the room may see of you; they then see you too.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

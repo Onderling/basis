@@ -32,8 +32,12 @@ const ROLES = path.join(ROOT, 'deploy/roles');
 // Every image is built from the repo root with these; a change to any of them can change any image.
 const ROOT_BUILD_FILES = ['package.json', 'pnpm-lock.yaml', 'package-lock.json', '.npmrc', '.dockerignore'];
 
-/** name → { dir, deps } for every workspace package. */
-function workspacePackages() {
+/**
+ * name → { dir, deps } for every workspace package. `deps` are what the running package needs (dependencies +
+ * optionalDependencies); with `{ dev: true }` also devDependencies and peerDependencies, which a package's TESTS reach
+ * (scripts/ci-affected.mjs reads it that way: a suite runs its tests).
+ */
+export function workspacePackages({ dev = false } = {}) {
   const pkgs = new Map();
   for (const group of ['packages', 'apps']) {
     const dir = path.join(ROOT, group);
@@ -44,7 +48,7 @@ function workspacePackages() {
       if (!existsSync(f)) continue;
       try {
         const j = JSON.parse(readFileSync(f, 'utf8'));
-        if (j.name) pkgs.set(j.name, { dir: `${group}/${e.name}`, deps: Object.keys({ ...j.dependencies, ...j.optionalDependencies }) });
+        if (j.name) pkgs.set(j.name, { dir: `${group}/${e.name}`, deps: Object.keys({ ...j.dependencies, ...j.optionalDependencies, ...(dev ? { ...j.devDependencies, ...j.peerDependencies } : {}) }) });
       } catch { /* an unreadable package.json is not a package for our purposes */ }
     }
   }

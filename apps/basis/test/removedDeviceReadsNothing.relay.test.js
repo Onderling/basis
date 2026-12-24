@@ -44,13 +44,14 @@ for (const withPod of [true, false]) describe(`a device of the owner that was pu
       lost = keysOf(anna, G, w.pairs);
     } });
     try {
-      const { G, bea, dan } = c; let { again } = c; const vault = new VaultMemory(); const pod = withPod ? c.pod : newPod();
+      const { G, bea, dan } = c; let { again } = c; let left = null; const vault = new VaultMemory(); const pod = withPod ? c.pod : newPod();
       let p = await openSealed(again, G, { vault, pod });
       expect((await reach(lost, { G, dan, producer: p })).file, 'before the retire it opens the key').toBeGreaterThan(0);
       const { version } = await p.controlAgent.keyStore.read();
       if (!cutOff) expect(await again.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase })).toMatchObject({ ok: true });
       else {
         // the address has moved, the key has not: the app hangs there, and is closed
+        left = again.agent.circleAddressFor(G);
         const old = memberSealingPubKey(again, G); const closing = again; let reached = false;
         for (const op of ['grantRecipient', 'revokeRecipient', 'revokeRecipients', 'rotateAbove', 'takeLateKeys']) {
           const real = p.controlAgent[op];
@@ -67,6 +68,11 @@ for (const withPod of [true, false]) describe(`a device of the owner that was pu
       }
       expect(await moved(p, dan, G, version), 'the retire changes the key').toBe(true);
       expect(await reach(lost, { G, dan, producer: p }), 'after the retire').toEqual(NOTHING);
+      // the retirement was cut off too: the start finishes it for the address this phone left, and the members hear it
+      if (cutOff) for (const node of [again, dan]) {
+        expect(await until(async () => ((await c.rowAt(node, again.pubKey))?.retiredAddresses?.some((r) => r.address === left) ? true : null), { timeout: 20_000, step: 100 }), 'the address left is retired').toBe(true);
+        expect((await c.rowAt(node, again.pubKey)).circleAddresses, 'the one it is at now stands').toContain(again.agent.circleAddressFor(G));
+      }
       const then = (await p.controlAgent.keyStore.read()).version;
       expect(await again.agent.callSkill('pinboard', 'removeMember', { groupId: G, memberWebid: bea.pubKey })).toMatchObject({ revoked: true });
       expect(await moved(p, dan, G, then)).toBe(true);

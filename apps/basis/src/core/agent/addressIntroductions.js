@@ -76,17 +76,21 @@ export function createAddressIntroductions({
     }
     return at;
   };
+  /** Written to a connection for at least one member, or nobody to tell. A message HELD for later counts as sent in the
+   *  fan's own count, not here: it may never leave this device. */
+  const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.outcomes ?? []).some((o) => o?.outcome === 'written'));
   /**
    * THE NEXT ADDRESS, said while the one being left still binds: live to the members, and on the lane where this device
    * signs. Throws when it could not be announced.
    * @param {string} c  the circle
    * @param {Uint8Array} seed  the next circle root
-   * @returns {Promise<boolean>} false when the next address could not be proven, and nothing was said
+   * @returns {Promise<'told'|'held'|false>} 'told': a member was reached, or it is on the lane; 'held': it waits here;
+   *   false when the next address could not be proven, and nothing was said
    */
   const introduceNext = async (c, seed) => {
     const ann = nextAnnouncement(c, seed);
     if (!ann) return false;
-    await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: c, announcements: [ann] });
+    const live = reached(await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: c, announcements: [ann] }));
     await callSkill('pinboard', 'recordCircleAddressAnnouncement', {
       groupId: c, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof,
       ...(ann.primary ? { primary: true } : {}),
@@ -104,7 +108,7 @@ export function createAddressIntroductions({
       payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true }, actor: ann.memberWebid,
     }).catch((err) => { console.warn(`[ceremony] the next address was not said on the lane in ${c}: ${err?.message ?? err}`); return null; }) : null;
     if (!said) console.warn(`[ceremony] the next address in ${c} rides the live announce only`);
-    return true;
+    return live || said ? 'told' : 'held';
   };
 
   /**
@@ -113,7 +117,8 @@ export function createAddressIntroductions({
    * own row: the address it presents is not on it, and one it left is not retired there (a left address that was retired
    * was introduced past, by whichever device re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is signed by the new
    * address, which no member admits yet. It throws when nothing went out, so the caller does not rotate either.
-   * NOT DONE HERE: the left address is not retired (that takes the phrase, which a later try does not have).
+   * NOT DONE HERE: the left address is not retired (owedRetirements.js does, once this says a member was reached).
+   * @returns {Promise<boolean>} true when a member was reached; false when there was nothing to say, or it waits here
    */
   const introduceLeftAgain = async (circleId, leftHere) => {
     const here = circleAddressFor(circleId);
@@ -123,6 +128,17 @@ export function createAddressIntroductions({
     const retired = new Set((mine?.retiredAddresses ?? []).map((x) => x?.address));
     const from = leftHere.filter((a) => !retired.has(a)).at(-1);
     if (!mine || !from || live(mine).includes(here)) return false;
+    return sayFromLeft(circleId, from, { rows, mine, live });
+  };
+  /** Said again from a left address the members still admit, whatever the own row shows: it is this device's own note, and
+   *  is written when the introduction only waits here too. */
+  const tellFromLeft = async (circleId, from) => {
+    const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
+    const mine = rows.find((m) => m?.webid === circleSelfRef(circleId));
+    if (!mine) return false;
+    return sayFromLeft(circleId, from, { rows, mine, live: (m) => [m?.circleAddress, ...(m?.circleAddresses ?? [])].filter(Boolean) });
+  };
+  const sayFromLeft = async (circleId, from, { rows, mine, live }) => {
     const ann = currentAddressAnnouncement(circleId);
     if (!ann) throw new Error('the address presented here could not be proven');
     await rootMove.installIn([circleId], { tag: 'ceremony', when: 'at the second introduction' });
@@ -137,8 +153,8 @@ export function createAddressIntroductions({
     });
     const epoch = personas.get(pidOf(circleId))?.circleRoot?.epoch;
     await rootMove.tell({ epoch, circleIds: [circleId] });
-    return true;
+    return reached(said);
   };
 
-  return { introduceNext, introduceLeftAgain, introduceWhereTheyAnswered, addressesBehind };
+  return { introduceNext, introduceLeftAgain, tellFromLeft, introduceWhereTheyAnswered, addressesBehind };
 }

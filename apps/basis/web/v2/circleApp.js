@@ -229,7 +229,7 @@ import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
 } from '../../src/v2/deliverySettings.js';
 import { createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION } from '../../src/v2/addressFallback.js';
-import { followItemDelivery } from '../../src/v2/itemDelivery.js';
+import { followItemDelivery, listNodeItem } from '../../src/v2/itemDelivery.js';
 import { repaintItemLines } from './itemDeliveryLine.js';
 import { membersStillWithoutAddress } from '../../src/v2/missingAddresses.js';
 import { setAddressFallbackReportHook } from '@onderling-app/pinboard';
@@ -6542,6 +6542,8 @@ function renderListsInto(body, circleId) {
       if (tree) {
         body.appendChild(renderContainerCard(tree, {
           t,
+          // an entry added here that has not left this device says so, by the entry's own id (shared: followItemDelivery)
+          deliveryOf: itemDeliveryOf, itemOf: (node) => listNodeItem(node, circleId),
           onAdd: (node) => {
             // type picker: an AMBIGUOUS container (≥2 accepted types, no default) picks the type FIRST;
             // a container with a default goes straight to the input.

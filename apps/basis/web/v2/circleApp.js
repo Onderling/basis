@@ -2351,8 +2351,9 @@ function ensureCirclePodSeeded(circleId, policy) {
     .then((prod) => {
       if (!prod?.controlAgent) return prod;
       return seedCircleRoster({ callSkill: rawCallSkill, circleId, router: circleControlAgentRouter, deriveSealingKey: podSealingPublicKeyFromNetworkKey })
-        // the producer has started and its roster is seeded: one audience round (the key owner's device only)
-        .then(() => runKeyAudienceCheck({ circleId, producer: prod, callSkill: rawCallSkill }))
+        // the producer has started and its roster is seeded: one audience round (the key owner's device only), through
+        // the router's one-round-per-circle runner, never beside a round a landing started
+        .then(() => circleControlAgentRouter.audienceRound(circleId))
         .then(() => prod);
     });
 }

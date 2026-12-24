@@ -37,6 +37,29 @@ const sealedCeiling = (maxBytes) => Math.ceil(maxBytes * SEAL_GROWTH) + SEAL_FRA
 /** The most sealed text one fanned file may be: what the bucket sends at most, and what a member keeps at most. */
 export const FAN_SEALED_MAX_CHARS = sealedCeiling(FAN_FILE_MAX_BYTES);
 
+/**
+ * The largest file a device keeps as the ANSWER TO ITS OWN ASK (a file over the fan's cap stays on the poster's device;
+ * a member who taps its chip asks the poster, or the box, for it). The secure agent splits it into chunks and the
+ * reassembler holds no more than this for one payload.
+ */
+export const ASKED_FILE_MAX_BYTES = param({ key: 'circleMedia.askedFileMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5 * 1024 * 1024 });
+
+/**
+ * The files THIS DEVICE asked for, per device store: (circle, key) as circleFileId names them, to the member asked. A
+ * file over the fan's cap is kept only when it is here and comes from that member, and the ask is spent when it is kept:
+ * no member can make every phone keep a file of up to ASKED_FILE_MAX_BYTES it never asked for, and no other member can
+ * answer someone's ask first with other sealed text under the post's key (the first copy stays, so that would spoil it).
+ */
+const asksByStore = new WeakMap();
+const asksOf = (deviceBlobs) => { let m = asksByStore.get(deviceBlobs); if (!m) asksByStore.set(deviceBlobs, (m = new Map())); return m; };
+
+
+/**
+ * The most the secure agent's reassembler holds for one chunked transfer: the answer that carries a file at the asked
+ * limit (its sealed text and the answer's few fields). realAgent hands it to every shell's agent.
+ */
+export const CHUNK_TRANSFER_MAX_CHARS = sealedCeiling(ASKED_FILE_MAX_BYTES) + 64 * 1024;
+
 /** A bucket key as uploadBlob makes them (opaque, random): nothing that could name a path. */
 const KEY_SHAPE = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -76,22 +99,31 @@ const PRESIGN_SCHEME = 'circle-fan://';
  * @param {(m:{key:string, sealed:string})=>Promise<object>} a.fan  sends the sealed text to the circle's members
  * @param {number} [a.maxBytes]  the file cap (FAN_FILE_MAX_BYTES)
  */
-export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
+export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxBytes = FAN_FILE_MAX_BYTES, askedMaxBytes = ASKED_FILE_MAX_BYTES } = {}) {
   if (!deviceBlobs || typeof deviceBlobs.put !== 'function' || typeof deviceBlobs.get !== 'function') throw new Error('createFanMediaBucket: blobs {put, get} required');
   if (typeof circleId !== 'string' || !circleId) throw new Error('createFanMediaBucket: circleId required (a file is kept with its circle)');
   if (typeof fan !== 'function') throw new Error('createFanMediaBucket: fan required');
   const blobs = circleFiles(deviceBlobs, circleId);
   return {
     maxBytes,
+    askedMaxBytes,
     async put(key, sealed) {
-      if (typeof sealed !== 'string' || sealed.length > sealedCeiling(maxBytes)) {
+      if (typeof sealed !== 'string' || sealed.length > sealedCeiling(askedMaxBytes)) {
         // the code is what a person's line is read from (`mediaErrorText`); the message is for the log
-        throw Object.assign(new Error(`fan bucket: the file is over the circle's file limit (${maxBytes} bytes)`), { code: 'FILE_OVER_CAP' });
+        throw Object.assign(new Error(`fan bucket: the file is over the limit of a file in a circle (${askedMaxBytes} bytes)`), { code: 'FILE_OVER_CAP' });
       }
       // the first copy under a key stays: a key is random, so one already held here is a replay or a spoil, never a file
       if (await blobs.get(key)) throw new Error('fan bucket: this device already holds a file under that key');
       await blobs.put(key, sealed);
+      // over the fan's cap: kept here only; the post carries its chip, and a member asks this device for the bytes
+      if (sealed.length > sealedCeiling(maxBytes)) return;
       await fan({ key, sealed });
+    },
+    /** This device asks `askedRef` (the member who posted it) for the key's file in this circle: the one answer over the
+     *  fan's cap the member door keeps, and only from that member. An ask that names nobody is not noted. */
+    expect(key, askedRef) {
+      const id = circleFileId(circleId, key);
+      if (id && typeof askedRef === 'string' && askedRef) asksOf(deviceBlobs).set(id, askedRef);
     },
     /** Whether this device holds the key's sealed text (the composition's gate lets the local actor read it). */
     async holds(key) { return KEY_SHAPE.test(String(key ?? '')) && Boolean(await blobs.get(key)); },
@@ -120,20 +152,31 @@ export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxByt
  * @param {object} a
  * @param {{put:Function}} a.blobs  this device's store
  * @param {number} [a.maxBytes]
- * @returns {(m:{key:string, sealed:string}) => Promise<{kept:boolean, reason?:string}>}
+ * @returns {(m:{key:string, sealed:string}, o?:{senderRef?: () => Promise<string|null>}) => Promise<{kept:boolean, reason?:string}>}
+ *   `senderRef`: who sent it, as a member ref (asked only for a file over the fan's cap)
  */
-export function keepFannedMedia({ blobs: deviceBlobs, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
-  return async function keep(m) {
+export function keepFannedMedia({ blobs: deviceBlobs, maxBytes = FAN_FILE_MAX_BYTES, askedMaxBytes = ASKED_FILE_MAX_BYTES } = {}) {
+  return async function keep(m, { senderRef } = {}) {
     const key = m?.key; const sealed = m?.sealed;
     if (typeof key !== 'string' || !KEY_SHAPE.test(key)) return { kept: false, reason: 'bad-key' };
     if (typeof m?.circleId !== 'string' || !m.circleId) return { kept: false, reason: 'no-circle' };
     const blobs = circleFiles(deviceBlobs, m.circleId);   // kept with THAT circle: the first copy stays per circle
     if (!isSealed(sealed)) return { kept: false, reason: 'not-sealed' };
-    if (sealed.length > sealedCeiling(maxBytes)) return { kept: false, reason: 'too-big' };
+    // over the fan's cap only as the answer to this device's own ask, for that circle, up to the asked limit
+    const asked = circleFileId(m.circleId, key);
+    const big = sealed.length > sealedCeiling(maxBytes);
+    if (big) {
+      const askedOf = asksOf(deviceBlobs).get(asked);
+      if (sealed.length > sealedCeiling(askedMaxBytes) || !askedOf) return { kept: false, reason: 'too-big' };
+      let from = null;
+      try { from = typeof senderRef === 'function' ? await senderRef() : null; } catch { from = null; }
+      if (from !== askedOf) return { kept: false, reason: 'not-asked-of' };
+    }
     // THE FIRST COPY STAYS: every member reads the key in the post, so a second copy under it is a member spoiling
     // someone's file (other sealed text, which the opener then fails on, for everyone), never a correction
     if (await blobs.get(key)) return { kept: false, reason: 'already-held' };
     await blobs.put(key, sealed);
+    if (big) asksOf(deviceBlobs).delete(asked);   // the ask is spent: the file is here
     return { kept: true };
   };
 }
@@ -146,11 +189,12 @@ export function keepFannedMedia({ blobs: deviceBlobs, maxBytes = FAN_FILE_MAX_BY
  * @param {object} a
  * @param {{put:Function}} a.blobs
  * @param {(circleId:string, addr:string)=>boolean} a.isMember
+ * @param {(circleId:string, addr:string)=>Promise<string|null>} [a.memberRefOf]  the sender as a member ref (a file over the fan's cap is kept only from the member asked)
  * @param {(reason:string)=>void} [a.onRefused]
  * @returns {(fromAddr:string, payload:object)=>Promise<void>}
  */
-export function makeCircleMediaPeerHandler({ blobs, isMember, onRefused = () => {}, maxBytes = FAN_FILE_MAX_BYTES } = {}) {
-  const keep = keepFannedMedia({ blobs, maxBytes });
+export function makeCircleMediaPeerHandler({ blobs, isMember, memberRefOf, onRefused = () => {}, maxBytes = FAN_FILE_MAX_BYTES, askedMaxBytes = ASKED_FILE_MAX_BYTES } = {}) {
+  const keep = keepFannedMedia({ blobs, maxBytes, askedMaxBytes });
   // NOT TAKEN is said, as every peer handler says it (peerRouter's verdict): a sender not on this device's roster yet (a
   // new member, folded later), a frame that is not a fanned file, a store that threw. A copy already held is taken: the
   // file is here.
@@ -163,7 +207,7 @@ export function makeCircleMediaPeerHandler({ blobs, isMember, onRefused = () => 
     try { member = typeof circleId === 'string' && typeof isMember === 'function' && (await isMember(circleId, fromAddr)) === true; } catch { member = false; }
     if (!member) { onRefused('not-a-member'); return NOT_TAKEN; }
     let r;
-    try { r = await keep(payload); } catch { onRefused('store-failed'); return NOT_TAKEN; }
+    try { r = await keep(payload, { senderRef: async () => (typeof memberRefOf === 'function' ? memberRefOf(circleId, fromAddr) : null) }); } catch { onRefused('store-failed'); return NOT_TAKEN; }
     if (r.kept) return undefined;
     onRefused(r.reason);
     return r.reason === 'already-held' ? undefined : NOT_TAKEN;
@@ -234,7 +278,9 @@ export function circleMediaAskArgs({ circleId, line, posterRef }) {
 export function circleMediaDoors({ blobs, agent, callSkill, refusedAt = () => () => {} }) {
   return {
     bytes: makeCircleMediaPeerHandler({ blobs, onRefused: refusedAt('circle-media-bytes'),
-      isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false }),
+      isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false,
+      // who answered, as the member ref the ask named (the poster): a file over the fan's cap is kept only from them
+      memberRefOf: async (cid, addr) => (await agent?.memberRowOf?.(cid, addr))?.webid ?? null }),
     request: makeCircleMediaRequestHandler({ blobs, onRefused: refusedAt('circle-media-request'),
       memberRefOf: async (cid, addr) => (await agent?.memberRowOf?.(cid, addr))?.webid ?? null,
       answer: ({ circleId, key, sealed, to }) => callSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, to }) }),

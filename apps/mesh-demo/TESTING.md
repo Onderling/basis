@@ -111,7 +111,7 @@ Phone-A peer list:            Laptop peer list (after gossip):
 
 ### Send a relay-hop message
 
-1. On Laptop: open a browser demo page (`packages/core/demo-dot.html` or similar)
+1. On Laptop: open the browser page `packages/core/mesh-chat.html`
 2. Or add a simple invoke call in the browser console once the laptop agent is connected:
    ```js
    // In the browser console, after connecting to the relay:

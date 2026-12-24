@@ -48,6 +48,8 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
   show(att.thumbnail, { pending: true });
   const args = openable ? circleMediaAskArgs({ circleId, line, posterRef: postAuthor(post) }) : null;
   if (!args) return 'thumbnail';
+  // the ask noted first: this device keeps a file over the fan's cap only as the answer to its own ask (circleMediaFan.js)
+  try { media.mediaGateway?.bucket?.expect?.(args.key, args.to[0]); } catch { /* a bucket without asks keeps what fits the fan */ }
   try { await callSkill('pinboard', 'askCircleMedia', args, { door: 'tap' }); } catch { return 'thumbnail'; }
   for (let waited = 0; waited < waitMs; waited += stepMs) {
     await sleep(stepMs);

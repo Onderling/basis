@@ -3975,6 +3975,14 @@
       "text": "This is a real join — the circle still checks you in.",
       "doc": "Note on every broadcast invite: nothing about the carrier weakens the gate."
     },
+    "invite_joined": {
+      "text": "You are in this circle.",
+      "doc": "Under a circle offered in the Nearby room when this device is already in it (the join from the offer worked); its one action opens the circle."
+    },
+    "action_open_joined": {
+      "text": "Open the circle",
+      "doc": "The one action on a Nearby room offer for a circle this device is in: opens that circle."
+    },
     "invite_expired": {
       "text": "This invitation has expired.",
       "doc": "A broadcast invite expires in minutes by design."
@@ -4398,6 +4406,10 @@
     "as_self": {
       "text": "You appear here as {{name}}.",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
+    },
+    "as_self_nobody": {
+      "text": "Nobody here sees your name: the room shows only that one more person is here.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: no name is shown to anyone."
     },
     "as_self_pick": {
       "text": "Who do you appear as here?",

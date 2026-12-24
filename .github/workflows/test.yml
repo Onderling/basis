@@ -77,7 +77,8 @@
 # every change needs (guards, doc lint, lockfile drift) and only the suites, the live-pod tier, the journeys and the
 # browser shards its changed files can reach through the workspace's imports (scripts/ci-affected.mjs). The merge
 # queue's run and every push run everything, as before. A change the graph cannot judge (the workflows, root files,
-# lockfiles, scripts/, deploy/) or a failed lookup runs everything on the PR too.
+# lockfiles, deploy/, a script a job other than `checks` runs) or a failed lookup runs everything on the PR too; a
+# script only the guards reach adds nothing beyond `checks`, one a suite imports selects that suite.
 # =============================================================================
 
 name: tests
@@ -314,6 +315,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        # some history behind the checked-out merge commit: lint-architecture-date reads the day of the last commit (not
+        # a merge) that touched docs/architecture.md; without it, it falls back to the clock and is red after midnight
+        with:
+          fetch-depth: 30
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         timeout-minutes: 10   # a runner that hangs here held the merge queue until the job's own limit

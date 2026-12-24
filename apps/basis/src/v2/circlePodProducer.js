@@ -237,6 +237,10 @@ export async function createCirclePodProducer({
   let keptPair = keptRead !== UNREADABLE && keptRead?.publicKey && keptRead?.privateKey ? keptRead : null;
   const onListed = async (pair) => {
     if (keptPair?.publicKey === pair.publicKey) return;
+    // THE ADDRESS LEFT NEVER COMES BACK: noted as banned before its pair is let go. A re-key that was cut off leaves it on
+    // the person's row, vouched for, and the rotation past it can have been made on the key lane with no producer to note
+    // the ban: the audience round then granted the new key to it, and a lost phone holds that address.
+    if (keptPair) await keyHolders.ban(keptPair.publicKey);
     try { await vault.set(ownKeySlot, JSON.stringify(pair)); keptPair = pair; }
     catch (err) { console.warn(`[circlePods] the key this device holds in circle ${circleId} could not be kept:`, err?.message ?? err); }
   };

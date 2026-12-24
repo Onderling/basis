@@ -5,9 +5,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
-import { PodClient, generateKeypair, makeOpener } from '@onderling/pod-client';
+import { PodClient, generateKeypair, makeOpener, rotateKeyEvent } from '@onderling/pod-client';
 import { createCirclePodProducer } from '../src/v2/circlePodProducer.js';
 import { storageName } from '../src/v2/storageRegister.js';
+import { checkKeyAudience } from '../src/v2/keyAudienceCheck.js';
 
 const vaultOf = () => { const m = new Map(); return { m, get: async (k) => m.get(k) ?? null, set: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } }; };
 const newPod = () => createPseudoPod({ backend: createMemoryBackend(), mode: 'standalone', deviceId: 'd' });
@@ -66,6 +67,25 @@ for (const withPod of [true, false]) describe(`the owner's own key in the circle
     s.at = generateKeypair();
     await p.controlAgent.grantRecipient({ publicKey: s.at.publicKey });
     expect(JSON.stringify([...s.vault.m.values()])).not.toContain(old.privateKey);
+  });
+
+  // The rotation past the address left is tried again at the app's start, before the circle is opened: it goes out on the
+  // key lane, with no producer to note the ban. Her row still vouches for that address (its retirement was cut off too),
+  // and a lost phone holds it.
+  it('the app closed in a re-key, the key rotated on the lane at the start: the round does not grant the address left again', async () => {
+    const s = phone({ withPod }); const old = s.at; const tablet = generateKeypair();
+    const p = await s.start({ roster: [{ webId: 'bea', publicKey: bea.publicKey }] });
+    await p.persist();
+    s.at = generateKeypair();
+    s.lane.push(rotateKeyEvent({ groupId: 'c1', priorEvents: s.lane, recipients: [bea.publicKey, s.at.publicKey] }).event);
+    const rows = [{ webid: 'anna', circleAddress: s.at.publicKey, vouchedAddresses: [old.publicKey, s.at.publicKey, tablet.publicKey] }, { webid: 'bea', circleAddress: bea.publicKey }];
+    for (const start of ['the first start', 'the start after it']) {
+      const q = await s.start();
+      expect(await checkKeyAudience({ circleId: 'c1', producer: q, storagePosture: 'p2', memberStatusOf: async () => 'in', rowsOf: async () => rows, keyOfAddress: (a) => a })).toMatchObject({ checked: true });
+      const f = await file(q);
+      expect([f.version, ...[s.at, tablet, bea, old].map((k) => opens(k, f))], `${start}: her phone, her tablet and Bea read, the address left does not`).toEqual([2, true, true, true, false]);
+      expect(s.lane.filter((e) => e.version === 2).flatMap((e) => e.recipients), 'nor by the lane').not.toContain(old.publicKey);
+    }
   });
 
   it('the controller key of an older build is taken out of the key once, with one rotation, and leaves the vault', async () => {

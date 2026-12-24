@@ -102,6 +102,7 @@ import { makeCircleMembraneOpts, makeCircleGroupsIndex } from '../basis/src/v2/c
 import { makeMemberOverrideStoreRN } from './src/core/circleStoresRN.js';
 import { runPendingForget, markerVaultOver } from '../basis/src/v2/enrolForgets.js';
 import Constants from 'expo-constants';
+import { StartLineCover, leaveStartLine } from './src/rn/StartLineCover.js';
 
 // THE SIGNATURE CHECK: libsodium's C over JSI behind the one strict rule. The kernel takes it only after it agreed on
 // the edge-case vectors and on an honest and a tampered signature; until then (and on a refusal) tweetnacl answers.
@@ -147,6 +148,9 @@ export default function App() {
   //                  a fresh one.
   //  - 'dismissed' — proceed with the normal boot path.
   const [firstRun, setFirstRun] = useState('checking');
+  // a first screen without the tab bar (the welcome, a restore or start-over page): the start's logo has nothing to
+  // land on, so it goes; once gone it stays gone for this start
+  useEffect(() => { if (['show', 'restart', 'startover', 'restore'].includes(firstRun)) leaveStartLine(); }, [firstRun]);
   // Bulletin design (2026-07): system fonts only — the Source Serif
   // useFonts load is gone with the linen theme.
   // there is no separate classic chat shell as a
@@ -839,6 +843,8 @@ export default function App() {
         <ConfirmWindowHost />
         {/* last, over everything: the stop after a restart-required result — no close, no input */}
         <RestartRequiredScreen visible={restartStop} />
+        {/* the start: the logo until the first screen is there, then its line becomes the tab bar's edge */}
+        <StartLineCover />
       </View>
       </ThemeProvider>
     </SafeAreaProvider>

@@ -21,6 +21,7 @@
 import * as FileSystem from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { localFileStamp } from '../../../basis/src/v2/localFileStamp.js';   // the person's own clock, shared with every shell
+import { fileOpenWords } from '../../../basis/src/v2/circleFileView.js';
 
 /**
  * Sanitise + stamp a filename so saves don't collide.  Replaces
@@ -157,9 +158,5 @@ export async function sweepCircleFileCopies({ fs = FileSystem } = {}) {
   return true;
 }
 
-/** The words for a file that did not open (it opened: nothing to say, the viewer shows it). */
-export function fileOpenWords(r) {
-  if (r?.ok) return null;
-  const key = { 'not-here': 'media.open.not_here', 'asked': 'media.open.asked', 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
-  return { key, params: { error: r?.error ?? '' } };
-}
+/** The words for a file that did not open: the one map both shells read (src/v2/circleFileView.js). */
+export { fileOpenWords };

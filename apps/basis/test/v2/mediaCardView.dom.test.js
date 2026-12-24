@@ -137,6 +137,17 @@ describe('media chip — full-image [View] affordance', () => {
     expect(status.textContent).toBe('circle.media.view.error');
   });
 
+  it("a file not held says what happened, the phone's words (web = mobile): asked of its poster, or not here", async () => {
+    for (const [error, key] of [['asked', 'media.open.asked'], ['not-here', 'media.open.not_here']]) {
+      resetBody();
+      const chip = renderChip({ openFull: () => Promise.reject(new Error(error)) });
+      chip.querySelector('.cc-media-view').click();
+      await flush();
+      const status = document.querySelector('.cc-media-lightbox .cc-media-lightbox__status--error');
+      expect(status?.textContent, error).toBe(key);
+    }
+  });
+
   it('an async-rejected openFull degrades the same quiet way', async () => {
     resetBody();
     const chip = renderChip({ openFull: () => Promise.reject(new Error('gate denied')) });

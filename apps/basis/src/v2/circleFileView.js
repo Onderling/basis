@@ -127,3 +127,15 @@ export async function forgetPostFiles({ media, post, result }) {
   }
   return forgot;
 }
+
+/**
+ * The words for a circle file that did not open, one map for both shells (the phone's file card and web's viewer):
+ * `{ key, params }`, or null when it opened (the viewer shows it). `r` is a read's result (`{ ok, error }`).
+ */
+export function fileOpenWords(r) {
+  if (r?.ok) return null;
+  const key = { 'not-here': 'media.open.not_here', 'asked': 'media.open.asked', 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
+  return { key, params: { error: r?.error ?? '' } };
+}
+/** The errors a read of a file this device does not hold ends in: what the viewer says by name, not as a failure. */
+export const FILE_NOT_HELD_ERRORS = Object.freeze(['asked', 'not-here']);

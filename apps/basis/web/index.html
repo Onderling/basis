@@ -9,6 +9,11 @@
          webOwnOrigin.test.js holds the hash to the script. -->
     <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-DlmXtjNvDMi/ohTi1lwoAZ0TRvFYf95HRvkvPX8rx4A=' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'" />
     <title>Basis — Onderling</title>
+    <!-- The app's icon: the disc with the line low in it. The files are in web/public, copied as they are into the
+         build, and named relative so the page works under any path it is served from. -->
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <!-- Bulletin design (2026-07): system fonts only — the Google-Fonts
          Source Serif download is gone with the linen theme (theme-linen.js). -->
     <link rel="stylesheet" href="./v2/theme.css" />

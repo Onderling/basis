@@ -91,6 +91,11 @@ once. Whoever takes that box has the account, as if they had the paper.
 
 What you do: treat such a box as you treat the paper.
 
+Whose key a box holds depends on what it runs. A box that runs your account (your companion: your always-on device)
+holds your key, as above. A box shared by a household that runs the household bot holds the bot's own key, never a
+member's: whoever takes it can act as the bot in the circles it is in, not as any of you. A box that runs both holds
+both, and taking it gives both.
+
 ## An old vote whose admin has left
 
 When an admin closes a vote, the closing names the members it counted, and the vote stays decided on those members:
@@ -113,6 +118,11 @@ When two members change the same part of a task at almost the same time, for exa
 device keeps only one of the two: the one made last. The other is gone, and nobody is told. Changes to different parts
 are both kept: one person renames a task while another moves its date, and the task has the new title and the new date.
 A task marked done stays done when a change made to it earlier reaches a device later.
+
+The order of changes is kept by a counter each device sends along. A member whose app has been altered can still send a
+counter set a little ahead, and so make their change to a part of a task outlast the changes others make after it.
+How far ahead is limited: a counter set far into the future is refused by every other device, and that change does not
+arrive at all.
 
 What you do: in a busy moment, let one person change the title, the date or the notes of a task at a time. A lost
 change can simply be made again.
@@ -142,6 +152,12 @@ you for the file, or the circle's box, which keeps the circle's files for those 
 device or the box is on and connected. A file is kept on each device that received it; deleting your post deletes the
 file on your own device only, and a member who already had it keeps it, as they keep the words of the post. A member
 who is removed from the circle keeps the files they already had.
+
+A bigger file, up to 5 MB (a song, a PDF), is not sent to anyone when you post it: it stays on your device, and the
+post shows it to the members. A member who taps it asks your device for it, and it comes to them alone, while both
+devices are on and connected. The circle's box does not keep these, so when your device is off nobody can get the file
+until it is on again. A member's device keeps such a file only when it asked for it. A file over 5 MB cannot be posted
+in a circle.
 
 What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
 

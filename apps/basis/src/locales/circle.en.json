@@ -219,8 +219,8 @@
           "doc": "Join wizard: present the address used in another circle ({{name}} = that circle)."
         },
         "hint": {
-          "text": "The connection point cannot see that your circles belong together. Members who are in both circles can.",
-          "doc": "Join wizard: the honest sentence about a new address. It hides the link from the relay, not from members of both circles."
+          "text": "Other connection points and members of only one circle cannot see that your circles belong together. The connection point you share with both circles can, and so can members who are in both.",
+          "doc": "Join wizard: the honest sentence about a new address. It hides the link from other relays and from members of one circle; a relay both circles share sees it over one socket, as do members of both circles."
         },
         "hint_same": {
           "text": "The connection point and the members of both circles see that this is the same person.",
@@ -315,8 +315,8 @@
       "doc": "The invite right after a circle is made, while it is being built (a few seconds): on screen at once, so nothing else is tapped meanwhile."
     },
     "nkn_kept_on": {
-      "text": "With no connection point, NKN stays on for this persona until the invite ends, so the person you invite can reach you.",
-      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so."
+      "text": "With no connection point, NKN stays on for this persona until the invite ends. The person you invite can join over it only as one of their personas with NKN on; otherwise they need a connection point.",
+      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so. Who it helps, said exactly: a join leaves over NKN only when the joiner speaks as a persona of theirs with NKN on (nothing speaks over NKN as the main identity, decisions 2026-12-03); a join as their general self needs a connection point."
     },
     "hint": {
       "text": "Scan this on the other device to join this circle.",
@@ -1664,6 +1664,20 @@
     "plus_post_ask": {
       "text": "Ask the circle: “{{text}}”?",
       "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
+    },
+    "plus_circle_confirm": {
+      "text": "Put “{{line}}” in as {{act}}?",
+      "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."
+    },
+    "plus_card_act": {
+      "calendar_addEvent": {
+        "text": "an appointment in the circle's calendar",
+        "doc": "What a \"+\" line becomes in a circle's calendar, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      },
+      "tasks_addTask": {
+        "text": "a chore for the circle",
+        "doc": "What a \"+\" line becomes in a circle's chores, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      }
     },
     "plus_circle_ask": {
       "text": "“{{line}}”: in which circle?",
@@ -3953,6 +3967,14 @@
       "text": "This is a real join — the circle still checks you in.",
       "doc": "Note on every broadcast invite: nothing about the carrier weakens the gate."
     },
+    "invite_joined": {
+      "text": "You are in this circle.",
+      "doc": "Under a circle offered in the Nearby room when this device is already in it (the join from the offer worked); its one action opens the circle."
+    },
+    "action_open_joined": {
+      "text": "Open the circle",
+      "doc": "The one action on a Nearby room offer for a circle this device is in: opens that circle."
+    },
     "invite_expired": {
       "text": "This invitation has expired.",
       "doc": "A broadcast invite expires in minutes by design."
@@ -4376,6 +4398,10 @@
     "as_self": {
       "text": "You appear here as {{name}}.",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
+    },
+    "as_self_nobody": {
+      "text": "Nobody here sees your name: the room shows only that one more person is here.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: no name is shown to anyone."
     },
     "as_self_pick": {
       "text": "Who do you appear as here?",

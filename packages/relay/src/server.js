@@ -190,6 +190,24 @@ const STANDBY_CAP_PER_ADDRESS  = param({ key: 'relay.standbyCapPerAddress', scop
 // 4× queueCap, so up to 4 saturated topics fit before global FIFO eviction
 // kicks in.
 // Parameter register (#36) — global-cap ratio + push throttle (scope:device, kind:internal).
+// What the held envelopes may weigh (Frits 2026-12-22, before a tutorial hands out our relay): the count caps let one
+// offline address hold ~50 MB (200 × 256 KB) and bounded nothing relay-wide. Over either an envelope is refused and its
+// sender told (`address-bytes-full` / `relay-bytes-full`). The operator sets them (bin/relay.js: QUEUE_BYTES_PER_ADDRESS,
+// QUEUE_BYTES_TOTAL); these are the defaults, for a small VPS: 5 MB per address, 256 MB for the whole queue.
+const DEFAULT_QUEUE_BYTES_PER_ADDRESS = param({ key: 'relay.queueBytesPerAddress', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5 * 1024 * 1024 });
+const DEFAULT_QUEUE_BYTES_TOTAL       = param({ key: 'relay.queueBytesTotal', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 256 * 1024 * 1024 });
+// What one SENDER (a socket's own address) may have standing in the queue over all its recipients (bin/relay.js:
+// QUEUE_BYTES_PER_SENDER). 32 MB holds a phone's fullest flush to offline peers (12,800 frames of ~2 KB) with room;
+// a flooder needs eight proven identities to fill the default relay, and the reverse proxy bounds those per IP.
+const DEFAULT_QUEUE_BYTES_PER_SENDER  = param({ key: 'relay.queueBytesPerSender', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 32 * 1024 * 1024 });
+// What one sender may have waiting for addresses that have not registered here (a new member's circle address is sent
+// to before it first connects): beyond it, `address-unknown`. Small, so made-up addresses fill nothing; inside the
+// sender's share and the relay-wide rule, as every other held byte.
+const DEFAULT_QUEUE_BYTES_UNKNOWN_PER_SENDER = param({ key: 'relay.queueBytesUnknownPerSender', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2 * 1024 * 1024 });
+// How long an address that registered here stays one the queue holds for after it was last seen. Past it, a message
+// for it waits only within the sender's allowance for unseen addresses, until it registers again. Longer than the
+// queue's TTL by far.
+const DEFAULT_KNOWN_ADDRESS_MS        = param({ key: 'relay.knownAddressMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30 * 24 * 60 * 60 * 1000 });
 const DEFAULT_QUEUE_CAP_RATIO  = param({ key: 'relay.queueCapRatio', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
 const DEFAULT_PUSH_THROTTLE_MS = param({ key: 'relay.pushThrottleMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });     // do not push more than once / 30s / address
 
@@ -279,6 +297,12 @@ const MIME = {
  * @param {number}   [opts.queueTtlMs]       How long to buffer messages for offline peers
  * @param {number}   [opts.queueCap=50]      Max buffered messages per (offline peer, topic) bucket. Non-publish sends share a single legacy bucket (topic=null) capped at the same value.
  * @param {number}   [opts.queueCapTotal]    Global safety-valve cap on total buffered messages per offline peer (default `queueCap * 4`). Protects against publishers flooding many distinct topics each just under the per-bucket cap.
+ * @param {number|null} [opts.queueBytesPerAddress]  Bytes one offline peer may have held (default 5 MB; null = uncapped). Over it a message is refused and its sender told `address-bytes-full`.
+ * @param {number|null} [opts.queueBytesPerSender]   Bytes one sender may have standing in the queue (default 32 MB; null = uncapped): `sender-bytes-full`.
+ *   With the whole queue full the sender holding most gives way to the others, never everyone to it.
+ * @param {number|null} [opts.queueBytesUnknownPerSender]  Of that, bytes one sender may have waiting for addresses that
+ *   have not registered here (default 2 MB; null = no limit beyond the share): `address-unknown` past it.
+ * @param {number|null} [opts.queueBytesTotal]       Bytes the whole offline queue may hold (default 256 MB; null = uncapped). Over it a message is refused and its sender told `relay-bytes-full`.
  * @param {boolean}  [opts.log=false]        Log per-message events to stdout
  * @param {object}   [opts.multiRecipientQueueOpts]  Forwarded to `MultiRecipientQueue`
  *                                                   (e.g. `{ store, defaultTimeoutMs }`).
@@ -342,6 +366,10 @@ export async function startRelay(opts = {}) {
     queueTtlMs                = DEFAULT_QUEUE_TTL,
     queueCap                  = DEFAULT_QUEUE_CAP,
     queueCapTotal,                                   // global per-addr cap (safety valve)
+    queueBytesPerAddress      = DEFAULT_QUEUE_BYTES_PER_ADDRESS,
+    queueBytesTotal           = DEFAULT_QUEUE_BYTES_TOTAL,
+    queueBytesPerSender       = DEFAULT_QUEUE_BYTES_PER_SENDER,
+    queueBytesUnknownPerSender = DEFAULT_QUEUE_BYTES_UNKNOWN_PER_SENDER,
     log                       = false,
     multiRecipientQueue       = undefined,
     multiRecipientQueueOpts   = undefined,
@@ -586,17 +614,29 @@ export async function startRelay(opts = {}) {
    * capped at `queueCap`, a global per-address safety valve, a push-wake hook,
    * and periodic (timer-driven) eviction rather than lazy-on-write.
    */
+  /**
+   * address → when it last proved itself here. The queue holds only for these: a message for an address that
+   * never registered on this relay could never be drained here, and holding it was the cheap way to fill the
+   * relay (made-up addresses, second opinion 2026-12-22). Seeded below from what a restarted relay still holds.
+   */
+  const knownAddresses = new Map();
   const forwardQueue = new ForwardQueue({
     ttlMs:         queueTtlMs,
     topicAware:    true,
     queueCap,
     queueCapTotal: effectiveQueueCapTotal,
+    queueBytesPerAddress,
+    queueBytesTotal,
+    queueBytesPerSender,
+    queueBytesUnknownPerSender,
+    acceptsFor:    (to) => knownAddresses.has(to),
     evictOnWrite:  false,
     onWake:        (to) => tryWakePush(to),
     // Deferred by an arrow: tellSenderWeGaveUp is declared below, and only ever CALLED later.
     onGiveUp:      (info) => tellSenderWeGaveUp(info),
     store:         forwardStore,
   });
+  for (const address of forwardQueue.addresses()) knownAddresses.set(address, Date.now());
   /**
    * address → groupId — the relay's ONE surviving membership map, and it survives for exactly one
    * reader: the Phase 2A `msgsPerDay` quota on the `send` path (below), which has to know whose
@@ -680,10 +720,11 @@ export async function startRelay(opts = {}) {
     } catch { /* the sender's socket raced a close; their own state still covers it */ }
   };
 
-  const deliverOrEnqueue = (to, envelope, topic) =>
+  const deliverOrEnqueue = (to, envelope, topic, sender) =>
     forwardQueue.deliverOrEnqueue(to, envelope, {
       socket: holderOf(to),
       topic,
+      sender,   // whose share the held bytes stand to: the sending socket's own address
       // Per-message wake-gate: an envelope stamped `noWake` (routine governance
       // votes/resolves, reports — the sender consulted `governanceWakeHint`) is
       // still hold-forwarded, but must NOT fire a push wake. Only a decision
@@ -966,6 +1007,7 @@ export async function startRelay(opts = {}) {
 
         if (registeredAddress === null) registeredAddress = address;   // first one is the socket's own
         registeredAddresses.add(address);
+        knownAddresses.set(address, Date.now());
         const role = takeAddress(address, socket, pendingPrimary.get(address) === true, pendingStandby.get(address) === true);
         if (role === 'standby') logLine(`[relay] standby     ${shortId(address)} (another socket holds it)`);
         else clients.set(address, socket);
@@ -1059,7 +1101,7 @@ export async function startRelay(opts = {}) {
           // RELAY_VERBOSE=1 is set.
           logHop({ kind: 'send', from: registeredAddress, to, envelope });
         }
-        deliverOrEnqueue(to, envelope, topic);
+        deliverOrEnqueue(to, envelope, topic, registeredAddress);
         return;
       }
 
@@ -1238,6 +1280,9 @@ export async function startRelay(opts = {}) {
   // ── Evict stale queued messages periodically ───────────────────────────────
   const evictTimer = setInterval(() => {
     forwardQueue.evictExpired();
+    const forgetBefore = Date.now() - DEFAULT_KNOWN_ADDRESS_MS;
+    const live = new Set(clients.keys());
+    for (const [address, seen] of knownAddresses) if (seen < forgetBefore && !live.has(address)) knownAddresses.delete(address);
   }, 60_000);
   evictTimer.unref();
 

@@ -88,7 +88,7 @@ export function nearbyMenu({ visibility = null, allows = {}, can = {} } = {}) {
   return {
     titleKey: 'circle.nearbyScreen.menu_title',
     here: { titleKey: 'circle.nearbyScreen.menu_here', choices, selected: nearbyHereNow(visibility) },
-    show: { titleKey: 'circle.nearbyScreen.menu_show', appearAsKey: 'circle.nearbyScreen.menu_appear_as', changeKey: 'circle.nearbyScreen.menu_change', cardKey: 'circle.nearbyScreen.menu_card' },
+    show: { titleKey: 'circle.nearbyScreen.menu_show', changeKey: 'circle.nearbyScreen.menu_change', cardKey: 'circle.nearbyScreen.menu_card' },
     chat: { on: chatOn, labelKey: 'circle.nearbyScreen.allow_chat', offKey: chatOn ? null : 'circle.nearbyScreen.menu_chat_off' },
     introKey: 'circle.nearbyScreen.menu_intro_again',
   };

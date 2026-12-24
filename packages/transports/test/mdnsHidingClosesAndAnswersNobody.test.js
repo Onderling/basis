@@ -117,6 +117,22 @@ describe('hiding on Nearby: no open link to a stranger, no answer to a hello', (
       'a link once A stops hiding').toBe(true);
   });
 
+  it('a link closed by going into hiding comes back when hiding ends (both announced all along)', async () => {
+    // Two phones, 2026-12-24: Handle, then Nobody (the link closed, as it must), then Handle again: the other phone
+    // never listed it. Neither record was new, so nothing was reported again and nobody dialled.
+    const discovery = createLoopbackDiscovery();
+    const A = await device(discovery, []);
+    const C = await device(discovery, []);
+    await A.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    await C.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    expect(await settle(() => C.connectedPeers().includes(A.lanAddress)), 'linked first').toBe(true);
+    A.setHiding?.(true);
+    expect(await settle(() => !C.connectedPeers().includes(A.lanAddress), 80), 'the link closes').toBe(true);
+    A.setHiding?.(false);
+    expect(await settle(() => C.connectedPeers().includes(A.lanAddress) && A.connectedPeers().includes(C.lanAddress)),
+      'linked again once A stops hiding').toBe(true);
+  });
+
   it('out of hiding it answers again (the same caller, the same record)', async () => {
     const discovery = createLoopbackDiscovery();
     const A = await device(discovery, []);

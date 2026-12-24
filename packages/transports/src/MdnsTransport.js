@@ -177,9 +177,10 @@ export class MdnsTransport extends Transport {
   #hiding       = false;
   // connectionId of a link a SIBLING whisper bound (an entry with `sibling: true`): kept when this device hides
   #siblingConns = new Set();
-  // pubKey → the discovery skipped while hiding. A record is reported once, so the dial waits here until hiding ends
-  // (opening the view hides for a moment before the level is read: two phones, 2026-12-24, both Visible, both alone).
-  #heldBack     = new Map();
+  // pubKey → its last announced record ({host, port, pubKey, name}). A record is reported once, so when hiding ends
+  // every one without a link is dialled from here: one skipped while hiding (opening the view hides for a moment before
+  // the level is read), and one whose link going into hiding closed (two phones, 2026-12-24: both Visible, both alone).
+  #records      = new Map();
   // pubKey → ms timestamp of last successful send or inbound frame — used
   // by routing to detect zombie TCP connections (present in the maps but
   // not actually delivering).  A value of 0 means "never seen activity".
@@ -406,7 +407,7 @@ export class MdnsTransport extends Transport {
     for (const hs of this.#handshakes.values()) clearTimeout(hs.timer);
     this.#handshakes.clear();
     this.#dialling.clear();
-    this.#heldBack.clear();
+    this.#records.clear();
     this.#channels.clear();
     for (const connId of [...this.#ownBound.keys(), ...this.#peerBound.keys()]) this.#forgetWhisper(connId);
     this.#mine.clear(); this.#theirTags.clear();
@@ -447,10 +448,10 @@ export class MdnsTransport extends Transport {
     if (next === this.#hiding) return;
     this.#hiding = next;
     if (!next) {
-      // out of hiding: dial whoever announced while this device hid (their record will not be reported again)
-      const held = [...this.#heldBack.values()];
-      this.#heldBack.clear();
-      for (const found of held) void this.#serviceDiscovered(found, { afterHiding: true });
+      // out of hiding: dial every announced device without a link (its record will not be reported again)
+      for (const found of [...this.#records.values()]) {
+        if (!this.#pubKeyToConn.has(found.pubKey)) void this.#serviceDiscovered(found, { afterHiding: true });
+      }
       return;
     }
     for (const connId of new Set([...this.#connToPubKey.keys(), ...this.#pending, ...this.#handshakes.keys()])) {
@@ -588,11 +589,12 @@ export class MdnsTransport extends Transport {
 
   // ── Private ────────────────────────────────────────────────────────────────
 
-  // `afterHiding`: a record held back while this device hid, dialled now. Its peer may have dialled us then and got no
+  // `afterHiding`: an announced record without a link, dialled as hiding ends. Its peer may have dialled us then and got no
   // answer, and it dials from a record reported once: it will not try again, so the tiebreaker does not apply.
   async #serviceDiscovered({ host, port, pubKey, name }, { afterHiding = false } = {}) {
     console.log('[MdnsTransport] ServiceDiscovered:', pubKey?.slice(0,12), host, port);
     if (pubKey === this.#lanKey) { console.log('[MdnsTransport] skipping self'); return; }
+    if (typeof pubKey === 'string' && pubKey) this.#records.set(pubKey, { host, port, pubKey, name });
     if (typeof pubKey === 'string' && pubKey) {
       const fresh = !this.#announced.has(pubKey);
       this.#announced.set(pubKey, typeof name === 'string' ? name : null);
@@ -610,7 +612,6 @@ export class MdnsTransport extends Transport {
     // Hiding: no new link to anyone. A sibling already held passed above (its stale-socket redial included).
     if (this.#hiding && !this.#pubKeyToConn.has(pubKey)) {
       console.log('[MdnsTransport] hiding: not dialling');
-      this.#heldBack.set(pubKey, { host, port, pubKey, name });
       return;
     }
     // Tiebreaker — but only when BOTH sides can see each other. It exists to stop two peers opening
@@ -655,7 +656,7 @@ export class MdnsTransport extends Transport {
         if (!key && typeof name === 'string') {
           for (const [k, n] of this.#announced) if (n === name) { key = k; break; }
         }
-        if (key) this.#heldBack.delete(key);
+        if (key) this.#records.delete(key);
         if (key && this.#announced.delete(key)) this.emit('peer-unannounced', key);
       }),
 

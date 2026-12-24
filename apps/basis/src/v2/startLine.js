@@ -21,6 +21,14 @@ export const START_LINE_MS = param({ key: 'display.startLineMs', scope: PARAM_SC
  */
 export const START_LINE_WAIT_MS = param({ key: 'display.startLineWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6000 });
 
+/**
+ * From where in the move taps reach the screen (0 to 1). Until then the paper hides the screen, so a tap would land on
+ * something the person cannot see (a Remove, a Leave): the cover takes it. From here the paper fades and the screen
+ * shows, so taps pass. A cover that never moves (less motion, a screen without the bar, the wait's floor) is gone at
+ * once and takes nothing.
+ */
+export const START_LINE_TAPS_FROM = 0.8;
+
 /** The logo's proportions (its 72-point drawing): the line's top and height, and the chord it makes in the disc. */
 const LINE_TOP = 48 / 72;
 const LINE_HEIGHT = 6 / 72;
@@ -61,7 +69,7 @@ export function startLineFrames({ width, height, barTop }) {
     { at: 0, line: { ...line }, tone: 'ink', disc: 1, cover: 1 },
     { at: 0.2, line: { ...line }, tone: 'ink', disc: 0, cover: 1 },
     { at: 0.45, line: out, tone: 'ink', disc: 0, cover: 1 },
-    { at: 0.8, line: ground, tone: 'ink', disc: 0, cover: 0.6 },
+    { at: START_LINE_TAPS_FROM, line: ground, tone: 'ink', disc: 0, cover: 0.6 },
     { at: 1, line: { ...ground }, tone: 'line', disc: 0, cover: 0 },
   ];
 }

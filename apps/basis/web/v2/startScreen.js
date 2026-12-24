@@ -7,7 +7,7 @@
  * open, the start-over page): the cover goes at once. Either happens once; a start that says neither loses the cover
  * after START_LINE_WAIT_MS. Paint only: what moves where, and when it does not move, is the shared file's.
  */
-import { START_LINE_MS, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from '../../src/v2/startLine.js';
+import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from '../../src/v2/startLine.js';
 
 let _done = false;
 /** The shared frames' tones, as this shell's colour tokens. */
@@ -49,6 +49,8 @@ export function landStartLine(bar) {
   // the line is placed by left/top/width/height from here on, not by the stylesheet's percentages
   line.animate(frames.map((f) => ({ offset: f.at, left: px(f.line.left - box.left), top: px(f.line.top - box.top), width: px(f.line.width), height: px(f.line.height), backgroundColor: TONE[f.tone] })), timing);
   disc.animate(frames.map((f) => ({ offset: f.at, opacity: f.disc })), timing);
+  // the cover takes taps while the paper hides the screen; once it fades, taps reach the screen the person now sees
+  setTimeout(() => { el.style.pointerEvents = 'none'; }, START_LINE_MS * START_LINE_TAPS_FROM);
   const paper = paperEl.animate(frames.map((f) => ({ offset: f.at, opacity: f.cover })), timing);
   paper.finished.then(() => el.remove(), () => el.remove());
 }

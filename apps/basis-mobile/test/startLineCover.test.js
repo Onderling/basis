@@ -24,7 +24,11 @@ describe('the phone start', () => {
     expect(cover).toMatch(/startLineFrames\(/);
     expect(cover).toMatch(/startLinePlays\(\{ reducedMotion/);
     expect(cover).toMatch(/AccessibilityInfo\.isReduceMotionEnabled/);
-    expect(cover).toMatch(/pointerEvents="none"/);
+    // taps are taken while the paper hides the screen, and pass from START_LINE_TAPS_FROM on
+    expect(cover).not.toMatch(/pointerEvents="none"/);
+    expect(cover).toMatch(/pointerEvents=\{passTaps \? 'none' : 'auto'\}/);
+    expect(cover).toMatch(/onStartShouldSetResponder=\{\(\) => !passTaps\}/);
+    expect(cover).toMatch(/START_LINE_MS \* START_LINE_TAPS_FROM/);
   });
 
   it('is reached: App.js covers the app and leaves it on the first-run screens; the tab frame lands the line', () => {

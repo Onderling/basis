@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { START_LINE_MS, startLinePlays, startLogo, startLineFrames } from '../../src/v2/startLine.js';
+import { START_LINE_MS, START_LINE_TAPS_FROM, startLinePlays, startLogo, startLineFrames } from '../../src/v2/startLine.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const css = readFileSync(resolve(root, 'web/v2/circle.css'), 'utf8');
@@ -36,6 +36,13 @@ describe('the start, as the shared file says it', () => {
     for (let i = 1; i < frames.length; i += 1) expect(frames[i].at).toBeGreaterThan(frames[i - 1].at);
   });
 
+  it('takes taps while the paper hides the screen, and lets them through once it fades', () => {
+    // a tap on a screen the person cannot see could land on a Remove or a Leave
+    const frames = startLineFrames({ width: 390, height: 780, barTop: 700 });
+    for (const f of frames.filter((x) => x.at < START_LINE_TAPS_FROM)) expect(f.cover, `at ${f.at}`).toBe(1);
+    expect(frames.find((f) => f.at === START_LINE_TAPS_FROM)?.cover).toBeLessThan(1);
+  });
+
   it('the disc is 28% of the shorter side, between 72 and 120 points, the line low in it', () => {
     expect(startLogo({ width: 390, height: 780 }).disc.size).toBe(109);
     expect(startLogo({ width: 200, height: 300 }).disc.size).toBe(72);
@@ -48,7 +55,8 @@ describe('the start, as the shared file says it', () => {
   it('circle.css draws the logo where the shared file places it (the page draws it before any script)', () => {
     expect(css).toMatch(/\.start-line__logo \{[^}]*width: clamp\(72px, 28vmin, 120px\); height: clamp\(72px, 28vmin, 120px\)/);
     expect(css).toMatch(/\.start-line__line \{[^}]*left: 5%; width: 90%; top: calc\(100% \* 48 \/ 72\); height: max\(2px, calc\(100% \* 6 \/ 72\)\)/);
-    expect(css).toMatch(/\.start-line \{[^}]*pointer-events: none/);
+    // the cover takes taps from the first paint: nothing under it can be pressed unseen
+    expect(css).toMatch(/\.start-line \{[^}]*pointer-events: auto/);
     expect(html).toMatch(/<div id="start-line" class="start-line" aria-hidden="true">/);
   });
 
@@ -84,6 +92,23 @@ describe('the web paints the start (web/v2/startScreen.js)', () => {
     mod.landStartLine(bar(700));
     expect(animate).not.toHaveBeenCalled();
     expect(document.getElementById('start-line')).toBeNull();
+  });
+
+  it('the cover takes taps until the paper fades, then lets them through', () => {
+    vi.useFakeTimers();
+    try {
+      motion(false);
+      for (const sel of ['.start-line__line', '.start-line__disc', '.start-line__paper']) {
+        document.querySelector(sel).animate = () => ({ finished: new Promise(() => {}) });
+      }
+      const el = document.getElementById('start-line');
+      mod.landStartLine(bar(700));
+      expect(el.style.pointerEvents).not.toBe('none');
+      vi.advanceTimersByTime(START_LINE_MS * START_LINE_TAPS_FROM - 1);
+      expect(el.style.pointerEvents).not.toBe('none');
+      vi.advanceTimersByTime(1);
+      expect(el.style.pointerEvents).toBe('none');
+    } finally { vi.useRealTimers(); }
   });
 
   it('otherwise the line moves to the bar\'s top, once, and the cover goes when the move is over', async () => {

@@ -6,11 +6,12 @@
  * `landStartLine(barTop)` when its bar is laid out: the line runs out, sinks onto the bar's top edge and the cover goes.
  * `leaveStartLine()` is for a start whose first screen has no bar (the welcome, the restore or start-over page): the
  * cover goes at once. Either happens once per start; a start that says neither loses the cover after START_LINE_WAIT_MS.
- * With "remove animations" set on the phone it does not move. Paint only.
+ * With "remove animations" set on the phone it does not move. While its paper hides the screen it takes taps (nothing
+ * unseen can be pressed); from START_LINE_TAPS_FROM in the move they pass. Paint only.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AccessibilityInfo, StyleSheet, View } from 'react-native';
-import { START_LINE_MS, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
+import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
 import { useTheme } from '../screens/v2/themeContext.js';
 
 // once per start: the state lives as long as the JS does
@@ -36,6 +37,8 @@ export function StartLineCover() {
   const [state, setLocal] = useState(_state);
   const [box, setBox] = useState(null);   // the cover's own place in the window
   const [done, setDone] = useState(_state.at === 'gone');
+  // taps are the cover's while its paper hides the screen; from START_LINE_TAPS_FROM in the move they reach the screen
+  const [passTaps, setPassTaps] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
   const self = useRef(null);
 
@@ -49,12 +52,14 @@ export function StartLineCover() {
     if (state.at === 'gone') { setDone(true); return undefined; }
     if (state.at !== 'land' || !box) return undefined;
     let alive = true;
+    let pass = null;
     Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).catch(() => false).then((reducedMotion) => {
       if (!alive) return;
       if (!startLinePlays({ reducedMotion: !!reducedMotion })) { setDone(true); return; }
       Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: false }).start(() => { if (alive) setDone(true); });
+      pass = setTimeout(() => { if (alive) setPassTaps(true); }, START_LINE_MS * START_LINE_TAPS_FROM);
     });
-    return () => { alive = false; };
+    return () => { alive = false; clearTimeout(pass); };
   }, [state, box, progress]);
 
   if (done) return null;
@@ -77,7 +82,7 @@ export function StartLineCover() {
     coverOpacity = along((f) => f.cover);
   }
   return (
-    <View ref={self} onLayout={onLayout} pointerEvents="none" style={StyleSheet.absoluteFill} testID="start-line"
+    <View ref={self} onLayout={onLayout} pointerEvents={passTaps ? 'none' : 'auto'} onStartShouldSetResponder={() => !passTaps} style={StyleSheet.absoluteFill} testID="start-line"
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {box ? (
         <>

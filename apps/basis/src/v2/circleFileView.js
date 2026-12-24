@@ -37,25 +37,51 @@ export const postAuthor = (post) => post?.source?.from ?? post?.createdBy ?? nul
 export async function viewCircleFile({ media, att, post, circleId, callSkill, show,
   waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
   const line = att?.source;
-  const open = async () => {
-    const { bytes, media: meta } = await media.openFullImage(line);
-    // the receiver's type, never the poster's: an svg or a page declared by the poster is no picture here (openableMime)
-    show(`data:${openableMime(meta?.mime || att?.mime || 'image/jpeg')};base64,${bytesToStdB64(bytes)}`, { pending: false });
-  };
+  // the receiver's type, never the poster's: an svg or a page declared by the poster is no picture here (openableMime)
+  const paint = ({ bytes, media: meta }) => show(`data:${openableMime(meta?.mime || att?.mime || 'image/jpeg')};base64,${bytesToStdB64(bytes)}`, { pending: false });
+  const open = async () => paint(await media.openFullImage(line));
   const openable = !!(media && line && typeof line === 'object' && line.enc);
   if (openable) { try { await open(); return 'opened'; } catch { /* not held here, or denied: the thumbnail below */ } }
   if (!att?.thumbnail) return 'none';
   show(att.thumbnail, { pending: true });
   const args = openable ? circleMediaAskArgs({ circleId, line, posterRef: postAuthor(post) }) : null;
   if (!args) return 'thumbnail';
-  // the ask noted first: this device keeps a file over the fan's cap only as the answer to its own ask (circleMediaFan.js)
+  const got = await askAndWait({ media, line, args, callSkill, waitMs, stepMs, sleep });
+  if (got === null) return 'thumbnail';
+  if (!got) return 'asked';
+  paint(got);
+  return 'arrived';
+}
+
+/**
+ * A CARD'S FILE, BY ITS LINE, held here or asked of its poster: the bytes this circle's media opens, else the member
+ * who posted the message (`posterRef`) is asked and the bytes are looked for (askAndWait). The phone's card
+ * (readCircleCardFile) and web's card View both open through here, so neither can open a file the other cannot.
+ * @returns {Promise<{res: {bytes: Uint8Array, media?: object}} | {error: 'not-here'|'asked'}>}
+ */
+export async function openCircleCardLine({ media, line, circleId, posterRef, callSkill,
+  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
+  try { const res = await media.openFullImage(line); if (res?.bytes?.length) return { res }; } catch { /* not held here: asked below */ }
+  const args = typeof callSkill === 'function' ? circleMediaAskArgs({ circleId, line, posterRef }) : null;
+  const got = args ? await askAndWait({ media, line, args, callSkill, waitMs, stepMs, sleep }) : null;
+  if (got === false) return { error: 'asked' };
+  return got ? { res: got } : { error: 'not-here' };
+}
+
+/**
+ * ASK THE POSTER AND LOOK AGAIN, the one way a tap gets a file this device does not hold (the board's picture, the
+ * conversation's card): the ask noted first, because this device keeps a file over the fan's cap only as the answer to
+ * its own ask (circleMediaFan.js); then `askCircleMedia` at the waist; then the bytes are looked for until the wait is
+ * over. Answers what opened, `false` when the ask went out and nothing came in time, `null` when the ask itself failed.
+ */
+async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, sleep }) {
   try { media.mediaGateway?.bucket?.expect?.(args.key, args.to[0]); } catch { /* a bucket without asks keeps what fits the fan */ }
-  try { await callSkill('pinboard', 'askCircleMedia', args, { door: 'tap' }); } catch { return 'thumbnail'; }
+  try { await callSkill('pinboard', 'askCircleMedia', args, { door: 'tap' }); } catch { return null; }
   for (let waited = 0; waited < waitMs; waited += stepMs) {
     await sleep(stepMs);
-    try { await open(); return 'arrived'; } catch { /* not yet */ }
+    try { const res = await media.openFullImage(line); if (res?.bytes?.length) return res; } catch { /* not yet */ }
   }
-  return 'asked';
+  return false;
 }
 
 /**
@@ -63,17 +89,20 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
  * circle's media, as base64, with the receiver's type and a name that carries its extension (openableFile). The type
  * the bytes' own record names wins over the card's, and both go through the one list. Says which branch it took.
  * A card with no caption is named by its message's own text (the message's text is the caption: the file's name).
- * @param {{card: object, media: {openFullImage: Function}|null, text?: string}} o
- * @returns {Promise<{ok: true, dataB64: string, mime: string, name: string} | {ok: false, error: 'no-media'|'no-line'|'not-here'}>}
+ * A file this device does not hold (one over the fan's cap stays with its poster) is asked of the member who posted the
+ * message (`posterRef`, the message's author), as a picture's tap asks: 'asked' when the ask went out and nothing came
+ * in time, 'not-here' when there is nobody to ask or the ask failed.
+ * @param {{card: object, media: {openFullImage: Function}|null, text?: string, circleId?: string, posterRef?: string, callSkill?: Function}} o
+ * @returns {Promise<{ok: true, dataB64: string, mime: string, name: string} | {ok: false, error: 'no-media'|'no-line'|'not-here'|'asked'}>}
  */
-export async function readCircleCardFile({ card, media, text }) {
+export async function readCircleCardFile({ card, media, text, circleId, posterRef, callSkill,
+  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
   if (typeof media?.openFullImage !== 'function') return { ok: false, error: 'no-media' };
   const snap = card?.snapshot ?? {};
   const line = snap.source && typeof snap.source === 'object' ? snap.source : null;
   if (!line) return { ok: false, error: 'no-line' };
-  let res;
-  try { res = await media.openFullImage(line); } catch { return { ok: false, error: 'not-here' }; }
-  if (!res?.bytes?.length) return { ok: false, error: 'not-here' };
+  const { res, error } = await openCircleCardLine({ media, line, circleId, posterRef, callSkill, waitMs, stepMs, sleep });
+  if (error) return { ok: false, error };
   const { mime, name } = openableFile({ mime: res.media?.mime ?? line.enc?.mime ?? snap.mime, caption: snap.caption || text });
   return { ok: true, dataB64: bytesToStdB64(res.bytes), mime, name };
 }

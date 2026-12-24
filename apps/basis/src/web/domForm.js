@@ -18,6 +18,7 @@
  */
 
 import { translatorOr } from '../locales/translatorOr.js';
+import { pickSubmits } from '../forms/pickerChoices.js';
 
 /**
  * @param {import('../forms/buildFormSpec.js').FormSpec} spec
@@ -51,8 +52,11 @@ export function renderForm(spec, ctx) {
   const form = doc.createElement('form');
   form.className = 'cc-form-body';
 
+  // a pick sends the form when it is the last open question (every other required field filled); else it selects
+  const autoSubmit = (formEl, picked) => pickSubmits(spec, Object.fromEntries(spec.fields
+    .map((f) => [f.name, formEl?.elements?.namedItem?.(f.name)?.value])), picked);
   for (const field of spec.fields) {
-    form.appendChild(renderField(field, { doc, tr, pickerFetcher, onSubmit }));
+    form.appendChild(renderField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit }));
   }
 
   const actions = doc.createElement('div');
@@ -114,12 +118,12 @@ export function renderForm(spec, ctx) {
   return wrap;
 }
 
-function renderField(field, { doc, tr, pickerFetcher, onSubmit }) {
+function renderField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit = () => true }) {
   // v0.7. — pickerSource overrides the input kind. Render a
   // clickable list whose rows pick the value + submit the form
   // immediately (the bare-/claim, bare-/done UX flow).
   if (field.pickerSource && typeof pickerFetcher === 'function') {
-    return renderPickerField(field, { doc, tr, pickerFetcher, onSubmit });
+    return renderPickerField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit });
   }
 
   const row = doc.createElement('label');
@@ -156,7 +160,7 @@ function renderField(field, { doc, tr, pickerFetcher, onSubmit }) {
  * Fetches the list at render time + renders one button per row.
  * Clicking a row sets a hidden input + auto-submits the form.
  */
-function renderPickerField(field, { doc, tr, pickerFetcher, onSubmit }) {
+function renderPickerField(field, { doc, tr, pickerFetcher, onSubmit, autoSubmit = () => true }) {
   const row = doc.createElement('div');
   row.className = `cc-form-field cc-field-picker cc-field-${field.kind}`;
   row.dataset.fieldName = field.name;
@@ -195,11 +199,14 @@ function renderPickerField(field, { doc, tr, pickerFetcher, onSubmit }) {
         btn.className = 'cc-btn cc-btn--quiet cc-picker-row';
         btn.dataset.itemId = it.id;
         btn.textContent = it.label ?? it.id;
+        btn.setAttribute('aria-pressed', String(hidden.value === String(it.id)));
         btn.addEventListener('click', () => {
           hidden.value = it.id;
-          // Submit immediately — single-pick UX.
+          for (const b of list.querySelectorAll('.cc-picker-row')) b.setAttribute('aria-pressed', String(b === btn));
           const form = btn.closest('form');
-          if (form) form.requestSubmit?.() ?? form.dispatchEvent(new Event('submit', { cancelable: true }));
+          // a required field still empty: the pick selects and waits for it; the last open question: the pick sends
+          if (!form || !autoSubmit(form, field.name)) return;
+          form.requestSubmit?.() ?? form.dispatchEvent(new Event('submit', { cancelable: true }));
         });
         list.appendChild(btn);
       }

@@ -8374,7 +8374,7 @@
   },
   "media": {
     "outgoing": {
-      "text": "📷 {{name}}",
+      "text": "{{icon}} {{name}}",
       "doc": "media P1 — the text line of an outgoing media message (the fan-out envelope carries text only for now; the local bubble also renders the sealed chip)."
     },
     "view": {
@@ -9187,6 +9187,50 @@
     }
   },
   "attach": {
+    "appt_title": {
+      "text": "What is it?",
+      "doc": "The appointment form (+ → Appointment in a circle): what the appointment is."
+    },
+    "appt_when": {
+      "text": "When?",
+      "doc": "The appointment form (+ → Appointment in a circle): the moment."
+    },
+    "appt_duration": {
+      "text": "How long (optional)",
+      "doc": "The appointment form (+ → Appointment in a circle): how long it lasts, in a person's words (\"1 hour\")."
+    },
+    "appt_location": {
+      "text": "Where (optional)",
+      "doc": "The appointment form (+ → Appointment in a circle): the place."
+    },
+    "appt_share": {
+      "text": "Also send it to (a name, optional)",
+      "doc": "The appointment form (+ → Appointment in a circle): a contact it is sent to as well."
+    },
+    "list_name": {
+      "text": "Name of the list",
+      "doc": "The new-list form (+ → New list): the list's name."
+    },
+    "list_which": {
+      "text": "Which list?",
+      "doc": "The list-item form (+ → List item): the list it goes on."
+    },
+    "list_item_text": {
+      "text": "What goes on it?",
+      "doc": "The list-item form (+ → List item): the entry's words."
+    },
+    "list_quantity": {
+      "text": "How many (optional)",
+      "doc": "The list-item form (+ → List item): how many, a whole number; empty means one."
+    },
+    "list_assignee": {
+      "text": "For whom (optional)",
+      "doc": "The list-item form (+ → List item): on a chores list, the person it is for."
+    },
+    "list_due": {
+      "text": "By when (optional)",
+      "doc": "The list-item form (+ → List item): on a chores list, the day it is due."
+    },
     "card": {
       "text": "Card",
       "doc": "P2/J4 — attach-menu label for the /embed op (attach an existing item card)."
@@ -10480,7 +10524,7 @@
       "doc": "Caption on a message carrying a file card."
     },
     "photo": {
-      "text": "📷 {{title}}",
+      "text": "{{icon}} {{title}}",
       "doc": "Caption on a message carrying a photo card."
     }
   },
@@ -11325,6 +11369,18 @@
     }
   },
   "refusal": {
+    "admin-only": {
+      "text": "Only a circle admin can do that.",
+      "doc": "A door's words for a refusal, by its code: an act only a circle admin may do (posting an announcement, the circle's code), asked by a member."
+    },
+    "attachments-need-cache": {
+      "text": "Pictures cannot be added to a post here yet. Post it without them.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with pictures on a device that has no place to keep them."
+    },
+    "attachments-too-many": {
+      "text": "That is too many pictures for one post.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with more pictures than one post carries."
+    },
     "role": {
       "text": "Your role here cannot do that: you can only look.",
       "doc": "A door's words for a refusal, by its code (the one refusal shape: {layer, code})."

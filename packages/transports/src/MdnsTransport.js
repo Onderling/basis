@@ -177,6 +177,9 @@ export class MdnsTransport extends Transport {
   #hiding       = false;
   // connectionId of a link a SIBLING whisper bound (an entry with `sibling: true`): kept when this device hides
   #siblingConns = new Set();
+  // pubKey → the discovery skipped while hiding. A record is reported once, so the dial waits here until hiding ends
+  // (opening the view hides for a moment before the level is read: two phones, 2026-12-24, both Visible, both alone).
+  #heldBack     = new Map();
   // pubKey → ms timestamp of last successful send or inbound frame — used
   // by routing to detect zombie TCP connections (present in the maps but
   // not actually delivering).  A value of 0 means "never seen activity".
@@ -403,6 +406,7 @@ export class MdnsTransport extends Transport {
     for (const hs of this.#handshakes.values()) clearTimeout(hs.timer);
     this.#handshakes.clear();
     this.#dialling.clear();
+    this.#heldBack.clear();
     this.#channels.clear();
     for (const connId of [...this.#ownBound.keys(), ...this.#peerBound.keys()]) this.#forgetWhisper(connId);
     this.#mine.clear(); this.#theirTags.clear();
@@ -442,7 +446,13 @@ export class MdnsTransport extends Transport {
     const next = on === true;
     if (next === this.#hiding) return;
     this.#hiding = next;
-    if (!next) return;
+    if (!next) {
+      // out of hiding: dial whoever announced while this device hid (their record will not be reported again)
+      const held = [...this.#heldBack.values()];
+      this.#heldBack.clear();
+      for (const found of held) void this.#serviceDiscovered(found);
+      return;
+    }
     for (const connId of new Set([...this.#connToPubKey.keys(), ...this.#pending, ...this.#handshakes.keys()])) {
       if (this.#siblingConns.has(connId)) continue;
       this.#dropConnection(connId);
@@ -578,60 +588,63 @@ export class MdnsTransport extends Transport {
 
   // ── Private ────────────────────────────────────────────────────────────────
 
+  async #serviceDiscovered({ host, port, pubKey, name }) {
+    console.log('[MdnsTransport] ServiceDiscovered:', pubKey?.slice(0,12), host, port);
+    if (pubKey === this.#lanKey) { console.log('[MdnsTransport] skipping self'); return; }
+    if (typeof pubKey === 'string' && pubKey) {
+      const fresh = !this.#announced.has(pubKey);
+      this.#announced.set(pubKey, typeof name === 'string' ? name : null);
+      // already connected (it dialled us while quiet, and now announces): it joins the room now
+      if (fresh && this.#pubKeyToConn.has(pubKey)) this.emit('peer-announced', pubKey);
+    }
+    // Mapped already: leave a live connection alone — a re-announcement is not a reason for a second socket. But a
+    // mapped connection that has gone SILENT past the freshness window may be a dead socket to a peer that
+    // restarted (its close can take minutes to reach us), and that peer, now the responder, waits for our dial:
+    // dial again, and the proven handshake re-maps the peer to the live socket (as an inbound one already does).
+    if (this.#pubKeyToConn.has(pubKey)) {
+      if (!this.isStale(pubKey)) { console.log('[MdnsTransport] already connected'); return; }
+      console.log('[MdnsTransport] mapped but silent — dialling the rediscovered peer again');
+    }
+    // Hiding: no new link to anyone. A sibling already held passed above (its stale-socket redial included).
+    if (this.#hiding && !this.#pubKeyToConn.has(pubKey)) {
+      console.log('[MdnsTransport] hiding: not dialling');
+      this.#heldBack.set(pubKey, { host, port, pubKey, name });
+      return;
+    }
+    // Tiebreaker — but only when BOTH sides can see each other. It exists to stop two peers opening
+    // duplicate sockets, and that can only happen if they can each discover the other. In ghost mode
+    // nobody can discover us, so deferring to the peer means waiting for a connection that will never
+    // come: we would list the room and connect to only the half of it that sorts above us.
+    if (this.#advertising && this.#lanKey > pubKey) {
+      console.log('[MdnsTransport] responder side, waiting for inbound');
+      return;
+    }
+
+    if (this.#dialling.has(pubKey)) return;
+    console.log('[MdnsTransport] initiating TCP connect to', host, port);
+    this.#dialling.add(pubKey);
+    try {
+      const connId = await this.#native.connect(host, port);
+      console.log('[MdnsTransport] TCP connected, connId:', connId);
+      // NOT keyed yet: the TXT record's pubKey is a claim until the listener signs our nonce with it
+      const nonce = freshNonce();
+      const eph = ephemeralKeyPair();
+      this.#startHandshake(connId, { role: 'dialler', peer: pubKey, nonce, eph });
+      await this.#sendFrame(connId, { _mdns_hello: true, _from: this.#lanKey, nonce, eph: eph.publicKey });
+    } catch (err) {
+      this.#dialling.delete(pubKey);
+      console.warn('[MdnsTransport] connect/hello failed:', err?.message);
+      this.emit('error', err);
+    }
+  }
+
   #setupEvents() {
     // Idempotent: `connect()` and `_applyDiscoverability()` both call this, and a JS reload calls it
     // again — without this guard one inbound connection was handled (and logged) up to six times.
     if (this.#eventSubs.length) return;
     this.#eventSubs.push(
       // Peer discovered via mDNS — apply tiebreaker before connecting
-      this.#emitter.addListener('MdnsServiceDiscovered', async ({ host, port, pubKey, name }) => {
-        console.log('[MdnsTransport] ServiceDiscovered:', pubKey?.slice(0,12), host, port);
-        if (pubKey === this.#lanKey) { console.log('[MdnsTransport] skipping self'); return; }
-        if (typeof pubKey === 'string' && pubKey) {
-          const fresh = !this.#announced.has(pubKey);
-          this.#announced.set(pubKey, typeof name === 'string' ? name : null);
-          // already connected (it dialled us while quiet, and now announces): it joins the room now
-          if (fresh && this.#pubKeyToConn.has(pubKey)) this.emit('peer-announced', pubKey);
-        }
-        // Mapped already: leave a live connection alone — a re-announcement is not a reason for a second socket. But a
-        // mapped connection that has gone SILENT past the freshness window may be a dead socket to a peer that
-        // restarted (its close can take minutes to reach us), and that peer, now the responder, waits for our dial:
-        // dial again, and the proven handshake re-maps the peer to the live socket (as an inbound one already does).
-        if (this.#pubKeyToConn.has(pubKey)) {
-          if (!this.isStale(pubKey)) { console.log('[MdnsTransport] already connected'); return; }
-          console.log('[MdnsTransport] mapped but silent — dialling the rediscovered peer again');
-        }
-        // Hiding: no new link to anyone. A sibling already held passed above (its stale-socket redial included).
-        if (this.#hiding && !this.#pubKeyToConn.has(pubKey)) {
-          console.log('[MdnsTransport] hiding: not dialling');
-          return;
-        }
-        // Tiebreaker — but only when BOTH sides can see each other. It exists to stop two peers opening
-        // duplicate sockets, and that can only happen if they can each discover the other. In ghost mode
-        // nobody can discover us, so deferring to the peer means waiting for a connection that will never
-        // come: we would list the room and connect to only the half of it that sorts above us.
-        if (this.#advertising && this.#lanKey > pubKey) {
-          console.log('[MdnsTransport] responder side, waiting for inbound');
-          return;
-        }
-
-        if (this.#dialling.has(pubKey)) return;
-        console.log('[MdnsTransport] initiating TCP connect to', host, port);
-        this.#dialling.add(pubKey);
-        try {
-          const connId = await this.#native.connect(host, port);
-          console.log('[MdnsTransport] TCP connected, connId:', connId);
-          // NOT keyed yet: the TXT record's pubKey is a claim until the listener signs our nonce with it
-          const nonce = freshNonce();
-          const eph = ephemeralKeyPair();
-          this.#startHandshake(connId, { role: 'dialler', peer: pubKey, nonce, eph });
-          await this.#sendFrame(connId, { _mdns_hello: true, _from: this.#lanKey, nonce, eph: eph.publicKey });
-        } catch (err) {
-          this.#dialling.delete(pubKey);
-          console.warn('[MdnsTransport] connect/hello failed:', err?.message);
-          this.emit('error', err);
-        }
-      }),
+      this.#emitter.addListener('MdnsServiceDiscovered', (found) => this.#serviceDiscovered(found)),
 
       // An announcement withdrawn (the device went Quiet, or left): it leaves the room, the connection may stay. The
       // phone reports the record by its service name, the Node backend by its key.
@@ -640,6 +653,7 @@ export class MdnsTransport extends Transport {
         if (!key && typeof name === 'string') {
           for (const [k, n] of this.#announced) if (n === name) { key = k; break; }
         }
+        if (key) this.#heldBack.delete(key);
         if (key && this.#announced.delete(key)) this.emit('peer-unannounced', key);
       }),
 

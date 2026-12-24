@@ -50,6 +50,16 @@ describe('Nearby: hiding dials nobody', () => {
     screen.close();
   });
 
+  it('the level changed to nobody with the view open: dials nobody from then on', async () => {
+    const { screen, state, now } = build();
+    screen.open(); await settle();
+    expect(now()).toBe(true);
+    state.level = 'none';
+    screen.levelChanged(); await settle();
+    expect(now()).toBe(false);
+    screen.close();
+  });
+
   it('no level chosen yet (unlisted): dials nobody', async () => {
     const { screen, now } = build({ chosen: false });
     screen.open(); await settle();

@@ -4400,8 +4400,8 @@
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
     },
     "as_self_nobody": {
-      "text": "Nobody here sees your name: the room shows only that one more person is here.",
-      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: no name is shown to anyone."
+      "text": "Nobody here sees you, and you see nobody either: names come over a link, and as nobody you open none. Your own devices stay in touch.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: the device hides as under Quiet, so nobody sees it and it sees nobody."
     },
     "as_self_pick": {
       "text": "Who do you appear as here?",

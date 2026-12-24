@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { AgentIdentity, DISCOVERABILITY } from '@onderling/core';
+import { AgentIdentity, DISCOVERABILITY, createNearbyPeerSource } from '@onderling/core';
 import { MdnsTransport } from '../src/MdnsTransport.js';
 import { createMdnsNodeBackend, createLoopbackDiscovery } from '../src/mdnsNodeBackend.js';
 import { b64Encode } from '../src/utils/base64.js';
@@ -62,6 +62,41 @@ describe('hiding on Nearby: no open link to a stranger, no answer to a hello', (
     await wait(800);
     expect(D.connectedPeers(), 'D never had a proven link to A').toEqual([]);
     expect(A.connectedPeers(), 'A holds no link to D').toEqual([]);
+  });
+
+  it('a device that hides while its record stays out (appearing as nobody) leaves the other\'s room list', async () => {
+    // Two phones, 2026-12-24: the Samsung picked "Nobody" with the room open; the Fairphone listed it by name 70 s
+    // and more. Under Nobody the record stays out (a level is chosen), so only the closed link can take the row away.
+    const discovery = createLoopbackDiscovery();
+    const A = await device(discovery, []);
+    const C = await device(discovery, []);
+    await A.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    await C.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    const room = createNearbyPeerSource({ transports: () => ({ lan: C }) });
+    let rows = [];
+    const stop = room.subscribe((r) => { rows = r; });
+    try {
+      expect(await settle(() => rows.some((r) => r.pubKey === A.lanAddress)), 'C\'s room lists A').toBe(true);
+      A.setHiding?.(true);
+      expect(await settle(() => !rows.some((r) => r.pubKey === A.lanAddress), 80), 'A\'s row leaves C\'s room').toBe(true);
+      await wait(800);
+      expect(rows.map((r) => r.pubKey), 'and does not come back while A hides').not.toContain(A.lanAddress);
+    } finally { stop(); }
+  });
+
+  it('a device seen while hiding is dialled when hiding ends (the record is reported once)', async () => {
+    // Two phones, 2026-12-24: opening the view hides for a moment (the level is not read yet, fail closed); the other
+    // phone's record arrived in that moment, was skipped, and nothing dialled it after: both Visible, both alone.
+    const discovery = createLoopbackDiscovery();
+    const C = await device(discovery, []);
+    await C.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    const A = await device(discovery, []);
+    A.setHiding?.(true);
+    await A.setDiscoverability(DISCOVERABILITY.BROWSE);
+    await wait(400);
+    expect(A.connectedPeers(), 'no link while A hides').toEqual([]);
+    A.setHiding?.(false);
+    expect(await settle(() => A.connectedPeers().includes(C.lanAddress)), 'A dials C once it stops hiding').toBe(true);
   });
 
   it('out of hiding it answers again (the same caller, the same record)', async () => {

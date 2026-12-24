@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
+import { signSpine, deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { EventLog } from '../src/eventLog.js';
@@ -21,7 +22,6 @@ const log = () => new EventLog({ initial: [], muted: [] });
 const strategy = (node, G) => strategyFromKeyLog({ events: node.keyEventStore.list(G), groupId: G, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(G).privateKey });
 const opens = (node, G, text) => { try { return strategy(node, G).open(text); } catch { return null; } };
 const seals = (node, G) => { try { return strategy(node, G).seal('daarna'); } catch { return null; } };
-const PROPS = { displayName: 'niet ik' };
 
 /** The phone's vault. `closeAt(when)`: the app closes at the write `when` names, before or after it is stored: that write,
  *  and every one after it, never comes back to the app that made it. */
@@ -48,10 +48,9 @@ const afterOneIntroduction = () => nth(OWED_RETIREMENTS_KEY, 2, 'after');
 
 /**
  * The phone (the one that signs), a box and a laptop of the same person, and Bea, an admin whose device grants too. The
- * phone revokes the laptop and is closed at `cut`. `laptopMisses`: the kinds of statement that never reach
- * the laptop, so its copy of the lane stands before them, as a thief who takes it offline has it.
+ * phone revokes the laptop and is closed at `cut`.
  */
-async function cutOff({ cut, circles = 1, withBox = true, laptopMisses = [] }) {
+async function cutOff({ cut, circles = 1, withBox = true }) {
   const relay = await startJourneyRelay(); const nodes = [];
   const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
   try {
@@ -83,16 +82,10 @@ async function cutOff({ cut, circles = 1, withBox = true, laptopMisses = [] }) {
     expect(laptop.agent.circleAddressFor(G), 'the laptop stands at the same address').toBe(old[G]);
     await openSealed(bea, G, { vault: new VaultMemory(), pod: newPod() });
     const retiredAt = async (node, c = G) => !!(await rowAt(node, c))?.retiredAddresses?.some((r) => r.address === old[c]);
-    if (laptopMisses.length) {
-      const rail = laptop.agent.membershipRail; const ingest = rail.ingest.bind(rail);
-      rail.ingest = async (c, st, ...more) => (laptopMisses.includes(st?.body?.kind) ? { ok: false, reason: 'away' } : ingest(c, st, ...more));
-    }
-
     const closed = chatVault.closeAt(cut());
     phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: Gs }).catch(() => {});
     expect(await Promise.race([closed, new Promise((res) => { setTimeout(() => res(false), 90_000); })]), 'the phone closed at the cut').toBe(true);
     expect(phone.agent.circleAddressFor(G), 'the phone has not moved').toBe(old[G]);
-    expect(laptop.agent.membershipRail.storedStatements(G).filter((s) => laptopMisses.includes(s.body.kind)), 'the laptop missed what it had to miss').toEqual([]);
     await teardown(phone);
 
     const start = async () => {
@@ -168,24 +161,31 @@ describe('a revoke cut off before the phone moved', () => {
 
   it('THE LAPTOP FORKS THE OLD KEY, off the introduction and beside it: the retirement stands, and nothing it signed counts', async () => {
     for (const beside of [false, true]) {
-      const c = await cutOff({ cut: beforeTheMove, withBox: false, laptopMisses: beside ? ['address', 'address-revoke'] : ['address-revoke'] });
+      const c = await cutOff({ cut: beforeTheMove, withBox: false });
       try {
         const { bea, laptop, G, old, phone } = c;
         expect(await soon(() => c.retiredAt(bea))).toBe(true);
         const row = await c.rowAt(bea);
         const lane = () => bea.agent.membershipRail.storedStatements(G).map((s) => s.body);
         const intro = lane().find((b) => b.kind === 'address' && b.author === old[G]);
-        if (!beside) {
-          // it holds the introduction, and not what came after it
-          const stored = laptop.agent.membershipRail.storedStatements.bind(laptop.agent.membershipRail);
-          expect(await soon(() => stored(G).some((s) => s.body.hash === intro.hash)), 'the laptop heard the introduction').toBe(true);
-        }
-        const forged = await laptop.agent.membershipRail.append(G, { kind: 'member-props', subject: phone.pubKey, payload: PROPS, actor: phone.pubKey });
-        expect(forged?.statement?.body?.author, 'signed with the old key').toBe(old[G]);
-        expect(forged.statement.body.parentHash, beside ? 'a sibling of the introduction itself' : 'a sibling of the retirement').toBe(beside ? intro.parentHash : intro.hash);
-        await bea.agent.membershipRail.ingest(G, forged.statement).catch(() => {});
-        const after = await c.rowAt(bea);
-        expect([after.circleAddresses, after.retiredAddresses.map((r) => [r.address, r.upTo]), after.displayName]).toEqual([row.circleAddresses, [[old[G], intro.hash]], row.displayName]);
+        // signed as a changed app would: with the laptop's own key for the circle, off a parent of its choosing
+        const parent = beside ? intro.parentHash : intro.hash;
+        const key = await laptop.agent.persona('default').circleIdentityFor(G);
+        const own = new Uint8Array(32).fill(66); const mine = deriveCircleAddress(own, G);
+        const forge = (kind, payload) => signSpine(key, { kind, circleId: G, subject: phone.pubKey, payload: { ...payload, authorRef: phone.pubKey }, parent, deps: [] });
+        const forged = [
+          forge('member-props', { displayName: 'niet ik' }),
+          // the one that would pay: an address of the thief's own, proven, as the person's
+          forge('address', { address: mine, proof: signCircleLinkFromSeed(own, G, G, mine, phone.pubKey), primary: true }),
+        ];
+        expect(forged[0].body.author, 'signed with the old key').toBe(old[G]);
+        expect(lane().filter((b) => b.author === old[G] && b.parentHash === parent), 'the old key signed there already: a fork').toHaveLength(1);
+        const seen = (r) => ({ at: r.circleAddresses, primary: r.circleAddress, name: r.displayName ?? null, retired: r.retiredAddresses.map((x) => [x.address, x.upTo ?? null]).sort() });
+        for (const st of forged) await bea.agent.membershipRail.ingest(G, st).catch(() => {});
+        const after = seen(await c.rowAt(bea));
+        expect(after).toEqual(seen(row));
+        expect(after.retired, 'it stopped at its introduction').toContainEqual([old[G], intro.hash]);
+        expect(after.at).not.toContain(old[G]);
       } finally { await c.close(); }
     }
   }, 600_000);

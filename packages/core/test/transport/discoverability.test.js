@@ -391,3 +391,26 @@ describe('a transport that lands late (settle + subscribe)', () => {
     expect(good).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('hiding: a device that hides on an open Nearby view', () => {
+  class Dialling extends Discovering { dials = []; setHiding(on) { this.dials.push(on); } }
+
+  it('setHiding reaches every transport, and one that lands later is told on settle', async () => {
+    const named = { mdns: mk(Dialling) };
+    const c = createDiscoverabilityControl({ transports: () => named });
+    expect(c.hiding).toBe(false);
+    c.setHiding(true);
+    expect(named.mdns.dials).toEqual([true]);
+    named.late = mk(Dialling);
+    await c.settle();
+    expect(named.late.dials.at(-1)).toBe(true);
+    c.setHiding(false);
+    expect(named.mdns.dials.at(-1)).toBe(false);
+    expect(c.hiding).toBe(false);
+  });
+
+  it('a transport without the switch is skipped, not fatal', () => {
+    const c = createDiscoverabilityControl({ transports: () => ({ old: mk(Discovering) }) });
+    expect(() => c.setHiding(true)).not.toThrow();
+  });
+});

@@ -44,6 +44,12 @@
  *   - granted: an address on a member's row that a word of their current person key vouches for (`vouchedAddresses`),
  *     the member IN, the key not one this device banned; all asked again inside the write. An address that came without a
  *     word is not the round's to grant;
+ *   - AN ADDRESS ITS OWN PERSON LEFT is banned here before anything is granted, on every admin's device: a retire that was
+ *     cut off leaves it on the row, vouched for, and a lost phone holds it. Two signed records say so together: the
+ *     address handed over to a next one (`movedAddresses`, signed by the address itself), and that next one signed a
+ *     rotation without it. The lost phone can sign a rotation without the NEW address, but the new one never handed over
+ *     to an address the phone holds, so that one is ignored. A re-key whose next address went by the live announce only
+ *     left no such record: nothing is banned by it;
  *   - in a recipient-sealed (p3) circle only the granting half runs; the rest is skipped OUT LOUD, once per circle per
  *     start: its outside grantees have no record to tell them from a lost removal.
  * The round's line carries counts only (no keys, no names): found, kept, revoked, unmapped, cannot-place.
@@ -78,6 +84,7 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
   // existed gets it here, at the owner's first round of the session, not only at its next grant. Once per agent; a
   // refusal is said and the round goes on (the next round, or the next grant, tries again)
   try { await ca.keysOwnerOnly?.(); } catch { log?.warn?.('key', 'keys-owner-only-unset', { posture: storagePosture ?? null }); }
+  if (storagePosture === 'p3' || storagePosture === 'p2') await banLeftBehind({ circleId, producer, rowsOf, keyOfAddress, log });
   if (storagePosture === 'p3') {
     if (!skippedOutLoud.has(circleId)) {
       skippedOutLoud.add(circleId);
@@ -179,6 +186,28 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
   counts.granted = await grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log, counts });
   log?.info?.('key', 'audience-round', counts);
   return { checked: true, revoked: counts.revoked, counts };
+}
+
+/** The addresses of a member's row that handed over to a next one, which then rotated the key without them. */
+async function banLeftBehind({ circleId, producer, rowsOf, keyOfAddress, log }) {
+  const notes = producer.keyHolders;
+  if (typeof notes?.ban !== 'function' || typeof producer.keyLane?.rotations !== 'function' || typeof rowsOf !== 'function') return;
+  try {
+    const moves = ((await rowsOf(circleId)) ?? []).map((r) => r?.movedAddresses ?? []).filter((m) => m.length);
+    if (!moves.length) return;
+    const own = (await producer.sealingIdentity?.publicKey?.()) ?? null;
+    const rotations = await producer.keyLane.rotations();
+    for (const moved of moves) for (const from of new Set(moved.map((m) => m.from))) {
+      let key = null;
+      try { key = keyOfAddress(from); } catch { key = null; }
+      if (!key || key === own || notes.isBanned?.(key)) continue;
+      // whom it handed over to, and whom they did: each step signed by the address that was left
+      const after = new Set([from]);
+      for (const a of after) for (const m of moved) if (m.from === a) after.add(m.to);
+      after.delete(from);
+      if (rotations.some((r) => after.has(r.by) && !r.recipients.includes(key))) await notes.ban(key);
+    }
+  } catch (err) { log?.warn?.('key', 'audience-left-unread', { code: String(err?.code ?? 'error') }); }
 }
 
 /**

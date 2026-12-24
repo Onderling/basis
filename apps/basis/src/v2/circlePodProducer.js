@@ -178,6 +178,7 @@ export async function createCirclePodProducer({
   rotatePast = {},   // the brake's numbers (createRotatePastBrake); a shell gives none
   sealingKeyPair = null,
   sealingKeyPairNow = null,
+  leftKeys = null,   // () => the sealing keys of the addresses this device left in the circle (the agent's `sealingKeysLeftIn`)
   controllerKeyPrefix = storageName('circleControllerKey'),
   groupKeyPrefix = storageName('circleGroupKey'),
 } = {}) {
@@ -237,6 +238,10 @@ export async function createCirclePodProducer({
   let keptPair = keptRead !== UNREADABLE && keptRead?.publicKey && keptRead?.privateKey ? keptRead : null;
   const onListed = async (pair) => {
     if (keptPair?.publicKey === pair.publicKey) return;
+    // THE ADDRESS LEFT NEVER COMES BACK: noted as banned before its pair is let go. A re-key that was cut off leaves it on
+    // the person's row, vouched for, and the rotation past it can have been made on the key lane with no producer to note
+    // the ban: the audience round then granted the new key to it, and a lost phone holds that address.
+    if (keptPair) await keyHolders.ban(keptPair.publicKey);
     try { await vault.set(ownKeySlot, JSON.stringify(pair)); keptPair = pair; }
     catch (err) { console.warn(`[circlePods] the key this device holds in circle ${circleId} could not be kept:`, err?.message ?? err); }
   };
@@ -325,6 +330,10 @@ export async function createCirclePodProducer({
       if (holdersUnreadable) return 0; let n = 0; for (const [k, p] of Object.entries(holderNotes)) if (p === person) { delete holderNotes[k]; n += 1; } if (n) await saveHolderNotes(); return n;
     },
   };
+  // …and those the agent noted before each move, also where this device had no producer here then: banned before anything
+  // below reads or changes the key, so no round finds the key moved on and the address left not banned
+  let leftHere = []; try { leftHere = typeof leftKeys === 'function' ? leftKeys() ?? [] : []; } catch { leftHere = []; }
+  for (const k of leftHere) if (k !== pairNow().publicKey) await keyHolders.ban(k);
   const podAgentsRead = await readJsonCopy(vault, podAgentsVaultKey);
   const podAgentsUnreadable = podAgentsRead === UNREADABLE;   // kept as it is: never written back from an empty start
   const savedPodAgents = podAgentsUnreadable || !podAgentsRead || typeof podAgentsRead !== 'object' ? {} : podAgentsRead;
@@ -627,6 +636,8 @@ export function createCircleControlAgentRouter(getProducer, { refusals = null, m
         ? async () => { const st = await memberStatusOf(groupId, ownerWebId, null); return st === 'in' ? true : st === 'out' ? false : null; }
         : null;
       return route(groupId, async (ca) => {
+        // a banned key is not let in at the door either: its address can still be on the person's row, and announced again
+        if (ownDevice !== true && (await getProducer(groupId))?.keyHolders?.isBanned?.(publicKey)) return { granted: false, banned: true };
         const out = await ca.grantRecipient?.({ publicKey, isMember });
         if (out?.granted && ownerWebId) { const prod = await getProducer(groupId); await prod?.keyHolders?.note?.(publicKey, ownerWebId); }
         return out;

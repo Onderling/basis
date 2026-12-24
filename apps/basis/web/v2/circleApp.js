@@ -229,7 +229,7 @@ import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
 } from '../../src/v2/deliverySettings.js';
 import { createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION } from '../../src/v2/addressFallback.js';
-import { followItemDelivery } from '../../src/v2/itemDelivery.js';
+import { followItemDelivery, listNodeItem } from '../../src/v2/itemDelivery.js';
 import { repaintItemLines } from './itemDeliveryLine.js';
 import { membersStillWithoutAddress } from '../../src/v2/missingAddresses.js';
 import { setAddressFallbackReportHook } from '@onderling-app/pinboard';
@@ -293,7 +293,7 @@ import { buildSubjectLabeler, subjectLabelerFor } from '../../src/v2/governanceV
 import { noticeWants } from '../../src/v2/noticeSettings.js';
 import { renderGovernancePanel } from './circleGovernancePanel.js';
 import { createMediaEmbed, circleFileMessage } from '../../src/core/handlers/mediaEmbed.js';
-import { openThumbnail } from '@onderling/blob-gateway';
+import { makeCirclePictureResolver } from '../../src/web/pictureResolver.js';   // a sealed picture ref → an object URL, its type from the bytes
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected "inline menu").
 import { embedButtonsForReply, embedsFromReply } from '../../src/v2/replyEmbeds.js';
 // S6.C — per-user preference selecting which projection (inline / screen / minimal) renders.
@@ -2315,6 +2315,7 @@ async function buildCirclePod(circleId, policy) {
     const producer = await createCirclePodProducer({
       circleId, storagePosture, vault: circleVault, generateKeypair: podGenerateKeypair, sealingKeyPair,
       sealingKeyPairNow: () => (_peerAgent?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
+      leftKeys: () => (_peerAgent?.sealingKeysLeftIn?.(circleId) ?? []),   // the addresses left here never get the key again
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device: on a central-pod circle a
@@ -2394,12 +2395,13 @@ let _lastCircleListing = null;    // { appOrigin, items } from the most-recent l
 const _fileShareInbox = new Map();   // fileId → {name,mime,dataB64,size} of a received peer file, for [Download]
 const _chatCatchUpPendingAllows = new Map();   // circleId → allow() of a pending chat-history offer awaiting the user's yes
 
-// Turn an inline base64 file body (from a received file-share) into a real browser download.
-function triggerBlobDownloadFromBase64(dataB64, name, mime) {
+// Turn an inline base64 file body (from a received file-share) into a real browser download. The sender's `mime` is
+// not the blob's type: a blob URL is this page's origin, and a download needs no type, so it is always octet-stream.
+function triggerBlobDownloadFromBase64(dataB64, name, _mime) {
   const bin = atob(dataB64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   const a = document.createElement('a');
   a.href = url; a.download = name || 'file'; a.style.display = 'none';
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -6564,6 +6566,8 @@ function renderListsInto(body, circleId) {
       if (tree) {
         body.appendChild(renderContainerCard(tree, {
           t,
+          // an entry added here that has not left this device says so, by the entry's own id (shared: followItemDelivery)
+          deliveryOf: itemDeliveryOf, itemOf: (node) => listNodeItem(node, circleId),
           onAdd: (node) => {
             // type picker: an AMBIGUOUS container (≥2 accepted types, no default) picks the type FIRST;
             // a container with a default goes straight to the input.
@@ -9630,22 +9634,6 @@ function circlePictureResolver(circleId, policy = null) {
     const comp = await getCircleMediaComposition(circleId, pol).catch(() => null);
     const open = makeCirclePictureResolver(comp?.mediaGateway?.opener);
     return open ? open(ref) : null;
-  };
-}
-
-// Resolve a profile-picture SEALED media ref → an object-URL of its sealed inline
-// thumbnail (avatar-sized; no gate/fetch — the thumb ships in the manifest line),
-// via the circle's content opener. Undefined when no opener; null when no thumb /
-// unseal fails (the card then leaves an empty <img>, never plaintext).
-function makeCirclePictureResolver(opener) {
-  if (typeof opener !== 'function') return undefined;
-  return (ref) => {
-    try {
-      const bytes = openThumbnail({ line: ref, opener });
-      if (!bytes) return null;
-      const mime = (ref && ref.enc && ref.enc.mime) || 'image/jpeg';
-      return URL.createObjectURL(new Blob([bytes], { type: mime }));
-    } catch { return null; }
   };
 }
 

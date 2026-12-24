@@ -83,6 +83,10 @@ export function keyLaneOf({ circleId, store, rail = null, mayChain = null }) {
   return {
     events: async () => { if (rail) await projectKeyEventsIntoStore({ rail, store, circleId }); return store.list(circleId) ?? []; },
     answered: async () => (typeof mayChain === 'function' ? (await mayChain(circleId, KEY_LANE)) === true : true),
+    /** Every rotation on the lane: the ADDRESS that signed it, and whom it went to. */
+    rotations: async () => (rail ? (await rail.readVerifiedBodies(circleId)).bodies : [])
+      .filter((b) => b.kind === 'key-rotate' && Array.isArray(b.payload?.event?.recipients))
+      .map((b) => ({ by: b.authorKey ?? null, recipients: b.payload.event.recipients })),
   };
 }
 

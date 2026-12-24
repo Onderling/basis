@@ -3943,7 +3943,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { devId = await AgentIdentity.fromSeed(rt.deviceDerivationSeed, new VaultMemory()); } catch { devId = null; }
       if (!devId || devId.pubKey !== dev) continue;
       out.push({
-        material: rt.circleRoot.seed, label: `lan-whisper-sibling:${rt.circleRoot.epoch}`, address: dev,
+        material: rt.circleRoot.seed, label: `lan-whisper-sibling:${rt.circleRoot.epoch}`, address: dev, sibling: true,
         sign: (message) => devId.sign(message),
         accept: async (address) => address !== dev && (await deviceSiblingRowsOf(pid)).some((d) => d.address === address),
       });
@@ -11176,6 +11176,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** WHO this device is in a circle (its persona): `{ webid, sendAs, personKey }` — the redeem and pinboard's "me" read it. */
     circleSelf,
     circleSealingKeyPairFor,   // this device's per-circle sealing keypair (the address key's ed2curve image)
+    // the sealing keys of the addresses this device LEFT in a circle, as noted before each move (sealHold.js): never let in again
+    sealingKeysLeftIn: (circleId) => sealHold.leftIn(circleId).filter((a) => a !== circleAddressFor(circleId)).map((a) => sealingPublicKeyFromNetworkKey(a)),
     /** The key version the address this device LEFT held in a circle (null: it never moved there). The shells' strategy
      *  wrapper seals nothing while the key store shows nothing newer (sealHold.js). */
     sealHeldAbove: (circleId) => sealHold.heldAbove(circleId),

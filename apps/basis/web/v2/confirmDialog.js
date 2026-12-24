@@ -2,11 +2,11 @@
  * basis v2 — confirm-gate dialog (web presenter).
  *
  * Renders the shared `ConfirmRequest` model (src/v2/confirmGate.js —
- * the manifest's `surfaces.ui.confirm` message + localised chrome) as a
- * minimal self-contained modal.  Mirrors the established v2 overlay
- * pattern (catchUpChooserModal / recipeConflictResolver): inline layout
- * styles + `.cc-btn` button classes (circle.css primitives), backdrop +
- * ESC = cancel, no shared "Modal" abstraction.
+ * the manifest's `surfaces.ui.confirm` message + localised chrome) in
+ * the shared window (web/v2/uiParts.js paintWindow): the question as its
+ * title, the message, the accept button last. Its ✕ is the cancel, and
+ * so are a click outside, Escape and a swipe down: there is no separate
+ * Cancel button (one window, the all-tabs pass's rule).
  *
  * Severity 'danger' colours the accept button with the theme's
  * `--danger` tokens (red confirm — the Tier C affordance the
@@ -19,6 +19,8 @@
  * accept/cancel semantics belong to the shared `runConfirmGate`.
  */
 
+import { paintWindow } from './uiParts.js';
+
 /**
  * @param {HTMLElement} container
  * @param {object} args
@@ -28,81 +30,39 @@
 export function renderConfirmDialog(container, { request = {}, onResolve } = {}) {
   const resolved = typeof onResolve === 'function' ? onResolve : () => {};
   const severity = request.severity === 'danger' ? 'danger' : 'warn';
-  container.innerHTML = '';
-  container.classList.add('cc-confirm');
-  container.dataset.severity = severity;
-
-  // Self-contained backdrop — mirrors catchUpChooserModal.
-  Object.assign(container.style, {
-    position: 'fixed', inset: '0', zIndex: '210',
-    background: 'rgba(0,0,0,0.35)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    padding: '16px',
-  });
+  const doc = container.ownerDocument ?? document;
 
   let settled = false;
   function settle(accepted) {
     if (settled) return;
     settled = true;
-    try { document.removeEventListener('keydown', onKeydown); } catch { /* defensive */ }
     try { resolved(!!accepted); } catch { /* host decides what to do with errors */ }
   }
-  function onKeydown(e) {
-    if (e?.key === 'Escape') { e.preventDefault(); settle(false); }
-  }
-  document.addEventListener('keydown', onKeydown);
 
-  // Backdrop click = cancel (never accept); sheet clicks don't dismiss.
-  container.addEventListener('click', (e) => { if (e.target === container) settle(false); });
-
-  const sheet = document.createElement('div');
-  sheet.className = 'cc-confirm__sheet';
-  Object.assign(sheet.style, {
-    background: 'var(--card, #fff)',
-    border: '1px solid var(--line, #ddd)',
-    borderRadius: 'var(--radius, 10px)',
-    padding: '18px 20px',
-    maxWidth: '420px', width: '100%',
-    boxShadow: '0 8px 28px rgba(0,0,0,.20)',
-  });
-  sheet.addEventListener('click', (e) => e.stopPropagation());
-
-  const titleEl = document.createElement('h2');
-  titleEl.className = 'cc-confirm__title';
-  titleEl.textContent = request.title ?? '';
-  titleEl.style.cssText = 'margin: 0 0 8px; font-size: 17px;';
-  sheet.appendChild(titleEl);
-
-  const msgEl = document.createElement('p');
+  const msgEl = doc.createElement('p');
   msgEl.className = 'cc-confirm__message';
   msgEl.textContent = request.message ?? '';
-  msgEl.style.cssText = 'margin: 0 0 16px; font-size: 14px; line-height: 1.45;';
-  sheet.appendChild(msgEl);
 
-  const footer = document.createElement('div');
-  footer.className = 'cc-confirm__footer';
-  footer.style.cssText = 'display: flex; justify-content: flex-end; gap: 10px;';
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'cc-confirm__cancel cc-btn cc-btn--quiet';
-  cancelBtn.textContent = request.cancelLabel ?? '';
-  cancelBtn.addEventListener('click', () => settle(false));
-  footer.appendChild(cancelBtn);
-
-  const acceptBtn = document.createElement('button');
+  const acceptBtn = doc.createElement('button');
   acceptBtn.type = 'button';
   // Destructive accept wears the theme's rust (.cc-btn--danger — theme.css --danger).
   acceptBtn.className = `cc-confirm__accept cc-confirm__accept--${severity} cc-btn `
     + (severity === 'danger' ? 'cc-btn--danger' : 'cc-btn--primary');
   acceptBtn.dataset.severity = severity;
   acceptBtn.textContent = request.acceptLabel ?? '';
-  acceptBtn.addEventListener('click', () => settle(true));
-  footer.appendChild(acceptBtn);
 
-  sheet.appendChild(footer);
-  container.appendChild(sheet);
+  // every way the window closes is a cancel (never an accept)
+  const w = paintWindow(container, {
+    title: request.title ?? '', body: msgEl, actions: [acceptBtn],
+    closeLabel: request.cancelLabel ?? '', onClose: () => settle(false),
+  });
+  acceptBtn.addEventListener('click', () => { settle(true); w.close(); });
+  container.classList.add('cc-confirm');
+  container.dataset.severity = severity;
+  w.sheet.classList.add('cc-confirm__sheet');
+  w.sheet.querySelector('.cc-window__title')?.classList.add('cc-confirm__title');
+  w.closeButton.classList.add('cc-confirm__cancel');
   // Focus the SAFE choice so Enter doesn't accidentally accept a destructive op.
-  try { cancelBtn.focus(); } catch { /* non-interactive env */ }
+  try { w.closeButton.focus(); } catch { /* non-interactive env */ }
   return container;
 }

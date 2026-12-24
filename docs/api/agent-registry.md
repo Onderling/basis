@@ -688,7 +688,7 @@ May others' agents invoke/ping about this property for this context? (default fa
 **Kind:** function · **Import:** `releasedValues` from `'@onderling/agent-registry'`
 
 ```js
-releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null)
+releasedValues({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId }))
 ```
 
 The values a REQUEST may see for a CONTEXT, given the user's profile + disclosure policy.
@@ -705,9 +705,9 @@ rung. Everything else is ABSENT (default-withhold, no marker). Pure.
 - `request` `{ items?: Array<{key:string}> }` — the consumer's typed request
 - `policy` `object` — the user's disclosure policy
 - `contextId` `string`
-- `[vocabulary]` `object` — a createVocabulary(...) — for coarsening (optional)
+- `[vocabulary]` `object|null` — a createVocabulary(...) to coarsen with; left out = the one for the rungs chosen here (`releaseVocabulary`), so no caller can forget it; null = none, and a chosen rung withholds
 
-**Returns:** `object` — { [key]: releasedValue } for enabled + resolvable keys only
+**Returns:** `object` — { [key]: releasedValue } for enabled + resolvable keys only (a coarsened value may go under its descriptor's own `releaseKey`)
 
 ### `changedReleaseKeys`
 
@@ -746,7 +746,7 @@ True when two releases are the same — the no-op save.
 **Kind:** function · **Import:** `releasedForMatching` from `'@onderling/agent-registry'`
 
 ```js
-releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = null)
+releasedForMatching({ getProfile, profileId, defaultProfileId = null }, request, policy, contextId, vocabulary = releaseVocabulary({ getProfile, profileId, defaultProfileId, policy, contextId }))
 ```
 
 The MATCHING counterpart to `releasedValues` — the values the on-device matcher may consult for a
@@ -774,7 +774,7 @@ property change / circle-join runs the matcher with no incoming request).
 - `[request]` `{ items?: Array<{key:string}> }|null` — optional key filter; null = all matchable keys
 - `policy` `object` — the user's disclosure policy
 - `contextId` `string`
-- `[vocabulary]` `object` — a createVocabulary(...) — for coarsening (optional)
+- `[vocabulary]` `object|null` — as `releasedValues`
 
 **Returns:** `object` — { [key]: matchableValue } for matchable + resolvable keys only
 
@@ -1766,6 +1766,9 @@ the `full` rung releases the item itself; `category` — and any null/unknown ru
 `{ categoryId }` ONLY (text/tags dropped; a user-picked `item.categoryId` wins over
 derivation; no match → `{ categoryId: null }`, which reveals nothing).
 
+A category goes out under a key of its own (`offering-category:<id>`): an offering's own key is made from its words.
+Two in one category are then one entry, and one that fits no category is not released.
+
 **Parameters**
 
 - `[key='offering']` `string`
@@ -2159,7 +2162,7 @@ True iff `t` is one of the PROPERTY_TYPES.
 **Kind:** function · **Import:** `descriptor` from `'@onderling/agent-registry'`
 
 ```js
-descriptor({ key, type = 'scalar', ladder = null, coarsen = null, sensitivity = 'normal' } = {})
+descriptor({ key, type = 'scalar', ladder = null, coarsen = null, sensitivity = 'normal', releaseKey = null } = {})
 ```
 
 Build a validated, frozen descriptor for one property key.
@@ -2172,6 +2175,7 @@ Build a validated, frozen descriptor for one property key.
 - `[d.ladder=null]` `string[]` — rung names, COARSEST→finest (null = no ladder)
 - `[d.coarsen=null]` `(value:any, rung:?string)=>any` — coarsen a value to a rung (default: identity)
 - `[d.sensitivity='normal']` `string` — 'normal' | 'sensitive' | 'special-category'
+- `[d.releaseKey=null]` `(released:any)=>(string|undefined)` — the key a released value goes under, where the property's own key would say more than the value does; undefined = it is not released at all
 
 ### `createVocabulary`
 

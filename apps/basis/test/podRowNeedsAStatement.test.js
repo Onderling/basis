@@ -56,6 +56,12 @@ describe('a row on the pod needs an accepted statement behind it', () => {
     expect(keys, 'Anna\'s statement never reached the pod').toBeTruthy();
     const annaRow = JSON.parse((await pod.backend.get(keys[0])).bytes);
     expect(annaRow.event?.sig, 'the pod row holds no signed statement').toBeTruthy();
+    // …and her row itself, the second copy on the pod (L1640's choice): the store's write lands at the circle pod's
+    // items/<id>.json (it used to be parked at its logical mem:// address, which the pod refuses)
+    const rowKey = await until(async () => (await pod.backend.list('')).find((k) => /(^|\/)items\/[^/]+\.json$/.test(k) && !k.includes('~items/')) ?? null,
+      { timeout: 10_000, step: 200 });
+    expect(rowKey, "Anna's row never reached the pod").toBeTruthy();
+    expect(String((await pod.backend.get(rowKey))?.bytes ?? ''), 'the row on the pod is not hers').toContain('melk');
 
     // the forger, who can write to the pod: (a) Anna's statement with its item changed (the signature no longer matches),
     // (b) a bare item row in the store's own shape, with no statement at all

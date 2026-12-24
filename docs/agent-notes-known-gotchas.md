@@ -928,7 +928,9 @@ moved here so every agent reads them in one place.
   `joinFromInvite`, …) and run those specs; grep it for the old labels after a merge-resolve too.
 - **`gh pr merge --auto` merges at once on this repo** when no check is required, so "merge on green" must read
   `gh pr checks <n>` first, every check including the e2e job. PR CI says nothing about the browser shards, which run
-  only after the merge: read the development run of each merge before the next one.
+  only after the merge: read the development run of each merge before the next one. Since 2026-12-24 a PR's own run
+  also runs only the suites its change reaches (`scripts/ci-affected.mjs`): a green PR run is an early signal, and the
+  merge queue's run is the one that ran everything.
 - **A bare `git push` from a worktree made without upstream pushes nothing**, and `-q | tail` hides it; the PR then
   shows checks for its old head. Push with `git push origin HEAD:<branch>`, and before merging compare
   `gh pr view <n> --json headRefOid` with the local HEAD.

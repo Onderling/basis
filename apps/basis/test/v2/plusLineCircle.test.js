@@ -206,3 +206,26 @@ describe('a line that names its circle at the END, and its list as "the list X"'
     expect(plusLineOutcome('zet chips op Feestlijst in de kring Admintest', { circles: both(), own: { lists: [FEAST] } })).toMatchObject(there);
   });
 });
+
+// EVERYDAY LINES THE "+" READS WITHOUT A MODEL (Frits 2026-12-23): gate phrases, en and nl, onto ops that exist.
+describe('everyday lines: something ran out, today\'s plan, is X on the list', () => {
+  const home = [circle('c1', 'Thuis', ['lists', 'calendar', 'tasks'], [SHOP, { name: 'Feestlijst', kind: 'list' }])];
+  it('"we have no eggs left" puts eggs on the shopping list, at once', () => {
+    for (const [line, text] of [['we hebben geen eieren meer', 'eieren'], ['de melk is op', 'melk'], ["we're out of eggs", 'eggs'], ['we have no milk left', 'milk']]) {
+      expect(plusLineOutcome(line, { circles: home }), line).toMatchObject({ kind: 'circle', atOnce: true, circleId: 'c1', command: { opId: 'addToList', args: { list: 'Boodschappen', text } } });
+    }
+    // not a running-out line: needing nothing, or no shopping list to put it on
+    expect(plusLineOutcome('we hebben geen melk nodig', { circles: home })?.command?.opId).not.toBe('addToList');
+    expect(plusLineOutcome('we hebben geen eieren meer', { circles: [circle('c2', 'Werk', ['lists'], [])] })?.command?.opId).not.toBe('addToList');
+  });
+  it('"what is on the plan today?" reads that day', () => {
+    for (const line of ['wat staat er vandaag op de planning?', 'wat staat er vandaag op het programma', "what's the plan for today?", "what's on the plan for tomorrow"]) {
+      expect(plusLineOutcome(line, { circles: home }), line).toMatchObject({ kind: 'circle', atOnce: true, command: { opId: 'weekOverview', args: { day: expect.any(String) } } });
+    }
+  });
+  it('"is there milk on the list?" reads the list: the shopping list when no list is named', () => {
+    for (const [line, list] of [['is there milk on the list?', 'Boodschappen'], ['staat er melk op de lijst?', 'Boodschappen'], ['staat er chips op de Feestlijst?', 'Feestlijst'], ['is there cake on the Feestlijst', 'Feestlijst']]) {
+      expect(plusLineOutcome(line, { circles: home }), line).toMatchObject({ kind: 'circle', atOnce: true, command: { opId: 'listEntries', args: { list } } });
+    }
+  });
+});

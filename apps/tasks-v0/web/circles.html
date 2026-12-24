@@ -99,10 +99,10 @@
             <strong>${escapeHtml(c.name)}</strong>
             <span class="role-chip" style="margin-left:0.4rem">${escapeHtml(c.kind)}</span>
           </td>
-          <td style="text-align:right">${c1.open ?? 0}</td>
-          <td style="text-align:right;${(c1.overdue ?? 0) > 0 ? 'color:#c33;font-weight:bold' : ''}">${c1.overdue ?? 0}</td>
-          <td style="text-align:right">${c1.awaitingApproval ?? 0}</td>
-          <td style="text-align:right">${c1.mine ?? 0}</td>
+          <td style="text-align:right">${Number(c1.open ?? 0)}</td>
+          <td style="text-align:right;${(c1.overdue ?? 0) > 0 ? 'color:#c33;font-weight:bold' : ''}">${Number(c1.overdue ?? 0)}</td>
+          <td style="text-align:right">${Number(c1.awaitingApproval ?? 0)}</td>
+          <td style="text-align:right">${Number(c1.mine ?? 0)}</td>
           <td style="text-align:right">
             <a href="/?circle=${encodeURIComponent(c.circleId)}" target="_blank" class="role-chip" style="text-decoration:none">Jump in</a>
           </td>`;
@@ -136,7 +136,7 @@
           <td><strong>${escapeHtml(c.name)}</strong> <code style="color:var(--muted);font-size:0.85rem">(${escapeHtml(c.circleId)})</code></td>
           <td>${escapeHtml(c.kind ?? '')}</td>
           <td>${escapeHtml(c.storage?.policy ?? 'no-pod')}${podSuffix}</td>
-          <td style="text-align:right">${(c.members ?? []).length}</td>
+          <td style="text-align:right">${Number((c.members ?? []).length)}</td>
           <td style="text-align:right">
             <button class="role-chip spawn-btn" data-circle-id="${escapeHtml(c.circleId)}" style="cursor:pointer">Spawn</button>
             <div class="spawn-result" style="font-size:0.8rem;color:var(--muted);margin-top:0.3rem;max-width:280px;word-break:break-word;text-align:left"></div>

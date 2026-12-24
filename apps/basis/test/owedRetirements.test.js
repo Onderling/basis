@@ -11,7 +11,7 @@ const G = 'circle-1';
 /** One device: its vault outlives a start, its rows and what it said do not depend on the module. */
 function device({ epoch = 1, at = 'new' } = {}) {
   const d = {
-    vault: new VaultMemory(), epoch, at, may: true, sends: true, says: true, handed: [], said: [], order: [],
+    vault: new VaultMemory(), epoch, at, may: true, sends: true, says: true, online: true, handed: [], said: [], order: [],
     row: { circleAddresses: ['new', 'old'], retiredAddresses: [] },
     async start() {
       const o = createOwedRetirements({
@@ -22,7 +22,8 @@ function device({ epoch = 1, at = 'new' } = {}) {
           if (d.lands !== false) d.row = { ...d.row, retiredAddresses: [...d.row.retiredAddresses, { address: k.address }] };
           return true;
         },
-        sendRoot: async (message, to) => { if (!d.sends) return false; d.handed.push({ message, to }); d.order.push('root'); return true; },
+        introduceAgain: async () => { d.order.push('introduce'); if (!d.online) throw new Error('offline'); d.row = { ...d.row, circleAddresses: ['old', 'new'] }; return true; },
+        sendRoot: async (pid, r) => { if (!d.sends) return false; d.handed.push(r); d.order.push('root'); return true; },
       });
       await o.load();
       return o;
@@ -31,8 +32,8 @@ function device({ epoch = 1, at = 'new' } = {}) {
   };
   return d;
 }
-const left = (over = {}) => ({ circleId: G, address: 'old', reveal: { r: 1 }, upTo: 'tip-1', ...over });
-const root = { message: { m: 1 }, to: ['box'] };
+const left = (over = {}) => ({ circleId: G, address: 'old', reveal: { r: 1 }, upTo: 'tip-1', introduced: true, ...over });
+const root = { proofs: [{ circleId: G }], to: ['box'] };
 const finish = async (o) => { await o.handRoots(); await o.retireOwed(); };
 
 describe('what a cut-off re-key still owes', () => {
@@ -41,7 +42,7 @@ describe('what a cut-off re-key still owes', () => {
     await (await d.start()).keep(P, { epoch: 1, root, left: [left()] });
     await finish(await d.start());
     expect(d.order).toEqual(['root', 'retire']);
-    expect(d.handed).toEqual([root]);
+    expect(d.handed).toMatchObject([root]);
     expect(d.said).toMatchObject([{ address: 'old', upTo: 'tip-1', reveal: { r: 1 } }]);
     expect(await d.stored()).toEqual({});
     await finish(await d.start());
@@ -91,6 +92,22 @@ describe('what a cut-off re-key still owes', () => {
     await o.retireOwed(); expect(d.said).toEqual([]);
     d.may = true;
     await o.retireOwed(); expect(d.said).toHaveLength(1);
+  });
+
+  it('THE GATE: an address nobody was told of holds the retirement back, also when the own row shows it; once told, or on the lane, it goes', async () => {
+    const d = device(); d.online = false;
+    await (await d.start()).keep(P, { epoch: 1, left: [left({ introduced: false })] });
+    const o = await d.start();
+    await o.retireOwed();
+    expect([d.said, (await d.stored())[P].left.length]).toEqual([[], 1]);
+    d.online = true;
+    await o.retireOwed();
+    expect([d.said.length, await d.stored()]).toEqual([1, {}]);
+
+    const e = device(); e.online = false; e.row.movedAddresses = [{ from: 'old', to: 'new' }];
+    await (await e.start()).keep(P, { epoch: 1, left: [left({ introduced: false })] });
+    await (await e.start()).retireOwed();
+    expect(e.order).toEqual(['retire']);
   });
 
   it('kept until the row shows it retired: said once in a start, again at the next', async () => {

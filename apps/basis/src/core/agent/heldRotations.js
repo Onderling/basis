@@ -23,8 +23,9 @@ import { highestKeyVersion } from '../../v2/sealHold.js';
  * @param {{current: Function|null}} a.resendSpineOutboxRef
  * @param {(circleId: string, left: string[]) => Promise<boolean>} a.introduceLeftAgain
  * @param {(circleId: string, exclude: string[]) => Promise<object|null>} a.rotatePastLeft
+ * @param {{handRoots: Function, retireOwed: Function}} a.owed  what a cut-off re-key still owes (owedRetirements.js)
  */
-export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, deviceSiblingRowsOf, pidOf, circleAddressFor, signsHere, loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft }) {
+export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, deviceSiblingRowsOf, pidOf, circleAddressFor, signsHere, loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft, owed }) {
   /** A circle held for sealing, with nothing newer stored yet, asks its key lane from own devices, then members. */
   const askHeldKeyLane = async (circleId) => {
     const above = sealHold.heldAbove(circleId);
@@ -91,12 +92,14 @@ export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, device
    * no other. The lost phone they retired would read along for as long.
    */
   const startHeldRotations = ({ restoreHold }) => {
-    if (sealHold.circles().length) Promise.resolve().then(() => retryHeldRotations()).catch(() => {});
+    // a re-key that was cut off, finished in the ceremony's order: the root to the other devices, the rotation, the retirement
+    Promise.resolve().then(() => owed.handRoots()).then(() => retryHeldRotations()).then(() => owed.retireOwed()).catch(() => {});
     restoreHold.onAnswer(async ({ circleId = null } = {}) => {
       for (const c of circleId ? [circleId] : sealHold.circles()) {
         try { if (sealHold.heldAbove(c) !== null && !(await restoreHold.heldOf([c], [MEMBERSHIP_LANE, KEY_LANE])).length) await retryHeldRotation(c); }
         catch (err) { console.warn(`[keys] ${String(c).slice(0, 12)}: the rotation still owed was not tried at the history's answer: ${err?.message ?? err}`); }
       }
+      await owed.handRoots(); await owed.retireOwed();
     });
   };
   return { pullHeldCircle, retryHeldRotation, retryHeldRotations, startHeldRotations };

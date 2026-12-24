@@ -28,10 +28,15 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
  * @param {(circleIds: string[]) => Promise<void>} a.keepWhatItOpens  what the address being left can open, kept
  * @param {(a: {root: object, circleIds: string[], before: Record<string, string>}) => Promise<Array<object>>} a.retireLeft
  *   the addresses left, retired by the root's reveal, each up to its last statement
+ * @param {object} a.owed                    what is owed when the app closes in the re-key (owedRetirements.js)
+ * @param {(a: {root: object, circleId: string, address: string}) => object} a.signRetirement  one retirement, signed, not said
+ * @param {Function} a.makeCircleRootMessage  the hand-over message, not sent
+ * @param {(pid: string) => Promise<string[]|null>} a.liveDevicesOf  the persona's other live devices
  */
 export function createPersonaRekey({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, signsHere, takePointFrom, membersEpoch, rootMove, speakAsHeard,
   introductions, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft, keepWhatItOpens, retireLeft,
+  owed, signRetirement, makeCircleRootMessage, liveDevicesOf,
 }) {
   const { introduceNext, introduceLeftAgain, introduceWhereTheyAnswered, addressesBehind } = introductions;
   // `behind`: the members who answered this press's search at a lower epoch than the one this device went to
@@ -75,7 +80,34 @@ export function createPersonaRekey({
     //    What the old address could open is kept first (the history sidecar), so the person still reads the past.
     await keepWhatItOpens(circles);
     // held before the move: nothing is sealed in the persona's circles until the rotation past the old address is stored
-    await moveCircleRootHeld(pid, circles, () => rt.switchCircleRoot({ epoch, seed }));
+    // WHAT ONLY THE ROOT CAN SIGN, SIGNED AND KEPT BEFORE THE MOVE: the app can close at any moment after it, and the next
+    // start has no phrase. A vault that cannot be written does not stop a re-key: a lost phone is worse.
+    const leaving = circles.flatMap((c) => [...new Set([before[c], ...(lower.get(c) ?? [])])].filter(Boolean).map((address) => ({ circleId: c, address })));
+    const signLeaving = () => leaving.map((l) => signRetirement({ root, ...l }));
+    let kept = [];
+    let handOverKept = null;
+    const keep = async () => {
+      try { await owed.keep(pid, { epoch, root: handOverKept, left: kept }); }
+      catch (err) { console.warn(`[ceremony] what the re-key owes could not be kept; closed before its end, the old address is not retired: ${err?.message ?? err}`); }
+    };
+    try {
+      kept = signLeaving();
+      const to = await liveDevicesOf(pid);
+      const message = to?.length ? makeCircleRootMessage({ root, profileId: pid, epoch, seed, circleIds: circles }) : null;
+      if (message) handOverKept = { message, to };
+    } catch (err) { console.warn(`[ceremony] what the re-key owes could not be signed ahead: ${err?.message ?? err}`); }
+    await keep();
+    let didMove = false;
+    try { didMove = (await moveCircleRootHeld(pid, circles, () => rt.switchCircleRoot({ epoch, seed }))) === true; }
+    finally { if (!didMove) await owed.notMoved(pid, epoch).catch(() => {}); }
+    // the old address may have signed something while this was kept: its cut is where it stopped, not where it stood then
+    if (didMove) {
+      const cuts = new Map(kept.map((k) => [`${k.circleId}|${k.address}`, k.upTo]));
+      try {
+        const now = signLeaving();
+        if (now.some((k) => cuts.get(`${k.circleId}|${k.address}`) !== k.upTo)) { kept = now; await keep(); }
+      } catch { /* the cut kept before the move stands */ }
+    }
     // a member that has not admitted the new address yet is spoken to from the one this device just left (speakAsHeard.js)
     for (const c of circles) { if (before[c]) speakAsHeard.moved(c, before[c]); }
     await rootMove.installIn(circles, { tag: 'ceremony', when: 'after the re-key' });
@@ -116,6 +148,7 @@ export function createPersonaRekey({
     }
     // 5. HAND the next root, with a proof for every circle it moved, to the surviving full devices (the revoked one's tombstone is already written)
     if (!handOver) handOver = await handOverCircleRoot({ root, profileId: pid, epoch, seed, circleIds: circles }).catch(() => ({ handed: 0 }));
+    if (didMove) await owed.ran(pid, { retired, rootHanded: !handOver?.unread && handOver?.handed === handOver?.to }).catch(() => {});
     // ANNOUNCED, not taken: what went out; whether a member took it is the next line crossing, not a field (sent is not admitted)
     return { ok: true, epoch, announced: introduced.length, rotated, retired: retired.length, handOver };
   };

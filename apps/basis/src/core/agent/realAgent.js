@@ -305,6 +305,7 @@ import { createRetireHandOver } from './retireHandOver.js';
 import { createDeviceRemoval } from './deviceRemoval.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
+import { createOwedRetirements } from './owedRetirements.js';
 import { createCircleRootHandOver, CIRCLE_ROOT_SUBTYPE } from './circleRootHandOver.js';
 import { createCircleRootMove } from './circleRootMove.js';
 import { createPersonKeyCeremony } from './personKeyCeremony.js';
@@ -323,7 +324,7 @@ import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { createMembershipStored } from '../../v2/membershipStored.js';
 import { createRestoredCircleAskBack } from '../../v2/restoredCircleAskBack.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
-import { createSealHold } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
+import { createSealHold, heldNow } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
 import { sealingPublicKeyFromNetworkKey, sealingKeyPairFromNetworkKey } from '@onderling/pod-client';
 import { ensureOwnerRoot, pickRootKeyStore, readCustodyMode, cutoverToDelegation } from './ownerRootCustody.js';
@@ -3706,6 +3707,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         && x.body.kind === act.kind && x.body.subject === act.subject && JSON.stringify(x.body.payload ?? null) === want);
     } catch { return false; }
   };
+  const retireOwedRef = { current: null };   // the retirement a cut-off re-key still owes (owedRetirements.js, bound below)
   /** A circle caught up (or nobody is there to fork against): sign what waited, in the order it waited. */
   const openSpine = async (circleId) => {
     if (spineOpen(circleId)) return;
@@ -3743,6 +3745,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       spineParked.delete(actId);
       await spineActHandler(p.fromAddr, p.payload).catch(() => {});
     }
+    Promise.resolve(retireOwedRef.current?.()).catch(() => {});   // after the rotation that waited here
   };
   /** A membership batch landed for a circle: this point now holds what that source holds there. */
   // (closeSpineAfterMove is bound below; the point record above reaches it through this ref)
@@ -4895,6 +4898,36 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!onRow.has(old) || !onRow.has(personas.get(pid).circleAddressFor(circleId))) return;
     await retireAddresses({ root: ownerRoot, circleIds: [circleId], addressFor: () => old }).catch(() => []);
   };
+  /** One address's retirement, signed by the root and not said: as the circle's own self (its persona's authority reveals,
+   *  its persona's ref says it; the default's, by default). `upTo` is WHERE THE ADDRESS STOPPED (a re-key of the persona's
+   *  own address): the hash of its last statement in its author chain, covered by the reveal. It then binds exactly that
+   *  chain up to it, in any arrival order, and nothing after. */
+  const signRetirement = ({ root, circleId, address, upTo = null }) => ({
+    circleId, address, upTo,
+    reveal: signCeremonyReveal(root.deriveProfileAuthority(profileIdOf(circleId)), {
+      circleId, kind: 'address-revoke', subject: address, authorRef: circleSelfRef(circleId),
+      facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: upTo ? { upTo } : {} }),
+    }),
+  });
+  /** …and said, with the ban of its key. Needs no root. True when the statement went out. */
+  const sayRetirement = async ({ circleId, address, reveal, upTo = null }) => {
+    if (typeof membershipEmit !== 'function') return false;
+    const me = circleSelfRef(circleId);
+    const stmt = await membershipEmit({
+      kind: 'address-revoke', circleId, subject: address,
+      payload: { by: me, reveal, ...(upTo ? { upTo } : {}) }, actor: me,
+    }).catch(() => null);
+    // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
+    if (stmt) { speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId); }
+    try {
+      // the ban is a key-lane statement on the shared circle key: only the point writes it (handed the ADDRESS — public,
+      // on the person's own row — never a key)
+      if (signsHere(circleId) && !spineOpen(circleId)) await queueOwnSpineAct('key', { op: 'ban', circleId, address });
+      else if (signsHere(circleId)) await opts.pinboardControlAgent?.revokeRecipient?.({ groupId: circleId, publicKey: sealingPublicKeyFromNetworkKey(address), policy: 'ban' });
+      else await forwardKeyAct({ op: 'ban', circleId, address });
+    } catch { /* sealing degrades gracefully — the statement above is the transport island-ing */ }
+    return !!stmt;
+  };
   const retireAddresses = async ({ root, addressFor, circleIds, includeOwn = false, upToFor = null }) => {
     const revokedIn = [];
     for (const circleId of circleIds) {
@@ -4903,29 +4936,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // Never retire the address this device presents — except at the one moment it is leaving it
       // (the self-enrol migration, which has already introduced the address it moves to).
       if (!address || (!includeOwn && address === circleAddressFor(circleId))) continue;
-      // as the circle's own self: its persona's authority reveals, its persona's ref says it (the default's, by default)
-      const me = circleSelfRef(circleId);
-      // WHERE THE ADDRESS STOPPED (a re-key of the persona's own address): the hash of its last statement in its author
-      // chain, covered by the reveal — it then binds exactly that chain up to it, in any arrival order, and nothing after
       const upTo = typeof upToFor === 'function' ? (upToFor(circleId) ?? null) : null;
-      const payloadFacts = upTo ? { upTo } : {};
-      const reveal = signCeremonyReveal(root.deriveProfileAuthority(profileIdOf(circleId)), {
-        circleId, kind: 'address-revoke', subject: address, authorRef: me, facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: payloadFacts }),
-      });
-      const stmt = await membershipEmit({
-        kind: 'address-revoke', circleId, subject: address,
-        payload: { by: me, reveal, ...payloadFacts }, actor: me,
-      }).catch(() => null);
-      if (stmt) revokedIn.push({ circleId, address });
-      // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
-      if (stmt) { speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId); }
-      try {
-        // the ban is a key-lane statement on the shared circle key: only the point writes it (handed the ADDRESS — public,
-        // on the person's own row — never a key)
-        if (signsHere(circleId) && !spineOpen(circleId)) await queueOwnSpineAct('key', { op: 'ban', circleId, address });
-        else if (signsHere(circleId)) await opts.pinboardControlAgent?.revokeRecipient?.({ groupId: circleId, publicKey: sealingPublicKeyFromNetworkKey(address), policy: 'ban' });
-        else await forwardKeyAct({ op: 'ban', circleId, address });
-      } catch { /* sealing degrades gracefully — the statement above is the transport island-ing */ }
+      if (await sayRetirement(signRetirement({ root, circleId, address, upTo }))) revokedIn.push({ circleId, address });
     }
     return revokedIn;
   };
@@ -5008,7 +5020,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // never awaited: a re-key does not wait for an NKN start (the follower reopens on its own)
   rootMove.onMoved(() => { nknFollow?.refresh().catch(() => {}); });
   // THE MOVE of a persona's circle root, and its hand-over to the person's other full devices (circleRootHandOver.js)
-  const { moveCircleRootHeld, handOverCircleRoot, circleRootHandler } = createCircleRootHandOver({
+  const { moveCircleRootHeld, handOverCircleRoot, makeCircleRootMessage, liveDevicesOf, sendCircleRoot, circleRootHandler } = createCircleRootHandOver({
     personas, pidOf, circleAddressFor, circleSelfRef: (c) => circleSelfRef(c), ceremonyCommitmentFor, ownCeremonyNonceFor, callSkill: (...a) => callSkill(...a),
     keyRail: () => keyRail, sealHold, deviceSiblingRowsOf, forgetDeviceRows: () => deviceRowsMemo.clear(), sendToSibling, rootMove, circleRootTake,
     runWaiting: async (pid) => {
@@ -5037,10 +5049,20 @@ export async function createRealHouseholdAgent(opts = {}) {
     currentAddressAnnouncement: (c) => currentAddressAnnouncement(c), memberProofFor: (c, address) => memberProofFor(c, address),
     personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit, otherEpochs: () => otherEpochs,
   });
+  // what a re-key still owes when the app closes in it: signed before the move, finished at the next start (owedRetirements.js)
+  const owedRetirements = createOwedRetirements({
+    vault: chatVault, circleAddressFor, sayRetirement,
+    epochOf: (pid) => personas.get(pid)?.circleRoot?.epoch ?? null,
+    // caught up, and where this device rotates: the rotation past the address left is stored first, as in the ceremony
+    mayRetire: async (c) => spineOpen(c) && (!signsHere(c) || !keyRail || !heldNow({ above: sealHold.heldAbove(c), events: await keyEventsFromRail(keyRail, c) })),
+    ownRowOf: async (c) => ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => m?.webid === circleSelfRef(c)) ?? null,
+    sendRoot: async (message, to) => { const r = await sendCircleRoot(message, { only: to }); return !r.unread && r.handed === r.to; },
+  });
+  retireOwedRef.current = owedRetirements.retireOwed;
   // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
   const { pullHeldCircle, retryHeldRotation, retryHeldRotations, startHeldRotations } = createHeldRotations({
     sealHold, keyRail: () => keyRail, spineCatchUpRef, deviceSiblingRowsOf: (pid) => deviceSiblingRowsOf(pid), pidOf, circleAddressFor, signsHere,
-    loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft,
+    loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft, owed: owedRetirements,
   });
   /** The last statement an address signed on this device's membership lane (its author chain's tip), or null. */
   const authorChainTip = (circleId, address) => {
@@ -5095,6 +5117,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       }
     },
     retireLeft: ({ root, circleIds, before }) => retireAddresses({ root, circleIds, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) }),
+    owed: owedRetirements, makeCircleRootMessage, liveDevicesOf,
+    signRetirement: ({ root, circleId, address }) => signRetirement({ root, circleId, address, upTo: authorChainTip(circleId, address) }),
   });
 
   // THE REPLACE CEREMONY (one ceremony for both restore intents): this — the NEW — device, restored with the phrase and
@@ -11631,6 +11655,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // a line kept by a hold that lifted just before the app closed: no answer comes for it any more, so this start sends it
   standing.sendKept();
   // a circle still held for sealing from before this start (a re-key whose rotation never came): its rotation is tried again
+  await owedRetirements.load().catch((err) => { console.warn(`[ceremony] what a cut-off re-key still owes could not be read: ${err?.message ?? err}`); });
   startHeldRotations({ restoreHold });
   selfAgent = api;
   return api;

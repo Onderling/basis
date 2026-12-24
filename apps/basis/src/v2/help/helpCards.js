@@ -4,7 +4,7 @@
 //
 // Two app layers on top of the copy, so the copy itself stays the site's:
 //   - APP_VARIANTS: the app's own text for a site card that is wrong INSIDE the app (same id, tags and heading);
-//   - the introduction's seven cards as help cards: their words are the intro's own locale keys (circle.introDeck.*),
+//   - the introduction's eight cards as help cards: their words are the intro's own locale keys (circle.introDeck.*),
 //     so the Help circle and the introduction can never say two different things.
 import { helpDeck as siteDeck } from './kaartjes.js';
 import { APP_HOWTO_CARDS, APP_VARIANTS } from './appCards.js';
@@ -14,6 +14,7 @@ import { sharedCircleLocale } from '../../locales/index.js';
 /** The words a newcomer types for each intro card's subject (the matcher's tags; the text is the intro's own). */
 const INTRO_TAGS = Object.freeze({
   welcome: { nl: ['basis', 'wat', 'is', 'app', 'welkom'], en: ['basis', 'what', 'is', 'app', 'welcome'] },
+  look: { nl: ['uiterlijk', 'kleur', 'kleuren', 'donker', 'licht', 'thema', 'avond', 'koel', 'neutraal', 'warm'], en: ['look', 'colour', 'color', 'dark', 'light', 'theme', 'evening', 'cool', 'neutral', 'warm'] },
   circles: { nl: ['kring', 'kringen', 'groep'], en: ['circle', 'circles', 'group'] },
   contacts: { nl: ['contact', 'contacten', 'toevoegen', 'scannen', 'code', 'verzoek'], en: ['contact', 'contacts', 'add', 'scan', 'code', 'request'] },
   plus: { nl: ['plus', '+', 'notitie', 'afspraak', 'maken', 'typ'], en: ['plus', '+', 'note', 'appointment', 'make', 'type'] },
@@ -26,7 +27,7 @@ const INTRO_TAGS = Object.freeze({
 const { nl, en } = sharedCircleLocale;
 const textOf = (tree, key) => String(tree?.introDeck?.[key]?.text ?? '');
 
-/** The introduction's seven cards as help cards, read from the locale (one source). */
+/** The introduction's eight cards as help cards, read from the locale (one source). */
 export const INTRO_HELP_CARDS = Object.freeze(INTRO_CARDS.map((id) => Object.freeze({
   id: `app.intro.${id}`,
   tags: INTRO_TAGS[id],

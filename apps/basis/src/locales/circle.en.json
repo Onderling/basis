@@ -11770,6 +11770,22 @@
         "text": "Appearance",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "display_look": {
+        "text": "Look",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_lookEvening": {
+        "text": "Warmer in the evening",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningFrom": {
+        "text": "Evening starts at (hour)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningUntil": {
+        "text": "Evening ends at (hour)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "app_lang": {
         "text": "Language",
         "doc": "A setting's label (projected from the parameter register)."
@@ -11938,6 +11954,18 @@
       },
       "dark": {
         "text": "Dark",
+        "doc": "A choice on the settings screen."
+      },
+      "cool": {
+        "text": "Cool",
+        "doc": "A choice on the settings screen."
+      },
+      "neutral": {
+        "text": "Neutral",
+        "doc": "A choice on the settings screen."
+      },
+      "warm": {
+        "text": "Warm",
         "doc": "A choice on the settings screen."
       },
       "lang_device": {

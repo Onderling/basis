@@ -11765,6 +11765,22 @@
         "text": "Weergave",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "display_look": {
+        "text": "Uiterlijk",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_lookEvening": {
+        "text": "Warmer in de avond",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningFrom": {
+        "text": "Avond begint om (uur)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningUntil": {
+        "text": "Avond eindigt om (uur)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "app_lang": {
         "text": "Taal",
         "doc": "A setting's label (projected from the parameter register)."
@@ -11933,6 +11949,18 @@
       },
       "dark": {
         "text": "Donker",
+        "doc": "A choice on the settings screen."
+      },
+      "cool": {
+        "text": "Koel",
+        "doc": "A choice on the settings screen."
+      },
+      "neutral": {
+        "text": "Neutraal",
+        "doc": "A choice on the settings screen."
+      },
+      "warm": {
+        "text": "Warm",
         "doc": "A choice on the settings screen."
       },
       "lang_device": {

@@ -65,7 +65,7 @@ function LookChoice({ look, styles, theme }) {
           <Text style={styles.eveningLabel}>{t(m.evening.labelKey)}</Text>
           <Text style={styles.sub}>{t(m.evening.subKey)}</Text>
         </View>
-        <Switch /* sets: param display.lookEvening — follows the person */ value={m.evening.on} onValueChange={(v) => look.onEvening(v)}
+        <Switch /* sets: param:display.lookEvening — follows the person */ value={m.evening.on} onValueChange={(v) => look.onEvening(v)}
           trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white} testID="intro-deck-evening" />
       </View>
       <Text style={styles.sub}>{t(m.modeKey)}</Text>

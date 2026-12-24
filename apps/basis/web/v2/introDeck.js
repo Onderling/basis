@@ -34,7 +34,7 @@ function paintLookChoice(doc, t, look, repaint) {
   const ev = doc.createElement('label');
   ev.className = 'circle-intro__evening';
   const box = doc.createElement('input');
-  box.type = 'checkbox';
+  box.type = 'checkbox';   // sets: param:display.lookEvening — warmer in the evening, follows the person
   box.checked = m.evening.on;
   box.addEventListener('change', async () => { await look.onEvening?.(box.checked); repaint(); });
   const words = doc.createElement('span');

@@ -48,9 +48,9 @@ const afterOneIntroduction = () => nth(OWED_RETIREMENTS_KEY, 2, 'after');
 
 /**
  * The phone (the one that signs), a box and a laptop of the same person, and Bea, an admin whose device grants too. The
- * phone revokes the laptop and is closed at `cut`.
+ * phone revokes the laptop and is closed at `cut`. `justBefore` runs right before the revoke.
  */
-async function cutOff({ cut, circles = 1, withBox = true }) {
+async function cutOff({ cut, circles = 1, withBox = true, justBefore = async () => {} }) {
   const relay = await startJourneyRelay(); const nodes = [];
   const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
   try {
@@ -82,6 +82,7 @@ async function cutOff({ cut, circles = 1, withBox = true }) {
     expect(laptop.agent.circleAddressFor(G), 'the laptop stands at the same address').toBe(old[G]);
     await openSealed(bea, G, { vault: new VaultMemory(), pod: newPod() });
     const retiredAt = async (node, c = G) => !!(await rowAt(node, c))?.retiredAddresses?.some((r) => r.address === old[c]);
+    await justBefore({ box, G, phone });
     const closed = chatVault.closeAt(cut());
     phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: Gs }).catch(() => {});
     expect(await Promise.race([closed, new Promise((res) => { setTimeout(() => res(false), 90_000); })]), 'the phone closed at the cut').toBe(true);
@@ -189,4 +190,31 @@ describe('a revoke cut off before the phone moved', () => {
       } finally { await c.close(); }
     }
   }, 600_000);
+
+  it('TWO HONEST DEVICES, ONE KEY: the box signed offline at the old address, a fork with no thief: the retirement stands, and nobody is locked out', async () => {
+    let offline = null;
+    const c = await cutOff({ cut: beforeTheMove, justBefore: async ({ box, G, phone }) => {
+      // its own chain as it holds it, signed and not sent: what a device without a connection does
+      const mine = box.agent.circleAddressFor(G);
+      const bodies = box.agent.membershipRail.storedStatements(G).map((s) => s.body).filter((b) => b.author === mine);
+      const head = bodies.find((b) => !bodies.some((x) => x.parentHash === b.hash));
+      offline = signSpine(await box.agent.persona('default').circleIdentityFor(G), { kind: 'member-props', circleId: G, subject: phone.pubKey, payload: { displayName: 'van de box', authorRef: phone.pubKey }, parent: head.hash, deps: [] });
+    } });
+    try {
+      const { bea, box, G, old } = c;
+      expect(await soon(() => c.retiredAt(bea))).toBe(true);
+      // the connection is back: everybody who stays gets it, after the retirement
+      for (const n of [bea, box]) await n.agent.membershipRail.ingest(G, offline).catch(() => {});
+      const lane = bea.agent.membershipRail.storedStatements(G).map((s) => s.body);
+      expect(lane.filter((b) => b.author === old[G] && b.parentHash === offline.body.parentHash && b.hash !== offline.body.hash), 'the phone signed off that parent too: a fork').toHaveLength(1);
+      expect(await soon(() => box.agent.circleAddressFor(G) !== old[G]), 'the box took the next root').toBe(true);
+      const next = box.agent.circleAddressFor(G);
+      for (const n of [bea, box]) {
+        const row = await c.rowAt(n);
+        expect([row.circleAddress, row.circleAddresses, row.role]).toEqual([next, [next], 'admin']);
+        expect(await c.retiredAt(n), 'still retired').toBe(true);
+      }
+      await c.readsWithoutLaptop([bea, box]);
+    } finally { await c.close(); }
+  }, 400_000);
 });

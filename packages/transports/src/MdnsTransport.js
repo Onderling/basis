@@ -450,7 +450,7 @@ export class MdnsTransport extends Transport {
       // out of hiding: dial whoever announced while this device hid (their record will not be reported again)
       const held = [...this.#heldBack.values()];
       this.#heldBack.clear();
-      for (const found of held) void this.#serviceDiscovered(found);
+      for (const found of held) void this.#serviceDiscovered(found, { afterHiding: true });
       return;
     }
     for (const connId of new Set([...this.#connToPubKey.keys(), ...this.#pending, ...this.#handshakes.keys()])) {
@@ -588,7 +588,9 @@ export class MdnsTransport extends Transport {
 
   // ── Private ────────────────────────────────────────────────────────────────
 
-  async #serviceDiscovered({ host, port, pubKey, name }) {
+  // `afterHiding`: a record held back while this device hid, dialled now. Its peer may have dialled us then and got no
+  // answer, and it dials from a record reported once: it will not try again, so the tiebreaker does not apply.
+  async #serviceDiscovered({ host, port, pubKey, name }, { afterHiding = false } = {}) {
     console.log('[MdnsTransport] ServiceDiscovered:', pubKey?.slice(0,12), host, port);
     if (pubKey === this.#lanKey) { console.log('[MdnsTransport] skipping self'); return; }
     if (typeof pubKey === 'string' && pubKey) {
@@ -615,7 +617,7 @@ export class MdnsTransport extends Transport {
     // duplicate sockets, and that can only happen if they can each discover the other. In ghost mode
     // nobody can discover us, so deferring to the peer means waiting for a connection that will never
     // come: we would list the room and connect to only the half of it that sorts above us.
-    if (this.#advertising && this.#lanKey > pubKey) {
+    if (!afterHiding && this.#advertising && this.#lanKey > pubKey) {
       console.log('[MdnsTransport] responder side, waiting for inbound');
       return;
     }

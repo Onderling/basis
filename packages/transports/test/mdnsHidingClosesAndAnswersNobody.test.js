@@ -99,6 +99,24 @@ describe('hiding on Nearby: no open link to a stranger, no answer to a hello', (
     expect(await settle(() => A.connectedPeers().includes(C.lanAddress)), 'A dials C once it stops hiding').toBe(true);
   });
 
+  it('out of hiding, the responder side of a pair dials too: its caller tried once, while it hid, and will not again', async () => {
+    // Two phones, 2026-12-24: Nobody, then Handle only; the other phone never listed it again. Of two announced devices
+    // only the lower key dials (the tiebreaker); its hello to the hiding one went unanswered, and the record it dials
+    // from is reported once. So the higher key, coming out of hiding, dials the record it held back itself.
+    const discovery = createLoopbackDiscovery();
+    const X = await device(discovery, []);
+    const Y = await device(discovery, []);
+    const [A, C] = X.lanAddress > Y.lanAddress ? [X, Y] : [Y, X];   // A: the responder side
+    A.setHiding?.(true);
+    await A.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    await C.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    await wait(600);
+    expect(C.connectedPeers(), 'no link while A hides').toEqual([]);
+    A.setHiding?.(false);
+    expect(await settle(() => C.connectedPeers().includes(A.lanAddress) && A.connectedPeers().includes(C.lanAddress)),
+      'a link once A stops hiding').toBe(true);
+  });
+
   it('out of hiding it answers again (the same caller, the same record)', async () => {
     const discovery = createLoopbackDiscovery();
     const A = await device(discovery, []);

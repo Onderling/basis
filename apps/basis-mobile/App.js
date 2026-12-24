@@ -724,8 +724,10 @@ export default function App() {
     return () => { cancelled = true; };
   }, [firstRun, bootAttempt]);
 
-  if (!localeReady) return null;
-  if (firstRun === 'checking') return null;   // probe still in-flight
+  // before the first screen is known: the start's logo, as Android's own start drew it (the cover follows the phone's
+  // light or dark here; the person's look comes with the theme provider)
+  if (!localeReady) return <StartLineCover />;
+  if (firstRun === 'checking') return <StartLineCover />;   // probe still in-flight
   if (firstRun === 'show') {
     return (
       <SafeAreaProvider>

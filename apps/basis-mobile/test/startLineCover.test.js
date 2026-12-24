@@ -30,6 +30,9 @@ describe('the phone start', () => {
   it('is reached: App.js covers the app and leaves it on the first-run screens; the tab frame lands the line', () => {
     const app = read('App.js');
     expect(app).toMatch(/<StartLineCover \/>/);
+    // the moments before the first screen is known show the logo too, never a bare window
+    expect(app).toMatch(/if \(!localeReady\) return <StartLineCover \/>;/);
+    expect(app).toMatch(/if \(firstRun === 'checking'\) return <StartLineCover \/>;/);
     expect(app).toMatch(/\['show', 'restart', 'startover', 'restore'\]\.includes\(firstRun\)\) leaveStartLine\(\)/);
     const launcher = read('src/screens/v2/CircleLauncherScreen.js');
     const frame = launcher.match(/function WithTabBar\([\s\S]*?\n\}/)?.[0] ?? '';

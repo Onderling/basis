@@ -6,6 +6,10 @@
  */
 import { ownCircleAddressAnnouncement, deriveCircleAddress, signCircleLinkFromSeed, deriveCircleRoot, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '@onderling/core';
 
+/** Written to a connection for at least one member, or nobody to tell. A message HELD for later counts as sent in the
+ *  fan's own count, not here: it may never leave this device. */
+export const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.outcomes ?? []).some((o) => o?.outcome === 'written'));
+
 /**
  * @param {object} a
  * @param {Map<string, object>} a.personas   each persona's running identity
@@ -76,9 +80,6 @@ export function createAddressIntroductions({
     }
     return at;
   };
-  /** Written to a connection for at least one member, or nobody to tell. A message HELD for later counts as sent in the
-   *  fan's own count, not here: it may never leave this device. */
-  const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.outcomes ?? []).some((o) => o?.outcome === 'written'));
   /**
    * THE NEXT ADDRESS, said while the one being left still binds: live to the members, and on the lane where this device
    * signs. Throws when it could not be announced.

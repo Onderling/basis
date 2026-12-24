@@ -14,6 +14,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCir
 import { openSealed, newPod } from './support/restoredOwner.js';
 import { enrolFull } from './support/enrolFull.js';
 import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
+import { CIRCLE_ROOT_VAULT_KEY } from '../src/core/agent/personaVault.js';
 import { OWED_RETIREMENTS_KEY } from '../src/core/agent/owedRetirements.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -38,10 +39,12 @@ function closingVault() {
   vault.reopen = () => { closed = null; };
   return vault;
 }
-/** The write that moves the slot to the next root: closed just before it. */
-const beforeTheMove = (k, v) => { try { return JSON.parse(v)?.epoch === 1 && 'seed' in JSON.parse(v) ? 'before' : null; } catch { return null; } };
-/** The write after the first circle's introduction: closed right behind it, the second circle not told. */
-const afterOneIntroduction = (k, v) => (k === OWED_RETIREMENTS_KEY && Object.values(JSON.parse(v)).some((o) => o.left.some((l) => l.early)) ? 'after' : null);
+/** The n-th write of one entry from here on (the values are sealed, so by name and count). */
+const nth = (key, n, at) => { let seen = 0; return (k) => (k === key && (seen += 1) === n ? at : null); };
+/** The slot is written twice in a re-key: the next root beside the present one, then the move. Closed just before the move. */
+const beforeTheMove = () => nth(CIRCLE_ROOT_VAULT_KEY, 2, 'before');
+/** What is owed is written before the first introduction and after each: closed right behind the first circle's. */
+const afterOneIntroduction = () => nth(OWED_RETIREMENTS_KEY, 2, 'after');
 
 /**
  * The phone (the one that signs), a box and a laptop of the same person, and Bea, an admin whose device grants too. The
@@ -85,7 +88,7 @@ async function cutOff({ cut, circles = 1, withBox = true, laptopMisses = [] }) {
       rail.ingest = async (c, st, ...more) => (laptopMisses.includes(st?.body?.kind) ? { ok: false, reason: 'away' } : ingest(c, st, ...more));
     }
 
-    const closed = chatVault.closeAt(cut);
+    const closed = chatVault.closeAt(cut());
     phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: Gs }).catch(() => {});
     expect(await Promise.race([closed, new Promise((res) => { setTimeout(() => res(false), 90_000); })]), 'the phone closed at the cut').toBe(true);
     expect(phone.agent.circleAddressFor(G), 'the phone has not moved').toBe(old[G]);

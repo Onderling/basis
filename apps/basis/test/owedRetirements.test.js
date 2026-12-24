@@ -11,7 +11,7 @@ const G = 'circle-1';
 /** One device: its vault outlives a start, its rows and what it said do not depend on the module. */
 function device({ epoch = 1, at = 'new' } = {}) {
   const d = {
-    vault: new VaultMemory(), epoch, at, may: true, sends: true, says: true, online: true, handed: [], said: [], order: [],
+    vault: new VaultMemory(), epoch, at, may: true, sends: true, says: true, online: true, handed: [], said: [], resent: [], order: [],
     row: { circleAddresses: ['new', 'old'], retiredAddresses: [] },
     async start() {
       const o = createOwedRetirements({
@@ -22,6 +22,7 @@ function device({ epoch = 1, at = 'new' } = {}) {
           if (d.lands !== false) d.row = { ...d.row, retiredAddresses: [...d.row.retiredAddresses, { address: k.address }] };
           return true;
         },
+        resendRetirement: async (k) => { if (!d.online) return false; d.resent.push(k.address); return true; },
         introduceAgain: async () => { d.order.push('introduce'); if (!d.online) throw new Error('offline'); d.row = { ...d.row, circleAddresses: ['old', 'new'] }; return true; },
         sendRoot: async (pid, r) => { if (!d.sends) return false; d.handed.push(r); d.order.push('root'); return true; },
       });
@@ -150,12 +151,15 @@ describe('what a cut-off re-key still owes', () => {
     expect([d.order, await d.stored()]).toEqual([['root', 'retire', 'retire'], {}]);
   });
 
-  it('a retirement that went out before the move stands on the row already: the new address says it once more, with the ban', async () => {
+  it('a retirement that went out before the move stands on the row already: the same statement is sent again once somebody is reached, and nothing new is signed', async () => {
     const d = device(); d.row.retiredAddresses = [{ address: 'old' }];
     await (await d.start()).keep(P, { epoch: 1, left: [left({ early: true, upTo: 'intro' })] });
-    const o = await d.start();
+    // signed anew by the next address it could fork that address: another device of the person stands there too
+    const o = await d.start(); d.online = false;
+    await o.retireOwed(); expect([d.resent, (await d.stored())[P].left.length]).toEqual([[], 1]);
+    d.online = true;
     await o.retireOwed(); await o.retireOwed();
-    expect([d.said.map((k) => k.upTo), await d.stored()]).toEqual([['intro'], {}]);
+    expect([d.resent, d.said, await d.stored()]).toEqual([['old'], [], {}]);
   });
 
   it('closed between an introduction and the write of its cut: the lane does not count, the members are told live first', async () => {

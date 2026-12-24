@@ -61,6 +61,13 @@ and then it says it could not finish. Your own devices already refuse the lost d
 still take it for you, also when only one of them did not answer: it reads and writes there until you try again and it
 goes through.
 
+If the app closes while you are removing a device, the removal can be half done. It finishes by itself, without your
+recovery words, the next time you open the app and another member can be reached. Until then some of your circles may
+still take the lost device for you, and it may read there. If the device you were using never starts again, nothing
+finishes the removal: do it again from another device of yours, with your recovery words. And if another device of yours
+changed something about who is in a circle in the meantime, such as removing someone, that change can be undone when the
+removal finishes. Look, and do it again if so.
+
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 
 ## What a removed device still has

@@ -2314,6 +2314,7 @@ async function buildCirclePod(circleId, policy) {
     const producer = await createCirclePodProducer({
       circleId, storagePosture, vault: circleVault, generateKeypair: podGenerateKeypair, sealingKeyPair,
       sealingKeyPairNow: () => (_peerAgent?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
+      leftKeys: () => (_peerAgent?.sealingKeysLeftIn?.(circleId) ?? []),   // the addresses left here never get the key again
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device: on a central-pod circle a

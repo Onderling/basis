@@ -88,6 +88,18 @@ for (const withPod of [true, false]) describe(`the owner's own key in the circle
     }
   });
 
+  it('…nor to one left on a device that had not opened this circle before the move: the agent says which it left', async () => {
+    const old = generateKeypair(); const first = phone({ withPod }); first.at = old;
+    await first.start({ roster: [{ webId: 'bea', publicKey: bea.publicKey }] });
+    const s = phone({ withPod, lane: first.lane });   // a new phone: nothing kept, the circle's key only on its lane
+    s.lane.push(rotateKeyEvent({ groupId: 'c1', priorEvents: s.lane, recipients: [bea.publicKey, s.at.publicKey] }).event);
+    const p = await s.start({ leftKeys: () => [old.publicKey] });
+    const rows = [{ webid: 'anna', circleAddress: s.at.publicKey, vouchedAddresses: [old.publicKey, s.at.publicKey] }];
+    await checkKeyAudience({ circleId: 'c1', producer: p, storagePosture: 'p2', memberStatusOf: async () => 'in', rowsOf: async () => rows, keyOfAddress: (a) => a });
+    const f = await file(p);
+    expect([f.version, opens(s.at, f), opens(old, f)]).toEqual([2, true, false]);
+  });
+
   it('the controller key of an older build is taken out of the key once, with one rotation, and leaves the vault', async () => {
     const s = phone({ withPod }); const older = generateKeypair(); const p = await s.start();
     await p.controlAgent.grantRecipient({ publicKey: older.publicKey }); await p.persist();

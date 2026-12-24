@@ -178,6 +178,7 @@ export async function createCirclePodProducer({
   rotatePast = {},   // the brake's numbers (createRotatePastBrake); a shell gives none
   sealingKeyPair = null,
   sealingKeyPairNow = null,
+  leftKeys = null,   // () => the sealing keys of the addresses this device left in the circle (the agent's `sealingKeysLeftIn`)
   controllerKeyPrefix = storageName('circleControllerKey'),
   groupKeyPrefix = storageName('circleGroupKey'),
 } = {}) {
@@ -329,6 +330,10 @@ export async function createCirclePodProducer({
       if (holdersUnreadable) return 0; let n = 0; for (const [k, p] of Object.entries(holderNotes)) if (p === person) { delete holderNotes[k]; n += 1; } if (n) await saveHolderNotes(); return n;
     },
   };
+  // …and those the agent noted before each move, also where this device had no producer here then: banned before anything
+  // below reads or changes the key, so no round finds the key moved on and the address left not banned
+  let leftHere = []; try { leftHere = typeof leftKeys === 'function' ? leftKeys() ?? [] : []; } catch { leftHere = []; }
+  for (const k of leftHere) if (k !== pairNow().publicKey) await keyHolders.ban(k);
   const podAgentsRead = await readJsonCopy(vault, podAgentsVaultKey);
   const podAgentsUnreadable = podAgentsRead === UNREADABLE;   // kept as it is: never written back from an empty start
   const savedPodAgents = podAgentsUnreadable || !podAgentsRead || typeof podAgentsRead !== 'object' ? {} : podAgentsRead;

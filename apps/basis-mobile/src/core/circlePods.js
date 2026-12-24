@@ -318,6 +318,7 @@ async function buildCirclePod(circleId, policy) {
       circleId, storagePosture: policy?.storagePosture ?? 'p0', vault: circleVault,
       generateKeypair: podGenerateKeypair, sealingKeyPair,
       sealingKeyPairNow: () => (_keyEventWiring?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
+      leftKeys: () => (_keyEventWiring?.sealingKeysLeftIn?.(circleId) ?? []),   // the addresses left here never get the key again (web parity)
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device (web parity)

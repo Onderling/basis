@@ -496,11 +496,17 @@ export function deriveRoster({
   // apply after this, deny-wins: a retired address never comes back through it. A primary statement counts only on its
   // OWN proof verifying (an address already proven another way does not lend it that), and the row's proof is that one.
   const saidPrimary = new Map();   // webid → { address, proof } its latest primary statement names, its own proof verified
+  // webid → [{ from, to }]: an address (`authorKey`, the key that signed) handed the member's place over to the next. Only
+  // `from` can say it, so whoever holds an old address can never say that a newer one was left (keyAudienceCheck.js)
+  const handedOver = new Map();
   for (const st of addressStatementsOf(spineStatements)) {
     if (!roster.has(st.subject)) continue;
     const ownProofVerifies = addProvenAddress(st.subject, st.circleId, st.payload.address, st.payload.proof);
     if (ownProofVerifies) announcedAddresses.get(st.subject)?.delete(st.payload.address);   // the member said it themselves
-    if (ownProofVerifies && st.payload.primary === true) saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
+    if (ownProofVerifies && st.payload.primary === true) {
+      saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
+      if (typeof st.authorKey === 'string' && st.authorKey && st.authorKey !== st.payload.address) handedOver.set(st.subject, [...(handedOver.get(st.subject) ?? []), { from: st.authorKey, to: st.payload.address }]);
+    }
   }
 
   // ── ADDRESS REVOCATION (device revocation — the eviction machinery pointed inward) ────────────────
@@ -671,6 +677,7 @@ export function deriveRoster({
       if (dropped.length) merged.droppedAddresses = dropped;
     }
     if (pk) merged.personKey = { version: pk.version, pubKey: pk.pubKey };
+    if (handedOver.has(rec.webid)) merged.movedAddresses = handedOver.get(rec.webid);
     out.push(merged);
   }
   for (const r of out) {

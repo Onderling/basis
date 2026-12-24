@@ -29,6 +29,7 @@
  */
 
 import { NEARBY_LEVELS, nearbyLevelLabelKey } from '../../src/v2/nearbyLevel.js';
+import { nearbyAppearLine } from '../../src/v2/nearbyIdentity.js';
 import {
   NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES, nearbyStateLine,
 } from '../../src/v2/nearbyScreen.js';
@@ -851,7 +852,8 @@ export function renderCircleNearby(container, {
       row.className = 'circle-nearby__menu-row circle-nearby__menu-row--self';
       const words = document.createElement('span');
       const nameOf = (c) => (c.nameKey ? tr(c.nameKey) : c.name);
-      words.textContent = v.self ? tr(spec.show.appearAsKey, { name: nameOf(v.self) }) : tr('circle.nearbyScreen.as_self_pick');
+      const said = nearbyAppearLine(v, { level, where: 'menu' });   // under Nobody: no name, and it says so
+      words.textContent = tr(said.key, said.name ? { name: nameOf(said.name) } : undefined);
       row.appendChild(words);
       const change = document.createElement('button');
       change.type = 'button';
@@ -901,7 +903,8 @@ export function renderCircleNearby(container, {
       } else if (v.self) {
         const line = document.createElement('div');
         line.className = 'circle-nearby__as-self-line';
-        line.textContent = tr('circle.nearbyScreen.as_self', { name: nameOf(v.self) });
+        const said = nearbyAppearLine(v, { level, where: 'face' });   // under Nobody: no name, and it says so
+        line.textContent = tr(said.key, said.name ? { name: nameOf(said.name) } : undefined);
         rs.appendChild(line);
       }
       const cav = document.createElement('div');

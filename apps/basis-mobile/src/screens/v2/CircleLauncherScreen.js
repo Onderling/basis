@@ -40,7 +40,7 @@ import { openFileWithPhone, fileOpenWords } from '../../core/fileSave.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
 import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
-import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
+import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor, nearbyAppearLine } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
 import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../../basis/src/v2/nearbyWizard.js';
 import { nearbyTabs, nearbyTabHolding } from '../../../../basis/src/v2/nearbyTabs.js';
@@ -6570,6 +6570,8 @@ function NearbyScreen({
   onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
 }) {
   const theme = useTheme();
+  // the own line in the room (shared nearbyAppearLine): the name, the one question, or under Nobody that none is shown
+  const appearText = (said) => (said ? t(said.key, said.name ? { name: said.name.nameKey ? t(said.name.nameKey) : said.name.name } : undefined) : null);
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const rows       = Array.isArray(model?.rows) ? model.rows : [];
@@ -6961,7 +6963,7 @@ function NearbyScreen({
             <Text style={styles.muted}>{t(menu.show.titleKey)}</Text>
             {roomView && (roomView.self || roomView.ask) ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }} testID="nearby-menu-self">
-                <Text style={styles.ownProfileTitle}>{roomView.self ? t(menu.show.appearAsKey, { name: roomView.self.nameKey ? t(roomView.self.nameKey) : roomView.self.name }) : t('circle.nearbyScreen.as_self_pick')}</Text>
+                <Text style={styles.ownProfileTitle}>{appearText(nearbyAppearLine(roomView, { level, where: 'menu' }))}</Text>
                 <Pressable accessibilityRole="button" testID="nearby-menu-change" style={styles.nearbyAction} onPress={() => setMenuView('self')}>
                   <Text style={styles.nearbyActionText}>{t(menu.show.changeKey)}</Text>
                 </Pressable>
@@ -6994,7 +6996,7 @@ function NearbyScreen({
                       </View>
                     </View>
                   ) : roomView.self ? (
-                    <Text style={styles.ownProfileTitle}>{t('circle.nearbyScreen.as_self', { name: roomView.self.nameKey ? t(roomView.self.nameKey) : roomView.self.name })}</Text>
+                    <Text style={styles.ownProfileTitle}>{appearText(nearbyAppearLine(roomView, { level, where: 'face' }))}</Text>
                   ) : null}
                   <Text style={styles.muted}>{t('circle.nearbyScreen.as_self_caveat')}</Text>
                 </View>

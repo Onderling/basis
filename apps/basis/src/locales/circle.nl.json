@@ -4404,6 +4404,10 @@
       "text": "Je verschijnt hier als {{name}}.",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
     },
+    "as_self_nobody": {
+      "text": "Niemand hier ziet je naam: de ruimte laat alleen zien dat er nog iemand is.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: no name is shown to anyone."
+    },
     "as_self_pick": {
       "text": "Als wie verschijn je hier?",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."

@@ -44,7 +44,7 @@ export default function PartWindow({ visible, title = '', children = null, actio
               </Pressable>
             </View>
           </View>
-          <ScrollView style={SHEET_SCROLL} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <ScrollView style={SHEET_SCROLL} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>{children}</ScrollView>
           {actions ? <View style={s.foot}>{actions}</View> : null}
         </Pressable>
       </Pressable>

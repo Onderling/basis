@@ -60,12 +60,12 @@ describe("a circle's lists on the phone's Vandaag — a real second person over 
   it("puts the circle's lists on Vandaag: Customise → Lists → the circle", async () => {
     await tapSoon(by.id('circle-tab-screens'));
     await tapSoon(by.id('vandaag-customise'));
-    // the sheet lists the page's blocks first; "add" is below them: scroll the sheet until it shows
+    // the window lists the page's blocks first; "add" is below them: scroll the window until it shows
     // (it sits at the sheet's foot, under the home bar: half of it showing is enough to tap)
     // a tap while the sheet still scrolls is lost (the Samsung: no Lists block came), so it is tapped again until the
     // block is on the page
     for (let attempt = 1; ; attempt += 1) {
-      await waitFor(element(by.id('customise-add-lists'))).toBeVisible().whileElement(by.id('customise-scroll')).scroll(300, 'down');
+      await waitFor(element(by.id('customise-add-lists'))).toBeVisible().whileElement(by.id('customise-card-scroll')).scroll(300, 'down');
       await new Promise((r) => setTimeout(r, 800));
       await element(by.id('customise-add-lists')).tap();
       try { await waitFor(element(by.id('customise-type-lists'))).toExist().withTimeout(5_000); break; } catch (e) {
@@ -73,12 +73,12 @@ describe("a circle's lists on the phone's Vandaag — a real second person over 
       }
     }
     await device.takeScreenshot('lists-02-added-block');
-    // the new Lists block asks which circle: its own chip with the circle's name (other blocks name the circle too)
-    const chip = by.text(CIRCLE).withAncestor(by.id('customise-type-lists'));
-    await waitFor(element(chip)).toBeVisible().whileElement(by.id('customise-scroll')).scroll(150, 'up');
-    await element(chip).tap();
+    // the new Lists block opens and asks which circle: its "Circle" row opens the list, the circle's name picks it
+    await waitFor(element(by.id('customise-lists-circleId'))).toBeVisible().whileElement(by.id('customise-card-scroll')).scroll(150, 'down');
+    await element(by.id('customise-lists-circleId')).tap();
+    await tapSoon(by.text(CIRCLE).withAncestor(by.id('customise-list')));
     await device.takeScreenshot('lists-03-picked-circle');
-    await tapSoon(by.id('customise-done'));
+    await tapSoon(by.id('customise-card-close'));
   });
 
   it("Bram makes a list with an entry: the phone's block shows it", async () => {

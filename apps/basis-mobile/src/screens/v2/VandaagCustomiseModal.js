@@ -26,15 +26,18 @@ export default function VandaagCustomiseModal({ visible, model, onAct, onClose }
   const [open, setOpen] = useState(null);          // the block whose choices show
   const [list, setList] = useState(null);          // null | { kind: 'page' } | { kind: 'block', blockId, control }
   const [renaming, setRenaming] = useState(false);
+  // the page's block count when Add was pressed: the block after it is the one just added, and it opens
+  const [openAfter, setOpenAfter] = useState(null);
   const [name, setName] = useState(model?.pageName ?? '');
   useEffect(() => { setName(model?.pageName ?? ''); }, [model?.pageId, model?.pageName]);
   // another page: nothing of the last one stays open
-  useEffect(() => { setOpen(null); setList(null); setRenaming(false); }, [model?.pageId]);
+  useEffect(() => { setOpen(null); setList(null); setRenaming(false); setOpenAfter(null); }, [model?.pageId]);
   // a closed window opens fresh
-  useEffect(() => { if (!visible) { setOpen(null); setList(null); setRenaming(false); } }, [visible]);
+  useEffect(() => { if (!visible) { setOpen(null); setList(null); setRenaming(false); setOpenAfter(null); } }, [visible]);
   if (!visible || !model) return null;
   const pageName = (p) => p.name || t('circle.screens.untitled');
   const optionLabel = (o) => o.label ?? t(o.labelKey, o.params);
+  const openId = openAfter != null && model.blocks.length > openAfter ? model.blocks[model.blocks.length - 1].blockId : open;
 
   // a list of circles in the window's place; a list whose block or page has gone is not shown
   const block = list?.kind === 'block' ? model.blocks.find((b) => b.blockId === list.blockId) : null;
@@ -105,7 +108,7 @@ export default function VandaagCustomiseModal({ visible, model, onAct, onClose }
     'customise-blocks': () => (<>
       <SectionLabel>{t('circle.vandaag.blocks_title')}</SectionLabel>
       {model.blocks.map((b) => {
-        const isOpen = open === b.blockId;
+        const isOpen = openId === b.blockId;
         const base = { pageId: model.pageId, blockId: b.blockId, index: b.index };
         const label = t(b.labelKey);
         return (
@@ -116,7 +119,7 @@ export default function VandaagCustomiseModal({ visible, model, onAct, onClose }
               <Btn variant="ghost" label="↑" accessibilityLabel={t('circle.vandaag.up')} disabled={!b.canUp} onPress={() => onAct?.('up', base)} testID={`customise-up-${b.blockId}`} />
               <Btn variant="ghost" label="↓" accessibilityLabel={t('circle.vandaag.down')} disabled={!b.canDown} onPress={() => onAct?.('down', base)} testID={`customise-down-${b.blockId}`} />
               <Btn variant="ghost" label={isOpen ? '⌃' : '⌄'} accessibilityLabel={t('circle.vandaag.block_open', { name: label })}
-                onPress={() => setOpen(isOpen ? null : b.blockId)} testID={`customise-open-${b.blockId}`} />
+                onPress={() => { setOpenAfter(null); setOpen(isOpen ? null : b.blockId); }} testID={`customise-open-${b.blockId}`} />
             </View>
             {isOpen ? (
               <View style={styles.choices} testID={`customise-choices-${b.blockId}`}>
@@ -143,11 +146,11 @@ export default function VandaagCustomiseModal({ visible, model, onAct, onClose }
                   const chosen = c.options.find((o) => o.value === c.value);
                   const sub = c.form === 'circles' ? circlesWords(c.value, c.options, t)
                     : (chosen ? optionLabel(chosen) : t(c.pickKey ?? 'circle.vandaag.circle_pick'));
-                  return <OpenRow key={c.kind} label={title} sub={sub} onOpen={() => setList({ kind: 'block', blockId: b.blockId, control: c.kind })} testID={`customise-${c.kind}-${b.blockId}`} />;
+                  return <OpenRow key={c.kind} label={title} sub={sub} onOpen={() => setList({ kind: 'block', blockId: b.blockId, control: c.kind })} testID={`customise-${b.type}-${c.kind}`} />;
                 })}
                 <View style={styles.start}>
                   <Btn variant="ghost" danger label={t('circle.vandaag.remove_from_page')} testID={`customise-remove-${b.blockId}`}
-                    onPress={() => { setOpen(null); onAct?.('remove', base); }} />
+                    onPress={() => { setOpenAfter(null); setOpen(null); onAct?.('remove', base); }} />
                 </View>
               </View>
             ) : null}
@@ -163,7 +166,7 @@ export default function VandaagCustomiseModal({ visible, model, onAct, onClose }
             <Text style={styles.label}>{t(a.labelKey)}</Text>
             <Text style={styles.sub}>{t(a.descriptionKey)}</Text>
           </View>
-          <Btn variant="ghost" label={t('circle.vandaag.add')} onPress={() => onAct?.('add', { pageId: model.pageId, type: a.type })} testID={`customise-add-${a.type}`} />
+          <Btn variant="ghost" label={t('circle.vandaag.add')} onPress={() => { setOpenAfter(model.blocks.length); onAct?.('add', { pageId: model.pageId, type: a.type }); }} testID={`customise-add-${a.type}`} />
         </View>
       ))}
     </>),

@@ -12334,5 +12334,11 @@
       "text": "Maken",
       "doc": "The assistant panel's second tab: what the person pinned and their own acts (a note, an appointment, feedback), each opening its form."
     }
+  },
+  "window": {
+    "close": {
+      "text": "Sluiten",
+      "doc": "The close mark of every window (its spoken label): the window's ✕, the only way to close it besides a touch outside it, the back key and a swipe down."
+    }
   }
 }

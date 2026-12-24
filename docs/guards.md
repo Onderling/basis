@@ -7,7 +7,7 @@
 Every guard is one machine-checked **design claim**. This index IS the map of what the system is
 designed to be — a claim without a guard is exactly where the code silently drifts from the design.
 
-## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 95
+## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 96
 
 | Guard | Id | Pins (the design claim) |
 |---|---|---|
@@ -99,6 +99,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `themed-inputs` | — | every text input takes its colours from the theme, never from the platform |
 | `typed-commands-reachable` | — | a command a person can TYPE must have a door, in both shells |
 | `ui-copy-dashes` | — | UI COPY IS PLAIN SENTENCES: NO DASH CONSTRUCTIONS |
+| `ui-parts` | — | screens are painted from the shared parts (src/v2/uiParts.js): one window per shell, and web's |
 | `unbound-names` | — | a Node entry point uses no name that nothing defines |
 | `unconstructed-classes` | — | an exported class that nothing ever `new`s is a liability, not an asset |
 | `ungoverned-user-params` | — | a `kind:user` param that NO register governs advertises settability it |

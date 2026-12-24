@@ -504,6 +504,10 @@ export const SEAMS = Object.freeze([
   // AN ITEM WRITTEN WITH NO CONNECTION says it waits (a list row, a task, an entry, a post), and stops saying it when its
   // copy goes out: every painting shell follows the item fan entries into its one delivery map. The box paints no items.
   { id: 'item-delivery-line', pattern: /followItemDelivery\(/, shells: ['web', 'mobile'], why: 'an item written offline looked sent: a list item, task or post said nothing while it waited on the device' },
+  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
+  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
+  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
+  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
   // A TYPED TURN TO A CONTACT carries its delivery state as a circle message does (the two-phone walk, rows 9 and 11): the
   // shell follows the send on the shared map (`trackContactTurn`) and hands the channel the receipt sender for turns that
   // land (`setLandedHook`), so the other side's bubble can reach "their app has it". The box paints no bubbles.

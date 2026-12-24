@@ -5380,9 +5380,10 @@ function CircleDetail({
           renderBubblesWithDayDividers(rows, t, {
             // a picture in the conversation opens with THIS circle's key
             mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
-            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
-            onOpenCardFile: async (card, text) => {
-              const read = await readCircleCardFile({ card, media: circleMedia, text });
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); a file this phone does not
+            // hold is asked of the member who posted it (the message's author); one that cannot open says why
+            onOpenCardFile: async (card, text, posterRef) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text, circleId: circle?.id ?? null, posterRef, callSkill: pinboardCall });
               const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
               if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
             },
@@ -5799,7 +5800,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
         return (
           <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
             disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
-            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
             {picture?.thumbUri ? (
               <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
                 accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />

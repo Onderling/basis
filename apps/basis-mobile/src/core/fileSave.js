@@ -160,6 +160,6 @@ export async function sweepCircleFileCopies({ fs = FileSystem } = {}) {
 /** The words for a file that did not open (it opened: nothing to say, the viewer shows it). */
 export function fileOpenWords(r) {
   if (r?.ok) return null;
-  const key = { 'not-here': 'media.open.not_here', 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
+  const key = { 'not-here': 'media.open.not_here', 'asked': 'media.open.asked', 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
   return { key, params: { error: r?.error ?? '' } };
 }

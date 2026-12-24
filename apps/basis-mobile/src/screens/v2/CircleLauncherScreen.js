@@ -81,7 +81,7 @@ import {
   // claim-router hook (mirror claimed tasks to my own circle).
   makeAfterClaimHook,
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
-  buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
+  buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES,
   nearbyStateLine, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
   createConnectionPoints, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPointByHand, withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
   // "My things" private notes-list.
@@ -2944,6 +2944,9 @@ export default function CircleLauncherScreen({
           // a tap on a contact in the room: their thread, through the Contacts list's own door (web parity)
           onOpenContact={(tap) => openContactThreadById(tap.contactId, { name: tap.name })}
           onJoinInvite={(uri) => setJoinArgs({ invite: uri })}
+          // an offer for a circle this phone is in says so and opens it; the list changing (a join landing) re-reads it
+          circles={circles}
+          onOpenCircle={(circleId) => { const c = circlesRef.current.find((x) => x?.id === circleId); if (c) openCircle(c); }}
         />
       </WithTabBar>
     );
@@ -6200,7 +6203,10 @@ function AddRelayForm({ styles, onAdd, addError }) {
 // it is deliberately tied to the React lifecycle rather than to a button, because the failure mode is a
 // user who *thinks* they left. Navigating away, backgrounding, or a crash mid-render all unmount, and all
 // must stop the announcement.
-function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite, onOpenContact = null }) {
+function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite, onOpenContact = null, circles = [], onOpenCircle = null }) {
+  // the circles this phone is in, read by the screen at each model (the screen itself is made once per bundle)
+  const inCirclesRef = useRef(circles);
+  inCirclesRef.current = circles;
   const [model, setModel] = useState(null);
   // WHO THIS DEVICE ENTERS THE ROOM AS — the switcher's set decides (nearbyIdentity.js); several ticked: the last answer
   // here, else the one question. The bundle's face reads it through the getter handed in here.
@@ -6291,6 +6297,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
     // Only what this host can actually carry out today. `request-join` needs the ask/invite exchange
     // (Nearby steps F + H) and is deliberately NOT offered until it works.
     supportedActions:   ['invite-to-circle', 'open-shared-circle'],
+    isInCircle:         (id) => (inCirclesRef.current ?? []).some((c) => c?.id === id),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   }), [bundle]);
 
@@ -6405,10 +6412,13 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
 
   // Joining a broadcast invite runs the SAME join as a scanned QR — the host hands the uri to the existing
   // wizard rather than to anything new, which is the point of step H.
+  // a join landing (the circle list changed under the open room): the offer re-reads whether this phone is in it
+  useEffect(() => { screenRef.current?.refresh?.(); }, [circles]);
   const inviteAction = useCallback((action, invite) => {
+    if (action === 'open-joined-circle') { if (invite?.circleId) onOpenCircle?.(invite.circleId); return; }
     if (action !== 'join-published-circle' || !invite?.uri) return;
     onJoinInvite?.(invite.uri);
-  }, [onJoinInvite]);
+  }, [onJoinInvite, onOpenCircle]);
 
   return (
     <NearbyScreen
@@ -6652,8 +6662,8 @@ function NearbyScreen({
     <View key={`invite-${entry.invite?.circleId}`} style={inStream ? styles.nearbyStreamCard : styles.nearbyAsk} testID={inStream ? `nearby-stream-invite-${entry.invite?.circleId}` : `nearby-invite-${entry.invite?.circleId}`}>
       {inStream ? <Text style={styles.muted}>{t('circle.nearbyScreen.stream_invite_from', { name: entry.who ?? '' })}</Text> : null}
       <Text style={styles.rowName}>{entry.invite?.circleName || entry.invite?.circleId}</Text>
-      {/* On every invite: the carrier changed, the gate did not. */}
-      <Text style={styles.rowMeta}>{t('circle.nearbyScreen.join_is_a_join')}</Text>
+      {/* What the offer says: a real join (the carrier changed, the gate did not), or that this phone is in it */}
+      <Text style={styles.rowMeta}>{t(NEARBY_INVITE_NOTES[entry.note] ?? NEARBY_INVITE_NOTES['join-is-a-join'])}</Text>
       <View style={styles.nearbyActions}>
         {(entry.actions ?? []).filter((a) => NEARBY_INVITE_LABELS[a]).map((action) => (
           <Pressable

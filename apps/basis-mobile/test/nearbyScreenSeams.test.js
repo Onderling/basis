@@ -116,11 +116,13 @@ describe('NEARBY_ASK_LABELS — the ask actions, shared', () => {
   });
 });
 
-describe('NEARBY_INVITE_LABELS — one action, and it is a join', () => {
-  it('there is exactly one, and no save-for-later', () => {
+describe('NEARBY_INVITE_LABELS — a join, or opening the circle you are in', () => {
+  it('join, and open for a circle this device is in; no save-for-later', () => {
     // A broadcast invite expires in minutes; keeping one would be keeping a dead code and a record of a
-    // room you were in. Both renderers skip unlisted ids, so this map is where that is enforced.
-    expect(Object.keys(NEARBY_INVITE_LABELS)).toEqual(['join-published-circle']);
+    // room you were in. Both renderers skip unlisted ids, so this map is where that is enforced. The second
+    // action keeps nothing either: it opens a circle this device is already in (the join from the offer worked).
+    expect(Object.keys(NEARBY_INVITE_LABELS)).toEqual(['join-published-circle', 'open-joined-circle']);
+    expect(Object.keys(NEARBY_INVITE_LABELS).some((a) => /save|keep|later/.test(a))).toBe(false);
     expect(Object.isFrozen(NEARBY_INVITE_LABELS)).toBe(true);
   });
 });

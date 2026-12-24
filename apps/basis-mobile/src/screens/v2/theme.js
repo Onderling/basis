@@ -24,7 +24,7 @@
  * RN system default); Source Serif is gone with the linen theme.
  */
 import { Appearance } from 'react-native';
-import { THEME, THEME_DARK, resolveThemeName } from '@onderling-app/basis';
+import { THEME, resolveThemeName, lookNow } from '@onderling-app/basis';
 
 const FONT = {
   serif:     undefined, // system sans — bulletin headings are bold sans
@@ -39,12 +39,15 @@ const wrap = (tokens) => ({
   font:   FONT,
 });
 
-export const themeLight = wrap(THEME);
-export const themeDark = wrap(THEME_DARK);
-
-/** Pure: preference ('system'|'light'|'dark') + OS scheme → the wrapped theme. */
-export function resolveTheme(pref, osScheme) {
-  return resolveThemeName(pref, osScheme) === 'dark' ? themeDark : themeLight;
+/**
+ * Pure: preference ('system'|'light'|'dark') + OS scheme + the look (settings from the register, the header avatar's
+ * seed, the hour) → the wrapped theme. The look decision is the shared `lookNow` (apps/basis/src/v2/looks.js), the
+ * same one web stamps from; without a look the standard look stands, accent in the text colour.
+ */
+export function resolveTheme(pref, osScheme, look = {}) {
+  const dark = resolveThemeName(pref, osScheme) === 'dark';
+  const now = lookNow({ settings: look.settings ?? {}, dark, seed: look.seed ?? null, colourId: look.colourId ?? null, hour: look.hour ?? new Date().getHours() });
+  return { ...wrap({ color: now.color, radius: THEME.radius, space: THEME.space }), look: now.look, personColour: now.colour };
 }
 
 // Live singleton — reassigned by `applyTheme` so render-time readers and the
@@ -58,8 +61,8 @@ const _themeListeners = new Set();
 export function subscribeTheme(cb) { _themeListeners.add(cb); return () => _themeListeners.delete(cb); }
 
 /** Reassign the live `theme` singleton from a preference + OS scheme; notify subscribers. */
-export function applyTheme(pref, osScheme) {
-  theme = resolveTheme(pref, osScheme);
+export function applyTheme(pref, osScheme, look = {}) {
+  theme = resolveTheme(pref, osScheme, look);
   for (const cb of _themeListeners) { try { cb(theme); } catch { /* ignore */ } }
   return theme;
 }

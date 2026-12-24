@@ -319,7 +319,7 @@ import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/p
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
-import { circleAvailabilityFor } from '../../../../basis/src/v2/opAvailability.js';
+import { circleAvailabilityFor, viewerAdminState } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
 import { isPairCircleId } from '../../../../basis/src/v2/pairCircleId.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../../../basis/src/v2/onboardingStrip.js';
@@ -2379,6 +2379,8 @@ export default function CircleLauncherScreen({
         </Modal>
   );
   const page = (() => {
+  // who this device is in a circle the "+" reads (a persona's circle: the persona), for the role the roster gives it there
+  const plusSelfIn = (cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } };
   // the pins as they can be painted now (a bookmark only while its circle is the person's and shows the op there)
   useEffect(() => {
     if (!plusOpen) return;
@@ -2388,7 +2390,7 @@ export default function CircleLauncherScreen({
       const manifests = buildManifestsByOrigin();
       const sources = [...new Set(Object.values(manifests))].map((manifest) => ({ manifest }));
       const ids = [...new Set(pins.filter((p) => p.kind === 'bookmark').map((p) => p.circleId))];
-      const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleAvailabilityFor(cid, { policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null)])));
+      const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleAvailabilityFor(cid, { isAdmin: await viewerAdminState(cid, { callSkill: bundle?.callSkill, self: plusSelfIn(cid) }), policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null)])));
       const entries = attachEntriesFor({ manifestsByOrigin: manifests });
       const mine = (circles ?? []).filter((c) => c?.id && !isPairCircleId(c.id));
       const view = paintablePins(pins, { circles: mine, availabilityOf: (cid) => avs[cid] ?? null, ownActIds: PLUS_ACTS.map((x) => x.id) }).map((p) => {
@@ -2439,7 +2441,8 @@ export default function CircleLauncherScreen({
     return Promise.all((circles ?? []).filter((c) => c?.id && !isPairCircleId(c.id)).map(async (c) => ({
       // `unnamed`: no name reached this circle yet (its name is the placeholder): the "+" waits for the real one (web twin)
       id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: manifests,
-      availability: await circleAvailabilityFor(c.id, { policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null),
+      // the viewer named (an admin-only act only for an admin; unknown keeps it out): web twin `plusCircles`
+      availability: await circleAvailabilityFor(c.id, { isAdmin: await viewerAdminState(c.id, { callSkill: bundle?.callSkill, self: plusSelfIn(c.id) }), policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null),
       lists: await circleListsFor((app, op, args = {}) => bundle?.callSkill?.(app, op, { ...args, circleId: c.id })).catch(() => []),
     })));
   };

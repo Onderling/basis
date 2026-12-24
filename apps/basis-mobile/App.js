@@ -23,6 +23,7 @@ import { flushPendingSaves, notReadableStores, onNotReadableChange } from '@onde
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { asyncStorageMappingsStore, MAPPINGS_DEVICE } from './src/core/mappingsStoreRN.js';
+import { sweepCircleFileCopies } from './src/core/fileSave.js';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 
@@ -115,6 +116,10 @@ export default function App() {
   const [localeReady, setLocaleReady] = useState(false);
   const [, setLangVersion] = useState(0);   // bumped on app-language change → re-render the tree with new t()
   useEffect(() => subscribeLang(() => setLangVersion((v) => v + 1)), []);
+  // A circle file opened in another app left a plain copy if this app was ended while the viewer had it: it goes now.
+  useEffect(() => {
+    sweepCircleFileCopies().catch(() => {});
+  }, []);
   // An app sent to the background writes what is waiting: the stores save behind a short debounce, and the
   // system may end a backgrounded app without another word — the last change would be lost.
   useEffect(() => {

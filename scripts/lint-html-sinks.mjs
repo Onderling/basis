@@ -82,12 +82,11 @@ export const HTML_SINKS = Object.freeze({
     why: 'task detail of the tasks-v0 dev UI: chips, deliverable and history escaped',
     markup: { "parts.join('')": 'literal chips around escaped values', refHtml: 'a link or code element around the escaped ref' },
   },
-  'packages/core/demo-dot.html': { sinks: 2, holes: false, why: DEMO },
-  'packages/core/demo-full.html': { sinks: 16, holes: false, why: DEMO },
-  'packages/core/demo.html': { sinks: 4, holes: false, why: `${DEMO}; in-process agents only, no network` },
-  'packages/core/mesh-chat.html': { sinks: 3, holes: false, why: `${DEMO}; peer text goes through esc()` },
-  'packages/core/transport-demo.html': { sinks: 8, holes: false, why: DEMO },
-  'packages/core/tunnel-test.html': { sinks: 1, holes: false, why: DEMO },
+  'packages/core/mesh-chat.html': {
+    sinks: 3,
+    why: `${DEMO}; peer names, text and errors go through esc()`,
+    markup: { badge: 'a literal badge around an escaped relay name', meta: 'a literal status around an escaped error', ts: 'the local clock', html: 'log lines: literal spans around escaped values' },
+  },
 });
 
 /** Files that answer an HTTP request with `text/html`, and what they put in the page. */
@@ -95,7 +94,6 @@ export const SERVES_HTML = Object.freeze({
   'apps/basis/src/v2/toolboxPages.js': "a toolbox's static page files, and a refusal page whose title and body are escaped t() output",
   'apps/companion-node/src/manageServer.js': 'the fixed /manage page (no value in it; the page fills itself from the API)',
   'apps/folio/src/auth/authRoutes.js': "a sign-in error page: the provider's code and message escaped",
-  'apps/folio/src/server/static/markdownView.js': "not a server: parses marked's output with DOMParser to scrub it (no consumer yet)",
   'packages/core/src/a2a/A2ATransport.js': 'the MIME table of its static file server',
   'packages/relay/src/server.js': 'the MIME table of its static file server (with nosniff and a script policy)',
   'packages/sync-engine/src/SyncEngine.js': 'a content-type guess for a file it uploads to a pod; nothing rendered',

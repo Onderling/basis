@@ -1,6 +1,6 @@
 // Unit tests for the named-validator registry.
 import { describe, test, expect } from 'vitest';
-import { VALIDATORS, bsn11proef, nlPhone, iban, luhn } from '../src/index.js';
+import { VALIDATORS, bsn11proef, nlPhone, phoneNumber, iban, luhn } from '../src/index.js';
 
 describe('bsn-11proef', () => {
   test('accepts a valid 9-digit BSN (passes 11-proef)', () => {
@@ -38,6 +38,23 @@ describe('nl-phone', () => {
   });
   test('registry name', () => {
     expect(VALIDATORS['nl-phone']).toBe(nlPhone);
+  });
+});
+
+describe('phone', () => {
+  test('accepts Dutch mobile and landline numbers and international numbers', () => {
+    for (const p of ['0612345678', '06-12 34 56 78', '020 123 4567', '(0592) 123456', '+31 6 12345678', '0031 6 1234 5678',
+      '+31 (0)20 123 4567', '+44 20 7946 0958', '0049 30 12345678', '+1 (555) 123-4567']) {
+      expect(phoneNumber(p), p).toBe(true);
+    }
+  });
+  test('rejects a date with an hour, a 00 area, a short 00 number, a +31 number of the wrong length', () => {
+    for (const p of ['01-02-2026 13', '0012345678', '0001234567', '+31 6 1234567', '+31 0612345678', '+0 123456789', '06123456']) {
+      expect(phoneNumber(p), p).toBe(false);
+    }
+  });
+  test('registry name', () => {
+    expect(VALIDATORS.phone).toBe(phoneNumber);
   });
 });
 

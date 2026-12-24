@@ -4433,6 +4433,8 @@ function showNearby() {
     t,
     // Only what this host can carry out; `request-join` needs the ask/invite exchange (Nearby F + H).
     supportedActions:   ['invite-to-circle', 'open-shared-circle'],
+    // an offer for a circle this browser is in says so and opens it (the view is drawn fresh each time it opens)
+    isInCircle: (id) => (circlesCache ?? []).some((c) => c?.id === id),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
 
@@ -4574,6 +4576,11 @@ function showNearby() {
     onInviteAction: (action, invite) => {
       // A broadcast invite joins through the SAME path as a scanned QR — that is the point of step H: the
       // carrier changed, the object and the gate did not.
+      if (action === 'open-joined-circle') {
+        const joined = (circlesCache ?? []).find((c) => c?.id === invite?.circleId);
+        if (joined) { closeNearby(); showDetail(joined); }
+        return;
+      }
       if (action !== 'join-published-circle' || !invite?.uri) return;
       closeNearby();
       showJoinCircle(invite.uri);

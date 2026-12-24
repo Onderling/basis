@@ -61,6 +61,9 @@ and then it says it could not finish. Your own devices already refuse the lost d
 still take it for you, also when only one of them did not answer: it reads and writes there until you try again and it
 goes through.
 
+A phone lost before the test version of 19 December 2026 kept one more key in each circle it was in, a key nobody can name.
+With it, it can read on in those circles, also after you removed it. A circle made after that version has no such key.
+
 If the app closes while you are removing a device, the removal can be half done. It finishes by itself, without your
 recovery words, the next time you open the app and another member can be reached. Until then some of your circles may
 still take the lost device for you, and it may read there. If the device you were using never starts again, nothing
@@ -69,6 +72,20 @@ changed something about who is in a circle in the meantime, such as removing som
 removal finishes. Look, and do it again if so.
 
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
+
+## A member you removed
+
+When you remove a member from a circle, the circle gets a new key and their devices are taken out of it. Until that has
+happened they can still read what is said there; the screen tells you when changing the key did not work. Two cases stay
+open longer:
+
+- a device of that member that a restored phone of yours never noted, when that phone is the one that removes them;
+- a key another admin of the circle gave them, to an address that is not on their row in the member list.
+
+In both cases that device reads on until an admin who knows it changes the key again.
+
+What you do: when the screen says the key did not change, try again. With several admins, let the one who added the
+member also remove them.
 
 ## What a removed device still has
 
@@ -97,6 +114,11 @@ back there. So a box where an account was made keeps the full key on its disk, u
 once. Whoever takes that box has the account, as if they had the paper.
 
 What you do: treat such a box as you treat the paper.
+
+Whose key a box holds depends on what it runs. A box that runs your account (your companion: your always-on device)
+holds your key, as above. A box shared by a household that runs the household bot holds the bot's own key, never a
+member's: whoever takes it can act as the bot in the circles it is in, not as any of you. A box that runs both holds
+both, and taking it gives both.
 
 ## An old vote whose admin has left
 

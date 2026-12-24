@@ -37,6 +37,30 @@ export function nlPhone(s) {
 }
 
 /**
+ * A phone number, Dutch or international, by its format after the rule's pattern found a candidate:
+ *   • international: a `+` or `00` prefix, a country code that does not start with 0, then 9–15 digits in all with
+ *     `+` (E.164 allows 15), 10–15 with `00` (a zero-padded order number is usually shorter); a written trunk `(0)`
+ *     does not count; a +31 number has exactly 9 digits after the 31;
+ *   • Dutch: 10 digits starting with 0 and not 00 (06 mobile, 010 / 020 / 0592 … landline, 085 / 088), unless the
+ *     candidate starts with a date (`01-02-2026 13 uur` is a date and an hour, not a number).
+ * @param {string} s  raw candidate (may contain spaces, dashes, dots, brackets)
+ * @returns {boolean}
+ */
+export function phoneNumber(s) {
+  const c = String(s).trim();
+  const intl = /^(\+|00)/.exec(c);
+  if (intl) {
+    const digits = c.slice(intl[1].length).replace(/\(0\)/g, '').replace(/\D/g, '');
+    if (digits.startsWith('0')) return false;
+    if (digits.startsWith('31')) return digits.length === 11;
+    return digits.length >= (intl[1] === '+' ? 9 : 10) && digits.length <= 15;
+  }
+  if (/^\d{2}([-./])\d{2}\1(?:19|20)\d{2}(?!\d)/.test(c)) return false;
+  const digits = c.replace(/\D/g, '');
+  return digits.length === 10 && digits[0] === '0' && digits[1] !== '0';
+}
+
+/**
  * Luhn (mod-10) checksum — the check used by payment-card numbers and many other
  * identifier schemes. Strips non-digits before validating.
  * @param {string} s
@@ -79,13 +103,14 @@ export function iban(s) {
 
 // The registry. A rule's `validate` field names one of these keys.
 /**
- * The named-validator registry: maps a rule's `validate` name ('bsn-11proef', 'nl-phone', 'iban',
+ * The named-validator registry: maps a rule's `validate` name ('bsn-11proef', 'nl-phone', 'phone', 'iban',
  * 'luhn') to its pure predicate. The redaction engine only redacts a candidate match when the rule's
  * named validator returns true.
  */
 export const VALIDATORS = {
   'bsn-11proef': bsn11proef,
   'nl-phone': nlPhone,
+  phone: phoneNumber,
   iban,
   luhn,
 };

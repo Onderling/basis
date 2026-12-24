@@ -12,6 +12,7 @@ import { Modal, View, Text, Pressable, ScrollView, StyleSheet } from 'react-nati
 import { buildFormSpec, validateAndCoerce } from '../../../../basis/src/forms/buildFormSpec.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
+import { replyErrorText } from '../../../../basis/src/v2/refusal.js';
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -37,7 +38,8 @@ export default function OpPageModal({ visible, appOrigin, op, callSkill, onClose
     setBusy(true); setStatus('');
     try {
       const reply = await callSkill?.(appOrigin, op.id, v.args);
-      if (reply?.ok === false) { setStatus(String(reply.error ?? reply.reason ?? '✗')); return; }
+      // a code ('admin-only') is never what a person reads: its sentence, through the one refusal wording (web twin: pagePanel)
+      if (reply?.ok === false) { setStatus(replyErrorText(reply, t) || '✗'); return; }
       onDispatched?.(reply);
       setValues({}); onClose?.();
     } catch (err) {

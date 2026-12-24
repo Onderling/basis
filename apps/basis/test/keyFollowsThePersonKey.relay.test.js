@@ -32,7 +32,8 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
 
   const file = () => sealed.controlAgent.keyStore.read();
   const rowOf = async () => (await O.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === M.pubKey);
-  const round = () => runKeyAudienceCheck({ circleId: G, producer: sealed, callSkill: (a, o, x) => O.agent.callSkill(a, o, x) });
+  // a round as the app runs one: through the owner's one-round-per-circle runner, so it waits for a round a landing started
+  const round = () => O.circleControlAgentRouter.audienceRound(G);
   const holds = async (d) => (await file()).recipients.includes(d.key);
   /** A device of M's, by its own seed: its address here and its sealing key. */
   const device = (n) => { const seed = new Uint8Array(32).fill(n); const address = deriveCircleAddress(seed, G); return { seed, address, key: sealingPublicKeyFromNetworkKey(address) }; };

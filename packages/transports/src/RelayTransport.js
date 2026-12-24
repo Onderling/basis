@@ -462,6 +462,10 @@ export class RelayTransport extends Transport {
     // a message held while the socket was closed flushed at open ahead of the alias's replayed bind, and the
     // relay refused it as an unregistered sender — silently for the sender (the enrol walk, 2026-09-16).
     await this.#awaitSenderBound(envelope);
+    // Only on an OPEN socket: one that is closing before its close event came still has a resolved connect promise, and
+    // `ws.send` on it drops the frame without a word, so the send resolved and its caller counted it as gone (an item
+    // added offline on a phone showed no line). Refused with the offline words instead, the caller holds it.
+    if (this.#ws?.readyState !== 1) throw new Error('Relay: not connected');
     await this.#paced(to, envelope, sendMeta?.background === true);
   }
 

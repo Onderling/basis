@@ -374,6 +374,7 @@ describe('media-card chip — enc hints beat top-level hints', () => {
 
 // The circle composer's "+ → File": the one step both shells run for the `via: 'media'` entry.
 import { circleFileMessage } from '../../src/core/handlers/mediaEmbed.js';
+import { fileKindOf } from '../../src/v2/fileKind.js';
 describe('circleFileMessage — the circle composer\'s "+ → File"', () => {
   it('a picked picture comes back sealed, with the line that says it', async () => {
     const gw = makeGateway();
@@ -385,7 +386,7 @@ describe('circleFileMessage — the circle composer\'s "+ → File"', () => {
     expect(r.embed.pointer.type).toBe('media');
     expect(gw.bucket.store.size).toBeGreaterThan(0);
     for (const stored of gw.bucket.store.values()) expect(isSealed(stored)).toBe(true);
-    expect(r.text).toBe(t('circle.media.outgoing', { name: 'photo.jpg' }));
+    expect(r.text).toBe(t('circle.media.outgoing', { name: 'photo.jpg', icon: '📷' }));
   });
   it('a cancel says nothing; no picker or no gateway says why', async () => {
     expect(await circleFileMessage({ openFilePicker: async () => null, mediaGateway: makeGateway(), t })).toEqual({ ok: false, cancelled: true });
@@ -406,7 +407,7 @@ describe('a circle file of another type (the alpha types: PDF, songs and voice n
     expect(r.ok, r.error).toBe(true);
     expect(gw.bucket.store.size).toBeGreaterThan(0);
     for (const stored of gw.bucket.store.values()) expect(isSealed(stored)).toBe(true);
-    expect(r.text).toBe(t('circle.media.outgoing', { name }));
+    expect(r.text).toBe(t('circle.media.outgoing', { name, icon: fileKindOf(type).icon }));
   });
   it('a type outside the one list is refused, naming what may be added, and nothing is stored', async () => {
     const gw = makeGateway();

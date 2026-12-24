@@ -217,7 +217,14 @@ export function mkHandleField(body, doc, { t, value = '', suggestions = [], onIn
     h.textContent = hint;
     body.appendChild(h);
   }
-  if (!suggestions.length) return input;
+  const row = handleSuggestionRow(doc, suggestions, onPick);
+  if (row) body.appendChild(row);
+  return input;
+}
+
+/** The names to pick from under a handle field; null when there are none. */
+export function handleSuggestionRow(doc, suggestions, onPick) {
+  if (!suggestions.length) return null;
   const row = doc.createElement('div');
   row.className = 'cc-wizard-suggestions';
   for (const s of suggestions) {
@@ -228,7 +235,18 @@ export function mkHandleField(body, doc, { t, value = '', suggestions = [], onIn
     chip.addEventListener('click', () => onPick?.(s));
     row.appendChild(chip);
   }
-  body.appendChild(row);
-  return input;
+  return row;
+}
+
+/**
+ * A part of a step that a background read may change: painted now, and painted again IN ITS PLACE by the function it
+ * answers, so the fields around it (one of them perhaps in use) stay the very same elements. `build` answers a node,
+ * or null for nothing to show.
+ */
+export function lateSlot(parent, doc, build) {
+  const paint = () => build() ?? doc.createComment('');
+  let node = paint();
+  parent.appendChild(node);
+  return () => { const next = paint(); node.replaceWith(next); node = next; };
 }
 

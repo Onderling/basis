@@ -165,6 +165,18 @@ export class MdnsTransport extends Transport {
   #inbox        = new Map();   // connectionId → the promise of its last opened frame (frames are judged in order)
   // pubKeys being dialled (a second discovery event mid-handshake must not open a second socket)
   #dialling     = new Set();
+  // Who is ANNOUNCING right now: LAN key → the service name the record came under (the phone reports a lost record by
+  // name). A connection is not an announcement: a device on Quiet, or one at rest, may dial us (to find its own
+  // siblings) without announcing, and a room that counted it would tell everyone someone hidden is here.
+  #announced    = new Map();
+  // HIDING on an open Nearby view (Quiet, or appearing as nobody): this device opens no link to anyone and answers no
+  // hello (a dial hands a newcomer its key; a hello's signed challenge shows it), and the links it already had close,
+  // except a sibling's (another device of the same person, proven by the whisper). At rest it dials and answers, so a
+  // phone finds its own siblings: they match by the whisper, which runs on a connection, so an announcement cannot
+  // tell a sibling from a stranger.
+  #hiding       = false;
+  // connectionId of a link a SIBLING whisper bound (an entry with `sibling: true`): kept when this device hides
+  #siblingConns = new Set();
   // pubKey → ms timestamp of last successful send or inbound frame — used
   // by routing to detect zombie TCP connections (present in the maps but
   // not actually delivering).  A value of 0 means "never seen activity".
@@ -384,6 +396,7 @@ export class MdnsTransport extends Transport {
     await this.#native.stop().catch(() => {});
     this.#connToPubKey.clear();
     this.#pubKeyToConn.clear();
+    this.#announced.clear();
     this.#pending.clear();
     this.#lastActivity.clear();
     // a handshake in flight was proven under the key being left: it ends here, and its peer may be dialled again
@@ -410,8 +423,35 @@ export class MdnsTransport extends Transport {
    * never hears it — so a surface that starts late reads this once and then follows the events.
    * @returns {string[]} peer pubKeys
    */
-  /** The LAN keys of the live connections: the room. An address a whisper bound is reachable, never a row here. */
+  /** The LAN keys of the live connections. An address a whisper bound is reachable, never a row here. */
   connectedPeers() { return [...new Set(this.#connToPubKey.values())]; }
+
+  /**
+   * The LAN keys whose mDNS announcement is live (`peer-announced` / `peer-unannounced` follow it). The room is the
+   * connected peers that announce: a device on Quiet or at rest may hold a connection, but is in nobody's room.
+   * @returns {string[]}
+   */
+  announcedPeers() { return [...this.#announced.keys()]; }
+
+  /**
+   * Hide on an open Nearby view, or stop hiding (see `#hiding`). Going into hiding closes every link but a sibling's,
+   * at once: a link already open to a stranger would keep showing this device's key and carrying its name.
+   * @param {boolean} on
+   */
+  setHiding(on) {
+    const next = on === true;
+    if (next === this.#hiding) return;
+    this.#hiding = next;
+    if (!next) return;
+    for (const connId of new Set([...this.#connToPubKey.keys(), ...this.#pending, ...this.#handshakes.keys()])) {
+      if (this.#siblingConns.has(connId)) continue;
+      this.#dropConnection(connId);
+      this.#native.close?.(connId)?.catch?.(() => {});
+    }
+  }
+
+  /** Whether this device hides on an open Nearby view. */
+  get hiding() { return this.#hiding; }
 
   _hasPeer(pubKey) {
     return this.#pubKeyToConn.has(pubKey);
@@ -481,7 +521,9 @@ export class MdnsTransport extends Transport {
    * only its secrets may be offered; null at rest): `[{ secret | { material, label }, address,
    * sign(message) → sig (b64 or bytes), accept(address) → bool }]` — a secret shared with someone (a persona's sibling secret, a contact's pairwise one),
    * the address of mine I prove when it matches (signed by that address's key), and my rule for the address the other
-   * side proves (a device map with its tombstones, a contact row). Read per connection, after the bound hello.
+   * side proves (a device map with its tombstones, a contact row). `sibling: true` marks a secret shared with my own
+   * other devices: a link it binds stays open while this device hides (setHiding). Read per connection, after the
+   * bound hello.
    * @param {() => Promise<Array<object>>|Array<object>} secrets
    */
   useWhisper(secrets) { this.#whisper = typeof secrets === 'function' ? secrets : null; }
@@ -542,9 +584,15 @@ export class MdnsTransport extends Transport {
     if (this.#eventSubs.length) return;
     this.#eventSubs.push(
       // Peer discovered via mDNS — apply tiebreaker before connecting
-      this.#emitter.addListener('MdnsServiceDiscovered', async ({ host, port, pubKey }) => {
+      this.#emitter.addListener('MdnsServiceDiscovered', async ({ host, port, pubKey, name }) => {
         console.log('[MdnsTransport] ServiceDiscovered:', pubKey?.slice(0,12), host, port);
         if (pubKey === this.#lanKey) { console.log('[MdnsTransport] skipping self'); return; }
+        if (typeof pubKey === 'string' && pubKey) {
+          const fresh = !this.#announced.has(pubKey);
+          this.#announced.set(pubKey, typeof name === 'string' ? name : null);
+          // already connected (it dialled us while quiet, and now announces): it joins the room now
+          if (fresh && this.#pubKeyToConn.has(pubKey)) this.emit('peer-announced', pubKey);
+        }
         // Mapped already: leave a live connection alone — a re-announcement is not a reason for a second socket. But a
         // mapped connection that has gone SILENT past the freshness window may be a dead socket to a peer that
         // restarted (its close can take minutes to reach us), and that peer, now the responder, waits for our dial:
@@ -552,6 +600,11 @@ export class MdnsTransport extends Transport {
         if (this.#pubKeyToConn.has(pubKey)) {
           if (!this.isStale(pubKey)) { console.log('[MdnsTransport] already connected'); return; }
           console.log('[MdnsTransport] mapped but silent — dialling the rediscovered peer again');
+        }
+        // Hiding: no new link to anyone. A sibling already held passed above (its stale-socket redial included).
+        if (this.#hiding && !this.#pubKeyToConn.has(pubKey)) {
+          console.log('[MdnsTransport] hiding: not dialling');
+          return;
         }
         // Tiebreaker — but only when BOTH sides can see each other. It exists to stop two peers opening
         // duplicate sockets, and that can only happen if they can each discover the other. In ghost mode
@@ -578,6 +631,16 @@ export class MdnsTransport extends Transport {
           console.warn('[MdnsTransport] connect/hello failed:', err?.message);
           this.emit('error', err);
         }
+      }),
+
+      // An announcement withdrawn (the device went Quiet, or left): it leaves the room, the connection may stay. The
+      // phone reports the record by its service name, the Node backend by its key.
+      this.#emitter.addListener('MdnsServiceLost', ({ name, pubKey } = {}) => {
+        let key = typeof pubKey === 'string' && pubKey ? pubKey : null;
+        if (!key && typeof name === 'string') {
+          for (const [k, n] of this.#announced) if (n === name) { key = k; break; }
+        }
+        if (key && this.#announced.delete(key)) this.emit('peer-unannounced', key);
       }),
 
       // New inbound connection — hold in pending until hello frame arrives
@@ -627,23 +690,7 @@ export class MdnsTransport extends Transport {
       }),
 
       // Connection closed — clean up both maps
-      this.#emitter.addListener('MdnsClientDisconnected', ({ connectionId }) => {
-        this.#pending.delete(connectionId);
-        this.#channels.delete(connectionId);
-        this.#forgetWhisper(connectionId);
-        this.#endHandshake(connectionId);
-        const pubKey = this.#connToPubKey.get(connectionId);
-        if (pubKey) {
-          this.#connToPubKey.delete(connectionId);
-          // Only forget the peer if THIS was still their live connection — a replaced socket closing late
-          // must not unmap the one that replaced it.
-          if (this.#pubKeyToConn.get(pubKey) === connectionId) {
-            this.#pubKeyToConn.delete(pubKey);
-            this.#lastActivity.delete(pubKey);
-            this.emit('peer-disconnected', pubKey);
-          }
-        }
-      }),
+      this.#emitter.addListener('MdnsClientDisconnected', ({ connectionId }) => this.#dropConnection(connectionId)),
 
       this.#emitter.addListener('MdnsError', ({ message }) => {
         this.emit('error', new Error(`MdnsModule: ${message}`));
@@ -674,6 +721,26 @@ export class MdnsTransport extends Transport {
     return hs;
   }
 
+  /** A connection ended (the socket closed, or this device closed it): everything it carried ends with it. */
+  #dropConnection(connectionId) {
+    this.#pending.delete(connectionId);
+    this.#channels.delete(connectionId);
+    this.#forgetWhisper(connectionId);
+    this.#endHandshake(connectionId);
+    this.#siblingConns.delete(connectionId);
+    const pubKey = this.#connToPubKey.get(connectionId);
+    if (pubKey) {
+      this.#connToPubKey.delete(connectionId);
+      // Only forget the peer if THIS was still their live connection — a replaced socket closing late
+      // must not unmap the one that replaced it.
+      if (this.#pubKeyToConn.get(pubKey) === connectionId) {
+        this.#pubKeyToConn.delete(pubKey);
+        this.#lastActivity.delete(pubKey);
+        this.emit('peer-disconnected', pubKey);
+      }
+    }
+  }
+
   /** A connection that could not prove its key is closed — it was never a row, never a route. */
   #refuse(connId) {
     this.#endHandshake(connId);
@@ -685,6 +752,12 @@ export class MdnsTransport extends Transport {
 
   #onHandshakeFrame(connId, f) {
     const hs = this.#handshakes.get(connId);
+    // hiding: a hello gets no answer (the signed challenge would show this device's key); the link closes
+    if (f._mdns_hello && this.#pending.has(connId) && !hs && this.#hiding) {
+      console.log('[MdnsTransport] hiding: a hello unanswered');
+      this.#refuse(connId);
+      return;
+    }
     // listener: a hello on an inbound connection → challenge it, prove ourselves
     if (f._mdns_hello && this.#pending.has(connId) && !hs) {
       const claimed = typeof f._from === 'string' ? f._from : null;
@@ -823,6 +896,7 @@ export class MdnsTransport extends Transport {
     if (!ok || !this.#channels.has(connId)) return;
     if (!this.#peerBound.has(connId)) this.#peerBound.set(connId, new Set());
     this.#peerBound.get(connId).add(b.address);
+    if (e.sibling === true) this.#siblingConns.add(connId);
     const previous = this.#pubKeyToConn.get(b.address);
     this.#pubKeyToConn.set(b.address, connId);
     this.#lastActivity.set(b.address, Date.now());

@@ -75,6 +75,22 @@ describe('two phones of one person meet on the LAN by the whisper', () => {
     expect(atB, 'and never from the shared chat key').not.toContain(A.sa.identity.pubKey);
   }, 60_000);
 
+  it('hiding on Nearby keeps the sibling: the whisper marks its own devices, so their link stays and still carries', async () => {
+    const discovery = createLoopbackDiscovery();
+    const mA = await onTheLan(A, discovery);
+    const mB = await onTheLan(B, discovery);
+    const atB = [];
+    mB.on('envelope', (e) => atB.push(e?.subtype ?? e?.payload?.subtype));
+    await mB.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    await mA.setDiscoverability(DISCOVERABILITY.PUBLISH);
+    expect(await until(() => mA.canReach(deviceAddress(B))), 'bound').toBe(true);
+    mA.setHiding(true);
+    await wait(300);
+    expect(mA.canReach(deviceAddress(B)), 'the sibling link survives hiding').toBe(true);
+    await A.sendPeerMessage(deviceAddress(B), { subtype: 'lan-sibling-probe', n: 2 }, { guarantee: 'now', retryDelays: [] });
+    expect(await until(() => atB.length > 0), 'a sibling payload still crosses').toBe(true);
+  }, 60_000);
+
   it('a revoked device: after the re-key its old root matches nothing; where the root is still shared, the map refuses its proof', async () => {
     const C = await enrolled(phrase, 'C');
     cleanups.push(() => C.dispose?.());

@@ -447,7 +447,8 @@ import { ensureVandaagBook, expandedPage, customiseModel, customiseOp, vandaagLa
 import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
-import { renderVandaagCustomise } from './vandaagCustomise.js';
+import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
+import { openWindow } from './uiParts.js';
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
 import { renderCircleView, paintDeliveryChip } from './circleView.js';
@@ -4778,7 +4779,7 @@ async function _showVandaag({ landing = false } = {}) {
     for (const page of book.screens) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'cc-btn cc-btn--quiet circle-vandaag__page';
+      b.className = `cc-btn cc-btn--quiet circle-vandaag__page${page.id === screen?.id ? ' is-active' : ''}`;
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(page.id === screen?.id));
       b.dataset.pageId = page.id;
@@ -5195,13 +5196,27 @@ function showVandaagPlus({ edit = null } = {}) {
 }
 
 function showVandaagCustomise() {
-  const { card, close } = _restoreOverlay();
   // the edits run one after another, and closing waits for the last one — so the page never paints a book from
   // before an edit still in flight
   let pending = Promise.resolve();
-  const paint = () => renderVandaagCustomise(card, {
+  // what is open in the window and which list shows: the window's own paint state, kept between paints
+  let ui = CUSTOMISE_UI_START;
+  const w = openWindow({
+    title: t('circle.vandaag.customise_title'),
+    className: 'vandaag-customise__window',
+    onClose: async () => {
+      await pending;
+      _screensBook = await userScreenStore.get();
+      _showVandaag();
+    },
+  });
+  w.sheet.appendChild(w.foot);
+  const paint = () => renderVandaagCustomise(w.body, {
+    foot: w.foot,
     model: customiseModel(_screensBook ?? { screens: [], activeId: null }, { circles: circlesCache ?? [] }),
     t,
+    ui,
+    onUi: (next) => { ui = next; paint(); },
     onAct: (act, args) => {
       pending = pending.then(async () => {
         const { opId, args: opArgs } = customiseOp(act, args ?? {});
@@ -5209,12 +5224,6 @@ function showVandaagCustomise() {
         _screensBook = await userScreenStore.get();
         paint();
       });
-    },
-    onClose: async () => {
-      close();
-      await pending;
-      _screensBook = await userScreenStore.get();
-      _showVandaag();
     },
   });
   paint();

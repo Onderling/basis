@@ -311,9 +311,20 @@
 .cc-list-none { color: var(--ink-soft); font-size: 14px; padding: 4px 4px 12px; margin: 0; }
 [data-row-group][hidden] { display: none; }
 /* the customise sheet: a block's name, its controls beside it with room between, wrapping as a row */
-.vandaag-customise__block { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
-.vandaag-customise__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vandaag-customise__control-title { flex-basis: 100%; font-size: 12px; color: var(--ink-soft); }
+/* Today's Customise window: the page tabs, then one line per block that opens its choices under it */
+.vandaag-customise__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.vandaag-customise__line { display: flex; align-items: center; gap: 6px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.vandaag-customise__line.is-open { border-bottom: 0; padding-bottom: 4px; }
+.vandaag-customise__line > .cc-row__words { flex: 1; min-width: 0; }
+.vandaag-customise__arrow { min-width: 32px; padding: 4px 6px; }
+.vandaag-customise__choices { padding: 0 0 8px 12px; border-bottom: 1px solid var(--line); }
+.vandaag-customise__choices .cc-row { padding: 8px 0; border-bottom: 0; }
+.vandaag-customise__control-title { font-size: 12px; color: var(--ink-soft); margin: 6px 0 2px; }
+.vandaag-customise__name { flex: 1; min-width: 0; }
+.vandaag-customise__tick { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.vandaag-customise__foot-left { margin-right: auto; }
+/* a red text button: what destroys, said in a row (the danger kind without its fill) */
+.cc-btn--ghost.is-danger { color: var(--danger); }
 .circle-tile { position: relative; }
 /* P6.3 — unread badge (board 5A): small red circle with the count. */
 /* a circle an admin removed you from: kept, quieter, marked, until you close it */
@@ -1744,5 +1755,9 @@
 .cc-row__label { font-size: 15px; }
 .cc-row__sub { font-size: 13px; color: var(--ink-soft); }
 .cc-row__mark { font-size: 18px; color: var(--ink-soft); }
+/* the short choice (the fifth part): small round shapes, the chosen one filled (SHORT_CHOICE_LOOK) */
+.cc-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.cc-pick__one { cursor: pointer; font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); }
+.cc-pick__one[aria-checked="true"] { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
 /* an empty place: grey, upright, no dash */
 .cc-empty { font-size: 14px; font-style: normal; color: var(--ink-soft); margin: 8px 0; }

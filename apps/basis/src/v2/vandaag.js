@@ -10,6 +10,7 @@ import { addScreen, updateScreen, setActiveScreen, getActiveScreen } from './use
 import { addBlock, BLOCK_DESCRIPTORS, blockTypesFor } from './circleRecipe.js';
 import { carriesLabels, parseLabels } from './itemLabels.js';
 import { PLANNED_HORIZON_DAYS } from './plannedForMe.js';
+import { isShortChoice } from './uiParts.js';
 
 /** The first page's blocks, in order: what is on today, what is mine to do, where something is new. */
 export const VANDAAG_DEFAULT_BLOCKS = Object.freeze([
@@ -108,10 +109,17 @@ export function customiseModel(book, { circles = [] } = {}) {
   const pageCircles = (Array.isArray(page.circleFilter) && page.circleFilter.length
     ? circles.filter((c) => page.circleFilter.includes(c.id)) : circles)
     .filter((c) => c?.id).map((c) => ({ value: c.id, label: c.name ?? c.id }));
+  const screens = book.screens ?? [];
+  // the page's own circles (screen-set-circles): a row on every page but the first, the person's Today, which shows all
+  const allCircles = circles.filter((c) => c?.id).map((c) => ({ value: c.id, label: c.name ?? c.id }));
+  const pageCircleIds = Array.isArray(page.circleFilter) ? page.circleFilter : [];
   return {
     pageId: page.id,
     pageName: page.name ?? '',
-    canRemovePage: (book.screens ?? []).length > 1,
+    canRemovePage: screens.length > 1,
+    // the pages as the window's tabs, the same as on Today itself; "+ New page" is the last one
+    pages: screens.map((s) => ({ id: s.id, name: s.name ?? '', active: s.id === page.id })),
+    pageCircles: screens[0]?.id !== page.id && allCircles.length > 1 ? { value: pageCircleIds, options: allCircles } : null,
     blocks: blocks.map((b, i) => {
       const cfg = b.config ?? {};
       const controls = [];
@@ -129,7 +137,7 @@ export function customiseModel(book, { circles = [] } = {}) {
       return {
         blockId: b.id, type: b.type, labelKey: BLOCK_DESCRIPTORS[b.type]?.labelKey ?? b.type,
         canUp: i > 0, canDown: i < blocks.length - 1, index: i,
-        controls: controls.map((c) => ({ ...c, titleKey: CONTROL_TITLES[c.kind] })),
+        controls: controls.map((c) => ({ ...c, titleKey: CONTROL_TITLES[c.kind], form: controlForm(c) })),
       };
     }),
     addable: blockTypesFor('mij').map((type) => ({ type, labelKey: BLOCK_DESCRIPTORS[type].labelKey, descriptionKey: BLOCK_DESCRIPTORS[type].descriptionKey })),
@@ -137,9 +145,32 @@ export function customiseModel(book, { circles = [] } = {}) {
 }
 
 /**
+ * How a window paints a control: 'pick' (a short choice, the kit's fifth part), 'circles' (a row "Circles: all" that
+ * opens the list to tick), 'list' (a row naming the one chosen, opening the list to pick from), 'text' (a field).
+ */
+function controlForm(c) {
+  if (c.text) return 'text';
+  if (c.multi) return 'circles';
+  if (c.kind === 'circleId') return 'list';
+  return isShortChoice(c.options) ? 'pick' : 'list';
+}
+
+/**
+ * The words under a circles row: "All circles" when none is picked (none picked = all), else the picked names.
+ * @param {string[]} value  the picked circle ids
+ * @param {{ value: string, label: string }[]} options
+ * @param {(key: string) => string} t
+ */
+export function circlesWords(value, options, t) {
+  const picked = (options ?? []).filter((o) => (value ?? []).includes(o.value)).map((o) => o.label);
+  return picked.length ? picked.join(', ') : t('circle.vandaag.circles_all');
+}
+
+/**
  * The op a customise control is: `{ opId, args }` for `callSkill('basis', opId, args)` — the one door every edit of the
  * person's pages goes through.
- * @param {string} act   'up' | 'down' | 'remove' | 'config' | 'add' | 'rename-page' | 'add-page' | 'remove-page' | 'undo'
+ * @param {string} act   'up' | 'down' | 'remove' | 'config' | 'add' | 'rename-page' | 'add-page' | 'remove-page' | 'undo' |
+ *                       'switch-page' | 'page-circles'
  * @param {object} a
  * @returns {{opId: string, args: object}}
  */
@@ -154,6 +185,8 @@ export function customiseOp(act, { pageId, blockId, index, kind, value, type, na
     case 'add-page': return { opId: 'screen-add-page', args: { name } };
     case 'remove-page': return { opId: 'screen-remove-page', args: { pageId } };
     case 'undo': return { opId: 'screen-undo', args: {} };
+    case 'switch-page': return { opId: 'screen-set-active', args: { pageId } };
+    case 'page-circles': return { opId: 'screen-set-circles', args: { pageId, circleIds: Array.isArray(value) ? value : [] } };
     default: throw new Error(`customiseOp: unknown act "${act}"`);
   }
 }

@@ -1,11 +1,11 @@
 /**
  * The shared parts on web: the header, the window, the section label, the row that opens something and the empty
- * line, painted from what src/v2/uiParts.js says each one is, with the `.cc-header`, `.cc-window`, `.cc-label`,
+ * line, and the short choice, painted from what src/v2/uiParts.js says each one is, with the `.cc-header`, `.cc-window`, `.cc-label`,
  * `.cc-row` and `.cc-empty` rules of circle.css. The phone's twins are the screens/v2 parts (ScreenHeader, PartWindow,
  * SectionLabel, OpenRow, EmptyLine). Paint only: a part never decides what a screen does.
  */
 import { t as defaultT } from '../../src/localisation.js';
-import { ROW_OPENS_MARK, BACK_MARK, CLOSE_MARK, headerParts, swipeCloses } from '../../src/v2/uiParts.js';
+import { ROW_OPENS_MARK, BACK_MARK, CLOSE_MARK, headerParts, swipeCloses, isShortChoice } from '../../src/v2/uiParts.js';
 
 const el = (doc, tag, cls, text) => {
   const n = doc.createElement(tag);
@@ -125,6 +125,30 @@ export function openRow({ label, sub = null, onOpen, testId = null } = {}, { doc
   row.appendChild(mark);
   if (typeof onOpen === 'function') row.addEventListener('click', () => onOpen());
   return row;
+}
+
+/**
+ * The short choice (the fifth part): a row of small round shapes, the chosen one filled (`aria-checked`), for two to
+ * SHORT_CHOICE_MAX options. A tap on another one calls `onPick(value)`. Returns null for a choice that is not short:
+ * that one is a row opening its list.
+ * @param {{ options: { value: any, label: string }[], value: any, label?: string, onPick?: Function, testId?: string }} p
+ */
+export function shortChoice({ options, value, label = '', onPick, testId = null } = {}, { doc = document } = {}) {
+  if (!isShortChoice(options)) return null;
+  const box = el(doc, 'div', 'cc-pick');
+  box.setAttribute('role', 'radiogroup');
+  if (label) box.setAttribute('aria-label', label);
+  if (testId) box.dataset.testid = testId;
+  for (const o of options) {
+    const one = el(doc, 'button', 'cc-pick__one', o.label ?? '');
+    one.type = 'button';
+    one.setAttribute('role', 'radio');
+    one.setAttribute('aria-checked', String(o.value === value));
+    one.dataset.value = String(o.value);
+    one.addEventListener('click', () => { if (o.value !== value && typeof onPick === 'function') onPick(o.value); });
+    box.appendChild(one);
+  }
+  return box;
 }
 
 /** The line an empty place shows: grey, upright, no dash. */

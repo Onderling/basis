@@ -2077,6 +2077,42 @@
     "plus_not_understood": {
       "text": "Dat begreep ik niet. Probeer bijvoorbeeld: {{example}}",
       "doc": "The \"+\" when the model found nothing to do in a line: not understood, with one line it does read here that is close to what was typed ({{example}}). Fable's words."
+    },
+    "page_name": {
+      "text": "Naam",
+      "doc": "Customise window: the row with the page's name, before Rename."
+    },
+    "page_circles": {
+      "text": "Kringen op deze pagina",
+      "doc": "Customise window: the row that opens which circles a page of one's own shows."
+    },
+    "remove_from_page": {
+      "text": "Van deze pagina halen",
+      "doc": "Customise window: the red text button inside an opened block; takes the block off the page."
+    },
+    "new_page_tab": {
+      "text": "+ Nieuwe pagina",
+      "doc": "Customise window: the last of the page tabs; makes a new page."
+    },
+    "block_open": {
+      "text": "Keuzes voor {{name}}",
+      "doc": "Customise window: what a screen reader says for the mark that opens or closes a block's choices."
+    },
+    "pick_back": {
+      "text": "Terug",
+      "doc": "Customise window: back from a list of circles to the page."
+    },
+    "page_name_save": {
+      "text": "Bewaren",
+      "doc": "Customise window: saves the page's new name."
+    },
+    "add": {
+      "text": "Toevoegen",
+      "doc": "Customise window: adds a block to the page, at the end of its row."
+    },
+    "chosen": {
+      "text": "Gekozen",
+      "doc": "Customise window: under the one circle picked in a list."
     }
   },
   "screens": {
@@ -7654,9 +7690,18 @@
       "text": "Deze browser heeft geen vergrendelcode, dus iedereen achter deze computer kan deze woorden openen. Je kunt er een instellen bij Instellingen → Herstel.",
       "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
     },
-    "mnemonic_lock_prompt": {"text": "Ontgrendel je telefoon om je woorden te zien.", "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."},
-    "mnemonic_lock_not_passed": {"text": "Je woorden blijven verborgen: de telefoon is niet ontgrendeld.", "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."},
-    "mnemonic_no_screen_lock": {"text": "Deze telefoon heeft geen schermvergrendeling, dus wie hem vasthoudt kan deze woorden openen. Je kunt er een instellen in de instellingen van de telefoon.", "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."},
+    "mnemonic_lock_prompt": {
+      "text": "Ontgrendel je telefoon om je woorden te zien.",
+      "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."
+    },
+    "mnemonic_lock_not_passed": {
+      "text": "Je woorden blijven verborgen: de telefoon is niet ontgrendeld.",
+      "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."
+    },
+    "mnemonic_no_screen_lock": {
+      "text": "Deze telefoon heeft geen schermvergrendeling, dus wie hem vasthoudt kan deze woorden openen. Je kunt er een instellen in de instellingen van de telefoon.",
+      "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."
+    },
     "mnemonic_typeback": {
       "text": "Ik heb ze opgeschreven: typ ze terug",
       "doc": "The recovery phrase dialog, under the words: go on to typing every word back."

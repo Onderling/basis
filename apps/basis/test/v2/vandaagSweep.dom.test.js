@@ -43,14 +43,15 @@ describe('the customise sheet', () => {
       expect(nl.vandaag[leaf]?.text, key).toBeTruthy();
     }
   });
-  it('Done sits in the head, before the blocks; headings are painted; Remove is not danger', () => {
-    const el = renderVandaagCustomise(document.createElement('div'), { model: customiseModel(book), t, onAct: () => {}, onClose: () => {} });
-    const head = el.querySelector('.vandaag-customise__head');
-    expect(head?.querySelector('[data-act="done"]')).toBeTruthy();
-    expect(el.querySelectorAll('[data-act="done"]').length).toBe(1);
+  it('an open block paints a heading over each choice; its Remove is the red text button (the window as drawn)', () => {
+    const m = customiseModel(book);
+    const tasks = m.blocks.find((b) => b.type === 'tasks');
+    const el = renderVandaagCustomise(document.createElement('div'), { model: m, t, onAct: () => {}, ui: { open: tasks.blockId, list: null, renaming: false } });
     expect([...el.querySelectorAll('.vandaag-customise__control-title')].map((h) => h.textContent))
-      .toEqual(expect.arrayContaining(['circle.vandaag.control_horizon', 'circle.vandaag.control_scope', 'circle.vandaag.control_within']));
-    for (const b of el.querySelectorAll('[data-act="remove"]')) expect(b.className).not.toMatch(/danger/);
+      .toEqual(expect.arrayContaining(['circle.vandaag.control_scope', 'circle.vandaag.control_within']));
+    const removes = [...el.querySelectorAll('[data-act="remove"]')];
+    expect(removes).toHaveLength(1);
+    expect(removes[0].className).toMatch(/cc-btn--ghost is-danger/);
   });
   it('the Vandaag trigger is called "Aanpassen"', () => {
     expect(nl.vandaag.customise.text).toBe('Aanpassen');

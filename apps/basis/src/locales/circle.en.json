@@ -2074,6 +2074,42 @@
     "plus_not_understood": {
       "text": "I did not understand that. Try for example: {{example}}",
       "doc": "The \"+\" when the model found nothing to do in a line: not understood, with one line it does read here that is close to what was typed ({{example}}). Fable's words."
+    },
+    "page_name": {
+      "text": "Name",
+      "doc": "Customise window: the row with the page's name, before Rename."
+    },
+    "page_circles": {
+      "text": "Circles on this page",
+      "doc": "Customise window: the row that opens which circles a page of one's own shows."
+    },
+    "remove_from_page": {
+      "text": "Remove from this page",
+      "doc": "Customise window: the red text button inside an opened block; takes the block off the page."
+    },
+    "new_page_tab": {
+      "text": "+ New page",
+      "doc": "Customise window: the last of the page tabs; makes a new page."
+    },
+    "block_open": {
+      "text": "Choices for {{name}}",
+      "doc": "Customise window: what a screen reader says for the mark that opens or closes a block's choices."
+    },
+    "pick_back": {
+      "text": "Back",
+      "doc": "Customise window: back from a list of circles to the page."
+    },
+    "page_name_save": {
+      "text": "Save",
+      "doc": "Customise window: saves the page's new name."
+    },
+    "add": {
+      "text": "Add",
+      "doc": "Customise window: adds a block to the page, at the end of its row."
+    },
+    "chosen": {
+      "text": "Chosen",
+      "doc": "Customise window: under the one circle picked in a list."
     }
   },
   "screens": {
@@ -7652,9 +7688,18 @@
       "text": "This browser has no lock code, so anyone at it can open these words. You can set one in Settings → Recovery.",
       "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
     },
-    "mnemonic_lock_prompt": {"text": "Unlock your phone to see your words.", "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."},
-    "mnemonic_lock_not_passed": {"text": "Your words stay hidden: the phone was not unlocked.", "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."},
-    "mnemonic_no_screen_lock": {"text": "This phone has no screen lock, so anyone holding it can open these words. You can set one in the phone's settings.", "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."},
+    "mnemonic_lock_prompt": {
+      "text": "Unlock your phone to see your words.",
+      "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."
+    },
+    "mnemonic_lock_not_passed": {
+      "text": "Your words stay hidden: the phone was not unlocked.",
+      "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."
+    },
+    "mnemonic_no_screen_lock": {
+      "text": "This phone has no screen lock, so anyone holding it can open these words. You can set one in the phone's settings.",
+      "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."
+    },
     "mnemonic_typeback": {
       "text": "I wrote them down: type them back",
       "doc": "The recovery phrase dialog, under the words: go on to typing every word back."

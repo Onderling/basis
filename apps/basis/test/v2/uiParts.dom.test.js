@@ -10,8 +10,9 @@ import { resolve } from 'node:path';
 import { BUTTON_VARIANTS } from '../../src/v2/buttonVariants.js';
 import {
   BUTTON_LOOK, WINDOW_CLOSES_BY, WINDOW_SWIPE_CLOSE_PX, swipeCloses, headerParts, ROW_OPENS_MARK,
+  SHORT_CHOICE_MAX, SHORT_CHOICE_LOOK, isShortChoice,
 } from '../../src/v2/uiParts.js';
-import { paintHeader, openWindow, sectionLabel, openRow, emptyLine } from '../../web/v2/uiParts.js';
+import { paintHeader, openWindow, sectionLabel, openRow, emptyLine, shortChoice } from '../../web/v2/uiParts.js';
 
 const css = readFileSync(resolve(__dirname, '../../web/v2/circle.css'), 'utf8');
 const rule = (sel) => {
@@ -98,6 +99,34 @@ describe('the header, label, row and empty line', () => {
     expect(emptyLine('No contacts yet').className).toBe('cc-empty');
     expect(rule('.cc-label')).toMatch(/text-transform: uppercase/);
     expect(rule('.cc-empty')).toMatch(/font-style: normal/);
+  });
+});
+
+describe('the fifth part: a short choice among a few', () => {
+  const opts = (n) => Array.from({ length: n }, (_, i) => ({ value: i, label: `o${i}` }));
+  it('is two to five options; a longer choice is a row that opens its list', () => {
+    expect(SHORT_CHOICE_MAX).toBe(5);
+    expect([1, 2, 5, 6].map((n) => isShortChoice(opts(n)))).toEqual([false, true, true, false]);
+    expect(shortChoice({ options: opts(6), value: 0 })).toBe(null);
+  });
+  it('web: round shapes, the chosen one filled and checked; a tap on another reports it, on the chosen one nothing', () => {
+    const onPick = vi.fn();
+    const box = shortChoice({ options: opts(3), value: 1, label: 'How many', onPick });
+    expect(box.getAttribute('role')).toBe('radiogroup');
+    expect(box.getAttribute('aria-label')).toBe('How many');
+    const ones = [...box.querySelectorAll('.cc-pick__one')];
+    expect(ones.map((o) => o.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    ones[1].click();
+    expect(onPick).not.toHaveBeenCalled();
+    ones[2].click();
+    expect(onPick).toHaveBeenCalledWith(2);
+  });
+  it('circle.css paints the look the shared file names: round, the chosen one in the primary\'s colours', () => {
+    expect(SHORT_CHOICE_LOOK.shape).toBe(BUTTON_LOOK.shape);
+    expect(SHORT_CHOICE_LOOK.on).toMatchObject({ bg: BUTTON_LOOK.primary.bg, fg: BUTTON_LOOK.primary.fg });
+    expect(rule('.cc-pick__one')).toMatch(/border-radius: 999px/);
+    expect(rule('.cc-pick__one')).toMatch(/border: 1px solid var\(--line\)/);
+    expect(rule('.cc-pick__one[aria-checked="true"]')).toMatch(/background: var\(--accent\); color: var\(--accent-contrast\)/);
   });
 });
 

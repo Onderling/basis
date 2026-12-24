@@ -37,6 +37,15 @@ describe('a tap on a circle file', () => {
     expect(s.shown.at(-1)).toEqual({ uri: `data:image/png;base64,${bytesToStdB64(PNG)}`, pending: false });
   });
 
+  it('the ask is noted on this circle\'s bucket BEFORE it goes, so a file over the fan\'s cap is kept when it comes', async () => {
+    const order = [];
+    const s = setup();
+    const bucket = { expect: (key, askedRef) => order.push(['expect', key, askedRef]) };
+    const callSkill = async (app, op) => { order.push(['ask', op]); return { sent: 1 }; };
+    await s.run({ media: { openFullImage: async () => { throw new Error('not held'); }, mediaGateway: { bucket } }, callSkill });
+    expect(order).toEqual([['expect', KEY, 'anna'], ['ask', 'askCircleMedia']]);   // asked of the poster alone
+  });
+
   it('nothing arrives in time: the thumbnail stays, marked waiting, and the tap says it asked', async () => {
     const s = setup();
     expect(await s.run()).toBe('asked');

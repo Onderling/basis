@@ -19,9 +19,9 @@
  */
 
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
-import { ALLOWED_MIMES, PICKABLE_IMAGE_MIMES, ATTACH_TYPE_NAMES } from '@onderling-app/pinboard/lib/attachments';
+import { ALLOWED_MIMES, PICKABLE_IMAGE_MIMES, PICKABLE_MIMES, ATTACH_TYPE_NAMES, PICTURE_TYPE_NAMES } from '@onderling-app/pinboard/lib/attachments';
 
-export { ALLOWED_MIMES, PICKABLE_IMAGE_MIMES };
+export { ALLOWED_MIMES, PICKABLE_IMAGE_MIMES, PICKABLE_MIMES };
 
 // Parameter register (#36) — attachment size/dimension caps (scope:device, kind:internal — safety bounds).
 // `param()` returns each existing default. NOTE the by-value mirror below is a known duplication with
@@ -55,7 +55,11 @@ export function dataUrlToB64(dataUrl) {
  */
 export function attachRefusal(err) {
   const msg = typeof err?.message === 'string' ? err.message : '';
+  // a picture (the encoder refused it) names the picture types; a file (the circle's "+ → File") names every type
   if (msg.startsWith('attachment-mime-not-allowed')) {
+    return { key: 'circle.noticeboard.attach_type_refused', vars: { types: PICTURE_TYPE_NAMES.join(', ') } };
+  }
+  if (msg.startsWith('file-mime-not-allowed')) {
     return { key: 'circle.noticeboard.attach_type_refused', vars: { types: ATTACH_TYPE_NAMES.join(', ') } };
   }
   return { key: 'circle.noticeboard.attach_failed', vars: {} };

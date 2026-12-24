@@ -32,7 +32,8 @@
  * The picker substrate stays generic; this module is the chat-shell
  * contract translation (same placement argument as filePicker.js).
  */
-import { pickAndResize, DELIVERABLE_PRESET } from '@onderling/react-native/picker';
+import { pickAndResize, pickOneDocument, resizeImageAt, DELIVERABLE_PRESET } from '@onderling/react-native/picker';
+import { PICKABLE_MIMES, PICKABLE_IMAGE_MIMES } from '../../../basis/src/v2/attachmentEncoder.js';
 import { FAN_FILE_MAX_BYTES } from '../../../basis/src/v2/circleMediaFan.js';
 
 /** Preset for chat media: 1280px JPEG + ~120px thumbnail, encoded down to the circle's file cap (a media embed goes
@@ -87,4 +88,26 @@ export function encodePickedImage(file) {
   if (file.height != null) enc.height = file.height;
   if (typeof file.thumbnail === 'string' && file.thumbnail !== '') enc.thumbnail = file.thumbnail;
   return enc;
+}
+
+/**
+ * The circle's "+ → File" on the phone: one picker (the document picker) offering what web offers, the one allowed list.
+ * A PDF, a song, a voice note or a text file goes as its bytes; a picture is resized from its uri to the circle's file
+ * cap first, as a library pick is (a HEIC or GIF leaves as a JPEG still), and keeps the name it was picked as. The
+ * shared step refuses, in words, whatever the list does not hold. Null on cancel.
+ *
+ * @param {object} [opts]
+ * @param {function} [opts._pickDoc]  inject a pickOneDocument stub for tests
+ * @param {function} [opts._resize]   inject a resizeImageAt stub for tests
+ */
+export async function openCircleFilePicker({ _pickDoc, _resize } = {}) {
+  const pickDoc = _pickDoc ?? pickOneDocument;
+  const resize = _resize ?? resizeImageAt;
+  const picked = await pickDoc({ type: [...PICKABLE_MIMES] });
+  if (!picked) return null;
+  if (PICKABLE_IMAGE_MIMES.has(picked.mime) && picked.uri) {
+    const img = await resize(picked.uri, MEDIA_PRESET);
+    return pickedImageToFile({ ...img, name: picked.name });
+  }
+  return { name: picked.name, type: picked.mime, mime: picked.mime, size: picked.bytes, dataB64: picked.dataB64 };
 }

@@ -26,6 +26,7 @@
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
+import { CHUNK_TRANSFER_MAX_CHARS } from '../../v2/circleMediaFan.js';
 import { keepCardRoutes } from '../../v2/cardRoutes.js';   // the routes a shared card keeps
 import { TRANSPORT_MODES } from '../../v2/circleSettingsControls.js';
 import {
@@ -1112,6 +1113,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     // statements (own, recent, unreceipted) re-fan over the signed lane — receiver-side dedup makes
     // that idempotent. The `holdStore` port itself stays in the substrate for consumers that have no
     // log (a companion node, a headless agent).
+    // The largest payload the reassembler holds for one chunked transfer: the answer carrying a circle file at the
+    // asked limit (circleMediaFan.js), not the package's generous default.
+    chunkMaxTransferChars: CHUNK_TRANSFER_MAX_CHARS,
     ...(opts.secureAgentOpts ?? {}),
     // THE revocation gate for the externally reachable agent — composed LAST, after the caller
     // spread, because it must not be overridable. THREE lists, all of them consulted:

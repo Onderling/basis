@@ -21,7 +21,7 @@
  * Pure: no DOM, no React, no agent, no locale bundle — `t` is injected.
  */
 import { replyErrorText } from './refusal.js';
-import { fileLineIcon } from './cardSummary.js';
+import { fileKindOf } from './fileKind.js';
 
 /** A card is any `*-card` embed. The variants live in the manifest and the renderers, not in a list here. */
 export function isCardReply(reply) {
@@ -52,7 +52,7 @@ export function composerReplyToStream(reply, { t = (k) => k } = {}) {
     const title = String(reply.snapshot?.title ?? reply.snapshot?.name ?? reply.snapshot?.id ?? '').trim();
     const key = CAPTION_KEY[reply.kind] ?? 'circle.card.item';
     // a sealed file's line wears its kind's icon (a text file 📝, a song 🎵); only a picture wears the camera
-    const icon = reply.kind === 'media-card' ? fileLineIcon(reply.snapshot) : undefined;
+    const icon = reply.kind === 'media-card' ? fileKindOf(reply.snapshot?.mime).icon : undefined;
     return { kind: 'card', card: reply, text: t(key, { title, icon }) };
   }
 

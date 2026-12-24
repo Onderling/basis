@@ -73,6 +73,23 @@ circle policy. The register never persists; it declares + routes.
 
 ## `src/CircleItemStore.js`
 
+### `ROW_CLOCK_LEAD_MAX`
+
+**Kind:** constant · **Import:** `ROW_CLOCK_LEAD_MAX` from `'@onderling/item-store'`
+
+How far ahead of this store's own counter an INBOUND row's clock may be. The merge orders content by the Lamport
+clock and a store advances its counter to the highest clock it sees, so one row stamped near the top of the number
+range would lift every reader past where +1 counts: its writer wins every tie, and an honest later change never
+crosses. Wide on purpose: a device far behind, or just restarted (its counter is rebuilt lazily), still takes in an
+honest circle's rows. Not yet covered: a device that holds nothing in a circle whose counters passed the bound. A
+member can still hold a row inside the bound; the check against the statement's parent and deps is the later step.
+
+### `ROW_CLOCK_TOO_FAR`
+
+**Kind:** constant · **Import:** `ROW_CLOCK_TOO_FAR` from `'@onderling/item-store'`
+
+The error code of an inbound row refused for its clock (not a safe integer, or too far ahead).
+
 ### `CircleItemStore`
 
 **Kind:** class · **Import:** `CircleItemStore` from `'@onderling/item-store'`

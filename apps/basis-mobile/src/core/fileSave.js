@@ -7,8 +7,8 @@
  *
  * V1 caveats:
  *   - Saves to `documentDirectory` only (app-internal; user can
- *     access via a separate Files-app step on Android).  Share-sheet
- *     integration via `expo-sharing` is a follow-up.
+ *     access via a separate Files-app step on Android).  A circle file
+ *     OPENS in another app through ACTION_VIEW (openFileWithPhone below).
  *   - Returns the saved URI so the caller can show it in the bot
  *     bubble (matches web's "saved as <name>" UX).
  *   - No name collision handling — overwrites silently.  Names
@@ -19,6 +19,7 @@
  * lands (caller stays the same).
  */
 import * as FileSystem from 'expo-file-system';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { localFileStamp } from '../../../basis/src/v2/localFileStamp.js';   // the person's own clock, shared with every shell
 
 /**
@@ -99,4 +100,66 @@ export function fileSaveWords(r) {
   if (r?.ok) return { key: 'circle.fileShare.saved', params: { name: r.name ?? '' } };
   if (r?.error === 'not-chosen') return null;
   return { key: 'circle.fileShare.save_failed', params: { error: r?.error ?? '' } };
+}
+
+/** Android's FLAG_GRANT_READ_URI_PERMISSION: the viewer may read this one file, and nothing else of the app's. */
+const GRANT_READ = 1;
+
+/**
+ * OPEN A CIRCLE FILE IN THE PHONE'S OWN VIEWER (a PDF reader, a music player): the bytes are written to the app's
+ * cache under the name the shared side chose (readCircleCardFile: the receiver's type, its extension), then opened
+ * with Android's VIEW intent on a content URI that grants the viewer read access to that file only. It is an OPEN,
+ * never a send: no share sheet, so no tap away from a private circle file reaching a chat or a mail. A phone with no
+ * app for the type (or no intent launcher) says `no-viewer`; nothing is thrown.
+ *
+ * @param {{dataB64?: string, mime?: string, name?: string}} file  from readCircleCardFile
+ * @param {{fs?: object, intent?: object}} [opts]  expo-file-system and expo-intent-launcher (injectable for tests)
+ * @returns {Promise<{ok: true, uri: string} | {ok: false, error: string}>}
+ */
+export async function openFileWithPhone({ dataB64, mime, name } = {}, { fs = FileSystem, intent = IntentLauncher } = {}) {
+  if (!dataB64 || typeof dataB64 !== 'string') return { ok: false, error: 'no-data' };
+  if (typeof intent?.startActivityAsync !== 'function' || typeof fs?.getContentUriAsync !== 'function' || !fs?.cacheDirectory) {
+    return { ok: false, error: 'no-viewer' };
+  }
+  const dir = circleFileCopies(fs);
+  const uri = `${dir}${String(name || 'file').replace(/[\\/:*?"<>|]/g, '_')}`;
+  let written = false;
+  try {
+    try { await fs.makeDirectoryAsync?.(dir, { intermediates: true }); } catch { /* already there */ }
+    await fs.writeAsStringAsync(uri, dataB64, { encoding: fs.EncodingType?.Base64 ?? 'base64' });
+    written = true;
+    const data = await fs.getContentUriAsync(uri);
+    // resolves when the viewer RETURNS (startActivityForResult): the copy is not needed after that
+    await intent.startActivityAsync('android.intent.action.VIEW', { data, type: mime || 'application/octet-stream', flags: GRANT_READ });
+    return { ok: true, uri };
+  } catch (err) {
+    const message = err?.message ?? String(err);
+    // Android has no app for this type: said in words, never turned into a send
+    if (/ActivityNotFound|No Activity found/i.test(message)) return { ok: false, error: 'no-viewer' };
+    return { ok: false, error: message };
+  } finally {
+    // a sealed circle file never stays plain on disk: the copy goes once the viewer is done (or never came)
+    if (written) { try { await fs.deleteAsync?.(uri, { idempotent: true }); } catch { /* the sweep at start takes it */ } }
+  }
+}
+
+/** The folder the opened copies are written to (the app's own cache). */
+const circleFileCopies = (fs) => `${fs.cacheDirectory}circle-files/`;
+
+/**
+ * At start, the opened copies an earlier run left behind go: an app ended while a viewer still had a file never came
+ * back to delete it. Returns whether it could look.
+ * @param {{fs?: object}} [opts]
+ */
+export async function sweepCircleFileCopies({ fs = FileSystem } = {}) {
+  if (!fs?.cacheDirectory || typeof fs.deleteAsync !== 'function') return false;
+  await fs.deleteAsync(circleFileCopies(fs), { idempotent: true });
+  return true;
+}
+
+/** The words for a file that did not open (it opened: nothing to say, the viewer shows it). */
+export function fileOpenWords(r) {
+  if (r?.ok) return null;
+  const key = { 'not-here': 'media.open.not_here', 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
+  return { key, params: { error: r?.error ?? '' } };
 }

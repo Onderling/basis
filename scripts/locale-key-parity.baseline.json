@@ -23,7 +23,6 @@
     "circle.mandate.resource.broker_device",
     "circle.mandate.resource.use_requestable",
     "circle.mandate.resource.use_standing",
-    "circle.media.outgoing",
     "circle.media.view.error",
     "circle.media.view.label",
     "circle.media.view.loading",

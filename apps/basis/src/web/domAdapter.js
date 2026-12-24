@@ -17,6 +17,7 @@
 // Media (2026-07) — the media-card chip opens the manifest line's sealed
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
+import { fileKindOf, openableMime } from '../v2/fileKind.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -970,7 +971,8 @@ function renderMediaCard(rendered, state, ctx) {
     try {
       const bytes = openThumbnail({ ref: line, opener });
       if (bytes && bytes.length > 0) {
-        thumbEl = mediaImageFromBytes(doc, bytes, { mime, width, height, alt: snap.caption });
+        // the poster's mime clamped here too: a blob URL opened from the image ("open in new tab") runs in Basis's origin
+        thumbEl = mediaImageFromBytes(doc, bytes, { mime: openableMime(mime), width, height, alt: snap.caption });
       }
     } catch { thumbEl = null; /* wrong key / plaintext-refused thumb → placeholder */ }
   }
@@ -982,10 +984,13 @@ function renderMediaCard(rendered, state, ctx) {
     ph.className = 'cc-media-placeholder';
     const icon = doc.createElement('span');
     icon.className = 'cc-media-icon';
-    icon.textContent = '🖼';
+    // what the file is (fileKindOf, the phone's card wears the same): a picture keeps its mime and size, the rest a word
+    const file = fileKindOf(mime);
+    icon.textContent = file.kind === 'picture' ? '🖼' : file.icon;
     ph.appendChild(icon);
     const details = [];
-    if (typeof mime === 'string') details.push(mime);
+    if (file.kind !== 'picture') details.push(ctx.t ? ctx.t(file.key) : file.kind);
+    else if (typeof mime === 'string') details.push(mime);
     if (width != null && height != null) details.push(`${width}×${height}`);
     const txt = doc.createElement('span');
     txt.className = 'cc-media-details';
@@ -1105,7 +1110,31 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
       if (closed) return;
       const bytes = res?.bytes;
       if (!bytes || bytes.length === 0) throw new Error('empty full-image read');
-      const img = mediaImageFromBytes(doc, bytes, { mime: res?.media?.mime ?? mime, alt });
+      // what the poster declared is clamped to the one list first: anything else downloads, never renders (openableMime)
+      const fileMime = openableMime(res?.media?.mime ?? mime);
+      // not a picture (fileKindOf): a PDF, a song or a text opens as itself, never as a broken image. A link the person
+      // taps (a gesture, so no popup block) opens it in the browser; a song or voice note also plays here.
+      if (fileKindOf(fileMime).kind !== 'picture') {
+        objectUrl = fileUrlFromBytes(bytes, fileMime);
+        status.remove();
+        if (fileKindOf(fileMime).kind === 'audio') {
+          const audio = doc.createElement('audio');
+          audio.className = 'cc-media-lightbox__audio';
+          audio.setAttribute('controls', '');
+          audio.src = objectUrl;
+          sheet.appendChild(audio);
+        }
+        const link = doc.createElement('a');
+        link.className = 'cc-btn cc-media-lightbox__open';
+        link.href = objectUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = tt('chat.file.open', 'Open');
+        sheet.appendChild(link);
+        if (objectUrl.startsWith('data:')) objectUrl = null;   // nothing to revoke
+        return;
+      }
+      const img = mediaImageFromBytes(doc, bytes, { mime: fileMime, alt });
       img.classList.add('cc-media-lightbox__img');
       objectUrl = img._ccObjectUrl ?? null;   // captured so close() can revoke it
       status.remove();
@@ -1118,6 +1147,17 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
     });
 
   return { close };
+}
+
+/** File bytes → a URL a link or player can open: an object-URL where the runtime has one, else a data-URL. */
+function fileUrlFromBytes(bytes, mime) {
+  const type = mime || 'application/octet-stream';
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
+    try { return URL.createObjectURL(new Blob([bytes], { type })); } catch { /* data-URL below */ }
+  }
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
 }
 
 /** Thumbnail bytes → <img>. Object-URL when the runtime provides

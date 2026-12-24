@@ -22,14 +22,25 @@
  * and an import built from a template string. Such a PR's own run may skip a suite it does affect; the merge queue's
  * run still runs every suite, so the miss costs a red queue run, never a red trunk.
  *
- * FAIL OPEN: everything runs when the change touches anything outside apps/<x>/ and packages/<x>/ that is not prose
- * (the workflows, root package.json, lockfiles, scripts/, deploy/, root configs), when the file list is empty or
+ * A CHANGED SCRIPT (scripts/<x>) counts by who runs or reads it, read from the tree, never a hand list: every scripts/
+ * file that names it (an import, a spawn, a data file read by name; comments dropped), climbing until the guards
+ * aggregate (`guards.mjs` runs every lint-*.mjs and every scripts test by pattern; `npm run guards` is the checks job,
+ * which runs on every PR). Then whatever outside scripts/ names it or a script that runs it:
+ *   • a file in apps/<x> or packages/<x> (a suite's test imports it): the change counts as a change to that file;
+ *   • the test workflow, in a job other than `checks`, or an npm script such a job calls: everything;
+ *   • anything else (deploy/, another workflow, a root config): everything;
+ *   • nothing at all, not even the guards (a hand-run shell script): unclassified, everything.
+ * A script only the guards (or a root npm script CI never calls) reach selects nothing beyond `checks`.
+ *
+ * FAIL OPEN: everything runs when the change touches anything outside apps/<x>/, packages/<x>/ and scripts/ that is
+ * not prose (the workflows, root package.json, lockfiles, deploy/, root configs), when the file list is empty or
  * GitHub may have cut it (3000 files), when the event is not a pull request, or when this script throws.
  *
  *   node scripts/ci-affected.mjs <changed-files.txt>     (EVENT=pull_request BASE=development; GITHUB_OUTPUT lines)
  *   node scripts/ci-affected.mjs --all                   (the full set, for any other event)
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspacePackages } from './box-role-paths.mjs';
@@ -176,18 +187,135 @@ const holds = (r, f) => r.has(topDir(f)) || r.has(f) || r.has(f.replace(/\.[cm]?
 
 const everything = (why) => ({ all: true, why, suites: SUITES.map((s) => s.label), pod: true, journeys: true, browser: true });
 
+// ── scripts/: who runs a changed script? ────────────────────────────────────────────────────────────────────────────
+/** The workflow whose jobs decide; a script mentioned in any other job than `checks` there runs everything. */
+const WORKFLOW = '.github/workflows/test.yml';
+/** The guards aggregate runs every lint-*.mjs and every scripts test by pattern, not by name. */
+const PATTERN_RUN = { 'scripts/guards.mjs': (f) => /^scripts\/(lint-[^/]*\.mjs|.*\.test\.mjs)$/.test(f) };
+const AGGREGATE = new Set(Object.keys(PATTERN_RUN));
+const MENTION = (rel) => new RegExp(`(^|[^\\w.-])${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`);
+
+/** The jobs of a workflow's text, by name: `{ checks: '<text>', ... }` (two-space job keys under `jobs:`). */
+export function workflowJobs(text) {
+  const out = {};
+  const body = String(text ?? '').split(/^jobs:\s*$/m)[1] ?? '';
+  let name = null;
+  for (const line of body.split('\n')) {
+    const m = /^ {2}([\w-]+):\s*$/.exec(line);
+    if (m) { name = m[1]; out[name] = ''; continue; }
+    if (name) out[name] += `${line}\n`;
+  }
+  return out;
+}
+
+/**
+ * The index the classifier reads: every tracked scripts/ file, which scripts/ files name each other (an import, a spawn
+ * by name, a data file read by name, or the guards aggregate's pattern), and which files OUTSIDE scripts/ name each one.
+ * @param {{ tracked: string[], read: (f: string) => string|undefined }} io
+ */
+export function scriptsIndex({ tracked, read }) {
+  const scripts = tracked.filter((f) => f.startsWith('scripts/'));
+  const text = new Map();
+  // code is read without its comments: a script named in a comment does not run it
+  const get = (f) => {
+    if (!text.has(f)) {
+      let t = '';
+      try { t = read(f) ?? ''; } catch { t = ''; }
+      text.set(f, /\.(m?js|cjs|jsx|ts|tsx)$/.test(f) ? stripComments(t) : t);
+    }
+    return text.get(f);
+  };
+  const users = new Map(scripts.map((f) => [f, new Set()]));   // script → scripts/ files that run or read it
+  for (const g of scripts) {
+    const t = get(g);
+    for (const f of scripts) {
+      if (f === g) continue;
+      if (PATTERN_RUN[g]?.(f) || MENTION(f.slice('scripts/'.length)).test(t)) users.get(f).add(g);
+    }
+  }
+  const outside = tracked.filter((f) => !f.startsWith('scripts/') && !PROSE.some((re) => re.test(f))
+    && /(\.(m?js|cjs|jsx|ts|tsx|json|ya?ml|sh|toml)|Dockerfile[^/]*|^\.githooks\/.*)$/.test(f));
+  const external = new Map(scripts.map((f) => [f, new Set()]));   // script → files outside scripts/ naming it
+  for (const x of outside) {
+    const t = get(x);
+    if (!t.includes('scripts')) continue;
+    for (const f of scripts) {
+      const rel = f.slice('scripts/'.length);
+      if (MENTION(`scripts/${rel}`).test(t) || t.includes(`'scripts', '${rel}'`)) external.get(f).add(x);
+    }
+  }
+  const jobs = workflowJobs(get(WORKFLOW));
+  let pkgScripts = {};
+  try { pkgScripts = JSON.parse(get('package.json') || '{}').scripts ?? {}; } catch { pkgScripts = {}; }
+  return { users, external, jobs, pkgScripts };
+}
+
+/**
+ * What a change to one scripts/ file reaches.
+ *   `{ everything: why }` — a job other than `checks` runs it, something outside the apps and packages names it, or
+ *                           nothing that runs it was found at all (unclassified: fail open);
+ *   `{ files: [...] }`    — the files in apps/ and packages/ that name it or a script that runs it (their suites run as
+ *                           if those files changed); empty when only the guards reach it (`checks` runs on every PR).
+ */
+export function scriptReach(index, file) {
+  const runners = new Set([file]);
+  const stack = [file];
+  // the guards aggregate is where the climb stops: `npm run guards` (the checks job) runs it, and a file that only
+  // names it (the guard index, this classifier) does not run what it runs
+  while (stack.length) {
+    const g = stack.pop();
+    if (AGGREGATE.has(g)) continue;
+    for (const u of index.users.get(g) ?? []) if (!runners.has(u)) { runners.add(u); stack.push(u); }
+  }
+  const checksText = index.jobs.checks ?? '';
+  const npmInChecks = new Set([...checksText.matchAll(/npm run ([\w:.-]+)/g)].map((m) => m[1]));
+  const npmElsewhere = new Set(Object.entries(index.jobs).filter(([j]) => j !== 'checks')
+    .flatMap(([, t]) => [...t.matchAll(/npm run ([\w:.-]+)/g)].map((m) => m[1])));
+  let known = runners.has('scripts/guards.mjs');
+  const files = new Set();
+  for (const g of runners) {
+    const rel = g.slice('scripts/'.length);
+    for (const x of index.external.get(g) ?? []) {
+      if (x === WORKFLOW) {
+        const inJobs = Object.entries(index.jobs).filter(([, t]) => MENTION(`scripts/${rel}`).test(t)).map(([j]) => j);
+        if (inJobs.some((j) => j !== 'checks')) return { everything: `${g} runs in the workflow's ${inJobs.filter((j) => j !== 'checks').join(', ')} job` };
+        known = true;
+      } else if (x === 'package.json') {
+        for (const [name, cmd] of Object.entries(index.pkgScripts)) {
+          if (!MENTION(`scripts/${rel}`).test(String(cmd))) continue;
+          if (npmElsewhere.has(name)) return { everything: `${g} runs as \`npm run ${name}\` outside the checks job` };
+          known = true;   // run by the checks job, or a person's own command CI never calls
+        }
+      } else if (topDir(x)) { files.add(x); known = true; }
+      else return { everything: `${g} is named by ${x}` };
+    }
+  }
+  if (!known) return { everything: `nothing that runs ${file} was found` };
+  return { files: [...files].sort() };
+}
+
 /**
  * What a pull request's changed files can affect.
  * @param {string[]} changed  repo-relative paths
  * @param {ReturnType<typeof packageGraph>} graph
- * @param {{ podDirs?: string[] }} [o]  dirs holding live-pod suites (default: the integration index)
+ * @param {{ podDirs?: string[], scripts?: ReturnType<typeof scriptsIndex> }} [o]  dirs holding live-pod suites (default:
+ *   the integration index); the scripts index (without it any scripts/ change runs everything)
  * @returns {{ all: boolean, why: string, suites: string[], pod: boolean, journeys: boolean, browser: boolean }}
  */
-export function affected(changed, graph, { podDirs = [...new Set(INTEGRATION_TESTS.map((t) => pkgOf(t.file)))] } = {}) {
+export function affected(changed, graph, { podDirs = [...new Set(INTEGRATION_TESTS.map((t) => pkgOf(t.file)))], scripts = null } = {}) {
   if (!changed.length || changed.length >= FILES_CAP) return everything('cannot tell from the file list');
   const code = changed.filter((f) => !PROSE.some((re) => re.test(f)));
-  const outside = code.filter((f) => !topDir(f));
-  if (outside.length) return everything(`a change outside apps/ and packages/ (${outside.slice(0, 3).join(', ')})`);
+  const outside = code.filter((f) => !topDir(f) && !(scripts && f.startsWith('scripts/')));
+  if (outside.length) return everything(`a change outside apps/, packages/ and scripts/ (${outside.slice(0, 3).join(', ')})`);
+  // a changed script counts as a change to every file in apps/ and packages/ that runs or reads it; one only the
+  // guards reach adds nothing (the checks job runs on every PR)
+  for (const f of code.filter((x) => x.startsWith('scripts/'))) {
+    const r = scriptReach(scripts, f);
+    if (r.everything) return everything(r.everything);
+    code.push(...r.files);
+  }
+  const scriptsOnly = code.length > 0 && code.every((f) => f.startsWith('scripts/'));
+  code.splice(0, code.length, ...code.filter((f) => !f.startsWith('scripts/')));
   const touched = new Set(code.map(topDir));
   const reaches = new Map();
   const hits = (dir) => {
@@ -196,7 +324,7 @@ export function affected(changed, graph, { podDirs = [...new Set(INTEGRATION_TES
   };
   return {
     all: false,
-    why: touched.size ? `touched: ${[...touched].sort().join(', ')}` : 'prose only',
+    why: touched.size ? `touched: ${[...touched].sort().join(', ')}` : (scriptsOnly ? 'scripts only the guards reach' : 'prose only'),
     suites: SUITES.filter((s) => hits(s.dir)).map((s) => s.label),
     pod: podDirs.some(hits),
     journeys: hits(JOURNEYS_DIR),
@@ -225,7 +353,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     } else {
       try { statSync(file); } catch { throw new Error(`no file list at ${file}`); }
       const changed = readFileSync(file, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
-      v = affected(changed, packageGraph());
+      const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
+      const scripts = scriptsIndex({ tracked, read: (f) => readFileSync(path.join(ROOT, f), 'utf8') });
+      v = affected(changed, packageGraph(), { scripts });
     }
   } catch (err) {
     v = everything(`could not work it out (${err?.message ?? err})`);

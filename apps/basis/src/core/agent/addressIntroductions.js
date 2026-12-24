@@ -105,7 +105,7 @@ export function createAddressIntroductions({
     // device that is not the point, or not caught up, says the next address by the announce only (still open).
     const said = signsHere(c) && spineOpen(c) ? await membershipEmit()({
       kind: 'address', circleId: c, subject: ann.memberWebid,
-      payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true }, actor: ann.memberWebid,
+      payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true, ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}) }, actor: ann.memberWebid,
     }).catch((err) => { console.warn(`[ceremony] the next address was not said on the lane in ${c}: ${err?.message ?? err}`); return null; }) : null;
     if (!said) console.warn(`[ceremony] the next address in ${c} rides the live announce only`);
     return live || said ? 'told' : 'held';

@@ -563,6 +563,15 @@ export function deriveRoster({
     if (cur.hash != null && st.hash !== cur.hash) continue;
     for (const v of st.payload.vouches) addVouch(st.subject, st.circleId ?? null, v?.address, v?.memberProof);
   }
+  // …and the word a member says WITH an address on the lane (a re-key's introduction): the group key may go to that address
+  // before the person's own device rotates. Only a word that verifies under the current key: whoever holds an address that
+  // was left can say the next one again with a bad word, and an address whose every word fails would leave the row.
+  for (const st of addressStatementsOf(spineStatements)) {
+    const pk = personKeys.get(st.subject);
+    const { address, memberProof } = st.payload;
+    if (!pk || typeof memberProof !== 'string' || memberProofVersion(memberProof) !== pk.version) continue;
+    if (verifyMemberProof({ circleId: st.circleId ?? null, memberWebid: st.subject, circleAddress: address, memberProof }, pk)) addVouch(st.subject, st.circleId ?? null, address, memberProof);
+  }
 
   // Every row is what the circle's own record says: the trail, the spine, and what the member SAID about themselves.
   // No display cache is joined in: a name in this device's contact book is a label in the book, never a roster fact.

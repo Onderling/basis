@@ -360,4 +360,22 @@ describe('the circle screen paints an item\'s delivery line', () => {
     expect(el.querySelector('[data-task-id="t2"] .item-delivery-line')).toBe(null);
     expect(el.querySelector('[data-entry-id="e2"] .item-delivery-line')).toBe(null);
   });
+
+  it('on an appointment added here that has not left, in the circle\'s agenda and in the merged one; asked by the event\'s own id and circle', () => {
+    const asked = [];
+    const ask = (item) => { asked.push([item?.circleId ?? null, item?.id]); return item?.id === 'ev1' ? waits : null; };
+    const soon = new Date(Date.now() + 2 * 3600_000).toISOString();
+    for (const type of ['calendar', 'items']) {
+      const el = mount();
+      renderCircleScreen(el, { t, deliveryOf: ask, blocks: [
+        { blockId: 'g', type, status: 'ok', content: { noun: 'calendar-event', items: [
+          { id: 'ev1', circleId: 'huis', title: 'Tandarts', label: 'Tandarts', startsAt: soon },
+          { id: 'ev2', circleId: 'huis', title: 'Kapper', label: 'Kapper', startsAt: soon },
+        ] } },
+      ] });
+      expect(el.querySelector('[data-event-id="ev1"] .item-delivery-line')?.dataset.deliveryState, type).toBe('pending');
+      expect(el.querySelector('[data-event-id="ev2"] .item-delivery-line'), 'an appointment that left has no line').toBe(null);
+    }
+    expect(asked).toContainEqual(['huis', 'ev2']);
+  });
 });

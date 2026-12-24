@@ -71,9 +71,6 @@
   "apps/basis-mobile/src/screens/v2/RestoreFlowModal.js": {
     "window": 1
   },
-  "apps/basis-mobile/src/screens/v2/VandaagCustomiseModal.js": {
-    "window": 1
-  },
   "apps/basis-mobile/src/screens/v2/VandaagPlusModal.js": {
     "window": 1
   },

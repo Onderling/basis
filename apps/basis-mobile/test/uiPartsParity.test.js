@@ -2,7 +2,7 @@
  * THE SHARED PARTS on the phone read the one declaration (src/v2/uiParts.js), as web does (basis
  * test/v2/uiParts.dom.test.js): the primary button is the theme's accent and every button round; the label and the
  * empty line look as declared; the window closes the four declared ways; the confirm is that window; the tab bar's
- * words stay on one line at the largest OS text.
+ * words stay on one line at the largest OS text; the short choice is round, the chosen one in the primary's colours.
  */
 // @reads-source: RN parts have no test runtime (src/screens is excluded), so their wiring is read as text
 import { describe, it, expect } from 'vitest';
@@ -35,6 +35,25 @@ describe('the label, the row and the empty line', () => {
     expect(p.empty.fontStyle).toBe('normal');
     expect(p.empty.color).toBe(THEME.color.inkSoft);
     expect(read('../src/screens/v2/Parts.js')).toMatch(/\{ROW_OPENS_MARK\}/);
+  });
+});
+
+describe('the short choice (the fifth part)', () => {
+  it('round shapes with a line; the chosen one in the primary\'s colours; only for a short choice', () => {
+    const p = partStyles(theme).pick;
+    const b = btnStyles(theme);
+    expect(p.one.borderRadius).toBe(999);
+    expect(p.one.borderColor).toBe(THEME.color.line);
+    expect(p.oneOn.backgroundColor).toBe(b.primary.box.backgroundColor);
+    expect(p.textOn.color).toBe(b.primary.text.color);
+    const parts = read('../src/screens/v2/Parts.js');
+    expect(parts).toMatch(/export function ShortChoice\(/);
+    expect(parts).toMatch(/if \(!isShortChoice\(options\)\) return null;/);
+    expect(parts).toMatch(/accessibilityRole="radio" accessibilityState=\{\{ checked: on \}\}/);
+  });
+  it('a red text button is the ghost with the danger colour (web: .cc-btn--ghost.is-danger)', () => {
+    expect(btnStyles(theme).ghost.dangerText.color).toBe(THEME.color.danger);
+    expect(read('../src/screens/v2/Btn.js')).toMatch(/danger && s\.dangerText \? s\.dangerText : s\.text/);
   });
 });
 

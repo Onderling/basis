@@ -95,10 +95,10 @@ export const CIRCLE_TEMPLATES = Object.freeze({
     consensusRequired: false,
   },
   // A team — work-style, cloud LLM + agents on, shared pod for the
-  // workspace, no noticeboard / house rules.
+  // workspace, no house rules. The noticeboard is on: asking the circle is how a team asks (Frits 2026-12-22).
   team: {
     features: {
-      chat: true,  noticeboard: false,  tasks: true,  lists: true,
+      chat: true,  noticeboard: true,  tasks: true,  lists: true,
       calendar: true,  notes: true,  houseRules: false,  memberDirectory: true,
     },
     revealPolicy:      'open',

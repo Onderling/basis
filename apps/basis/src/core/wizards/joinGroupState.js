@@ -417,7 +417,7 @@ export function joinAsLine(state, t) {
 
 /**
  * Join as a NEW persona: the real separation (a new persona is a different person to everyone, members included,
- * where a new address only hides the link from the relay). Makes the persona (`agents.createProfile`, the same op
+ * where a new address only hides the link from other relays and members of one circle). Makes the persona (`agents.createProfile`, the same op
  * Mij uses), adds it to the picker and chooses it.
  *
  * The persona is made when this is pressed, before the join is sent. A wizard cancelled afterwards leaves it in Mij,
@@ -566,9 +566,10 @@ export function setLinkChoice(state, choice) {
 }
 
 /**
- * The sentence under the address choice, true for what is chosen: a new address hides the link from the relay (not
- * from members of both circles); the same address as in another circle shows the relay and those members that this is
- * one person.
+ * The sentence under the address choice, true for what is chosen: a new address hides the link from other relays and
+ * from members of one circle, not from a relay both circles share (it sees one socket, the per-relay concession) nor
+ * from members of both; the same address as in another circle shows every relay and those members that this is one
+ * person.
  */
 export function addressHintKey(state) {
   return isLinkableChoice(state) ? 'circle.join.wizard.link.hint_same' : 'circle.join.wizard.link.hint';

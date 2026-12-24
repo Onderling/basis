@@ -94,8 +94,12 @@ describe('the box keeps a circle file and answers a member who missed it', () =>
 
     const asked = await bob.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [box.webid] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
+    // A red here has happened about once in twenty runs (2026-12-23) with no box line about a request: the message names
+    // which side stopped (Bob's ask as the fan answered it: sent, to which address, written or not; then the box's whole
+    // log tail, not only its file lines), so the next red says where the request was lost.
     expect(await soon(() => bob.circleMediaBlobs.m.has(circleFileId(C, up.key)), 45_000),
-      `the box did not answer Bob; Bob refused: ${bob.circleMediaRefused.join(',')}\n${out.split('\n').filter((l) => /circle-file|refused/i.test(l)).slice(-20).join('\n')}`).toBe(true);
+      `the box did not answer Bob; Bob refused: ${bob.circleMediaRefused.join(',')}\nBob's ask: ${JSON.stringify(asked)}\n`
+      + `the box's roster row (Ann's roster): ${JSON.stringify(box)}\nthe box log, last 40 lines:\n${out.split('\n').slice(-40).join('\n')}`).toBe(true);
     const his = createFanMediaBucket({ blobs: bob.circleMediaBlobs, circleId: C, fan: async () => ({ sent: 0 }) });
     const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });

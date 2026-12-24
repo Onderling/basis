@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
- *  the empty line, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
+ *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -34,6 +34,14 @@ export function partStyles(theme) {
       label: { fontSize: 15, color: c.ink },
       sub: { fontSize: 13, color: c.inkSoft, marginTop: 2 },
       mark: { fontSize: 20, color: c.inkSoft, marginLeft: 8 },
+    },
+    // the short choice (the fifth part): small round shapes, the chosen one in the primary's colours
+    pick: {
+      box: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4, marginBottom: 8 },
+      one: { paddingVertical: 5, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: c[SHORT_CHOICE_LOOK.off.border] },
+      oneOn: { backgroundColor: c[SHORT_CHOICE_LOOK.on.bg], borderColor: c[SHORT_CHOICE_LOOK.on.border] },
+      text: { fontSize: 13, color: c[SHORT_CHOICE_LOOK.off.fg] },
+      textOn: { color: c[SHORT_CHOICE_LOOK.on.fg] },
     },
     empty: { fontSize: EMPTY_LINE_LOOK.size, fontStyle: EMPTY_LINE_LOOK.italic ? 'italic' : 'normal', color: c[EMPTY_LINE_LOOK.fg], marginVertical: 8 },
   };

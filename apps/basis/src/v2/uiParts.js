@@ -33,6 +33,22 @@ export const SECTION_LABEL_LOOK = Object.freeze({ fg: 'inkSoft', size: 11, weigh
 /** An empty place says so in grey upright letters: no italics, no dash. */
 export const EMPTY_LINE_LOOK = Object.freeze({ fg: 'inkSoft', size: 14, italic: false });
 
+/**
+ * The fifth part: a short choice among a few ("Today · 3 days · This week"), a row of small round shapes with the
+ * chosen one filled, inside a row of a window. Only for a choice of two to SHORT_CHOICE_MAX options; a longer choice is
+ * a row that opens its list (OpenRow / openRow). The chosen shape wears the primary's colours, the others a line.
+ */
+export const SHORT_CHOICE_MAX = 5;
+export const SHORT_CHOICE_LOOK = Object.freeze({
+  shape: 'pill',
+  on: Object.freeze({ bg: 'accent', fg: 'accentContrast', border: 'accent' }),
+  off: Object.freeze({ bg: null, fg: 'ink', border: 'line' }),
+});
+/** Whether these options are a short choice (two to SHORT_CHOICE_MAX of them). */
+export function isShortChoice(options) {
+  return Array.isArray(options) && options.length >= 2 && options.length <= SHORT_CHOICE_MAX;
+}
+
 /** The four ways a window closes, on both shells: its ✕, a touch outside it, the back key (Escape on web), a swipe down. */
 export const WINDOW_CLOSES_BY = Object.freeze(['close-mark', 'outside', 'back', 'swipe-down']);
 

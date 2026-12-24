@@ -86,10 +86,10 @@ export const SCREEN_SECTIONS = Object.freeze({
     Object.freeze({ id: 'nearby-invites',   titleKey: 'circle.nearbyScreen.invites_title' }),
   ]),
   vandaagCustomise: Object.freeze([
+    // the pages first (as tabs, "+ New page" last), then the page's name and circles; the foot holds Undo and Remove page
+    Object.freeze({ id: 'customise-page',   titleKey: null }),
     Object.freeze({ id: 'customise-blocks', titleKey: 'circle.vandaag.blocks_title' }),
     Object.freeze({ id: 'customise-add',    titleKey: 'circle.vandaag.add_block_title' }),
-    Object.freeze({ id: 'customise-page',   titleKey: 'circle.vandaag.page_title' }),
-    Object.freeze({ id: 'customise-undo',   titleKey: 'circle.vandaag.undo' }),
   ]),
 });
 

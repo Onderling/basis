@@ -49,9 +49,10 @@ silently.
 ## Validators
 
 The registry ships with `bsn-11proef` (Dutch social-security 11-check),
-`nl-phone`, `iban`, and `luhn`; the underlying functions are also exported
-directly (`bsn11proef`, `nlPhone`, `iban`, `luhn`, and the `VALIDATORS`
-map).
+`nl-phone`, `phone` (a Dutch mobile or landline number, or an international
+number with a `+` or `00` prefix), `iban`, and `luhn`; the underlying functions
+are also exported directly (`bsn11proef`, `nlPhone`, `phoneNumber`, `iban`,
+`luhn`, and the `VALIDATORS` map).
 
 ## Gazetteer pass
 

@@ -18,11 +18,11 @@ const read = (p) => readFileSync(resolve(__dirname, p), 'utf8');
 const theme = { color: THEME.color };
 
 describe('the buttons, from the one look', () => {
-  it('the primary is the theme accent with its contrast, not the terracotta; every kind is round', () => {
+  // (no "not the terracotta" here any more: the looks took the terracotta out of the theme, so accentInk is the ink)
+  it('the primary is the theme accent with its contrast; every kind is round', () => {
     const b = btnStyles(theme);
     expect(b.primary.box.backgroundColor).toBe(THEME.color.accent);
     expect(b.primary.text.color).toBe(THEME.color.accentContrast);
-    expect(b.primary.box.backgroundColor).not.toBe(THEME.color.accentInk);
     for (const v of BUTTON_VARIANTS) expect(b[v].box.borderRadius, v).toBe(999);
   });
 });

@@ -10,14 +10,16 @@
  * Undo and Remove page. A list of circles opens in the window's place, with a way back.
  *
  * What is open, and which list is showing, is the window's own paint state (`ui`), kept by the host between paints:
- * `{ open: blockId|null, list: null|{ kind: 'page' }|{ kind: 'block', blockId, control }, renaming: boolean }`.
+ * `{ open: blockId|null, list: null|{ kind: 'page' }|{ kind: 'block', blockId, control }, renaming: boolean,
+ * openAfter: number|null }`: `openAfter` is the page's block count when Add was pressed; the block that comes after it
+ * is the one just added, and it opens.
  */
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import { circlesWords } from '../../src/v2/vandaag.js';
 import { sectionLabel, openRow, shortChoice } from './uiParts.js';
 
-export const CUSTOMISE_UI_START = Object.freeze({ open: null, list: null, renaming: false });
+export const CUSTOMISE_UI_START = Object.freeze({ open: null, list: null, renaming: false, openAfter: null });
 
 /**
  * @param {HTMLElement} body                     the window's body
@@ -70,6 +72,8 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
     return d;
   };
   const pageName = (p) => p.name || tr('circle.screens.untitled');
+  // the block just added is open; otherwise the one the person opened
+  const openId = ui.openAfter != null && model.blocks.length > ui.openAfter ? model.blocks.at(-1).blockId : ui.open;
 
   // a list of circles in the window's place: the page's (ticks), a block's (ticks), or a block's one circle (a pick);
   // a list whose block or page has gone (an undo, another device) is not shown
@@ -124,7 +128,7 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
       tabs.setAttribute('role', 'tablist');
       for (const p of model.pages) {
         const b = btn(pageName(p), `cc-btn--quiet${p.active ? ' is-active' : ''}`, () => {
-          if (!p.active) { setUi({ open: null, renaming: false }); onAct?.('switch-page', { pageId: p.id }); }
+          if (!p.active) { setUi({ open: null, renaming: false, openAfter: null }); onAct?.('switch-page', { pageId: p.id }); }
         }, { act: 'switch-page' });
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', String(p.active));
@@ -132,7 +136,7 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
         tabs.appendChild(b);
       }
       tabs.appendChild(btn(tr('circle.vandaag.new_page_tab'), 'cc-btn--ghost', () => {
-        setUi({ open: null, renaming: false });
+        setUi({ open: null, renaming: false, openAfter: null });
         onAct?.('add-page', { name: tr('circle.vandaag.new_page_name') });
       }, { act: 'add-page' }));
       sec.appendChild(tabs);
@@ -162,7 +166,7 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
     'customise-blocks': (sec) => {
       sec.appendChild(sectionLabel(tr('circle.vandaag.blocks_title'), { doc }));
       for (const b of model.blocks) {
-        const open = ui.open === b.blockId;
+        const open = openId === b.blockId;
         const name = tr(b.labelKey);
         const base = { pageId: model.pageId, blockId: b.blockId, index: b.index };
         const row = line(open ? 'is-open' : '');
@@ -170,7 +174,7 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
         row.appendChild(words(name, null));
         row.appendChild(btn('↑', 'cc-btn--ghost vandaag-customise__arrow', () => onAct?.('up', base), { act: 'up', aria: tr('circle.vandaag.up'), disabled: !b.canUp }));
         row.appendChild(btn('↓', 'cc-btn--ghost vandaag-customise__arrow', () => onAct?.('down', base), { act: 'down', aria: tr('circle.vandaag.down'), disabled: !b.canDown }));
-        const toggle = btn(open ? '⌃' : '⌄', 'cc-btn--ghost vandaag-customise__arrow', () => setUi({ open: open ? null : b.blockId }),
+        const toggle = btn(open ? '⌃' : '⌄', 'cc-btn--ghost vandaag-customise__arrow', () => setUi({ open: open ? null : b.blockId, openAfter: null }),
           { act: 'open', aria: tr('circle.vandaag.block_open', { name }) });
         toggle.setAttribute('aria-expanded', String(open));
         row.appendChild(toggle);
@@ -215,7 +219,7 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
             choices.appendChild(r);
           }
         }
-        choices.appendChild(btn(tr('circle.vandaag.remove_from_page'), 'cc-btn--ghost is-danger', () => { setUi({ open: null }); onAct?.('remove', base); }, { act: 'remove' }));
+        choices.appendChild(btn(tr('circle.vandaag.remove_from_page'), 'cc-btn--ghost is-danger', () => { setUi({ open: null, openAfter: null }); onAct?.('remove', base); }, { act: 'remove' }));
         sec.appendChild(choices);
       }
     },
@@ -226,7 +230,7 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
         const row = line();
         row.dataset.type = a.type;
         row.append(words(tr(a.labelKey), tr(a.descriptionKey)),
-          btn(tr('circle.vandaag.add'), 'cc-btn--ghost', () => onAct?.('add', { pageId: model.pageId, type: a.type }), { act: 'add' }));
+          btn(tr('circle.vandaag.add'), 'cc-btn--ghost', () => { setUi({ openAfter: model.blocks.length, list: null }); onAct?.('add', { pageId: model.pageId, type: a.type }); }, { act: 'add' }));
         sec.appendChild(row);
       }
     },

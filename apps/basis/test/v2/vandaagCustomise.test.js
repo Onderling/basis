@@ -193,6 +193,16 @@ describe('the web window (web/v2/vandaagCustomise.js)', () => {
     expect(onUi).toHaveBeenLastCalledWith(expect.objectContaining({ list: null }));
   });
 
+  it('a block just added opens, so its choices are in view at once', async () => {
+    const { body, model, onUi } = await paint({ ui: (m) => ({ openAfter: m.blocks.length - 1 }) });
+    const last = model.blocks.at(-1);
+    expect(body.querySelectorAll('.vandaag-customise__choices')).toHaveLength(1);
+    expect(body.querySelector('.vandaag-customise__choices').dataset.blockId).toBe(last.blockId);
+    // Add remembers how many blocks there were
+    body.querySelector('[data-section="customise-add"] [data-act="add"]').click();
+    expect(onUi).toHaveBeenLastCalledWith(expect.objectContaining({ openAfter: model.blocks.length }));
+  });
+
   it('labels stay a field; Rename turns the name into a field with Save', async () => {
     const { body, onAct } = await paint({
       ui: { open: 'n', renaming: true },

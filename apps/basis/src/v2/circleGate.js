@@ -180,6 +180,11 @@ const GATE_RULES = [
     if (!list || items.length !== 1) return null;
     return { opId: 'addToList', args: { list, text: items[0] }, ...(items.length > 1 ? { more: items.slice(1).map((x) => ({ opId: 'addToList', args: { list, text: x } })) } : {}) };
   } },
+  // "we hebben geen eieren meer": what ran out goes on the shopping list (its role, never a name); one thing only
+  { id: 'lists.addToList.ranOut', name: 'lists:addToList(ran-out)', build: (m, _t, { shopping }) => {
+    const items = splitItems(String(m.items ?? '').replace(/[.!?]+$/, ''));
+    return shopping && items.length === 1 ? { opId: 'addToList', args: { list: shopping, text: items[0] } } : null;
+  } },
   // "wat hebben we nodig?" — the shopping list (the template's shopping role, never a name)
   { id: 'lists.listEntries.need', name: 'lists:listEntries(what-we-need)', build: (_m, _t, { shopping }) => (shopping ? { opId: 'listEntries', args: { list: shopping } } : null) },
   { id: 'lists.listEntries.named', name: 'lists:listEntries(named-list-read)', build: (m, _t, { listFor, holdsEvents }) => {
@@ -187,6 +192,11 @@ const GATE_RULES = [
     if (!list) return null;
     // a list of appointments is read as the coming days, with their times — the calendar's own read
     return holdsEvents.has(list) ? { opId: 'listEvents', args: {}, appOrigin: 'calendar' } : { opId: 'listEntries', args: { list } };
+  } },
+  // "staat er melk op de lijst?": the list the line names, or the shopping list for a bare "the list"; the person sees it
+  { id: 'lists.listEntries.isThere', name: 'lists:listEntries(is-it-there)', build: (m, _t, { listFor, shopping }) => {
+    const list = m.list ? listFor(m.list) : shopping;
+    return list ? { opId: 'listEntries', args: { list } } : null;
   } },
   // at a shop: the general list and the shop's own lists; a shop no list mentions is the model's ("ik ben bij de tandarts")
   { id: 'lists.shopVisit', name: 'lists:shopVisit(at-shop)', build: (m, _t, { shopping }) => (m.shop && !/\b(?:geweest|been)\b/i.test(m.shop) ? { opId: 'shopVisit', args: { shop: m.shop.replace(/[.!?]+$/, '').trim(), ...(shopping ? { general: shopping } : {}) }, fallback: 'model' } : null) },

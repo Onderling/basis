@@ -34,3 +34,28 @@ test('the circle "+" offers the file entry, and a picked photo posts', async ({ 
   await expect(page.locator('.circle-view__bubble [class*="media"]').first(), 'the photo posted as a media chip').toBeVisible({ timeout: 30_000 });
   expect(errs).toEqual([]);
 });
+
+// A PDF in a circle (the alpha file types): it posts, its card says what it is, and View opens it as itself (a link the
+// browser opens), never as a broken picture.
+test('a picked PDF posts, says "PDF document", and opens as itself', async ({ page }) => {
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
+  await bootCircle(page, 'Pdf Kring');
+  const plus = page.locator('.circle-view__attach').first();
+  await expect(plus).toBeVisible({ timeout: 20_000 });
+  const fileEntry = page.locator('.circle-view__attach-item[data-op-id="embed-file"]');
+  await expect.poll(async () => { if (!(await fileEntry.count())) { await plus.click(); await plus.click(); } return fileEntry.count(); },
+    { timeout: 20_000, message: 'the "+" offers the file entry' }).toBeGreaterThan(0);
+  if (await fileEntry.isHidden()) await plus.click();
+  const chooser = page.waitForEvent('filechooser', { timeout: 15_000 });
+  await fileEntry.first().click();
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+  await (await chooser).setFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: pdf });
+  const card = page.locator('.circle-view__bubble .cc-media-card').last();
+  await expect(card.locator('.cc-media-placeholder'), 'the card says what the file is').toContainText(/PDF/, { timeout: 30_000 });
+  await card.locator('.cc-media-view').click();
+  const open = page.locator('.cc-media-lightbox a.cc-media-lightbox__open');
+  await expect(open, 'View opens the PDF as itself').toBeVisible({ timeout: 15_000 });
+  expect(await page.locator('.cc-media-lightbox img').count()).toBe(0);
+  expect(errs).toEqual([]);
+});

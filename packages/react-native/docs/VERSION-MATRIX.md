@@ -50,6 +50,15 @@ react-native-ble-plx              ^3.5.1
 react-native-keychain             ^10.0.0
 react-native-screens               ~3.34.0
 react-native-safe-area-context     ~4.12.0
+
+# Opening a file in another app
+expo-intent-launcher               ~12.0.2     (the version Expo 52's bundledNativeModules.json names. Added to the phone
+                                              2026-12-23: a circle file (a PDF, a song, a text) is written to the app's
+                                              cache and OPENED with Android's VIEW intent on a content URI, read access
+                                              granted for that file only, apps/basis-mobile/src/core/fileSave.js
+                                              openFileWithPhone. Never expo-sharing for this: an open is not a send (a
+                                              share sheet is one tap from a chat). The type is the receiver's. The pnpm
+                                              lockfile only, as for push: package-lock.json is out of step since 2026-10)
 ```
 
 ---

@@ -66,7 +66,8 @@ describe('the box keeps a circle file and answers a member who missed it', () =>
     await send(`/kring ${invite.uri}`);
     const question = await until(async () => (await botTurns(ann)).slice(before).find((t) => /\/kring ja \S+/.test(t.text ?? '')) ?? null, { timeout: 30_000, step: 500 });
     await send(/\/kring ja \S+/.exec(question.text)[0].replace(/\)$/, ''));
-    expect(await soon(async () => botRow(await readRoster(ann, C)) && botRow(await readRoster(bob, C)), 60_000), `the box is not on both rosters:\n${out.slice(-2000)}`).toBe(true);
+    // Ann's roster is what her fan reads; Bob's view of the box is waited for where he needs it, before he asks
+    expect(await soon(async () => botRow(await readRoster(ann, C)), 60_000), `the box is not on Ann's roster:\n${out.slice(-2000)}`).toBe(true);
   }, 300_000);
 
   afterAll(async () => {
@@ -92,6 +93,11 @@ describe('the box keeps a circle file and answers a member who missed it', () =>
     expect(stored.some((v) => v.includes(came.slice(4, 200)))).toBe(false);
     expect(bob.circleMediaBlobs.m.has(circleFileId(C, up.key))).toBe(false);
 
+    // Bob asks only once he can ADDRESS the box: its row on his roster AND the circle address it proved there. The row
+    // comes with the membership statement, the address with its announcement, and on a slow run the second lands later:
+    // an ask before it never leaves Bob ("recipient-pubkey-unknown", CI 2026-12-23, three PRs and one merge group).
+    expect(await soon(async () => botRow(await readRoster(bob, C))?.circleAddress, 60_000),
+      `Bob never learned the box's circle address; his row for it: ${JSON.stringify(botRow(await readRoster(bob, C)))}`).toBe(true);
     const asked = await bob.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [box.webid] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
     // A red here has happened about once in twenty runs (2026-12-23) with no box line about a request: the message names

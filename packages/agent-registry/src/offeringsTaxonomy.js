@@ -109,6 +109,9 @@ function isCategoryId(id, taxonomy) {
  * `{ categoryId }` ONLY (text/tags dropped; a user-picked `item.categoryId` wins over
  * derivation; no match → `{ categoryId: null }`, which reveals nothing).
  *
+ * A category goes out under a key of its own (`offering-category:<id>`): an offering's own key is made from its words.
+ * Two in one category are then one entry, and one that fits no category is not released.
+ *
  * @param {string} [key='offering']
  * @param {{taxonomy?:object}} [opts]   override taxonomy (tests / future per-app overlays)
  */
@@ -122,6 +125,10 @@ export function offeringDescriptor(key = 'offering', { taxonomy = OFFERINGS_TAXO
       if (rung === 'full') return value;
       const picked = isCategoryId(value?.categoryId, taxonomy) ? value.categoryId : null;
       return Object.freeze({ categoryId: picked ?? deriveOfferingCategory(value, taxonomy) });
+    },
+    releaseKey: (released, own) => {
+      if (typeof released?.text === 'string') return own;   // the whole item
+      return released?.categoryId ? `offering-category:${released.categoryId}` : undefined;
     },
   });
 }

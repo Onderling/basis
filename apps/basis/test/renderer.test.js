@@ -275,6 +275,13 @@ describe('renderReply — file shape (E1)', () => {
     });
   });
 
+  it('a url a peer sends with a script scheme never becomes the Open link (only http and https pass)', () => {
+    for (const url of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:x', 'blob:https://x/1']) {
+      expect(renderReply({ shape: 'file', payload: { name: 'a', url } }).url).toBeUndefined();
+    }
+    expect(renderReply({ shape: 'file', payload: { name: 'a', href: 'http://pod.test/a' } }).url).toBe('http://pod.test/a');
+  });
+
   it('tolerates a bare/empty payload', () => {
     const r = renderReply({ shape: 'file', payload: {} });
     expect(r.kind).toBe('file');

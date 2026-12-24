@@ -11,7 +11,8 @@ import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
 } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
-import { createFanMediaBucket, circleFileId } from '../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, circleFileId, FAN_SEALED_MAX_CHARS } from '../src/v2/circleMediaFan.js';
+import { MAX_ENVELOPE_BYTES } from '@onderling/core';
 
 const soon = (fn, timeout = 20_000) => until(async () => ((await fn()) ? true : null), { timeout, step: 200 }).catch(() => null);
 // a test seal (the real one's sentinel, the text in base64): this test is about the carry, the seal has its own
@@ -57,6 +58,27 @@ describe('over a relay', () => {
     expect(bytes[1234]).toBe(file[1234]);
   }, 60_000);
 
+  // THE CAP AGAINST THE WIRE: the largest sealed text the bucket sends (a file at the cap, as a post seals it) goes out
+  // as circle-media-bytes, and the fan seals it again for each member. No frame Anna hands the relay may be over the
+  // envelope limit (the relay refuses those), and the file still reaches Bram.
+  it('a file at the cap fits the wire: every frame within the envelope limit, and it arrives', async () => {
+    const frames = [];
+    const stop = relay.tapBoth((raw, _no, dir) => { if (dir === 'in') frames.push(Buffer.byteLength(typeof raw === 'string' ? raw : Buffer.from(raw))); });
+    const key = `atcap${Date.now().toString(36)}`;
+    // the test seal is `fp1:` + base64, so this many plain characters make exactly the bucket's ceiling
+    const sealed = sealer('x'.repeat(Math.floor((FAN_SEALED_MAX_CHARS - 4) / 4) * 3));
+    expect(sealed.length).toBeLessThanOrEqual(FAN_SEALED_MAX_CHARS);
+    expect(sealed.length).toBeGreaterThan(FAN_SEALED_MAX_CHARS - 8);
+    const before = frames.length;
+    await anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key, sealed });
+    const arrived = await soon(() => bram.blobs.m.has(circleFileId(C, key)), 40_000);
+    stop();
+    const sent = frames.slice(before);
+    expect(sent.length, 'nothing reached the relay').toBeGreaterThan(0);
+    expect(Math.max(...sent), `largest frame of ${sent.length}`).toBeLessThanOrEqual(MAX_ENVELOPE_BYTES);
+    expect(arrived, `not kept on Bram's device; refused: ${bram.refused.join(',')}`).toBe(true);
+  }, 60_000);
+
   it("a member's second copy under a key Bram holds does not replace his: the file still opens", async () => {
     const bucket = createFanMediaBucket({
       circleId: C,
@@ -90,6 +112,22 @@ describe('over a relay', () => {
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
     expect(bytes[4321]).toBe(file[4321]);
   }, 60_000);
+
+  it("a file over the fan's cap stays on Anna's device; Bram asks for it, it comes in chunks over the relay, and opens", async () => {
+    const fanned = [];
+    const bucket = createFanMediaBucket({ circleId: C, blobs: anna.blobs, fan: async (m) => { fanned.push(m); return { sent: 1 }; } });
+    const file = new Uint8Array(1024 * 1024).map((_, i) => (i * 13) % 251);   // 1 MB: ~1.4 MB sealed, five relay envelopes
+    const up = await uploadBlob({ bytes: file, bucket, sealer });
+    expect(fanned).toEqual([]);
+    const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
+    his.expect(up.key, anna.pubKey);
+    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
+    expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
+    expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key)), 45_000), `not answered; Anna refused: ${anna.refused.join(',')}; Bram refused: ${bram.refused.join(',')}`).toBe(true);
+    const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
+    const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });
+    expect(bytes[777777]).toBe(file[777777]);
+  }, 90_000);
 
   it("a file Anna holds for another circle is never handed to a member of this one, who asks for it here", async () => {
     let D;

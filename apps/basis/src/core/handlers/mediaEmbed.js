@@ -47,6 +47,7 @@
 import { uploadBlob, b64uToBytes } from '@onderling/blob-gateway';
 import { validate } from '@onderling/item-types';
 import { dataUrlToB64, attachRefusal, ALLOWED_MIMES } from '../../v2/attachmentEncoder.js';
+import { fileKindOf } from '../../v2/fileKind.js';
 
 /** True when the injected media gateway carries the two seams uploadBlob
  *  actually needs (bucket.put + sealer). Used by createFileEmbed to decide
@@ -244,5 +245,5 @@ export async function circleFileMessage({ file, openFilePicker, mediaGateway, en
   }
   const embed = await createMediaEmbed({}, { file: picked, mediaGateway, encodeImage, localActor, t });
   if (!embed || embed.ok === false) return { ok: false, error: embed?.error ?? tt('media.upload_failed', { error: '' }) };
-  return { ok: true, embed, text: tt('circle.media.outgoing', { name: picked?.name ?? '' }) };
+  return { ok: true, embed, text: tt('circle.media.outgoing', { name: picked?.name ?? '', icon: fileKindOf(embed.snapshot?.mime).icon }) };
 }

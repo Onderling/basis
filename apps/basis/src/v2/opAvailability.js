@@ -49,6 +49,7 @@
  */
 
 import { affordanceTreatment, canonicalAtom, buildCapabilityMatrix } from '@onderling/app-manifest';
+import { isCircleAdminRole } from '@onderling/core';
 import { isFeatureEnabled } from './circlePolicy.js';
 import { isAppSurfaceEnabled } from './appFeature.js';
 
@@ -205,5 +206,29 @@ export async function circleAvailabilityFor(circleId, { policyStore, overrideSto
  * @returns {boolean|null}
  */
 export function adminStateOf(role) {
-  return role === null || role === undefined ? null : role === 'admin';
+  // the admin-only gates' own predicate (core `isCircleAdminRole`): offered exactly where the act will be taken
+  return role === null || role === undefined ? null : isCircleAdminRole(role);
+}
+
+/**
+ * The viewer's admin state in a circle that is NOT the open one (the person's own "+" reads every circle; a pinned
+ * bookmark names one): asked of the roster, the way the open circle asks it. `null` whenever it cannot be told (no
+ * self, no roster, a throw), so an admin-only act waits out of every "+" (fail closed: a refusal after typing is worse
+ * than a late entry). Pass it as `isAdmin` to `circleAvailabilityFor`; leaving `isAdmin` out offers admin acts to all.
+ * @param {string} circleId
+ * @param {{ callSkill: (app: string, op: string, args: object) => Promise<any>, self?: string|null }} a
+ *   `self`: who this device is in that circle (a persona's circle: the persona), else asked (`whoAmI`)
+ * @returns {Promise<boolean|null>}
+ */
+export async function viewerAdminState(circleId, { callSkill, self = null } = {}) {
+  if (!circleId || typeof callSkill !== 'function') return null;
+  try {
+    let me = self;
+    if (!me) { const r = await callSkill('pinboard', 'whoAmI', {}); me = r?.webid ?? r?.webId ?? null; }
+    if (!me) return null;
+    const res = await callSkill('pinboard', 'listGroupMembers', { groupId: circleId });
+    if (!Array.isArray(res?.members)) return null;
+    const row = res.members.find((m) => (m?.webid ?? m?.id) === me);
+    return adminStateOf(row?.role ?? '');
+  } catch { return null; }
 }

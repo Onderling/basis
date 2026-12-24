@@ -23,7 +23,7 @@ import { storageName } from '../../src/v2/storageRegister.js';   // every storag
 import { pinsOf, pinKey, paintablePins, openPin } from '../../src/v2/plusPins.js';
 import { usageRows } from '../../src/v2/actionFrequency.js';
 import { processRefusalLog, noteKeyFanFailed } from '../../src/v2/refusalLog.js';
-import { circleAvailabilityFor, adminStateOf } from '../../src/v2/opAvailability.js';
+import { circleAvailabilityFor, adminStateOf, viewerAdminState } from '../../src/v2/opAvailability.js';
 import { isPairCircleId } from '../../src/v2/pairCircleId.js';
 import { dayHeader, dateLocaleOf } from '../../src/v2/whenWords.js';
 import { startScreenShell } from './screenShell.js';
@@ -5019,7 +5019,7 @@ function showVandaagPlus({ edit = null } = {}) {
   const refreshPins = async () => {
     const pins = pinsOf(_screensBook ?? {});
     const ids = [...new Set(pins.filter((p) => p.kind === 'bookmark').map((p) => p.circleId))];
-    const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleOpAvailability(cid).catch(() => null)])));
+    const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleOpAvailability(cid, { isAdmin: await viewerAdminState(cid, { callSkill: rawCallSkill, self: mySelfIn(cid) }) }).catch(() => null)])));
     const entries = attachEntriesFor({ manifestsByOrigin: circleManifestsByOrigin ?? {} });
     pinnedView = paintablePins(pins, { circles: myCircles(), availabilityOf: (cid) => avs[cid] ?? null, ownActIds: PLUS_ACTS.map((x) => x.id) }).map((p) => {
       if (p.kind === 'own') { const a = PLUS_ACTS.find((x) => x.id === p.actId); return { ...p, key: pinKey(p), label: a ? plusLabel(t, a) : p.actId }; }
@@ -5050,7 +5050,8 @@ function showVandaagPlus({ edit = null } = {}) {
   // pool of suggestions, computed once at open — a suggestion is a line the "+" reads here
   const plusCircles = () => Promise.all((circlesCache ?? []).filter((c) => c?.id && !isPairCircleId(c.id)).map(async (c) => ({
     // `unnamed`: no name reached this circle yet (its name is the placeholder): the "+" waits for the real one
-    id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: circleManifestsByOrigin ?? {}, availability: await circleOpAvailability(c.id).catch(() => null),
+    // the viewer named: an admin-only act only for an admin, and an unknown role keeps it out (phone twin `plusCircles`)
+    id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: circleManifestsByOrigin ?? {}, availability: await circleOpAvailability(c.id, { isAdmin: await viewerAdminState(c.id, { callSkill: rawCallSkill, self: mySelfIn(c.id) }) }).catch(() => null),
     lists: await circleListsFor((app, op, args = {}) => rawCallSkill(app, op, { ...args, circleId: c.id })).catch(() => []),
   })));
   // the person's OWN lists, of the self ticked in the header (read as that self, so another self's are never read)
@@ -8553,6 +8554,8 @@ function showCircle(id, circle, policy) {
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.
       callSkill: async (app, opId, args) => runComposerOp(opId, attachEntryArgs(entry, args), app),   // a preset's fixed args ride along
       onClose: () => {}, onDispatched: () => {}, t,
+      // a field that names a thing already here (the list an entry goes on) is chosen from THIS circle's, not typed
+      pickerFetcher: makePickerFetcher((app, op, a = {}) => rawCallSkill(app, op, { ...a, circleId: id }), origin, t),
     });
   }
 
@@ -8767,7 +8770,7 @@ function showCircle(id, circle, policy) {
       // via the row's `isOwn` path inside the renderer.
       viewerWebid: myWebid || null,
       // null while the roster has not answered (an admin-only ⋯ entry waits greyed), then known: true or false
-      viewerIsAdmin: myCircleRole === null ? null : myCircleRole === 'admin',
+      viewerIsAdmin: adminStateOf(myCircleRole),
       // D / Surface 2 — feeds the ⋯ overflow menu's manifest-projected feature gate.
       policy,
       tabs, activeTab,

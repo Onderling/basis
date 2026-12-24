@@ -52,3 +52,26 @@ export function refusalText(r, t) {
   if (r.message) return r.message;
   return typeof t === 'function' ? t(`circle.refusal.${r.code}`) : r.code;
 }
+
+/** A refusal CODE, not a sentence: one token (`admin-only`, `NOT_FOUND`), optionally with a `:detail` after it. */
+const CODE = /^([A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*)(?::\S*)?$/;
+
+/**
+ * The words a person reads for an op's failed reply: on a form's status line and as the conversation's note. An op
+ * answers `{ok:false, error}` (or `{error}`); the error is sometimes a sentence and often a code (`'admin-only'`),
+ * and a code is never what a person reads: it says its sentence from `circle.refusal.<code>`, or the general
+ * refusal when that code has none. A `refusal` object says its own words (`refusalText`). '' when there is nothing.
+ * @param {object|null} reply
+ * @param {(key: string, vars?: object) => string} [t]  answers the key itself when it has no entry
+ * @returns {string}
+ */
+export function replyErrorText(reply, t) {
+  if (!reply || typeof reply !== 'object') return '';
+  if (isRefusal(reply.refusal) && !reply.refusal.message && typeof t === 'function') return refusalText(reply.refusal, t);
+  const said = [reply.error, reply.reason, reply.ok === false ? reply.message : null].find((x) => typeof x === 'string' && x.trim()) ?? '';
+  const m = CODE.exec(said.trim());
+  if (!m || typeof t !== 'function') return said;
+  const key = `circle.refusal.${m[1]}`;
+  const own = t(key);
+  return own && own !== key ? own : t('circle.refusal.refused');
+}

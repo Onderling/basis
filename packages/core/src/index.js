@@ -258,6 +258,7 @@ export {
   isStandardRole,
   roleRank,
   isKnownRole,
+  isCircleAdminRole,
   registerCustomRole,
   unregisterCustomRole,
   canPromote,

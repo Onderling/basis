@@ -251,7 +251,8 @@ export function createMdnsNodeBackend({ discovery, host = undefined, port = 0, m
       });
     },
 
-    async close(connectionId) {
+    // the same name as the phone's MdnsModule (@ReactMethod disconnect): one contract, guarded by mdnsNativeContract.test.js
+    async disconnect(connectionId) {
       conns.get(connectionId)?.destroy();
     },
   };

@@ -116,7 +116,7 @@ export const SERVICE_TYPE = '_onderling';
  *   native.stop()                       -> Promise
  *   native.connect(host, port)          -> Promise<connectionId>
  *   native.send(connectionId, base64)   -> Promise
- *   native.close?.(connectionId)        -> Promise                     // optional
+ *   native.disconnect?.(connectionId)   -> Promise                     // the phone module's name (mdnsNativeContract.test.js)
  *
  *   emitter.addListener(name, fn) -> { remove() }
  *     'MdnsServiceDiscovered'  { host, port, pubKey }
@@ -456,7 +456,7 @@ export class MdnsTransport extends Transport {
     for (const connId of new Set([...this.#connToPubKey.keys(), ...this.#pending, ...this.#handshakes.keys()])) {
       if (this.#siblingConns.has(connId)) continue;
       this.#dropConnection(connId);
-      this.#native.close?.(connId)?.catch?.(() => {});
+      this.#native.disconnect?.(connId)?.catch?.(() => {});
     }
   }
 
@@ -510,7 +510,7 @@ export class MdnsTransport extends Transport {
     this.#pubKeyToConn.delete(pubKey);
     this.#connToPubKey.delete(connId);
     this.#lastActivity.delete(pubKey);
-    this.#native.close?.(connId).catch(() => {});
+    this.#native.disconnect?.(connId).catch(() => {});
   }
 
   // ── What the LAN may carry ──────────────────────────────────────────────────
@@ -763,7 +763,7 @@ export class MdnsTransport extends Transport {
     this.#channels.delete(connId);
     this.#forgetWhisper(connId);
     this.#pending.delete(connId);
-    this.#native.close?.(connId).catch(() => {});
+    this.#native.disconnect?.(connId).catch(() => {});
   }
 
   #onHandshakeFrame(connId, f) {

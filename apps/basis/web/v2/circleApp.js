@@ -405,7 +405,7 @@ import {
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
-import { buildTaskRows } from '../../src/v2/taskRows.js';
+import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
 import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/actionFrequency.js';
 import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
@@ -8734,6 +8734,7 @@ function showCircle(id, circle, policy) {
       noRelay: !_relayKnownNow,
       // a task, an entry or a post written here that has not left this device says so (shared: followItemDelivery)
       itemDeliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? id, item?.id) ?? null,
+      taskItemOf: (row) => taskRowItem(row),   // the tasks tab asks the line by the task's own id, not the row's
       circle, rows, t,
       // §8 — report another member's message to the admins (a governance `message` report).
       onReportMessage: (msgId, row) => {

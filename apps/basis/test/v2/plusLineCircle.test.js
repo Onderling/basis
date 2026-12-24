@@ -66,6 +66,23 @@ describe('the "+" line: own acts, else the circle act — at once when the circl
     expect(r).toMatchObject({ kind: 'circle', atOnce: false, to: [{ circleId: 'c1', name: 'Straat' }], command: { appOrigin: 'pinboard' } });
   });
 
+  it("what lands on the others' screens is a card first, even in the one circle that reads it; a list item stays at once (Frits 2026-12-23)", async () => {
+    const one = [circle('c1', 'Thuis', ['calendar', 'tasks', 'lists'], [SHOP])];
+    for (const [line, opId] of [['Thuis: new appointment dentist', 'addEvent'], ['nieuwe taak gras maaien', 'addTask'], ['Thuis: nieuwe taak gras maaien', 'addTask']]) {
+      const r = plusLineOutcome(line, { circles: one });
+      expect(r, line).toMatchObject({ kind: 'circle', atOnce: false, circleId: null, to: [{ circleId: 'c1', name: 'Thuis' }], command: { opId } });
+    }
+    expect(plusLineOutcome('zet melk op de boodschappen', { circles: one })).toMatchObject({ atOnce: true, circleId: 'c1', command: { opId: 'addToList' } });
+    // the card for one circle confirms the act by name, the circle on its button; it does not ask "which circle?"
+    const { plusCardWords } = await import('../../src/v2/vandaagPlus.js');
+    const t = (k, v) => `${k}${v ? JSON.stringify(v) : ''}`;
+    const w = plusCardWords({ line: 'Thuis: new appointment dentist', ...plusLineOutcome('Thuis: new appointment dentist', { circles: one }) }, { t });
+    expect(w.question).toContain('circle.vandaag.plus_circle_confirm');
+    expect(w.question).toContain('circle.vandaag.plus_card_act.calendar_addEvent');
+    expect(w.question).toContain('Thuis: new appointment dentist');
+    expect(w.labelFor({ circleId: 'c1', name: 'Thuis' })).toContain('plus_circle_in');
+  });
+
   it('only what works there: a circle whose availability hides the op is not offered', () => {
     const hidden = { ...circle('c1', 'Straat', ['pinboard']), availability: { of: () => ({ state: 'hidden' }) } };
     expect(plusLineOutcome('vraag: wie heeft een boor?', { circles: [hidden, circle('c3', 'Buurt', ['pinboard'])] })).toMatchObject({ to: [{ circleId: 'c3', name: 'Buurt' }], atOnce: false });
@@ -187,5 +204,28 @@ describe('a line that names its circle at the END, and its list as "the list X"'
 
   it('the person\'s own list of that name does not take a line that names a circle', () => {
     expect(plusLineOutcome('zet chips op Feestlijst in de kring Admintest', { circles: both(), own: { lists: [FEAST] } })).toMatchObject(there);
+  });
+});
+
+// EVERYDAY LINES THE "+" READS WITHOUT A MODEL (Frits 2026-12-23): gate phrases, en and nl, onto ops that exist.
+describe('everyday lines: something ran out, today\'s plan, is X on the list', () => {
+  const home = [circle('c1', 'Thuis', ['lists', 'calendar', 'tasks'], [SHOP, { name: 'Feestlijst', kind: 'list' }])];
+  it('"we have no eggs left" puts eggs on the shopping list, at once', () => {
+    for (const [line, text] of [['we hebben geen eieren meer', 'eieren'], ['de melk is op', 'melk'], ["we're out of eggs", 'eggs'], ['we have no milk left', 'milk']]) {
+      expect(plusLineOutcome(line, { circles: home }), line).toMatchObject({ kind: 'circle', atOnce: true, circleId: 'c1', command: { opId: 'addToList', args: { list: 'Boodschappen', text } } });
+    }
+    // not a running-out line: needing nothing, or no shopping list to put it on
+    expect(plusLineOutcome('we hebben geen melk nodig', { circles: home })?.command?.opId).not.toBe('addToList');
+    expect(plusLineOutcome('we hebben geen eieren meer', { circles: [circle('c2', 'Werk', ['lists'], [])] })?.command?.opId).not.toBe('addToList');
+  });
+  it('"what is on the plan today?" reads that day', () => {
+    for (const line of ['wat staat er vandaag op de planning?', 'wat staat er vandaag op het programma', "what's the plan for today?", "what's on the plan for tomorrow"]) {
+      expect(plusLineOutcome(line, { circles: home }), line).toMatchObject({ kind: 'circle', atOnce: true, command: { opId: 'weekOverview', args: { day: expect.any(String) } } });
+    }
+  });
+  it('"is there milk on the list?" reads the list: the shopping list when no list is named', () => {
+    for (const [line, list] of [['is there milk on the list?', 'Boodschappen'], ['staat er melk op de lijst?', 'Boodschappen'], ['staat er chips op de Feestlijst?', 'Feestlijst'], ['is there cake on the Feestlijst', 'Feestlijst']]) {
+      expect(plusLineOutcome(line, { circles: home }), line).toMatchObject({ kind: 'circle', atOnce: true, command: { opId: 'listEntries', args: { list } } });
+    }
   });
 });

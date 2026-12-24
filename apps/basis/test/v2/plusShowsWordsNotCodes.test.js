@@ -121,15 +121,15 @@ describe('3. a file\'s line wears its kind\'s icon; only a picture wears the cam
   it('the caption a file card rides under', () => {
     expect(composerReplyToStream(media({ title: 'notes.txt', mime: 'text/plain' }), { t: tEn }).text).toBe('📝 notes.txt');
     expect(composerReplyToStream(media({ title: 'song.mp3', mime: 'audio/mpeg' }), { t: tEn }).text).toBe('🎵 song.mp3');
-    expect(composerReplyToStream(media({ title: 'brief.docx' }), { t: tNl }).text).toBe('📄 brief.docx');
+    expect(composerReplyToStream(media({ title: 'brief.pdf', mime: 'application/pdf' }), { t: tNl }).text).toBe('📄 brief.pdf');
     expect(composerReplyToStream(media({ title: 'IMG_1.jpg', mime: 'image/jpeg' }), { t: tEn }).text).toBe('📷 IMG_1.jpg');
   });
   it('the card the phone paints wears the same icon', () => {
     expect(cardSummary(media({ title: 'notes.txt', mime: 'text/plain' })).icon).toBe('📝');
     expect(cardSummary(media({ title: 'IMG_1.jpg', mime: 'image/jpeg' })).icon).toBe('📷');
   });
-  it('the web\'s own post line for a picked file asks the same icon', () => {
-    const web = read('../../web/v2/circleApp.js');
-    expect(web).toMatch(/t\('circle\.media\.outgoing', \{ name: [^}]*icon: fileLineIcon\(/);
+  it('the line a "+ → File" post says fills every place in its sentence (one step, both shells)', () => {
+    const step = read('../../src/core/handlers/mediaEmbed.js');
+    expect(step).toMatch(/tt\('circle\.media\.outgoing', \{ name: [^}]*icon: fileKindOf\(/);
   });
 });

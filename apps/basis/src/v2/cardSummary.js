@@ -11,38 +11,16 @@
  * appointment's time, a file's size, a task's status — and nothing else: the card is a pointer into the
  * app that owns the thing, not a copy of it.
  */
-import { fileKind, FILE_KIND_GLYPH } from '@onderling-app/folio/browser';
 
 /** The icon each variant wears. Same glyphs as the captions, so a card and its text agree. */
+import { fileKindOf } from './fileKind.js';
+
 const ICON = Object.freeze({
   'time-card':  '📅',
   'item-card':  '🔗',
   'file-card':  '📎',
   'media-card': '📷',
 });
-
-/** A file kind read from a MIME type, for a file whose name says nothing (the circle files' kinds). */
-const KIND_BY_MIME = [
-  [/^image\//, 'image'], [/^audio\//, 'audio'], [/^video\//, 'video'], [/^text\//, 'text'], [/^application\/pdf$/, 'pdf'],
-];
-
-/**
- * The icon a sealed file's line and card wear: a picture the camera (as before), any other file its kind's icon from
- * the circle files (`FILE_KIND_GLYPH`: a text file 📝, a song 🎵, a document 📄). Read from the name first, as the
- * circle files read it, then from the MIME type; a file that says neither stays the camera, the media card's own.
- * @param {{title?: string, name?: string, mime?: string}|null} snapshot
- * @returns {string}
- */
-export function fileLineIcon(snapshot) {
-  const snap = snapshot && typeof snapshot === 'object' ? snapshot : {};
-  const name = String(snap.name ?? snap.title ?? '');
-  const mime = typeof snap.mime === 'string' ? snap.mime.toLowerCase() : '';
-  let kind = fileKind(name);
-  if (kind === 'file' && mime) kind = KIND_BY_MIME.find(([re]) => re.test(mime))?.[1] ?? 'file';
-  if (kind === 'image') return ICON['media-card'];
-  if (kind === 'file' && !mime && !/\.[A-Za-z0-9]+$/.test(name)) return ICON['media-card'];
-  return FILE_KIND_GLYPH[kind] ?? FILE_KIND_GLYPH.file;
-}
 
 /** Format an ISO instant as a person reads it here. Absent/unparseable → null, never "Invalid Date". */
 function when(iso) {
@@ -61,7 +39,8 @@ export function cardSummary(card) {
     return null;
   }
   const snap = card.snapshot && typeof card.snapshot === 'object' ? card.snapshot : {};
-  const title = String(snap.title ?? snap.name ?? snap.caption ?? snap.id ?? '').trim();
+  // a picture has no name of its own: its caption, else nothing (the line it rides says the file), never its media id
+  const title = String(snap.title ?? snap.name ?? snap.caption ?? (card.kind === 'media-card' ? '' : snap.id) ?? '').trim();
 
   let detail = '';
   if (card.kind === 'time-card') {
@@ -79,8 +58,12 @@ export function cardSummary(card) {
     detail = [snap.status, snap.assignee].filter(Boolean).join(' · ');
   }
 
-  const icon = card.kind === 'media-card' ? fileLineIcon(snap) : (ICON[card.kind] ?? '🔗');
-  return { kind: card.kind, icon, title, detail };
+  // a circle file wears what it is (a PDF, a song, a text, a picture) and carries the word a shell paints through t()
+  if (card.kind === 'media-card') {
+    const file = fileKindOf(snap.mime);
+    return { kind: card.kind, icon: file.icon, title, detail, kindKey: file.key };
+  }
+  return { kind: card.kind, icon: ICON[card.kind] ?? '🔗', title, detail };
 }
 
 export default cardSummary;

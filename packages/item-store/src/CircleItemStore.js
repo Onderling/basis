@@ -33,7 +33,19 @@
 import { ulid } from './ulid.js';
 import { causalWinner, reconcileClaim, applyClaimOverlay, claimClusterEqual, mergeFieldClocks, mergeSetUnion } from './causalMerge.js';
 import { defaultResolutionRegistry, RESOLUTION } from './resolutionPolicy.js';
-import { parseUntrustedJson } from '@onderling/core';
+import { parseUntrustedJson, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/core';
+
+/**
+ * How far ahead of this store's own counter an INBOUND row's clock may be. The merge orders content by the Lamport
+ * clock and a store advances its counter to the highest clock it sees, so one row stamped near the top of the number
+ * range would lift every reader past where +1 counts: its writer wins every tie, and an honest later change never
+ * crosses. Wide on purpose: a device far behind, or just restarted (its counter is rebuilt lazily), still takes in an
+ * honest circle's rows. Not yet covered: a device that holds nothing in a circle whose counters passed the bound. A
+ * member can still hold a row inside the bound; the check against the statement's parent and deps is the later step.
+ */
+export const ROW_CLOCK_LEAD_MAX = param({ key: 'items.rowClockLeadMax', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1_000_000 });
+/** The error code of an inbound row refused for its clock (not a safe integer, or too far ahead). */
+export const ROW_CLOCK_TOO_FAR = 'row-clock-too-far';
 
 /** The one check a held text gets, at the write (a loaded text gets it as it is loaded): held text is then parsed plainly. */
 function heldSafe(text) {
@@ -183,6 +195,21 @@ export class CircleItemStore {
 
   // ── The per-(device, circle) Lamport clock (content-LWW coordinate; #33 / DESIGN §4) ──────────────────────
   /** MAX-ON-OBSERVE — advance the local counter to `max(local, seen)` for any clock this device READS or RECEIVES. */
+  /**
+   * An inbound row's clock, when it has one, is a safe non-negative integer within ROW_CLOCK_LEAD_MAX of the counter.
+   * The counter is rebuilt lazily (each parsed item advances it), so a store just opened may sit far below its circle:
+   * before refusing, everything held is read once, which brings the counter up to what this device has seen.
+   */
+  async #refuseFarClock(seen) {
+    if (seen === undefined || seen === null) return;
+    const within = () => Number.isSafeInteger(seen) && seen >= 0 && seen - this.#clock <= ROW_CLOCK_LEAD_MAX;
+    if (within()) return;
+    if (Number.isSafeInteger(seen) && seen >= 0) { await this.list(); if (within()) return; }
+    const err = new Error(`CircleItemStore.put: a row clock of ${String(seen)} is refused (this store is at ${this.#clock}; at most ${ROW_CLOCK_LEAD_MAX} ahead)`);
+    err.code = ROW_CLOCK_TOO_FAR;
+    throw err;
+  }
+
   #observeClock(seen) {
     if (typeof seen === 'number' && seen > this.#clock) this.#clock = seen;
   }
@@ -229,6 +256,7 @@ export class CircleItemStore {
   async put(item, { by, now, sync = true, origin = false } = {}) {
     if (!item || typeof item !== 'object') throw new Error('CircleItemStore.put: an item object is required');
     if (typeof item.type !== 'string' || !item.type) throw new Error('CircleItemStore.put: item.type is required');
+    if (origin) await this.#refuseFarClock(item.clock);
     const id = (typeof item.id === 'string' && item.id) ? item.id : ulid();
     // Stamp the base metadata (BASE_REQUIRED: type·id·createdAt·createdBy) so every item is well-formed +
     // validates against strict canonical schemas. createdAt/createdBy are PRESERVED on replace. For a LOCAL
@@ -386,6 +414,9 @@ export class CircleItemStore {
     // among CAS racers is the etag precondition below; the claim's OWN ordering is `claimSeq`, not this clock.)
     stored.clock = this.#nextClock();
     this.#stampOrigin(stored);
+    // the parts it changes carry this write's clock, as a local `put` stamps them: an approve (written here) that left
+    // the done part on its old stamp lost to an EARLIER reassignment from a device whose row clock ran ahead
+    await this.#stampFieldSets(stored, id);
     if (this.#validate) {
       const res = this.#validate(stored);
       if (res && res.ok === false) {

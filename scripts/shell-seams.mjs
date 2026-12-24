@@ -362,6 +362,11 @@ export const SEAMS = Object.freeze([
   // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
   // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
   // saying it fetches while nothing is asked. The box paints no files.
+  // THE CONFIRM QUESTION is the shared window (src/v2/uiParts.js): web paints it with renderConfirmDialog (paintWindow),
+  // the phone mounts ConfirmWindowHost (PartWindow) once; both close the four declared ways, each a cancel, and decide a
+  // swipe with the shared swipeCloses. A shell on the system's own alert asks in other colours with a Cancel button.
+  // The box asks nobody.
+  { id: 'confirm-in-window', pattern: /renderConfirmDialog\(|<ConfirmWindowHost\b/, shells: ['web', 'mobile'], why: "a confirm question in the system's alert on one shell and in the app's window on the other" },
   { id: 'circle-file-view', pattern: /viewCircleFile\(/, shells: ['web', 'mobile'], why: "a member who missed a file's bytes taps it and gets the thumbnail forever: nobody asks the poster" },
   // A CONVERSATION CARD'S FILE (a PDF, a song) this device does not hold is asked of the message's author the same way:
   // web's card View and the phone's card open through the shared read (src/v2/circleFileView.js), which asks.

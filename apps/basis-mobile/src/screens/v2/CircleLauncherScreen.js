@@ -266,7 +266,7 @@ import CircleMandatePicker from './CircleMandatePicker.js';
 import { buildCircleLlmProviders } from '../../../../basis/src/v2/circleLlmProviders.js';
 import { createClarifyingDispatch } from '../../../../basis/src/v2/clarifyingDispatch.js';
 // the shared confirm gate at the dispatch waist (mobile presenter: Alert.alert, destructive style).
-import { runConfirmGate, alertConfirmPresenter } from '../../core/confirmDispatch.js';
+import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
 import { createUserLlmDefaultStore, asyncStorageUserLlmIo } from '../../../../basis/src/v2/userLlmDefault.js';
 import { buildUserLlmRuntime, validateUserLlmConfig, ownModelOf, ownRouteOf } from '../../../../basis/src/v2/userLlmRuntime.js';
 import { t, lang } from '../../core/localisation.js';
@@ -4322,7 +4322,7 @@ function CircleDetail({
     if (dispatch.kind === 'needsConfirm') {
       await runConfirmGate({
         route: dispatch, catalogue, t,
-        present: alertConfirmPresenter(Alert.alert),
+        present: windowConfirmPresenter,
         onCancelNotice: () => appendCircleMessage({ actor: 'bot', text: t('circle.confirm.cancelled') }),
         execute: executeResolved,
       });

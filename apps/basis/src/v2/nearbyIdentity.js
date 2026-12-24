@@ -215,6 +215,20 @@ export function nearbyRoomSelfView(r, held = [], { handle = null } = {}) {
 }
 
 /**
+ * The own line in the room, one answer for every shell: the name the room sees (`where`: 'menu' for the menu row, 'face'
+ * under the face picker), the one question while several selves are ticked, or, under the level Nobody, that the room
+ * sees no name (the other phones show only a count). A level still being read (null) is not Nobody.
+ * @param {{ask?: boolean, self?: object|null}|null} view  `nearbyRoomSelfView`'s answer
+ * @param {{level?: string|null, where?: 'menu'|'face'}} [o]
+ * @returns {{key: string, name?: object}|null}  `name` is the self as the view names it (`name` or `nameKey`)
+ */
+export function nearbyAppearLine(view, { level = null, where = 'face' } = {}) {
+  if (!view?.self) return view?.ask ? { key: 'circle.nearbyScreen.as_self_pick' } : null;
+  if (level === 'none') return { key: 'circle.nearbyScreen.as_self_nobody' };
+  return { key: where === 'menu' ? 'circle.nearbyScreen.menu_appear_as' : 'circle.nearbyScreen.as_self', name: view.self };
+}
+
+/**
  * What a shell hands the face as its room self: the chosen self (`{id, name}`), `{asking: true}` while the room asks — an
  * explicit state, so the face says nothing rather than falling back to the general persona — or null (one self: the
  * general persona as before).

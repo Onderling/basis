@@ -85,6 +85,22 @@
       "what does it have to do"
     ]
   },
+  "lists.addToList.ranOut": {
+    "doc": "Something ran out (\"we hebben geen eieren meer\"): it goes on the household's shopping list (the template's shopping role, never a name).",
+    "patterns": [
+      "(we're|we are) out of {items}",
+      "we have no {items} left",
+      "(we've|we have) run out of {items}"
+    ],
+    "examples": [
+      "we're out of eggs",
+      "we have no milk left",
+      "We've run out of bread."
+    ],
+    "not": [
+      "we have no plans"
+    ]
+  },
   "lists.listEntries.need": {
     "doc": "\"What do we need?\" — read the household's shopping list (with or without a shop or place after it).",
     "patterns": [
@@ -110,6 +126,20 @@
     ],
     "not": [
       "what do i still have to do"
+    ]
+  },
+  "lists.listEntries.isThere": {
+    "doc": "\"Staat er melk op de lijst?\": read the list the line names, or the shopping list when it says only \"the list\"; the person sees whether it is there.",
+    "patterns": [
+      "(is|are) there (any)? {item} on (the|my)? {list}",
+      "(is|are) there (any)? {item} on (the|my)? list"
+    ],
+    "examples": [
+      "is there milk on the list?",
+      "are there any eggs on the shopping list"
+    ],
+    "not": [
+      "is there anything on today"
     ]
   },
   "tasks.listMine": {
@@ -157,12 +187,16 @@
     "patterns": [
       "who is (in|home|around|there)? (on)? {day}",
       "(what's|what is) (on)? {day}",
-      "what (happens|is happening) {day}"
+      "what (happens|is happening) {day}",
+      "(what's|what is) (the)? (plan|planning) (for)? {day}",
+      "(what's|what is) on the (plan|planning) (for)? {day}"
     ],
     "examples": [
       "who is in on saturday",
       "What's on tomorrow?",
-      "who is home friday"
+      "who is home friday",
+      "what's the plan for today?",
+      "what's on the plan for tomorrow"
     ],
     "not": [
       "what's on this week",

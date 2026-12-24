@@ -51,6 +51,7 @@ import { renderCircleScreen } from './circleScreen.js';
 import { renderCircleNoticeboard } from './circleNoticeboard.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
 import { buildAttachControl, attachMenuWasOpen } from './attachControl.js';
+import { PICKABLE_MIMES } from '../../src/v2/attachmentEncoder.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { pickRowText } from '../../src/v2/rowText.js';
 import { embedButtonText } from '../../src/v2/replyEmbeds.js';
@@ -518,6 +519,8 @@ export function renderCircleView(container, {
     const attachControl = buildAttachControl({
       attachMenu, attachFileOpId,
       onAttach: onAttachMedia, onAttachCommand, onPinEntry,
+      // the circle's "+ → File" offers every type the one list stores (PDF, songs, voice notes, text), not pictures only
+      fileAccept: [...PICKABLE_MIMES].join(','),
       cls: (s) => `circle-view__${s}`,
       tr, menuLabelKey: 'circle.view.attach', open: kept?.menuOpen === true,
     });

@@ -292,7 +292,7 @@ import { backendSnapshotIo } from '../../src/v2/eventLogPersistence.js';
 import { buildSubjectLabeler, subjectLabelerFor } from '../../src/v2/governanceView.js';
 import { noticeWants } from '../../src/v2/noticeSettings.js';
 import { renderGovernancePanel } from './circleGovernancePanel.js';
-import { createMediaEmbed } from '../../src/core/handlers/mediaEmbed.js';
+import { createMediaEmbed, circleFileMessage } from '../../src/core/handlers/mediaEmbed.js';
 import { openThumbnail } from '@onderling/blob-gateway';
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected "inline menu").
 import { embedButtonsForReply, embedsFromReply } from '../../src/v2/replyEmbeds.js';
@@ -4432,6 +4432,8 @@ function showNearby() {
     t,
     // Only what this host can carry out; `request-join` needs the ask/invite exchange (Nearby F + H).
     supportedActions:   ['invite-to-circle', 'open-shared-circle'],
+    // an offer for a circle this browser is in says so and opens it (the view is drawn fresh each time it opens)
+    isInCircle: (id) => (circlesCache ?? []).some((c) => c?.id === id),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
 
@@ -4573,6 +4575,11 @@ function showNearby() {
     onInviteAction: (action, invite) => {
       // A broadcast invite joins through the SAME path as a scanned QR — that is the point of step H: the
       // carrier changed, the object and the gate did not.
+      if (action === 'open-joined-circle') {
+        const joined = (circlesCache ?? []).find((c) => c?.id === invite?.circleId);
+        if (joined) { closeNearby(); showDetail(joined); }
+        return;
+      }
       if (action !== 'join-published-circle' || !invite?.uri) return;
       closeNearby();
       showJoinCircle(invite.uri);
@@ -8212,18 +8219,20 @@ function showCircle(id, circle, policy) {
   // so PEERS render the same chip — the inline thumb is sealed with the circle key the
   // receiving shell's gateway already composes an opener for.
   async function circleAttachMedia(file) {
-    if (!circleMedia) return;
-    const embed = await createMediaEmbed({}, {
+    // the tap never does nothing: a circle with no sealed media yet says so (the phone says the same)
+    if (!circleMedia) { _circleRender?.botBubble(t('media.no_gateway')); return; }
+    // the one shared step both shells run for the "+ → File" entry: seal it, then the line that says it
+    const r = await circleFileMessage({
       file, mediaGateway: circleMedia.mediaGateway, encodeImage: encodeImageFile,
       localActor: LOCAL_ACTOR, t,
     });
-    if (!embed || embed.ok === false) {
-      _circleRender?.botBubble(embed?.error ?? t('media.upload_failed', { error: '' }));
+    if (!r.ok) {
+      if (!r.cancelled) _circleRender?.botBubble(r.error);
       return;
     }
+    const { embed, text } = r;
     const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
     const ts = Date.now();
-    const text = t('circle.media.outgoing', { name: file?.name ?? '' });
     // Local append keeps the FULL embed (incl. `stored`); the fan-out's wire copy is
     // whitelist-projected inside broadcastCircleFanOut.
     eventLog.append(circleChatMessageEvent({
@@ -8828,7 +8837,8 @@ function showCircle(id, circle, policy) {
       // media — the sealed attach affordance + the chip's opener. Both null until the
       // circle's media composition resolves (and forever for p0/p1 — sealed-only).
       onAttachMedia: circleMedia ? circleAttachMedia : null,
-      media: circleMedia ? { opener: circleMedia.mediaGateway.opener } : null,
+      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself)
+      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: (line) => circleMedia.openFullImage(line) } : null,
       // (J4) — the projected attach menu for the chat composer's "+". The FILE
       // entry (embed-file) uses onAttachMedia above; every other entry dispatches
       // via onAttachCommand → dispatchReady (params gathered by the form machinery).

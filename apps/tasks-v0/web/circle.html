@@ -254,7 +254,7 @@
             li.innerHTML = `
               <div class="head">
                 <span class="text">${escapeHtml(r.text)}</span>
-                <span class="role-chip">depth ${r.source?.requestedDepth ?? '?'}</span>
+                <span class="role-chip">depth ${escapeHtml(r.source?.requestedDepth ?? '?')}</span>
               </div>
               <div class="meta">
                 <span class="assignee">requested by ${escapeHtml(shortWebid(requested))}</span>
@@ -307,7 +307,7 @@
             '<button class="secondary" data-act="remove" data-id="' + escapeHtml(r.id) + '">Remove</button>';
           tr.innerHTML = `
             <td>${escapeHtml(r.id)}</td>
-            <td style="text-align:right">${r.rank ?? '?'}</td>
+            <td style="text-align:right">${escapeHtml(r.rank ?? '?')}</td>
             <td><span class="role-chip">${escapeHtml(r.source ?? 'unknown')}</span></td>
             <td style="text-align:right">${removeBtn}</td>`;
           const rmBtn = tr.querySelector('button[data-act="remove"]');
@@ -472,9 +472,9 @@
               const tr = document.createElement('tr');
               tr.innerHTML = `
                 <td>${escapeHtml(m.displayName ?? shortWebid(m.webid))}</td>
-                <td style="text-align:right">${t.count ?? 0}</td>
-                <td style="text-align:right">${(t.hours ?? 0).toFixed(2)}</td>
-                <td style="text-align:right">${typeof t.amount === 'number' ? t.amount.toFixed(2) + ' ' + (r.currency ?? '') : '—'}</td>`;
+                <td style="text-align:right">${Number(t.count ?? 0)}</td>
+                <td style="text-align:right">${Number(t.hours ?? 0).toFixed(2)}</td>
+                <td style="text-align:right">${typeof t.amount === 'number' ? escapeHtml(t.amount.toFixed(2) + ' ' + (r.currency ?? '')) : '—'}</td>`;
               tbody.appendChild(tr);
             }
           } else {

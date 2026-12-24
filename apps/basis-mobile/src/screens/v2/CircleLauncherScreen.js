@@ -35,10 +35,12 @@ const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
 import { TRANSPORT_MODES, wakeSwitchShown } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
 import { pushInThisBuild } from '../../v2/nativePush.js';
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
+import { readCircleCardFile } from '../../../../basis/src/v2/circleFileView.js';   // a card's file: the receiver's type and name
+import { openFileWithPhone, fileOpenWords } from '../../core/fileSave.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
 import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
-import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
+import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor, nearbyAppearLine } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
 import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../../basis/src/v2/nearbyWizard.js';
 import { nearbyTabs, nearbyTabHolding } from '../../../../basis/src/v2/nearbyTabs.js';
@@ -79,7 +81,7 @@ import {
   // claim-router hook (mirror claimed tasks to my own circle).
   makeAfterClaimHook,
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
-  buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
+  buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES,
   nearbyStateLine, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
   createConnectionPoints, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPointByHand, withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
   // "My things" private notes-list.
@@ -251,7 +253,9 @@ import { sealedAnswer } from '../../../../basis/src/v2/circlePodProducer.js';
 // image seals per-circle instead of being refused. Do NOT reimplement sealing in the shell.
 import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } from '../../core/circleMedia.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../../../basis/src/v2/profileMediaReseal.js';
-import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { openMediaFilePicker, openCircleFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { buildMediaCardModel } from '../../core/mediaCardModel.js';
+import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
 import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../../../basis/src/v2/personaSet.js';
@@ -2942,6 +2946,9 @@ export default function CircleLauncherScreen({
           // a tap on a contact in the room: their thread, through the Contacts list's own door (web parity)
           onOpenContact={(tap) => openContactThreadById(tap.contactId, { name: tap.name })}
           onJoinInvite={(uri) => setJoinArgs({ invite: uri })}
+          // an offer for a circle this phone is in says so and opens it; the list changing (a join landing) re-reads it
+          circles={circles}
+          onOpenCircle={(circleId) => { const c = circlesRef.current.find((x) => x?.id === circleId); if (c) openCircle(c); }}
         />
       </WithTabBar>
     );
@@ -4113,13 +4120,30 @@ function CircleDetail({
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
   }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  // "+ → File" (the entry declaring `via: 'media'`): sealed into THIS circle's media by the shared step web runs too,
+  // then said in the conversation and fanned; never through the waist, which would make an unsealed folio card
+  const circleAttachMedia = useCallback(async () => {
+    // the tap never does nothing: a circle with no sealed media yet says so, before any picker opens
+    if (!circleMedia?.mediaGateway) { appendCircleMessage({ actor: 'bot', text: t('media.no_gateway') }); return; }
+    const r = await circleFileMessage({
+      openFilePicker: openCircleFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
+      localActor: 'me', t,
+    });
+    if (!r.ok) {
+      if (!r.cancelled) appendCircleMessage({ actor: 'bot', text: r.error });
+      return;
+    }
+    const sent = appendCircleMessage({ actor: 'me', text: r.text, scope: 'circle', card: r.embed });
+    if (sent) broadcastFanOut({ msgId: sent.msgId, text: r.text, ts: sent.ts, card: r.embed });
+  }, [circleMedia, appendCircleMessage, broadcastFanOut, t]);
   // one entry run, from the attach menu and from a bookmark the "+" sheet opened alike: an entry that needs input opens the
   // op's OWN form (the shared page sheet the Advanced drawer uses); one that needs none dispatches straight away
   const runAttachEntry = useCallback((e) => {
+    if (e.via === 'media') { circleAttachMedia(); return; }
     const required = (Array.isArray(e.params) ? e.params : []).filter((p) => p?.required);
     if (required.length > 0) setAttachForm(e);
     else runComposerOp(e.opId, attachEntryArgs(e), e.appOrigin);
-  }, [runComposerOp]);
+  }, [runComposerOp, circleAttachMedia]);
   // a BOOKMARK from the "+" sheet: this circle, that op's form — once the circle's menu has resolved (web twin:
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
   useEffect(() => {
@@ -5363,6 +5387,14 @@ function CircleDetail({
           <Text style={styles.muted}>{t('circle.view.empty')}</Text>
         ) : (
           renderBubblesWithDayDividers(rows, t, {
+            // a picture in the conversation opens with THIS circle's key
+            mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
+            onOpenCardFile: async (card, text) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text });
+              const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
+              if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
+            },
             deliveryStateFor,
             deliveryReasonFor,
             deliveryWaitingFor,
@@ -5770,11 +5802,21 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
       {(() => {
         const summary = cardSummary(payload.card);
         if (!summary) return null;
+        // a picture draws: its sealed inline thumbnail, opened with THIS circle's key (web's chip does the same)
+        const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
+          ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
         return (
-          <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
-            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title}</Text>
+          <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
+            disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
+            {picture?.thumbUri ? (
+              <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
+                accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
+            ) : null}
+            {/* a file with no caption is titled by what it is ("PDF document"): the same word web's card shows */}
+            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
             {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
-          </View>
+          </Pressable>
         );
       })()}
       {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT
@@ -6167,7 +6209,10 @@ function AddRelayForm({ styles, onAdd, addError }) {
 // it is deliberately tied to the React lifecycle rather than to a button, because the failure mode is a
 // user who *thinks* they left. Navigating away, backgrounding, or a crash mid-render all unmount, and all
 // must stop the announcement.
-function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite, onOpenContact = null }) {
+function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite, onOpenContact = null, circles = [], onOpenCircle = null }) {
+  // the circles this phone is in, read by the screen at each model (the screen itself is made once per bundle)
+  const inCirclesRef = useRef(circles);
+  inCirclesRef.current = circles;
   const [model, setModel] = useState(null);
   // WHO THIS DEVICE ENTERS THE ROOM AS — the switcher's set decides (nearbyIdentity.js); several ticked: the last answer
   // here, else the one question. The bundle's face reads it through the getter handed in here.
@@ -6258,6 +6303,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
     // Only what this host can actually carry out today. `request-join` needs the ask/invite exchange
     // (Nearby steps F + H) and is deliberately NOT offered until it works.
     supportedActions:   ['invite-to-circle', 'open-shared-circle'],
+    isInCircle:         (id) => (inCirclesRef.current ?? []).some((c) => c?.id === id),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   }), [bundle]);
 
@@ -6372,10 +6418,13 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
 
   // Joining a broadcast invite runs the SAME join as a scanned QR — the host hands the uri to the existing
   // wizard rather than to anything new, which is the point of step H.
+  // a join landing (the circle list changed under the open room): the offer re-reads whether this phone is in it
+  useEffect(() => { screenRef.current?.refresh?.(); }, [circles]);
   const inviteAction = useCallback((action, invite) => {
+    if (action === 'open-joined-circle') { if (invite?.circleId) onOpenCircle?.(invite.circleId); return; }
     if (action !== 'join-published-circle' || !invite?.uri) return;
     onJoinInvite?.(invite.uri);
-  }, [onJoinInvite]);
+  }, [onJoinInvite, onOpenCircle]);
 
   return (
     <NearbyScreen
@@ -6527,6 +6576,8 @@ function NearbyScreen({
   onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
 }) {
   const theme = useTheme();
+  // the own line in the room (shared nearbyAppearLine): the name, the one question, or under Nobody that none is shown
+  const appearText = (said) => (said ? t(said.key, said.name ? { name: said.name.nameKey ? t(said.name.nameKey) : said.name.name } : undefined) : null);
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const rows       = Array.isArray(model?.rows) ? model.rows : [];
@@ -6619,8 +6670,8 @@ function NearbyScreen({
     <View key={`invite-${entry.invite?.circleId}`} style={inStream ? styles.nearbyStreamCard : styles.nearbyAsk} testID={inStream ? `nearby-stream-invite-${entry.invite?.circleId}` : `nearby-invite-${entry.invite?.circleId}`}>
       {inStream ? <Text style={styles.muted}>{t('circle.nearbyScreen.stream_invite_from', { name: entry.who ?? '' })}</Text> : null}
       <Text style={styles.rowName}>{entry.invite?.circleName || entry.invite?.circleId}</Text>
-      {/* On every invite: the carrier changed, the gate did not. */}
-      <Text style={styles.rowMeta}>{t('circle.nearbyScreen.join_is_a_join')}</Text>
+      {/* What the offer says: a real join (the carrier changed, the gate did not), or that this phone is in it */}
+      <Text style={styles.rowMeta}>{t(NEARBY_INVITE_NOTES[entry.note] ?? NEARBY_INVITE_NOTES['join-is-a-join'])}</Text>
       <View style={styles.nearbyActions}>
         {(entry.actions ?? []).filter((a) => NEARBY_INVITE_LABELS[a]).map((action) => (
           <Pressable
@@ -6918,7 +6969,7 @@ function NearbyScreen({
             <Text style={styles.muted}>{t(menu.show.titleKey)}</Text>
             {roomView && (roomView.self || roomView.ask) ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }} testID="nearby-menu-self">
-                <Text style={styles.ownProfileTitle}>{roomView.self ? t(menu.show.appearAsKey, { name: roomView.self.nameKey ? t(roomView.self.nameKey) : roomView.self.name }) : t('circle.nearbyScreen.as_self_pick')}</Text>
+                <Text style={styles.ownProfileTitle}>{appearText(nearbyAppearLine(roomView, { level, where: 'menu' }))}</Text>
                 <Pressable accessibilityRole="button" testID="nearby-menu-change" style={styles.nearbyAction} onPress={() => setMenuView('self')}>
                   <Text style={styles.nearbyActionText}>{t(menu.show.changeKey)}</Text>
                 </Pressable>
@@ -6951,7 +7002,7 @@ function NearbyScreen({
                       </View>
                     </View>
                   ) : roomView.self ? (
-                    <Text style={styles.ownProfileTitle}>{t('circle.nearbyScreen.as_self', { name: roomView.self.nameKey ? t(roomView.self.nameKey) : roomView.self.name })}</Text>
+                    <Text style={styles.ownProfileTitle}>{appearText(nearbyAppearLine(roomView, { level, where: 'face' }))}</Text>
                   ) : null}
                   <Text style={styles.muted}>{t('circle.nearbyScreen.as_self_caveat')}</Text>
                 </View>
@@ -7208,6 +7259,7 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
   attachItemText:     { fontSize: 14, color: theme.color.ink },
   // A card riding a message — the shared `cardSummary` reading, painted.
+  bubbleCardThumb:    { borderRadius: theme.radius.md, marginBottom: 6 },
   bubbleCard:         { marginTop: 6, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 8, backgroundColor: theme.color.card },
   bubbleCardTitle:    { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   bubbleCardDetail:   { fontSize: 12, color: theme.color.inkSoft, marginTop: 2 },

@@ -40,6 +40,11 @@ which has no screen anyone reads. The third pair is `VITE_HOST_RETURN_TO` / `VIT
 build belongs to, which gets one line at the top of the page linking back to it; without them there is no
 line. All are in `example.env`. Publishing to a second host is a second file.
 
+A target's `WEB_URL` is the app's **own origin**: a host with nothing else on it, `WEB_BASE` left at `/`. An app under
+a path of the site (`WEB_BASE=/basis/`) shares the site's origin, and with it its storage: any site script reaches the
+app's account and key door. Why and how to check: `deploy/DEPLOY-RUNBOOK.md`, "The web app is served from its own
+origin".
+
 ## A derived app
 
 `npm run publish:web -- <app> --target <name>` for any `apps/<app>` with a `build` script. Same swap,

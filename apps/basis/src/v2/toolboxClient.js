@@ -18,6 +18,7 @@
  * speaks current A2A, so the two do not share code.
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { imageMime } from './mediaType.js';   // the picture types a box hands on, by their first bytes (never svg)
 
 /** How long one tool call may take before it is given up (a filtered search fetches details first). */
 export const TOOL_CALL_TIMEOUT = param({ key: 'tools.callTimeoutMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
@@ -151,15 +152,6 @@ export function priceCents(price) {
   const m = /^\s*(\d+)(?:[.,](\d{1,2}))?\s*$/.exec(String(price ?? ''));
   if (!m) return null;
   return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
-}
-
-/** The picture types a box hands on, by their first bytes (never by a header or a name; never svg). */
-function imageMime(bytes) {
-  const b = bytes;
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return 'image/png';
-  if (b.length >= 12 && String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return 'image/webp';
-  return null;
 }
 
 /**

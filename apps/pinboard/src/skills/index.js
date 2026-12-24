@@ -52,7 +52,7 @@
  */
 
 import {
-  defineSkill, roleRank, ROLES, verifyCircleLink,
+  defineSkill, verifyCircleLink, isCircleAdminRole,
   CIRCLE_ADDRESS_ANNOUNCE_KIND, verifyCircleAddressAnnouncement, verifyCircleAddressAnnouncements,
   createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM, foldRoster,
   verifyCeremonyReveal, isCeremonyKind as isCeremonyStatementKind, ceremonyRevealFacts, PERSON_KEY_KIND, verifyPersonKeyChain, memberStatusFrom,
@@ -141,21 +141,15 @@ import { encodeContactCard, decodeContactCard } from '../lib/contactCard.js';
  * unknown / missing roles, and `undefined >= n` is `false`, so unknown roles
  * fail closed — identical pass/fail set to the old inline comparison for the
  * five standard roles, plus any custom role registered at coordinator rank or
- * above is now correctly admitted.
- *
- * @param {string|undefined|null} role
- * @returns {boolean}
+ * above is now correctly admitted. The predicate is core's `isCircleAdminRole`, the same one the menus that offer
+ * these acts ask (basis `adminStateOf`), so an act is offered exactly where it is taken.
  */
+const isCircleAdmin = isCircleAdminRole;
 /** The rules row a joiner writes when the invite carried no circle name: its text, and the one thing `listMyCircles`
  *  must never read back as the name (it holds the circle's key). One definition for the writer and the reader. */
 const mirroredRulesPlaceholder = (groupId) => `Rules for ${groupId} (mirrored from invite)`;
 /** The circles already said to have no rules row here, once per START (the process): see `listMyCircles`. */
 const RULES_ROW_SAID = new Set();
-
-function isCircleAdmin(role) {
-  const rank = roleRank(role);
-  return rank !== undefined && rank >= roleRank(ROLES.COORDINATOR);
-}
 
 /**
  * Cross-pod ref soft cap on `postRequest({embeds: [...]})`. Eight

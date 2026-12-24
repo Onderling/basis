@@ -4,7 +4,7 @@
  * and a count that no longer matches is red both ways.
  */
 import { describe, it, expect } from 'vitest';
-import { sinksIn, holesOf, holeOk, isLiteral, checkFile, HTML_SINKS, SERVES_HTML } from './lint-html-sinks.mjs';
+import { sinksIn, holesOf, holeOk, isLiteral, checkFile, looseObjectUrls, HTML_SINKS, SERVES_HTML, OBJECT_URLS } from './lint-html-sinks.mjs';
 
 describe('lint-html-sinks', () => {
   it('a literal clear or a fixed hint is not a finding', () => {
@@ -59,5 +59,13 @@ describe('lint-html-sinks', () => {
   it('every list entry names why it is safe', () => {
     for (const [f, e] of Object.entries(HTML_SINKS)) { expect(e.why, f).toBeTruthy(); expect(Number.isInteger(e.sinks), f).toBe(true); }
     for (const [f, why] of Object.entries(SERVES_HTML)) expect(why, f).toBeTruthy();
+  });
+
+  it("an object URL made with a sender's type is red; a literal or sniffed type is green", () => {
+    const red = "src = URL.createObjectURL(new Blob([bytes], mime ? { type: mime } : undefined));\nconst u = URL.createObjectURL(new Blob([b], { type: ref.enc.mime }));\nURL.createObjectURL(file);";
+    expect(looseObjectUrls(red).map((u) => u.line)).toEqual([1, 2, 3]);
+    const green = "URL.createObjectURL(new Blob([json], { type: 'application/json' }));\nURL.createObjectURL(new Blob([bytes], { type: pictureBlobType(bytes) }));\n// URL.createObjectURL(x)";
+    expect(looseObjectUrls(green)).toEqual([]);
+    for (const [f, e] of Object.entries(OBJECT_URLS)) expect(e.why, f).toBeTruthy();
   });
 });

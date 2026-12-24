@@ -376,8 +376,9 @@ export async function seedCircleRosterFor({ circleId, policy, callSkill }) {
     callSkill, circleId, router: circleControlAgentRouter,
     deriveSealingKey: podSealingPublicKeyFromNetworkKey,
   });
-  // the producer has started and its roster is seeded: one audience round (the key owner's device only; web parity)
-  await runKeyAudienceCheck({ circleId, producer: prod, callSkill });
+  // the producer has started and its roster is seeded: one audience round (the key owner's device only; web parity),
+  // through the router's one-round-per-circle runner, never beside a round a landing started
+  await circleControlAgentRouter.audienceRound(circleId);
   return n;
 }
 

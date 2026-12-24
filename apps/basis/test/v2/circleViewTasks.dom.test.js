@@ -6,7 +6,7 @@
 // "vervolg-slice" placeholder.
 import { describe, it, expect, vi } from 'vitest';
 import { renderCircleView } from '../../web/v2/circleView.js';
-import { buildTaskRows } from '../../src/v2/taskRows.js';
+import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 
 const t = (key, params) => (params && params.count != null ? `${key}:${params.count}` : key);
 
@@ -36,6 +36,22 @@ describe('renderCircleView · Taken tab', () => {
     // The true lifecycle status shows (not the mapped chip-kind).
     expect(cards[0].querySelector('.circle-view__task-status').textContent).toBe('circle.taskStatus.open');
     expect(cards[1].querySelector('.circle-view__task-status').textContent).toBe('circle.taskStatus.claimed');
+  });
+
+  it('a task added here that has not left says so under its card, asked by the task\'s own id (not the row\'s)', () => {
+    const el = mount();
+    const tasks = buildTaskRows([
+      { id: '01WAITS', text: 'Brood halen', state: 'open' },
+      { id: '01LEFT', text: 'Afwas doen', state: 'open' },
+    ], { circleId: 'huis' });
+    const asked = [];
+    const itemDeliveryOf = (item) => { asked.push(item?.id); return item?.id === '01WAITS' ? { state: 'pending', labelKey: 'circle.delivery.pending', glyph: '⏳' } : null; };
+    renderCircleView(el, { circle, rows: [], tabs, activeTab: 'tasks', tasks, t, itemDeliveryOf, taskItemOf: taskRowItem });
+    const cards = el.querySelectorAll('.circle-view__task');
+    expect(asked).toEqual(['01WAITS', '01LEFT']);
+    expect(cards[0].querySelector('.item-delivery-line')?.dataset.deliveryState).toBe('pending');
+    expect(cards[0].dataset.deliveryFor, 'the live repaint finds the card by the item id').toBe('01WAITS');
+    expect(cards[1].querySelector('.item-delivery-line'), 'a task that left has no line').toBeNull();
   });
 
   it('shows a friendly empty state (not the placeholder) when there are no tasks', () => {

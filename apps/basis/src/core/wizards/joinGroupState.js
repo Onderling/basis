@@ -486,7 +486,10 @@ export async function loadPersonalRevealDefault({ callSkill } = {}) {
 
 /** Record the joiner's per-circle reveal-preset choice (adjustable, floors at `handle`). */
 export function setJoinReveal(state, preset) {
-  if (isRevealPreset(preset)) state.revealPreset = preset;
+  if (isRevealPreset(preset)) {
+    state.revealPreset = preset;
+    state.revealPicked = true;   // the PERSON's choice: a background read that lands later never replaces it
+  }
   return state;
 }
 
@@ -646,13 +649,39 @@ export async function prepareJoinIdentity({ state, callSkill, circles, profileId
   // Circle-suggested level rides the invite; shown, NEVER forced.
   const suggested = state.invite?.suggestedReveal;
   state.circleSuggestedReveal = isRevealPreset(suggested) ? suggested : null;
-  // Starting preset = personal default (override is null on first resolve).
-  state.revealPreset = resolveJoinRevealPreset({ personalDefault });
+  // Starting preset = personal default (override is null on first resolve) — a level the person already picked stands.
+  if (!state.revealPicked) state.revealPreset = resolveJoinRevealPreset({ personalDefault });
   // Existing selves = the circles you're already in (each a presentable key).
   state.existingSelves = existingSelvesFrom(Array.isArray(circles) ? circles : [], state.invite?.groupId ?? null);
   // The persona this device is ALREADY in the invited circle as, if it is in it (`secondPersonaRefusal`).
   state.heldAs = heldPersonaIn(circles, state.invite?.groupId ?? null, profileIdOf);
   return state;
+}
+
+/** The persona list as read, plus a persona made in the wizard while the read ran (`joinAsNewPersona`). */
+export function landedPersonas(state, read) {
+  const ids = new Set(read.map((p) => p.id));
+  return [...read, ...(state.personas ?? []).filter((p) => p && !ids.has(p.id))];
+}
+
+/**
+ * The wizard's background reads (the rules, the personas, your names and circles) into an object of their own, for a
+ * shell that renders state snapshots. It holds only what was read; `withJoinLate` lays it over the state of the moment.
+ */
+export async function loadJoinLate({ invite, callSkill, circles, profileIdOf = null } = {}) {
+  const read = { invite };
+  await fetchGroupRules({ state: read, callSkill });
+  read.personas = await loadPersonas({ callSkill });
+  try { await prepareJoinIdentity({ state: read, callSkill, circles, profileIdOf }); } catch { /* safe defaults */ }
+  delete read.invite;
+  return read;
+}
+
+/** The state as it is NOW with the background reads in it: the step, the typed name and every choice made stand. */
+export function withJoinLate(state, read) {
+  const next = { ...state, ...read, personas: landedPersonas(state, read.personas ?? []) };
+  if (state.revealPicked) next.revealPreset = state.revealPreset;
+  return next;
 }
 
 /**

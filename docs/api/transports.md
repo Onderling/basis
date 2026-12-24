@@ -117,7 +117,7 @@ exercise:
   native.stop()                       -> Promise
   native.connect(host, port)          -> Promise<connectionId>
   native.send(connectionId, base64)   -> Promise
-  native.close?.(connectionId)        -> Promise                     // optional
+  native.disconnect?.(connectionId)   -> Promise                     // the phone module's name (mdnsNativeContract.test.js)
 
   emitter.addListener(name, fn) -> { remove() }
     'MdnsServiceDiscovered'  { host, port, pubKey }

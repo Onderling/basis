@@ -362,7 +362,15 @@ export const SEAMS = Object.freeze([
   // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
   // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
   // saying it fetches while nothing is asked. The box paints no files.
+  // THE CONFIRM QUESTION is the shared window (src/v2/uiParts.js): web paints it with renderConfirmDialog (paintWindow),
+  // the phone mounts ConfirmWindowHost (PartWindow) once; both close the four declared ways, each a cancel, and decide a
+  // swipe with the shared swipeCloses. A shell on the system's own alert asks in other colours with a Cancel button.
+  // The box asks nobody.
+  { id: 'confirm-in-window', pattern: /renderConfirmDialog\(|<ConfirmWindowHost\b/, shells: ['web', 'mobile'], why: "a confirm question in the system's alert on one shell and in the app's window on the other" },
   { id: 'circle-file-view', pattern: /viewCircleFile\(/, shells: ['web', 'mobile'], why: "a member who missed a file's bytes taps it and gets the thumbnail forever: nobody asks the poster" },
+  // A CONVERSATION CARD'S FILE (a PDF, a song) this device does not hold is asked of the message's author the same way:
+  // web's card View and the phone's card open through the shared read (src/v2/circleFileView.js), which asks.
+  { id: 'circle-card-file-asks', pattern: /openCircleCardLine\(|readCircleCardFile\(/, shells: ['web', 'mobile'], why: "a member taps a PDF or song posted over the fan's cap and hears it is not here: nobody asks the poster" },
   // (the shared inbound wiring, src/v2/inboundWiring.js, builds the lane table: a shell composing it composes this seam)
   { id: 'lane-table',            pattern: /buildCircleLanes\(|buildInboundWiring\(/,               why: 'the one lane table (governance, membership, keys, tasks, chat, the own-devices handlers) — a shell wires its reactions, never a lane of its own' },
   // THE CIRCLE'S POLICY is circle state on the governance lane (2026-09-26): every shell builds the one lane, folds
@@ -507,6 +515,13 @@ export const SEAMS = Object.freeze([
   // AN ITEM WRITTEN WITH NO CONNECTION says it waits (a list row, a task, an entry, a post), and stops saying it when its
   // copy goes out: every painting shell follows the item fan entries into its one delivery map. The box paints no items.
   { id: 'item-delivery-line', pattern: /followItemDelivery\(/, shells: ['web', 'mobile'], why: 'an item written offline looked sent: a list item, task or post said nothing while it waited on the device' },
+  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
+  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
+  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
+  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
+  // …AND THE LISTS TAB ASKS IT: each entry row asks the line by `listNodeItem(node, circleId)` (the entry's store id in its
+  // circle). Without it an entry added offline said nothing on the lists tab while it waited on the device.
+  { id: 'lists-tab-item-line', pattern: /listNodeItem\(/, shells: ['web', 'mobile'], why: 'a list entry added offline said nothing on the lists tab while it waited on the device' },
   // A TYPED TURN TO A CONTACT carries its delivery state as a circle message does (the two-phone walk, rows 9 and 11): the
   // shell follows the send on the shared map (`trackContactTurn`) and hands the channel the receipt sender for turns that
   // land (`setLandedHook`), so the other side's bubble can reach "their app has it". The box paints no bubbles.

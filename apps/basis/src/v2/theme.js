@@ -40,6 +40,8 @@ export const THEME = {
     trackOff:'#c9c8c0', // pill-toggle off track
     white:   '#ffffff',
     onTint:  '#17181a', // text ON a circle's avatar tint (the tints are pastel in both themes)
+    scrim:   'rgba(0,0,0,0.40)', // the dimming behind a window (the shared window part, src/v2/uiParts.js)
+    shadow:  'rgba(0,0,0,0.25)', // a window's shadow
   },
   font: {
     // Bold sans carries the identity; serif is a small accent (stats-strip
@@ -77,6 +79,8 @@ export const THEME_DARK = {
     trackOff:'#3a3c34',
     white:   '#1e1f1a', // "white" surfaces follow the card surface in dark
     onTint:  '#17181a', // the tints stay pastel in dark, so their text stays dark (light ink vanished on them)
+    scrim:   'rgba(0,0,0,0.60)', // the dimming behind a window: darker on a dark ground
+    shadow:  'rgba(0,0,0,0.50)',
   },
   font:   THEME.font,
   radius: THEME.radius,

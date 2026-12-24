@@ -76,7 +76,8 @@ describe('opening a circle file on web (the card\'s View)', () => {
 describe('the web circle wires the opener', () => {
   it("the circle view gets this circle's openFull, so the card's View is there", () => {
     const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/v2\/fileKindWords\.test\.js$/, 'web/v2/circleApp.js'), 'utf8');
-    expect(src).toMatch(/openFull: \(line\) => circleMedia\.openFullImage\(line\)/);
+    // it opens a held copy, else asks the message's author (openCircleCardLine), and says why when nothing came
+    expect(src).toMatch(/openFull: async \(line, \{ posterRef = null \} = \{\}\) => \{\s*const r = await openCircleCardLine\(\{ media: circleMedia, line, circleId: id, posterRef, callSkill: pinboardCall \}\);\s*if \(r\.error\) throw new Error\(r\.error\);/);
   });
 });
 

@@ -62,7 +62,9 @@ export const listsManifest = {
         slash: { command: '/new-list', body: 'argline' },
         chat:  { reply: 'text', hint: 'Start a new list in this circle.' },
         // In the "+": making a list is a thing you do while talking about it.
-        attach: { label: 'circle.attach.new_list', group: 'create', buttonIn: ['circle'] },
+        // the form it opens, in a person's words: the name only (an absent default child is the list type's own)
+        attach: { label: 'circle.attach.new_list', group: 'create', buttonIn: ['circle'],
+          fields: [{ name: 'text', kind: 'text', labelKey: 'circle.attach.list_name' }] },
       },
     },
     {
@@ -110,7 +112,16 @@ export const listsManifest = {
       surfaces: {
         slash: { command: '/add-to-list', body: 'flags' },
         chat:  { reply: 'text', hint: 'ONE call per thing to add — several things are several calls; a sentence (even one with a comma, like \"the dishes, but the pans first\") is ONE thing. Add something to a list — a plain entry, or any kind that list accepts.' },
-        attach: { label: 'circle.attach.list_item', group: 'create', buttonIn: ['circle'] },
+        // the form it opens, in a person's words. `kind` is not asked: it has no chooser of its own yet (see above), and
+        // an absent kind is the list's default child
+        attach: { label: 'circle.attach.list_item', group: 'create', buttonIn: ['circle'],
+          fields: [
+            { name: 'list', kind: 'text', labelKey: 'circle.attach.list_which' },
+            { name: 'text', kind: 'text', labelKey: 'circle.attach.list_item_text' },
+            { name: 'quantity', kind: 'number', labelKey: 'circle.attach.list_quantity' },
+            { name: 'assignee', kind: 'text', labelKey: 'circle.attach.list_assignee' },
+            { name: 'due', kind: 'text', labelKey: 'circle.attach.list_due' },
+          ] },
       },
     },
     {

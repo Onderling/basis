@@ -16,6 +16,8 @@
  * @param {(key:string, params?:object, fallback?:string)=>string} [handlers.t]  translator (add/row labels)
  * @returns {HTMLElement}
  */
+import { paintItemLine } from './itemDeliveryLine.js';
+
 export function renderContainerCard(tree, handlers = {}) {
   const card = document.createElement('div');
   card.className = 'circle-container-card';
@@ -60,6 +62,9 @@ function renderNode(parentEl, node, depth, handlers) {
     addBtn.addEventListener('click', () => { if (typeof handlers.onAdd === 'function') handlers.onAdd(node); });
     row.appendChild(addBtn);
   }
+
+  // an entry added here that has not left this device says so, asked by the host's `itemOf` (the shared listNodeItem)
+  if (typeof handlers.itemOf === 'function') paintItemLine(row, handlers.itemOf(node), handlers.deliveryOf, handlers.t ?? ((k) => k));
 
   parentEl.appendChild(row);
 

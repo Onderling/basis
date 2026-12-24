@@ -17,7 +17,9 @@
 // Media (2026-07) — the media-card chip opens the manifest line's sealed
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
+import { pictureBlobType, imageMime } from '../v2/mediaType.js';
 import { fileKindOf, openableMime } from '../v2/fileKind.js';
+import { fileOpenWords, FILE_NOT_HELD_ERRORS } from '../v2/circleFileView.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -1051,7 +1053,7 @@ function renderMediaCard(rendered, state, ctx) {
  * @param {object} a
  * @param {(line: object|string) => Promise<{bytes: Uint8Array, media?: object}>} a.openFull
  * @param {object|string} a.line   the blob-gateway manifest line (the chip carries it)
- * @param {string} [a.mime]        writer-asserted mime (layout hint / Blob type)
+ * @param {string} [a.mime]        writer-asserted mime (a layout hint only; the Blob type comes from the bytes)
  * @param {string} [a.alt]         alt text for the full <img>
  * @param {(k: string) => string} [a.t]  translate fn (chrome strings)
  * @returns {{ close: () => void }}
@@ -1110,8 +1112,9 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
       if (closed) return;
       const bytes = res?.bytes;
       if (!bytes || bytes.length === 0) throw new Error('empty full-image read');
-      // what the poster declared is clamped to the one list first: anything else downloads, never renders (openableMime)
-      const fileMime = openableMime(res?.media?.mime ?? mime);
+      // a picture is known by its bytes, whatever the poster declared (imageMime); anything else is clamped to the one
+      // list first: what is not on it downloads, never renders (openableMime)
+      const fileMime = imageMime(bytes) ?? openableMime(res?.media?.mime ?? mime);
       // not a picture (fileKindOf): a PDF, a song or a text opens as itself, never as a broken image. A link the person
       // taps (a gesture, so no popup block) opens it in the browser; a song or voice note also plays here.
       if (fileKindOf(fileMime).kind !== 'picture') {
@@ -1140,18 +1143,25 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
       status.remove();
       sheet.appendChild(img);
     })
-    .catch(() => {
+    .catch((err) => {
       if (closed) return;
       status.className = 'cc-media-lightbox__status cc-media-lightbox__status--error';
-      status.textContent = tt('circle.media.view.error', "Couldn't open this image.");
+      // a file this device does not hold says what happened (asked of its poster, or nobody to ask), in the phone's
+      // words (fileOpenWords); any other failure stays the quiet notice
+      const error = err?.message;
+      status.textContent = FILE_NOT_HELD_ERRORS.includes(error)
+        ? tt(fileOpenWords({ error }).key, error)
+        : tt('circle.media.view.error', "Couldn't open this image.");
     });
 
   return { close };
 }
 
-/** File bytes → a URL a link or player can open: an object-URL where the runtime has one, else a data-URL. */
+/** File bytes → a URL a link or player can open: an object-URL where the runtime has one, else a data-URL. The type is
+ *  clamped to the one allowed list HERE (openableMime), whatever the caller passes: outside it the bytes download as
+ *  application/octet-stream, so a poster's text/html or image/svg+xml never opens in Basis's origin. */
 function fileUrlFromBytes(bytes, mime) {
-  const type = mime || 'application/octet-stream';
+  const type = openableMime(mime);
   if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
     try { return URL.createObjectURL(new Blob([bytes], { type })); } catch { /* data-URL below */ }
   }
@@ -1172,7 +1182,9 @@ function mediaImageFromBytes(doc, bytes, { mime, width, height, alt } = {}) {
   let src = null;
   try {
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
-      src = URL.createObjectURL(new Blob([bytes], mime ? { type: mime } : undefined));
+      // the URL's type comes from the bytes, never the sender's `mime`: a blob URL is this page's origin, and a
+      // sender's text/html or svg would run as a page of the app when the picture is opened in a tab of its own
+      src = URL.createObjectURL(new Blob([bytes], { type: pictureBlobType(bytes) }));
       // Stash the object-URL so a caller that owns the element's lifetime (the
       // full-image lightbox) can revoke it on close; the chip thumbnail lives
       // for the element's life so it never revokes.
@@ -1185,7 +1197,7 @@ function mediaImageFromBytes(doc, bytes, { mime, width, height, alt } = {}) {
     for (let i = 0; i < bytes.length; i += 0x8000) {
       bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     }
-    src = `data:${mime || 'application/octet-stream'};base64,${btoa(bin)}`;
+    src = `data:${pictureBlobType(bytes)};base64,${btoa(bin)}`;
   }
   img.src = src;
   return img;

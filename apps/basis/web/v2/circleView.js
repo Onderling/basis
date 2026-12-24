@@ -37,6 +37,7 @@
 
 import { actionsForStreamRow } from '../../src/v2/streamActions.js';
 import { taskStatusShown } from '../../src/v2/taskRows.js';
+import { paintItemLine } from './itemDeliveryLine.js';
 import { chatComposerVisible } from '../../src/v2/circleTabs.js';
 import { alphaViewModes } from '../../src/v2/alphaSurface.js';
 import { deliveryPresentation } from '../../src/v2/deliverySettings.js';
@@ -69,6 +70,7 @@ import { timeWords } from '../../src/v2/whenWords.js';
 export function renderCircleView(container, {
   circle = {},
   itemDeliveryOf = null,   // (item) => the line under an item written here that has not left this device (followItemDelivery)
+  taskItemOf = null,   // (row) => the item a tasks tab row stands for, as the line is asked (the shared taskRowItem)
   noRelay = false,   // this device knows no relay: the composer says the message waits
   rows = [],
   onBack,
@@ -402,6 +404,7 @@ export function renderCircleView(container, {
       tasks: Array.isArray(tasks) ? tasks : [],
       tr, onAction, onAddTask, viewerWebid, viewerIsAdmin, availability,
       members: Array.isArray(members) ? members : [], revealPolicy,
+      deliveryOf: itemDeliveryOf, taskItemOf,
     });
   } else if (effectiveTab === 'lists') {
     listsTab?.render?.(body);
@@ -671,7 +674,7 @@ export function renderCircleView(container, {
  * The chips come from the SAME selector the chat stream uses (invariant #1/#3); the
  * host wires their taps (`onAction`) to the tasks agent + the mandate picker.
  */
-function renderTakenTab(body, { tasks = [], tr, onAction, onAddTask, viewerWebid = null, viewerIsAdmin = false, availability = null, members = [], revealPolicy = 'pairwise' } = {}) {
+function renderTakenTab(body, { tasks = [], tr, onAction, onAddTask, viewerWebid = null, viewerIsAdmin = false, availability = null, members = [], revealPolicy = 'pairwise', deliveryOf = null, taskItemOf = null } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'circle-view__taken';
 
@@ -730,6 +733,9 @@ function renderTakenTab(body, { tasks = [], tr, onAction, onAddTask, viewerWebid
       }
       card.appendChild(actRow);
     }
+    // a task added here that has not left this device says so, asked by the task's own id (the host's `taskItemOf`: the
+    // shared `taskRowItem`; the row's id is not the item's)
+    if (typeof taskItemOf === 'function') paintItemLine(card, taskItemOf(row), deliveryOf, tr);
     wrap.appendChild(card);
   }
   body.appendChild(wrap);
@@ -973,6 +979,12 @@ export function paintDeliveryChip(root, rowId, state, {
   return true;
 }
 
+/** The card's media with its View bound to the message's author: a file this device does not hold is asked of them. */
+function withPoster(media, posterRef) {
+  if (typeof media?.openFull !== 'function') return media ?? {};
+  return { ...media, openFull: (line) => media.openFull(line, { posterRef }) };
+}
+
 function renderBubble(row, {
   tr, onAction,
   // δ.2 — delivery-icon plumbing; all three are optional.
@@ -1091,7 +1103,8 @@ function renderBubble(row, {
     try {
       el.appendChild(renderToDom(
         { kind: 'embed-card', embed: cardEmbed, messageId: row.id, lifecycleState: 'live' },
-        { doc: document, media: media ?? {}, t: tr },
+        // the card's View asks the message's author for a file this device does not hold
+        { doc: document, media: withPoster(media, row.event?.actor ?? null), t: tr },
       ));
     } catch { /* placeholder-less failure — the text line stands */ }
   }

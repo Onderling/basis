@@ -1,7 +1,7 @@
 /**
- * WHAT THE ROOM SEES OF ME, SAID AS IT IS (two phones, 2026-12-23). With "Nobody" picked, the other phone showed only "1
- * more here" and no name, as designed, yet this phone's own line still said "You appear here as Noa." The line now comes
- * from one shared function that knows the level: under Nobody it says the room sees no name.
+ * WHAT THE ROOM SEES OF ME, SAID AS IT IS (two phones, 2026-12-23). With "Nobody" picked, this phone's own line still
+ * said "You appear here as Noa." The line now comes from one shared function that knows the level. Under Nobody the
+ * device hides like Quiet (not seen, and seeing nobody), and the line says that (2026-12-24).
  */
 import { describe, it, expect } from 'vitest';
 import { nearbyAppearLine, nearbyRoomSelfView } from '../../src/v2/nearbyIdentity.js';
@@ -40,5 +40,25 @@ describe('the own line in the Nearby room', () => {
   it('the Nobody line has words in both languages', () => {
     expect(textOf(EN, 'circle.nearbyScreen.as_self_nobody')).toBeTruthy();
     expect(textOf(NL, 'circle.nearbyScreen.as_self_nobody')).toBeTruthy();
+  });
+
+  it('the Nobody line says what the screen does: appearing as nobody hides (not seen, and seeing nobody)', async () => {
+    // Under Nobody the screen hides like Quiet (nearbyScreen `hidingNow`): no link is opened or kept, so the room shows
+    // nobody, not "one more person", and this device sees nobody either (two phones, 2026-12-24).
+    const { createNearbyScreen } = await import('../../src/v2/nearbyScreen.js');
+    const hiding = [];
+    const screen = createNearbyScreen({
+      control: { set: (s) => ({ requested: s, effective: s }), report: () => null, setHiding: (on) => hiding.push(on) },
+      levelChosen: () => true, roomLevel: async () => 'none', t: (k) => k,
+    });
+    screen.open(); await new Promise((r) => setTimeout(r, 0));
+    expect(hiding.at(-1), 'the screen hides under Nobody').toBe(true);
+    screen.close();
+    const en = textOf(EN, 'circle.nearbyScreen.as_self_nobody');
+    const nl = textOf(NL, 'circle.nearbyScreen.as_self_nobody');
+    expect(en).not.toMatch(/one more person/);
+    expect(en).toMatch(/you see nobody/);
+    expect(nl).not.toMatch(/nog iemand/);
+    expect(nl).toMatch(/ziet ook niemand/);
   });
 });

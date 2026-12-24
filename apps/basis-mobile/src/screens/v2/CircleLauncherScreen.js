@@ -97,7 +97,7 @@ import {
   // the small kind chip on a conversation item (the shared item-kind vocabulary)
   itemKindChip,
   // Taken (tasks) tab — task-store item → stream-row projection (shared web≡mobile).
-  buildTaskRows, taskStatusShown,
+  buildTaskRows, taskStatusShown, taskRowItem,
   // the /transports line (the mode by its label; shared with web)
   transportsStatusLine,
   // per-circle bottom tabs from policy.features (v2 §1).
@@ -228,7 +228,9 @@ import { pickRowText } from '../../../../basis/src/v2/rowText.js';
 import { makeOpAvailability, adminStateOf } from '../../../../basis/src/v2/opAvailability.js';
 import { composerReplyToStream } from '../../../../basis/src/v2/composerReply.js';
 import { cardSummary } from '../../../../basis/src/v2/cardSummary.js';
-import { mountPhoneAppOps } from '../../core/phoneAppOps.js';   // the lists + basis's ops on the waist, composed once
+import { mountPhoneAppOps } from '../../core/phoneAppOps.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + basis's ops on the waist, composed once
 import { openFilePicker as openMobileFilePicker } from '../../core/filePicker.js';
 import { QrCodeView } from '@onderling/react-native/qr/view';
 import { buildCircleInviteUri } from '../../../../basis/src/v2/circleInvite.js';
@@ -264,7 +266,7 @@ import CircleMandatePicker from './CircleMandatePicker.js';
 import { buildCircleLlmProviders } from '../../../../basis/src/v2/circleLlmProviders.js';
 import { createClarifyingDispatch } from '../../../../basis/src/v2/clarifyingDispatch.js';
 // the shared confirm gate at the dispatch waist (mobile presenter: Alert.alert, destructive style).
-import { runConfirmGate, alertConfirmPresenter } from '../../core/confirmDispatch.js';
+import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
 import { createUserLlmDefaultStore, asyncStorageUserLlmIo } from '../../../../basis/src/v2/userLlmDefault.js';
 import { buildUserLlmRuntime, validateUserLlmConfig, ownModelOf, ownRouteOf } from '../../../../basis/src/v2/userLlmRuntime.js';
 import { t, lang } from '../../core/localisation.js';
@@ -323,7 +325,7 @@ import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/p
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
-import { circleAvailabilityFor } from '../../../../basis/src/v2/opAvailability.js';
+import { circleAvailabilityFor, viewerAdminState } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
 import { isPairCircleId } from '../../../../basis/src/v2/pairCircleId.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../../../basis/src/v2/onboardingStrip.js';
@@ -2383,6 +2385,8 @@ export default function CircleLauncherScreen({
         </Modal>
   );
   const page = (() => {
+  // who this device is in a circle the "+" reads (a persona's circle: the persona), for the role the roster gives it there
+  const plusSelfIn = (cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } };
   // the pins as they can be painted now (a bookmark only while its circle is the person's and shows the op there)
   useEffect(() => {
     if (!plusOpen) return;
@@ -2392,7 +2396,7 @@ export default function CircleLauncherScreen({
       const manifests = buildManifestsByOrigin();
       const sources = [...new Set(Object.values(manifests))].map((manifest) => ({ manifest }));
       const ids = [...new Set(pins.filter((p) => p.kind === 'bookmark').map((p) => p.circleId))];
-      const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleAvailabilityFor(cid, { policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null)])));
+      const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleAvailabilityFor(cid, { isAdmin: await viewerAdminState(cid, { callSkill: bundle?.callSkill, self: plusSelfIn(cid) }), policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null)])));
       const entries = attachEntriesFor({ manifestsByOrigin: manifests });
       const mine = (circles ?? []).filter((c) => c?.id && !isPairCircleId(c.id));
       const view = paintablePins(pins, { circles: mine, availabilityOf: (cid) => avs[cid] ?? null, ownActIds: PLUS_ACTS.map((x) => x.id) }).map((p) => {
@@ -2443,7 +2447,8 @@ export default function CircleLauncherScreen({
     return Promise.all((circles ?? []).filter((c) => c?.id && !isPairCircleId(c.id)).map(async (c) => ({
       // `unnamed`: no name reached this circle yet (its name is the placeholder): the "+" waits for the real one (web twin)
       id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: manifests,
-      availability: await circleAvailabilityFor(c.id, { policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null),
+      // the viewer named (an admin-only act only for an admin; unknown keeps it out): web twin `plusCircles`
+      availability: await circleAvailabilityFor(c.id, { isAdmin: await viewerAdminState(c.id, { callSkill: bundle?.callSkill, self: plusSelfIn(c.id) }), policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null),
       lists: await circleListsFor((app, op, args = {}) => bundle?.callSkill?.(app, op, { ...args, circleId: c.id })).catch(() => []),
     })));
   };
@@ -3928,6 +3933,9 @@ function CircleDetail({
   // uses. Loads lazily when the tab opens; `tasksReloadTick` forces a refresh after a task
   // op or an /addtask turn. The explicit circleId scopes the read (basis is multi-pod).
   const [circleTasks, setCircleTasks] = useState([]);
+  // a task added here that has not left this device says so on the tasks tab (shared: followItemDelivery), asked by the
+  // task's own id (`taskRowItem`: the row's id is not the item's); a new function when a line moves, so the tab repaints
+  const taskDeliveryOf = useItemDeliveryOf(circle?.id ?? null);
   const [tasksReloadTick, setTasksReloadTick] = useState(0);
   useEffect(() => {
     if (activeTab !== 'tasks' || !circle?.id || typeof rawCallSkill !== 'function') return undefined;
@@ -4115,6 +4123,22 @@ function CircleDetail({
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
   }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  // the "+" form's choosers: a field that names a thing already here (the list an entry goes on) offers THIS circle's,
+  // through the shared fetcher, never a typed name (web twin: openAttachEntryForm's pickerFetcher)
+  const [attachChoices, setAttachChoices] = useState(null);
+  useEffect(() => {
+    setAttachChoices(null);
+    if (!attachForm || typeof rawCallSkill !== 'function') return undefined;
+    let alive = true;
+    const origin = attachForm.appOrigin ?? 'basis';
+    const declared = (manifestsByOrigin?.[origin]?.operations ?? basisManifest.operations).find((o) => o.id === attachForm.opId) ?? null;
+    const pickFrom = makePickerFetcher((app, op, a = {}) => rawCallSkill(app, op, { ...a, circleId: circle?.id ?? null }), origin, t);
+    const picked = (attachFormOp(attachForm, declared, t).params ?? []).filter((p) => p?.pickerSource);
+    Promise.all(picked.map(async (p) => [p.name, await pickFrom(p.pickerSource).catch(() => [])]))
+      .then((pairs) => { if (alive) setAttachChoices(Object.fromEntries(pairs)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [attachForm, rawCallSkill, manifestsByOrigin, circle?.id, t]);
   // "+ → File" (the entry declaring `via: 'media'`): sealed into THIS circle's media by the shared step web runs too,
   // then said in the conversation and fanned; never through the waist, which would make an unsealed folio card
   const circleAttachMedia = useCallback(async () => {
@@ -4298,7 +4322,7 @@ function CircleDetail({
     if (dispatch.kind === 'needsConfirm') {
       await runConfirmGate({
         route: dispatch, catalogue, t,
-        present: alertConfirmPresenter(Alert.alert),
+        present: windowConfirmPresenter,
         onCancelNotice: () => appendCircleMessage({ actor: 'bot', text: t('circle.confirm.cancelled') }),
         execute: executeResolved,
       });
@@ -5372,6 +5396,7 @@ function CircleDetail({
                       </Pressable>
                     ))}
                   </View>
+                  <ItemDeliveryLine presentation={taskDeliveryOf(taskRowItem(row))} itemId={row.taskId ?? ''} />
                 </View>
               ))
             )}
@@ -5383,9 +5408,10 @@ function CircleDetail({
           renderBubblesWithDayDividers(rows, t, {
             // a picture in the conversation opens with THIS circle's key
             mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
-            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
-            onOpenCardFile: async (card, text) => {
-              const read = await readCircleCardFile({ card, media: circleMedia, text });
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); a file this phone does not
+            // hold is asked of the member who posted it (the message's author); one that cannot open says why
+            onOpenCardFile: async (card, text, posterRef) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text, circleId: circle?.id ?? null, posterRef, callSkill: pinboardCall });
               const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
               if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
             },
@@ -5569,6 +5595,7 @@ function CircleDetail({
             op={attachFormOp(attachForm, (manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
               .find((o) => o.id === attachForm.opId) ?? null, t)}
             callSkill={async (app, opId, args) => runComposerOp(opId, attachEntryArgs(attachForm, args), app)}   // a preset's fixed args ride along
+            choices={attachChoices}
             onClose={() => setAttachForm(null)}
             onDispatched={() => setAttachForm(null)}
           />
@@ -5802,7 +5829,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
         return (
           <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
             disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
-            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
             {picture?.thumbUri ? (
               <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
                 accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />

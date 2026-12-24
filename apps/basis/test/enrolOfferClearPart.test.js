@@ -5,22 +5,23 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Bootstrap } from '@onderling/core';
-import { encodeEnrollOffer, parseEnrollOffer, sealOfferPersonas, openOfferPersonas, offerWithPersonaCircles } from '../src/v2/enrollOffer.js';
+import { encodeEnrollOffer, parseEnrollOffer, sealOfferPart, openOfferPersonas, offerWithPersonaCircles } from '../src/v2/enrollOffer.js';
 
 const { bootstrap: root, mnemonic: PHRASE } = Bootstrap.create();
 const personas = [
   { id: 'p-0123456789ab', name: 'Werk', circles: [{ id: 'werk-circle', handle: 'ann', address: 'addr-werk-1' }, { id: 'werk-2', address: 'addr-werk-2' }] },
   { id: 'p-ba9876543210', name: 'Buurt', circles: [{ id: 'buurt-circle', address: 'addr-buurt-1' }] },
 ];
-const clearBody = (uri) => JSON.stringify({ ...parseEnrollOffer(uri), personasSealed: undefined });
+const seal = (list) => sealOfferPart(root.deriveAgentSeed('recovery-seal'), { personas: list });
+const clearBody = (uri) => JSON.stringify({ ...parseEnrollOffer(uri), sealed: undefined });
 
 describe('the enrol offer\'s clear part', () => {
   it('the sealed part has the same length with no personas and with several (padded)', () => {
-    expect(sealOfferPersonas(root, []).length).toBe(sealOfferPersonas(root, personas).length);
+    expect(seal([]).length).toBe(seal(personas).length);
   });
 
   it('names no persona, no persona\'s circle and no address of one in the clear', () => {
-    const uri = encodeEnrollOffer({ circles: [{ id: 'thuis', address: 'addr-thuis' }], personasSealed: sealOfferPersonas(root, personas) });
+    const uri = encodeEnrollOffer({ circles: [{ id: 'thuis', address: 'addr-thuis' }], sealed: seal(personas) });
     const clear = clearBody(uri);
     for (const needle of ['p-0123456789ab', 'p-ba9876543210', 'Werk', 'Buurt', 'werk-circle', 'buurt-circle', 'addr-werk-1', 'addr-buurt-1']) {
       expect(clear.includes(needle), needle).toBe(false);
@@ -29,7 +30,7 @@ describe('the enrol offer\'s clear part', () => {
   });
 
   it('an offer may be sealed-only (all circles under personas); the phrase opens it, with each persona\'s circles', () => {
-    const uri = encodeEnrollOffer({ circles: [], personasSealed: sealOfferPersonas(root, personas) });
+    const uri = encodeEnrollOffer({ circles: [], sealed: seal(personas) });
     const parsed = parseEnrollOffer(uri);
     expect(parsed.ok).toBe(true);
     expect(parsed.circles).toEqual([]);
@@ -41,7 +42,7 @@ describe('the enrol offer\'s clear part', () => {
   });
 
   it('the new device\'s own stash: the PICKED personas\' circles, tagged with their persona, and no other', () => {
-    const uri = encodeEnrollOffer({ circles: [{ id: 'thuis', address: 'addr-thuis' }], personasSealed: sealOfferPersonas(root, personas) });
+    const uri = encodeEnrollOffer({ circles: [{ id: 'thuis', address: 'addr-thuis' }], sealed: seal(personas) });
     const widened = parseEnrollOffer(offerWithPersonaCircles(uri, PHRASE, ['p-0123456789ab']));
     expect(widened.circles.map((c) => [c.id, c.persona ?? null])).toEqual([['thuis', null], ['werk-circle', 'p-0123456789ab'], ['werk-2', 'p-0123456789ab']]);
     expect(offerWithPersonaCircles(uri, PHRASE, []), 'nothing picked: nothing to add').toBe(null);

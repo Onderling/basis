@@ -219,7 +219,7 @@ export function renderVandaagCustomise(body, { foot = null, model, t, onAct, ui 
             choices.appendChild(r);
           }
         }
-        choices.appendChild(btn(tr('circle.vandaag.remove_from_page'), 'cc-btn--ghost is-danger', () => { setUi({ open: null, openAfter: null }); onAct?.('remove', base); }, { act: 'remove' }));
+        choices.appendChild(btn(tr('circle.vandaag.remove_from_page'), 'cc-btn--danger', () => { setUi({ open: null, openAfter: null }); onAct?.('remove', base); }, { act: 'remove' }));
         sec.appendChild(choices);
       }
     },

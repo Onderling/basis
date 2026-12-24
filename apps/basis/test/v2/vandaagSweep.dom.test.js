@@ -43,7 +43,7 @@ describe('the customise sheet', () => {
       expect(nl.vandaag[leaf]?.text, key).toBeTruthy();
     }
   });
-  it('an open block paints a heading over each choice; its Remove is the red text button (the window as drawn)', () => {
+  it('an open block paints a heading over each choice; its Remove is the danger shape, never a text button', () => {
     const m = customiseModel(book);
     const tasks = m.blocks.find((b) => b.type === 'tasks');
     const el = renderVandaagCustomise(document.createElement('div'), { model: m, t, onAct: () => {}, ui: { open: tasks.blockId, list: null, renaming: false } });
@@ -51,7 +51,8 @@ describe('the customise sheet', () => {
       .toEqual(expect.arrayContaining(['circle.vandaag.control_scope', 'circle.vandaag.control_within']));
     const removes = [...el.querySelectorAll('[data-act="remove"]')];
     expect(removes).toHaveLength(1);
-    expect(removes[0].className).toMatch(/cc-btn--ghost is-danger/);
+    expect(removes[0].className).toMatch(/\bcc-btn--danger\b/);
+    expect(removes[0].className).not.toMatch(/cc-btn--ghost/);
   });
   it('the Vandaag trigger is called "Aanpassen"', () => {
     expect(nl.vandaag.customise.text).toBe('Aanpassen');

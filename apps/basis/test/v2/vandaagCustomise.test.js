@@ -159,7 +159,7 @@ describe('the web window (web/v2/vandaagCustomise.js)', () => {
     expect(onUi).toHaveBeenLastCalledWith(expect.objectContaining({ open: cal.blockId }));
   });
 
-  it('an open block: a short choice per few options, "Circles: all" as a row, and Remove in red', async () => {
+  it('an open block: a short choice per few options, "Circles: all" as a row, and Remove as the danger shape', async () => {
     const calOf = (m) => m.blocks.find((b) => b.type === 'calendar');
     const { body, model, onAct, onUi } = await paint({ ui: (m) => ({ open: calOf(m).blockId }) });
     const cal = calOf(model);
@@ -177,7 +177,9 @@ describe('the web window (web/v2/vandaagCustomise.js)', () => {
     expect(onUi).toHaveBeenLastCalledWith(expect.objectContaining({ list: { kind: 'block', blockId: cal.blockId, control: 'circleIds' } }));
     const remove = choices.querySelector('[data-act="remove"]');
     expect(remove.textContent).toBe('circle.vandaag.remove_from_page');
-    expect(remove.className).toMatch(/is-danger/);
+    // a shape with its word, never a text button, so a person's own colour beside it still differs by shape
+    expect(remove.className).toMatch(/\bcc-btn--danger\b/);
+    expect(remove.className).not.toMatch(/cc-btn--ghost/);
     remove.click();
     expect(onAct).toHaveBeenLastCalledWith('remove', expect.objectContaining({ blockId: cal.blockId }));
   });

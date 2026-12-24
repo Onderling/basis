@@ -323,8 +323,8 @@
 .vandaag-customise__name { flex: 1; min-width: 0; }
 .vandaag-customise__tick { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .vandaag-customise__foot-left { margin-right: auto; }
-/* a red text button: what destroys, said in a row (the danger kind without its fill) */
-.cc-btn--ghost.is-danger { color: var(--danger); }
+/* Remove is a shape with its word, never a text button: it starts its own line under the choices */
+.vandaag-customise__choices > .cc-btn--danger { margin-top: 8px; }
 .circle-tile { position: relative; }
 /* P6.3 — unread badge (board 5A): small red circle with the count. */
 /* a circle an admin removed you from: kept, quieter, marked, until you close it */

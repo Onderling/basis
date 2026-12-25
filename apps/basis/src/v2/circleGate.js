@@ -217,7 +217,8 @@ const GATE_RULES = [
   // "melk is gedaan", "melk gedaan": tick it; a question that ends the same way ("wat is er gedaan") is no item (the
   // gate's own question openers decide, `_help.questions`)
   { id: 'lists.markListItemDone.stated', name: 'lists:markListItemDone(stated)', build: (m, text) => {
-    const item = String(m.item ?? '').trim();
+    // the item by its own words: quotes around it are the line's ('mark "lamp vervangen" done')
+    const item = String(m.item ?? '').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/gu, '').trim();
     // a line that ends in "?" asks ("is dinner done?"), in any language
     if (/\?\s*$/u.test(String(text ?? ''))) return null;
     // the openers' first words ("wat", "hoe", "waar", "what", …): a line that starts like a question is none

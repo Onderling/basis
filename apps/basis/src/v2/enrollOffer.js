@@ -222,17 +222,23 @@ export function pickByNames(listed = [], names = [], { withDefault = true } = {}
  *   device shares every circle address with the one showing the offer, so nothing in a circle introduces them; and a
  *   device address is on no roster. The epoch in the clear would tell anyone with a photo of the code how many full
  *   devices were ever revoked.
- * Both go in ONE box, packed (core `packValue`), to a key from the RECOVERY SEAL: every phrase ceremony leaves the seal on
- * every device (root or delegated: either can offer), and the phrase typed on the new device re-derives it. Two boxes,
- * each JSON padded to 512 bytes, made the offer too big for any QR at 23 circles (the phone walk, 2026-12-24). */
+ * Both go in ONE box, packed (core `packValue`); two boxes, each JSON padded to 512 bytes, made the offer too big for any
+ * QR at 23 circles (the phone walk, 2026-12-24). ITS KEY FOLLOWS THE LEVEL of what is in it:
+ * - with the personas (the root resident): a key from the RECOVERY SEAL and the ROOT (`enroll-personas`) together. The
+ *   seal alone is on every device, a lost delegated one too: with it and a photo of a later code anyone would read
+ *   every persona. The personas stay at the root's level, where they were before the one box.
+ * - without them (a delegated device offers no persona): the seal's key alone, so that device can still offer.
+ * The new device has the phrase, derives both, and opens with the one that fits. */
 const SEALED_LABEL = 'enroll-sealed';
+const PERSONAS_LABEL = 'enroll-personas';
 /** The sealed part's plaintext is padded to a multiple of this many bytes. 256: the code goes from the person's own
  *  screen to their own new device, and what a step of 256 tells a camera over the shoulder is a rough size (a few
  *  personas or many), never who; smaller would say more, and 512 made the code too big at 23 circles. */
 const SEALED_STEP = 256;
 const bytesB64 = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const bytesFrom = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0));
-const sealedKey = (sealSeed) => nacl.hash(new Uint8Array([...sealSeed, ...new TextEncoder().encode(SEALED_LABEL)])).slice(0, 32);
+/** The box's key: the seal's alone, or (`rootPart`: the root's `enroll-personas` seed) the seal's and the root's together. */
+const sealedKey = (sealSeed, rootPart = null) => nacl.hash(new Uint8Array([...sealSeed, ...(rootPart ?? []), ...new TextEncoder().encode(SEALED_LABEL)])).slice(0, 32);
 
 /**
  * Seal the offer's private part.
@@ -242,10 +248,17 @@ const sealedKey = (sealSeed) => nacl.hash(new Uint8Array([...sealSeed, ...new Te
  *   the person's personas, with the root resident; null on a device without it (none sealed)
  * @param {Record<string, object>} [o.records]  self id → this device's delegation record under it
  * @param {Record<string, number>} [o.epochs]  persona id → its current circle-root epoch (what a new device is handed)
- * @returns {string|null}
+ * @param {{deriveAgentSeed: Function}|null} [o.root]  the resident root: required with `personas` (the key is then the
+ *   seal's and the root's), never asked without them
+ * @returns {string|null}  null also for personas without the root: never sealed under the weaker key
  */
-export function sealOfferPart(sealSeed, { personas = null, records = {}, epochs = {} } = {}) {
+export function sealOfferPart(sealSeed, { personas = null, records = {}, epochs = {}, root = null } = {}) {
   if (!(sealSeed instanceof Uint8Array) || sealSeed.length < 32) return null;
+  let rootPart = null;
+  if (personas != null) {
+    try { rootPart = root?.deriveAgentSeed?.(PERSONAS_LABEL) ?? null; } catch { rootPart = null; }
+    if (!(rootPart instanceof Uint8Array) || rootPart.length < 32) return null;
+  }
   const p = Array.isArray(personas) ? personas.filter((x) => x && typeof x.id === 'string' && x.id).map((x) => ({
     id: x.id, ...(typeof x.name === 'string' && x.name ? { name: x.name } : {}),
     // the persona's circles, as the clear part lists the default's: id, handle, this device's address there
@@ -262,7 +275,7 @@ export function sealOfferPart(sealSeed, { personas = null, records = {}, epochs 
   new DataView(plain.buffer).setUint32(0, body.length);
   plain.set(body, 4);
   const nonce = nacl.randomBytes(24);
-  const box = secretboxSeal(plain, nonce, sealedKey(sealSeed));
+  const box = secretboxSeal(plain, nonce, sealedKey(sealSeed, rootPart));
   const out = new Uint8Array(nonce.length + box.length);
   out.set(nonce); out.set(box, nonce.length);
   return bytesB64(out);
@@ -275,7 +288,10 @@ function openOfferPart(uri, mnemonic) {
   try {
     const root = Bootstrap.fromMnemonic(String(mnemonic ?? '').trim());
     const raw = bytesFrom(parsed.sealed);
-    const opened = secretboxOpen(raw.slice(24), raw.slice(0, 24), sealedKey(root.deriveAgentSeed(RECOVERY_SEAL_LABEL)));
+    const seal = root.deriveAgentSeed(RECOVERY_SEAL_LABEL);
+    // the root's level first (a box with personas), then the seal's (a delegated device's): the one that fits opens it
+    const opened = secretboxOpen(raw.slice(24), raw.slice(0, 24), sealedKey(seal, root.deriveAgentSeed(PERSONAS_LABEL)))
+      ?? secretboxOpen(raw.slice(24), raw.slice(0, 24), sealedKey(seal));
     if (!opened || opened.length < 4) return null;
     const n = new DataView(opened.buffer, opened.byteOffset, opened.byteLength).getUint32(0);
     if (n > opened.length - 4) return null;

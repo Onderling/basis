@@ -12,7 +12,7 @@ const personas = [
   { id: 'p-0123456789ab', name: 'Werk', circles: [{ id: 'werk-circle', handle: 'ann', address: 'addr-werk-1' }, { id: 'werk-2', address: 'addr-werk-2' }] },
   { id: 'p-ba9876543210', name: 'Buurt', circles: [{ id: 'buurt-circle', address: 'addr-buurt-1' }] },
 ];
-const seal = (list) => sealOfferPart(root.deriveAgentSeed('recovery-seal'), { personas: list });
+const seal = (list) => sealOfferPart(root.deriveAgentSeed('recovery-seal'), { personas: list, root });
 const clearBody = (uri) => JSON.stringify({ ...parseEnrollOffer(uri), sealed: undefined });
 
 describe('the enrol offer\'s clear part', () => {

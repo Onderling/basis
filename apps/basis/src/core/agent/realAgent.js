@@ -4706,7 +4706,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       const epochs = {};
       for (const [pid, rt] of personas) if (Number.isInteger(rt?.circleRoot?.epoch)) epochs[pid] = rt.circleRoot.epoch;
       // the personas and this device's records in ONE box (`sealOfferPart`: why one, and why its step)
-      const sealed = sealOfferPart(recoverySealSeed, { personas: personaList, records: ownRecords, epochs });
+      // the personas at the root's level (the key from the seal AND the root), the records alone at the seal's
+      const sealed = sealOfferPart(recoverySealSeed, { personas: personaList, records: ownRecords, epochs, root: personaList ? ownerRoot : null });
+      if (!sealed) return [DataPart({ ok: false, error: 'offer-failed' })];
       const uri = encodeEnrollOffer({ relays: relayUrl ? [relayUrl] : [], circles, sealed });
       return [DataPart({ ok: true, uri, circles: circles.length })];
     } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'offer-failed' })]; }

@@ -336,6 +336,15 @@ export function createPlusDoor({
     const said = typeof r?.message === 'string' ? r.message : typeof r?.reply === 'string' ? r.reply : null;
     return r?.ok === false ? { error: (typeof r.error === 'object' ? r.error?.message : r.error) || t('circle.vandaag.plus_line_unread') } : said ? { done: said } : unread();
   };
+  /** The card for a setting of this conversation a model picked, or null for a value the op does not have. `thread`: the
+   *  conversation it stood in, so the yes changes that one. */
+  const settingCard = (e, args = {}, thread = threadId) => {
+    const p = e?.op?.params?.[0];
+    const value = p ? args?.[p.name] : undefined;
+    if (!p || !(p.of ?? []).includes(value)) return null;
+    return { line: currentLine, to: [{ circleId: OWN_DEVICES_SCOPE, name: '', own: true }], setting: e.op.id, value, thread, door: 'model',
+      command: { appOrigin: e.appOrigin, opId: e.op.id, args: { [p.name]: value } } };
+  };
   // what the "+" could place nowhere: marked (never a field on the answer the sheets paint) so `read` notes it
   const placedNowhere = new WeakSet();
   const unread = () => { const r = { error: t('circle.vandaag.plus_line_unread') }; placedNowhere.add(r); return r; };
@@ -392,8 +401,13 @@ export function createPlusDoor({
     const cmd = typeof input === 'object' && input ? input : null;
     // above this persona's ceiling: refused, whichever way it came in (a slash line, a phrase, the model's pick)
     if (cmd && overCeiling(cmd.opId)) { outcome = { error: t('circle.vandaag.plus_ceiling_refused') }; return; }
-    // the conversation's own settings (memory mode, language): the door's ops, run at once (they change no thing of
-    // the person's, only how this thread talks; forgetting it is slash only and never a model's tool)
+    // the conversation's own settings (memory mode, language): the door's ops. The person's own command runs at once; a
+    // MODEL's pick is a card, since the memory is what the "+" keeps of them (forgetting it is never a model's tool)
+    if (cmd && DOOR_OP_IDS.has(cmd.opId) && (ctx?.door ?? lineDoor) === 'model') {
+      const card = settingCard(entryOf(cmd.opId), cmd.args, ctx?.id ?? threadId);
+      outcome = card ? { card } : unread();
+      return;
+    }
     if (cmd && DOOR_OP_IDS.has(cmd.opId)) { outcome = await runDoorOp(cmd.opId, cmd.args ?? {}, ctx?.id ?? threadId); return; }
     // only the acts that MAKE something: a line is never read as "open a door" (feedback runs from its button)
     const act = cmd && acts.find((a) => a.opId === cmd.opId && !actRunsAtOnce(a));
@@ -629,10 +643,11 @@ export function createPlusDoor({
     },
     /**
      * A run with no new line (the pick on the which-circle card): what it answered is kept in THIS conversation's
-     * thread, as a read's answer is. `run` returns `{error, done}`.
+     * thread, as a read's answer is. `run` returns `{error, done}`. A card for a setting of the conversation (`card`) is
+     * run here: the setting is this door's, and no shell has a way to it.
      */
-    async exchange(opts = {}, run) {
-      const r = await run();
+    async exchange(opts = {}, run, card = null) {
+      const r = card?.setting ? { error: null, done: null, ...(await runDoorOp(card.setting, card.command?.args ?? {}, card.thread ?? undefined)) } : await run();
       const thread = threadIdFor(setOf(opts).set);
       const said = plusAnswerLine({ error: r?.error ?? null, done: r?.done ?? null, t });
       if (memory && thread && said) memory.remember(thread, 'system', said);

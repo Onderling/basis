@@ -48,3 +48,33 @@ test('the look and dark, by the command: painted at once, put back, and kept ove
   await expect(html).toHaveAttribute('data-theme', 'dark');
   expect(errs).toEqual([]);
 });
+
+// WHAT THE PERSON'S OWN MODEL PICKS, on the real page (a stand-in model behind the real model interface): the look changes at
+// once with Undo; the conversation's memory is a card, and nothing changes before its yes.
+test('the own model picks: the look at once, the memory of the conversation only after a yes', async ({ page }) => {
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
+  await page.addInitScript((script) => { window.__onderlingTestModel = { script }; }, [
+    { when: 'thema wat donkerder', toolCall: { id: 'setAppearance', args: { mode: 'dark' } } },
+    { when: 'niets meer van dit gesprek', toolCall: { id: 'assistant-memory', args: { mode: 'off' } } },
+  ]);
+  await page.goto('/');
+  await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
+  await page.locator('.circle-vandaag__plus').dblclick();
+  const say = async (line) => { await page.locator('.circle-vandaag-plus__line').fill(line); await page.locator('.circle-vandaag-plus__line').press('Enter'); };
+  const card = page.locator('.circle-vandaag-plus__card');
+
+  await say('kan het thema wat donkerder');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark', { timeout: 15_000 });
+  await card.locator('.circle-vandaag-plus__card-no').click();
+
+  await say('ik wil dat je niets meer van dit gesprek bewaart');
+  await expect(card).toContainText('Stop keeping this conversation', { timeout: 15_000 });
+  await card.locator('.circle-vandaag-plus__card-no').click();
+  await expect(page.locator('.circle-vandaag-plus__turn--assistant').last(), 'Cancel: said, and the conversation is still kept').toContainText('not done');
+
+  await say('ik wil dat je niets meer van dit gesprek bewaart');
+  await card.locator('.circle-vandaag-plus__card-in').click();
+  await expect(page.locator('.circle-vandaag-plus'), 'it says what changed').toContainText('I no longer keep this conversation', { timeout: 15_000 });
+  expect(errs, errs.join('\n')).toEqual([]);
+});

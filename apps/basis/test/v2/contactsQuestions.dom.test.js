@@ -18,14 +18,14 @@ describe('the questions section', () => {
     expect(paint([]).querySelector('.cc-questions')).toBeNull();
   });
 
-  it('a row says who asked and where, about what, and the question; an open one has three acts', () => {
+  it('a row says who asked and where, about what, and the question; an open one has four acts', () => {
     const el = paint([ask()]);
     expect(el.querySelector('.cc-questions .cc-requests__title').textContent).toBe('circle.contacts.questions.title');
     const row = el.querySelector('[data-question="q1"]');
     expect(row.querySelector('.cc-requests__name').textContent).toBe('circle.contacts.questions.from:{"name":"Ann","circle":"Straat"}');
     expect(row.querySelector('.cc-questions__about').textContent).toBe('circle.contacts.questions.about:{"offering":"Fietsen maken"}');
     expect(row.querySelector('.cc-requests__line').textContent).toBe('Kun je mijn band plakken?');
-    expect([...row.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['accept', 'answer', 'decline']);
+    expect([...row.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['accept', 'answer', 'decline-told', 'decline']);
     expect([...row.querySelectorAll('button')].every((b) => b.classList.contains('cc-btn'))).toBe(true);
   });
 

@@ -4434,7 +4434,7 @@ export function buildSkills({
       visibility:  'authenticated',
     }),
 
-    /** decideOfferingAsk({id, verdict: accept|answer|decline, text?, persona?}) — the person's answer, as state on the row. */
+    /** decideOfferingAsk({id, verdict: accept|answer|decline-told|decline, text?, persona?}) — the person's answer, as state on the row. */
     defineSkill('decideOfferingAsk', async ({ parts }) => {
       const a = dataArgs(parts);
       if (!bundle?.offeringAsks) return { error: 'no-contacts' };

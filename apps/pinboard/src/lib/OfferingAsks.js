@@ -11,9 +11,12 @@
  * and box write the SAME row and a repeat is that row. At most ONE open question per member per offering: a second
  * one updates the first row. A question after a closed one is a new row.
  *
+ * THE OTHER SIDE, what this person asked someone else, is a row of the same type with `to` on it: the address in that
+ * circle the question was sent to. An answer is taken only when such a row is open and comes from that address; taking
+ * it closes the row. It is a row and not a list in memory, so it holds after a restart and on the person's other device.
+ *
  * What decides that a question MAY be kept (is the sender a member of that circle, is the offering shown and may it be
- * asked about) is not here: this module keeps what it is handed. Until the receiving side is built, only tests hand it
- * anything.
+ * asked about) is not here: this module keeps what it is handed, by basis's `offeringAskTurn.js` behind the contact door.
  */
 
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
@@ -24,8 +27,8 @@ export const OFFERING_ASK_TEXT_MAX_BYTES = param({ key: 'pinboard.offeringAskTex
 /** An offering is named by its key: the first characters of its text (`offeringKeyFor`). */
 export const OFFERING_ASK_KEY_LENGTH = 40;
 
-/** What the person can do with a question, and the state each leaves it in. */
-export const OFFERING_ASK_VERDICTS = Object.freeze({ accept: 'accepted', answer: 'answered', decline: 'declined' });
+/** What the person can do with a question, and the state each leaves it in ('decline' is quiet; 'decline-told' is told to who asked). */
+export const OFFERING_ASK_VERDICTS = Object.freeze({ accept: 'accepted', answer: 'answered', 'decline-told': 'declined', decline: 'declined' });
 
 const ASK = 'offering-ask';
 const bytesOf = (s) => new TextEncoder().encode(String(s ?? '')).length;
@@ -63,7 +66,10 @@ export function createOfferingAsks({ store, selfFor = null, now = Date.now } = {
   if (typeof store !== 'function') throw new TypeError('offering asks: store required (the own-devices store)');
   const getStore = async () => store();
   const self = (persona) => (typeof selfFor === 'function' ? selfFor(persona ?? null) : { id: 'default', writer: 'me' });
-  const rowsOf = async (selfId) => ((await (await getStore()).listByType?.(ASK)) ?? []).filter((r) => r?.self === selfId);
+  const allRows = async () => (await (await getStore()).listByType?.(ASK)) ?? [];
+  const rowsOf = async (selfId) => (await allRows()).filter((r) => r?.self === selfId && !r.to);    // asked OF this self
+  const sentOf = async (selfId) => (await allRows()).filter((r) => r?.self === selfId && !!r.to);   // asked BY this self
+  const sentView = (row) => ({ ...view(row), to: row.to });
   const askRowId = (selfId, circleId, from, askId) => `${ASK}:${selfId}:${circleId}:${from}:${askId}`;
 
   // ONE WRITE AT A TIME PER SELF (a keep reads the self's open questions first)
@@ -75,6 +81,16 @@ export function createOfferingAsks({ store, selfFor = null, now = Date.now } = {
     settled.then(() => { if (turnsOf.get(key) === settled) turnsOf.delete(key); });
     return run;
   };
+
+  /**
+   * Can a question for this self, or one by it, be kept on this device now: is the self held here, does the store open?
+   * Asked before something is decided on the strength of a row that is not written yet.
+   */
+  async function ready({ persona = null } = {}) {
+    const me = self(persona);
+    if (!me) return false;
+    try { await rowsOf(me.id); return true; } catch { return false; }
+  }
 
   /**
    * Keep one question for this self. Whether it may be kept is the caller's to have checked.
@@ -98,6 +114,8 @@ export function createOfferingAsks({ store, selfFor = null, now = Date.now } = {
         ?? mine.find((r) => r.state === 'open' && r.from === who && r.circleId === circle && r.offering === key)
         ?? null;
       if (before && before.state !== 'open') return { kept: true, ask: view(before) };   // answered already: left as it is
+      // an earlier question that arrives late does not put its words back over the newer one
+      if (before && before.askId !== qid && (before.askedAt ?? 0) > askedAt) return { kept: true, ask: view(before) };
       const row = await (await getStore()).put({
         ...(before ? { createdAt: before.createdAt, createdBy: before.createdBy } : {}),
         type: ASK, id: before?.id ?? id, self: me.id, from: who, circleId: circle, offering: key, askId: qid,
@@ -144,5 +162,56 @@ export function createOfferingAsks({ store, selfFor = null, now = Date.now } = {
     });
   }
 
-  return { keep, list, get, decide };
+  /**
+   * Note a question this self puts to someone: `to` is their address in that circle. An open question to the same
+   * address about the same offering is the one updated, as it is on their side.
+   * @returns {Promise<{kept: true, ask: object} | {kept: false, reason: string}>}
+   */
+  async function noteSent({ to, circleId, offering, askId, text = '', persona = null } = {}) {
+    const whom = named(to); const circle = named(circleId); const what = named(offering); const qid = named(askId);
+    if (!whom || !circle || !what || !qid) return { kept: false, reason: 'invalid' };
+    const me = self(persona);
+    if (!me) return { kept: false, reason: 'no-self' };
+    const key = what.slice(0, OFFERING_ASK_KEY_LENGTH);
+    return inTurn(me.id, async () => {
+      const before = (await sentOf(me.id)).find((r) => r.state === 'open' && r.to === whom && r.circleId === circle && r.offering === key) ?? null;
+      const row = await (await getStore()).put({
+        ...(before ? { createdAt: before.createdAt, createdBy: before.createdBy } : {}),
+        type: ASK, id: before?.id ?? `${ASK}:${me.id}:sent:${circle}:${qid}`, self: me.id, from: me.writer, to: whom, circleId: circle,
+        offering: key, askId: qid, text: plain(text), askedAt: now(), state: 'open',
+      }, { by: me.writer });
+      return { kept: true, ask: sentView(row) };
+    });
+  }
+
+  /** What this self asked others, newest first. */
+  async function sent({ persona = null } = {}) {
+    const me = self(persona);
+    if (!me) return [];
+    return (await sentOf(me.id)).map(sentView).sort((a, b) => (b.askedAt ?? 0) - (a.askedAt ?? 0));
+  }
+
+  /**
+   * An answer arrived: the question it answers, closed by it; null when there is none (nothing asked under that id, not
+   * from the address it was sent to, or closed already). An accepted question may still be answered. The same answer
+   * again finds its question: my other device closed the row first.
+   * @returns {Promise<object|null>}
+   */
+  async function takeAnswer({ askId, fromAddr, verdict, text = '' } = {}) {
+    const state = { accept: 'accepted', answer: 'answered', decline: 'declined' }[verdict] ?? null;
+    if (!state || !named(askId) || !named(fromAddr)) return null;
+    const its = (r) => !!r?.to && r.askId === askId && r.to === fromAddr;
+    const found = (await allRows()).find(its);
+    if (!found) return null;
+    return inTurn(found.self, async () => {
+      const r = (await sentOf(found.self)).find(its);
+      if (!r) return null;
+      const answer = state === 'answered' ? plain(text) : null;
+      if (r.state === state && (r.answer ?? null) === answer) return sentView(r);
+      if (!(r.state === 'open' || (r.state === 'accepted' && state === 'answered'))) return null;
+      return sentView(await (await getStore()).put({ ...r, state, ...(answer ? { answer } : {}), decidedAt: now() }, { by: r.createdBy }));
+    });
+  }
+
+  return { ready, keep, list, get, decide, noteSent, sent, takeAnswer };
 }

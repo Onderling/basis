@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-24** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-25** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -770,13 +770,16 @@ That policy is **three independent axes** per property, not one show/hide flag:
 - **matchable** — may participate in on-device matching *without* being disclosed (`matchable` can be true while
   `disclosed` is false). Matching runs on the matchable set (`matchProfilesMatchable`) and never forces a
   disclosure.
-- **requestable** — another person's agent may invoke or ask about it (default false).
+- **requestable** — decides where a member's question about it lands: in the owner's list of questions, or among their
+  messages (default false; in the alpha honoured only where `disclosed` is on).
 
-All three persist independently across a registry round-trip. The **requestable bridge** is where an offering
-crosses into the invocable world without becoming a remote function call: the `requestOffering` dispatcher on the
-host agent, guarded by the requestable axis, does **not** execute the offering — it **mints a `request`-kind
-task** the owner can accept, adapt, or refuse. So "ask a neighbour to do X" converges on the same task substrate
-above, with the owner's consent step intact.
+All three persist independently across a registry round-trip. **A question about an offering** never executes anything:
+it is a field on an ordinary private turn (`offeringAsk` on `contact-msg`), sent to the member's address in that circle.
+The contact door decides whether the turn gets in; behind it `offeringAskTurn.js` decides whether the question becomes a
+row in the owner's list (an `offering-ask` item on their **own** store, never the circle's, which syncs to every
+member) or stays a plain message with a remark. The owner accepts, answers or declines on that row; an accept or an
+answer goes back as a turn, a decline only when the owner chooses to say it. Neither a question nor its answer ever
+travels unsealed.
 
 ### Sharing — in place, across circles, and beyond them
 
@@ -1322,8 +1325,8 @@ wall: both run in one process, share its memory, and code in the signed bundle i
 refusal order (*Can this op happen here?*, Part 3), and the façade carries only allow-listed skills; **the keys** —
 what is not signed by a key the roster or the device set proves is not admitted, whatever path it took; **every op
 declares its visibility** (`manifestConformance` fails an op that does not), so the surface a remote caller can reach
-is complete by construction; and **asking first** — an offering another person's agent invokes does not run when it
-is *requestable*: it mints a request the owner approves (§ Offerings). "May someone else make my agent do this?" is
+is complete by construction; and **asking first** — a question about an offering runs nothing: it is a sealed private
+turn that waits for the owner's own answer (§ Offerings). "May someone else make my agent do this?" is
 decided per op at the edge, not by which agent receives the call. A real wall belongs where untrusted CODE would run:
 a third-party extension runs as its own realm peer, with its own key, reaching items only through token-scoped ops
 over the in-process transport and the same gate.

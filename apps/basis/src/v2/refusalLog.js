@@ -47,6 +47,16 @@ const LINK_REFUSAL_CODES_LIST = ['earlier-link-proof'];
 const INBOUND_REFUSAL_CODES_LIST = ['sender-not-known', 'not-the-organiser', 'not-invited', 'not-a-member', 'not-the-member'];
 export const INBOUND_REFUSAL_CODES = Object.freeze([...INBOUND_REFUSAL_CODES_LIST]);
 
+/**
+ * A question about an offering that did not go to the person's list, or an answer to nothing they asked
+ * (`offeringAskTurn.js`). The turn itself is kept as a plain message. (`not-a-member` is the sender check's, above.)
+ */
+const OFFERING_ASK_REFUSAL_CODES_LIST = [
+  'ask-other-circle', 'ask-other-address', 'offering-unknown', 'offering-not-shown', 'offering-not-askable', 'ask-not-kept', 'answer-not-asked',
+  'ask-unsealed', 'answer-unsealed',
+];
+export const OFFERING_ASK_REFUSAL_CODES = Object.freeze([...OFFERING_ASK_REFUSAL_CODES_LIST]);
+
 /** The circle policy's code: a joined circle's 'policy pending' mark could not be written (it is held in memory for the run). */
 const POLICY_REFUSAL_CODES_LIST = ['policy-mark-not-written'];
 export const POLICY_REFUSAL_CODES = Object.freeze([...POLICY_REFUSAL_CODES_LIST]);
@@ -81,6 +91,8 @@ export const REFUSAL_CODES = Object.freeze([
   ...LINK_REFUSAL_CODES_LIST,
   // a direct entry's sender check (a calendar invite, an answer, a cancel, a shared copy, a circle's broadcast)
   ...INBOUND_REFUSAL_CODES_LIST,
+  // a question about an offering that did not go to the list, an answer to nothing asked
+  ...OFFERING_ASK_REFUSAL_CODES_LIST,
   // a joined circle's policy-pending mark not written (held in memory for the run)
   ...POLICY_REFUSAL_CODES_LIST,
   // a screen's pairing offer refused, or a pick that did not grant (the screen door)

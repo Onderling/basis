@@ -7041,6 +7041,30 @@
       "doc": "A door at the foot of Contacten: the people this device blocks, and the one place a block is undone."
     },
     "held": {
+      "ask_off": {
+        "text": "This was a question about something you offer, but you do not take questions about it in that circle.",
+        "doc": "Remark on a message that was a question about something the person offers, while questions about it are off (or it is not shown in that circle). Only the person sees it."
+      },
+      "ask_unknown": {
+        "text": "This was a question about something you do not offer.",
+        "doc": "Remark on a message that was a question about something the person does not offer (any more). Only the person sees it."
+      },
+      "ask_elsewhere": {
+        "text": "This was a question about something you offer, but not from a circle you share.",
+        "doc": "Remark on a message that was a question naming a circle the sender and the person do not share, or not sent through it."
+      },
+      "ask_unsealed": {
+        "text": "This was a question about something you offer. It did not come sealed, so it is not in your list.",
+        "doc": "Remark on a message that was a question about an offering which did not come sealed to the person."
+      },
+      "ask_not_kept": {
+        "text": "This was a question about something you offer. It could not be added to your list.",
+        "doc": "Remark on a message that was a question the list could not take (it is full, or keeping it failed)."
+      },
+      "dismiss": {
+        "text": "Dismiss",
+        "doc": "Button beside such a remark on a question: takes the remark away. The message stays."
+      },
       "cut": {
         "text": "This message was too long and was cut short.",
         "doc": "One plain line on a message held after its text was cut to the request's size bound: the person must not take it for the whole message."
@@ -7085,6 +7109,40 @@
       }
     },
     "questions": {
+      "turn": {
+        "asks": {
+          "text": "Question about: {{offering}}",
+          "doc": "Line above the words of a question that arrived. {{offering}} is what it is about."
+        },
+        "asked": {
+          "text": "Your question about: {{offering}}",
+          "doc": "Line above the words of a question the person sent."
+        },
+        "accepted": {
+          "text": "Accepted: {{offering}}",
+          "doc": "Line above the words of the message that accepts a question."
+        },
+        "declined": {
+          "text": "Declined: {{offering}}",
+          "doc": "Line above the words of the message that declines a question."
+        },
+        "answered": {
+          "text": "Answer about: {{offering}}",
+          "doc": "Line above the words of the message that answers a question."
+        }
+      },
+      "decline_words": {
+        "text": "No, sorry: {{offering}}.",
+        "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "accept_words": {
+        "text": "Yes, that is fine: {{offering}}.",
+        "doc": "The message the asker gets when the person accepts their question. {{offering}} is what it was about."
+      },
+      "not_told": {
+        "text": "Your answer could not be sent. They do not have it.",
+        "doc": "Under a question whose answer could not be sent: the answer is kept here, the asker does not have it."
+      },
       "title": {
         "text": "Questions about what you offer",
         "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
@@ -7117,17 +7175,21 @@
         "text": "Answer",
         "doc": "Button on an open or accepted question: opens a field for the person's answer."
       },
+      "decline-told": {
+        "text": "Decline and say so",
+        "doc": "Button on an open question: the person turns it down, and who asked gets a message saying so."
+      },
       "decline": {
-        "text": "Decline",
-        "doc": "Button on an open question: the person turns it down."
+        "text": "Decline quietly",
+        "doc": "Button on an open question: the person turns it down and nothing is sent."
       },
       "answer_hint": {
         "text": "Your answer",
         "doc": "Placeholder of the answer field under a question."
       },
       "answer_done": {
-        "text": "Done",
-        "doc": "Button beside the answer field: keeps the answer with the question."
+        "text": "Send",
+        "doc": "Button beside the answer field: keeps the answer with the question and sends it to who asked."
       },
       "your_answer": {
         "text": "Your answer: {{answer}}",

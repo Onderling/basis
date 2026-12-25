@@ -150,7 +150,7 @@ function _normaliseDisclosure(d) {
       // (enabled+rung) · matchable · requestable. Previously this allowlist kept only
       // {enabled,rung}, silently dropping matchable/requestable on persistence — so a
       // persona's `requestable` offering never survived the registry round-trip and the
-      // requestable-bridge guard (`isRequestable`) always read false. Additive +
+      // reader of `isRequestable` always read false. Additive +
       // backward-compatible: an old entry lacking the axes reads them as false.
       c[key] = Object.freeze({
         enabled:     choice.enabled === true,

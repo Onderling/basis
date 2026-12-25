@@ -101,7 +101,7 @@
   },
   "decideOfferingAsk": {
     "what": "Accept, answer or decline a question about what you offer.",
-    "params": {"id": "which question", "verdict": "accept, answer or decline", "text": "your answer", "persona": "as which persona"}
+    "params": {"id": "which question", "verdict": "accept, answer, decline-told or decline (quietly)", "text": "your answer", "persona": "as which persona"}
   },
   "mintSharedCard": {
     "what": "Make a link someone can add you as a contact with.",

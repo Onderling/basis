@@ -412,6 +412,7 @@ export const SEAMS = Object.freeze([
   // door; its threaded answer asks the channel (and, on a function profile, the inbox's admission) since 2026-12-04.
   { id: 'contact-doors-ask-known', pattern: /isKnownSender:\s*\(contactId, fromAddr, to\)|buildInboundWiring\(/, shells: ['web', 'box'], why: 'a file or a threaded turn from someone the person did not choose is not kept, on every painting shell' },
   { id: 'contact-channel-requests', pattern: /messageRequests:\s*agent\.messageRequests/, why: 'a stranger\'s first message is held as a request, never a contact, on every shell' },
+  { id: 'contact-channel-offering-asks', pattern: /offeringAsks:.*agent\.offeringAsks/, why: 'a question about what the person offers never reaches their list on one shell, and their answer never leaves it' },
   { id: 'contact-channel-on-card',   pattern: /onCard:/,                          why: 'a card that arrives with a message (naming its sender) goes into the book; the book carry names them on every device' },
   { id: 'pair-roster',           pattern: /createPairRoster\(/,                 why: 'the hidden two-member circle every written-to contact gets; DMs ride it (L105)' },
   { id: 'pair-roster-lens',      pattern: /shareRelease:/,                      why: 'the founder says on a new pair circle what THIS contact\'s persona discloses — which persona a contact sees you as (the lens, persona step 3)' },

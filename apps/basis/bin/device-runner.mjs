@@ -661,6 +661,10 @@ if (relayUrl) {
     // On a function profile the membership question is the inbox's: a co-member counts only as the person it admitted.
     messageRequests: agent.messageRequests ? Object.freeze({ ...agent.messageRequests,
       isMember: (m) => (admittedCoMemberOf ? admittedCoMemberOf(m?.fromAddr).then((row) => row !== null) : agent.messageRequests.isMember?.(m) ?? false) }) : null,
+    // A question about what the person offers, or an answer to one they asked: judged behind that door, and the way out.
+    // Not on a function profile: its inbox decides who gets in after the channel, so a question would be on its list
+    // before the sender was let in; its words go to the assistant as any message's.
+    offeringAsks: (await agent.profileKind?.()) === 'function' ? null : (agent.offeringAsks ?? null),
     // what the door kept from the thread, counted in the walk log (the verdict only, never who)
     onDoor: ({ verdict }) => walkLog({ kind: 'message-request', verdict }),
     sendToPeer: (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload)),
@@ -792,9 +796,9 @@ if (relayUrl) {
   // per-circle address lands in the same thread as one from their profile address — and the key this device
   // carries to its siblings is one they open too (2026-09-19: keyed by the wire address, the carried turn sat
   // on the maker's web app under a key its Contacten row never opened).
-  const landTurn = ({ fromAddr, text, buttons, messageId, replyTo, ts }) => {
+  const landTurn = ({ fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer }) => {
     const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
-    return contactChannel.persistInbound({ contactId, fromAddr, text, buttons, messageId, replyTo, ts })
+    return contactChannel.persistInbound({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer })
       ?.then((r) => { if (!r?.deduped) walkLog({ kind: 'contact-turn', from: String(fromAddr).slice(0, 12), text }); return r; })
       ?.catch(() => { /* durability is best-effort, as in the shells */ });
   };

@@ -1,7 +1,8 @@
 /**
  * QUESTIONS ABOUT WHAT I OFFER — one `offering-ask` row per question on the person's OWN-devices store, never in a
  * circle's: a circle's store syncs to every member, which would show all of them that Ann asked Bram. Accept, answer
- * and decline are state on that same row. Rows here are put by the test (`keep`): nothing arriving writes one yet.
+ * and decline are state on that same row. Rows here are put by the test (`keep`); in the
+ * app a question that arrives puts them (basis, `offeringAskTurn.js`).
  */
 import { describe, it, expect } from 'vitest';
 import { createCircleStores, memoryDataSource } from '@onderling/item-store';
@@ -88,6 +89,13 @@ describe('what is kept of it', () => {
     expect(ask.offering).toHaveLength(40);
   });
 
+  it('ready says beforehand what keep will do: not for a self that is not held here, not without a store', async () => {
+    const { asks } = setup();
+    for (const persona of [null, 'werk', 'gone']) expect(await asks.ready({ persona })).toBe((await asks.keep(question({ persona }))).kept);
+    expect(await asks.ready({ persona: 'gone' })).toBe(false);
+    expect(await createOfferingAsks({ store: async () => { throw new Error('closed'); } }).ready()).toBe(false);
+  });
+
   it('a question with nobody, no circle, no offering or no id is not kept, with the reason', async () => {
     const { own, asks } = setup();
     for (const [bad, reason] of [[{ from: '' }, 'no-sender'], [{ circleId: null }, 'no-circle'], [{ offering: ' ' }, 'no-offering'], [{ askId: '' }, 'no-id']]) {
@@ -130,4 +138,61 @@ describe('the list and the three answers', () => {
     expect(await asks.decide(ask.id, { verdict: 'answer', text: '  ' })).toEqual({ ok: false, reason: 'no-text' });
     expect(await asks.decide(ask.id, { verdict: 'accept', persona: 'werk' })).toEqual({ ok: false, reason: 'no-such-question' });
   });
+});
+
+describe('what this person asked others', () => {
+  const mine = (o = {}) => ({ to: 'addr-bob', circleId: 'kring-a', offering: 'Oppassen', askId: 's1', text: 'Kun je zaterdag?', ...o });
+
+  it('a row on the own store, and never among the questions asked of me: not in the list, not answerable', async () => {
+    const { circle, own, asks } = setup();
+    expect((await asks.noteSent(mine())).kept).toBe(true);
+    expect(await circle.list()).toEqual([]);
+    expect(await own.listByType('offering-ask')).toHaveLength(1);
+    expect(await asks.list()).toEqual([]);
+    const [row] = await asks.sent();
+    expect(row).toMatchObject({ to: 'addr-bob', askId: 's1', state: 'open' });
+    expect(await asks.decide(row.id, { verdict: 'accept' })).toEqual({ ok: false, reason: 'no-such-question' });
+  });
+
+  it('a second open question to the same address about the same thing is the same row; the first id is answered no more', async () => {
+    const { asks } = setup();
+    await asks.noteSent(mine());
+    await asks.noteSent(mine({ askId: 's2', text: 'Of zondag?' }));
+    expect((await asks.sent()).map((r) => [r.askId, r.text])).toEqual([['s2', 'Of zondag?']]);
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'accept' })).toBe(null);
+  });
+
+  it('an answer is taken from the address the question went to, once; accepted may still be answered', async () => {
+    const { asks } = setup();
+    await asks.noteSent(mine());
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-zed', verdict: 'accept' })).toBe(null);
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'maybe' })).toBe(null);
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'accept' })).toMatchObject({ state: 'accepted', offering: 'Oppassen' });
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'answer', text: 'Ja' })).toMatchObject({ state: 'answered', answer: 'Ja' });
+    // the same answer again (my other device took it first) still finds its question; another one does not
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'answer', text: 'Ja' })).toMatchObject({ state: 'answered' });
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'answer', text: 'Nee' })).toBe(null);
+  });
+
+  it('declined, said or quietly: one state; a decline that arrives closes my question', async () => {
+    const { asks } = setup();
+    const a = (await asks.keep(question())).ask;
+    expect(await asks.decide(a.id, { verdict: 'decline-told' })).toMatchObject({ ok: true, ask: { state: 'declined' } });
+    await asks.noteSent(mine());
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'decline', text: 'Nee' })).toMatchObject({ state: 'declined' });
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'accept' })).toBe(null);
+  });
+
+  it('a question asked OF me takes no answer, whoever sends one under its id', async () => {
+    const { asks } = setup();
+    await asks.keep(question());
+    expect(await asks.takeAnswer({ askId: 'q1', fromAddr: 'pk-ann', verdict: 'accept' })).toBe(null);
+  });
+});
+
+it('an earlier question that arrives late does not put its words back over the newer one', async () => {
+  const { asks } = setup();
+  await asks.keep(question({ askId: 'q2', text: 'nieuwer', ts: 600 }));
+  expect(await asks.keep(question({ askId: 'q1', text: 'ouder', ts: 500 }))).toMatchObject({ kept: true, ask: { text: 'nieuwer', askId: 'q2' } });
+  expect((await asks.list()).map((r) => r.text)).toEqual(['nieuwer']);
 });

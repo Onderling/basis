@@ -10,7 +10,7 @@ import { createPersonaRekey } from '../src/core/agent/personaRekey.js';
 const SEED = new Uint8Array(32).fill(7);
 const target = (c, epoch = 1) => deriveCircleAddress(deriveCircleRoot(SEED, epoch), c);
 /** `lane(c)`: the introduction is said on the lane there (its hash comes back); else by the live announce only. */
-function rekeyWith({ signs = true, moves = true, lane = () => true, circles = ['g1', 'g2'], slotWrites = true, vaultWrites = () => true, live = {}, tip = () => 'tip', gone = [] } = {}) {
+function rekeyWith({ signs = true, moves = true, lane = () => true, circles = ['g1', 'g2'], slotWrites = true, vaultWrites = () => true, live = {}, tip = () => 'tip', gone = [], signsWhole = true } = {}) {
   const order = []; const kept = []; const ended = []; const reveals = [];
   let at = 'old'; let writes = 0;
   const rt = {
@@ -38,6 +38,8 @@ function rekeyWith({ signs = true, moves = true, lane = () => true, circles = ['
       keep: async (pid, k) => { writes += 1; if (!vaultWrites(writes)) throw new Error('disk full'); order.push('keep'); kept.push(structuredClone(k)); }, introduced: async () => {},
       notMoved: async () => { ended.push('not moved'); }, interrupted: () => { ended.push('interrupted'); }, ran: async (pid, { retired }) => { ended.push(`ran ${retired.length}`); },
     },
+    // the whole statement, by the address presented at that moment, after the one named
+    signStatement: async (k, { after }) => (signsWhole ? { body: { hash: `stmt-${k.circleId}-${k.address}`, author: at, parentHash: after } } : null),
     signRetirement: sign, makeCircleRootProofs: () => [{ circleId: 'g1', reveal: { p: 1 } }], liveDevicesOf: async () => ['box'],
   });
   return { order, kept, ended, reveals, run: (a = {}) => rekey({ root, pid: 'default', circleIds: circles, ...a }), acts: () => order.filter((x) => x !== 'keep') };
@@ -85,7 +87,19 @@ describe('the order inside a re-key', () => {
   });
   it('what is kept beside the slot lets nobody speak as the person: signatures only, no seed', async () => {
     const t = rekeyWith({ circles: ['g1'] }); await t.run();
-    expect(t.kept.at(-1)).toEqual({ epoch: 1, root: { proofs: [{ circleId: 'g1', reveal: { p: 1 } }], to: ['box'] }, left: [{ circleId: 'g1', address: 'old', reveal: { of: 'intro-g1' }, upTo: 'intro-g1', introduced: true, early: true }] });
+    expect(t.kept.at(-1)).toEqual({ epoch: 1, root: { proofs: [{ circleId: 'g1', reveal: { p: 1 } }], to: ['box'] }, left: [{ circleId: 'g1', address: 'old', reveal: { of: 'intro-g1' }, upTo: 'intro-g1', introduced: true, early: true, statement: { body: { hash: 'stmt-g1-old', author: 'old', parentHash: 'intro-g1' } } }] });
+  });
+  it('the whole statement is kept, signed by the address being left, one after the other: a later start signs nothing', async () => {
+    const t = rekeyWith({ live: { g1: ['old', 'never-moved-to'] }, tip: (c, a) => (a === 'old' ? 'tip' : null) }); await t.run();
+    const kept = t.kept.at(-1).left.map((l) => [l.circleId, l.address, l.statement?.body?.author, l.statement?.body?.parentHash]);
+    expect(kept).toEqual([
+      ['g1', 'old', 'old', 'intro-g1'], ['g1', 'never-moved-to', 'old', 'stmt-g1-old'], ['g2', 'old', 'old', 'intro-g2'],
+    ]);
+  });
+  it('the statement could not be signed ahead: the retirement still goes early, by its reveal', async () => {
+    const t = rekeyWith({ circles: ['g1'], signsWhole: false }); await t.run();
+    expect(t.acts()).toContain('retire early g1 old at intro-g1');
+    expect(t.kept.at(-1).left[0].statement).toBeUndefined();
   });
   it('the move failed after the retirements went out: nothing kept is dropped, a later try finishes it', async () => {
     const t = rekeyWith({ moves: 'throws' }); await expect(t.run()).rejects.toThrow('disk full');

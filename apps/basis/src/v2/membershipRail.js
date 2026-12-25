@@ -315,9 +315,10 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
 export function makeMembershipEmitter({ rail, myRef, fan = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (!rail) return null;
-  return async function emitSpine({ kind, circleId, subject, payload, actor, signer } = {}) {
+  // `statement`: one this person signed before (`rail.sign`): written and said as it is
+  return async function emitSpine({ kind, circleId, subject, payload, actor, signer, statement = null } = {}) {
     if (kind === 'leave' && subject !== refIn(circleId)) return null;
-    const res = await rail.append(circleId, { kind, subject, payload, actor, signer });
+    const res = await rail.append(circleId, { kind, subject, payload, actor, signer, ...(statement ? { statement } : {}) });
     if (!res) return null;
     if (typeof fan === 'function') {
       // Fire-and-forget, EXCEPT for an eviction. A slow fan must never block a local write, which is

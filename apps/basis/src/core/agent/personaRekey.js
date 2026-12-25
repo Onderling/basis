@@ -33,6 +33,7 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
  *   the addresses left, retired by the root's reveal, each up to its last statement
  * @param {object} a.owed                    what is owed when the app closes in the re-key (owedRetirements.js)
  * @param {(a: {root: object, circleId: string, address: string}) => object} a.signRetirement  one retirement, signed, not said
+ * @param {(retirement: object, o: {after: string|null}) => Promise<object|null>} a.signStatement  …its whole lane statement, by the present address
  * @param {(kept: object, o?: {ban?: boolean}) => Promise<boolean>} a.sayRetirement  …and said, with the ban of its key unless `ban` is false
  * @param {Function} a.makeCircleRootProofs   the hand-over's proofs, not sent
  * @param {(pid: string) => Promise<string[]|null>} a.liveDevicesOf  the persona's other live devices
@@ -40,7 +41,7 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
 export function createPersonaRekey({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, signsHere, takePointFrom, membersEpoch, rootMove, speakAsHeard,
   introductions, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft, keepWhatItOpens, retireLeft,
-  owed, signRetirement, sayRetirement, makeCircleRootProofs, liveDevicesOf,
+  owed, signRetirement, signStatement, sayRetirement, makeCircleRootProofs, liveDevicesOf,
 }) {
   const { introduceNext, introduceLeftAgain, introduceWhereTheyAnswered, addressesBehind } = introductions;
   // `behind`: the members who answered this press's search at a lower epoch than the one this device went to
@@ -123,7 +124,17 @@ export function createPersonaRekey({
           if (said.told) told.add(c);
           if (!said.hash || !keptNext || !before[c]) continue;
           const cut = signRetirement({ root, circleId: c, address: before[c], upTo: said.hash });
-          await keep(kept.map(({ ahead, ...k }) => (k.circleId !== c ? { ...k, ...(ahead ? { ahead } : {}) } : { ...k, ...(k.address === before[c] ? cut : {}), introduced: true, early: true })));
+          // …the whole statement, by the address being left, while this device still has its key: a later start
+          // that has to say it says this one. One after the other: two off one parent would be a fork.
+          const next = []; let after = said.hash;
+          for (const { ahead, ...k } of kept) {
+            if (k.circleId !== c) { next.push({ ...k, ...(ahead ? { ahead } : {}) }); continue; }
+            const mine = { ...k, ...(k.address === before[c] ? cut : {}), introduced: true, early: true };
+            const statement = await signStatement(mine, { after });
+            next.push({ ...mine, ...(statement ? { statement } : {}) });
+            after = statement?.body?.hash ?? after;
+          }
+          await keep(next);
         } catch (err) { console.warn(`[ceremony] the next address was not introduced in ${c}: ${err?.message ?? err}`); }
       }
       // …the others stop where they stand now

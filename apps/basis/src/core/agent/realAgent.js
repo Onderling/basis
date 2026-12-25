@@ -4904,10 +4904,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     await retireAddresses({ root: ownerRoot, circleIds: [circleId], addressFor: () => old }).catch(() => []);
   };
   // an address retired by the root's reveal: signed, said, and its key banned (addressRetirement.js)
-  const { signRetirement, sayRetirement, resendRetirement, retireAddresses, mayRetire } = createAddressRetirement({
+  const { signRetirement, signStatement, sayRetirement, resendRetirement, retireAddresses, mayRetire } = createAddressRetirement({
     membershipEmit: () => membershipEmit, profileIdOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, speakAsHeard, rereadCircleRoster: (c) => rereadCircleRoster(c),
     signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere: (a) => opts.pinboardControlAgent?.revokeRecipient?.(a), keyRail: () => keyRail, sealHold, loadSpineOutbox, spineOutbox,
-    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], callSkill: (...a) => callSkill(...a),
+    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a),
   });
   const bounded = (p, ms = 3000) => Promise.race([p, new Promise((res) => { setTimeout(res, ms); })]);
   const tombstoneDevices = async ({ root, deviceIds }) => {
@@ -5086,7 +5086,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const rekeyPersona = createPersonaRekey({
     personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), signsHere: (c) => signsHere(c), takePointFrom, membersEpoch, rootMove, speakAsHeard,
     introductions: { introduceLeftAgain, ...introductions }, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft,
-    keepWhatItOpens, sayRetirement,
+    keepWhatItOpens, sayRetirement, signStatement,
     retireLeft: ({ root, circleIds, before }) => retireAddresses({ root, circleIds, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) }),
     owed: owedRetirements, makeCircleRootProofs, liveDevicesOf,
     signRetirement: ({ root, circleId, address, upTo = authorChainTip(circleId, address) }) => signRetirement({ root, circleId, address, upTo }),
@@ -6631,6 +6631,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         spineCaughtUp.add(act.circleId);
         Promise.resolve(saveSpineGate()).catch(() => {});
       }
+      if (act?.statement) return localMembershipEmit(act);   // signed before, by a key that may be gone here: nothing is signed now, so nothing can fork
       if (act?.circleId && isPointDevice(act.circleId) && !spineOpen(act.circleId)) { const { signer: _s, ...kept } = act; return queueOwnSpineAct('membership', kept); }   // eslint-disable-line no-unused-vars
       if (!act?.circleId || signsHere(act.circleId)) return localMembershipEmit(act);
       const { signer: _signer, ...plain } = act;   // eslint-disable-line no-unused-vars

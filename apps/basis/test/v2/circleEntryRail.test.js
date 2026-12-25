@@ -41,6 +41,25 @@ const railFor = (eventLog, me, opts = {}) => makeCircleEntryRail({
   ...opts,
 });
 
+describe('the rail — signed now, written later', () => {
+  it('nothing is on the log until it is written; it follows the own head, or the unwritten one named; and it is written after the key is gone', async () => {
+    const log = fakeEventLog(); const alice = await member('webid:alice'); const next = await member('webid:alice');
+    let me = alice;
+    const rail = railFor(log, alice, { signerFor: async () => me, verifyBinding: async ({ ref }) => ref === 'webid:alice' });
+    const head = await rail.append(CIRCLE, { kind: 'propose', subject: 'p1', payload: { by: alice.ref } });
+    const one = await rail.sign(CIRCLE, { kind: 'resolve', subject: 'p1', payload: { by: alice.ref } });
+    const two = await rail.sign(CIRCLE, { kind: 'resolve', subject: 'p2', payload: { by: alice.ref }, after: one.body.hash });
+    expect(log.entries, 'signing wrote something').toHaveLength(1);
+    expect([one.body.parentHash, two.body.parentHash]).toEqual([head.statement.body.hash, one.body.hash]);
+    me = next;   // this device signs with another key now
+    for (const s of [one, two, one]) expect((await rail.append(CIRCLE, { statement: s }))?.statement).toEqual(s);
+    expect(await rail.append(CIRCLE, { statement: { ...two, sig: one.sig } }), 'written past the gate').toBeNull();
+    const read = await rail.readVerifiedBodies(CIRCLE);
+    expect(read.bodies.map((b) => b.hash).sort()).toEqual([head.statement.body.hash, one.body.hash, two.body.hash].sort());
+    expect([...read.forkedKeys.keys()], 'no key forked').toEqual([]);
+  });
+});
+
 describe('the rail — append (signed, chained, declared)', () => {
   it('propose + vote round-trip through the REAL governance fold', async () => {
     const log = fakeEventLog();

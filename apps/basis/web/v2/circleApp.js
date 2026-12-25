@@ -184,6 +184,7 @@ import { buildConsentModel, installMapping } from '../../src/v2/extensionInstall
 import { createContactSkillRegistry } from '../../src/v2/contactSkillsLive.js';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRequestRows } from '../../src/v2/messageRequestAccept.js';
+import { loadOfferingAskRows, answerOfferingAsk } from '../../src/v2/offeringAskList.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
 import { contactSealMark } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
@@ -3374,8 +3375,11 @@ async function showContacts() {
   // first messages from people not chosen: the requests section at the top (only when there is one)
   let requests = [];
   try { requests = messageRequestRows((await rawCallSkill('pinboard', 'listMessageRequests', {}))?.requests ?? []); } catch { requests = []; }
+  // questions circle members put to me about what I offer: under the requests (only when there is one)
+  const questions = await loadOfferingAskRows({ callSkill: rawCallSkill, circleNameOf: (id) => (circlesCache ?? []).find((c) => c?.id === id)?.name ?? null });
   renderContactsRoster(rootEl, {
-    contacts, unread, t, requests,
+    contacts, unread, t, requests, questions,
+    onQuestion: async (id, verdict, text) => { await answerOfferingAsk({ callSkill: rawCallSkill, id, verdict, text }); showContacts().catch(() => {}); },
     onAccept: async (from) => {
       const r = await acceptMessageRequest({ callSkill: rawCallSkill, channel: circleContactChannel, from }).catch(() => null);
       if (r?.accepted && r.turns > 0) noteNewContactTurn(from, 'bot');   // the held turns are new: the tab and the row say so

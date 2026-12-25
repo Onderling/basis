@@ -35,6 +35,7 @@ import { MEMBERSHIP_REDEMPTION_SCHEMA } from './types/membershipRedemption.js';
 import { GROUP_RULES_SCHEMA }       from './types/groupRules.js';
 import { MESSAGE_REQUEST_SCHEMA, MESSAGE_REQUEST_SET_UNION } from './types/messageRequest.js';
 import { SHARED_CARD_SCHEMA }       from './types/sharedCard.js';
+import { OFFERING_ASK_SCHEMA }      from './types/offeringAsk.js';
 
 /**
  * Map of canonical name → schema. Useful for `Object.entries(...)`
@@ -113,6 +114,7 @@ export const CANONICAL_TYPES = Object.freeze({
   'message-request':    MESSAGE_REQUEST_SCHEMA,
   // A contact link the person handed out, let on for its first opener only (2026-11-12). Own-devices only.
   'shared-card':        SHARED_CARD_SCHEMA,
+  'offering-ask':       OFFERING_ASK_SCHEMA,
   // One person's answer to one appointment (2026-10-20): its own item, so no whole-item write of the appointment can
   // carry or drop it; the appointment's `rsvp` is a read projection over these.
   'rsvp':               RSVP_SCHEMA,
@@ -147,7 +149,7 @@ export const CANONICAL_TYPES = Object.freeze({
  * never into a circle. A rule that trusts its writers to be one person (a writer-stamped clock) may hold only for
  * these; `@onderling/item-store`'s resolution registry reads this list to refuse it elsewhere.
  */
-export const OWN_SCOPE_TYPES = Object.freeze(['contact', 'message-request', 'shared-card', 'device-link', 'membership-code', 'post-answers', 'read-marks']);
+export const OWN_SCOPE_TYPES = Object.freeze(['contact', 'message-request', 'shared-card', 'offering-ask', 'device-link', 'membership-code', 'post-answers', 'read-marks']);
 
 /**
  * The canonical types that declare field-sets merging by their own clock (`field-clock`), by type name. The item
@@ -216,7 +218,7 @@ export const CHANGED_BY = Object.freeze({
   contact: 'author', announcement: 'author', 'reveal-request': 'author', 'neighbourhood-job': 'author', view: 'author',
   'shared-ref': 'author', media: 'author', intention: 'author', rsvp: 'author',
   circle: 'author', 'device-link': 'author', 'membership-code': 'author', 'post-answers': 'author', 'read-marks': 'author',
-  'message-request': 'author', 'shared-card': 'author', 'membership-redemption': 'author', 'group-rules': 'author',
+  'message-request': 'author', 'shared-card': 'author', 'offering-ask': 'author', 'membership-redemption': 'author', 'group-rules': 'author',
 });
 
 /** A schema with its type's `changedBy` on it (unchanged when the type has none). */

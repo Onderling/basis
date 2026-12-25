@@ -7092,6 +7092,70 @@
         "doc": "The fold holding ignored requests. {{n}} is how many."
       }
     },
+    "questions": {
+      "title": {
+        "text": "Vragen over wat je aanbiedt",
+        "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
+      },
+      "from": {
+        "text": "{{name}}, in {{circle}}",
+        "doc": "A question row: who asked and in which circle. {{name}} is the name they chose in that circle, {{circle}} the circle's name."
+      },
+      "from_name": {
+        "text": "{{name}}",
+        "doc": "A question row when this device has no name for the circle: who asked only."
+      },
+      "from_unnamed": {
+        "text": "Iemand in {{circle}}",
+        "doc": "A question row when this device has no name for who asked: the circle only. Never their key."
+      },
+      "from_unknown": {
+        "text": "Iemand in een van je kringen",
+        "doc": "A question row when this device has a name for neither the asker nor the circle."
+      },
+      "about": {
+        "text": "Over: {{offering}}",
+        "doc": "A question row: which offering the question is about. {{offering}} is the start of the offering's own text."
+      },
+      "accept": {
+        "text": "Aannemen",
+        "doc": "Button on an open question: the person takes it on."
+      },
+      "answer": {
+        "text": "Beantwoorden",
+        "doc": "Button on an open or accepted question: opens a field for the person's answer."
+      },
+      "decline": {
+        "text": "Afwijzen",
+        "doc": "Button on an open question: the person turns it down."
+      },
+      "answer_hint": {
+        "text": "Je antwoord",
+        "doc": "Placeholder of the answer field under a question."
+      },
+      "answer_done": {
+        "text": "Klaar",
+        "doc": "Button beside the answer field: keeps the answer with the question."
+      },
+      "your_answer": {
+        "text": "Je antwoord: {{answer}}",
+        "doc": "Under an answered question: what the person answered."
+      },
+      "state": {
+        "accepted": {
+          "text": "Aangenomen",
+          "doc": "State line of a question the person accepted."
+        },
+        "answered": {
+          "text": "Beantwoord",
+          "doc": "State line of a question the person answered."
+        },
+        "declined": {
+          "text": "Afgewezen",
+          "doc": "State line of a question the person declined."
+        }
+      }
+    },
     "wire_older": {
       "text": "Dit apparaat is ouder dan dat van {{name}}: werk Basis bij om weer met elkaar te praten",
       "doc": "On a contact's row while their device refuses this device's Basis version (the wire refusal): this device is the older one."

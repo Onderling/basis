@@ -609,6 +609,8 @@ export default function CircleLauncherScreen({
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const [circles, setCircles] = useState([]);
+  // a circle's name as the launcher shows it (Contacten's questions section names the circle a question was asked in)
+  const circleNameOf = useCallback((id) => circles.find((c) => c?.id === id)?.name ?? null, [circles]);
   // the circles an admin removed this person from: marked, read-only tiles until closed — never in `circles`, which
   // sharing, invites and presence read
   const [removedCircles, setRemovedCircles] = useState([]);
@@ -2833,6 +2835,7 @@ export default function CircleLauncherScreen({
           onOpen={(c) => { const target = contactOpenTarget(c); if (target.kind === 'circle') { const hc = circles.find((x) => x.id === target.circleId); if (hc) openCircle(hc); } else openContactThread(c); }}
           resolvePictureFor={(c) => circlePictureResolver(c?.pairCircleId)}
           onRouted={onScan} onBlocked={() => setView('blocked')}
+          circleNameOf={circleNameOf}
           keep={heldSelves.length > 1 ? (list) => contactsInSet(list, selvesOn, profileIdOfCircle) : null} />
       </WithTabBar>
     );

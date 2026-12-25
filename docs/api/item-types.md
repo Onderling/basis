@@ -497,6 +497,14 @@ The states a held request can be in: open (new to the person) or ignored (kept, 
 
 The type's set-union declaration: the held turns, keyed by message id, timed by the sender, pruned by the floor.
 
+## `src/types/offeringAsk.js`
+
+### `OFFERING_ASK_STATES`
+
+**Kind:** constant · **Import:** `OFFERING_ASK_STATES` from `'@onderling/item-types'`
+
+The states a question can be in.
+
 ## `src/types/readMarks.js`
 
 ### `READ_MARKS_SET_UNION`

@@ -14,7 +14,7 @@ import { contactRowView } from '../../src/v2/listRows.js';
 import { paintFace } from './faceView.js';
 import { paintListRow, paintListHeader, applyNameFilter, carryFilter } from './listRow.js';
 
-export function renderContactsRoster(container, { contacts = [], unread = {}, t, onOpen, onAdd, resolvePictureFor = null, onBlocked = null, requests = [], onAccept = null, onIgnore = null, onBlock = null } = {}) {
+export function renderContactsRoster(container, { contacts = [], unread = {}, t, onOpen, onAdd, resolvePictureFor = null, onBlocked = null, requests = [], onAccept = null, onIgnore = null, onBlock = null, questions = [], onQuestion = null } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'contactsRoster.js');
   const carried = carryFilter(container, 'contacts');
@@ -102,6 +102,73 @@ export function renderContactsRoster(container, { contacts = [], unread = {}, t,
       fold.appendChild(ul);
       section.appendChild(fold);
     }
+    container.appendChild(section);
+  }
+
+  // QUESTIONS ABOUT WHAT YOU OFFER, under the requests and only when there is one: who asked (their name in that
+  // circle), about which offering, the question, and what the person can still do (the shared rows, `offeringAskRows`).
+  // "Answer" opens a field in the row; the answer is kept with the question.
+  if ((questions ?? []).length) {
+    const section = document.createElement('section');
+    section.className = 'cc-requests cc-questions';
+    const title = document.createElement('h3');
+    title.className = 'cc-requests__title';
+    title.textContent = tr('circle.contacts.questions.title');
+    section.appendChild(title);
+    const ul = document.createElement('ul');
+    ul.className = 'cc-requests__list';
+    for (const q of questions) {
+      const li = document.createElement('li');
+      li.className = `cc-requests__row cc-questions__row is-${q.state}`;
+      li.dataset.question = q.id;
+      const line = (cls, text) => { const el = document.createElement('span'); el.className = cls; el.textContent = text; li.appendChild(el); return el; };
+      line('cc-requests__name', tr(q.label, { name: q.name ?? '', circle: q.circle ?? '' }));
+      line('cc-requests__note cc-questions__about', tr('circle.contacts.questions.about', { offering: q.offering }));
+      if (q.text) line('cc-requests__line', q.text);
+      if (q.stateLabel) line('cc-requests__note cc-questions__state', tr(q.stateLabel));
+      if (q.answer) line('cc-requests__line cc-questions__answer', tr('circle.contacts.questions.your_answer', { answer: q.answer }));
+      if (typeof onQuestion === 'function' && q.acts.length) {
+        const btns = document.createElement('span');
+        btns.className = 'cc-requests__acts';
+        const button = (key, labelKey, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `cc-btn cc-btn--quiet cc-requests__act cc-questions__act--${key}`;
+          b.dataset.act = key;
+          b.textContent = tr(labelKey);
+          b.addEventListener('click', fn);
+          btns.appendChild(b);
+          return b;
+        };
+        const openAnswer = () => {
+          if (li.querySelector('.cc-questions__field')) return;
+          const field = document.createElement('span');
+          field.className = 'cc-questions__field';
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'cc-questions__input';
+          input.placeholder = tr('circle.contacts.questions.answer_hint');
+          input.setAttribute('aria-label', tr('circle.contacts.questions.answer_hint'));
+          const done = document.createElement('button');
+          done.type = 'button';
+          done.className = 'cc-btn cc-btn--primary cc-questions__done';
+          done.textContent = tr('circle.contacts.questions.answer_done');
+          const send = () => { const text = input.value.trim(); if (text) onQuestion(q.id, 'answer', text); };
+          done.addEventListener('click', send);
+          input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+          field.append(input, done);
+          li.appendChild(field);
+          input.focus();
+        };
+        for (const act of q.acts) {
+          if (act === 'answer') button('answer', 'circle.contacts.questions.answer', openAnswer);
+          else button(act, `circle.contacts.questions.${act}`, () => onQuestion(q.id, act, ''));
+        }
+        li.appendChild(btns);
+      }
+      ul.appendChild(li);
+    }
+    section.appendChild(ul);
     container.appendChild(section);
   }
 

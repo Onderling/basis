@@ -28,11 +28,11 @@
     "params": {"id": "which persona"}
   },
   "setSentUnasked": {
-    "what": "Choose what goes to a company's model without asking, for a persona.",
-    "params": {"id": "which persona", "kind": "bank account, citizen number, phone or e-mail", "how": "as written, without it, or ask"}
+    "what": "Choose what goes out without asking, for a persona: to a company's model, or to a circle or contact.",
+    "params": {"id": "which persona", "kind": "bank account, citizen number, phone or e-mail", "to": "or which circle or contact", "name": "what it is called", "how": "as written, without it, or ask"}
   },
   "getSentUnasked": {
-    "what": "Show what goes to a company's model without asking, for a persona.",
+    "what": "Show what goes out without asking, for a persona.",
     "params": {"id": "which persona"}
   },
   "setProfileProperty": {

@@ -2712,6 +2712,38 @@ so asked about).
 
 **Returns:** `Record<string, 'written'|'without'>`
 
+### `sentUnaskedTo`
+
+**Kind:** function · **Import:** `sentUnaskedTo` from `'@onderling/agent-registry'`
+
+```js
+sentUnaskedTo(getProfile, personaId, { defaultProfileId = null } = {})
+```
+
+The places on a persona's list: its own list, else the default persona's, else none.
+
+**Parameters**
+
+- `getProfile` `(id: string) => object|null` — @param {string} personaId @param {{ defaultProfileId?: string|null }} [opts]
+
+**Returns:** `Record<string, string>` — `circle:<id>` or `contact:<id>` → the name it had when it was ticked
+
+### `withSentUnaskedTo`
+
+**Kind:** function · **Import:** `withSentUnaskedTo` from `'@onderling/agent-registry'`
+
+```js
+withSentUnaskedTo(list, ref, name)
+```
+
+The list with one place put on it, or taken off (`name` null). What else the list holds stays.
+
+**Parameters**
+
+- `list` `object|null` — @param {string} ref @param {string|null} name
+
+**Returns:** `object|null` — the new list, or null for what is no place
+
 ### `withSentUnasked`
 
 **Kind:** function · **Import:** `withSentUnasked` from `'@onderling/agent-registry'`

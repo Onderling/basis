@@ -44,13 +44,13 @@ export const paramsManifest = {
       surfaces: {},
     },
     {
-      id:   'get-param',
+      reads: { scope: 'person' }, id:   'get-param',
       verb: 'get-param',
       params: [{ name: 'key', kind: 'string', required: true }],
       surfaces: {},
     },
     {
-      id:   'list-user-params',
+      reads: { scope: 'person' }, id:   'list-user-params',
       verb: 'list-user-params',
       // The settings form projects over this — the kind:user slice with scope/default/current value.
       params: [],

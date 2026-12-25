@@ -8176,6 +8176,22 @@
       "text": "Ontkoppelen",
       "doc": "Trekt de koppeling in: nieuwe berichten gaan niet meer mee, en handelingen worden geweigerd."
     },
+    "connection_all_circles": {
+      "text": "elke kring",
+      "doc": "De sectie die een koppeling aan geen kring in het bijzonder bindt: de handelingen werken in al je kringen, en ze ziet ze allemaal. Bewust aangevinkt."
+    },
+    "connection_circles_hold": {
+      "text": "De handelingen werken alleen in de kringen die je hieronder aanvinkt. Zonder kring werken ze in geen enkele: alleen je eigen dingen en dit apparaat.",
+      "doc": "Boven de handelingen op het koppelformulier: de aangevinkte kringen binden ook de handelingen, op je apparaat gecontroleerd bij elke aanroep."
+    },
+    "connection_op_across_circles": {
+      "text": "werkt over kringen heen: alleen met elke kring aangevinkt",
+      "doc": "Naast een grijze handeling die meerdere kringen tegelijk leest."
+    },
+    "connection_op_needs_circle": {
+      "text": "heeft een kring nodig: vink er hieronder een aan",
+      "doc": "Naast een grijze handeling die in één kring werkt, terwijl er geen kring is aangevinkt."
+    },
     "connection_device_section": {
       "text": "apparaatinstellingen",
       "doc": "De niet-circle sectie: je eigen instellingen."

@@ -68,7 +68,7 @@ export const agentsManifest = {
 
   operations: [
     {
-      id:        'listAgents', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circles' }, id:        'listAgents', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'agent' },
       params:    [],
@@ -82,7 +82,7 @@ export const agentsManifest = {
       },
     },
     {
-      id:        'viewAgent', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circles' }, id:        'viewAgent', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'agent' },
       params: [
@@ -516,7 +516,7 @@ export const agentsManifest = {
      * trust/curation is designed separately — here it is a data source.
      */
     {
-      id:        'listCatalogue', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'device' }, id:        'listCatalogue', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'catalogue-entry' },
       params:    [],
@@ -584,7 +584,7 @@ export const agentsManifest = {
      * "revoke the misbehaving agent → restore what it touched".
      */
     {
-      id:        'listDataVersions', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'listDataVersions', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'data-version' },
       params: [

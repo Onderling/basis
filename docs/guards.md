@@ -108,7 +108,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `untrusted-json` | — | JSON that someone else wrote is parsed with `parseUntrustedJson` (@onderling/core) |
 | `web-buttons` | — | no bare <button> in the web shell |
 
-## Named design guards (`G-*`, in fitness tests) · 36
+## Named design guards (`G-*`, in fitness tests) · 37
 
 *From an explicit `@guard [<id>] — <claim>` tag in a fitness test (preferred), or a `G-*` id in a
 `describe(...)` block (fallback). Tag a fitness test with `@guard` to add it here — an id is optional.*
@@ -126,6 +126,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | — | a second add of the same thing raises the quantity, never a second entry; the reply says so | `apps/basis/test/entryRefQuantity.test.js` |
 | — | an entry added with a ref and a quantity on A arrives on B with both (the item travels whole) | `apps/basis/test/entryRefQuantity.test.js` |
 | — | list never learns what the thing is: nothing branches on the reference's type | `apps/basis/test/entryRefQuantity.test.js` |
+| — | connection-reads-declare-scope — every read a connection can be granted says what it ranges over | `apps/basis/test/fitness/connectionReadsDeclareScope.test.js` |
 | — | every call, in either shell, of an op the circle's capability check would gate names a person door, or is on the decl… | `apps/basis/test/fitness/tapsNameTheirDoor.test.js` |
 | — | a param declared `form: false` (a thing's reference, filled by a toolbox's choice) is not a field of any form built f… | `apps/basis/test/forms/buildFormSpecProgramOnly.test.js` |
 | — | while the door is locked its stored data holds no usable key: a copy of the browser's database opens to `locked`, a w… | `apps/basis/test/keyDoorLock.test.js` |

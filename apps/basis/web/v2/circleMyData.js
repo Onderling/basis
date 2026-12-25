@@ -20,6 +20,7 @@ import { podStatusLine } from '../../src/v2/podStatusLine.js';
 import { relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../src/v2/relayPref.js';
 import { basisManifest } from '../../src/index.js';
 import { deviceListWords } from '../../src/v2/mijWords.js';
+import { connectionOpOff, connectionGrantableOps } from '../../src/v2/connections.js';   // an act greyed by the circles ticked
 
 export function renderCircleMyData(container, {
   dataLocation = {},
@@ -999,11 +1000,33 @@ export function renderCircleMyData(container, {
           picker.appendChild(wrap);
         }
 
-        const opsBox = tickList(tr('circle.mydata.connection_may_do'), connectionChoices.ops ?? [],
+        const opRows = connectionChoices.ops ?? [];
+        const opsBox = tickList(tr('circle.mydata.connection_may_do'), opRows,
           (o) => o.id, (o) => o.label || o.id);
+        const holdLine = document.createElement('div');
+        holdLine.style.cssText = 'font-size:.9em;opacity:.75;';
+        holdLine.textContent = tr('circle.mydata.connection_circles_hold');
+        opsBox.insertBefore(holdLine, opsBox.children[1] ?? null);
         const secBox = tickList(tr('circle.mydata.connection_may_see'), connectionChoices.sections ?? [],
-          (x) => x.id, (x) => x.label || tr('circle.mydata.connection_device_section'));
+          (x) => x.id, (x) => x.label || tr(x.kind === 'all-circles' ? 'circle.mydata.connection_all_circles' : 'circle.mydata.connection_device_section'));
         picker.append(opsBox, secBox);
+        const picked = (box) => [...box.querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => c.value);
+        // an act the circles ticked leave off is greyed, unticked, with its one reason (the door would refuse it)
+        const paintOff = () => {
+          const sections = picked(secBox);
+          for (const cb of opsBox.querySelectorAll('input[type=checkbox]')) {
+            const off = connectionOpOff(opRows.find((o) => o.id === cb.value), sections);
+            cb.disabled = !!off;
+            if (off) cb.checked = false;
+            const line = cb.parentElement;
+            line.style.opacity = off ? '.5' : '';
+            let why = line.querySelector('.cc-mydata__connection-op-off');
+            if (off && !why) { why = document.createElement('span'); why.className = 'cc-mydata__connection-op-off'; why.style.cssText = 'font-size:.85em;'; line.appendChild(why); }
+            if (why) why.textContent = off ? tr(off) : '';
+          }
+        };
+        secBox.addEventListener('change', paintOff);
+        paintOff();
 
         const confirm = document.createElement('button');
         confirm.type = 'button';
@@ -1055,9 +1078,8 @@ export function renderCircleMyData(container, {
           if (!screenPairing.picked) { refused('pairing-no-pick'); return; }
           // no self chosen where one must be: say so, grant nothing
           if (selfSelect && !selfSelect.value) { note.textContent = tr('circle.mydata.connection_pick_self'); return; }
-          const picked = (box) => [...box.querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => c.value);
           const r = await screenPairing.grant({
-            ops: picked(opsBox), sections: picked(secBox),
+            ops: connectionGrantableOps(opRows, picked(opsBox), picked(secBox)), sections: picked(secBox),
             ...(selfSelect ? { persona: selfSelect.value } : {}),
           });
           if (!r.ok) { refused(r.reason); if (r.reason === 'nothing-picked') return; }

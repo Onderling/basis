@@ -3858,3 +3858,34 @@ the person open to the device they were removing.
 
 **Not closed:** a circle with no other admin's device, while the person's own is off: the lost device cannot speak there, and
 reads on under the old key until the key changes.
+
+## 2026-12-25 — A connection is held to the circles ticked for it, at the person's own device
+
+**Status:** decided (the coordinator ruled the shape, from the designer's view); built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the pairing form shows the person's circles to tick beside the acts. The ticked circles only chose what the
+view's mirror lane carries: the act tokens named no circle, so a program allowed to list the open items for one circle
+could name another circle in its call and be answered. The screen said something the app did not do.
+
+**Decision:**
+1. The circles ticked bind the acts. The person's own device checks every call a connection makes, reads included, at
+   its A2A door, against the circles in the grant the call's token belongs to (the active entry on the grants lane, so
+   a grant made earlier is held too). A refused call is refused before the op runs.
+2. A one-circle act must name a ticked circle as `circleId`; a call naming another circle, none, or the circle only as
+   `groupId` is refused (`circle-not-held`).
+3. Every read says what it ranges over: `reads: { scope: 'circle' | 'circles' | 'person' | 'device' }`, the read's twin
+   of `writes.scope`. A read across circles is refused unless every circle is ticked (`across-circles`), never filtered
+   to the ticked ones afterwards. A read that declares nothing counts as across circles; a guard holds that every read
+   on the pairing form declares one. Acts on the person's own things and on this device need no circle.
+4. "Every circle" is a tick of its own (`reads.circles: '*'`), made on purpose. With no circle ticked a connection
+   reaches no circle: only the person's own things and this device.
+5. The form greys an act the circles ticked leave off, with one line of reason, and grants only the acts left on.
+
+**Alternatives:** *filter the answers to the ticked circles:* the larger version; it belongs with the lanes, and an act
+that runs half-way is harder to read than one refused. *No circle ticked means every circle:* what the form never said;
+nothing used a connection yet, so nothing breaks.
+
+**Not closed:** the household bot's screens are held to a person's role, not to circles. A lazily started tasks circle
+can show the first circle's members until its own are known (not checked).

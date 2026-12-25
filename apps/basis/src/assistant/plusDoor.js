@@ -32,6 +32,7 @@ import { plusIntro, plusNews, plusHelp, plusNearest, readPlusTold, writePlusTold
 import { opWhat } from '../v2/opDescriptions.js';
 import { HELP_CIRCLE_ID } from '../v2/helpCircle.js';
 import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
+import { APPEARANCE_OP, appearanceWords } from '../v2/appearance.js';
 import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
 import { plusAnswerLine, plusThreadId, PLUS_TURNS_SHOWN } from '../v2/plusThread.js';
 import { interpretToCommand } from '../v2/interpretCommand.js';
@@ -391,6 +392,18 @@ export function createPlusDoor({
       }
       return;
     }
+    // how the app looks: a preference the person sees change, so it runs at once, and the answer's button puts it back
+    // (the same op with what stood there); a word it does not know is answered with what there is
+    if (e && e.op.id === APPEARANCE_OP && typeof readAs === 'function') {
+      const { circleId: _c, ...args } = cmd.args ?? {};
+      const r = await Promise.resolve(readAs(ctx?.asSelf ?? null, ctx?.door)(e.appOrigin, e.op.id, args)).catch((err) => ({ ok: false, error: err?.message ?? String(err) }));
+      const said = appearanceWords(r, { t });
+      if (r?.ok === false || !said) { outcome = { error: said ?? t('circle.vandaag.plus_failed', { error: r?.error ?? '' }) }; return; }
+      outcome = r.was
+        ? { card: { line: currentLine, said, undo: true, to: [{ circleId: OWN_DEVICES_SCOPE, name: '', own: true }], command: { appOrigin: e.appOrigin, opId: e.op.id, args: r.was } } }
+        : { done: said };
+      return;
+    }
     if (e && !reads(e) && !actRunsAtOnce(acts.find((a) => a.opId === cmd.opId))) {
       const { circleId: _c, ...args } = cmd.args ?? {};
       outcome = { card: { line: currentLine, to: [{ circleId: OWN_DEVICES_SCOPE, name: '', own: true }], command: { appOrigin: e.appOrigin, opId: e.op.id, args }, door: ctx?.door ?? lineDoor } };
@@ -601,6 +614,8 @@ export function createPlusDoor({
       return open && open.actId === actId ? open.door : undefined;
     },
     async cardRefused(opts = {}, card = null) {
+      // the act was done and stays: not undoing it is no refusal
+      if (card?.undo) return null;
       if (card?.command?.opId) note({ app: card.command.appOrigin ?? null, op: card.command.opId, outcome: 'declined', door: card.door ?? 'phrase' });
       const thread = threadIdFor(setOf(opts).set);
       if (!memory || !thread) return null;

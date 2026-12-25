@@ -169,6 +169,7 @@ import {
 import { SURFACE_NUDGE_SUBTYPE } from '../../v2/surfaceNudge.js'; // the reading half's contentless re-pull signal
 import { CONNECTION_GRANT_SUBTYPE } from '../../v2/connectionPairing.js';
 import { COMPANION_GRANT_OUTCOMES } from '../../v2/companionGrant.js';   // the words a grant to a node's agent ends on   // pairing: how the grant reaches the view that asked for it
+import { setAppearance, APPEARANCE_OP, APPEARANCE_PARAM_KEYS } from '../../v2/appearance.js';
 import { paramsManifest } from '../../v2/paramsManifest.js';   // #36 — the params op contract (gates the waist branch)
 import { VaultMemory, VaultLocalStorage, VaultEncrypted, migrateVaultToEncrypted, resealVault, dropUnopenable, seedFromString, createKeyHolder } from '@onderling/vault';
 import { wireSkill } from '@onderling/sdk';
@@ -1360,6 +1361,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     return settingsRestoreCtx.attached === true;
   };
   await attachSettingsMedium();
+  const appearanceListeners = new Set();   // the shells that paint (`onAppearanceChanged`)
   const paramsService = createParamsService({
     register:   basisParamRegistry(),
     dataSource: settingsDataSource,
@@ -8228,7 +8230,18 @@ export async function createRealHouseholdAgent(opts = {}) {
         }
         return { ok: false, outcome: 'error', error: 'unknown-choice' };
       }
+      // How the app looks: checked against its choices, then set through the ONE kind-gated write (its trail with it).
+      if (opId === APPEARANCE_OP) {
+        return setAppearance(args ?? {}, {
+          get: (key) => paramsService.register.valueOf(key),
+          set: (key, value) => callSkill('params', 'set-param', { key, value }),
+        });
+      }
       const paramsResult = await paramsService.callSkill(opId, args ?? {}, { circleId: resolveCircleId(args) });
+      // the look applies LIVE too, whoever set it: the shell that paints is told, and reads the register again
+      if (opId === 'set-param' && paramsResult?.ok !== false && APPEARANCE_PARAM_KEYS.includes(args?.key)) {
+        for (const fn of appearanceListeners) { try { fn(); } catch { /* a shell that cannot paint: the register holds the value */ } }
+      }
       // A successful set-param is a SETTINGS-CHANGE on the trail (the whitelisted shape: the param
       // KEY as the target pointer, never its value). Owner-attributed — recording is not display;
       // the card only ever shows a trail whose actor the viewer explicitly opened.
@@ -10262,6 +10275,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     // #36 — a consumer's read of a registered param's LIVE value (sync, from the hydrated register), e.g. the
     // retention window. Reads only; writes go through callSkill('params','set-param',…).
     getParamValue: (key) => paramsService.register.valueOf(key),
+    /** Told after a setting of how the app looks was set (./appearance.js), by any door. Returns the way to stop. */
+    onAppearanceChanged: (fn) => { appearanceListeners.add(fn); return () => appearanceListeners.delete(fn); },
     /** The history mirror's live status for the my-data surface (null = not running on this boot; `needsPhrase` = this
      *  device has no recovery seal yet, so it cannot run until a phrase step hands it one). */
     historyMirrorStatus: () => historyMirror?.status?.() ?? (recoverySealIdentity ? null : { needsPhrase: true }),

@@ -4,7 +4,7 @@
  * own row, Remove (and, for an act that shares, the contacts to share it with). Painted from the shared model (`PLUS_ACTS`); what a save, a read or a removal does is the host's.
  * Pure render.
  */
-import { PLUS_ACTS, plusLabel, plusCardWords, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
+import { PLUS_ACTS, plusLabel, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf } from '../../src/v2/assistantTabs.js';
@@ -329,7 +329,7 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     const no = document.createElement('button');
     no.type = 'button';
     no.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__card-no';
-    no.textContent = tr('circle.confirm.cancel');
+    no.textContent = plusCardNoLabel(circleCard, { t: tr });
     no.addEventListener('click', () => onCircleCancel?.());
     box.appendChild(no);
     container.appendChild(box);

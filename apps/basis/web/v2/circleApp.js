@@ -221,7 +221,8 @@ import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
 import { parseThemeCache, themeCacheValue } from '../../src/v2/themePref.js';
-import { lookNow, lookSettingsFrom, headerColourSeed, lookChoiceModel, DEFAULT_LOOK, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY } from '../../src/v2/looks.js';
+import { lookNow, lookSettingsFrom, headerColourSeed, lookChoiceModel, DEFAULT_LOOK } from '../../src/v2/looks.js';
+import { APPEARANCE_OP, THEME_PARAM_KEY } from '../../src/v2/appearance.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../src/v2/personaSet.js';
 import { renderPersonaSwitcher } from './personaSwitcher.js';
 import { renderCircleAdminPanel } from './circleAdminPanel.js';
@@ -1409,16 +1410,26 @@ function writeThemeCache(part) {
  * be lexically nearest, which is exactly the confusion these hoists exist to remove.
  */
 function setThemePref(v) {
-  if (v !== 'system' && v !== 'light' && v !== 'dark') return false;
-  writeThemeCache({ pref: v });
+  if (!stampTheme(v)) return false;
   // The register is the AUTHORITY (device-params consolidation); localStorage stays the
   // PRE-PAINT CACHE (index.html's boot hook reads it before any script runs). Same-value
   // echoes from the reconcile are idempotent.
-  circleHouseholdAgent?.callSkill?.('params', 'set-param', { key: 'display.theme', value: v })
+  circleHouseholdAgent?.callSkill?.('params', APPEARANCE_OP, { mode: v })
     .catch(() => { /* the cache stands; the register converges on the next set */ });
+  return true;
+}
+/** Paint light, dark or the system's choice, and keep it for the next load's first paint. Writes no setting. */
+function stampTheme(v) {
+  if (v !== 'system' && v !== 'light' && v !== 'dark') return false;
+  writeThemeCache({ pref: v });
   if (v === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = v;
   return true;
+}
+/** How the app looks was set by any door (a control, the "+", a command): paint it as the register now holds it. */
+function paintAppearance() {
+  stampTheme(circleHouseholdAgent?.getParamValue?.(THEME_PARAM_KEY));
+  applyLook();
 }
 
 /**
@@ -1447,14 +1458,14 @@ function applyLook() {
 function introLookChoice() {
   return {
     model: () => lookChoiceModel({ ...lookSettingsFrom((k) => circleHouseholdAgent?.getParamValue?.(k)), themePref: getThemePref() }),
-    onLook: (id) => setLookParam(LOOK_PARAM_KEY, id),
-    onEvening: (on) => setLookParam(LOOK_EVENING_PARAM_KEY, on === true),
+    onLook: (id) => setLook({ look: id }),
+    onEvening: (on) => setLook({ evening: on === true ? 'on' : 'off' }),
     onMode: (id) => { setThemePref(id); },
   };
 }
-/** Set one look setting (the look, the evening switch) through the one kind-gated write, then repaint the look. */
-async function setLookParam(key, value) {
-  try { await circleHouseholdAgent?.callSkill?.('params', 'set-param', { key, value }); } catch { /* the old value stands */ }
+/** Set one look setting (the look, the evening switch) through the one op, then repaint the look. */
+async function setLook(args) {
+  try { await circleHouseholdAgent?.callSkill?.('params', APPEARANCE_OP, args); } catch { /* the old value stands */ }
   applyLook();
 }
 
@@ -10675,8 +10686,9 @@ async function boot() {
     // write-through then echoes the same value back — idempotent by construction.
     (() => {
       try {
-        const th = agent.getParamValue?.('display.theme');
-        if ((th === 'light' || th === 'dark' || th === 'system') && th !== getThemePref()) setThemePref(th);
+        const th = agent.getParamValue?.(THEME_PARAM_KEY);
+        if (th !== getThemePref()) stampTheme(th);
+        agent.onAppearanceChanged?.(paintAppearance);
         const lg = agent.getParamValue?.('app.lang');
         // pre-boot cache of app.lang
         let cachedLang = null; try { cachedLang = localStorage.getItem(storageName('language')); } catch { /* no storage */ }

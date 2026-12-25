@@ -26,6 +26,11 @@ assistant-thread build.
   on the card that names the act.
 - Say something that belongs in a circle: a line two places can take gets a card naming the act and the places, and
   nothing runs before the pick; an own act the model proposes gets a card naming it, run only on Bevestigen.
+- Change how the app looks: "/uiterlijk warm donker", or in their own words through their model. `setAppearance`
+  (`apps/basis/src/v2/appearance.js`) is the one op the controls in Settings and the introduction's look card call too. It is the
+  exception to the yes above: a preference the person sees change runs at once, and the answer's button puts it back.
+  There is no free colour (looks are picked whole); a line asking for one is answered with what there is. Settings that
+  decide who reaches what are not offered here. The box has no look, so its chat has no such command.
 - Be answered in the language of the line they wrote, whatever language the turns before were in.
 - Type "/" for the same acts the buttons and the model have; picking one opens the same form.
 - Hear why the model did not answer: their own model refused (their key or credit, with where the setting is), was too
@@ -59,6 +64,7 @@ assistant-thread build.
 <!-- catalogue-ops
 assistant: assistant-memory assistant-forget assistant-language
 agents: setPlusCeiling getPlusCeiling
+params: setAppearance
 -->
 
 ## Proof

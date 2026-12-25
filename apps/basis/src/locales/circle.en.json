@@ -1663,6 +1663,14 @@
       "text": "Say what you want — \"note: milk\"",
       "doc": "The free line at the top of the \"+\" sheet: placeholder with two examples of what can be typed."
     },
+    "plus_undo": {
+      "text": "Undo",
+      "doc": "The \"+\" card after an act that was done at once (how the app looks): the button that puts it back."
+    },
+    "plus_keep": {
+      "text": "Keep it",
+      "doc": "The \"+\" card after an act that was done at once: the button that leaves it as it is now."
+    },
     "plus_own_confirm": {
       "text": "“{{line}}”: {{act}}. Shall I do that?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
@@ -12634,6 +12642,26 @@
     "mode_dark": {
       "text": "Dark",
       "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "said_changed": {
+      "text": "The app now looks like this: {{look}}, {{mode}}. {{evening}}",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_now": {
+      "text": "The app is set to: {{look}}, {{mode}}. {{evening}}",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_evening_on": {
+      "text": "One step warmer in the evening.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_evening_off": {
+      "text": "It stays like this in the evening.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_unknown": {
+      "text": "I cannot choose “{{value}}”. There are three looks: {{looks}}. And for light or dark: {{modes}}.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
     }
   },
   "introDeck": {

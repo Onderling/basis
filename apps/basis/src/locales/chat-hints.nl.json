@@ -116,6 +116,10 @@
       "text": "Hoeveel de assistent van dit gesprek onthoudt: off (niets), short (de laatste berichten), long.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
+    "setAppearance": {
+      "text": "Verander hoe de app eruitziet. look: cool (koel), neutral (neutraal) of warm. mode: light (licht), dark (donker) of system (zoals het apparaat staat). evening: in de avond een stap warmer, on of off. Geef alleen wat gevraagd is; andere kleuren zijn er niet. Zonder iets erbij zegt het hoe de app nu staat.",
+      "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
+    },
     "assistant-language": {
       "text": "De taal waarin de assistent deze persoon antwoordt; auto volgt de taal waarin iemand schrijft.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."

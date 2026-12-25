@@ -240,6 +240,15 @@ close at once; only your own other devices stay in touch. You cannot look around
 
 What you do: to see who is here, choose what the room may see of you; they then see you too.
 
+## What a company's model reads
+
+If you set a model that a company runs, that company can read what your "+" sends it: your line, and the notes,
+appointments and lists of yours that go with it. Before something that looks like a bank account number, a citizen
+service number, a phone number or an e-mail address is sent, the "+" asks you. It knows what such a thing looks like,
+not what your text means: it does not notice "my diagnosis", a name or an address.
+
+What you do: do not type to a company's model what the company may not read, or set a model you run yourself.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

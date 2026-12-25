@@ -55,7 +55,7 @@ export const agentsManifest = {
   // state back to the live resource).
   // the one verb that is no atom: reading the ceiling of the "+" for a persona (an atom `get` on `agent` would need a
   // capability row the gate keys circles on; this read is the person's own, never a circle's)
-  domainVerbs: { 'read-plus-ceiling': 'read' },
+  domainVerbs: { 'read-plus-ceiling': 'read', 'read-sent-unasked': 'read' },
 
   nouns: {
     // INSTALL adds `add` (installAgent — adds a catalogue/override card
@@ -229,6 +229,32 @@ export const agentsManifest = {
     {
       id:        'getPlusCeiling', visibility: 'authenticated', group: 'data',
       verb:      'read-plus-ceiling',
+      appliesTo: { type: 'agent' },
+      params: [
+        { name: 'id', kind: 'string', required: true, schema: { minLength: 1 } },
+      ],
+      surfaces: {},
+    },
+
+    /* What goes to a company's model without asking, per persona (`_send.unasked`, @onderling/agent-registry
+     * sentUnasked.js): written by the box on the card that asks, taken off in Mij. No chat surface, and it weighs as the
+     * person's control (4): the "+" never offers the act that would stop it asking. */
+    {
+      id:        'setSentUnasked', visibility: 'authenticated', group: 'compose',
+      verb:      'update',
+      writes: { scope: 'person', what: 'control' },
+      resolves:  [{ field: '_send.unasked', policy: 'content' }],   // the newer word wins between the person's devices
+      appliesTo: { type: 'agent' },
+      params: [
+        { name: 'id',   kind: 'string', required: true, schema: { minLength: 1 } },
+        { name: 'kind', kind: 'enum',   required: true, of: ['iban', 'bsn', 'phone', 'email'] },
+        { name: 'how',  kind: 'enum',   required: true, of: ['written', 'without', 'ask'] },
+      ],
+      surfaces: {},
+    },
+    {
+      id:        'getSentUnasked', visibility: 'authenticated', group: 'data',
+      verb:      'read-sent-unasked',
       appliesTo: { type: 'agent' },
       params: [
         { name: 'id', kind: 'string', required: true, schema: { minLength: 1 } },

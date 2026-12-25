@@ -785,6 +785,29 @@ export async function getPlusCeiling(store, args = {}) {
 }
 
 /**
+ * setSentUnasked — put a kind of value (bank account, citizen number, phone number, e-mail address) on a persona's list
+ * of what goes to a company's model without asking: `written` as it stands, `without` with a placeholder, or `ask` to
+ * take it off. Weighs as the person's control, so the "+" never offers it.
+ */
+export async function setSentUnasked(store, args = {}) {
+  const s = asStore(store);
+  const id = typeof args?.id === 'string' ? args.id.trim() : '';
+  if (typeof s.profiles?.setSentUnasked !== 'function' || !id) return { ok: false, reason: !id ? 'id-required' : 'profiles-unavailable' };
+  if (!['written', 'without', 'ask'].includes(args.how)) return { ok: false, reason: 'invalid-how', id };
+  const r = await s.profiles.setSentUnasked({ profileId: id, kind: args.kind, how: args.how });
+  if (r && r.ok === false) return { ok: false, reason: r.reason ?? 'refused', id };
+  return { ok: true, id, kind: args.kind, how: args.how };
+}
+
+/** getSentUnasked — a persona's list as it holds: `{kinds: {iban: 'written', …}}`; a kind not on it is asked about. */
+export async function getSentUnasked(store, args = {}) {
+  const s = asStore(store);
+  const id = typeof args?.id === 'string' ? args.id.trim() : '';
+  if (typeof s.profiles?.sentUnaskedOf !== 'function' || !id) return { ok: false, reason: !id ? 'id-required' : 'profiles-unavailable', kinds: {} };
+  return { ok: true, id, kinds: (await s.profiles.sentUnaskedOf({ profileId: id })) ?? {} };
+}
+
+/**
  * getPersonaRelease — what this persona would SHARE in a context (circle): its disclosure over its effective
  * (own + inherited) properties → the coarse {key:value}. The join-with-persona flow releases exactly this.
  */
@@ -807,6 +830,8 @@ export const AGENT_CORES = Object.freeze({
   setProfileProperty,
   setPlusCeiling,
   getPlusCeiling,
+  setSentUnasked,
+  getSentUnasked,
   getProfileProperties,
   setProfileDriver,
   getProfileDrivers,

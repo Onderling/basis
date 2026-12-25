@@ -35,6 +35,7 @@ import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
 import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
 import { plusAnswerLine, plusThreadId, PLUS_TURNS_SHOWN } from '../v2/plusThread.js';
 import { interpretToCommand } from '../v2/interpretCommand.js';
+import { createSendCheck, routeAsksFirst } from './sendCheck.js';
 import { listsGateRules } from '../v2/circleGate.js';
 import { renderGate } from '@onderling/app-manifest';
 import { readDayAndTime } from '../forms/parseDate.js';
@@ -250,6 +251,10 @@ export function createPlusDoor({
   // that FAILS (throws, `ok:false`, or no ceiling in the answer) closes the "+" for that turn; only a shell with no way
   // to read it at all gets 3, the "+" as before
   ceilingOf = null,
+  // the route the own model answers by (`ownRouteOf`), or a getter: on one a company can read, text with the form of a
+  // bank account, a citizen number, a phone number or an e-mail address is asked about first (`sendCheck.js`). A shell
+  // that does not say it is asked as if a company reads it
+  ownRoute = null,
 } = {}) {
   if (typeof t !== 'function') throw new TypeError('createPlusDoor: t required');
   const memory = threads?.memory ?? null;
@@ -283,6 +288,18 @@ export function createPlusDoor({
     return Math.min(...each);
   };
   let turnCeiling = PLUS_CEILING;
+  // THE QUESTION BEFORE SENDING, for this turn: null where nobody outside reads the route
+  let sendCheck = null;
+  const routeNow = () => (typeof ownRoute === 'function' ? ownRoute() : ownRoute);
+  /** What the whole set sends without asking: a kind every self of it has on its list, the same way; unreadable = ask. */
+  const unaskedFor = async (set) => {
+    if (typeof readAs !== 'function') return {};
+    const each = await Promise.all(set.map((id) => Promise.resolve().then(() => readAs(id)('agents', 'getSentUnasked', { id: id ?? 'default' }))
+      .then((r) => (r?.ok === false ? {} : r?.kinds ?? {})).catch(() => ({}))));
+    return Object.fromEntries(Object.entries(each[0] ?? {}).filter(([k, how]) => each.every((e) => e[k] === how)));
+  };
+  const guardedLlm = llm ? { ...llm, invoke: (req) => (sendCheck ? sendCheck.around(llm) : llm).invoke(req) } : null;
+  const guardedMemory = memory ? { ...memory, remember: (...a) => memory.remember(...a), recent: (...a) => (memory.recent(...a) ?? []).map((l) => (sendCheck ? sendCheck.conceal(l) : l)) } : null;
   const CUTS = new Map();
   const cutFor = (c) => { if (!CUTS.has(c)) CUTS.set(c, withinWeight(cat, manifestsByOrigin, c, ownPlaceWeight)); return CUTS.get(c); };
   /** Is this op heavier than the turn allows (in the own place)? An op the door does not offer is not judged here. */
@@ -410,7 +427,7 @@ export function createPlusDoor({
   const commands = createComposerCommands({ kind: 'own', catalogue: cat });
 
   const engine = createAssistantEngine({
-    catalogue: cat, catalogueFor: () => cutFor(turnCeiling), lang, llm, interpret, collectMs: 0, dispatchSlash: false, gateRules: [], promptLines: [...OWN_PLACE_LINES],
+    catalogue: cat, catalogueFor: () => cutFor(turnCeiling), lang, llm: guardedLlm, interpret, collectMs: 0, dispatchSlash: false, gateRules: [], promptLines: [...OWN_PLACE_LINES],
     // a line about one family gets that family's tools (the own note's too); no family is kept regardless here
     // the read of the turn before, if any (one turn only)
     threadHints: (thread) => PLUS_LAST_READS.hintsFor(thread),
@@ -431,7 +448,7 @@ export function createPlusDoor({
         return rows.filter((r) => (r.id && seen.has(`${r.type}:${r.id}`) ? false : (seen.add(`${r.type}:${r.id}`), true)));
       } }
       : {}),
-    ...(memory ? { memory } : {}),
+    ...(guardedMemory ? { memory: guardedMemory } : {}),
     // a read the model picks for a line that asks for an act is looked at as the self and handed back to it once
     ...(typeof readAs === 'function'
       ? { peek: async (cmd, ctx) => { const e = entryOf(cmd?.opId); return e && reads(e) ? readForTurn(ctx, e, cmd.args) : null; } }
@@ -537,7 +554,12 @@ export function createPlusDoor({
     outcome = null;
     currentLine = text;
     currentOnSlow = typeof opts.onSlow === 'function' ? opts.onSlow : null;
-    try { await engine.ask(threadIdFor(set), text, { asSelf, selves: set }); } finally { currentOnSlow = null; }
+    const route = routeNow();
+    const check = routeAsksFirst(route) ? createSendCheck({ unasked: await unaskedFor(set), answer: opts.send ?? null }) : null;
+    sendCheck = check;
+    try { await engine.ask(threadIdFor(set), text, { asSelf, selves: set }); } finally { currentOnSlow = null; sendCheck = null; }
+    // stopped before it left (read here, not from the error: the dispatcher drops the error of a second call)
+    if (check?.asked) return { askSend: { line: text, found: check.asked, kinds: [...new Set(check.asked.map((f) => f.kind))], host: route?.host ?? null } };
     if (outcome?.actId) return { ...outcome, asSelf };
     // the model found nothing to do: said with its reason (a circle's line, or an example that fits)
     if (!outcome || placedNowhere.has(outcome)) return nothingFor(text, t('circle.vandaag.plus_line_unread'), { asError: true, asSelf, understood: false });
@@ -549,7 +571,8 @@ export function createPlusDoor({
     async read(line, opts = {}) {
       lineDoor = null;
       const r = await read(line, opts);
-      const thread = r?.askSelf ? null : threadIdFor(setOf(opts).set);
+      // a turn that waits for an answer is no turn yet: the line is kept when it is answered (`answerSend`)
+      const thread = r?.askSelf || r?.askSend ? null : threadIdFor(setOf(opts).set);
       if (r && placedNowhere.has(r) && lineDoor) note({ outcome: 'no_act', door: lineDoor });
       // a form opened from a line: the door it came through, until it is settled (`settled` notes a refused one)
       if (thread) { if (r?.actId) PLUS_OPEN_FORM_DOOR.set(thread, { door: lineDoor ?? 'phrase', actId: r.actId }); else PLUS_OPEN_FORM_DOOR.delete(thread); }
@@ -564,6 +587,29 @@ export function createPlusDoor({
         if (said) memory.remember(thread, r?.model ? 'assistant' : 'system', said);
       }
       return r;
+    },
+    /**
+     * The person's answer on the question before sending (`askSend`): `without` (the model sees placeholders),
+     * `written`, or `no` (nothing is sent, and the conversation says so). `remember`: these kinds are not asked about
+     * again for the self the "+" writes as, and go the way just chosen. It covers the values the card showed; one found
+     * later in the turn is asked about again. Returns what `read` returns.
+     * @param {{line: string, found: Array, kinds: string[]}} card
+     * @param {{how: 'without'|'written'|'no', remember?: boolean}} answer
+     * @param {{asSelf?: string|null, selves?: string[]|null, onSlow?: Function}} [opts]
+     */
+    async answerSend(card, { how, remember = false } = {}, opts = {}) {
+      if (how !== 'without' && how !== 'written') {
+        const thread = threadIdFor(setOf(opts).set);
+        const said = t('circle.vandaag.plus_send_not_sent');
+        if (memory && thread) { memory.remember(thread, 'you', redactPairingSecrets(card.line)); memory.remember(thread, 'system', said); }
+        return { done: said };
+      }
+      const self = setOf(opts).primary ?? 'default';
+      if (remember && typeof readAs === 'function') {
+        // a tick that could not be kept is asked again next time; this turn has its answer
+        for (const kind of card.kinds) await Promise.resolve().then(() => readAs(self)('agents', 'setSentUnasked', { id: self, kind, how })).catch(() => null);
+      }
+      return this.read(card.line, { ...opts, send: { how, found: card.found } });
     },
     /**
      * A run with no new line (the pick on the which-circle card): what it answered is kept in THIS conversation's

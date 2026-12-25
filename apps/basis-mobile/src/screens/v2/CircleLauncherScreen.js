@@ -2484,6 +2484,8 @@ export default function CircleLauncherScreen({
     householdManifest: bundle?.agent?.manifest, t, lang: lang(), circles: plusCircles, ownListsOf: plusOwnListsOf, runInCircle: plusRunInCircle,
     // what the "+" told this person it can reach, kept on this device's log (`plus-told`) — web twin: circleApp toldLog
     toldLog: eventLog,
+    // who can read the route: on a company's, sensitive text is asked about first (`askSend`) — web twin: circleApp ownRoute
+    ownRoute: () => ownRouteOf(userLlmCfg),
     // help's last line: the route that answers (the header's own line) — web twin: circleApp routeLine
     routeLine: () => plusRouteLine(ownRouteOf(userLlmCfg), { t }),
   });
@@ -2533,6 +2535,12 @@ export default function CircleLauncherScreen({
           // the ONE "+" door (shared with web): help, then the plain reading, then the person's own model through the
           // assistant engine; it keeps the line and what it answered in the thread
           const r = await plusDoorNow().read(line, { asSelf, onSlow: o?.onSlow });
+          setPlusTurnsTick((n) => n + 1);
+          return r;
+        }}
+        // the answer on the question before sending: the same turn goes on, or nothing is sent (web twin: onSendAnswer)
+        onSendAnswer={async (asked, answer, asSelf, o) => {
+          const r = await plusDoorNow().answerSend(asked, answer, { asSelf, onSlow: o?.onSlow });
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}

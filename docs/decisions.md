@@ -3985,3 +3985,25 @@ mirror is missing. *Carry it unsealed:* never; the pod host would read other peo
 Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `bootstrapRestoredFromPod` (the offer
 after a pod pull in a restore's start), `recoveryBootstrap.js` (one offer for the file and the pod). Proven by
 `test/restoreFromPodReachesMembers.relay.test.js`.
+
+---
+
+## 2026-12-25 — The "+" asks before text with the form of a number or an address goes to a company's model (builds rule 6 of 2026-12-23)
+
+**Status:** built, web and phone; the question and its answers settled by Frits (2026-12-23), the details below by the
+builder and open to review.
+
+**Decision:**
+- The check stands around the model call, on the device, so it judges all one call carries: the line, the person's own
+  things looked up for it, a read handed back. It asks on every route a company can read, and on a route it cannot tell.
+- "Do not ask again" keeps the ANSWER, not only the kind: a kind ticked with "without it" is left out from then on. The
+  list stands on the persona (`_send.unasked`), is written by its own op only, and is the one list for whatever is later
+  sent without asking.
+- An answer covers the values the card showed. Earlier turns are not asked about again: their values go as placeholders.
+
+**Alternatives:** *always leave the values out, without a question:* a person who asks about a number would get an answer
+about a placeholder and not know why. *Ask about earlier turns too:* one number would bring the card back on every turn.
+
+**Not covered:** the box's Telegram assistant does not ask; it has no such card.
+
+Limits for a person: changed, What a company's model reads

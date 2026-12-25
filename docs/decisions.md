@@ -4111,6 +4111,8 @@ about something the person sees a moment later and can judge better then.
 **Decision:** an own preference (weight 2, kind `preference`) whose effect is on the screen at once runs without a card, and
 the answer's button puts back what stood there, through the same op. Only that: an own item is still a form or a card, and
 what decides who reaches what stays on its settings screen.
+How the "+" itself talks (its memory of the conversation, the language it answers in) is not such a look: the memory is what it
+keeps of the person. The person's own command changes it at once; a model's pick is a card that says what would change.
 
 **Alternatives:** *a card as for every write:* one tap more for something undone in one tap. *No undo, "say it again":* the
 person would have to remember what stood there.

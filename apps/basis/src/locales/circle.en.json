@@ -1711,6 +1711,32 @@
       "text": "Put “{{line}}” in as {{act}}?",
       "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."
     },
+    "plus_setting_ask": {
+      "assistant-memory_off": {
+        "text": "Stop keeping this conversation? Every message then stands on its own.",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_short": {
+        "text": "Keep only the last few messages of this conversation from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_long": {
+        "text": "Keep more of this conversation from now on: the last messages, and later also what I know about the household?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_nl": {
+        "text": "Reply to you in Dutch from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_en": {
+        "text": "Reply to you in English from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_auto": {
+        "text": "Reply to you in the language you write in from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      }
+    },
     "plus_card_act": {
       "calendar_addEvent": {
         "text": "an appointment in the circle's calendar",

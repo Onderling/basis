@@ -505,6 +505,8 @@ export function plusCardLabel(t, to) {
 export function plusCardWords(card, { t } = {}) {
   // an act that was done already: what it did, and the button that puts it back
   if (card?.undo) return { question: card.said, labelFor: () => t('circle.vandaag.plus_undo') };
+  // a setting of this conversation the model picked: what would change, never only that something would
+  if (card?.setting) return { question: t(`circle.vandaag.plus_setting_ask.${card.setting}_${card.value}`), labelFor: () => t('circle.confirm.accept') };
   const to = Array.isArray(card?.to) ? card.to : [];
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
   if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };

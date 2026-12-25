@@ -5276,7 +5276,7 @@ function showVandaagPlus({ edit = null } = {}) {
       if (!card) return;
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-      await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; });   // the yes by the door of the line, as the no is
+      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card) ?? {});   // the yes by the door of the line, as the no is
       paint();
     },
     // the card's no: the line was not done, said in the conversation (as a closed form is)

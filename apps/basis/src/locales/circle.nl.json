@@ -1714,6 +1714,32 @@
       "text": "“{{line}}” zetten als {{act}}?",
       "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."
     },
+    "plus_setting_ask": {
+      "assistant-memory_off": {
+        "text": "Dit gesprek voortaan niet meer onthouden? Elk bericht staat dan op zichzelf.",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_short": {
+        "text": "Voortaan alleen de laatste paar berichten van dit gesprek onthouden?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_long": {
+        "text": "Voortaan meer van dit gesprek onthouden: de laatste berichten, en later ook wat ik over het huishouden weet?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_nl": {
+        "text": "Je voortaan in het Nederlands antwoorden?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_en": {
+        "text": "Je voortaan in het Engels antwoorden?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_auto": {
+        "text": "Je voortaan antwoorden in de taal waarin je schrijft?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      }
+    },
     "plus_card_act": {
       "calendar_addEvent": {
         "text": "een afspraak in de agenda van de kring",

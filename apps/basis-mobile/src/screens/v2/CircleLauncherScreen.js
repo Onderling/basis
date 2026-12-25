@@ -2564,7 +2564,7 @@ export default function CircleLauncherScreen({
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
             return last;
-          });
+          }, card);
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}

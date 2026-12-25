@@ -12,6 +12,10 @@ describe('lint-ui-parts', () => {
     const css = '.cc-window { position: fixed; inset: 0; }\n.my-modal { position: fixed; inset: 0; z-index: 9; }\n.bar { position: fixed; bottom: 0; }';
     expect(cssWindows(css)).toEqual(['.my-modal']);
   });
+  it('does not count a named layer that is no window (the start), and counts the same rule under another name', () => {
+    const css = '.start-line { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }\n.start-line-2 { position: fixed; inset: 0; }';
+    expect(cssWindows(css)).toEqual(['.start-line-2']);
+  });
   it("counts a web button whose class is not the family's or a part's", () => {
     const src = [
       "const a = document.createElement('button');",

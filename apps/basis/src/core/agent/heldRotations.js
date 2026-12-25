@@ -23,9 +23,10 @@ import { highestKeyVersion } from '../../v2/sealHold.js';
  * @param {{current: Function|null}} a.resendSpineOutboxRef
  * @param {(circleId: string, left: string[]) => Promise<boolean>} a.introduceLeftAgain
  * @param {(circleId: string, exclude: string[]) => Promise<object|null>} a.rotatePastLeft
+ * @param {{pending: Function, finishMoves: Function}} a.unfinished  a move a re-key left unfinished (unfinishedMove.js)
  * @param {{owes: Function, introduced: Function, handRoots: Function, retireOwed: Function}} a.owed  what a cut-off re-key still owes (owedRetirements.js)
  */
-export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, deviceSiblingRowsOf, pidOf, circleAddressFor, signsHere, loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft, owed }) {
+export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, deviceSiblingRowsOf, pidOf, circleAddressFor, signsHere, loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft, owed, unfinished }) {
   /** A circle held for sealing, with nothing newer stored yet, asks its key lane from own devices, then members. */
   const askHeldKeyLane = async (circleId) => {
     const above = sealHold.heldAbove(circleId);
@@ -91,17 +92,17 @@ export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, device
    * answered: until then the key may not change, so the try at the start was refused, and a person who only reads makes
    * no other. The lost phone they retired would read along for as long.
    */
-  const finishOwed = async () => { await owed.handRoots(); await retryHeldRotations(); await owed.retireOwed(); };
+  const finishOwed = async () => { await unfinished.finishMoves(); await owed.handRoots(); await retryHeldRotations(); await owed.retireOwed(); };
   /** Connected, or a member answered: a start that reached nobody could tell nobody, so what a cut-off re-key owes is tried
    *  now. Nothing while there is nothing owed; one run at a time, and what came during a run asks for one more. */
   let finishing = null; let again = false;
   const finishOwedNow = () => {
-    if (!owed.owes()) return;
+    if (!owed.owes() && !unfinished.pending()) return;
     if (finishing) { again = true; return; }
     finishing = finishOwed().catch(() => {}).finally(() => { finishing = null; if (again) { again = false; finishOwedNow(); } });
   };
   const startHeldRotations = ({ restoreHold }) => {
-    // a re-key that was cut off, finished in the ceremony's order: the root to the other devices, the rotation, the retirement
+    // a re-key that was cut off, finished in the ceremony's order: the move, the root to the other devices, the rotation, the retirement
     finishOwed().catch(() => {});
     restoreHold.onAnswer(async ({ circleId = null } = {}) => {
       for (const c of circleId ? [circleId] : sealHold.circles()) {

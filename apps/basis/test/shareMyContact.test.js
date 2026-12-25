@@ -63,7 +63,8 @@ describe('the contact QR is drawn to be read by a phone camera', () => {
 
   it('web draws with those settings, sharp on a high-density screen', async () => {
     const toCanvas = vi.fn();
-    vi.doMock('qrcode', () => ({ default: { toCanvas } }));
+    // the painter measures first (qrFit: will a camera read it?), then draws
+    vi.doMock('qrcode', () => ({ default: { toCanvas, create: () => ({ version: 5 }) } }));
     vi.resetModules();
     const { renderShareMyContact: render } = await import('../web/v2/shareMyContact.js');
     Object.defineProperty(globalThis, 'devicePixelRatio', { value: 2, configurable: true });

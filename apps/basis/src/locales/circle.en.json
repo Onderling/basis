@@ -447,6 +447,12 @@
       "doc": "The one button on the caretaker notice. Tapping it emits the caretaker’s own signed statement (the acknowledgeCaretaker op), which is what stops the notice repeating. The device must never sign on render: the whole value of the signature is that it means the person SAW it, not that a screen was drawn."
     }
   },
+  "sharing": {
+    "can_be_copied": {
+      "text": "What you share in a circle, its members can copy and pass on. Basis cannot take it back.",
+      "doc": "Said once, in the conversation, after the first line this person shared in any circle; to them alone (shareNotice.js). One line on how sharing works, instead of a notice per feature. The limits page says the same. Wording by Frits, 2026-12-25."
+    }
+  },
   "membership": {
     "you_were_removed": {
       "text": "You are no longer a member of this circle. An admin removed you. What was already here stays yours and you can keep reading it; new messages will not arrive.",
@@ -3549,9 +3555,35 @@
       "text": "Who offers this",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Ask (away: may take a day)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Your question",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Sent. The answer comes in your messages.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Not sent. It cannot go to them privately now. Try again later.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Not sent. Try again later.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open the conversation",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Ask",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Skip",
@@ -4653,6 +4685,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "What they offer",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "What this member has revealed to you.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -7041,6 +7077,30 @@
       "doc": "A door at the foot of Contacten: the people this device blocks, and the one place a block is undone."
     },
     "held": {
+      "ask_off": {
+        "text": "This was a question about something you offer, but you do not take questions about it in that circle.",
+        "doc": "Remark on a message that was a question about something the person offers, while questions about it are off (or it is not shown in that circle). Only the person sees it."
+      },
+      "ask_unknown": {
+        "text": "This was a question about something you do not offer.",
+        "doc": "Remark on a message that was a question about something the person does not offer (any more). Only the person sees it."
+      },
+      "ask_elsewhere": {
+        "text": "This was a question about something you offer, but not from a circle you share.",
+        "doc": "Remark on a message that was a question naming a circle the sender and the person do not share, or not sent through it."
+      },
+      "ask_unsealed": {
+        "text": "This was a question about something you offer. It did not come sealed, so it is not in your list.",
+        "doc": "Remark on a message that was a question about an offering which did not come sealed to the person."
+      },
+      "ask_not_kept": {
+        "text": "This was a question about something you offer. It could not be added to your list.",
+        "doc": "Remark on a message that was a question the list could not take (it is full, or keeping it failed)."
+      },
+      "dismiss": {
+        "text": "Dismiss",
+        "doc": "Button beside such a remark on a question: takes the remark away. The message stays."
+      },
       "cut": {
         "text": "This message was too long and was cut short.",
         "doc": "One plain line on a message held after its text was cut to the request's size bound: the person must not take it for the whole message."
@@ -7082,6 +7142,108 @@
       "ignored_fold": {
         "text": "Ignored ({{n}})",
         "doc": "The fold holding ignored requests. {{n}} is how many."
+      }
+    },
+    "questions": {
+      "turn": {
+        "asks": {
+          "text": "Question about: {{offering}}",
+          "doc": "Line above the words of a question that arrived. {{offering}} is what it is about."
+        },
+        "asked": {
+          "text": "Your question about: {{offering}}",
+          "doc": "Line above the words of a question the person sent."
+        },
+        "accepted": {
+          "text": "Accepted: {{offering}}",
+          "doc": "Line above the words of the message that accepts a question."
+        },
+        "declined": {
+          "text": "Declined: {{offering}}",
+          "doc": "Line above the words of the message that declines a question."
+        },
+        "answered": {
+          "text": "Answer about: {{offering}}",
+          "doc": "Line above the words of the message that answers a question."
+        }
+      },
+      "decline_words": {
+        "text": "No, sorry: {{offering}}.",
+        "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "accept_words": {
+        "text": "Yes, that is fine: {{offering}}.",
+        "doc": "The message the asker gets when the person accepts their question. {{offering}} is what it was about."
+      },
+      "not_told": {
+        "text": "Your answer could not be sent. They do not have it.",
+        "doc": "Under a question whose answer could not be sent: the answer is kept here, the asker does not have it."
+      },
+      "title": {
+        "text": "Questions about what you offer",
+        "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
+      },
+      "from": {
+        "text": "{{name}}, in {{circle}}",
+        "doc": "A question row: who asked and in which circle. {{name}} is the name they chose in that circle, {{circle}} the circle's name."
+      },
+      "from_name": {
+        "text": "{{name}}",
+        "doc": "A question row when this device has no name for the circle: who asked only."
+      },
+      "from_unnamed": {
+        "text": "Someone in {{circle}}",
+        "doc": "A question row when this device has no name for who asked: the circle only. Never their key."
+      },
+      "from_unknown": {
+        "text": "Someone in one of your circles",
+        "doc": "A question row when this device has a name for neither the asker nor the circle."
+      },
+      "about": {
+        "text": "About: {{offering}}",
+        "doc": "A question row: which offering the question is about. {{offering}} is the start of the offering's own text."
+      },
+      "accept": {
+        "text": "Accept",
+        "doc": "Button on an open question: the person takes it on."
+      },
+      "answer": {
+        "text": "Answer",
+        "doc": "Button on an open or accepted question: opens a field for the person's answer."
+      },
+      "decline-told": {
+        "text": "Decline and say so",
+        "doc": "Button on an open question: the person turns it down, and who asked gets a message saying so."
+      },
+      "decline": {
+        "text": "Decline quietly",
+        "doc": "Button on an open question: the person turns it down and nothing is sent."
+      },
+      "answer_hint": {
+        "text": "Your answer",
+        "doc": "Placeholder of the answer field under a question."
+      },
+      "answer_done": {
+        "text": "Send",
+        "doc": "Button beside the answer field: keeps the answer with the question and sends it to who asked."
+      },
+      "your_answer": {
+        "text": "Your answer: {{answer}}",
+        "doc": "Under an answered question: what the person answered."
+      },
+      "state": {
+        "accepted": {
+          "text": "Accepted",
+          "doc": "State line of a question the person accepted."
+        },
+        "answered": {
+          "text": "Answered",
+          "doc": "State line of a question the person answered."
+        },
+        "declined": {
+          "text": "Declined",
+          "doc": "State line of a question the person declined."
+        }
       }
     },
     "wire_older": {
@@ -8940,6 +9102,28 @@
     }
   },
   "mij": {
+    "asking_title": {
+      "text": "People may ask me in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "On: a question about it from someone in this circle comes into your list, with accept, answer and decline. Off: it comes among your messages. This does not change who can write to you.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "People may ask me about: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "off",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "on",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
     "matching_title": {
       "text": "Use for matching in {{circle}}",
       "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."

@@ -44,6 +44,7 @@
 import {
   setSkillExposure, setCircleSkillExposure, isSkillExposed, normalizeExposure,
   OFFERINGS_INHERIT_KEY,
+  isDisclosed,
 } from '@onderling/agent-registry';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -716,6 +717,12 @@ export async function setProfileDisclosure(store, args = {}) {
   if (typeof args?.rung === 'string') patch.rung = args.rung || null;
   if (args?.matchable !== undefined) patch.matchable = args.matchable === true || args.matchable === 'true';
   if (args?.requestable !== undefined) patch.requestable = args.requestable === true || args.requestable === 'true';
+  // ASKING NEEDS SHOWING (decisions 2026-12-23): a question about something the circle does not see is refused where it is
+  // switched on, not only on the screen
+  if (patch.requestable === true && patch.enabled !== true) {
+    const now = patch.enabled === false ? null : await s.profiles.getDisclosure?.({ profileId: id });
+    if (!isDisclosed(now, contextId, key)) return { ok: false, reason: 'ask-needs-show', id, contextId, key };
+  }
   // the three-way "use for matching" choice (off · quiet · notify); it moves `matchable` with it in the pure setter
   if (args?.matchMode !== undefined) patch.matchMode = args.matchMode;
   // the collaborator's setter validates (a value that is not one of the three is refused there)

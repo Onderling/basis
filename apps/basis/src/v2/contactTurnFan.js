@@ -33,6 +33,7 @@
 
 /** The wire subtype for a turn fanned to the owner's own devices. */
 import { heldNoteValid } from './heldNote.js';
+import { offeringFieldsOf } from './offeringAskTurn.js';
 import { makeSiblingCarry } from './siblingCarry.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
 
@@ -88,6 +89,8 @@ export function contactTurnToWire(turn) {
     // The turn that brought a hidden contact back (L106) says so on every device — the marker is painted from it.
     ...(turn.returned === true ? { returned: true } : {}),
     ...(held ? { held } : {}),
+    // a question about an offering, or an answer to one, is one on every device of mine
+    ...offeringFieldsOf(turn),
     // A person's MESSAGE (never a bot's reply) says so, with what the door decides on: the receiving sibling, when it
     // is the person's primary, answers it as if it had come direct.
     ...(turn.message === true ? { message: true } : {}),

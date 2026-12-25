@@ -173,6 +173,42 @@ version does not wake a phone whose app is closed: messages come in when you ope
 What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
 has it".
 
+## Who can put a question in your list
+
+Someone in one of your circles can write to you privately, unless you switched that off for that persona under Me.
+"People may ask me" on something you offer does not change who can write to you. It only decides where a question about
+that offering arrives: in your list of questions, with accept, answer and decline, instead of among your messages. It
+works only for an offering you show in that circle, and only for members of that circle. If you do not let circle members
+write to you first, a question waits among your message requests and does not come into your list.
+
+The person who asks is not told when their question did not reach your list. When you decline, you choose: they hear it, or
+nothing is sent. They see your answer, and with it your name in that circle. You do see it when someone asks about
+something you offer but do not show there. A question for someone whose phone is off waits at most a day, as a message does,
+and the asker does not see "Their app has it" for a question.
+
+A question goes only when it can be sealed to the person it is for. When that is not possible the app says so and sends
+nothing.
+
+There is no daily number for questions that come into your list. Each member has one open question per offering: a new one
+takes the place of the one before. "No daily number" means this: a member who may write to you first can put any number
+of questions before you through one offering people may ask about, also again right after you declined. Until you have
+written to someone, at most three of their messages a day reach you. A
+question that does not come into your list counts as a message. A message past the three is lost, and the app tells
+neither of you.
+
+Blocking someone stops their private messages and their questions on the device where you blocked them. If you also use
+a box or a second phone, block them there too in this test version.
+
+What you do: leave "People may ask me" off for anything you would rather be asked about in person. If a member keeps
+asking, block them, or ask the circle's admin.
+
+## What you share can be copied
+
+What you share in a circle, its members can copy and pass on. Basis cannot take it back. The app says this once, after
+the first message you send in a circle.
+
+What you do: share in a circle what you would tell its members in person.
+
 ## Files in a circle
 
 A picture or file you post in a circle, up to about 150 KB, is sent to every member's device once, sealed. A member

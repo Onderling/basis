@@ -306,7 +306,8 @@ half; this decision fixes the vocabulary and the bridge's shape for when it land
 
 ## 2026-07-18 — The skill/offering rename is executed; the requestable bridge is live
 
-**Status:** settled and shipped (`packages/agent-registry`, `packages/identity-resolver`,
+**Status:** the rename is settled and shipped; the bridge is replaced (2026-12-23, "A question about an offering is a
+typed private turn") (`packages/agent-registry`, `packages/identity-resolver`,
 `packages/offering-match`, `apps/basis`, `apps/pinboard`).
 
 **Context:** the 2026-07-17 decision fixed the *vocabulary* (skill = the invocable/A2A capability; a
@@ -383,7 +384,8 @@ cap-tokens through the same substrate); `ADMIN_ROLE_BUNDLE` ships as the built-i
 
 ## 2026-07-18 — A property carries three independent disclosure axes: disclosed / matchable / requestable
 
-**Status:** settled and shipped (`packages/agent-registry` — `disclosure.js`, `resource.js`).
+**Status:** settled; what `requestable` does is amended (2026-12-23, "A question about an offering is a typed private
+turn"); shipped (`packages/agent-registry` — `disclosure.js`, `resource.js`).
 
 **Context:** "what I share" had been a single knob. But three genuinely different questions hang off one
 property: may its *value* be shown, may it participate in on-device *matching* without being shown, and
@@ -3851,6 +3853,66 @@ a company by another member's model. Nothing is built by this entry, so the line
 the second setting changes the limits page and says so.
 
 Limits for a person: unchanged
+
+## 2026-12-23 — A question about an offering is a typed private turn, kept on the person's own devices (amends two entries of 2026-07-18)
+
+**Status:** settled (Frits, 2026-12-23, after a second opinion that compared seven ways); built with this entry.
+
+**Context:** two entries of 2026-07-18 describe the requestable bridge: an op `requestOffering` on the host agent that
+mints a `request` task the owner accepts, adapts or refuses. As built it was a local demo: no other person's device could
+reach it, and it did not check who asked. Making it real by minting into a circle's store would show every member of
+that circle who asked whom, because a circle's store syncs to all of them.
+
+**Decision:**
+1. The op `requestOffering` is gone.
+2. A question about an offering mints no task. It is a field on an ordinary private turn (`offeringAsk` on
+   `contact-msg`; the answer is `offeringAnswer`), so it passes the contact door as any private turn does, and it is
+   kept as one row on the person's own devices. Accept, answer and decline are state on that row. It travels SEALED or not
+   at all: where no seal can be made for that member the asker is told it cannot go privately now and nothing leaves, and
+   one that arrives unsealed is not listed. The same holds for an answer. There is no option to allow it.
+3. In the alpha `requestable` is honoured only where `disclosed` is on, for the same offering in the same circle. The
+   axes stay three in the data. An offering shown as a category only has no text a member can name, so it cannot be
+   asked about: a question that names it ends as unknown.
+4. `requestable` decides where a member's question LANDS: in the person's list, or among their messages. It gives nobody
+   the right to write, and takes it from nobody; that is the door's. In the alpha no bot asks on someone's behalf.
+5. A question goes to the member's address in the circle it names, never over the route two contacts share: that route
+   names the persona, not the circle the offering is shown in.
+6. A question that does not reach the list (another circle, not a member of it, an offering that is unknown, not shown or
+   not askable) is not dropped: its words are a plain message with a remark only the owner sees, and one code goes to
+   the refusal log. Nothing different is sent back, and no question gets a delivery receipt, kept or not, so the asker
+   cannot tell a hidden offering from none. The owner does see that someone named an offering they do not show.
+   A persona that does not let circle members write first holds the turn as a message request, with its words only: it
+   never reaches the list, and accepting the request later gives a plain message.
+7. The person who declines decides whether it is said: "Decline and say so" sends one turn, "Decline quietly" sends
+   nothing, and a question can simply be left. An answer is taken only for a question this person asked, from the address
+   it went to.
+8. There is no daily number for questions. A question the list takes does not count against the door's budget for
+   someone the person never wrote to; there is one open question per member per offering, and a second one updates the
+   first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
+   ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
+   and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
+   offering shown as a category only has no Ask button.
+
+**Alternatives / why:** the task in the circle's store: see the context. A message kind of its own: it would need its own
+door, and the contact door already decides who may write. A plain message with nothing typed: simplest, and what every
+failed question falls back to, but then there is no row, so no list, no accept a later step can build on, and nothing for
+the switch to decide. Telling the asker why a question failed: it would let any
+member find out what someone offers and does not show. Asking about something that is not shown, the 2026-07-18 entry's
+own example (a drill): it needs a way to say that something can be asked for without saying what, which nobody designed.
+Publishing the setting on the roster row, so that Ask could open the conversation where it is off: a new field every
+member reads, stale after a change, for something the owner's own phone already settles.
+
+**Later direction:** a task may follow an accept, never precede it. Once the owner accepts, the two may make a task of it,
+with accept, counter and decline; that keeps the 2026-07-18 idea that a request to a person is a task, at the point where
+the person has said yes. Not built.
+
+**Consequences:** a device on an older version shows a question's words as a plain message. The door's daily budget for
+someone the person never wrote to holds for messages, and not for questions the list takes. A function profile (a bot) keeps no such list: the words
+reach its assistant as any message's. `requestableBridge.js` is deleted from
+`packages/item-store`: only tests reached it.
+
+Limits for a person: changed, Who can put a question in your list
 
 ## 2026-12-24 — A re-key says both facts before it moves: the next address, and that the old one is retired (the coordinator ruled, after two second opinions)
 

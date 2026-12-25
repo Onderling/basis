@@ -3704,6 +3704,7 @@ model reads it only as rule 5 says.
 5. A model may judge a match only when the persona has said yes to that, as today, and only on a route nobody outside
    can read (rule 3 of the entry above: the person's own machine, or a confidential route this app has checked itself):
    the post is another person's words. There is no "send this once" for a match.
+   *Amended 2026-12-23, see "A company's model may judge a match when the person chooses it".*
 
 **Alternatives / why:** matching on labels alone, as built — a person looking for a hammer was matched with another
 person looking for one. A count for the asker ("3 people match") — in a small circle a count is a name.
@@ -3747,5 +3748,48 @@ the default in `isMatchable` — see rule 4.
 says otherwise. A match's notification can be switched off per driver per circle. The profile screen gains a line per
 driver per circle. The box sends no match notification at all today (it composes no handler for a post that lands);
 this entry does not change that.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — A company's model may judge a match when the person chooses it (amends rule 5 of "A match always states its reason")
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 5 of that entry let a model judge a match only on a route nobody outside can read, with no way past it.
+Frits: a company's route may judge a match too, and that is up to the person in the end, because the app cannot enforce
+it. A circle's own settings, for where its words may be read and for "no model" (a circle's default), still count, until
+the person goes past each on purpose.
+
+**Decision:** rule 5 becomes:
+
+> 5. A model judges a match only when the persona has said yes to that, as today. By default it judges only on a
+>    route nobody outside can read. The person may widen that to any route, per persona, after a warning that names
+>    what is then sent to a company: the other person's post and the person's own offering or interest, a hidden one
+>    included. A post from a circle whose words stay on closed routes (rule 4) is then still not sent, unless the
+>    person widens that too, per circle, with the circle's setting named in the warning. A post from a circle set to
+>    "no model" is not judged at all, on any route, unless the person overrides that, per circle, after a warning that
+>    names that setting; it is the same yes as for their own "+". Each yes is kept on the
+>    persona, listed and removable there, holds until the person switches it off, and is never offered to the "+".
+>    A nearby ask from a stranger has no circle: the persona's widening alone decides. There is no "send this once"
+>    for a match.
+
+**"Rule 4" in that text** is the circle's setting "Where this circle's words may be read", whose default is: only on a
+route nobody outside can read. It is meant to replace rule 4 of the "+" entry above, which today says something else (a
+circle of only the person and their bots); that change is not in this file yet. Until the setting exists, every circle
+counts as one whose words stay on closed routes.
+
+**Not enforced:** the judging happens on the member's own device, where nobody else sees it. A changed app can send a
+circle's post to any model. So the circle's settings are norms here, not locks, and the app must not present them as one.
+
+**Alternatives / why:** closed routes only, as rule 5 said: stricter on paper, but it binds only people who keep this app
+as it is. The persona's yes alone, for every circle: it would pass over what a circle chose without the person noticing.
+An offer per match, as the "+" has for one question: a match is judged when a post arrives, with nobody there to ask.
+
+**Consequences:** three standing choices, each with its own warning: any route (per persona), past a circle's closed routes,
+and past a circle's "no model" (both per circle). The last lifts "no model" only, not the route. The author of a post is
+not told that a member's model at a company may read it. Nothing is built by this entry, so the line below says
+unchanged; the PR that builds it changes the limits page and says so.
 
 Limits for a person: unchanged

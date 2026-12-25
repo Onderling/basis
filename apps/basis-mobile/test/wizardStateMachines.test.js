@@ -14,6 +14,7 @@ import * as joinGroupState           from '../../basis/src/core/wizards/joinGrou
 import * as restoreFromMnemonicState from '../../basis/src/core/wizards/restoreFromMnemonicState.js';
 import * as postAudienceState        from '../../basis/src/core/wizards/postAudienceState.js';
 import * as settingsState            from '../../basis/src/core/wizards/settingsState.js';
+import { encodeInviteUri } from '@onderling/core';
 
 describe('Bundle F P2 — createGroup state machine', () => {
   it('slugify produces circle-id-shaped strings', () => {
@@ -48,12 +49,10 @@ describe('Bundle F P2 — createGroup state machine', () => {
 });
 
 describe('Bundle F P2 — joinGroup state machine', () => {
-  it('decodeInvite handles base64url onderling-invite URLs', () => {
+  it('decodeInvite reads the onderling-invite:// code', () => {
     const s = joinGroupState.initialState();
     const payload = { kind: 'membershipCode', code: 'C42', groupId: 'g1' };
-    const b64 = Buffer.from(JSON.stringify(payload)).toString('base64')
-      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-    joinGroupState.decodeInvite(`onderling-invite://${b64}`, s);
+    joinGroupState.decodeInvite(encodeInviteUri(payload), s);
     expect(s.inviteParseError).toBeFalsy();
     expect(s.invite).toEqual(payload);
   });

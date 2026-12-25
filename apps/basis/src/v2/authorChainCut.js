@@ -18,3 +18,15 @@ export function inAuthorChainUpTo(chainOf, author, upTo, hash) {
   }
   return false;
 }
+
+/**
+ * WHERE A RETIRED ADDRESS STOPPED, when several retirements say so differently (two devices of one person, each in a phrase
+ * ceremony of its own): one answer from the cuts and the chain alone, never from which was heard first. The earliest in
+ * the chain. Where the chain cannot say (two branches of a fork, or a statement not held here): one that is held before
+ * one that is not, since what lies past an earlier cut is refused and so never stored; then the smallest hash.
+ */
+export function earliestCut(chainOf, author, cuts) {
+  const all = [...new Set(cuts)].filter((c) => typeof c === 'string' && c).sort();
+  const first = all.filter((c) => !all.some((o) => o !== c && inAuthorChainUpTo(chainOf, author, c, o)));
+  return first.find((c) => chainOf(c)?.author === author) ?? first[0] ?? null;
+}

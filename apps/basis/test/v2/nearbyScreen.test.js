@@ -15,6 +15,7 @@ import { DISCOVERABILITY, createDiscoverabilityControl, Transport } from '@onder
 import { createNearbyScreen, nearbyVisibilityKey, nearbyWho, nearbyStateLine } from '../../src/v2/nearbyScreen.js';
 import EN from '../../src/locales/circle.en.json' with { type: 'json' };
 import NL from '../../src/locales/circle.nl.json' with { type: 'json' };
+import { encodeInviteUri } from '@onderling/core';
 
 class Discovering extends Transport {
   get supportsDiscoverability() { return true; }
@@ -686,9 +687,9 @@ describe('broadcast circle invites (step H)', () => {
   // relay endpoint before a room hears it (2026-07-31), and fails closed on anything it cannot read — so a
   // placeholder string is no longer a valid fixture. No `relayUrl` here, so the strip is a byte-for-byte
   // no-op and the identity assertions below still hold.
-  const URI = `onderling-invite://${globalThis.btoa(JSON.stringify({
+  const URI = encodeInviteUri({
     kind: 'membershipCode', groupId: 'c1', code: 'CODE-1',
-  })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+  });
 
   function withInvites({ invitePublish } = {}) {
     let pushInvite = null;

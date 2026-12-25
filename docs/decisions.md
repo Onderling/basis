@@ -2633,6 +2633,13 @@ person's next address, admitted by the retire ceremony (it takes the phrase, whi
 forked, so what it signs counts. Votes are still discounted by the person's ref (`disputed`). A fork the roster fold
 sees still removes the author there (2026-09-25, 2026-12-04).
 
+**A statement of the phrase is not the key's act (2026-12-24):** a retirement (`address-revoke`) and a person key bind by
+the root's reveal, checked before the roster reads them, whoever's key signed the envelope. So a fork of that key does
+not take them away. Otherwise a lost phone, which holds the retired address's key, undid its own retirement with one
+statement off the same parent. The exemption is by the statement's kind, never by a field on it: a field is the signer's
+to add. Where an address has two retirements that say differently where it stopped, the earlier in its chain counts, on
+every device, in whatever order they came.
+
 **Why:** a fork proves the key, not the person, is no longer trusted. A causal cut keeps what the key did before the
 fork (an old removal stays a removal) and is the same on every device. Arrival order would differ per device for good.
 
@@ -3749,3 +3756,38 @@ driver per circle. The box sends no match notification at all today (it composes
 this entry does not change that.
 
 Limits for a person: unchanged
+
+## 2026-12-24 — A re-key says both facts before it moves: the next address, and that the old one is retired (the coordinator ruled, after two second opinions)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** a re-key retired the address it left as its last act, signed by the new address. An app closed in between left the
+old address standing, and a lost phone holds that address. The same day the retirement was made to survive that: signed and
+kept before the move, finished at the next start. What stayed open is the device that never starts again.
+
+**Decision:**
+- Three rounds over all circles, before this device moves: every introduction, the hand-over of the next root to the person's
+  other devices, every retirement. The retirement is today's `address-revoke`, sent by the old address itself: it binds by the
+  root's reveal, not by its envelope. The statement only; the ban of the key follows the move.
+- Its cut is the introduction. The reveal kept beforehand is replaced in the write that follows each introduction, so no two
+  cuts for one address leave the device. An introduction that went by the live announcement only has no place in the chain:
+  that circle's retirement waits until after the move, as before.
+- The next root is kept sealed from before the first introduction, as `next` in the one circle-root slot. The start makes the
+  move with it when the own row shows that address, and gives it up when the row shows it retired or left.
+- The lane's introduction carries the person key's word, so another admin's device may grant the next address the key without
+  the person's device. A word that does not verify counts for nothing, neither for the address nor against it.
+- A re-key retires every live address on the own row that the phrase derives at some epoch, except the one it moves to: an
+  address that was introduced and never moved to may have its root on the device that is now lost. An address of a device
+  that holds no circle root derives from that device's own seed, and stays.
+
+**The price:** from the first retirement the kept next root alone is the person, in every circle, for whoever opens it; and
+the device has to finish the move, or the phrase is typed again. It is recoverable: the phrase re-keys above every epoch.
+
+**Alternatives:** *the reveal inside the introduction:* one statement, but a reveal kind of its own and a second carrier for
+every reader of a retirement. *Leave it at the next start:* a phone that is lost or broken in the middle of a removal leaves
+the person open to the device they were removing.
+
+**Not closed:** a circle with no other admin's device, while the person's own is off: the lost device cannot speak there, and
+reads on under the old key until the key changes.

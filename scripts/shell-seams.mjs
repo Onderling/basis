@@ -203,6 +203,10 @@ export const SEAMS = Object.freeze([
   // WHAT WAS BUILT FROM A CIRCLE'S POLICY GOES WHEN ITS POD OR POSTURE CHANGES: a shell that keeps a producer, a seal
   // strategy or a media composition per circle subscribes to the policy store's change. The box builds none of them.
   { id: 'policy-change-drops-producer', pattern: /onPolicyPostureChange\(/, shells: ['web', 'mobile'], why: 'a producer built on half a policy (a pod still at its default) outlives the real one, and a shared-pod member never finds the circle\'s pod' },
+  // A CONNECTION'S ACTS FOLLOW THE CIRCLES TICKED: the pairing form greys an act the circles ticked leave off, with its
+  // reason (`connectionOpOff`), and grants only the acts left on (`connectionGrantableOps`), as the person's own device
+  // refuses them at its door (`connectionCircleHold.js`). The box has no pairing form.
+  { id: 'connection-acts-follow-circles', pattern: /connectionGrantableOps\(/, shells: ['web', 'mobile'], why: 'without it the form offers an act the door refuses, and a person ticks Family believing the program can do nothing in their other circles while the form says nothing of the hold' },
   { id: 'connection-self-choice', pattern: /connectionSelfChoice\(/, shells: ['web', 'mobile'], why: 'without it a device holding two selves cannot pair a screen at all (the grant is refused self-required) or pairs it as the wrong self' },
   // A NEW MEMBER IS NAMED AS THEIR FIRST LINE LANDS: a sender the roster cannot place yet (one this device admitted, a
   // first line ahead of the membership) makes the shell read the roster once more; the box paints no bubbles
@@ -651,7 +655,7 @@ export const SEAMS = Object.freeze([
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */
 export const SHELLS = Object.freeze([
-  { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js'] },
+  { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleMyData.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js'] },
   { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js'] },
   { name: 'box',    files: ['apps/basis/bin/device-runner.mjs', 'apps/basis/src/telegram/runner.js'] },   // the runner is the box's Telegram door
   // THE NODE HARNESS composes the substrate too, and a seam it lacks makes a test measure the harness instead of the

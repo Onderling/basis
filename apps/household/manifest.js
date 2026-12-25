@@ -153,7 +153,7 @@ export const householdManifest = {
       },
     },
     {
-      id:   'listOpenItems', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:   'listOpenItems', visibility: 'authenticated', group: 'data',
       verb: 'list',
       params: [
         { name: 'type', kind: 'enum', of: LIST_TYPES, required: true },

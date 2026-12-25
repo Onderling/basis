@@ -306,6 +306,7 @@ import { createDeviceRemoval } from './deviceRemoval.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
 import { createOwedRetirements } from './owedRetirements.js';
+import { createActsWaitForMove } from './actsWaitForMove.js';
 import { createAddressRetirement } from './addressRetirement.js';
 import { createUnfinishedMove } from './unfinishedMove.js';
 import { createKeepWhatItOpens } from './keepWhatItOpens.js';
@@ -3539,7 +3540,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       await spineActHandler(p.fromAddr, p.payload).catch(() => {});
     }
   });
-  const localMembershipEmitRef = { current: null };
+  const localMembershipEmitRef = { current: null }; const actsWaitForMove = createActsWaitForMove();
   // THE KEY LANE FROM THE POINT TOO: a circle's group key is produced, wrapped and its key event signed only on the point.
   // Another device of the person hands the point the ACT — add or remove a member — and never key material: the point
   // generates and wraps from its own state, and takes a recipient's sealing key from ITS OWN roster.
@@ -5086,7 +5087,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const rekeyPersona = createPersonaRekey({
     personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), signsHere: (c) => signsHere(c), takePointFrom, membersEpoch, rootMove, speakAsHeard,
     introductions: { introduceLeftAgain, ...introductions }, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft,
-    keepWhatItOpens, sayRetirement, signStatement,
+    keepWhatItOpens, sayRetirement, signStatement, holdActs: actsWaitForMove.hold,
     retireLeft: ({ root, circleIds, before }) => retireAddresses({ root, circleIds, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) }),
     owed: owedRetirements, makeCircleRootProofs, liveDevicesOf,
     signRetirement: ({ root, circleId, address, upTo = authorChainTip(circleId, address) }) => signRetirement({ root, circleId, address, upTo }),
@@ -6573,7 +6574,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       };
     }
     const localMembershipEmit = makeMembershipEmitter({
-      rail: membershipRail,
+      rail: membershipRail, beforeSigning: actsWaitForMove.wait,
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
       fan: (circleId, statement) => fanWithOwnCarry({ subtype: MEMBERSHIP_BROADCAST, circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }, rosterAddressesOf(circleId).then((known) => {
         // remembered against the addresses known NOW, before the send: a member with no address yet can hold the fan in

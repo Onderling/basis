@@ -3660,6 +3660,9 @@ kept before the move, finished at the next start. What stayed open is the device
   next address's chain, beside one of the person's other device that had moved on: a fork, and a role that device had given
   was undone. The re-key that runs on still signs one of its own right after its move: by that first statement a restored
   device sees that a lost one had been at the address too.
+- From the first introduction until this device has moved, the person's own acts in those circles wait, and are then signed by
+  the next address (added 2026-12-25). Signed in between by the old one, past its introduction, no member took them: a role
+  given in that moment never counted. So one statement of the old address follows its introduction, the retirement.
 - The next root is kept sealed from before the first introduction, as `next` in the one circle-root slot. The start makes the
   move with it when the own row shows that address, and gives it up when the row shows it retired or left.
 - The lane's introduction carries the person key's word, so another admin's device may grant the next address the key without

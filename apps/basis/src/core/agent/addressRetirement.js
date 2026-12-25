@@ -54,8 +54,8 @@ export function createAddressRetirement({
     kind: 'address-revoke', subject: retirement.address, payload: payloadOf(retirement), after,
   }).catch(() => null);
   /** …and said, with the ban of its key (`ban: false`: the statement only, while this device still presents the address).
-   *  Needs no root. True when the statement went out. `asKept`: a later start says the statement kept from before the move
-   *  as it is. The re-key itself signs one anew after it moved: this device's first statement at the next address, by which a
+   *  Needs no root. True when the statement went out. `asKept`: the statement signed at the introduction is said as
+   *  it is, before the move or at a later start. After its move the re-key signs one more, anew: this device's first statement at the next address, by which a
    *  restored device sees that a lost one was there too (`ownAddressUsedElsewhere`). */
   const sayRetirement = async ({ circleId, address, reveal, upTo = null, statement = null }, { ban = true, asKept = false } = {}) => {
     const emit = membershipEmit();

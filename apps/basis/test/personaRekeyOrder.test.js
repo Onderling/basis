@@ -11,7 +11,7 @@ const SEED = new Uint8Array(32).fill(7);
 const target = (c, epoch = 1) => deriveCircleAddress(deriveCircleRoot(SEED, epoch), c);
 /** `lane(c)`: the introduction is said on the lane there (its hash comes back); else by the live announce only. */
 function rekeyWith({ signs = true, moves = true, lane = () => true, circles = ['g1', 'g2'], slotWrites = true, vaultWrites = () => true, live = {}, tip = () => 'tip', gone = [], signsWhole = true } = {}) {
-  const order = []; const kept = []; const ended = []; const reveals = [];
+  const order = []; const kept = []; const ended = []; const reveals = []; const saidKept = [];
   let at = 'old'; let writes = 0;
   const rt = {
     circleRoot: { epoch: 0, seed: new Uint8Array(32) },
@@ -33,16 +33,17 @@ function rekeyWith({ signs = true, moves = true, lane = () => true, circles = ['
     moveCircleRootHeld: async (pid, cs, move) => move(), handOverCircleRoot: async () => { order.push('hand over'); return { handed: 1, to: 1 }; },
     rotatePastLeft: async (c, left) => { order.push(`rotate ${c} past ${left.join('+')}`); return { circleId: c }; }, keepWhatItOpens: async () => {},
     retireLeft: async ({ circleIds, before }) => circleIds.map((c) => { order.push(`retire ${c} ${before[c]}`); return { circleId: c, address: before[c] }; }),
-    sayRetirement: async (k, { ban = true } = {}) => { order.push(`${ban ? 'retire' : 'retire early'} ${k.circleId} ${k.address} at ${k.upTo}`); return true; },
+    sayRetirement: async (k, { ban = true, asKept = false } = {}) => { if (asKept) saidKept.push(k.statement?.body?.hash); order.push(`${ban ? 'retire' : 'retire early'} ${k.circleId} ${k.address} at ${k.upTo}`); return true; },
     owed: {
       keep: async (pid, k) => { writes += 1; if (!vaultWrites(writes)) throw new Error('disk full'); order.push('keep'); kept.push(structuredClone(k)); }, introduced: async () => {},
       notMoved: async () => { ended.push('not moved'); }, interrupted: () => { ended.push('interrupted'); }, ran: async (pid, { retired }) => { ended.push(`ran ${retired.length}`); },
     },
     // the whole statement, by the address presented at that moment, after the one named
     signStatement: async (k, { after }) => (signsWhole ? { body: { hash: `stmt-${k.circleId}-${k.address}`, author: at, parentHash: after } } : null),
+    holdActs: (cs) => { order.push(`acts wait in ${cs.join('+')}`); return () => { order.push('acts go'); }; },
     signRetirement: sign, makeCircleRootProofs: () => [{ circleId: 'g1', reveal: { p: 1 } }], liveDevicesOf: async () => ['box'],
   });
-  return { order, kept, ended, reveals, run: (a = {}) => rekey({ root, pid: 'default', circleIds: circles, ...a }), acts: () => order.filter((x) => x !== 'keep') };
+  return { order, steps: () => order.filter((x) => !x.startsWith('acts ')), kept, ended, reveals, saidKept, run: (a = {}) => rekey({ root, pid: 'default', circleIds: circles, ...a }), acts: () => order.filter((x) => x !== 'keep' && !x.startsWith('acts ')) };
 }
 
 describe('the order inside a re-key', () => {
@@ -52,12 +53,12 @@ describe('the order inside a re-key', () => {
       'next 1', 'introduce g1', 'introduce g2', 'hand over', 'retire early g1 old at intro-g1', 'retire early g2 old at intro-g2',
       'move', 'rotate g1 past old', 'rotate g2 past old', 'retire g1 old at intro-g1', 'retire g2 old at intro-g2',
     ]);
-    expect(t.order.slice(0, 3), 'both are kept before anybody hears of the next address').toEqual(['keep', 'next 1', 'introduce g1']);
+    expect(t.steps().slice(0, 3), 'both are kept before anybody hears of the next address').toEqual(['keep', 'next 1', 'introduce g1']);
     expect(t.ended).toEqual(['ran 2']);
   });
   it('also before those who are behind hear of it', async () => {
     const t = rekeyWith({ circles: ['g1'] }); await t.run({ behind: [{ circleId: 'g1', epoch: 0, from: 'x' }] });
-    expect(t.order.slice(0, 4)).toEqual(['keep', 'next 1', 'tell who is behind', 'introduce g1']);
+    expect(t.steps().slice(0, 4)).toEqual(['keep', 'next 1', 'tell who is behind', 'introduce g1']);
   });
   it('one cut leaves the device per address: the kept reveal is replaced in the write that follows its introduction', async () => {
     const t = rekeyWith(); await t.run();
@@ -95,6 +96,14 @@ describe('the order inside a re-key', () => {
     expect(kept).toEqual([
       ['g1', 'old', 'old', 'intro-g1'], ['g1', 'never-moved-to', 'old', 'stmt-g1-old'], ['g2', 'old', 'old', 'intro-g2'],
     ]);
+  });
+  it('before the move the kept statement itself is said, and nothing else of the person is signed from the first introduction until the move', async () => {
+    const t = rekeyWith(); await t.run();
+    expect(t.saidKept, 'only the two before the move').toEqual(['stmt-g1-old', 'stmt-g2-old']);
+    const at = (x) => t.order.indexOf(x);
+    expect([at('acts wait in g1+g2') < at('introduce g1'), at('move') < at('acts go'), at('acts go') < at('rotate g1 past old')]).toEqual([true, true, true]);
+    const failed = rekeyWith({ moves: 'throws' }); await expect(failed.run()).rejects.toThrow('disk full');
+    expect(failed.order, 'a move that failed holds nobody').toContain('acts go');
   });
   it('the statement could not be signed ahead: the retirement still goes early, by its reveal', async () => {
     const t = rekeyWith({ circles: ['g1'], signsWhole: false }); await t.run();

@@ -127,7 +127,7 @@ import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
 import { createCircleCacheMedium } from '../../src/v2/circleCacheMedium.js';
 import { addressesBot } from '../../src/v2/circleDispatch.js';
-import { createAssistantEngine, assistantReplyText } from '../../src/v2/assistantEngine.js';
+import { createAssistantEngine } from '../../src/v2/assistantEngine.js';
 import { followUpClaim } from '../../src/v2/assistantFollowUp.js';
 // Conversation memory — recent circle turns woven into the bot's interpret context.
 import { recentCircleTurns } from '../../src/v2/circleMemory.js';
@@ -359,7 +359,8 @@ import { showConsentCard } from '../../src/web/extensionConsentCard.js';
 import { createUserLlmDefaultStore, localStorageUserLlmIo } from '../../src/v2/userLlmDefault.js';
 import { createSingleFlight } from '../../src/v2/singleFlight.js';
 import { askMatchChoices, askMatchThreadId, createAskMatchSkips, localStorageAskMatchSkipsIo } from '../../src/v2/askMatches.js';
-import { applyUserLlmRuntime, validateUserLlmConfig, ownModelClient, ownRouteOf } from '../../src/v2/userLlmRuntime.js';
+import { applyUserLlmRuntime, validateUserLlmConfig, ownModelClient, ownRouteOf, circleRoutesOf } from '../../src/v2/userLlmRuntime.js';
+import { circleAssistantReply, sendOnceLine } from '../../src/assistant/circleWords.js';
 import { createRealHouseholdAgent } from '../../src/web/realAgent.js';
 import { EventLog } from '../../src/eventLog.js';
 // basis's own ops, mounted on the agent's waist at boot. Until this, the v2 web shell was the only
@@ -3004,6 +3005,12 @@ function buildCircleBot(agent) {
       // Objective D — an ambiguous-slash choice: re-issue the chosen app-qualified command (with the
       // original body preserved) through the normal bot dispatch, which now parses to a unique app.
       if (action.startsWith('slash:')) { circleBot?.handle?.(action.slice('slash:'.length), {}); return; }
+      // "send once" under an answer that lacked the circle's words → the same question again, with them.
+      const once = sendOnceLine(action);
+      if (once != null) {
+        Promise.resolve(circleBot?.sendOnce?.(once, { id: getActiveCircle() })).then((r) => { if (r) noteCircleBotTurn(r, once); }).catch(() => {});
+        return;
+      }
       // a disambiguation candidate → re-run the pending command with the chosen target bound.
       if (action.startsWith('clarify:')) { circleClarify?.pick?.(action.slice('clarify:'.length), _clarifyScope || {}); return; }
       // download a received peer file (bytes stashed when the file-share arrived).
@@ -3084,8 +3091,12 @@ function buildCircleBot(agent) {
     userDefault: () => userDefault,
     llmProviders,
     interpret: interpretToCommand,
+    // On a route somebody outside can read, the circle's words stay here (the engine's rule); read live, per turn.
+    route: () => circleRoutesOf(userDefault, { env: ENV_LLM }).llm,
+    embedRoute: () => circleRoutesOf(userDefault, { env: ENV_LLM }).embed,
     // Conversation memory — the recent circle turns, so follow-ups resolve against context.
-    recentTurns: () => recentCircleTurns({
+    recentTurns: (o) => recentCircleTurns({
+      ...o,
       // what the circle's conversation shows, as the thread does (the phone reads the thread's own rows)
       rows: circleRows({ events: eventLog.query({ excludeMuted: true }), circles: circlesCache, circleId: getActiveCircle() })
         .filter((r) => showsInConversation(r.event, knownConversationKindsOf(getActiveCircle()))),
@@ -3134,7 +3145,11 @@ function buildCircleBot(agent) {
     // + passed its msgId in ctx) — same as mobile.
     postToCircle: (text, ctx) => { if (ctx?.msgId) _circleRender?.fanOut(ctx.msgId, text, ctx.ts); },
     // Addressed the bot, but the LLM mapped it to no tool → reply instead of going silent.
-    onNoMatch: (_text, _ctx, opts) => { _circleRender?.botBubble(assistantReplyText(opts, t, 'circle.bot.unknown')); },
+    // When circle words stayed here, the bubble says so and offers to send them for this one question.
+    onNoMatch: (line, _ctx, opts) => {
+      const { text, buttons } = circleAssistantReply(opts, { line, route: circleRoutesOf(userDefault, { env: ENV_LLM }).llm, t, fallbackKey: 'circle.bot.unknown' });
+      _circleRender?.botBubble(text, buttons ? { buttons } : undefined);
+    },
     // Smart chat off / unreachable → plain-language "basic mode" reply (contextual indicator, no badge).
     onLlmUnavailable: () => { _circleRender?.botBubble(t('circle.bot.basic_mode')); },
     botName: CIRCLE_BOT_NAME,

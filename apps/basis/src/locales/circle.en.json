@@ -5625,6 +5625,18 @@
       "text": "✓ {{label}}",
       "doc": "Generic one-line confirmation for a dispatched circle-bot command (verbs other than add/complete)."
     },
+    "words_stayed": {
+      "text": "What others in this circle wrote stayed on this device: {{host}} could read it.",
+      "doc": "Under the circle assistant's answer when its model is a company's (or a route this app did not check): the circle's items and other people's messages were not sent. Host of the model."
+    },
+    "words_stayed_unnamed": {
+      "text": "What others in this circle wrote stayed on this device: others could read it on the way your model answers by.",
+      "doc": "The same line where the route has no host to name."
+    },
+    "send_once": {
+      "text": "Send it for this one question",
+      "doc": "The button under that line: asks the same question again, now with what the circle holds about it. Only this once."
+    },
     "basic_mode": {
       "text": "💬 I can do buttons and quick commands right now (like “add milk” or /list). Chatting in your own words with the assistant isn’t available at the moment.",
       "doc": "Contextual 'smart chat unavailable' reply (onLlmUnavailable) — shown when the bot is addressed with free text but the LLM is off/unreachable. Deliberately plain-language for non-technical users: never says LLM/endpoint, frames it as 'basic mode'. Covers both reasons (off + unreachable) with no false 'try again'."

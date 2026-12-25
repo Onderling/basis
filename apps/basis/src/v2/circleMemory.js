@@ -17,6 +17,8 @@
  * @param {Array}  [args.rows]    circle stream rows (any order — sorted by ts here)
  * @param {number} [args.limit]   how many recent turns to include
  * @param {string} [args.botActor] the actor value used for bot rows (default 'bot')
+ * @param {string} [args.ownActor] the actor value of what the person typed on this device (default 'me')
+ * @param {boolean} [args.ownOnly]  only those: no line of another person, and no answer, which can carry their words
  * @returns {string[]} chronological turn lines, oldest → newest
  */
 /**
@@ -44,11 +46,13 @@ export function splitRecentTurns(lines) {
   return { history, context };
 }
 
-export function recentCircleTurns({ rows = [], limit = 6, botActor = 'bot' } = {}) {
+export function recentCircleTurns({ rows = [], limit = 6, botActor = 'bot', ownActor = 'me', ownOnly = false } = {}) {
   const turns = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     const p = r?.event?.payload;
     if (!p || p.kind !== 'chat-message') continue;
+    // the assistant's own rows go too: it answers with the circle's lists
+    if (ownOnly && r.actor !== ownActor) continue;
     const text = typeof p.text === 'string' ? p.text.trim() : '';
     if (!text) continue;
     const ts = Number(r.ts ?? r.event?.ts ?? 0) || 0;

@@ -50,7 +50,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * The unit and integration suites, one CI job each (the `suites` matrix of test.yml reads this list). `dir` is the
- * package whose `npm test` runs; `args` are passed after it.
+ * package whose `npm test` runs; `args` are passed after it; `local: true` marks a job the self-hosted runner may take
+ * (the `suites` job's runs-on in test.yml binds it to the event and the LOCAL_RUNNER variable).
  */
 export const SUITES = Object.freeze([
   // `core` keeps vitest's --retry=2 for one known timing-flaky scenario (mesh-scenario.test.js, the WebRTC auto-upgrade
@@ -73,10 +74,11 @@ export const SUITES = Object.freeze([
   // the one first-match loop a scanned text is classified by (web router and phone scanner share it)
   { label: 'qr', dir: 'packages/qr', args: '' },
   // basis in three jobs (2026-12-17): its serial project (a real agent booted per test) alone took most of a 42-minute
-  // job; the parallel project is one job, the serial one two shards
-  { label: 'basis', dir: 'apps/basis', args: '-- --project parallel' },
-  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2' },
-  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2' },
+  // job; the parallel project is one job, the serial one two shards. `local: true` (2026-12-25): the three longest jobs
+  // may run on the self-hosted `onderling-local` runner; test.yml decides when (merge queue and push only, LOCAL_RUNNER on)
+  { label: 'basis', dir: 'apps/basis', args: '-- --project parallel', local: true },
+  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2', local: true },
+  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2', local: true },
   { label: 'basis-mobile', dir: 'apps/basis-mobile', args: '' },
   // household, calendar and agents are composed into basis (their manifests are what the shells paint)
   { label: 'household', dir: 'apps/household', args: '' },

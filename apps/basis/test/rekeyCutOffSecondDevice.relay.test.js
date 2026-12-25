@@ -25,9 +25,11 @@ const seals = (node, G) => { try { return strategy(node, G).seal('daarna'); } ca
 /**
  * The phone (the one that signs), a box and a laptop of the same person, and Bea and Cas; Bea is an admin whose device
  * grants too. The phone revokes the laptop and is closed right after its address moved.
- * @param {{ introduced?: boolean }} a  false: the introduction of the next address threw before the move
+ * @param {{ introduced?: boolean, retired?: boolean }} a  introduced false: the introduction of the next address threw before
+ *   the move. retired false: the introduction went out, the retirement of the old address was never written or said (as in
+ *   the second circle, when the app closes between two). onIntroduced: called once, right as the introduction is written
  */
-async function cutOff({ introduced = true } = {}) {
+async function cutOff({ introduced = true, retired = introduced, onIntroduced = null } = {}) {
   const relay = await startJourneyRelay(); const nodes = [];
   const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
   try {
@@ -36,6 +38,14 @@ async function cutOff({ introduced = true } = {}) {
       ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log(),
       pinboardPersistDb: { path: path.join(disk, 'pinboard-state.json') }, householdPersistDb: { path: path.join(disk, 'household-state.json') },
     };
+    let unsaid = 0; const write = stays.deviceLog.appendSilentEntry.bind(stays.deviceLog); let refusing = false;
+    stays.deviceLog.appendSilentEntry = (e) => {
+      if (refusing && (e?.payload ?? e)?.body?.kind === 'address-revoke') { unsaid += 1; throw new Error('closed before the retirement was written'); }
+      const out = write(e); const b = (e?.payload ?? e)?.body;
+      if (watching && b?.kind === 'address' && b.author === old) { watching = false; acted = onIntroduced({ phone, G, bea, cas }); }
+      return out;
+    };
+    let watching = false; let acted = null;
     let throwing = false; let thrown = 0; let phone = null; let G = null; let old = null;
     phone = await bootRealAgentNode('phone', { agentOpts: { ...stays, allowAddressFallback: () => {
       if (throwing && phone?.agent.circleAddressFor(G) === old) { thrown += 1; throw new Error('the introduction did not go out'); }
@@ -62,11 +72,15 @@ async function cutOff({ introduced = true } = {}) {
 
     // CUT OFF: the first listener told of the move never answers
     const unhook = introduced ? () => {} : onAnnouncementBuilt(phone, G, () => { throwing = true; });
+    refusing = introduced && !retired; watching = typeof onIntroduced === 'function';
     let cut; const moved = new Promise((res) => { cut = res; });
     phone.agent.onCircleRootMoved(() => { cut(true); return new Promise(() => {}); });
     phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: [G] }).catch(() => {});
     expect(await Promise.race([moved, new Promise((res) => { setTimeout(() => res(false), 60_000); })]), 'the address moved').toBe(true);
+    await acted;   // what the person did meanwhile went out before the app closed
     unhook(); throwing = false;
+    if (refusing) expect(unsaid, 'the retirement was never tried').toBeGreaterThan(0);
+    refusing = false;
     const now = phone.agent.circleAddressFor(G);
     expect(now).not.toBe(old);
     if (!introduced) expect(thrown, 'the introduction never threw').toBeGreaterThan(0);
@@ -74,7 +88,8 @@ async function cutOff({ introduced = true } = {}) {
     else expect((await rowAt(bea)).circleAddresses, 'Bea does not know the next address').not.toContain(now);
     // both went out before the move, the root first; where nobody heard of the next address, the old one is not retired
     if (introduced) {
-      expect(await until(async () => ((await retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
+      if (retired) expect(await until(async () => ((await retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
+      else expect(await retiredAt(bea), 'retired, while it was never said').toBe(false);
       expect(await until(() => (box.agent.circleAddressFor(G) === now ? true : null), { timeout: 30_000, step: 100 }), 'the box took the next root').toBe(true);
     } else expect(await retiredAt(bea), 'retired while nobody was told the next address').toBe(false);
     await teardown(phone);
@@ -177,6 +192,37 @@ describe('a revoke cut off right after the move, with a second device that stays
       const again = await c.start(); await c.connect(again);
       await c.finished(again);
       expect(await casIsAdmin(), 'undone by the phone\'s second retirement').toBe(true);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('the retirement was never said before the app closed: what the box signed at the next address meanwhile still counts once the phone says it', async () => {
+    const c = await cutOff({ retired: false });
+    try {
+      const { box, bea, cas, G } = c;
+      const casIsAdmin = async () => (await c.rowAt(bea, cas))?.role === 'admin';
+      await box.agent.spinePoint.claim();
+      const done = await box.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: cas.pubKey, role: 'admin' });
+      expect(done?.error ?? null, JSON.stringify(done)).toBeNull();
+      expect(await until(async () => ((await casIsAdmin()) ? true : null), { timeout: 30_000, step: 200 }), 'the box\'s act stands at Bea before the phone is back').toBe(true);
+      expect(await c.retiredAt(bea), 'the phone still has to say the retirement').toBe(false);
+      const again = await c.start(); await c.connect(again);
+      await c.finished(again);
+      expect(await casIsAdmin(), 'undone by the phone\'s first retirement').toBe(true);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('what the phone itself signs between the introduction and the retirement is not lost: it waits for the move, and counts', async () => {
+    let act = null;
+    const c = await cutOff({ onIntroduced: ({ phone, G, cas }) => { act = phone.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: cas.pubKey, role: 'admin' }); return act; } });
+    try {
+      expect(act, 'the act was never tried in that moment').not.toBeNull();
+      const { bea, cas, G, old } = c;
+      const again = await c.start(); await c.connect(again);
+      await c.finished(again);
+      expect(await until(async () => ((await c.rowAt(bea, cas))?.role === 'admin' ? true : null), { timeout: 20_000, step: 200 }), 'the role given in that moment never counted').toBe(true);
+      const lane = bea.agent.membershipRail.storedStatements(G).map((x) => x.body).filter((b) => b.author === old);
+      const intro = lane.find((b) => b.kind === 'address' && b.payload?.address === c.now);
+      expect(lane.filter((b) => b.parentHash === intro.hash).map((b) => b.kind), 'one statement of the old address follows the introduction').toEqual(['address-revoke']);
     } finally { await c.close(); }
   }, 300_000);
 });

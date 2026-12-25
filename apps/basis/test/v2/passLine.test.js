@@ -8,6 +8,8 @@ import { PASS_LINE_OP, passRef, passPlaces, passCard, passLine, sendContactLine 
 import { messagesManifest } from '../../src/v2/messagesManifest.js';
 import { plusLineOutcome, plusCardCommands, plusCircleOp } from '../../src/v2/vandaagPlus.js';
 import { narrowCatalogueForLine } from '../../src/v2/toolFamilies.js';
+import { EventLog } from '../../src/eventLog.js';
+import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
 import { createPlusDoor, ownPlaceCatalogue, ownPlaceWeight } from '../../src/assistant/plusDoor.js';
 
 const t = (k, v) => `${k}${v ? JSON.stringify(v) : ''}`;
@@ -101,6 +103,18 @@ describe('the "+"', () => {
     const r = await door.read(`${slash} Anna: ik ben later`);
     expect(r.card).toMatchObject({ command: { opId: PASS_LINE_OP, args: { text: 'ik ben later' } }, to: [{ ref: 'contact:k-anna' }] });
     expect(calls.some(([op]) => op === PASS_LINE_OP)).toBe(false);
+  });
+
+  it('what the own model proposes is a card for the person it names, and the model was not told who the contacts are', async () => {
+    let request = null;
+    const llm = { invoke: async (req) => { request = req; return { toolCalls: [{ id: PASS_LINE_OP, args: { text: 'ik ben later', to: 'Anna' } }] }; } };
+    const threads = createBotThreads({ eventLog: new EventLog({ initial: [], muted: [] }), store: memoryThreadStore() });
+    const door = createPlusDoor({ t, llm, threads, threadId: 'own:me', circles: async () => circles, contacts: async () => contacts, ownRoute: { kind: 'local' } });
+    const r = await door.read('zeg tegen Anna dat ik later ben');
+    expect(r.card, JSON.stringify(r)).toMatchObject({ door: 'model', message: { text: 'ik ben later' }, to: [{ ref: 'contact:k-anna' }] });
+    const sent = JSON.stringify(request);
+    expect(sent).toContain(PASS_LINE_OP);
+    for (const held of ['de Boer', 'Huisbot', 'k-anna']) expect(sent, held).not.toContain(held);
   });
 
   it('a persona kept to its own things (2) is refused', async () => {

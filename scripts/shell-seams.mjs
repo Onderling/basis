@@ -364,8 +364,8 @@ export const SEAMS = Object.freeze([
   { id: 'retention-window', pattern: /setRetention(?:\?\.)?\(retentionFromDays\(/, why: 'the windowed log classes (plumbing, the bot\'s turns, the trail\'s detail) age out on the window the register holds, on every device' },
   // THE INBOUND TABLE is built once (src/v2/inboundWiring.js): every check a direct message meets (the block list, who
   // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
-  // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
-  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
+  // check added there (the web did until 2026-12-04, the box until 2026-12-25). The box adds only its own doors beside it.
+  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one shell and not the others' },
   // A CIRCLE FILE'S BYTES reach the members through the fan bucket each painting shell hands its circle media composition
   // (src/v2/circleMediaFan.js); the members keep them through the door the inbound wiring builds over the same store. A
   // shell that kept the session bucket would post pointers whose bytes never leave it. The box posts no file and paints
@@ -373,9 +373,9 @@ export const SEAMS = Object.freeze([
   { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
   // A CIRCLE'S FILES ARE KEPT, AND A MEMBER WHO MISSED ONE IS ANSWERED, by every shell (circleMediaDoors in
   // src/v2/circleMediaFan.js): web and mobile hand the shared inbound wiring their circle files (`circleMedia: { blobs }`;
-  // the wiring adds the doors only then, circleMediaFan.test.js), the box calls the doors in its own router. The box is
+  // the wiring adds the doors only then, circleMediaFan.test.js), the box hands the same wiring its own store. The box is
   // the device that is on while the poster is away (Frits 2026-12-23), so it holds for those away.
-  { id: 'circle-files-keep', pattern: /circleMediaDoors\(|circleMedia: (?:\{ blobs: circleMediaBlobs \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  { id: 'circle-files-keep', pattern: /circleMedia: (?:\{ blobs: (?:circleMediaBlobs|boxCircleFiles) \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
   // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
   // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
   // saying it fetches while nothing is asked. The box paints no files.

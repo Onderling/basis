@@ -46,7 +46,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `screen-move-block` | move | · | · | ✅ | · | · | · | · | · |  |
 |  | `screen-set-block-config` | update | · | · | ✅ | · | · | · | · | · |  |
 |  | `screen-undo` | undo | · | · | ✅ | · | · | · | · | · |  |
-| **tasks** | `addTask` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | add, todo, new task, voeg, zet, maak taak, nieuwe taak |
+| **tasks** | `addTask` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | add, add task, add a task, todo, new task, voeg, voeg taak, voeg een taak, zet, maak taak, maak een taak, nieuwe taak |
 |  | `claimTask` | claim | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | claim, i'll take, i'll do, pak, neem, ik pak, ik doe, ik neem |
 |  | `confirmClaim` | confirm | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | confirm, bevestig, keur, keur goed, ken toe |
 |  | `completeTask` | complete | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | done with, done, complete, completed, finished, klaar met, klaar, voltooid, gedaan |

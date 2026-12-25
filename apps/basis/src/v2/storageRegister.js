@@ -136,6 +136,7 @@ export const STORAGE = Object.freeze({
   nearbySelf:             row('basis.nearbySelf', 'key', [W, M], 'throwaway', 'not content: which self enters the room', k('string')),
   nearbyRadio:            row('basis.nearbyRadio', 'key', [M], 'keep', 'not content: the radio switch', k('string')),
   askMatchSkips:          row('basis.askMatchSkips', 'key', [W, M], 'throwaway', 'sealed', k('json')),
+  matchDeclines:          row('basis.matchDeclines', 'key', [W, M], 'throwaway', 'sealed', k('json')),
   fallbackOffer:          row('basis.fallbackOffer', 'key', [W, M], 'keep', 'sealed', k('json')),
   firstOpenSeen:          row('basis.firstOpenSeen', 'key', [W, M], 'keep', 'not content: a first-run flag', k('flag')),
   introCardSeen:          row('basis.introCardSeen', 'key', [W, M], 'keep', 'not content: a first-run flag', k('flag')),

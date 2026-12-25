@@ -2021,6 +2021,58 @@
       "text": "'{{line}}': not done. Nothing was stored.",
       "doc": "The \"+\" conversation: a card (which place, or make a list) was answered with Cancel; the line was not done and nothing was stored."
     },
+    "plus_send_ask": {
+      "text": "Before this goes to {{host}}",
+      "doc": "The \"+\" card before text that looks like a bank account, citizen number, phone number or e-mail address goes to a model a company runs: heading, with the host."
+    },
+    "plus_send_ask_unnamed": {
+      "text": "Before this goes to your model",
+      "doc": "The same card where the route has no host to name."
+    },
+    "plus_send_found": {
+      "text": "“{{value}}” looks like {{kind}}.",
+      "doc": "The same card: one line per value found, with what it looks like (plus_send_kind_*)."
+    },
+    "plus_send_kind_iban": {
+      "text": "a bank account number",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_bsn": {
+      "text": "a citizen service number (BSN)",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_phone": {
+      "text": "a phone number",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_email": {
+      "text": "an e-mail address",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_limit": {
+      "text": "This check knows what such a thing looks like, not what your text means.",
+      "doc": "The same card: what the check does not do, so nobody leans on it."
+    },
+    "plus_send_without": {
+      "text": "Send without it",
+      "doc": "The same card, first button: the model sees a placeholder."
+    },
+    "plus_send_written": {
+      "text": "Send as written",
+      "doc": "The same card, second button."
+    },
+    "plus_send_no": {
+      "text": "Not now",
+      "doc": "The same card, third button: nothing is sent."
+    },
+    "plus_send_remember": {
+      "text": "Do not ask again, do the same next time",
+      "doc": "The same card, a box: keeps the answer for the kinds shown, on the persona; taken off in Mij."
+    },
+    "plus_send_not_sent": {
+      "text": "Not sent to your model.",
+      "doc": "The \"+\" conversation, after \"Not now\" on that card."
+    },
     "plus_intro_own": {
       "text": "This is your own assistant. I work with your notes, appointments and lists.",
       "doc": "The \"+\" the first time a self's conversation opens, line 1: what it is (Fable's words, plan step B)."
@@ -3555,9 +3607,35 @@
       "text": "Who offers this",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Ask (away: may take a day)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Your question",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Sent. The answer comes in your messages.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Not sent. It cannot go to them privately now. Try again later.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Not sent. Try again later.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open the conversation",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Ask",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Skip",
@@ -4659,6 +4737,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "What they offer",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "What this member has revealed to you.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -5542,6 +5624,18 @@
     "ok": {
       "text": "✓ {{label}}",
       "doc": "Generic one-line confirmation for a dispatched circle-bot command (verbs other than add/complete)."
+    },
+    "words_stayed": {
+      "text": "What others in this circle wrote stayed on this device: {{host}} could read it.",
+      "doc": "Under the circle assistant's answer when its model is a company's (or a route this app did not check): the circle's items and other people's messages were not sent. Host of the model."
+    },
+    "words_stayed_unnamed": {
+      "text": "What others in this circle wrote stayed on this device: others could read it on the way your model answers by.",
+      "doc": "The same line where the route has no host to name."
+    },
+    "send_once": {
+      "text": "Send it for this one question",
+      "doc": "The button under that line: asks the same question again, now with what the circle holds about it. Only this once."
     },
     "basic_mode": {
       "text": "💬 I can do buttons and quick commands right now (like “add milk” or /list). Chatting in your own words with the assistant isn’t available at the moment.",
@@ -7047,6 +7141,30 @@
       "doc": "A door at the foot of Contacten: the people this device blocks, and the one place a block is undone."
     },
     "held": {
+      "ask_off": {
+        "text": "This was a question about something you offer, but you do not take questions about it in that circle.",
+        "doc": "Remark on a message that was a question about something the person offers, while questions about it are off (or it is not shown in that circle). Only the person sees it."
+      },
+      "ask_unknown": {
+        "text": "This was a question about something you do not offer.",
+        "doc": "Remark on a message that was a question about something the person does not offer (any more). Only the person sees it."
+      },
+      "ask_elsewhere": {
+        "text": "This was a question about something you offer, but not from a circle you share.",
+        "doc": "Remark on a message that was a question naming a circle the sender and the person do not share, or not sent through it."
+      },
+      "ask_unsealed": {
+        "text": "This was a question about something you offer. It did not come sealed, so it is not in your list.",
+        "doc": "Remark on a message that was a question about an offering which did not come sealed to the person."
+      },
+      "ask_not_kept": {
+        "text": "This was a question about something you offer. It could not be added to your list.",
+        "doc": "Remark on a message that was a question the list could not take (it is full, or keeping it failed)."
+      },
+      "dismiss": {
+        "text": "Dismiss",
+        "doc": "Button beside such a remark on a question: takes the remark away. The message stays."
+      },
       "cut": {
         "text": "This message was too long and was cut short.",
         "doc": "One plain line on a message held after its text was cut to the request's size bound: the person must not take it for the whole message."
@@ -7088,6 +7206,108 @@
       "ignored_fold": {
         "text": "Ignored ({{n}})",
         "doc": "The fold holding ignored requests. {{n}} is how many."
+      }
+    },
+    "questions": {
+      "turn": {
+        "asks": {
+          "text": "Question about: {{offering}}",
+          "doc": "Line above the words of a question that arrived. {{offering}} is what it is about."
+        },
+        "asked": {
+          "text": "Your question about: {{offering}}",
+          "doc": "Line above the words of a question the person sent."
+        },
+        "accepted": {
+          "text": "Accepted: {{offering}}",
+          "doc": "Line above the words of the message that accepts a question."
+        },
+        "declined": {
+          "text": "Declined: {{offering}}",
+          "doc": "Line above the words of the message that declines a question."
+        },
+        "answered": {
+          "text": "Answer about: {{offering}}",
+          "doc": "Line above the words of the message that answers a question."
+        }
+      },
+      "decline_words": {
+        "text": "No, sorry: {{offering}}.",
+        "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "accept_words": {
+        "text": "Yes, that is fine: {{offering}}.",
+        "doc": "The message the asker gets when the person accepts their question. {{offering}} is what it was about."
+      },
+      "not_told": {
+        "text": "Your answer could not be sent. They do not have it.",
+        "doc": "Under a question whose answer could not be sent: the answer is kept here, the asker does not have it."
+      },
+      "title": {
+        "text": "Questions about what you offer",
+        "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
+      },
+      "from": {
+        "text": "{{name}}, in {{circle}}",
+        "doc": "A question row: who asked and in which circle. {{name}} is the name they chose in that circle, {{circle}} the circle's name."
+      },
+      "from_name": {
+        "text": "{{name}}",
+        "doc": "A question row when this device has no name for the circle: who asked only."
+      },
+      "from_unnamed": {
+        "text": "Someone in {{circle}}",
+        "doc": "A question row when this device has no name for who asked: the circle only. Never their key."
+      },
+      "from_unknown": {
+        "text": "Someone in one of your circles",
+        "doc": "A question row when this device has a name for neither the asker nor the circle."
+      },
+      "about": {
+        "text": "About: {{offering}}",
+        "doc": "A question row: which offering the question is about. {{offering}} is the start of the offering's own text."
+      },
+      "accept": {
+        "text": "Accept",
+        "doc": "Button on an open question: the person takes it on."
+      },
+      "answer": {
+        "text": "Answer",
+        "doc": "Button on an open or accepted question: opens a field for the person's answer."
+      },
+      "decline-told": {
+        "text": "Decline and say so",
+        "doc": "Button on an open question: the person turns it down, and who asked gets a message saying so."
+      },
+      "decline": {
+        "text": "Decline quietly",
+        "doc": "Button on an open question: the person turns it down and nothing is sent."
+      },
+      "answer_hint": {
+        "text": "Your answer",
+        "doc": "Placeholder of the answer field under a question."
+      },
+      "answer_done": {
+        "text": "Send",
+        "doc": "Button beside the answer field: keeps the answer with the question and sends it to who asked."
+      },
+      "your_answer": {
+        "text": "Your answer: {{answer}}",
+        "doc": "Under an answered question: what the person answered."
+      },
+      "state": {
+        "accepted": {
+          "text": "Accepted",
+          "doc": "State line of a question the person accepted."
+        },
+        "answered": {
+          "text": "Answered",
+          "doc": "State line of a question the person answered."
+        },
+        "declined": {
+          "text": "Declined",
+          "doc": "State line of a question the person declined."
+        }
       }
     },
     "wire_older": {
@@ -8887,7 +9107,117 @@
       "doc": "the label chips: a screen reader's words for a chip that is off."
     }
   },
+  "match": {
+    "not_for_me": {
+      "text": "not for me",
+      "doc": "noticeboard — small button under a post matched with my own offerings or interests; opens the two answers."
+    },
+    "not_this_post": {
+      "text": "this post only",
+      "doc": "noticeboard — answer to 'not for me': this post is not shown as a match again; nothing else changes."
+    },
+    "stop_label": {
+      "text": "no more matches on “{{label}}”",
+      "doc": "noticeboard — answer to 'not for me': stop matching on this label, in every circle, until taken back in the profile."
+    },
+    "quiet_offer": {
+      "text": "You said “not for me” a few times to posts on “{{label}}”. Show such matches quietly from now on, without a notification?",
+      "doc": "noticeboard — the offer after a few 'not for me' on one label: set that offering to quiet in this circle."
+    },
+    "quiet_offer_yes": {
+      "text": "Show quietly",
+      "doc": "noticeboard — accept the quiet offer."
+    },
+    "quiet_offer_no": {
+      "text": "Leave it",
+      "doc": "noticeboard — decline the quiet offer."
+    },
+    "stopped_title": {
+      "text": "No matches on these labels",
+      "doc": "mij#circles — heading of the list of labels the person stopped matching on (this device)."
+    },
+    "stopped_resume": {
+      "text": "match on “{{label}}” again",
+      "doc": "mij#circles — button that takes a stopped label back."
+    },
+    "reason_labels": {
+      "text": "you both name: {{labels}}",
+      "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."
+    },
+    "reason_category": {
+      "text": "the same kind of help",
+      "doc": "a match's reason when only the category is shared: weaker than a label, never notified."
+    },
+    "reason_model": {
+      "text": "a model says: {{text}}",
+      "doc": "a match's reason when a model the person set judged it: the model's own sentence."
+    },
+    "reason_model_unsaid": {
+      "text": "a model sees a likeness and gave no reason",
+      "doc": "a match a model judged without giving a sentence."
+    },
+    "notify": {
+      "text": "Something that may fit you: “{{title}}” ({{reason}})",
+      "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
+    },
+    "notify_untitled": {
+      "text": "Something that may fit you ({{reason}})",
+      "doc": "the same notification for a post with no text (a picture only)."
+    }
+  },
   "mij": {
+    "asking_title": {
+      "text": "People may ask me in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "On: a question about it from someone in this circle comes into your list, with accept, answer and decline. Off: it comes among your messages. This does not change who can write to you.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "People may ask me about: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "off",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "on",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
+    "matching_title": {
+      "text": "Use for matching in {{circle}}",
+      "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
+    },
+    "matching_note": {
+      "text": "Your phone compares these with what is posted in this circle. Nothing is sent for it, and the circle only sees what you show.",
+      "doc": "mij#circles — one line under the heading: what matching is and is not."
+    },
+    "matching_for": {
+      "text": "Use for matching: {{what}}",
+      "doc": "mij#circles — a screen reader's name for the three-way control of one row."
+    },
+    "matching_usual": {
+      "text": "not chosen: this is the usual for it",
+      "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
+    },
+    "match_mode": {
+      "off": {
+        "text": "off",
+        "doc": "mij#circles — the three-way matching choice: this phone does not compare it."
+      },
+      "quiet": {
+        "text": "quietly",
+        "doc": "mij#circles — the three-way matching choice: a match shows as a line under the post, no notification."
+      },
+      "notify": {
+        "text": "notify me",
+        "doc": "mij#circles — the three-way matching choice: a match also notifies."
+      }
+    },
     "called_here": {
       "text": "Here you are called {{name}}",
       "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."
@@ -9051,6 +9381,22 @@
     "plus_ceiling_hint": {
       "text": "Who may join a circle and how a circle is set up, you arrange yourself. That never goes through the +.",
       "doc": "under the row: what the + never does, whatever the ceiling (a circle's members and settings)."
+    },
+    "sent_unasked": {
+      "text": "Goes to a company's model without asking",
+      "doc": "mij#personas: a persona card: heading of the kinds of value the person ticked \"do not ask again\" for."
+    },
+    "sent_unasked_written": {
+      "text": "as written",
+      "doc": "the same list: this kind is sent as it stands."
+    },
+    "sent_unasked_without": {
+      "text": "left out",
+      "doc": "the same list: the model sees a placeholder for this kind."
+    },
+    "sent_unasked_remove": {
+      "text": "Ask me again",
+      "doc": "the same list: a button per line that takes it off."
     },
     "first_messages": {
       "text": "Who may write to this persona first",

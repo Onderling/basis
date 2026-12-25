@@ -44,6 +44,7 @@
 import {
   setSkillExposure, setCircleSkillExposure, isSkillExposed, normalizeExposure,
   OFFERINGS_INHERIT_KEY,
+  isDisclosed,
 } from '@onderling/agent-registry';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -716,7 +717,17 @@ export async function setProfileDisclosure(store, args = {}) {
   if (typeof args?.rung === 'string') patch.rung = args.rung || null;
   if (args?.matchable !== undefined) patch.matchable = args.matchable === true || args.matchable === 'true';
   if (args?.requestable !== undefined) patch.requestable = args.requestable === true || args.requestable === 'true';
-  await s.profiles.setDisclosure({ profileId: id, contextId, key, ...patch });
+  // ASKING NEEDS SHOWING (decisions 2026-12-23): a question about something the circle does not see is refused where it is
+  // switched on, not only on the screen
+  if (patch.requestable === true && patch.enabled !== true) {
+    const now = patch.enabled === false ? null : await s.profiles.getDisclosure?.({ profileId: id });
+    if (!isDisclosed(now, contextId, key)) return { ok: false, reason: 'ask-needs-show', id, contextId, key };
+  }
+  // the three-way "use for matching" choice (off · quiet · notify); it moves `matchable` with it in the pure setter
+  if (args?.matchMode !== undefined) patch.matchMode = args.matchMode;
+  // the collaborator's setter validates (a value that is not one of the three is refused there)
+  try { await s.profiles.setDisclosure({ profileId: id, contextId, key, ...patch }); }
+  catch (err) { return { ok: false, reason: 'invalid-disclosure', detail: err?.message ?? String(err), id, contextId, key }; }
   return { ok: true, id, contextId, key };
 }
 
@@ -774,6 +785,29 @@ export async function getPlusCeiling(store, args = {}) {
 }
 
 /**
+ * setSentUnasked — put a kind of value (bank account, citizen number, phone number, e-mail address) on a persona's list
+ * of what goes to a company's model without asking: `written` as it stands, `without` with a placeholder, or `ask` to
+ * take it off. Weighs as the person's control, so the "+" never offers it.
+ */
+export async function setSentUnasked(store, args = {}) {
+  const s = asStore(store);
+  const id = typeof args?.id === 'string' ? args.id.trim() : '';
+  if (typeof s.profiles?.setSentUnasked !== 'function' || !id) return { ok: false, reason: !id ? 'id-required' : 'profiles-unavailable' };
+  if (!['written', 'without', 'ask'].includes(args.how)) return { ok: false, reason: 'invalid-how', id };
+  const r = await s.profiles.setSentUnasked({ profileId: id, kind: args.kind, how: args.how });
+  if (r && r.ok === false) return { ok: false, reason: r.reason ?? 'refused', id };
+  return { ok: true, id, kind: args.kind, how: args.how };
+}
+
+/** getSentUnasked — a persona's list as it holds: `{kinds: {iban: 'written', …}}`; a kind not on it is asked about. */
+export async function getSentUnasked(store, args = {}) {
+  const s = asStore(store);
+  const id = typeof args?.id === 'string' ? args.id.trim() : '';
+  if (typeof s.profiles?.sentUnaskedOf !== 'function' || !id) return { ok: false, reason: !id ? 'id-required' : 'profiles-unavailable', kinds: {} };
+  return { ok: true, id, kinds: (await s.profiles.sentUnaskedOf({ profileId: id })) ?? {} };
+}
+
+/**
  * getPersonaRelease — what this persona would SHARE in a context (circle): its disclosure over its effective
  * (own + inherited) properties → the coarse {key:value}. The join-with-persona flow releases exactly this.
  */
@@ -796,6 +830,8 @@ export const AGENT_CORES = Object.freeze({
   setProfileProperty,
   setPlusCeiling,
   getPlusCeiling,
+  setSentUnasked,
+  getSentUnasked,
   getProfileProperties,
   setProfileDriver,
   getProfileDrivers,

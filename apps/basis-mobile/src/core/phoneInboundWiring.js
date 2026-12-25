@@ -45,6 +45,7 @@ export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
   eventLog, deliveryStateMap = null, chatStoredReceipt = null, addressesLearned = null, onCirclesChanged = null,
   recipe = null, rules = null, circlePolicyLane = null, circleMediaBlobs = null,
+  t, getMatchDeclines = null,
   paint,
 }) {
   const { addMainBubble, chatCatchUpOffer } = paint;
@@ -66,10 +67,10 @@ export function buildPhoneInboundWiring({
   // devices. Keyed on the PERSON behind the sender (the channel's `contactId`), the key every row opens.
   // …and the persist decides whether THIS turn brought a hidden contact back: the live push then
   // carries the mark, so an open thread paints the marker above the bubble (web parity).
-  const landContactTurn = ({ contactId, fromAddr, text, buttons, messageId, replyTo, ts }) => {
+  const landContactTurn = ({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer }) => {
     // keyed by the PERSON the channel resolved behind the sender address (a turn over the pair route comes
     // from their per-circle address; keyed by that it sat in a thread no row opens — 2026-09-19)
-    contactChannel?.persistInbound?.({ contactId: contactId ?? fromAddr, fromAddr, text, buttons, messageId, replyTo, ts })
+    contactChannel?.persistInbound?.({ contactId: contactId ?? fromAddr, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer })
       ?.then?.((r) => { if (r?.returned) pushContactReply({ fromAddr, threadId: fromAddr, messageId, returned: true, markerOnly: true }); })
       ?.catch?.(() => { /* durability is best-effort; the live push still lands */ });
   };
@@ -158,6 +159,7 @@ export function buildPhoneInboundWiring({
             text: landed.text, buttons: landed.buttons, replyTo: landed.replyTo,
             messageId: landed.messageId, file: landed.file, origin: landed.origin,
             ...(landed.returned ? { returned: true } : {}),
+            held: landed.held, offeringAsk: landed.offeringAsk, offeringAnswer: landed.offeringAnswer,
           });
         },
       },
@@ -197,6 +199,8 @@ export function buildPhoneInboundWiring({
     notePeer: (addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
     sharedWithMeStore,
     noticeboardLanded: true,
+    t,   // a match's notification is stored worded
+    getMatchDeclines,   // this device's "not for me" list, read by the matcher
   });
   // Hand the bundle the catch-ups, so a join made from any screen pulls the circle's lanes (`onCircleJoined`).
   try { if (bundle) bundle.laneCatchUps = lanes.catchUps; } catch { /* a bundle without the slot */ }

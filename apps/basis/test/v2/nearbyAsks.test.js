@@ -12,6 +12,7 @@
  * Plus expiry, because a stale ask that still matches invites an answer nobody is waiting for.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { tEn } from '../support/bundleTranslator.js';   // the reason's words are the locale's
 import {
   createAsk, isAskLive, evaluateIncomingAsk, askActions, answerAsk,
   ASK_DEFAULT_TTL_MS, ASK_MAX_TTL_MS, ASK_MAX_TEXT,
@@ -72,6 +73,7 @@ describe('the ask object — a need, not an inventory', () => {
 describe('matching runs on the RESPONDER device', () => {
   it('resonates on a shared tag and names the tags, not my drivers', async () => {
     const r = await evaluateIncomingAsk({
+      t: tEn,
       ask: ask(), getDrivers: drivers(['fiets', 'repareren']), now: at(0),
     });
     expect(r.resonant).toBe(true);

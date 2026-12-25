@@ -92,6 +92,7 @@ export { REVEAL_PRESETS, isRevealPreset, revealPresetRank, nextRevealPreset, app
 // release DIFF — "did what I share in this context actually change?". The one comparator the
 // profile-update propagation gates on (member side before sending, roster side before writing).
 export { changedReleaseKeys, releaseUnchanged } from './src/disclosure.js';
+export { MATCH_MODES, defaultMatchMode, onDeviceMatchMode, chosenMatchMode } from './src/disclosure.js';
 // property layer (design Phase 1) — the canonical Request record + the governed-request check.
 export { createRequest, requestHash, requestKeys } from './src/request.js';
 export { checkRequestAllowed, DEFAULT_GOVERNED_POLICY } from './src/governedRequest.js';
@@ -135,4 +136,5 @@ export { RESERVED_PROPERTY_KEYS, RESERVED_PROPERTY_PREFIXES, PERSON_SETTABLE_KEY
 export { FACTS_AT_KEY, FACTS_KEYS_KEY, profileFactsOf, withProfileFacts, factsDiffer, factsStamp, nextFactsAt, stampChangedFacts, mergeProfileFacts } from './src/profileFacts.js';
 export { MODEL_CONSENT_KEY, modelConsentFor, consentedJudge } from './src/modelConsent.js';
 export { PLUS_CEILING_KEY, PLUS_CEILINGS, PLUS_CEILING_DEFAULT, isPlusCeiling, plusCeilingFor } from './src/plusCeiling.js';   // how far the person's own "+" goes for a persona
+export { SENT_UNASKED_KEY, SEND_KINDS, SEND_HOWS, sentUnaskedFor, withSentUnasked } from './src/sentUnasked.js';   // what goes to a company's model without asking, per persona
 export { HANDLE_KEY, isPresentedAttributeKey } from './src/personaHandle.js';

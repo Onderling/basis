@@ -378,6 +378,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
         openFor: agent.contactSeal?.openFor ?? null,
         authFor: agent.linkedTurnAuth ?? null,          // a turn to a linked bot carries this device's statement, as the shells compose it
         messageRequests: agent.messageRequests ?? null,   // a stranger's first message is a request, as the shells compose it
+        offeringAsks: agent.offeringAsks ?? null,   // a question about what I offer is judged behind the door, as the shells compose it
         localActor: pubKey,
         fanToOwnDevices: agent.contactTurnFan,
         // the pair roster (L105), composed as both shells do. A walk of the CARD-ONLY path (the chain pull after a
@@ -386,11 +387,11 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       })
     : null;
   /** A turn that arrived DIRECTLY (a contact's DM or a bot's reply): store it, which also fans it. */
-  const landContactTurn = ({ fromAddr, text, messageId, replyTo, ts, buttons }) => {
+  const landContactTurn = ({ fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer }) => {
     // the thread is keyed by IDENTITY (the shells' `identityOf`): a turn over the pair roster arrives from the
     // contact's per-circle address there, and must land in the same thread as one from their profile address
     const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
-    contactThreadChannel?.persistInbound({ contactId, fromAddr, text, messageId, replyTo, ts, buttons })
+    contactThreadChannel?.persistInbound({ contactId, fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer })
       ?.catch?.(() => { /* durability is best-effort here, as in the shells */ });
   };
 

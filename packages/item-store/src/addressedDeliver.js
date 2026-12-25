@@ -121,6 +121,9 @@ export function createAddressedDeliver({
         ...(ex.returned === true ? { returned: true } : {}),
         // A turn the app's door held after a refusal: what it could not keep (the app's closed set, carried as given).
         ...(typeof ex.held === 'string' && ex.held ? { held: ex.held } : {}),
+        // A question about an offering, or an answer to one (the app's typed fields, carried as given).
+        ...(ex.offeringAsk && typeof ex.offeringAsk === 'object' ? { offeringAsk: ex.offeringAsk } : {}),
+        ...(ex.offeringAnswer && typeof ex.offeringAnswer === 'object' ? { offeringAnswer: ex.offeringAnswer } : {}),
         sentAt:       typeof envelope?.ts === 'number' ? envelope.ts : Date.now(),
         // an inbound turn: when it ARRIVED on this device (the sender's time stays in sentAt). What "new since I
         // looked" compares, so a message the relay held for hours still counts once it lands.
@@ -287,6 +290,8 @@ export function chatTurnsFromItems(items, { threadKey } = {}) {
       ...(s.file && typeof s.file === 'object' ? { file: s.file } : {}),
       ...(s.returned === true ? { returned: true } : {}),
       ...(typeof s.held === 'string' && s.held ? { held: s.held } : {}),
+      ...(s.offeringAsk && typeof s.offeringAsk === 'object' ? { offeringAsk: s.offeringAsk } : {}),
+      ...(s.offeringAnswer && typeof s.offeringAnswer === 'object' ? { offeringAnswer: s.offeringAnswer } : {}),
     });
   }
   out.sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));

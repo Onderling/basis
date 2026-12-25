@@ -95,6 +95,14 @@
     "what": "Negeer een verzoek; je kunt het later nog aannemen.",
     "params": {"from": "van wie", "persona": "als welke persona"}
   },
+  "listOfferingAsks": {
+    "what": "Toon de vragen die mensen stelden over wat je aanbiedt.",
+    "params": {"persona": "als welke persona", "state": "open, aangenomen, beantwoord of afgewezen"}
+  },
+  "decideOfferingAsk": {
+    "what": "Een vraag over wat je aanbiedt aannemen, beantwoorden of afwijzen.",
+    "params": {"id": "welke vraag", "verdict": "aannemen, beantwoorden, afwijzen met bericht of stil", "text": "je antwoord", "persona": "als welke persona"}
+  },
   "mintSharedCard": {
     "what": "Maak een link waarmee iemand je als contact toevoegt.",
     "params": {"persona": "als welke persona"}

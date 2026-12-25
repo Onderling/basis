@@ -102,9 +102,10 @@ export function isAskLive(ask, now = () => Date.now()) {
  * @param {boolean} [a.modelConsent=false]  the persona's yes; the judge runs only under it
  * @param {number} [a.minShared=1]
  * @param {() => number} [a.now]
+ * @param {Function} [a.t]  the shell's translator: the reason is worded in the person's language
  * @returns {Promise<{resonant: boolean, reason: string|null, matches: object[], expired: boolean}>}
  */
-export async function evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent = false, minShared = 1, now = () => Date.now() } = {}) {
+export async function evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent = false, minShared = 1, now = () => Date.now(), t } = {}) {
   if (!ask) return { resonant: false, reason: null, matches: [], expired: false };
   if (!isAskLive(ask, now)) return { resonant: false, reason: null, matches: [], expired: true };
 
@@ -112,7 +113,7 @@ export async function evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent
   const matches = await evaluateItemForDrivers({ item: ask, side: 'seeks', getDrivers, judge, modelConsent, minShared });
   if (!matches.length) return { resonant: false, reason: null, matches: [], expired: false };
 
-  return { resonant: true, reason: matchReasonText(matches[0]), matches, expired: false };
+  return { resonant: true, reason: matchReasonText(matches[0], t), matches, expired: false };
 }
 
 /**

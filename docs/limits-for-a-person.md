@@ -177,6 +177,35 @@ version does not wake a phone whose app is closed: messages come in when you ope
 What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
 has it".
 
+## Who can put a question in your list
+
+Someone in one of your circles can write to you privately, unless you switched that off for that persona under Me.
+"People may ask me" on something you offer does not change who can write to you. It only decides where a question about
+that offering arrives: in your list of questions, with accept, answer and decline, instead of among your messages. It
+works only for an offering you show in that circle, and only for members of that circle. If you do not let circle members
+write to you first, a question waits among your message requests and does not come into your list.
+
+The person who asks is not told when their question did not reach your list. When you decline, you choose: they hear it, or
+nothing is sent. They see your answer, and with it your name in that circle. You do see it when someone asks about
+something you offer but do not show there. A question for someone whose phone is off waits at most a day, as a message does,
+and the asker does not see "Their app has it" for a question.
+
+A question goes only when it can be sealed to the person it is for. When that is not possible the app says so and sends
+nothing.
+
+There is no daily number for questions that come into your list. Each member has one open question per offering: a new one
+takes the place of the one before. "No daily number" means this: a member who may write to you first can put any number
+of questions before you through one offering people may ask about, also again right after you declined. Until you have
+written to someone, at most three of their messages a day reach you. A
+question that does not come into your list counts as a message. A message past the three is lost, and the app tells
+neither of you.
+
+Blocking someone stops their private messages and their questions on the device where you blocked them. If you also use
+a box or a second phone, block them there too in this test version.
+
+What you do: leave "People may ask me" off for anything you would rather be asked about in person. If a member keeps
+asking, block them, or ask the circle's admin.
+
 ## What you share can be copied
 
 What you share in a circle, its members can copy and pass on. Basis cannot take it back. The app says this once, after
@@ -208,6 +237,20 @@ come over a link between two devices, and while quiet your device opens none and
 close at once; only your own other devices stay in touch. You cannot look around a room without being seen.
 
 What you do: to see who is here, choose what the room may see of you; they then see you too.
+
+## What a company's model reads
+
+If you set a model that a company runs, that company can read what your "+" sends it: your line, and the notes,
+appointments and lists of yours that go with it. Before something that looks like a bank account number, a citizen
+service number, a phone number or an e-mail address is sent, the "+" asks you. It knows what such a thing looks like,
+not what your text means: it does not notice "my diagnosis", a name or an address.
+
+In a circle's chat, what others wrote is not sent to such a model, nor are the circle's lists, notes and tasks. The
+assistant then knows less, says so, and you can send them for one question. The names of who wrote them are left out; a
+name inside a text is not. This is what this app does. Another member's app, or another member who sends them, is not
+stopped.
+
+What you do: do not type to a company's model what the company may not read, or set a model you run yourself.
 
 ## A test account may have to be made anew
 

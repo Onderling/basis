@@ -3,7 +3,7 @@
  *
  * Bram offers "boormachine uitlenen" and RELEASES it to the circle (the per-circle disclosure, said on the circle's
  * lane). Anna asks the noticeboard for a boormachine. Under her OWN ask she sees Bram, with Ask and Skip; Bram, on his
- * board, sees no matches under her ask. Ask opens the contact thread with Bram; Skip hides him on Anna's device only.
+ * board, sees no matches under her ask. Ask sends Bram a question and leads to the contact thread with him; Skip hides him on Anna's device only.
  * Then the ask goes the whole way: Bram answers on the board, Anna accepts him, and it leaves the open board.
  * A second offering Bram keeps to himself is matched by nobody.
  *
@@ -29,7 +29,7 @@ test('an ask shows the asker who offers it — released offerings only, nobody e
   const [A, B] = peers;
   try {
     const p = await pair(A, B, { name: 'Vraag Kring', re: /vraag.?kring/i });
-    expect(p.joined, 'the second person joined the circle').toBe(true);
+    expect(p.joined, `the second person joined the circle (${p.outcome})`).toBe(true);
     await openCircleMatching(B.page, /vraag.?kring/i);
     const gid = await activeCircle(A.page);
     expect(await activeCircle(B.page)).toBe(gid);
@@ -62,8 +62,14 @@ test('an ask shows the asker who offers it — released offerings only, nobody e
       { timeout: 60_000, message: "Anna's ask reaches Bram's board, readable" }).toMatch(/boormachine\?/i);
     expect(await B.page.locator('.cc-noticeboard__matches').count()).toBe(0);
 
-    // Ask: the contact thread with Bram opens (nothing is sent until Anna writes).
+    // Ask: a field with Anna's own words; sent, the line says so, and the conversation with Bram opens from there.
     await A.page.locator('.cc-noticeboard__matches .circle-offering-matches__ask').first().click();
+    const askField = A.page.locator('.cc-noticeboard__matches .cc-ask__field');
+    await expect(askField).toHaveValue(/boormachine/i);
+    await askField.fill('Mag ik hem zaterdag lenen?');
+    await A.page.locator('.cc-noticeboard__matches .cc-ask__send').click();
+    await expect(A.page.locator('.cc-noticeboard__matches .cc-ask__open')).toBeVisible({ timeout: 30_000 });
+    await A.page.locator('.cc-noticeboard__matches .cc-ask__open').click();
     await expect(A.page.locator('.cc-cthread__log')).toBeVisible({ timeout: 15_000 });
     await gotoCircles(A.page);
     await openCircleMatching(A.page, /vraag.?kring/i);

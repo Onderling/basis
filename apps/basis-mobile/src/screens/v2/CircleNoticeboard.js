@@ -8,6 +8,7 @@
  * `callSkill` (the same already-wired pinboard ops). Shows the shared circle's posts
  * (one pinboard agent today); per-circle scoping arrives with the pod foundation.
  */
+import { sendOfferingAsk } from '../../../../basis/src/v2/offeringAskForm.js';   // Ask under a match
 import Btn from './Btn.js';
 import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';
@@ -28,6 +29,9 @@ import { askMatchChoices, askMatchThreadId, createAskMatchSkips, asyncStorageAsk
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CircleOfferingMatchesScreen from './CircleOfferingMatchesScreen.js';
 import { annotateResonantPosts } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
+import { matchModesOf, setMatchMode } from '../../../../basis/src/v2/matchSteering.js';
+import { notForMeChoices, sayNotForMe } from '../../../../basis/src/v2/matchDeclines.js';   // "not for me" under a match
+import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the persona's "use for matching" choice per driver in a circle
 import { getCirclePodFetch } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
@@ -45,6 +49,8 @@ const INTENTS = NOTICEBOARD_INTENTS;
 const askMatchSkips = createAskMatchSkips(asyncStorageAskMatchSkipsIo(AsyncStorage));
 
 export default function CircleNoticeboard({ circleId = null, selfProfileId = 'default', callSkill, onRefusal = null, onPinboardEvent, refreshKey = 0, onEmbedOpen, media = null, onReportPost = null, onPeerMuted = null, contactChannel = null, notePeer = null, identityOf = null, onReplied = null, onOpenContact = null,
+  // `offeringAsks.ask`: Ask under a match sends that member a question (absent: it opens the thread)
+  askOffering = null,
   // Who posted, through the reveal ladder — the roster + the viewer + the circle's reveal policy, the
   // same three the conversation and the screen-mode noticeboard block are stamped with. Absent (roster
   // still loading) → no byline rather than a wire address.
@@ -58,6 +64,8 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
   const [intent, setIntent] = useState('ask');
   const [text, setText] = useState('');
   const [labelsOff, setLabelsOff] = useState([]);   // the proposed labels the person tapped away
+  const [notForMeOpen, setNotForMeOpen] = useState(null);   // the matched post whose "not for me" answers are open
+  const [quietOffer, setQuietOffer] = useState(null);       // {driverKey, label, word} after a few on one label
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [errorVars, setErrorVars] = useState({});
@@ -125,6 +133,11 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
           posts: mapped,
           // the drivers of the self this device is in this circle (a persona's circle is the persona's)
           getDrivers: async () => (await callSkill('agents', 'getProfileDrivers', { id: selfProfileId }))?.drivers ?? {},
+          // a driver that self switched off for matching in this circle is not compared
+          getMatchModes: () => matchModesOf({ callSkill, personaId: selfProfileId, circleId }),
+          // a post or a label I said "not for me" to is not shown as a match again
+          getDeclines: () => matchDeclines.read(),
+          t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
       setPosts(annotated);
@@ -217,6 +230,20 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
     const contactId = askMatchThreadId(choice, { identityOf });
     if (contactId) { try { onOpenContact?.({ contactId, peerAddr: choice.address, name: choice.label }); } catch { /* opening is a courtesy */ } }
   }, [identityOf, onOpenContact]);
+  // "Not for me" under a match: this post only, or (with a word) no more matches on that label; after a few on one
+  // label the shared function answers with the offer to show that driver's matches quietly here.
+  const notForMe = useCallback(async (post, word = null) => {
+    const modeOf = await matchModesOf({ callSkill, personaId: selfProfileId, circleId });
+    const { offerQuiet } = await sayNotForMe({ declines: matchDeclines, post, word, modeOf });
+    setNotForMeOpen(null);
+    setQuietOffer(offerQuiet);
+    reload();
+  }, [callSkill, selfProfileId, circleId, reload]);
+  const answerQuietOffer = useCallback(async (accept) => {
+    const offer = quietOffer;
+    setQuietOffer(null);
+    if (accept && offer) await setMatchMode({ callSkill, personaId: selfProfileId, circleId, key: offer.driverKey, mode: 'quiet' });
+  }, [quietOffer, callSkill, selfProfileId, circleId]);
   const skipMatch = useCallback(async (post, webid) => {
     await askMatchSkips.add(post.id, webid);
     reload();
@@ -311,6 +338,15 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
       {busy && <Text style={styles.busy}>{t('circle.noticeboard.posting')}</Text>}
       {error && <Text style={styles.error}>{t(error, errorVars)}</Text>}
 
+      {quietOffer?.word ? (
+        <View style={styles.quietOffer} testID="nb-quiet-offer">
+          <Text style={styles.quietOfferText}>{t('circle.match.quiet_offer', { label: quietOffer.word })}</Text>
+          <View style={styles.notForMe}>
+            <Btn variant="primary" label={t('circle.match.quiet_offer_yes')} onPress={() => answerQuietOffer(true)} testID="nb-quiet-offer-yes" />
+            <Btn variant="quiet" label={t('circle.match.quiet_offer_no')} onPress={() => answerQuietOffer(false)} testID="nb-quiet-offer-no" />
+          </View>
+        </View>
+      ) : null}
       {posts.length === 0 ? (
         <Text style={styles.empty}>{t('circle.noticeboard.empty')}</Text>
       ) : posts.map((p) => (
@@ -361,6 +397,19 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
           {p.resonance?.reason ? (
             <Text style={styles.resonance}>{`✨ ${t('circle.noticeboard.resonates', { reason: p.resonance.reason })}`}</Text>
           ) : null}
+          {notForMeChoices(p) ? (
+            <View style={styles.notForMe}>
+              <Btn variant="quiet" label={t('circle.match.not_for_me')} onPress={() => setNotForMeOpen(notForMeOpen === p.id ? null : p.id)} testID={`nb-notforme-${p.id}`} />
+              {notForMeOpen === p.id ? (
+                <>
+                  <Btn variant="quiet" label={t('circle.match.not_this_post')} onPress={() => notForMe(p)} testID={`nb-notforme-post-${p.id}`} />
+                  {notForMeChoices(p).words.map((word) => (
+                    <Btn key={word} variant="quiet" label={t('circle.match.stop_label', { label: word })} onPress={() => notForMe(p, word)} testID={`nb-notforme-label-${p.id}-${word}`} />
+                  ))}
+                </>
+              ) : null}
+            </View>
+          ) : null}
           <View style={styles.actions}>
             {!p.mine && <Chip label={t('circle.noticeboard.action.respond')} onPress={() => runAction('respond', p)} />}
             {p.type === 'lend' && p.mine && <Chip label={t('circle.noticeboard.action.assign')} onPress={() => runAction('assign', p)} />}
@@ -374,7 +423,9 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
           </View>
           {p.mine && Array.isArray(p.matches) && p.matches.length > 0 && (
             <CircleOfferingMatchesScreen
-              matches={p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human' }))}
+              matches={p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human', away: m.away === true }))}
+              askText={p.text ?? ''}
+              onSendAsk={typeof askOffering === 'function' ? (row, text) => sendOfferingAsk({ ask: askOffering, circleId, who: row.id, offering: row.offering, text }) : null}
               onAsk={(row) => askMatch(p, row.id)}
               onSkip={(row) => skipMatch(p, row.id)} />
           )}
@@ -460,6 +511,9 @@ const makeStyles = (theme) => StyleSheet.create({
   viewerImage: { width: '100%', height: '85%' },
   viewerNote: { color: theme.color.white, fontSize: 13, opacity: 0.85 },
   resonance: { fontSize: 12, color: theme.color.accent, marginTop: 4, fontWeight: '600' },
+  notForMe: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  quietOffer: { borderWidth: 1, borderColor: theme.color.ink, padding: 10, marginBottom: 8, gap: 4 },
+  quietOfferText: { fontSize: 13, color: theme.color.ink },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   chip: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.color.accent },
   chipMuted: { borderColor: theme.color.line },

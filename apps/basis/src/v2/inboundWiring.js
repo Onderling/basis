@@ -69,6 +69,7 @@ export const inboundRefusal = (lane) => (code) => processRefusalLog().note({ tag
  * @param {boolean} [o.noticeboardLanded]  a noticeboard post another member made, landed through the items lane, resonates
  *   here (the circle-post handler, for the self this device is in that circle)
  * @param {(circleId: string) => any} [o.addressesLearned]  a member's address was recorded here (the fallback offer looks again)
+ * @param {Function} [o.t]  the shell's translator: what this wiring stores worded (a match's notification) is in the person's language
  * @param {object} [o.logger]
  * @returns {{handlers: object, lanes: object}}  the router's handler map, and the lane table (its catch-ups, carriers)
  */
@@ -81,12 +82,12 @@ export function buildInboundWiring({
   recipe = null, calendar = null, circleMedia = null,
   deliverToContactThread = null, notePeer = () => {},
   sharedWithMeStore = null, noticeboardLanded = false, addressesLearned = null,
-  logger = console,
+  t, getMatchDeclines = null, logger = console,
 } = {}) {
   if (noticeboardLanded) {
     agent?.setNoticeboardLandedHook?.(landedNoticeboardHandler({
       // …resonating with the drivers of the self this device is in that circle (a persona's circle is the persona's)
-      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
+      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, t, getMatchDeclines, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
       self: agent.identity?.pubKey ?? null,
     }));
   }

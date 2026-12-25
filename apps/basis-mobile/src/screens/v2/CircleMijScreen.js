@@ -27,7 +27,11 @@ import { useTheme } from './themeContext.js';
 import ProfileBasics from './ProfileBasics.js';
 import Btn from './Btn.js';
 import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
-import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
+import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
+import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
+import { MATCH_MODES } from '@onderling/agent-registry';
+import { setMayAsk } from '../../../../basis/src/v2/offeringAskList.js';   // "people may ask me" about a shown offering
+import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the labels stopped with "not for me" (this phone)   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
 import {
   loadMijModel, setGeneralProperty, createPersona,
@@ -70,6 +74,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [model, setModel] = useState(null);
+  const [stoppedLabels, setStoppedLabels] = useState([]);   // labels the person stopped matching on, this phone
   const [picUri, setPicUri] = useState(null);             // current profile picture as a data: URI (or null)
   const [openEditor, setOpenEditor] = useState(null);     // property key whose inline editor is open
   const [propDrafts, setPropDrafts] = useState({});       // free-text property edits before save
@@ -82,6 +87,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const load = useCallback(async () => {
     const m = await loadMijModel({ callSkill, personaId, circles });
     setModel(m);
+    setStoppedLabels((await matchDeclines.read()).labels);
     // Resolve the general persona's current picture to a preview URI (owner self-opener).
     if (profilePicture) {
       const [ref, opener] = await Promise.all([
@@ -140,6 +146,20 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
     setAddShareFor(null);
     await load();
   }, [callSkill, model?.defaultId, load]);
+
+  // "use for matching" for one driver in one circle (the shared setMatchMode), then a fresh read
+  const onSetMatchMode = useCallback(async (circleId, key, mode, forPersonaId) => {
+    await setMatchMode({ callSkill, personaId: forPersonaId ?? (model?.defaultId ?? 'default'), circleId, key, mode });
+    await load();
+  }, [callSkill, model?.defaultId, load]);
+
+  // "people may ask me" about an offering this circle sees (the shared setMayAsk), then a fresh read
+  const onSetMayAsk = useCallback(async (circleId, key, on, forPersonaId) => {
+    await setMayAsk({ callSkill, personaId: forPersonaId ?? (model?.defaultId ?? 'default'), circleId, key, on });
+    await load();
+  }, [callSkill, model?.defaultId, load]);
+
+  const onResumeLabel = useCallback(async (label) => { await matchDeclines.resumeLabel(label); await load(); }, [load]);
 
   // personas#2 — push a persona's current disclosure for the circle up to its roster.
   const onShareToCircle = useCallback(async (circleId, forPersonaId, { stop = false } = {}) => {
@@ -429,6 +449,22 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 <Text style={styles.inherit}>{t(row.hintKey)}</Text>
               </View>
             ))(p.plusCeiling) : null}
+            {/* what goes to a company's model without asking (sentUnaskedRow.js, web twin: circleMij's card): one line per
+                kind, each taken off by a tap */}
+            {p.sentUnasked ? ((row) => (
+              <View style={styles.firstContact}>
+                <Text style={styles.entryKey}>{t(row.labelKey)}</Text>
+                {row.entries.map((e) => (
+                  <View key={e.kind}>
+                    <Text style={styles.inherit}>{`${t(e.kindKey)}: ${t(e.howKey)}`}</Text>
+                    <Pressable accessibilityRole="button" style={styles.choice} testID={`mij-sent-unasked-${p.id}-${e.kind}`}
+                      onPress={async () => { try { await callSkill(e.remove.app, e.remove.opId, e.remove.args); } catch { /* the model shows what holds */ } await load(); }}>
+                      <Text style={styles.choiceText}>{t(row.removeKey)}</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ))(p.sentUnasked) : null}
           </View>
         ))}
 
@@ -573,9 +609,65 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                   </Pressable>
                 )
               ) : null}
+              {/* "USE FOR MATCHING", a line per driver (the model's `matching` rows): off · quiet · notify. About what THIS
+                  phone compares with what is posted here, whether or not the circle sees the driver. */}
+              {circle.matching?.length ? (
+                <View style={styles.matching} testID={`mij-matching-${circle.circleId}`}>
+                  <Text style={styles.matchingTitle}>{t('circle.mij.matching_title', { circle: circle.name })}</Text>
+                  <Text style={styles.matchingNote}>{t('circle.mij.matching_note')}</Text>
+                  {circle.matching.map((m) => (
+                    <View key={m.key} style={styles.matchingRow}>
+                      <Text style={styles.matchingWhat}>{m.text}</Text>
+                      <View style={styles.matchingModes} accessibilityLabel={t('circle.mij.matching_for', { what: m.text })}>
+                        {MATCH_MODES.map((mode) => (
+                          <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: mode === m.mode }}
+                            style={[styles.matchingMode, mode === m.mode && styles.matchingModeActive]}
+                            onPress={() => onSetMatchMode(circle.circleId, m.key, mode, m.personaId)} testID={`mij-match-${circle.circleId}-${m.key}-${mode}`}>
+                            <Text style={[styles.matchingModeText, mode === m.mode && styles.matchingModeTextActive]}>{t(`circle.mij.match_mode.${mode}`)}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      {!m.chosen ? <Text style={styles.matchingNote}>{t('circle.mij.matching_usual')}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {/* "PEOPLE MAY ASK ME", a line per offering this circle sees (the model's `asking` rows): on or off. It decides
+                  where a question about it lands, not who may write. */}
+              {circle.asking?.length ? (
+                <View style={styles.matching} testID={`mij-asking-${circle.circleId}`}>
+                  <Text style={styles.matchingTitle}>{t('circle.mij.asking_title', { circle: circle.name })}</Text>
+                  <Text style={styles.matchingNote}>{t('circle.mij.asking_note')}</Text>
+                  {circle.asking.map((a) => (
+                    <View key={a.key} style={styles.matchingRow}>
+                      <Text style={styles.matchingWhat}>{a.text}</Text>
+                      <View style={styles.matchingModes} accessibilityLabel={t('circle.mij.asking_for', { what: a.text })}>
+                        {[false, true].map((on) => (
+                          <Pressable key={String(on)} accessibilityRole="button" accessibilityState={{ selected: on === a.on }}
+                            style={[styles.matchingMode, on === a.on && styles.matchingModeActive]}
+                            onPress={() => onSetMayAsk(circle.circleId, a.key, on, a.personaId)} testID={`mij-ask-${circle.circleId}-${a.key}-${on ? 'on' : 'off'}`}>
+                            <Text style={[styles.matchingModeText, on === a.on && styles.matchingModeTextActive]}>{t(`circle.mij.may_ask.${on ? 'yes' : 'no'}`)}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
           );
         })}
+        {/* the labels stopped with "not for me" under a match, with the way back; this phone only */}
+        {stoppedLabels.length ? (
+          <View style={styles.matching} testID="mij-stopped-labels">
+            <Text style={styles.matchingTitle}>{t('circle.match.stopped_title')}</Text>
+            {stoppedLabels.map((label) => (
+              <Pressable key={label} accessibilityRole="button" style={styles.matchingMode} onPress={() => onResumeLabel(label)} testID={`mij-resume-${label}`}>
+                <Text style={styles.matchingModeText}>{t('circle.match.stopped_resume', { label })}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </Section>
     </ScrollView>
   );
@@ -627,6 +719,16 @@ const makeStyles = (theme) => {
   chipText: { fontSize: 12.5, fontWeight: '700', color: c.ink },
   chipTag: { fontFamily: theme.font.mono, fontSize: 10, color: c.inkSoft },
   chipBadge: { fontFamily: theme.font.mono, fontSize: 10, color: c.accentInk },
+  matching: { marginTop: theme.space.sm, gap: 6 },
+  matchingTitle: { fontSize: 13, fontWeight: '700', color: c.ink },
+  matchingNote: { fontSize: 11.5, color: c.inkSoft },
+  matchingRow: { paddingVertical: 4, borderTopWidth: 1, borderTopColor: c.line, gap: 4 },
+  matchingWhat: { fontSize: 13, color: c.ink },
+  matchingModes: { flexDirection: 'row' },
+  matchingMode: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 4, paddingHorizontal: 10, marginRight: -1 },
+  matchingModeActive: { backgroundColor: c.ink },
+  matchingModeText: { fontSize: 12, color: c.ink },
+  matchingModeTextActive: { color: c.paper },
   labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   labelsNote: { width: '100%', fontSize: 11.5, color: c.inkSoft },
   label: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 3, paddingHorizontal: theme.space.sm },

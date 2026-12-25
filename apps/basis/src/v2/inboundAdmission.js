@@ -72,7 +72,7 @@ export function createInboundAdmission({ admit, isKnown = null, answered = null,
     return { admitted: false, reason, tell };
   };
 
-  return async function admitInbound({ contactId, fromAddr, text, admission, linkedRoot, displayName = null, channel = 'web', messageId = null } = {}) {
+  return async function admitInbound({ contactId, fromAddr, text, admission, linkedRoot, displayName = null, channel = 'web', messageId = null, uncounted = false } = {}) {
     // the PERSON, not the address: one person's turns may come from several of their addresses (the box resolves them)
     const key = String(contactId || fromAddr || '');
     if (!key) return { admitted: false, reason: 'no-sender', tell: false };
@@ -88,6 +88,8 @@ export function createInboundAdmission({ admit, isKnown = null, answered = null,
       let bytes = Infinity;
       try { bytes = new TextEncoder().encode(String(text ?? '')).length; } catch { /* unmeasurable → too large */ }
       if (bytes > L.maxBytes) return refuse(key, 'too-large');
+      // `uncounted`: the caller's own rule says this turn is not one of a stranger's few (the size holds all the same)
+      if (uncounted === true && open) return { admitted: true, result: { id: contactId, open: true }, stranger: true };
       const t = now();
       const recent = (turnsByKey.get(key) ?? []).filter((ts) => t - ts < L.perKey.windowMs);
       if (recent.length >= L.perKey.turns) { turnsByKey.set(key, recent); return refuse(key, 'over-budget'); }

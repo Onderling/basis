@@ -33,7 +33,7 @@ import { opWhat } from '../v2/opDescriptions.js';
 import { HELP_CIRCLE_ID } from '../v2/helpCircle.js';
 import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
 import { APPEARANCE_OP, appearanceWords } from '../v2/appearance.js';
-import { PASS_LINE_OP, passCard, passPlaces } from '../v2/passLine.js';
+import { PASS_LINE_APP, PASS_LINE_OP, passCard, passPlaces, passRef, passedWords, passesUnasked, typedLine } from '../v2/passLine.js';
 import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
 import { plusAnswerLine, plusThreadId, PLUS_TURNS_SHOWN } from '../v2/plusThread.js';
 import { interpretToCommand } from '../v2/interpretCommand.js';
@@ -310,6 +310,21 @@ export function createPlusDoor({
       .then((r) => (r?.ok === false ? {} : r?.kinds ?? {})).catch(() => ({}))));
     return Object.fromEntries(Object.entries(each[0] ?? {}).filter(([k, how]) => each.every((e) => e[k] === how)));
   };
+  /** The places a typed line goes to at once: those on the list of every self of the set; unreadable = ask. */
+  const placesUnasked = async (set) => {
+    const each = await Promise.all(set.map((id) => Promise.resolve().then(() => readAs(id)('agents', 'getSentUnasked', { id: id ?? 'default' }))
+      .then((r) => (r?.ok === false ? {} : r?.to ?? {})).catch(() => ({}))));
+    return Object.fromEntries(Object.entries(each[0] ?? {}).filter(([ref]) => each.every((e) => Object.hasOwn(e, ref))));
+  };
+  /** A line for somebody else: sent now where the person ticked that place and typed the words, else its card. */
+  const passOrAsk = async (card, door, { set, primary }) => {
+    const typed = typedLine(card, door) && typeof readAs === 'function';
+    const to = typed ? passesUnasked(card, door, await placesUnasked(set)) : null;
+    if (!to) return { card: { ...card, door, ...(typed && card.to.length === 1 ? { mayRemember: true } : {}) } };   // one place: with a choice, the same words are asked again anyway
+    const r = await Promise.resolve().then(() => readAs(primary, door)(PASS_LINE_APP, PASS_LINE_OP, { text: card.message.text, to })).catch((err) => ({ ok: false, error: err?.message ?? String(err) }));
+    const said = r?.ok === false ? null : passedWords(r, { t });
+    return said ? { done: said } : { error: t('circle.vandaag.plus_failed', { error: r?.error ?? '' }) };
+  };
   const guardedLlm = llm ? { ...llm, invoke: (req) => (sendCheck ? sendCheck.around(llm) : llm).invoke(req) } : null;
   const guardedMemory = memory ? { ...memory, remember: (...a) => memory.remember(...a), recent: (...a) => (memory.recent(...a) ?? []).map((l) => (sendCheck ? sendCheck.conceal(l) : l)) } : null;
   const CUTS = new Map();
@@ -438,7 +453,7 @@ export function createPlusDoor({
     if (e && e.op.id === PASS_LINE_OP) {
       const [cs, people] = await Promise.all([circles, contacts].map((f) => Promise.resolve().then(() => f()).catch(() => [])));
       const card = passCard(currentLine, cmd.args ?? {}, passPlaces({ circles: (cs ?? []).filter((c) => c?.id !== HELP_CIRCLE_ID), contacts: people }));
-      outcome = card ? { card: { ...card, door: ctx?.door ?? lineDoor } } : { error: t('circle.vandaag.plus_message_nobody') };
+      outcome = card ? await passOrAsk(card, ctx?.door ?? lineDoor, setOf({ asSelf: ctx?.asSelf ?? null, selves: ctx?.selves ?? null })) : { error: t('circle.vandaag.plus_message_nobody') };
       return;
     }
     // how the app looks: a preference the person sees change, so it runs at once, and the answer's button puts it back
@@ -583,6 +598,7 @@ export function createPlusDoor({
     if (o?.kind === 'circle' && turnCeiling < 3) return { error: t('circle.vandaag.plus_ceiling_refused') };
     // a circle act the plain reading runs at once: what the run says (`{error}` or `{done}`, its reply line)
     if (o?.kind === 'circle' && o.atOnce) return (typeof runInCircle === 'function' ? await runInCircle(o.command, o.circleId, asSelf, 'phrase') : null) ?? unread();
+    if (o?.kind === 'circle' && o.message) return passOrAsk({ line: text, to: o.to, command: o.command, message: o.message }, 'phrase', { set, primary: asSelf });
     if (o?.kind === 'circle') return { card: { line: text, to: o.to, command: o.command, door: 'phrase', ...(o.makeList ? { makeList: o.makeList } : {}), ...(o.followUp ? { followUp: o.followUp } : {}), ...(o.message ? { message: o.message } : {}) } };
     // an own act's form, filled as the primary self (the form may change it)
     if (o?.kind === 'own' && o.actId && overCeiling(acts.find((x) => x.id === o.actId)?.opId)) return { error: t('circle.vandaag.plus_ceiling_refused') };
@@ -663,9 +679,15 @@ export function createPlusDoor({
      * A run with no new line (the pick on the which-circle card): what it answered is kept in THIS conversation's
      * thread, as a read's answer is. `run` returns `{error, done}`. A card for a setting of the conversation (`card`) is
      * run here: the setting is this door's, and no shell has a way to it.
+     * `remember`: "next time without asking" was ticked on the card (only one with `mayRemember` offers it).
      */
-    async exchange(opts = {}, run, card = null) {
+    async exchange(opts = {}, run, card = null, { remember = false } = {}) {
       const r = card?.setting ? { error: null, done: null, ...(await runDoorOp(card.setting, card.command?.args ?? {}, card.thread ?? undefined)) } : await run();
+      // ticked, and the line went out: what the person types for that place goes at once from now on, as the self the "+" writes as
+      if (remember && card?.mayRemember && !r?.error && typeof readAs === 'function') {
+        const self = setOf(opts).primary ?? 'default'; const [row] = card.to;
+        await Promise.resolve().then(() => readAs(self)('agents', 'setSentUnasked', { id: self, to: passRef(row), name: row.name ?? '', how: 'written' })).catch(() => null);
+      }
       const thread = threadIdFor(setOf(opts).set);
       const said = plusAnswerLine({ error: r?.error ?? null, done: r?.done ?? null, t });
       if (memory && thread && said) memory.remember(thread, 'system', said);

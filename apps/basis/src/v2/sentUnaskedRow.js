@@ -1,9 +1,9 @@
 /**
  * THE QUESTION BEFORE SENDING, as both shells paint it: the card's words, and the row on a persona's card in Mij with
- * what is sent without asking (`_send.unasked` in @onderling/agent-registry sentUnasked.js), each line taken off by one
- * tap. A shell paints what it is handed and calls what `remove` says.
+ * what is sent without asking (`_send.unasked` in @onderling/agent-registry sentUnasked.js): the kinds of value a company's
+ * model gets, and the places a line the person typed goes to. Each line is taken off by one tap. A shell paints what it is handed and calls what `remove` says.
  */
-import { SEND_KINDS, sentUnaskedFor } from '@onderling/agent-registry';
+import { SEND_KINDS, sentUnaskedFor, sentUnaskedTo } from '@onderling/agent-registry';
 
 // each key written out, so a reader of the code (and the locale parity lint) finds them
 const KIND_KEYS = Object.freeze({
@@ -34,6 +34,10 @@ export function sendCardWords(card, { t }) {
   };
 }
 
+/** One line of the row: the kind and how it goes, or the place and that a typed line goes there. */
+export const sentUnaskedLine = (e, { t }) => (e.howKey === 'circle.mij.sent_unasked_to'
+  ? t(e.howKey, { name: e.name || t('circle.screens.untitled') }) : `${t(e.kindKey)}: ${t(e.howKey)}`);
+
 /**
  * A persona's row; `null` when nothing is on its list.
  * @param {{id: string, properties?: object}} persona @param {{general?: object|null}} [o]
@@ -47,5 +51,9 @@ export function sentUnaskedRow(persona = {}, { general = null } = {}) {
     howKey: HOW_KEYS[kinds[k]],
     remove: { app: 'agents', opId: 'setSentUnasked', args: { id: persona.id, kind: k, how: 'ask' } },
   }));
+  const places = sentUnaskedTo((id) => byId[id] ?? null, persona?.id, { defaultProfileId: general?.id ?? null });
+  for (const [ref, name] of Object.entries(places)) {
+    entries.push({ kind: ref, name, howKey: 'circle.mij.sent_unasked_to', remove: { app: 'agents', opId: 'setSentUnasked', args: { id: persona.id, to: ref, how: 'ask' } } });
+  }
   return entries.length ? { labelKey: 'circle.mij.sent_unasked', removeKey: 'circle.mij.sent_unasked_remove', entries } : null;
 }

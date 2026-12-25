@@ -66,6 +66,22 @@ export function passCard(line, args = {}, places = []) {
   return { line, to: rows, message: { text }, command: { appOrigin: PASS_LINE_APP, opId: PASS_LINE_OP, args: { text } } };
 }
 
+/** The words that would be sent are the person's own, as typed: only such a card offers "next time without asking". */
+export function typedLine(card, door) {
+  return (door === 'slash' || door === 'phrase') && !!card?.message?.text && String(card.line ?? '').includes(card.message.text);
+}
+/**
+ * MAY THIS LINE GO WITHOUT A CARD? Only the person's own words (`typedLine`), and only to one place, which the person ticked
+ * before. A line a model worded, a name that fits two and a way in nobody named are asked.
+ * @param {{line: string, to: object[], message: {text: string}}} card  @param {string|null} door  how the line came in
+ * @param {Record<string, string>} unasked  the places that take a line without asking
+ * @returns {string|null} the place, or null: ask
+ */
+export function passesUnasked(card, door, unasked = {}) {
+  const ref = card?.to?.length === 1 ? passRef(card.to[0]) : null;
+  return ref && typedLine(card, door) && Object.hasOwn(unasked ?? {}, ref) ? ref : null;
+}
+
 /**
  * The op's handler.
  * @param {{text?: string, to?: string}} args  `to`: a card row's `passRef`

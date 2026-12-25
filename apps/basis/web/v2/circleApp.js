@@ -5271,12 +5271,12 @@ function showVandaagPlus({ edit = null } = {}) {
       const asked = sendCard; sendCard = null; paint();
       if (asked) showRead(await plusDoorNow().answerSend(asked, answer, { asSelf, onSlow: () => { done = t('circle.bot.slow'); error = null; paint(); } }));
     },
-    onCircleRun: async (circleId) => {
+    onCircleRun: async (circleId, how) => {
       const card = circleCard; circleCard = null;
       if (!card) return;
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card) ?? {});   // the yes by the door of the line, as the no is
+      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card, how) ?? {});   // the yes by the door of the line, as the no is
       paint();
     },
     // the card's no: the line was not done, said in the conversation (as a closed form is)

@@ -26,6 +26,7 @@ import { driverSections, interestTagsAfter } from '../../src/v2/driversSection.j
 import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · notify, in the order the control shows them
 import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { sentUnaskedLine } from '../../src/v2/sentUnaskedRow.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
 
 function el(tag, className, text) {
@@ -369,13 +370,13 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
       box.appendChild(el('span', 'cc-mij__hint', tr(row.hintKey)));
       card.appendChild(box);
     }
-    // what goes to a company's model without asking (sentUnaskedRow.js): one line per kind, each taken off by a tap
+    // what goes out without asking (sentUnaskedRow.js): one line per kind of value and per place, each taken off by a tap
     if (p.sentUnasked) {
       const row = p.sentUnasked;
       const box = el('div', 'cc-mij__first-contact cc-mij__sent-unasked');
       box.appendChild(el('span', 'cc-mij__entry-key', tr(row.labelKey)));
       for (const e of row.entries) {
-        box.appendChild(el('span', 'cc-mij__hint', `${tr(e.kindKey)}: ${tr(e.howKey)}`));
+        box.appendChild(el('span', 'cc-mij__hint', sentUnaskedLine(e, { t: tr })));
         const b = el('button', 'cc-mij__choice', tr(row.removeKey));
         b.type = 'button';
         b.dataset.testid = `mij-sent-unasked-${p.id}-${e.kind}`;

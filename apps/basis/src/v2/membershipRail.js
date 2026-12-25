@@ -312,12 +312,15 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
  * The self-leave guard lives here (author==subject in REF space — a leave for anyone else is a dead
  * statement the fold discards; never persist one). Joins/evicts are authority-checked at the fold.
  */
-export function makeMembershipEmitter({ rail, myRef, fan = null }) {
+export function makeMembershipEmitter({ rail, myRef, fan = null, beforeSigning = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (!rail) return null;
-  return async function emitSpine({ kind, circleId, subject, payload, actor, signer } = {}) {
+  // `statement`: one this person signed before (`rail.sign`): written and said as it is
+  return async function emitSpine({ kind, circleId, subject, payload, actor, signer, statement = null } = {}) {
     if (kind === 'leave' && subject !== refIn(circleId)) return null;
-    const res = await rail.append(circleId, { kind, subject, payload, actor, signer });
+    // a re-key moving this person's address there: an act of theirs waits for it (actsWaitForMove.js)
+    if (typeof beforeSigning === 'function' && !statement) await beforeSigning(circleId, kind);
+    const res = await rail.append(circleId, { kind, subject, payload, actor, signer, ...(statement ? { statement } : {}) });
     if (!res) return null;
     if (typeof fan === 'function') {
       // Fire-and-forget, EXCEPT for an eviction. A slow fan must never block a local write, which is

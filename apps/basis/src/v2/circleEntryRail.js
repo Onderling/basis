@@ -131,7 +131,30 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
    * The one write path. Returns `{ entry, statement }`, or null when no circle signer resolves
    * (the caller may fall back to its legacy path during the per-type cutover — one path per type at a time).
    */
-  async function appendOne(circleId, { kind, subject, payload, actor, signer } = {}) {
+  async function appendOne(circleId, { actor, statement: before = null, ...act } = {}) {
+    // one this person signed earlier (`sign`): written as it is, through the gate every statement passes. An append, not
+    // an ingest: it is this device's own act, and what follows a statement HEARD does not follow it.
+    if (before) { const r = await ingestOne(circleId, before); return r.ok ? { entry: r.entry, statement: before } : null; }
+    const signed = await signOne(circleId, act);
+    if (!signed) return null;
+    const { statement, ref } = signed;
+    const entry = eventLog.appendSilentEntry({
+      circleId, kind: entryKind, payload: statement, id: entryId(statement), actor: actor ?? ref,
+    });
+    return { entry, statement };
+  }
+
+  /**
+   * SIGNED AND NOT WRITTEN: the statement `append` would make now, for a caller that keeps it and writes it later
+   * (`append` with `statement`). Signed by the key this device has in the circle NOW, so it can be said after that key is gone. `after`: it
+   * follows this statement, itself signed and not written yet, instead of the author's head on the log.
+   * @returns {Promise<object|null>}
+   */
+  function sign(circleId, act = {}) {
+    return serialised(circleId, async () => (await signOne(circleId, act))?.statement ?? null);
+  }
+
+  async function signOne(circleId, { kind, subject, payload, signer, after = null } = {}) {
     if (!declaredKinds.includes(kind)) {
       // An undeclared kind is a bug at the DECLARING side — fail loudly at the write, never silently.
       throw new Error(`circleEntryRail(${entryKind}): kind "${kind}" is not declared [${declaredKinds.join(', ')}]`);
@@ -152,7 +175,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       return null;
     }
     const bodies = storedStatements(circleId).map((s) => s.body);
-    const parent = authorHead(bodies, identity.pubKey);
+    const parent = after ?? authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);
     // …and the author's OWN heads on the circle's linked lanes (`crossLanes`), in the signed payload as `laneHeads`: what
     // this key signed there came before this statement, and only a link in the signed statement lets every device read
@@ -173,10 +196,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const statement = signSpine(identity, {
       kind, circleId, subject, payload: { ...(payload ?? {}), ...(laneHeads.length ? { laneHeads } : {}), authorRef: ref }, parent, deps,
     });
-    const entry = eventLog.appendSilentEntry({
-      circleId, kind: entryKind, payload: statement, id: entryId(statement), actor: actor ?? ref,
-    });
-    return { entry, statement };
+    return { statement, ref };
   }
 
   /**
@@ -445,7 +465,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     && checkSigned(entry.circleId, entry.payload);
 
   // `deviceLog`: what a judge keyed per device reads by (the content judge's kept settings changes)
-  return { entryKind, deviceLog: eventLog, append, ingest, verify, readVerified, readVerifiedBodies, storedStatements, statementsAsArrived, compact, checkSigned, checkEntry };
+  return { entryKind, deviceLog: eventLog, append, sign, ingest, verify, readVerified, readVerifiedBodies, storedStatements, statementsAsArrived, compact, checkSigned, checkEntry };
 }
 
 export default makeCircleEntryRail;

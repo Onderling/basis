@@ -122,6 +122,17 @@ describe('through the "+"', () => {
     expect(await d.cardRefused({}, r.card)).toBe(null);
     expect(noteOwn).not.toHaveBeenCalled();
   });
+  it('the model is really handed the op, for a line that asks for it: what the door offers is what the request carries', async () => {
+    let handed = null;
+    const { d } = door({ interpret: async (_text, o) => { handed = [...o.catalogue.opsById.values()].map((e) => e.op.id); return null; } });
+    await d.read('kan het thema wat donkerder');
+    expect(handed).toContain(APPEARANCE_OP);
+    handed = null;
+    await d.read('kun je de tandarts voor me regelen?');
+    expect(handed).toContain('addEvent');
+    expect(handed).not.toContain(APPEARANCE_OP);
+  });
+
   it('the model\'s pick does the same; a colour there is not is answered with what there is', async () => {
     const a = door({ interpret: async () => ({ opId: APPEARANCE_OP, args: { mode: 'dark' } }) });
     expect((await a.d.read('kun je de app in donkere modus zetten?')).card.undo).toBe(true);

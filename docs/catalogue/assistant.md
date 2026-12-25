@@ -58,7 +58,7 @@ assistant-thread build.
 
 <!-- catalogue-ops
 assistant: assistant-memory assistant-forget assistant-language
-agents: setPlusCeiling getPlusCeiling
+agents: setPlusCeiling getPlusCeiling setSentUnasked getSentUnasked
 -->
 
 ## Proof

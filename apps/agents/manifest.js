@@ -236,6 +236,32 @@ export const agentsManifest = {
       surfaces: {},
     },
 
+    /* What goes to a company's model without asking, per persona (`_send.unasked`, @onderling/agent-registry
+     * sentUnasked.js): written by the box on the card that asks, taken off in Mij. No chat surface, and it weighs as the
+     * person's control (4): the "+" never offers the act that would stop it asking. */
+    {
+      id:        'setSentUnasked', visibility: 'authenticated', group: 'compose',
+      verb:      'update',
+      writes: { scope: 'person', what: 'control' },
+      resolves:  [{ field: '_send.unasked', policy: 'content' }],   // the newer word wins between the person's devices
+      appliesTo: { type: 'agent' },
+      params: [
+        { name: 'id',   kind: 'string', required: true, schema: { minLength: 1 } },
+        { name: 'kind', kind: 'enum',   required: true, of: ['iban', 'bsn', 'phone', 'email'] },
+        { name: 'how',  kind: 'enum',   required: true, of: ['written', 'without', 'ask'] },
+      ],
+      surfaces: {},
+    },
+    {
+      id:        'getSentUnasked', visibility: 'authenticated', group: 'data',
+      verb:      'read-sent-unasked',
+      appliesTo: { type: 'agent' },
+      params: [
+        { name: 'id', kind: 'string', required: true, schema: { minLength: 1 } },
+      ],
+      surfaces: {},
+    },
+
     /* Drivers (#3) — an OPEN personal-driver property { kind, text, tags[] } (goals/hobbies/…), not a coarse
      * string, so it has its own set/get. Curated once, governed by the same per-persona disclosure; the
      * on-device matcher reads them via getProfileDrivers. */

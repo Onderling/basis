@@ -5143,6 +5143,8 @@ function showVandaagPlus({ edit = null } = {}) {
         noteOwn: (e) => circleHouseholdAgent?.noteOwnAct?.(e),
         householdManifest: circleHouseholdAgent?.manifest, t, lang: currentLang(),
         circles: plusCircles, ownListsOf: () => ownLists(), runInCircle: (command, circleId, _asSelf, door) => runInCircle(command, circleId, door),
+        // who can read the route: on a company's, sensitive text is asked about first (`askSend`)
+        ownRoute: () => circleOwnRoute(),
         // help's last line: the route that answers (the header's own line), read when help is asked (last: it holds a brace)
         routeLine: () => plusRouteLine(circleOwnRoute(), { t }) });
     }
@@ -5156,9 +5158,22 @@ function showVandaagPlus({ edit = null } = {}) {
   if (editId && edit?.act?.share) plusShareTargets(edit.act, rawCallSkill).then((list) => { shareTargets = list; paint(); }).catch(() => { shareTargets = []; paint(); });
   // what the "+" says as it opens (the shared door's `opening`: the intro the first time, what is new once); asked once
   let opening = null;
+  // the question before sending, while a turn waits for its answer
+  let sendCard = null;
+  /** What the door answered, on the sheet. */
+  const showRead = (r) => {
+    // several selves ticked and none picked: the sheet shows the choice (it does already); nothing was read
+    if (r?.askSelf) { error = null; paint(); return; }
+    if (r?.askSend) { sendCard = r.askSend; done = null; error = null; }
+    else if (r?.card) { circleCard = r.card; error = null; }
+    else if (r?.actId) { actId = r.actId; values = { ...values, ...(r.values ?? {}) }; error = null; }
+    else if (r?.done) { done = r.done; error = null; }
+    else error = r?.error ?? t('circle.vandaag.plus_line_unread');
+    paint();
+  };
   const paint = () => renderVandaagPlus(card, {
     lang: currentLang(),
-    t, actId, values, line, error, selves, asSelf, editing: !!editId, shareTargets, circleCard, done, opening,
+    t, actId, values, line, error, selves, asSelf, editing: !!editId, shareTargets, circleCard, sendCard, done, opening,
     routeLine: plusRouteLine(circleOwnRoute(), { t }),
     turns: conversationSelf(asSelf, selves.length) ? plusDoorNow().turns({ asSelf: conversationSelf(asSelf, selves.length) }) : [],
     // under the line: on "/" the door's commands (the "/" list), else the lines it reads here (the shared door; phone twin)
@@ -5198,18 +5213,17 @@ function showVandaagPlus({ edit = null } = {}) {
     // the free line: what it understood selects the act and fills the fields (editable), never a circle
     // …and when the plain reading misses, the person's own model reads it (only theirs; none set = no model)
     onRead: async (text) => {
-      line = text; circleCard = null; done = null;
+      line = text; circleCard = null; sendCard = null; done = null;
       // the ONE "+" door (shared with the phone): help, then the plain reading, then the person's own model through the
       // assistant engine; the line and what it answered are kept in the thread
       // a slow model is said while the person waits ("even geduld"); its answer replaces it (phone twin: the sheet's onRead)
       const r = await plusDoorNow().read(text, { asSelf, onSlow: () => { done = t('circle.bot.slow'); error = null; paint(); } });
-      // several selves ticked and none picked: the sheet shows the choice (it does already); nothing was read
-      if (r?.askSelf) { error = null; paint(); return; }
-      if (r?.card) { circleCard = r.card; error = null; }
-      else if (r?.actId) { actId = r.actId; values = { ...values, ...(r.values ?? {}) }; error = null; }
-      else if (r?.done) { done = r.done; error = null; }
-      else error = r?.error ?? t('circle.vandaag.plus_line_unread');
-      paint();
+      showRead(r);
+    },
+    // the answer on the question before sending: the same turn goes on, or nothing is sent (the shared door)
+    onSendAnswer: async (answer) => {
+      const asked = sendCard; sendCard = null; paint();
+      if (asked) showRead(await plusDoorNow().answerSend(asked, answer, { asSelf, onSlow: () => { done = t('circle.bot.slow'); error = null; paint(); } }));
     },
     onCircleRun: async (circleId) => {
       const card = circleCard; circleCard = null;

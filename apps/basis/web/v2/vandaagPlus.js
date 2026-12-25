@@ -5,6 +5,7 @@
  * Pure render.
  */
 import { PLUS_ACTS, plusLabel, plusCardWords, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
+import { sendCardWords } from '../../src/v2/sentUnaskedRow.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf } from '../../src/v2/assistantTabs.js';
@@ -17,6 +18,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   // the line reads to an act more than one circle holds: the card (`{line, to: [{circleId, name}]}`) — a pick runs it in
   // that circle (`onCircleRun(circleId)`), Cancel drops it (`onCircleCancel`); `done`: the line an act that ran says
   circleCard = null, onCircleRun, onCircleCancel, done = null,
+  // the question before sensitive text goes to a company's model (the door's `askSend`), and its answer
+  sendCard = null, onSendAnswer,
   // the own acts in the order to offer them (most used first: `orderedPlusActs`); absent, the declared order
   acts = PLUS_ACTS,
   // Vastgezet: the pins to paint (`paintablePins`, each with its `label` and `key`); a tap → `onOpenPin(pin)`, × →
@@ -332,6 +335,33 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     no.textContent = tr('circle.confirm.cancel');
     no.addEventListener('click', () => onCircleCancel?.());
     box.appendChild(no);
+    container.appendChild(box);
+  }
+  // the question before sending (shared words: sendCardWords; phone twin: VandaagPlusModal)
+  if (sendCard) {
+    const words = sendCardWords(sendCard, { t: tr });
+    const box = document.createElement('div');
+    box.className = 'circle-vandaag-plus__card circle-vandaag-plus__send';
+    for (const text of [words.question, ...words.found, words.limit]) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      box.appendChild(p);
+    }
+    const again = document.createElement('label');
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.className = 'circle-vandaag-plus__send-remember';
+    again.append(tick, ` ${words.remember}`);
+    for (const a of words.answers) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__send-answer';
+      b.dataset.how = a.how;
+      b.textContent = a.label;
+      b.addEventListener('click', () => onSendAnswer?.({ how: a.how, remember: tick.checked }));
+      box.appendChild(b);
+    }
+    box.appendChild(again);
     container.appendChild(box);
   }
   // an answer or error the thread already holds is not said twice (shared rule: plusAnswerLineShown)

@@ -299,7 +299,7 @@ describe('asks in the room (step F)', () => {
     const [row] = screen.model().asks;
     expect(row.ask.text).toBe('anyone got a bike pump?');
     expect(row.resonant).toBe(true);
-    expect(row.reason).toContain('fiets');
+    expect(row.reason).toBe('circle.match.reason_labels');   // worded by the screen's translator (here it echoes the key)
     expect(row.actions).toEqual(['answer-ask', 'dismiss-ask']);
     expect(row.note).toBe('answer-is-disclosure');
   });

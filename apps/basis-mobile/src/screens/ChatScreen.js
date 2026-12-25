@@ -464,7 +464,7 @@ export default function ChatScreen({
     // only its paint: the main-thread bubble and how it asks the catch-up's consent question (a platform dialog here,
     // a circle bubble on web). The default handler below (the main-thread bubble) stays the screen's.
     const { handlers, lanes } = buildPhoneInboundWiring({
-      bundle, agent, callSkill, contactChannel,
+      bundle, agent, callSkill, contactChannel, t,
       // the bundle's shared redeem map, so a join made from the launcher correlates here too; the ref is the fallback
       pendingRedeems: pendingPeerRedeems ?? pendingPeerRedeemsRef.current,
       sharedWithMeStore: sharedWithMeStore ?? null,

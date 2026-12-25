@@ -27,7 +27,9 @@ import { useTheme } from './themeContext.js';
 import ProfileBasics from './ProfileBasics.js';
 import Btn from './Btn.js';
 import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
-import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
+import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
+import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
+import { MATCH_MODES } from '@onderling/agent-registry';   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
 import {
   loadMijModel, setGeneralProperty, createPersona,
@@ -138,6 +140,12 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const onToggleDisclosure = useCallback(async (contextId, key, enabled, forPersonaId) => {
     await toggleDisclosure({ callSkill, personaId: forPersonaId, defaultId: model?.defaultId, contextId, key, enabled });
     setAddShareFor(null);
+    await load();
+  }, [callSkill, model?.defaultId, load]);
+
+  // "use for matching" for one driver in one circle (the shared setMatchMode), then a fresh read
+  const onSetMatchMode = useCallback(async (circleId, key, mode, forPersonaId) => {
+    await setMatchMode({ callSkill, personaId: forPersonaId ?? (model?.defaultId ?? 'default'), circleId, key, mode });
     await load();
   }, [callSkill, model?.defaultId, load]);
 
@@ -573,6 +581,29 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                   </Pressable>
                 )
               ) : null}
+              {/* "USE FOR MATCHING", a line per driver (the model's `matching` rows): off · quiet · notify. About what THIS
+                  phone compares with what is posted here, whether or not the circle sees the driver. */}
+              {circle.matching?.length ? (
+                <View style={styles.matching} testID={`mij-matching-${circle.circleId}`}>
+                  <Text style={styles.matchingTitle}>{t('circle.mij.matching_title', { circle: circle.name })}</Text>
+                  <Text style={styles.matchingNote}>{t('circle.mij.matching_note')}</Text>
+                  {circle.matching.map((m) => (
+                    <View key={m.key} style={styles.matchingRow}>
+                      <Text style={styles.matchingWhat}>{m.text}</Text>
+                      <View style={styles.matchingModes} accessibilityLabel={t('circle.mij.matching_for', { what: m.text })}>
+                        {MATCH_MODES.map((mode) => (
+                          <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: mode === m.mode }}
+                            style={[styles.matchingMode, mode === m.mode && styles.matchingModeActive]}
+                            onPress={() => onSetMatchMode(circle.circleId, m.key, mode, m.personaId)} testID={`mij-match-${circle.circleId}-${m.key}-${mode}`}>
+                            <Text style={[styles.matchingModeText, mode === m.mode && styles.matchingModeTextActive]}>{t(`circle.mij.match_mode.${mode}`)}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      {!m.chosen ? <Text style={styles.matchingNote}>{t('circle.mij.matching_usual')}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
           );
         })}
@@ -627,6 +658,16 @@ const makeStyles = (theme) => {
   chipText: { fontSize: 12.5, fontWeight: '700', color: c.ink },
   chipTag: { fontFamily: theme.font.mono, fontSize: 10, color: c.inkSoft },
   chipBadge: { fontFamily: theme.font.mono, fontSize: 10, color: c.accentInk },
+  matching: { marginTop: theme.space.sm, gap: 6 },
+  matchingTitle: { fontSize: 13, fontWeight: '700', color: c.ink },
+  matchingNote: { fontSize: 11.5, color: c.inkSoft },
+  matchingRow: { paddingVertical: 4, borderTopWidth: 1, borderTopColor: c.line, gap: 4 },
+  matchingWhat: { fontSize: 13, color: c.ink },
+  matchingModes: { flexDirection: 'row' },
+  matchingMode: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 4, paddingHorizontal: 10, marginRight: -1 },
+  matchingModeActive: { backgroundColor: c.ink },
+  matchingModeText: { fontSize: 12, color: c.ink },
+  matchingModeTextActive: { color: c.paper },
   labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   labelsNote: { width: '100%', fontSize: 11.5, color: c.inkSoft },
   label: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 3, paddingHorizontal: theme.space.sm },

@@ -9,6 +9,7 @@
  * Cast: Anna (posts, has NO drivers) · Bram (drivers that match) · Cato (drivers that don't).
  */
 import { describe, it, expect, vi } from 'vitest';
+import { tEn } from './support/bundleTranslator.js';   // the words are the locale's; these tests read the English ones
 import { matchProfileDrivers, createDriver } from '@onderling/agent-registry';
 import {
   annotateResonantPosts, evaluateItemForDrivers, notifyIfResonant, matchReasonText,
@@ -16,7 +17,8 @@ import {
 
 // Bram's PRIVATE drivers. `text` is the giveaway: if any of it escapes the device, that is the leak.
 const BRAM_DRIVERS = {
-  d1: createDriver({ kind: 'hobby', text: 'I repair bikes in my shed on Saturdays', tags: ['fiets', 'reparatie'] }),
+  // an offering: it notifies by default (a hobby is quiet, shown under the post only)
+  d1: createDriver({ kind: 'offering', text: 'I repair bikes in my shed on Saturdays', tags: ['fiets', 'reparatie'] }),
   d2: createDriver({ kind: 'goal', text: 'I want the street to grow vegetables together', tags: ['moestuin'] }),
 };
 const CATO_DRIVERS = {
@@ -41,7 +43,7 @@ describe('10.1 — drivers are matched on-device; only the SIGNAL surfaces', () 
   });
 
   it('the human-readable reason is built from the overlap only', () => {
-    const text = matchReasonText({ reason: { kind: 'tags', tags: ['fiets'] } });
+    const text = matchReasonText({ reason: { kind: 'tags', tags: ['fiets'] } }, tEn);
     expect(text).toContain('fiets');
     expect(text).not.toContain('shed');
   });
@@ -60,7 +62,7 @@ describe('10.1 — drivers are matched on-device; only the SIGNAL surfaces', () 
 describe('10.1 — the resonance nudge stays on the MATCHER\'s device', () => {
   it('notifies the matcher (not the author) and carries no driver text', async () => {
     const notify = vi.fn();
-    const res = await notifyIfResonant({ item: ANNA_POST, getDrivers: getDrivers(BRAM_DRIVERS), notify });
+    const res = await notifyIfResonant({ t: tEn, item: ANNA_POST, getDrivers: getDrivers(BRAM_DRIVERS), notify });
 
     expect(res.notified).toBe(true);
     expect(notify).toHaveBeenCalledTimes(1);
@@ -75,7 +77,7 @@ describe('10.1 — the resonance nudge stays on the MATCHER\'s device', () => {
 
   it('no drivers ⇒ no nudge at all (silence, not an empty notification)', async () => {
     const notify = vi.fn();
-    const res = await notifyIfResonant({ item: ANNA_POST, getDrivers: getDrivers({}), notify });
+    const res = await notifyIfResonant({ t: tEn, item: ANNA_POST, getDrivers: getDrivers({}), notify });
     expect(res.notified).toBe(false);
     expect(notify).not.toHaveBeenCalled();
   });
@@ -84,7 +86,7 @@ describe('10.1 — the resonance nudge stays on the MATCHER\'s device', () => {
 describe('10.1 — annotating a feed does not mutate or republish the posts', () => {
   it('resonance is added to a COPY; the original post object is untouched', async () => {
     const original = { ...ANNA_POST };
-    const [annotated] = await annotateResonantPosts({ posts: [original], getDrivers: getDrivers(BRAM_DRIVERS) });
+    const [annotated] = await annotateResonantPosts({ t: tEn, posts: [original], getDrivers: getDrivers(BRAM_DRIVERS) });
 
     expect(annotated.resonance).toBeTruthy();
     expect(annotated).not.toBe(original);
@@ -93,15 +95,15 @@ describe('10.1 — annotating a feed does not mutate or republish the posts', ()
 
   it('a post that matches nobody passes through unchanged (identity, not a rebuilt object)', async () => {
     const post = { id: 'p9', title: 'Iemand een ladder?', tags: ['ladder'] };
-    const [out] = await annotateResonantPosts({ posts: [post], getDrivers: getDrivers(BRAM_DRIVERS) });
+    const [out] = await annotateResonantPosts({ t: tEn, posts: [post], getDrivers: getDrivers(BRAM_DRIVERS) });
     expect(out).toBe(post);
     expect(out).not.toHaveProperty('resonance');
   });
 
   it('two people annotate the SAME post independently — neither sees the other\'s result', async () => {
     const post = { ...ANNA_POST };
-    const [forBram] = await annotateResonantPosts({ posts: [post], getDrivers: getDrivers(BRAM_DRIVERS) });
-    const [forCato] = await annotateResonantPosts({ posts: [post], getDrivers: getDrivers(CATO_DRIVERS) });
+    const [forBram] = await annotateResonantPosts({ t: tEn, posts: [post], getDrivers: getDrivers(BRAM_DRIVERS) });
+    const [forCato] = await annotateResonantPosts({ t: tEn, posts: [post], getDrivers: getDrivers(CATO_DRIVERS) });
 
     expect(forBram.resonance).toBeTruthy();          // Bram resonates…
     expect(forCato).not.toHaveProperty('resonance'); // …Cato does not, and neither learns about the other

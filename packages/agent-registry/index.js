@@ -92,6 +92,7 @@ export { REVEAL_PRESETS, isRevealPreset, revealPresetRank, nextRevealPreset, app
 // release DIFF — "did what I share in this context actually change?". The one comparator the
 // profile-update propagation gates on (member side before sending, roster side before writing).
 export { changedReleaseKeys, releaseUnchanged } from './src/disclosure.js';
+export { MATCH_MODES, defaultMatchMode, onDeviceMatchMode, chosenMatchMode } from './src/disclosure.js';
 // property layer (design Phase 1) — the canonical Request record + the governed-request check.
 export { createRequest, requestHash, requestKeys } from './src/request.js';
 export { checkRequestAllowed, DEFAULT_GOVERNED_POLICY } from './src/governedRequest.js';

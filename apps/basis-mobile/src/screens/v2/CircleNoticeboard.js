@@ -28,6 +28,7 @@ import { askMatchChoices, askMatchThreadId, createAskMatchSkips, asyncStorageAsk
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CircleOfferingMatchesScreen from './CircleOfferingMatchesScreen.js';
 import { annotateResonantPosts } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
+import { matchModesOf } from '../../../../basis/src/v2/matchSteering.js';   // the persona's "use for matching" choice per driver in a circle
 import { getCirclePodFetch } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
@@ -125,6 +126,9 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
           posts: mapped,
           // the drivers of the self this device is in this circle (a persona's circle is the persona's)
           getDrivers: async () => (await callSkill('agents', 'getProfileDrivers', { id: selfProfileId }))?.drivers ?? {},
+          // a driver that self switched off for matching in this circle is not compared
+          getMatchModes: () => matchModesOf({ callSkill, personaId: selfProfileId, circleId }),
+          t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
       setPosts(annotated);

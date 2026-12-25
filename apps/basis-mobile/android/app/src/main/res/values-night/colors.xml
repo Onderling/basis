@@ -1,1 +1,6 @@
-<resources/>
+<resources>
+  <!-- The start in dark: the Neutral look's dark paper, ink and line (apps/basis/src/v2/looks.js). -->
+  <color name="splashscreen_background">#111111</color>
+  <color name="start_ink">#f3f3f3</color>
+  <color name="start_line">#2e2e2e</color>
+</resources>

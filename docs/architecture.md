@@ -1672,24 +1672,35 @@ roster, so every circle lane asks before it answers: an address the same record 
 person (`serveMembersOnly`, `circleLanes.js`). Nobody else gets an answer, not even an empty one, and a roster not read
 yet serves nobody.
 
-*The re-key, in order* (`rekeyPersona` in realAgent; it needs the phrase, so it runs inside a ceremony):
+*The re-key, in order* (`personaRekey.js`; it needs the phrase, so it runs inside a ceremony). The members learn both facts,
+the next address and that the old one is retired, before this device moves (decided 2026-12-24):
 1. **Above every epoch ever used.** The next epoch is one higher than any the person's rows show, live or retired, so a
    lost device never already holds the root the person moves to.
-2. **Introduce the next address while the old one still binds**, twice: live, as a self-verifying address
+2. **Keep first what a later start needs.** Before anybody hears of the next address: the next root, as `next` in the sealed
+   slot that holds the present one, and what only the phrase can sign (the retirements, the hand-over's proofs).
+3. **Introduce the next address while the old one still binds**, in every circle, twice: live, as a self-verifying address
    announcement (the address's key signs the link to the member, the member's current person key vouches for it at its
    version, decided 2026-12-04 and 2026-12-14; a carrier is never what is trusted), and on the membership lane as the member's own `membership.address`
-   statement (decided 2026-12-07), so a catch-up brings the successor together with the retirement.
-3. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
+   statement with that word (decided 2026-12-07), so a catch-up brings the successor together with the retirement, and an
+   admin's device may grant the next address the circle key.
+4. **Hand the next root to the person's surviving devices**, with a proof for every circle: they stand at the old address too.
+5. **Retire the old address in every circle where the introduction is on the lane**, said by the old address itself, by a
+   statement the root reveals (the reveal is the authority, whichever key signs). It stops at its introduction. Deny-wins: a
+   retired address never comes back through a statement.
+6. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
    the device seals nothing in those circles until a key version newer than the one the old address held is in its
    key store. No time-out and no way back to the old key; a write in the hold is answered as a write with no key yet.
-4. **An introduction that failed is tried once more**, from the address just left, before anything is retired.
-5. **Rotate the circle key past the old address**, signed by the new one, where the introduction worked. A circle
+7. **An introduction that failed is tried once more**, from the address just left.
+8. **Rotate the circle key past the old address**, signed by the new one, where the introduction worked. A circle
    where it did not stays held; the rotation is tried again when a seal is refused by the hold and at the next start,
    and that try introduces the address again first.
-6. **Retire the old address in every circle the root moved**, by a statement the root reveals (the reveal is the
-   authority, whichever key signs), naming where that address's own chain stopped. Deny-wins: a retired address never
-   comes back through a statement.
-7. **Hand the next root to the person's surviving devices**, with a proof for every circle it moved.
+9. **Say the retirement by the new address**, with the ban of the old key: the same reveal again where it went out in step 5,
+   for the first time elsewhere. With it go the other addresses of the phrase still live on the own row, so also one that an
+   earlier re-key introduced and never moved to. A device of the person with no circle root keeps its own address.
+
+*Closed before the end* (`unfinishedMove.js`, `owedRetirements.js`): a start that finds a `next` root whose address stands on
+the own row makes the move before the device signs anything, and then does what is left of steps 4 to 9. From step 5 until
+the move, whoever opens that slot is the person in every circle, and a device that cannot read it needs the phrase again.
 
 *What a row keeps after a revoke.* A revoke rotates the person key, and a row shows only the addresses the member's
 CURRENT person key vouched for (decided 2026-12-14): each address keeps the member's words for it, written only by the
@@ -1750,7 +1761,7 @@ address. The person's other device is in the same place between a re-key elsewhe
 such check: it is served from the new address afterwards.
 
 *Where the runtime does not match this yet:* a re-key run on a device that does not sign for the circle at that
-moment says the next address by announcement only; a restored device keeps no previous root, so in a circle of two
+moment says the next address by announcement only, and retires the old one there only after its own move; a restored device keeps no previous root, so in a circle of two
 nobody else can carry its new address to a member who missed the announcement, and that member's door refuses the
 announcement itself when it comes from the new address. The cases (which act, whether the member was away, a circle of
 two or three) are one table of tests, `addressChangeTable.relay.test.js`. The capability page has each mechanism's files and proofs:

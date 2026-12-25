@@ -13,7 +13,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Share, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { QrCodeView } from '@onderling/react-native/qr/view';
+import QrWithNote from './QrWithNote.js';
 import { loadShareMyContact, sharedLinkState, sharedLinkWords, withdrawSharedLink, CONTACT_QR } from '../../../../basis/src/v2/contactCardLink.js';
 import { flipCardRoute } from '../../../../basis/src/v2/cardRoutes.js';
 import { t, lang } from '../../core/localisation.js';
@@ -74,7 +74,7 @@ export default function ShareMyContactScreen({ callSkill, onBack, backLabel = nu
           {/* the QR is the LINK when there is one (a camera opens it), else the code — the shared loader decides */}
           {/* drawn with the shared contact-QR settings (level L, the standard quiet zone) — a phone camera is the test */}
           <Pressable style={styles.qrBox} onPress={() => setLarge((v) => !v)} accessibilityRole="imagebutton" testID="share-contact-qr">
-            <QrCodeView value={state.qr ?? state.payload} size={qrSize} ecl={CONTACT_QR.errorCorrectionLevel} />
+            <QrWithNote value={state.qr ?? state.payload} size={qrSize} ecl={CONTACT_QR.errorCorrectionLevel} />
           </Pressable>
           <Text style={styles.label}>{t('circle.shareContact.code_label')}</Text>
           <Text style={styles.value} selectable numberOfLines={3} testID="share-contact-code">{state.payload}</Text>

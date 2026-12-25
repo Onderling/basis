@@ -6805,6 +6805,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // anything reaches their fold — and a forked rotator's statements are DISCOUNTED (L3). Without
   // a device log the append lands on an ephemeral log — same honest degrade as the riders below.
   const keyRail = makeKeyRail({
+    onUnknownSigner: (circleId) => refusalCatchUp.refused(circleId),   // asked again when the roster gains a key
     mayChain,   // the restore's hold (restoreHold.js)
     eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
     circleIdentityFor,

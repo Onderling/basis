@@ -7,6 +7,9 @@
  * more roster read and is then dropped; if the key lands after that read, the line is gone from this device until its
  * next start, and the sender has counted it as written.
  *
+ * The same for a KEY STATEMENT that came in a member's envelope but was signed by an address not on their row here (a
+ * re-keyed member's rotation, carried ahead of the announcement of the address that signed it): keyRail.js says so.
+ *
  * No buffer of refused envelopes (a store an outsider could fill). The device remembers only THAT a circle refused
  * something, in memory, and when its roster for that circle next gains a key it pulls the circle's lanes once, the
  * pull a shell makes on reconnect. A burst of keys is one pull: the timer restarts on each.
@@ -22,7 +25,7 @@ export const REFUSAL_CATCHUP_DEBOUNCE_MS = param({ key: 'circle.refusalCatchUpDe
  * @param {object} [a]
  * @param {number} [a.debounceMs]
  * @returns {{
- *   refused: (circleId: string) => void,       a validly-signed envelope was refused in this circle: key not on its roster
+ *   refused: (circleId: string) => void,       a validly-signed envelope, or a key statement, was refused in this circle: key not on its roster
  *   rosterGained: (circleId: string) => void,  this circle's roster holds more keys than before
  *   setPull: (fn: ((circleId: string) => any)|null) => void,   the shell's one-circle pull of every lane
  *   forget: (circleId: string) => void,        the circle was left

@@ -84,7 +84,7 @@ const wire = {
 const chosenNameOut = (m) => (m && Number.isFinite(m.at) && (m.handle === null || (typeof m.handle === 'string' && m.handle)) ? { n: [m.handle, m.at] } : {});
 const chosenNameIn = (n) => (Array.isArray(n) && Number.isFinite(n[1]) && (n[0] === null || (typeof n[0] === 'string' && n[0])) ? { chosenName: { handle: n[0], at: n[1] } } : {});
 
-export function encodeEnrollOffer({ relays = [], circles = [], personasSealed = null, devicesSealed = null, introduce = null } = {}) {
+export function encodeEnrollOffer({ relays = [], circles = [], sealed = null, introduce = null } = {}) {
   const c = (Array.isArray(circles) ? circles : [])
     .filter((x) => x && typeof x.id === 'string' && x.id && typeof x.address === 'string' && x.address)
     .map((x) => ({
@@ -102,14 +102,13 @@ export function encodeEnrollOffer({ relays = [], circles = [], personasSealed = 
       // offer it was shown carries a persona's circles sealed, never in the clear.
       ...(typeof x.persona === 'string' && PERSONA_ID.test(x.persona) ? { s: x.persona } : {}),
     }));
-  const hasSealed = typeof personasSealed === 'string' && personasSealed;
+  const hasSealed = typeof sealed === 'string' && sealed;
   // a person whose circles are all under personas offers none in the clear: the sealed part carries them
   if (c.length === 0 && !hasSealed) throw new Error('encodeEnrollOffer: at least one circle with an address is required');
   const r = (Array.isArray(relays) ? relays : []).filter((u) => typeof u === 'string' && u);
   return ENROLL_SCHEME + wire.encode({
     v: 1, ...(r.length ? { r } : {}), c,
-    ...(typeof personasSealed === 'string' && personasSealed ? { p: personasSealed } : {}),
-    ...(typeof devicesSealed === 'string' && devicesSealed ? { d: devicesSealed } : {}),
+    ...(hasSealed ? { s: sealed } : {}),
     // `i` — the offering device's records, opened and verified at the ceremony. Only ever on the NEW device's own stash.
     ...(Array.isArray(introduce) && introduce.length ? { i: introduce } : {}),
   });
@@ -139,12 +138,11 @@ export function parseEnrollOffer(uri) {
       others: (Array.isArray(x.o) ? x.o : []).filter((u) => typeof u === 'string' && u),
       ...(typeof x.s === 'string' && PERSONA_ID.test(x.s) ? { persona: x.s } : {}),
     }));
-  if (circles.length === 0 && !(typeof body.p === 'string' && body.p)) return { ok: false, reason: 'incomplete' };
+  if (circles.length === 0 && !(typeof body.s === 'string' && body.s)) return { ok: false, reason: 'incomplete' };
   const relays = (Array.isArray(body.r) ? body.r : []).filter((u) => typeof u === 'string' && u);
   return {
     ok: true, relays, circles,
-    personasSealed: typeof body.p === 'string' && body.p ? body.p : null,
-    devicesSealed: typeof body.d === 'string' && body.d ? body.d : null,
+    sealed: typeof body.s === 'string' && body.s ? body.s : null,
     introduce: (Array.isArray(body.i) ? body.i : []).filter((r) => r && typeof r === 'object' && typeof r.pubKey === 'string' && typeof r.profileId === 'string'),
   };
 }
@@ -214,42 +212,118 @@ export function pickByNames(listed = [], names = [], { withDefault = true } = {}
   return { state: { withDefault, personas }, unknown };
 }
 
-/* ── The personas, sealed to the phrase ────────────────────────────────────────────────────────
- * The offer is public by design, so the person's personas never ride it in the clear — a list of them in one offer
- * would tell anyone who sees it that they are one person. It carries them SEALED to a key the PHRASE derives
- * (`deriveAgentSeed('enroll-personas')`, a reserved label): only the device the person types their phrase into can
- * read which personas there are, and pick. A device that shows an offer without the root resident (delegation
- * custody) runs no persona to offer. */
+/* ── The sealed part: the personas and the offering device, ONE box sealed to the phrase ─────────
+ * The offer is public by design, so two things never ride it in the clear:
+ * - the person's personas, each with its circles: a list of them in one offer would tell anyone who sees it that they
+ *   are one person. Only the device the phrase is typed into reads which personas there are, and picks. A device that
+ *   shows an offer without the root resident (delegation custody) runs no persona to offer: it seals none (`p` absent).
+ * - the offering device's DELEGATION RECORD per self it runs (its device address there, signed by the persona's
+ *   authority), with each persona's circle-root EPOCH. After the switch to one address per persona per circle the new
+ *   device shares every circle address with the one showing the offer, so nothing in a circle introduces them; and a
+ *   device address is on no roster. The epoch in the clear would tell anyone with a photo of the code how many full
+ *   devices were ever revoked.
+ * Both go in ONE box, packed (core `packValue`); two boxes, each JSON padded to 512 bytes, made the offer too big for any
+ * QR at 23 circles (the phone walk, 2026-12-24). ITS KEY FOLLOWS THE LEVEL of what is in it:
+ * - with the personas (the root resident): a key from the RECOVERY SEAL and the ROOT (`enroll-personas`) together. The
+ *   seal alone is on every device, a lost delegated one too: with it and a photo of a later code anyone would read
+ *   every persona. The personas stay at the root's level, where they were before the one box.
+ * - without them (a delegated device offers no persona): the seal's key alone, so that device can still offer.
+ * The new device has the phrase, derives both, and opens with the one that fits. */
+const SEALED_LABEL = 'enroll-sealed';
 const PERSONAS_LABEL = 'enroll-personas';
-/** The sealed list's plaintext is padded to a multiple of this many bytes (see `sealOfferPersonas`): small enough that
- *  the offer still fits a QR code, large enough that a few personas and their circles all look alike. */
-const SEALED_STEP = 512;
+/** The sealed part's plaintext is padded to a multiple of this many bytes. 256: the code goes from the person's own
+ *  screen to their own new device, and what a step of 256 tells a camera over the shoulder is a rough size (a few
+ *  personas or many), never who; smaller would say more, and 512 made the code too big at 23 circles. */
+const SEALED_STEP = 256;
 const bytesB64 = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const bytesFrom = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0));
-const personasKey = (root) => root.deriveAgentSeed(PERSONAS_LABEL).slice(0, 32);
+/** The box's key: the seal's alone, or (`rootPart`: the root's `enroll-personas` seed) the seal's and the root's together. */
+const sealedKey = (sealSeed, rootPart = null) => nacl.hash(new Uint8Array([...sealSeed, ...(rootPart ?? []), ...new TextEncoder().encode(SEALED_LABEL)])).slice(0, 32);
 
 /**
- * Seal the person's personas for an offer (the root is in hand on the device that shows it).
- * @param {object} root  the owner root (`Bootstrap`)
- * @param {Array<{id: string, name?: string}>} personas
- * @returns {string|null}
+ * Seal the offer's private part.
+ * @param {Uint8Array} sealSeed  the recovery seal's seed (`root.deriveAgentSeed(RECOVERY_SEAL_LABEL)`, or the device's copy)
+ * @param {object} [o]
+ * @param {Array<{id: string, name?: string, circles?: Array<{id: string, handle?: ?string, address: string, chosenName?: object}>}>|null} [o.personas]
+ *   the person's personas, with the root resident; null on a device without it (none sealed)
+ * @param {Record<string, object>} [o.records]  self id → this device's delegation record under it
+ * @param {Record<string, number>} [o.epochs]  persona id → its current circle-root epoch (what a new device is handed)
+ * @param {{deriveAgentSeed: Function}|null} [o.root]  the resident root: required with `personas` (the key is then the
+ *   seal's and the root's), never asked without them
+ * @returns {string|null}  null also for personas without the root: never sealed under the weaker key
  */
-export function sealOfferPersonas(root, personas = []) {
-  const list = (Array.isArray(personas) ? personas : []).filter((p) => p && typeof p.id === 'string' && p.id).map((p) => ({
-    id: p.id, ...(typeof p.name === 'string' && p.name ? { name: p.name } : {}),
+export function sealOfferPart(sealSeed, { personas = null, records = {}, epochs = {}, root = null } = {}) {
+  if (!(sealSeed instanceof Uint8Array) || sealSeed.length < 32) return null;
+  let rootPart = null;
+  if (personas != null) {
+    try { rootPart = root?.deriveAgentSeed?.(PERSONAS_LABEL) ?? null; } catch { rootPart = null; }
+    if (!(rootPart instanceof Uint8Array) || rootPart.length < 32) return null;
+  }
+  const p = Array.isArray(personas) ? personas.filter((x) => x && typeof x.id === 'string' && x.id).map((x) => ({
+    id: x.id, ...(typeof x.name === 'string' && x.name ? { name: x.name } : {}),
     // the persona's circles, as the clear part lists the default's: id, handle, this device's address there
-    ...(Array.isArray(p.circles) && p.circles.length ? { c: p.circles.filter((c) => c && typeof c.id === 'string' && typeof c.address === 'string').map((c) => ({ id: c.id, ...(c.handle ? { h: c.handle } : {}), a: c.address, ...chosenNameOut(c.chosenName) })) } : {}),
-  }));
-  if (!root) return null;
-  // Sealed ALWAYS (an empty list too) and padded to a fixed step: the clear part shows that a root is resident, never
-  // whether the person has personas, nor how many, nor how many circles they are in (the length of a box would).
-  const plain = JSON.stringify(list);
-  const padded = plain + ' '.repeat((SEALED_STEP - (new TextEncoder().encode(plain).length % SEALED_STEP)) % SEALED_STEP);
+    ...(Array.isArray(x.circles) && x.circles.length ? { c: x.circles.filter((c) => c && typeof c.id === 'string' && typeof c.address === 'string')
+      .map((c) => ({ id: c.id, ...(c.handle ? { h: c.handle } : {}), a: c.address, ...chosenNameOut(c.chosenName) })) } : {}),
+  })) : null;
+  const body = packValue({
+    ...(p ? { p } : {}),
+    r: records && typeof records === 'object' ? records : {},
+    e: epochs && typeof epochs === 'object' ? epochs : {},
+  });
+  // a length in front (4 bytes), then the body, then zeros to the step: the length of the box says only the step count
+  const plain = new Uint8Array(4 + body.length + ((SEALED_STEP - ((4 + body.length) % SEALED_STEP)) % SEALED_STEP));
+  new DataView(plain.buffer).setUint32(0, body.length);
+  plain.set(body, 4);
   const nonce = nacl.randomBytes(24);
-  const box = secretboxSeal(new TextEncoder().encode(padded), nonce, personasKey(root));
+  const box = secretboxSeal(plain, nonce, sealedKey(sealSeed, rootPart));
   const out = new Uint8Array(nonce.length + box.length);
   out.set(nonce); out.set(box, nonce.length);
   return bytesB64(out);
+}
+
+/** The offer's sealed part, opened with the phrase: `{p?, r, e}`, or null when it carries none or the phrase is another. */
+function openOfferPart(uri, mnemonic) {
+  const parsed = typeof uri === 'string' ? parseEnrollOffer(uri) : uri;
+  if (!parsed?.ok || !parsed.sealed) return null;
+  try {
+    const root = Bootstrap.fromMnemonic(String(mnemonic ?? '').trim());
+    const raw = bytesFrom(parsed.sealed);
+    const seal = root.deriveAgentSeed(RECOVERY_SEAL_LABEL);
+    // the root's level first (a box with personas), then the seal's (a delegated device's): the one that fits opens it
+    const opened = secretboxOpen(raw.slice(24), raw.slice(0, 24), sealedKey(seal, root.deriveAgentSeed(PERSONAS_LABEL)))
+      ?? secretboxOpen(raw.slice(24), raw.slice(0, 24), sealedKey(seal));
+    if (!opened || opened.length < 4) return null;
+    const n = new DataView(opened.buffer, opened.byteOffset, opened.byteLength).getUint32(0);
+    if (n > opened.length - 4) return null;
+    const both = unpackValue(opened.slice(4, 4 + n));
+    return both && typeof both === 'object' && !Array.isArray(both) ? both : null;
+  } catch { return null; }
+}
+
+/**
+ * Each persona's circle-root epoch the offering device holds, opened with the phrase — `{}` when none. The new device is
+ * handed that epoch's root (the seed derives from the phrase; only the number travels).
+ * @returns {Record<string, number>}
+ */
+export function openOfferEpochs(uri, mnemonic) {
+  const e = openOfferPart(uri, mnemonic)?.e;
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return {};
+  return Object.fromEntries(Object.entries(e).filter(([pid, n]) => (pid === 'default' || PERSONA_ID.test(pid)) && Number.isInteger(n) && n >= 0 && n < 1024));
+}
+
+/**
+ * The offering device's records, opened with the phrase — `{}` when the offer carries none or the phrase is not the one
+ * it was sealed to. Unverified here: the ceremony verifies each under the persona's authority before it keeps one.
+ * @param {string|object} uri  the offer, or the offer as `parseEnrollOffer` returns it
+ * @param {string} mnemonic
+ * @returns {Record<string, object>}
+ */
+export function openOfferDevices(uri, mnemonic) {
+  try {
+    const map = openOfferPart(uri, mnemonic)?.r;
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
+    return Object.fromEntries(Object.entries(map).filter(([pid, r]) => (pid === 'default' || PERSONA_ID.test(pid)) && r && typeof r === 'object' && typeof r.pubKey === 'string'));
+  } catch { return {}; }
 }
 
 /**
@@ -262,74 +336,6 @@ export function enrollOfferErrorKey(built) {
   return built?.error === 'no-recovery-seal' ? 'circle.enroll.offer_no_seal' : 'circle.enroll.offer_error';
 }
 
-/* ── The offering device, sealed to the phrase ──────────────────────────────────────────────────
- * After the switch to one address per persona per circle, the new device and the one showing the offer share every
- * circle address: nothing in a circle introduces them. So the offer carries the offering device's DELEGATION RECORD per
- * persona it holds (its device address there, signed by the persona's authority). A device address is on no roster, so
- * it rides SEALED, to a key from the RECOVERY SEAL: every phrase ceremony leaves the seal on every device (root or
- * delegated — either can offer), and the phrase typed on the new device re-derives it. Padded like the personas. */
-const DEVICES_LABEL = 'enroll-devices';
-const devicesKey = (sealSeed) => nacl.hash(new Uint8Array([...sealSeed, ...new TextEncoder().encode(DEVICES_LABEL)])).slice(0, 32);
-
-/**
- * Seal the offering device's records for an offer.
- * @param {Uint8Array} sealSeed  the recovery seal's seed (`root.deriveAgentSeed(RECOVERY_SEAL_LABEL)`, or the device's copy)
- * @param {Record<string, object>} records  persona id → this device's delegation record under it
- * @param {Record<string, number>} [epochs]  persona id → its current circle-root epoch (what a new device is handed)
- * @returns {string|null}
- */
-export function sealOfferDevices(sealSeed, records = {}, epochs = {}) {
-  if (!(sealSeed instanceof Uint8Array) || sealSeed.length < 32) return null;
-  // the records, and each persona's circle-root EPOCH — sealed, not in the clear: in the clear it would tell anyone with a
-  // photo of the code how many full devices were ever revoked
-  const plain = JSON.stringify({ r: records && typeof records === 'object' ? records : {}, e: epochs && typeof epochs === 'object' ? epochs : {} });
-  const padded = plain + ' '.repeat((SEALED_STEP - (new TextEncoder().encode(plain).length % SEALED_STEP)) % SEALED_STEP);
-  const nonce = nacl.randomBytes(24);
-  const box = secretboxSeal(new TextEncoder().encode(padded), nonce, devicesKey(sealSeed));
-  const out = new Uint8Array(nonce.length + box.length);
-  out.set(nonce); out.set(box, nonce.length);
-  return bytesB64(out);
-}
-
-/**
- * The offering device's records, opened with the phrase — `{}` when the offer carries none or the phrase is not the one
- * it was sealed to. Unverified here: the ceremony verifies each under the persona's authority before it keeps one.
- * @param {string|object} uri  the offer, or the offer as `parseEnrollOffer` returns it
- * @param {string} mnemonic
- * @returns {Record<string, object>}
- */
-/** The offer's sealed part, opened with the phrase: `{r, e}` or null. */
-function openOfferDevicesSealed(uri, mnemonic) {
-  const parsed = typeof uri === 'string' ? parseEnrollOffer(uri) : uri;
-  if (!parsed?.ok || !parsed.devicesSealed) return null;
-  try {
-    const root = Bootstrap.fromMnemonic(String(mnemonic ?? '').trim());
-    const raw = bytesFrom(parsed.devicesSealed);
-    const opened = secretboxOpen(raw.slice(24), raw.slice(0, 24), devicesKey(root.deriveAgentSeed(RECOVERY_SEAL_LABEL)));
-    if (!opened) return null;
-    const both = parseUntrustedJson(new TextDecoder().decode(opened));
-    return both && typeof both === 'object' && !Array.isArray(both) ? both : null;
-  } catch { return null; }
-}
-
-/**
- * Each persona's circle-root epoch the offering device holds, opened with the phrase — `{}` when none. The new device is
- * handed that epoch's root (the seed derives from the phrase; only the number travels).
- * @returns {Record<string, number>}
- */
-export function openOfferEpochs(uri, mnemonic) {
-  const e = openOfferDevicesSealed(uri, mnemonic)?.e;
-  if (!e || typeof e !== 'object' || Array.isArray(e)) return {};
-  return Object.fromEntries(Object.entries(e).filter(([pid, n]) => (pid === 'default' || PERSONA_ID.test(pid)) && Number.isInteger(n) && n >= 0 && n < 1024));
-}
-
-export function openOfferDevices(uri, mnemonic) {
-  try {
-    const map = openOfferDevicesSealed(uri, mnemonic)?.r;
-    if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
-    return Object.fromEntries(Object.entries(map).filter(([pid, r]) => (pid === 'default' || PERSONA_ID.test(pid)) && r && typeof r === 'object' && typeof r.pubKey === 'string'));
-  } catch { return {}; }
-}
 
 /**
  * The offering device's records this NEW device keeps, at its ceremony (the phrase in hand): opened from the offer, and
@@ -356,6 +362,7 @@ export function offeredDevicesFor(uri, mnemonic, held = []) {
   return out;
 }
 
+
 /**
  * The personas an offer names, opened with the phrase the person typed — `[]` when it names none, or the phrase is not
  * the one it was sealed to (never an error: the picker then offers the default only).
@@ -364,22 +371,13 @@ export function offeredDevicesFor(uri, mnemonic, held = []) {
  * @returns {Array<{id: string, name: string|null, circles: Array<{id: string, handle: string|null, address: string}>}>}
  */
 export function openOfferPersonas(uri, mnemonic) {
-  const parsed = typeof uri === 'string' ? parseEnrollOffer(uri) : uri;
-  if (!parsed?.ok || !parsed.personasSealed) return [];
-  try {
-    const root = Bootstrap.fromMnemonic(String(mnemonic ?? '').trim());
-    const raw = bytesFrom(parsed.personasSealed);
-    const opened = secretboxOpen(raw.slice(24), raw.slice(0, 24), personasKey(root));
-    if (!opened) return [];
-    const list = parseUntrustedJson(new TextDecoder().decode(opened));
-    return (Array.isArray(list) ? list : []).filter((p) => p && typeof p.id === 'string' && PERSONA_ID.test(p.id)).map((p) => ({
-      id: p.id, name: typeof p.name === 'string' ? p.name : null,
-      circles: (Array.isArray(p.c) ? p.c : []).filter((c) => c && typeof c.id === 'string' && c.id && typeof c.a === 'string' && c.a)
-        .map((c) => ({ id: c.id, handle: typeof c.h === 'string' && c.h ? c.h : null, address: c.a, ...chosenNameIn(c.n) })),
-    }));
-  } catch { return []; }
+  const list = openOfferPart(uri, mnemonic)?.p;
+  return (Array.isArray(list) ? list : []).filter((p) => p && typeof p.id === 'string' && PERSONA_ID.test(p.id)).map((p) => ({
+    id: p.id, name: typeof p.name === 'string' ? p.name : null,
+    circles: (Array.isArray(p.c) ? p.c : []).filter((c) => c && typeof c.id === 'string' && c.id && typeof c.a === 'string' && c.a)
+      .map((c) => ({ id: c.id, handle: typeof c.h === 'string' && c.h ? c.h : null, address: c.a, ...chosenNameIn(c.n) })),
+  }));
 }
-
 /**
  * The offer as the NEW device keeps it after the ceremony: the picked personas' circles opened (the phrase is in hand
  * only now) and added to its own stash, each tagged with the persona it is joined as, so the boot's consume rejoins them
@@ -400,7 +398,7 @@ export function offerWithPersonaCircles(uri, mnemonic, picked = []) {
   return encodeEnrollOffer({
     relays: parsed.relays,
     circles: [...parsed.circles, ...added.filter((c) => !have.has(c.id))],
-    personasSealed: parsed.personasSealed,
+    sealed: parsed.sealed,
   });
 }
 
@@ -463,7 +461,7 @@ export async function stashEnrollOffer(storage, uriOrLink, { keepIntroduce = fal
   if (!keepIntroduce) {
     const inner = parseEnrollOffer(uri);
     if (inner.ok && inner.introduce?.length) {
-      uri = encodeEnrollOffer({ relays: inner.relays, circles: inner.circles, personasSealed: inner.personasSealed, devicesSealed: inner.devicesSealed });
+      uri = encodeEnrollOffer({ relays: inner.relays, circles: inner.circles, sealed: inner.sealed });
     }
   }
   await storage.setItem(ENROLL_OFFER_STORAGE_KEY, uri);

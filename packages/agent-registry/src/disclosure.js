@@ -26,7 +26,36 @@
 
 import { resolveProperty, isMarkerKey } from './profileProperties.js';
 import { isPresentedAttributeKey } from './personaHandle.js';
+import { normalizeDriverKind } from './drivers.js';
 import { releaseVocabulary } from './releaseVocabulary.js';
+
+/**
+ * "Use for matching", per driver per circle: `off` (this phone does not compare it), `quiet` (a match shows as a line
+ * under the post) or `notify` (a match also notifies its owner). All three stay on the owner's phone.
+ */
+export const MATCH_MODES = Object.freeze(['off', 'quiet', 'notify']);
+
+/** What a driver does when its owner chose nothing: what a person offers or looks for notifies, what they care about is quiet. */
+export function defaultMatchMode(kind) {
+  const k = normalizeDriverKind(kind);
+  return k === 'hobby' || k === 'interest' || k === 'motivation' ? 'quiet' : 'notify';
+}
+
+/** The three-way choice as its owner made it for this driver in this circle, or null when they made none (NOT a default). */
+export function chosenMatchMode(policy, contextId, key) {
+  const chosen = contextId ? policy?.perContext?.[contextId]?.[key]?.matchMode : null;
+  return MATCH_MODES.includes(chosen) ? chosen : null;
+}
+
+/**
+ * THE ON-DEVICE READER of the three-way choice: the owner's choice for this driver in this circle, or its kind's
+ * default where they made none (also outside any circle). Only the owner's own phone asks this, to decide what it
+ * compares and whether it notifies. The default lives HERE and never in `isMatchable`: that predicate decides what
+ * `releasedForMatching` hands to ANOTHER device, and a default there would release every driver nobody chose for.
+ */
+export function onDeviceMatchMode(policy, contextId, key, kind) {
+  return chosenMatchMode(policy, contextId, key) ?? defaultMatchMode(kind);
+}
 
 /** A fresh, share-nothing policy. */
 export function createDisclosurePolicy() {
@@ -45,7 +74,7 @@ export function createDisclosurePolicy() {
  * @param {object} policy
  * @param {string} contextId
  * @param {string} key
- * @param {{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean }} [choice]
+ * @param {{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean, matchMode?: 'off'|'quiet'|'notify' }} [choice]
  */
 export function setDisclosure(policy, contextId, key, choice = {}) {
   if (typeof contextId !== 'string' || !contextId) throw new TypeError('setDisclosure: contextId required');
@@ -64,6 +93,15 @@ export function setDisclosure(policy, contextId, key, choice = {}) {
     // requestable — may others' agents invoke/ping about it (default withhold)
     requestable: has('requestable') ? c.requestable === true : prev.requestable === true,
   };
+  // the three-way "use for matching" choice has a key of its OWN (a boolean cannot hold three values); it moves
+  // `matchable` with it (off = false, quiet or notify = true), so everything that reads the boolean stays right
+  if (has('matchMode')) {
+    if (!MATCH_MODES.includes(c.matchMode)) throw new TypeError(`setDisclosure: matchMode is one of ${MATCH_MODES.join(', ')}`);
+    ctx[key].matchMode = c.matchMode;
+    ctx[key].matchable = c.matchMode !== 'off';
+  } else if (MATCH_MODES.includes(prev.matchMode)) {
+    ctx[key].matchMode = prev.matchMode;
+  }
   perContext[contextId] = ctx;
   return { perContext };
 }

@@ -597,6 +597,46 @@ sanctioned mutation of an existing record is the tombstone: `patch` may be `{rev
 
 ## `src/disclosure.js`
 
+### `MATCH_MODES`
+
+**Kind:** constant · **Import:** `MATCH_MODES` from `'@onderling/agent-registry'`
+
+"Use for matching", per driver per circle: `off` (this phone does not compare it), `quiet` (a match shows as a line
+under the post) or `notify` (a match also notifies its owner). All three stay on the owner's phone.
+
+### `defaultMatchMode`
+
+**Kind:** function · **Import:** `defaultMatchMode` from `'@onderling/agent-registry'`
+
+```js
+defaultMatchMode(kind)
+```
+
+What a driver does when its owner chose nothing: what a person offers or looks for notifies, what they care about is quiet.
+
+### `chosenMatchMode`
+
+**Kind:** function · **Import:** `chosenMatchMode` from `'@onderling/agent-registry'`
+
+```js
+chosenMatchMode(policy, contextId, key)
+```
+
+The three-way choice as its owner made it for this driver in this circle, or null when they made none (NOT a default).
+
+### `onDeviceMatchMode`
+
+**Kind:** function · **Import:** `onDeviceMatchMode` from `'@onderling/agent-registry'`
+
+```js
+onDeviceMatchMode(policy, contextId, key, kind)
+```
+
+THE ON-DEVICE READER of the three-way choice: the owner's choice for this driver in this circle, or its kind's
+default where they made none (also outside any circle). Only the owner's own phone asks this, to decide what it
+compares and whether it notifies. The default lives HERE and never in `isMatchable`: that predicate decides what
+`releasedForMatching` hands to ANOTHER device, and a default there would release every driver nobody chose for.
+
 ### `createDisclosurePolicy`
 
 **Kind:** function · **Import:** `createDisclosurePolicy` from `'@onderling/agent-registry'`
@@ -628,7 +668,7 @@ matchable be TRUE while disclosed is FALSE.
 - `policy` `object`
 - `contextId` `string`
 - `key` `string`
-- `[choice]` `{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean }`
+- `[choice]` `{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean, matchMode?: 'off'|'quiet'|'notify' }`
 
 ### `forgetDisclosureKey`
 

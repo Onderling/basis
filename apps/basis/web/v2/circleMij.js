@@ -17,10 +17,12 @@
  *   onRemoveDriver(key)                                 → the shared removeDriver (removeProfileDriver)
  *   onCreatePersona(name, { takeOfferings })         → createProfile (newPersonaArgs)
  *   onToggleDisclosure(circleId, key, on, personaId) → setProfileDisclosure
+ *   onSetMatchMode(circleId, key, mode, personaId)     → the shared setMatchMode ("use for matching": off · quiet · notify)
  *   onShareToCircle(circleId, personaId)             → push the release to the roster
  */
 
 import { driverSections, interestTagsAfter } from '../../src/v2/driversSection.js';
+import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · notify, in the order the control shows them
 import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
@@ -60,6 +62,7 @@ export function renderMij(container, {
   onSetPersonaProperty,
   onPersonaWrite,
   onToggleDisclosure,
+  onSetMatchMode,
   onShareToCircle,
   onSetPicture,
   resolvePicture,
@@ -81,7 +84,7 @@ export function renderMij(container, {
 
   container.appendChild(renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang }));
   container.appendChild(renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }));
-  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarryMedia }));
+  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, onShareToCircle, canCarryMedia }));
   return container;
 }
 
@@ -407,7 +410,7 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
 }
 
 // ── 3 · PER CIRCLE — wie ziet wat ────────────────────────────────────────────
-function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarryMedia = null }) {
+function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, onShareToCircle, canCarryMedia = null }) {
   const sec = section(tr, 'circle.mij.circles_eyebrow', 'circle.mij.circles_tagline');
   const circles = model.circles || [];
   if (!circles.length) {
@@ -557,5 +560,37 @@ function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarr
   wrap.appendChild(table);
   panel.appendChild(wrap);
   sec.appendChild(panel);
+
+  // "USE FOR MATCHING", a line per driver per circle (the model's `matching` rows): off · quiet · notify. It is about
+  // what THIS phone compares with what is posted there, whether or not the circle sees the driver.
+  for (const c of circles) {
+    if (!c.matching?.length) continue;
+    const box = el('div', 'cc-mij__panel cc-mij__matching');
+    box.dataset.circleId = c.circleId;
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.matching_title', { circle: c.name })));
+    box.appendChild(el('p', 'cc-mij__matching-note', tr('circle.mij.matching_note')));
+    for (const m of c.matching) {
+      const row = el('div', 'cc-mij__matching-row');
+      row.dataset.key = m.key;
+      row.appendChild(el('span', 'cc-mij__matching-what', m.text));
+      const modes = el('span', 'cc-mij__matching-modes');
+      modes.setAttribute('role', 'group');
+      modes.setAttribute('aria-label', tr('circle.mij.matching_for', { what: m.text }));
+      for (const mode of MATCH_MODES) {
+        const btn = el('button', `cc-mij__matching-mode${mode === m.mode ? ' is-active' : ''}`, tr(`circle.mij.match_mode.${mode}`));
+        btn.type = 'button';
+        btn.dataset.mode = mode;
+        btn.setAttribute('aria-pressed', String(mode === m.mode));
+        if (typeof onSetMatchMode === 'function') btn.addEventListener('click', () => onSetMatchMode(c.circleId, m.key, mode, m.personaId));
+        else btn.disabled = true;
+        modes.appendChild(btn);
+      }
+      row.appendChild(modes);
+      // nobody chose: the value shown is the usual one for this kind of driver, and it says so
+      if (!m.chosen) row.appendChild(el('span', 'cc-mij__matching-usual', tr('circle.mij.matching_usual')));
+      box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
   return sec;
 }

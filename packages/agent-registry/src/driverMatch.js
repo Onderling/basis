@@ -312,7 +312,8 @@ export async function matchDriversSemantic({ drivers, signature, judge: offered,
         key: outKey, kind: driver?.kind ?? 'driver',
         score: 0,                              // no tag overlap → ranked below every tag match
         sharedTags: [],
-        reason: { kind: 'llm', text: String(verdict.reason ?? '').trim() || 'a semantic match' },
+        // the judge's OWN sentence, or none: a made-up one is not its reason (the app says a model gave none)
+        reason: { kind: 'llm', text: String(verdict.reason ?? '').trim() },
       });
     }
   }

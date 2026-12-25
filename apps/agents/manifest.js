@@ -325,6 +325,8 @@ export const agentsManifest = {
         { name: 'key',       kind: 'string',  required: true, schema: { minLength: 1 } },
         { name: 'enabled',   kind: 'boolean' },
         { name: 'rung',      kind: 'string' },
+        // "use for matching" for a driver in that circle: this phone does not compare it, shows a match quietly, or notifies
+        { name: 'matchMode', kind: 'enum', of: ['off', 'quiet', 'notify'] },
       ],
       surfaces: { chat: { reply: 'record', hint: 'Choose whether a persona shares a property in a given circle/context.' } },
     },

@@ -716,7 +716,11 @@ export async function setProfileDisclosure(store, args = {}) {
   if (typeof args?.rung === 'string') patch.rung = args.rung || null;
   if (args?.matchable !== undefined) patch.matchable = args.matchable === true || args.matchable === 'true';
   if (args?.requestable !== undefined) patch.requestable = args.requestable === true || args.requestable === 'true';
-  await s.profiles.setDisclosure({ profileId: id, contextId, key, ...patch });
+  // the three-way "use for matching" choice (off · quiet · notify); it moves `matchable` with it in the pure setter
+  if (args?.matchMode !== undefined) patch.matchMode = args.matchMode;
+  // the collaborator's setter validates (a value that is not one of the three is refused there)
+  try { await s.profiles.setDisclosure({ profileId: id, contextId, key, ...patch }); }
+  catch (err) { return { ok: false, reason: 'invalid-disclosure', detail: err?.message ?? String(err), id, contextId, key }; }
   return { ok: true, id, contextId, key };
 }
 

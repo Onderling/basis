@@ -3720,6 +3720,43 @@ person looking for one. A count for the asker ("3 people match") — in a small 
 
 Limits for a person: unchanged
 
+---
+
+## 2026-12-23 — "Use for matching" is a three-way choice with a key of its own; its default is read on the owner's device only (amends 2026-07-18)
+
+**Status:** settled in the design Frits agreed (2026-12-23: off, quietly, notify me; a new offering notifies, hobbies
+and interests are quiet); built with this entry. The wording of this entry is the builder's and waits for Frits's reading.
+
+**Context:** 2026-07-18 gave a property three independent boolean axes: disclosed, matchable, requestable. Nothing on
+the owner's own device read `matchable`: the phone compared every driver with every post and notified on every match.
+Frits wants to steer that per driver per circle in three steps, and a boolean cannot hold three values (the setter and
+the reader both coerce it).
+
+**Decision:**
+1. The choice is one of `off`, `quiet`, `notify`, kept under a key of its own (`matchMode`) beside the three axes, per
+   driver per circle. Setting it moves `matchable` with it: `off` is false, `quiet` and `notify` are true. The three
+   axes of 2026-07-18 stay three booleans and stay independent of each other.
+2. `off`: the owner's phone does not compare that driver with what arrives in that circle. `quiet`: a match shows as a
+   line under the post and never notifies. `notify`: it also notifies the owner. Nothing is sent for any of the three.
+3. Where the owner chose nothing, the value is the default of the driver's kind: what a person offers or looks for
+   notifies, a hobby, an interest or a motivation is quiet. Outside any circle (an ask from someone nearby) the default
+   holds too.
+4. That default is read by ONE function, on the owner's own device (`onDeviceMatchMode`). It is never part of
+   `isMatchable`: that predicate decides what may be handed to another device for matching (`releasedForMatching`), and
+   a default there would hand over every driver its owner never chose for.
+
+**Alternatives / why:** a third value in `matchable` itself — every reader of the boolean would have to change, and the
+entry of 2026-07-18 says booleans. Writing the default into every existing driver's record — it changes what people
+have stored without their doing, and a later change of the default could not tell a choice from a leftover. Putting
+the default in `isMatchable` — see rule 4.
+
+**Consequences:** a hobby, an interest or a motivation that matched and notified until now is quiet until its owner
+says otherwise. A match's notification can be switched off per driver per circle. The profile screen gains a line per
+driver per circle. The box sends no match notification at all today (it composes no handler for a post that lands);
+this entry does not change that.
+
+Limits for a person: unchanged
+
 ## 2026-12-24 — A re-key says both facts before it moves: the next address, and that the old one is retired (the coordinator ruled, after two second opinions)
 
 **Status:** decided; built with this entry.

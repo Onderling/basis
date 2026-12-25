@@ -2346,7 +2346,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       },
       // Personas — the PERSISTED per-context disclosure policy ("what this persona shares in circle X").
       // Merge via the pure disclosure setter, then re-register the FULL entry (preserves properties/key/grants).
-      setDisclosure: async ({ profileId, contextId, key, enabled, rung, matchable, requestable }) => {
+      setDisclosure: async ({ profileId, contextId, key, enabled, rung, matchable, requestable, matchMode }) => {
         const cur = await agentsRegistry.lookup(profileId);
         if (!cur) throw new Error(`setDisclosure: no such profile ${profileId}`);
         // Forward only the axes actually supplied (three independent axes);
@@ -2354,8 +2354,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         const patch = {};
         if (enabled !== undefined) patch.enabled = enabled;
         if (rung !== undefined) patch.rung = rung;
-        if (matchable !== undefined) patch.matchable = matchable;
-        if (requestable !== undefined) patch.requestable = requestable;
+        // the other axes, and the three-way "use for matching" choice: each only when it was handed in
+        for (const [axis, v] of Object.entries({ matchable, requestable, matchMode })) if (v !== undefined) patch[axis] = v;
         await agentsRegistry.register({ ...cur, disclosure: setDisclosurePolicy(cur.disclosure ?? { perContext: {} }, contextId, key, patch) });
         return { ok: true };
       },

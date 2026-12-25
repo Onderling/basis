@@ -15,7 +15,7 @@
 import { parseUntrustedJson } from '../security/untrustedJson.js';
 import {
   writeField, readFields, leb, unleb, utf8Bytes, utf8String, rawOfB64url, rawOfHex,
-  b64urlFromBytes, hexFromBytes, base32FromBytes, bytesFromBase32,
+  b64urlFromBytes, hexFromBytes, base32FromBytes, bytesFromBase32, checksum, checkedBody,
 } from './fieldCodec.js';
 
 /** The scheme of a circle invite code; lower case, because Android matches a link's scheme case-sensitively. */
@@ -72,13 +72,6 @@ function valueIn(bytes) {
   }
 }
 
-// Fletcher-16 over the body: a code cut between two fields would otherwise still read, without its last fields
-function check(bytes) {
-  let a = 0; let b = 0;
-  for (const x of bytes) { a = (a + x) % 255; b = (b + a) % 255; }
-  return [b, a];
-}
-
 function objectOut(obj, table, nested = {}) {
   const out = [];
   const rest = {};
@@ -115,7 +108,7 @@ function objectIn(bytes, table, nested = {}) {
  */
 export function encodeInviteUri(payload) {
   const body = [FORMAT, ...objectOut(payload ?? {}, FIELDS, { rules: RULES })];
-  return INVITE_SCHEME + base32FromBytes([...body, ...check(body)]);
+  return INVITE_SCHEME + base32FromBytes([...body, ...checksum(body)]);
 }
 
 /**
@@ -129,9 +122,7 @@ export function decodeInviteUri(uri) {
   const text = uri.trim().replace(/^onderling-invite(:\/\/|:\/?|\/+)/i, '');
   if (!text || !/^[0-9A-Za-z]+$/.test(text)) return null;
   const bytes = bytesFromBase32(text);
-  if (!bytes || bytes.length < 3 || bytes[0] !== FORMAT) return null;
-  const body = bytes.slice(0, -2);
-  const [b, a] = check(body);
-  if (bytes[bytes.length - 2] !== b || bytes[bytes.length - 1] !== a) return null;
+  const body = checkedBody(bytes);
+  if (!body || body[0] !== FORMAT) return null;
   try { return objectIn(body.slice(1), FIELDS, { rules: RULES }); } catch { return null; }
 }

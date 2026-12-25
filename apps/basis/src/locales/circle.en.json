@@ -447,6 +447,12 @@
       "doc": "The one button on the caretaker notice. Tapping it emits the caretaker’s own signed statement (the acknowledgeCaretaker op), which is what stops the notice repeating. The device must never sign on render: the whole value of the signature is that it means the person SAW it, not that a screen was drawn."
     }
   },
+  "sharing": {
+    "can_be_copied": {
+      "text": "What you share in a circle, its members can copy and pass on. Basis cannot take it back.",
+      "doc": "Said once, in the conversation, after the first line this person shared in any circle; to them alone (shareNotice.js). One line on how sharing works, instead of a notice per feature. The limits page says the same. Wording by Frits, 2026-12-25."
+    }
+  },
   "membership": {
     "you_were_removed": {
       "text": "You are no longer a member of this circle. An admin removed you. What was already here stays yours and you can keep reading it; new messages will not arrive.",

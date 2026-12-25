@@ -23,6 +23,7 @@
 import { revealPresetWords, viewerChipLabel } from '../../src/v2/memberCards.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { renderOfferingAsk } from './offeringAskForm.js';
 
 /**
  * @param {HTMLElement} container
@@ -31,8 +32,11 @@ import { translatorOr } from '../../src/locales/translatorOr.js';
  * @param {{sees:object[], hides:object[]}} opts.split  from `memberPersonaView`
  * @param {function} opts.t
  * @param {function} [opts.onBack]
+ * @param {(offering: {key: string, text: string}, text: string) => Promise<object>} [opts.onSendAsk]  absent: no Ask here
+ * @param {(offering: object) => object} [opts.askStateOf]  that button's state, the host's
+ * @param {function} [opts.onOpenThread]  the conversation with them, offered once a question is sent
  */
-export function renderMemberPersonaCard(container, { member = {}, split = { sees: [], hides: [] }, t, onBack, resolvePicture, onReport } = {}) {
+export function renderMemberPersonaCard(container, { member = {}, split = { sees: [], hides: [] }, t, onBack, resolvePicture, onReport, onSendAsk = null, askStateOf = null, onOpenThread = null } = {}) {
   const tr = translatorOr(t, 'circleMemberCard.js');
   container.innerHTML = '';
   container.classList.add('circle-membercard');
@@ -57,6 +61,7 @@ export function renderMemberPersonaCard(container, { member = {}, split = { sees
   paintDeclared(container, {
     'membercard-preset': () => presetBadge(tr, split.preset),
     'membercard-sees': () => attrColumn(tr, 'sees', split.sees, resolvePicture),
+    'membercard-offerings': () => offeringsColumn(tr, member, { onSendAsk, askStateOf, onOpenThread }),
     'membercard-hides': () => attrColumn(tr, 'hides', split.hides, resolvePicture),
   });
   // §8 — LAST on the card, after who they are and what they share (it sat above their name): report this member to the circle's admins (the member↔admin lane). The admin then
@@ -133,6 +138,7 @@ export function renderSelfViewCard(container, {
   paintDeclared(container, {
     'membercard-preset': () => presetBadge(tr, split.preset),
     'membercard-sees': () => attrColumn(tr, 'sees', split.sees, resolvePicture),
+    'membercard-offerings': () => null,   // nobody asks themselves
     'membercard-hides': () => attrColumn(tr, 'hides', split.hides, resolvePicture),
   });
   return container;
@@ -170,6 +176,31 @@ function presetBadge(tr, preset) {
   badge.appendChild(name);
   badge.appendChild(value);
   return badge;
+}
+
+/** What they offer in this circle, each with the one Ask button; null without an offering or a way to send. */
+function offeringsColumn(tr, member, { onSendAsk, askStateOf, onOpenThread }) {
+  if (typeof onSendAsk !== 'function' || !member.offerings?.length) return null;
+  const col = document.createElement('div');
+  col.className = 'circle-membercard__col';
+  const heading = document.createElement('h3');
+  heading.className = 'circle-membercard__col-title';
+  heading.textContent = tr('circle.memberCard.offerings');
+  col.appendChild(heading);
+  for (const o of member.offerings) {
+    const row = document.createElement('div');
+    row.className = 'circle-membercard__attr';
+    row.dataset.offering = o.key;
+    const what = document.createElement('span');
+    what.className = 'circle-membercard__attr-value';
+    what.textContent = o.text;
+    row.appendChild(what);
+    const ask = document.createElement('div');
+    ask.className = 'cc-ask';
+    row.appendChild(renderOfferingAsk(ask, { tr, state: askStateOf(o), away: member.away === true, onSend: (text) => onSendAsk(o, text), onOpen: onOpenThread }));
+    col.appendChild(row);
+  }
+  return col;
 }
 
 function backButton(tr, onBack) {

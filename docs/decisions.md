@@ -3790,6 +3790,9 @@ that circle who asked whom, because a circle's store syncs to all of them.
    someone the person never wrote to; there is one open question per member per offering, and a second one updates the
    first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
    ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
+   and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
+   offering shown as a category only has no Ask button.
 
 **Alternatives / why:** the task in the circle's store: see the context. A message kind of its own: it would need its own
 door, and the contact door already decides who may write. A plain message with nothing typed: simplest, and what every
@@ -3797,6 +3800,8 @@ failed question falls back to, but then there is no row, so no list, no accept a
 the switch to decide. Telling the asker why a question failed: it would let any
 member find out what someone offers and does not show. Asking about something that is not shown, the 2026-07-18 entry's
 own example (a drill): it needs a way to say that something can be asked for without saying what, which nobody designed.
+Publishing the setting on the roster row, so that Ask could open the conversation where it is off: a new field every
+member reads, stale after a change, for something the owner's own phone already settles.
 
 **Later direction:** a task may follow an accept, never precede it. Once the owner accepts, the two may make a task of it,
 with accept, counter and decline; that keeps the 2026-07-18 idea that a request to a person is a task, at the point where

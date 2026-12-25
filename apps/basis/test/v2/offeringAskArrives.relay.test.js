@@ -35,7 +35,9 @@ describe('a question about what I offer arrives', () => {
     ({ A, A2, B } = w);
     await offer('Fietsen maken', { enabled: true, requestable: true });
     await offer('Boormachine', { enabled: true });                      // shown, no questions
-    await offer('Behang afstomen', { requestable: true });              // questions on, not shown
+    // questions on, no longer shown: the op refuses asking without showing, so it was shown when that was switched on
+    await offer('Behang afstomen', { enabled: true, requestable: true });
+    await offer('Behang afstomen', { enabled: false });
     await offer('Tuin sproeien', null);                                 // nothing set
   }, 240_000);
   afterAll(async () => { await w?.close?.(); });

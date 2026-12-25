@@ -3554,9 +3554,35 @@
       "text": "Wie biedt dit aan",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Vragen (afwezig: kan een dag duren)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Je vraag",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Verstuurd. Het antwoord komt bij je berichten.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Niet verstuurd. Het kan nu niet privé naar deze persoon. Probeer het later nog eens.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Niet verstuurd. Probeer het later nog eens.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open het gesprek",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Vragen",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Overslaan",
@@ -4658,6 +4684,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "Biedt aan",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "Wat dit lid aan jou heeft laten zien.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -9061,6 +9091,28 @@
     }
   },
   "mij": {
+    "asking_title": {
+      "text": "Mensen mogen mij vragen in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "Aan: een vraag erover van iemand uit deze kring komt in je lijst, met aannemen, beantwoorden en afwijzen. Uit: die komt tussen je berichten. Wie je kan schrijven verandert hier niet door.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "Mensen mogen mij vragen over: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "uit",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "aan",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
     "matching_title": {
       "text": "Gebruiken om te matchen in {{circle}}",
       "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."

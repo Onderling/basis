@@ -306,6 +306,8 @@ import {
 import CircleRecordScreen from './CircleRecordScreen.js';
 import CircleAvailabilityScreen from './CircleAvailabilityScreen.js';
 import CircleViewAsScreen from './CircleViewAsScreen.js';
+import { sendOfferingAsk } from '../../../../basis/src/v2/offeringAskForm.js';   // Ask on a member's card
+import { askMatchThreadId } from '../../../../basis/src/v2/askMatches.js';
 import CircleMemberCardScreen from './CircleMemberCardScreen.js';   // §2 — member-persona card + self-view
 import CircleAdvisorScreen from './CircleAdvisorScreen.js';
 import CircleOfferingEditorScreen from './CircleOfferingEditorScreen.js';
@@ -3139,6 +3141,7 @@ export default function CircleLauncherScreen({
         onReportMember={(m) => { const ref = m?.webid || m?.id; if (ref) fileCircleReportMobile('member', ref, m?.handle || m?.realName || ref); }}
         onReportPost={(post) => { if (post?.id) fileCircleReportMobile('post', post.id, (post.text || '').slice(0, 48)); }}
         contactChannel={bundle?.contactChannel ?? null}
+        askOffering={bundle?.agent?.offeringAsks?.ask ?? null}
         notePeer={(addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })}
         identityOf={(addr) => bundle?.agent?.identityOfAddress?.(addr) ?? addr}
         // …and GO there. A contact thread only paints under the contacts view (the circle-detail
@@ -3623,7 +3626,7 @@ function CircleDetail({
   onboardingFlags = null, onCreateCircle = null,
   onBack, onSettings, onMine, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
   // A reply to a post persists into (and opens) the poster's contact thread — the launcher owns both.
-  contactChannel = null, notePeer = null, identityOf = null, onOpenContact = null,
+  contactChannel = null, askOffering = null, notePeer = null, identityOf = null, onOpenContact = null,
   // a circle an admin removed this person from: the close (`dismissRemovedCircle`), offered where the composers were
   onCloseRemoved = null,
 }) {
@@ -5255,6 +5258,7 @@ function CircleDetail({
           <CircleNoticeboard circleId={circle?.id ?? null} callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
             readOnlyNote={gate.canClose ? t(gate.noteKey) : null} onCloseRemoved={gate.canClose ? onCloseRemoved : null}
             contactChannel={contactChannel}
+            askOffering={askOffering}
             notePeer={notePeer}
             identityOf={identityOf}
             members={tabMembers}
@@ -5539,6 +5543,14 @@ function CircleDetail({
                 onBack={() => setMemberCard(null)}
                 onReport={onReportMember ? (m) => { onReportMember(m); setMemberCard(null); } : undefined}
                 resolvePicture={(ref) => resolveSealedThumbUri(ref, circleMedia?.mediaGateway?.opener)}
+                onSendAsk={typeof askOffering === 'function' && memberCard.member?.circleAddress
+                  ? (o, text) => sendOfferingAsk({ ask: askOffering, circleId: circle?.id, who: memberCard.member.id, offering: o.text, text }) : null}
+                onOpenThread={() => {
+                  const m = memberCard.member;
+                  const contactId = askMatchThreadId({ address: m.circleAddress }, { identityOf });
+                  setMemberCard(null);
+                  if (contactId) onOpenContact?.({ contactId, peerAddr: m.circleAddress, name: m.handle ?? null });
+                }}
               />
             ) : null}
           </View>

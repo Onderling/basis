@@ -521,6 +521,11 @@
 .cc-noticeboard__matches .circle-offering-matches__title { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: var(--ink-soft); }
 .cc-noticeboard__matches .circle-offering-matches__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; }
 .circle-offering-matches__offering { flex-basis: 100%; color: var(--ink-soft); font-size: 13px; }
+/* the Ask button with its field: under a match and on a member's card */
+.cc-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cc-ask:has(.cc-ask__field), .cc-ask:has(.cc-ask__said) { flex-basis: 100%; }
+.cc-ask__field { flex: 1 1 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
+.cc-ask__said { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--ink-soft); }
 
 /* ───────────────────── folio (board 10) ───────────────────── */
 .circle-folio__filters { display: flex; gap: 8px; margin-bottom: 10px; }

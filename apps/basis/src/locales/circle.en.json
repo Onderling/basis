@@ -3549,9 +3549,35 @@
       "text": "Who offers this",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Ask (away: may take a day)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Your question",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Sent. The answer comes in your messages.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Not sent. It cannot go to them privately now. Try again later.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Not sent. Try again later.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open the conversation",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Ask",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Skip",
@@ -4653,6 +4679,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "What they offer",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "What this member has revealed to you.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -9066,6 +9096,28 @@
     }
   },
   "mij": {
+    "asking_title": {
+      "text": "People may ask me in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "On: a question about it from someone in this circle comes into your list, with accept, answer and decline. Off: it comes among your messages. This does not change who can write to you.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "People may ask me about: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "off",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "on",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
     "matching_title": {
       "text": "Use for matching in {{circle}}",
       "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."

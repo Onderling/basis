@@ -2052,8 +2052,8 @@
       "doc": "A later open of the \"+\": the circles ({{circle}}, comma-separated) the person joined since they were last told; said once."
     },
     "plus_help_reads": {
-      "text": "I can show: {{reads}}",
-      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: its read ops by their \"/\" names), generated."
+      "text": "You can ask me to: {{reads}}",
+      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: each read op's description, as parts of one line: \"show the lists, show what is planned\"), generated."
     },
     "plus_help_makes": {
       "text": "I can make for you: {{acts}}",
@@ -12538,6 +12538,16 @@
     "tab_make": {
       "text": "Make",
       "doc": "The assistant panel's second tab: what the person pinned and their own acts (a note, an appointment, feedback), each opening its form."
+    }
+  },
+  "qrCode": {
+    "dense": {
+      "text": "This code is dense: a camera may miss it. Send the link instead, show the code larger, or turn the screen brighter.",
+      "doc": "Under any QR code whose version is above 15 (both shells, qrFit.js): the person showing it is told a camera may miss it, with the ways out."
+    },
+    "too_big": {
+      "text": "This code holds too much to draw. Send the link instead.",
+      "doc": "Instead of a QR code that cannot be drawn at all (both shells, qrFit.js), e.g. add a device with many circles."
     }
   },
   "window": {

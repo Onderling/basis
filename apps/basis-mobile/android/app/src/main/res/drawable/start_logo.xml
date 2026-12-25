@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The start's logo as the phone draws it before the app runs (Android 12 and later: the splash icon, 240dp, of which
+     the app's own first frame is the continuation): the disc's hairline and the line low in it, sized as the shared
+     startLogo places them on a phone about 390 points wide. Colours: the Neutral look's ink and line, light or dark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp" android:height="240dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <path android:strokeColor="@color/start_line" android:strokeWidth="0.45"
+      android:pathData="M54,29.5a24.5,24.5 0,1 1,0 49a24.5,24.5 0,1 1,0 -49z"/>
+  <path android:fillColor="@color/start_ink" android:pathData="M31.95,62.17h44.1v4.08h-44.1z"/>
+</vector>

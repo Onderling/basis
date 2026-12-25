@@ -20,6 +20,7 @@
  */
 import { makePairUri, parsePairUri } from '../../src/core/qrSchemes.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { paintQr } from '../../src/web/paintQr.js';
 
 export function renderPairedDevices(container, opts = {}) {
   if (!container) return container;
@@ -75,9 +76,7 @@ export function renderPairedDevices(container, opts = {}) {
       qrHint.className = 'cc-paired__qrhint';
       qrHint.textContent = tr('circle.pairedDevices.qrHint');
       mine.append(canvas, qrHint);
-      import('qrcode').then((mod) => {
-        (mod.default ?? mod).toCanvas(canvas, qrUri, { width: 200, margin: 1, errorCorrectionLevel: 'M' }, () => {});
-      }).catch(() => { canvas.remove(); });   // keep the copyable text fallback
+      void paintQr(canvas, qrUri, { width: 200, ecl: 'M', t: tr });   // keep the copyable text fallback
     }
     container.appendChild(mine);
 

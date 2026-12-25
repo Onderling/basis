@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
+import { decodeInviteUri } from '@onderling/core';
 
 describe('buildCircleInviteUri', () => {
   it('reads the current code and encodes a onderling-invite:// URI with the admin address', async () => {
@@ -18,8 +19,7 @@ describe('buildCircleInviteUri', () => {
   it('B2 — carries BOTH addresses: the NKN one is asked of the agent (the persona that admins), never computed by a shell', async () => {
     const callSkill = vi.fn(async (app, op) =>
       (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
-    const decode = (uri) => JSON.parse(Buffer.from(
-      uri.replace(/^onderling-invite:\/\//, '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    const decode = (uri) => decodeInviteUri(uri);
     const asked = [];
     const inviteNkn = async (a) => { asked.push(a); return { nknAddr: 'nkn-addr', keptOn: !!a.noConnectionPoint }; };
     // no connection point: the agent keeps NKN on until the invite ends, and the admin's screen is told
@@ -54,7 +54,7 @@ describe('buildCircleInviteUri', () => {
     const r = await buildCircleInviteUri({ callSkill, circleId: 'c', capabilities, apps: ['tasks'] });
     // decode the payload back out of the onderling-invite:// URI
     const b64 = r.uri.replace(/^onderling-invite:\/\//, '');
-    const decoded = JSON.parse(Buffer.from(b64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    const decoded = decodeInviteUri(b64);
     expect(decoded.capabilities).toEqual(capabilities);
     expect(decoded.apps).toEqual(['tasks']);
   });
@@ -62,8 +62,7 @@ describe('buildCircleInviteUri', () => {
   it('the pod disclosure rides the ENCODED URI, not just the invite object (the encoder-whitelist bug)', async () => {
     const callSkill = vi.fn(async (app, op) =>
       (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
-    const decode = (uri) => JSON.parse(Buffer.from(
-      uri.replace(/^onderling-invite:\/\//, '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    const decode = (uri) => decodeInviteUri(uri);
     // encodeMembershipCodeUrl WHITELISTS fields; until 2026-07-28 it dropped podBacked/podUrl, so a
     // real pasted/scanned invite never carried the J-NP3 disclosure the object-path tests proved.
     const r = await buildCircleInviteUri({
@@ -77,8 +76,7 @@ describe('buildCircleInviteUri', () => {
   it('carries the RELAY endpoint when passed; junk or absent relay stays off the invite', async () => {
     const callSkill = vi.fn(async (app, op) =>
       (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
-    const decode = (uri) => JSON.parse(Buffer.from(
-      uri.replace(/^onderling-invite:\/\//, '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    const decode = (uri) => decodeInviteUri(uri);
     // a pasted invite has no deep-link context — the relay endpoint must ride the invite itself (rule 1).
     const withRelay = await buildCircleInviteUri({ callSkill, circleId: 'c', relayUrl: ' wss://relay.example ' });
     expect(decode(withRelay.uri).relayUrl).toBe('wss://relay.example');   // trimmed
@@ -93,7 +91,7 @@ describe('buildCircleInviteUri', () => {
       (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
     const r = await buildCircleInviteUri({ callSkill, circleId: 'c', capabilities: {}, apps: [] });
     const b64 = r.uri.replace(/^onderling-invite:\/\//, '');
-    const decoded = JSON.parse(Buffer.from(b64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    const decoded = decodeInviteUri(b64);
     expect('capabilities' in decoded).toBe(false);
     expect('apps' in decoded).toBe(false);
   });
@@ -101,8 +99,7 @@ describe('buildCircleInviteUri', () => {
   it('fold-in C/Q3 — embeds offeringsMatching: true when passed; omits it otherwise (older-invite shape)', async () => {
     const callSkill = vi.fn(async (app, op) =>
       (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
-    const decode = (uri) => JSON.parse(Buffer.from(
-      uri.replace(/^onderling-invite:\/\//, '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    const decode = (uri) => decodeInviteUri(uri);
     const on = await buildCircleInviteUri({ callSkill, circleId: 'c', offeringsMatching: true });
     expect(decode(on.uri).offeringsMatching).toBe(true);
     const off = await buildCircleInviteUri({ callSkill, circleId: 'c', offeringsMatching: false });
@@ -209,8 +206,7 @@ describe('joinCircleFromInvite', () => {
 });
 
 describe('L55 — the ⋯ invite carries the circle\'s NAME and RULES (2026-08-29)', () => {
-  const decode = (uri) => JSON.parse(Buffer.from(
-    uri.replace(/^onderling-invite:\/\//, '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+  const decode = (uri) => decodeInviteUri(uri);
   // `getGroupRules` answers in two shapes: the raw row from the skill, or the projected reply through the
   // app's waist. The name has ONE source either way — `listMyCircles`'s names — so the invite cannot
   // disagree with the tile.

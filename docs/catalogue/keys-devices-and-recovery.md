@@ -162,8 +162,9 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   from the lane's catch-up, so it never ends with a retired address and no live one. The fold admits the address only
   on a verified link proof and only for the author's own row; a retired address never comes back through it. The
   device also keeps hearing at an address it moved off while it holds the key, so the member's catch-up request
-  reaches it there. Still by announcement only: a join's address, a second device's address, and the next address
-  of a re-key run while another device that is kept signs for the circle. A device that takes the signing over from the
+  reaches it there. Still by announcement only: a join's address and a second device's address. While another device that
+  is kept signs for the circle, the re-key hands it the introduction and the retirement (`introducedByThePoint.js`); is that
+  device away, the next address goes by announcement only. A device that takes the signing over from the
   removed one first catches up, for a bounded time (`caughtUpBeforeRekey.js`); past it the re-key goes on, the screen says
   the removal is not finished, and at the catch-up the address is said again from the one left, then the old one is
   retired, in the same session (`rekeyCutOffSecondDevice.relay.test.js`). Lives in

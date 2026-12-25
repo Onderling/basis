@@ -44,7 +44,7 @@ if (import.meta.env?.DEV) configureLog({ sink: consoleSink });
 
 import { createPeek } from '../../src/v2/circlePeek.js';
 import { myCircleIds } from '../../src/v2/myCircleIds.js';
-import { readTestModel, testModelProviders } from '../../src/v2/testModel.js';
+import { readTestModel, testModelProviders, testModelSetting } from '../../src/v2/testModel.js';
 import { startsWhenFramed } from '../../src/web/ownWindow.js';
 import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
   parseInput, mergeManifests, resolveDispatch, runDispatch, scopeReadyDispatch,
@@ -2742,7 +2742,7 @@ function buildCircleBot(agent) {
   const useTestModel = () => {
     if (!testModel) return;
     Object.assign(llmProviders, testModelProviders(testModel));
-    userDefault = { preset: 'local-ollama', llmBaseUrl: 'http://127.0.0.1:11434', mode: 'local' };
+    userDefault = testModelSetting(testModel);
   };
   useTestModel();
   // Task #13 / #37 — whether the route actually in effect is the confidential preset (Privatemode/TEE).

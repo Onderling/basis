@@ -29,7 +29,7 @@
   },
   "setSentUnasked": {
     "what": "Choose what goes to a company's model without asking, for a persona.",
-    "params": {"id": "which persona", "kind": "bank account, citizen number, phone number or e-mail address", "how": "as written, without it, or ask"}
+    "params": {"id": "which persona", "kind": "bank account, citizen number, phone or e-mail", "how": "as written, without it, or ask"}
   },
   "getSentUnasked": {
     "what": "Show what goes to a company's model without asking, for a persona.",

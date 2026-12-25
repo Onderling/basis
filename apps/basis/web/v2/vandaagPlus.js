@@ -349,7 +349,7 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     }
     const again = document.createElement('label');
     const tick = document.createElement('input');
-    tick.type = 'checkbox';
+    tick.type = 'checkbox';   // sets: op:setSentUnasked — with the answer pressed, for the kinds on the card
     tick.className = 'circle-vandaag-plus__send-remember';
     again.append(tick, ` ${words.remember}`);
     for (const a of words.answers) {

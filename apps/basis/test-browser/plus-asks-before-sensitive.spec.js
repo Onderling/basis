@@ -17,7 +17,7 @@ const SCRIPT = [
 test('a bank account number is asked about first, left out on request, remembered, and asked about again', async ({ page }) => {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
-  await page.addInitScript((script) => { window.__onderlingTestModel = { script }; }, SCRIPT);
+  await page.addInitScript((script) => { window.__onderlingTestModel = { script, route: 'company' }; }, SCRIPT);
   await page.goto('/');
   await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
   const requests = () => page.evaluate(() => window.__onderlingTestModel.requests ?? []);
@@ -30,6 +30,7 @@ test('a bank account number is asked about first, left out on request, remembere
   const last = page.locator('.circle-vandaag-plus__turn--assistant').last();
 
   await openPlus();
+  await expect(page.locator('.circle-vandaag-plus__route')).toContainText('model.example');
   await type(`wat vind je van rekening ${IBAN}?`);
   await expect(card).toContainText(IBAN, { timeout: 15_000 });
   expect(await requests(), 'nothing has left while the card stands').toEqual([]);

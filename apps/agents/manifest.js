@@ -55,7 +55,7 @@ export const agentsManifest = {
   // state back to the live resource).
   // the one verb that is no atom: reading the ceiling of the "+" for a persona (an atom `get` on `agent` would need a
   // capability row the gate keys circles on; this read is the person's own, never a circle's)
-  domainVerbs: { 'read-plus-ceiling': 'read' },
+  domainVerbs: { 'read-plus-ceiling': 'read', 'read-sent-unasked': 'read' },
 
   nouns: {
     // INSTALL adds `add` (installAgent — adds a catalogue/override card

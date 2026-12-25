@@ -275,7 +275,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `setPlusCeiling` | update | · | · | · | · | · | · | · | · |  |
 |  | `getPlusCeiling` | read-plus-ceiling | read | · | · | · | · | · | · | · |  |
 |  | `setSentUnasked` | update | · | · | · | · | · | · | · | · |  |
-|  | `getSentUnasked` | read-sent-unasked | · | · | · | · | · | · | · | · |  |
+|  | `getSentUnasked` | read-sent-unasked | read | · | · | · | · | · | · | · |  |
 |  | `setProfileDriver` | update | · | ✅ | · | · | · | · | · | · |  |
 |  | `removeProfileDriver` | remove | · | ✅ | · | · | · | · | · | · |  |
 |  | `getProfileDrivers` | get | read | ✅ | · | · | · | · | · | · |  |
@@ -354,7 +354,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 349 ops | | 119 | 227 | 189 | 29 | 10 | 146 | 70 | 7 hand-built | |
+| **totals** | 349 ops | | 120 | 227 | 189 | 29 | 10 | 146 | 70 | 7 hand-built | |
 
 ### Flows
 

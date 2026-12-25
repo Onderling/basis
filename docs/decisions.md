@@ -4067,3 +4067,44 @@ reached a member before the retirement did, but it takes away lines a member alr
 **Not closed:** that forged line still stands. A retirement whose last membership statement was signed before the newest lines
 (an introduction that went out by the live announcement only) does not name them, and they bind by position alone. A gap in
 the chain, such as a line sent again under the same id or one past its keeping time, ends the proof there.
+
+---
+
+## 2026-12-25 — A preference the person sees change runs at once from the "+", with the way back (the coordinator ruled)
+
+**Status:** decided; built with `setAppearance`.
+
+**Context:** nothing the "+" proposes runs without a yes. For how the app looks, a card asking "shall I make it dark?" asks
+about something the person sees a moment later and can judge better then.
+
+**Decision:** an own preference (weight 2, kind `preference`) whose effect is on the screen at once runs without a card, and
+the answer's button puts back what stood there, through the same op. Only that: an own item is still a form or a card, and
+what decides who reaches what stays on its settings screen.
+
+**Alternatives:** *a card as for every write:* one tap more for something undone in one tap. *No undo, "say it again":* the
+person would have to remember what stood there.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — A line passed on from the "+" is one op, always a card, sent by the sends that exist (the coordinator ruled)
+
+**Status:** decided; built with this entry: the op and its card. Not built: "next time without asking", and the reply as a quote
+(rules 2 and 5 of 2026-12-23 on the "+").
+
+**Context:** a message to a circle had a card whose yes sent it outside the waist, so the person's model and the "/" list could
+not reach it, and there was nothing for a person or a bot.
+
+**Decision:**
+- `passLine` takes the words and a place (a circle, or a contact, who may be a bot). It replaces the old card's own way out.
+- It holds no send. A shell gives the agent its two: a circle line's and a contact turn's, with the contact's address and filter.
+- Who the line comes from is decided there: the person's self in that circle, or the persona that contact knows. The persona
+  chosen in the "+" does not change it.
+- It weighs as a circle's content (3), so a persona kept to its own things has none of it. A connection from outside never gets it.
+- Every line is a card, also to a bot: whose bot a bot is cannot be shown, and a model may have worded the line.
+
+**Alternatives:** *an op per kind of place:* three names for one act. *A send of its own:* a second way out that could miss
+the filter or the signature.
+
+Limits for a person: unchanged

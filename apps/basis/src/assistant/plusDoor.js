@@ -33,6 +33,7 @@ import { opWhat } from '../v2/opDescriptions.js';
 import { HELP_CIRCLE_ID } from '../v2/helpCircle.js';
 import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
 import { APPEARANCE_OP, appearanceWords } from '../v2/appearance.js';
+import { PASS_LINE_OP, passCard, passPlaces } from '../v2/passLine.js';
 import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
 import { plusAnswerLine, plusThreadId, PLUS_TURNS_SHOWN } from '../v2/plusThread.js';
 import { interpretToCommand } from '../v2/interpretCommand.js';
@@ -183,11 +184,12 @@ export const PLUS_CEILING = 3;
  * An op's weight IN THE OWN PLACE: what the "+" runs there lands in the person's own store (`OWN_DEVICES_SCOPE`), so a
  * write that declares a circle as its widest place (`addToList`, a noun offered in both places) weighs as the person's
  * own there: content 2, control 4; keys stay 6. A circle's act reaches the "+" only through a circle's line or card,
- * which asks for 3 itself.
+ * which asks for 3 itself. An op offered ONLY in the own place that still writes in a circle (`passLine`) has no own
+ * version to weigh: it counts as declared.
  * @param {object} manifest @param {object} op
  */
 export function ownPlaceWeight(manifest, op) {
-  if (op?.writes?.scope !== 'circle') return opWeight(manifest, op);
+  if (op?.writes?.scope !== 'circle' || !opScopes(op).includes('circle')) return opWeight(manifest, op);
   return opWeight(manifest, { ...op, writes: { ...op.writes, scope: 'person' } });
 }
 
@@ -242,6 +244,8 @@ export function availableOnly(catalogue, manifestsByOrigin = {}, policy = null) 
  */
 export function createPlusDoor({
   llm = null, threads = null, threadId = null, t, lang = 'nl', circles = async () => [], ownListsOf = async () => [],
+  // the people and bots the person can write to (the contacts' rows): whom a name in a passed line means, looked up here
+  contacts = async () => [],
   runInCircle = null, interpret = interpretToCommand, householdManifest, apps, acts = PLUS_ACTS,
   readAs = null, selfOf: selfOfIn = null, selfKeyOf = null, toldLog = null, noteOwn = null,
   // the line naming the model route that answers (the sheet's header, `plusRouteLine`), for help's last line; a string or
@@ -407,6 +411,13 @@ export function createPlusDoor({
       if (r?.ok !== false && thread && threads?.modeOf?.(thread) !== 'off') {
         PLUS_LAST_READS.saw(thread, { title: r?.title ?? null, lines: (Array.isArray(r?.items) ? r.items : []).map((i) => i?.label ?? i?.text ?? i?.title ?? '') });
       }
+      return;
+    }
+    // a line for somebody else: always a card with the words and a button per place, whichever way it came in
+    if (e && e.op.id === PASS_LINE_OP) {
+      const [cs, people] = await Promise.all([circles, contacts].map((f) => Promise.resolve().then(() => f()).catch(() => [])));
+      const card = passCard(currentLine, cmd.args ?? {}, passPlaces({ circles: (cs ?? []).filter((c) => c?.id !== HELP_CIRCLE_ID), contacts: people }));
+      outcome = card ? { card: { ...card, door: ctx?.door ?? lineDoor } } : { error: t('circle.vandaag.plus_message_nobody') };
       return;
     }
     // how the app looks: a preference the person sees change, so it runs at once, and the answer's button puts it back

@@ -645,10 +645,13 @@ export const SEAMS = Object.freeze([
   // a post the scoped write refused (the circle's key not on the device yet, right after a join) keeps the words in
   // the field; a shell that empties the field before the call loses what the person typed.
   { id: 'post-keeps-words', pattern: /sendKeepingWords\(/, shells: ['web', 'mobile'], why: 'a refused post must leave the person\'s words in the field; a shell that clears before the post lands loses them' },
-  // a message to the circle from the "+" ("stuur een bericht naar de kring: …"): the card's yes is the one send of a circle
-  // line, the composer's own two steps; no op (a chat line is the circle's log). The box has no "+".
+  // a message to the circle from the "+" ("stuur een bericht naar de kring: …"): the card's yes is the `passLine` op, and the
+  // shell gives the agent the two sends it may use: a circle line's (the composer's own two steps) and a contact turn's.
+  // The box has no "+", so nobody there can press the card: it gives none, and the op answers that it has no way to send.
   { id: 'circle-line-append', pattern: /appendCircleLine\(/, shells: ['web', 'mobile'], why: 'a typed line of the person is appended the way the "+" message is (one entry shape); a shell that builds it inline drifts from the send' },
   { id: 'circle-line-fan', pattern: /fanCircleLine\(/, shells: ['web', 'mobile'], why: 'a line shared with the circle fans as its signed statement through the one fan of a circle line; a shell that fans a second way drifts' },
+  { id: 'plus-line-passed-on', pattern: /passLineBy\?\.\(\{/, shells: ['web', 'mobile'], why: 'the "+" card for a message runs an op whose sends the shell gives; a shell that gives none shows the card and sends nothing' },
+  { id: 'plus-line-to-a-contact', pattern: /sendContactLine\(/, shells: ['web', 'mobile'], why: 'a line to a person or a bot goes by the address and the filter their thread uses; a shell that sends it another way can skip the filter' },
   { id: 'plus-message-one-send', pattern: /sendCircleLine\(/, shells: ['web', 'mobile'], why: 'a message from the "+" must go the way a typed line goes (appended as the person, its signed statement fanned); a shell without it shows the card and sends nothing, or sends a second way' },
 ]);
 

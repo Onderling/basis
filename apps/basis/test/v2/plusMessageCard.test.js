@@ -2,8 +2,8 @@
 /**
  * A MESSAGE TO THE CIRCLE FROM THE "+" (Frits 2026-12-23): "stuur een bericht naar de kring: ik ben later" is read without a
  * model and offered as a card, always: a message reaches everyone. Its yes hands the words to the one send a circle's
- * composer uses (`sendCircleLine`: the chat line appended to the device log, then fanned as a signed statement). A chat
- * line is the circle's log, not a manifest act: no op.
+ * composer uses (`sendCircleLine`: the chat line appended to the device log, then fanned as a signed statement). The
+ * card's yes is `passLine` (passLine.test.js), whose circle half is that send.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { plusLineOutcome, plusCardWords, plusCardCommands } from '../../src/v2/vandaagPlus.js';
@@ -33,14 +33,14 @@ describe('the "+" reads a message to the circle and offers it as a card', () => 
     expect(plusLineOutcome('stuur een bericht naar de kring', { circles })?.message).toBeUndefined();
   });
 
-  it('the card says the message, the circle on its button, and runs no op', () => {
+  it('the card says the message, the circle on its button, and its yes passes the line on', () => {
     const t = (k, v) => `${k}${v ? JSON.stringify(v) : ''}`;
     const card = { line: 'tell the circle I am late', ...plusLineOutcome('tell the circle I am late', { circles }) };
     const w = plusCardWords(card, { t });
     expect(w.question).toContain('circle.vandaag.plus_message_ask');
     expect(w.question).toContain('I am late');
     expect(w.labelFor({ circleId: 'c2', name: 'Werk' })).toContain('plus_circle_in');
-    expect(plusCardCommands(card)).toEqual([]);
+    expect(plusCardCommands(card)).toEqual([{ appOrigin: 'messages', opId: 'passLine', args: { text: 'I am late' } }]);
   });
 });
 

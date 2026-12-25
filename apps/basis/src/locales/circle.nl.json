@@ -1686,6 +1686,26 @@
       "text": "“{{text}}” naar de kring sturen?",
       "doc": "The \"+\" card for a message to a circle (\"stuur een bericht naar de kring: ik ben later\"): the message itself, one button per circle; it reaches everyone, so nothing is sent before a button."
     },
+    "plus_message_ask_to": {
+      "text": "“{{text}}” sturen?",
+      "doc": "The \"+\" card for a message to a person or a bot: the message itself; who gets it is on each button. Nothing is sent before a button."
+    },
+    "plus_message_to": {
+      "text": "Naar {{name}}",
+      "doc": "The \"+\" card's button that sends the message to this person or bot."
+    },
+    "plus_message_waiting": {
+      "text": "Dit gaat naar {{name}} zodra er verbinding is.",
+      "doc": "What the \"+\" says when a message from its card is kept on this device until there is a connection."
+    },
+    "plus_message_filtered": {
+      "text": "{{name}} vraagt om gevoelige gegevens weg te laten; die zijn eruit gehaald.",
+      "doc": "Added after a sent message when the contact asks for a filter and it changed the words that left."
+    },
+    "plus_message_nobody": {
+      "text": "Dat kan ik niet sturen: ik zie geen bericht, of niemand met die naam bij je kringen en contacten.",
+      "doc": "The \"+\" was asked to send a message, but there are no words to send or no circle or contact has that name."
+    },
     "plus_message_sent": {
       "text": "Gestuurd naar {{name}}.",
       "doc": "What the \"+\" says after a message from its card went to a circle: the circle's name."

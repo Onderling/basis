@@ -12,6 +12,7 @@ import { attachEntriesFor } from './attachEntries.js';
 import { catalogueManifests } from './manifestSources.js';
 import { renderGate } from '@onderling/app-manifest';
 import { listsGateRules, circleListsFor } from './circleGate.js';
+import { PASS_LINE_OP, passCard, passPlaces, passedWords } from './passLine.js';
 import { GATE_WORDS, helpWords, helpQuestionOpeners, askOpeners, referringWords, referringAround, leadWords, inCircleWords, circleMessageText } from './gateWords.js';
 import { answerHelp } from './help/helpAnswer.js';
 import { HELP_CIRCLE_ID } from './helpCircle.js';
@@ -336,11 +337,12 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
   const asked = word(line).toLowerCase();
   if (helpWords().has(asked.replace(/[!.?]+$/u, '') || asked)) return { kind: 'help', acts: acts.map((a) => a.id) };
   // a message to the circle ("stuur een bericht naar de kring: ik ben later"): always a card, every circle a place to send
-  // it (it reaches everyone); its yes hands the words to the one send of a circle line (`sendCircleLine`). No op.
+  // it (it reaches everyone); its yes runs `passLine`, as every line the "+" passes on (./passLine.js).
   const message = circleMessageText(line);
   if (message) {
     const places = (Array.isArray(circles) ? circles : []).filter((c) => c?.id && c.id !== HELP_CIRCLE_ID);
-    if (places.length) return { kind: 'circle', atOnce: false, circleId: null, to: places.map((c) => ({ circleId: c.id, name: c.name ?? '' })), command: null, message: { text: message } };
+    const card = passCard(line, { text: message }, passPlaces({ circles: places }));
+    if (card) return { kind: 'circle', atOnce: false, circleId: null, to: card.to, command: card.command, message: card.message };
   }
   const ownAct = plusRead(line, { acts, manifestsByOrigin, now });
   if (ownAct) return { kind: 'own', ...ownAct };
@@ -488,6 +490,7 @@ export function plusOwnLists(call) {
 
 /** The "+" card's button for one place the line may run: a circle by its name, the person's own lists as theirs. */
 export function plusCardLabel(t, to) {
+  if (to?.contactId) return t('circle.vandaag.plus_message_to', { name: to.name });
   return to?.own ? t('circle.vandaag.plus_card_mine') : t('circle.vandaag.plus_circle_in', { name: to?.name || t('circle.screens.untitled') });
 }
 
@@ -505,8 +508,8 @@ export function plusCardWords(card, { t } = {}) {
   const to = Array.isArray(card?.to) ? card.to : [];
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
   if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };
-  // a message to the circle: the message itself, the circle on its button
-  if (card?.message?.text) return { question: t('circle.vandaag.plus_message_ask', { text: card.message.text }), labelFor: (r) => plusCardLabel(t, r) };
+  // a message: the message itself, who gets it on each button
+  if (card?.message?.text) return { question: t(to.some((r) => r?.contactId) ? 'circle.vandaag.plus_message_ask_to' : 'circle.vandaag.plus_message_ask', { text: card.message.text }), labelFor: (r) => plusCardLabel(t, r) };
   // an appointment or a task for a circle: the line as that act, the circle (or the circles) on the buttons
   if (plusCardFirst(card?.command) && !isBoardPost(card?.command)) {
     const act = t(`circle.vandaag.plus_card_act.${card.command.appOrigin}_${card.command.opId}`);
@@ -550,8 +553,8 @@ export function plusCardNoLabel(card, { t }) {
 }
 
 export function plusDoneLine(result, { opId, args = {}, t } = {}) {
-  const looks = appearanceWords(result, { t });
-  if (looks) return looks;
+  const own = appearanceWords(result, { t }) ?? passedWords(result, { t });
+  if (own) return own;
   const said = replyLine(result, { opId, args, t });
   // ANY read that answers items (a list's entries, the own agenda's appointments, …) is said by its name and its lines,
   // empty as "nothing on it": a read the "+" ran never ends in "could not read that"
@@ -661,6 +664,8 @@ export function plusFollowUp(book, actId) {
  */
 export function plusCircleOp(command, circleId) {
   if (!command?.appOrigin || !command?.opId || typeof circleId !== 'string' || !circleId) return null;
+  // a line passed on names its place itself (a circle, a person or a bot), and runs as the person
+  if (command.opId === PASS_LINE_OP) return { app: command.appOrigin, opId: command.opId, args: { ...(command.args ?? {}), to: circleId } };
   // the person's own lists run AS the self ticked in the "+" (`own`: the shell's call with that self); a circle's as the person
   return { app: command.appOrigin, opId: command.opId, args: { ...(command.args ?? {}), circleId }, ...(circleId === OWN_DEVICES_SCOPE ? { own: true } : {}) };
 }

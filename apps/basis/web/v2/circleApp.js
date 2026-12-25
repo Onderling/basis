@@ -386,6 +386,7 @@ import { createAppDeliveryMap } from '../../src/v2/deliveryState.js';
 // Phase 2 — shared circle chat send primitives (optimistic event + best-effort fan-out), web + mobile.
 import { circleChatMessageEvent } from '@onderling/kring-host/circleBroadcast';
 import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../src/v2/circleLine.js';
+import { sendContactLine } from '../../src/v2/passLine.js';
 import { makeKeyEventLogSink, recipientAddrsFromRoster, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 // "only you" vs "whole circle" — message scope (a data property; the badge renders it).
 import { scopeForReply } from '../../src/v2/messageScope.js';
@@ -5187,7 +5188,7 @@ function showVandaagPlus({ edit = null } = {}) {
         // what no op shows (a proposal declined, a line placed nowhere) in the person's own record (ownActions.js)
         noteOwn: (e) => circleHouseholdAgent?.noteOwnAct?.(e),
         householdManifest: circleHouseholdAgent?.manifest, t, lang: currentLang(),
-        circles: plusCircles, ownListsOf: () => ownLists(), runInCircle: (command, circleId, _asSelf, door) => runInCircle(command, circleId, door),
+        circles: plusCircles, contacts: () => loadAllContacts(), ownListsOf: () => ownLists(), runInCircle: (command, circleId, _asSelf, door) => runInCircle(command, circleId, door),
         // who can read the route: on a company's, sensitive text is asked about first (`askSend`)
         ownRoute: () => circleOwnRoute(),
         // help's last line: the route that answers (the header's own line), read when help is asked (last: it holds a brace)
@@ -5273,18 +5274,6 @@ function showVandaagPlus({ edit = null } = {}) {
     onCircleRun: async (circleId) => {
       const card = circleCard; circleCard = null;
       if (!card) return;
-      // a message to the circle: the one send of a circle line (the composer's own two steps), no op (phone twin)
-      if (card.message?.text) {
-        const name = (card.to ?? []).find((r) => r?.circleId === circleId)?.name ?? '';
-        await plusDoorNow().exchange({ asSelf }, async () => {
-          sendCircleLine({ eventLog, rawCallSkill, deliveryStateMap, circleId, text: card.message.text,
-            signStatement: (cid, mid) => _peerAgent?.chatRail?.signEntry?.(cid, mid) ?? null });
-          done = t('circle.vandaag.plus_message_sent', { name }); error = null;
-          return { done };
-        });
-        paint();
-        return;
-      }
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
       await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; });   // the yes by the door of the line, as the no is
@@ -10739,6 +10728,14 @@ async function boot() {
         const th = agent.getParamValue?.(THEME_PARAM_KEY);
         if (th !== getThemePref()) stampTheme(th);
         agent.onAppearanceChanged?.(paintAppearance);
+        // a line passed on from the "+" goes out by the sends the two composers use (phone twin: CircleLauncherScreen)
+        agent.passLineBy?.({
+          circle: async (circleId, text) => {
+            sendCircleLine({ eventLog, rawCallSkill, deliveryStateMap, circleId, text, signStatement: (cid, mid) => _peerAgent?.chatRail?.signEntry?.(cid, mid) ?? null });
+            return { ok: true, name: (circlesCache ?? []).find((c) => c?.id === circleId)?.name ?? '' };
+          },
+          contact: async (contactId, text) => sendContactLine({ channel: circleContactChannel, rows: await loadAllContacts(), contactId, text, deliveryMap: deliveryStateMap }),
+        });
         const lg = agent.getParamValue?.('app.lang');
         // pre-boot cache of app.lang
         let cachedLang = null; try { cachedLang = localStorage.getItem(storageName('language')); } catch { /* no storage */ }

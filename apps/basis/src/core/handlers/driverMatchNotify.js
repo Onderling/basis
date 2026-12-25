@@ -16,7 +16,9 @@
  * holds end-to-end: a shared-tags match says the tags; a judge match says the judge's sentence.
  */
 
-import { matchProfileDrivers } from '@onderling/agent-registry';
+import { translatorOr } from '../../locales/translatorOr.js';
+import { matchProfileDrivers, defaultMatchMode } from '@onderling/agent-registry';
+import { withoutDeclined } from '../../v2/matchDeclines.js';   // what the person said "not for me" to, on this device
 import { postSide } from '../../v2/postSide.js';
 
 export { postSide };
@@ -34,28 +36,63 @@ export { postSide };
  * @param {boolean} [a.modelConsent=false]  the persona's word on a model judging its drivers (`modelConsentFor`);
  *                                          without a yes the judge is never called
  * @param {number} [a.minShared=1]
+ * @param {Function} [a.t]  the shell's translator: the reason is worded in the person's language
+ * @param {() => Promise<(key: string, kind: string) => string>} [a.getMatchModes]  the persona's "use for matching"
+ *   choice per driver in this circle (`matchModesOf`); absent = the kind's default
  * @returns {Promise<Array<object>>}  posts, each optionally carrying `resonance`
  */
-export async function annotateResonantPosts({ posts, getDrivers, judge, modelConsent = false, minShared = 1 } = {}) {
+export async function annotateResonantPosts({ posts, getDrivers, getMatchModes, getDeclines, judge, modelConsent = false, minShared = 1, t } = {}) {
   const list = Array.isArray(posts) ? posts : [];
   let drivers = {};
-  try { drivers = (await getDrivers?.()) ?? {}; } catch { drivers = {}; }
+  // a driver switched off for matching is not compared; a quiet one is, and shows here like any other
+  try { drivers = (await steered(getDrivers, getMatchModes)).drivers; } catch { drivers = {}; }
   if (!drivers || Object.keys(drivers).length === 0) return list;
+  const declines = await declinesOr(getDeclines);
   return Promise.all(list.map(async (p) => {
     let matches = [];
     try { matches = await matchProfileDrivers({ properties: drivers, item: p, side: postSide(p) ?? undefined, judge, modelConsent, minShared }); }
     catch { matches = []; }
-    return matches.length ? { ...p, resonance: { reason: matchReasonText(matches[0]), matches } } : p;
+    matches = withoutDeclined(matches, p?.id ?? null, declines);
+    return matches.length ? { ...p, resonance: { reason: matchReasonText(matches[0], t), matches } } : p;
   }));
 }
 
-/** Human reason for a single match — reused for the notification body. Deterministic, explainable. */
-export function matchReasonText(match) {
-  if (match?.reason?.kind === 'tags') return `you both care about: ${match.reason.tags.join(', ')}`;
-  // the category alone: weaker than a label, and said as such
-  if (match?.reason?.kind === 'category') return 'the same kind of help';
-  if (match?.reason?.kind === 'llm')  return match.reason.text || 'a resonant match';
-  return 'a resonant match';
+/** This device's "not for me" list, or null where there is none or it cannot be read (then nothing is filtered). */
+async function declinesOr(getDeclines) {
+  try { return typeof getDeclines === 'function' ? await getDeclines() : null; } catch { return null; }
+}
+
+/**
+ * My drivers as the person steers them: the ones switched OFF for matching left out, and the mode of each of the
+ * rest (`getMatchModes`, the persona's choice per circle; without it the kind's default, as outside any circle).
+ * @returns {Promise<{drivers: Record<string, object>, modeOf: (key: string, kind: string) => string}>}
+ */
+async function steered(getDrivers, getMatchModes) {
+  const all = (await getDrivers?.()) ?? {};
+  let modeOf = null;
+  try { modeOf = typeof getMatchModes === 'function' ? await getMatchModes() : null; } catch { modeOf = null; }
+  if (typeof modeOf !== 'function') modeOf = (_key, kind) => defaultMatchMode(kind);
+  const drivers = Object.fromEntries(Object.entries(all).filter(([key, d]) => modeOf(key, d?.kind) !== 'off'));
+  return { drivers, modeOf };
+}
+
+/**
+ * A match's reason as a locale key and its values. The WORDS are the locale's (`matchReasonText`): a shared label, the
+ * category alone (weaker than a label, and said as such), a judging model's own sentence, or that a model gave none.
+ * @returns {{key: string, vars: object}}
+ */
+export function matchReasonParts(match) {
+  const reason = match?.reason;
+  if (reason?.kind === 'tags') return { key: 'circle.match.reason_labels', vars: { labels: reason.tags.join(', ') } };
+  if (reason?.kind === 'category') return { key: 'circle.match.reason_category', vars: {} };
+  if (reason?.kind === 'llm' && reason.text) return { key: 'circle.match.reason_model', vars: { text: reason.text } };
+  return { key: 'circle.match.reason_model_unsaid', vars: {} };
+}
+
+/** The reason of a single match in the person's language: under a post, on a nearby ask, in the notification. */
+export function matchReasonText(match, t) {
+  const { key, vars } = matchReasonParts(match);
+  return translatorOr(t, 'driverMatchNotify.js')(key, vars);
 }
 
 /**
@@ -72,10 +109,10 @@ export function matchReasonText(match) {
  * @param {number} [a.minShared=1]
  * @returns {Promise<Array<object>>}
  */
-export async function evaluateItemForDrivers({ item, side, getDrivers, judge, modelConsent = false, minShared = 1 } = {}) {
+export async function evaluateItemForDrivers({ item, side, getDrivers, getMatchModes, judge, modelConsent = false, minShared = 1 } = {}) {
   if (!item || typeof getDrivers !== 'function') return [];
   let drivers = {};
-  try { drivers = (await getDrivers()) ?? {}; } catch { return []; }
+  try { drivers = (await steered(getDrivers, getMatchModes)).drivers; } catch { return []; }
   if (!drivers || Object.keys(drivers).length === 0) return [];
   try { return await matchProfileDrivers({ properties: drivers, item, side: side ?? postSide(item) ?? undefined, judge, modelConsent, minShared }); }
   catch { return []; }
@@ -97,22 +134,28 @@ export async function evaluateItemForDrivers({ item, side, getDrivers, judge, mo
  * @param {number} [a.minShared=1]
  * @returns {Promise<{notified:boolean, matches:Array<object>}>}
  */
-export async function notifyIfResonant({ item, getDrivers, notify, judge, modelConsent = false, minShared = 1 } = {}) {
-  const matches = await evaluateItemForDrivers({ item, getDrivers, judge, modelConsent, minShared });
-  // a match on the category alone is shown under the post, it never notifies
-  const strong = matches.filter((m) => !m.weak);
+export async function notifyIfResonant({ item, getDrivers, getMatchModes, getDeclines, notify, judge, modelConsent = false, minShared = 1, t } = {}) {
+  // the modes are read once and used for both: which drivers are compared, and which of the matches may notify
+  let modeOf = (_key, kind) => defaultMatchMode(kind);
+  try { const m = typeof getMatchModes === 'function' ? await getMatchModes() : null; if (typeof m === 'function') modeOf = m; } catch { /* the defaults hold */ }
+  const found = await evaluateItemForDrivers({ item, getDrivers, getMatchModes: async () => modeOf, judge, modelConsent, minShared });
+  // a post or a label the person said "not for me" to is not matched again
+  const matches = withoutDeclined(found, item?.id ?? item?.source?.requestId ?? null, await declinesOr(getDeclines));
+  // a match on the category alone is shown under the post, it never notifies; nor does a driver set to quiet
+  const strong = matches.filter((m) => !m.weak && modeOf(m.key, m.kind) === 'notify');
   if (!strong.length || typeof notify !== 'function') return { notified: false, matches };
   const top = strong[0];
   const itemTitle = item?.title ?? item?.text ?? '';
-  const reason = matchReasonText(top);
+  const reason = matchReasonText(top, t);
+  const title = String(itemTitle ?? '').slice(0, 48);
   try {
     notify({
       itemId: item?.id ?? item?.source?.requestId ?? null,
       itemTitle,
       matches,
       topReason: reason,
-      // Neutral, honest one-liner — names the resonance, invites (not forces) reaching out.
-      message: `✨ Something you might resonate with${itemTitle ? ` — “${String(itemTitle).slice(0, 48)}”` : ''} (${reason})`,
+      // one plain line: what arrived and why this phone thinks it fits; reaching out is the person's own step
+      message: translatorOr(t, 'driverMatchNotify.js')(title ? 'circle.match.notify' : 'circle.match.notify_untitled', { title, reason }),
     });
   } catch { /* a notify failure must not break feed ingestion */ }
   return { notified: true, matches };

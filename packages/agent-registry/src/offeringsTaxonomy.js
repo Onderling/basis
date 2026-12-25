@@ -11,8 +11,8 @@
 //
 // The JSON moved here from `packages/identity-resolver/src/` (: agent-registry is the
 // vocabulary-machinery home; attribute-charter keeps only its feedback-flavoured descriptors).
-// identity-resolver's offeringsMatch keeps its own dictionary (`tagNormalisation.json`) and now
-// imports the taxonomy from here via the literal-path subpath export
+// The word table (`offeringWords.js`) lives here too and is the ONE scorer of a category; identity-resolver's
+// offeringsMatch imports both from here via the literal-path subpath export
 // `@onderling/agent-registry/src/offeringsTaxonomy.js` (works under BOTH Node's exports map and
 // Metro's exports-OFF literal resolution — see docs/agent-notes-known-gotchas.md).
 //
@@ -20,6 +20,7 @@
 
 import { descriptor } from './propertyVocabulary.js';
 import { normalizeTag } from './drivers.js';
+import { categoryFor } from './offeringWords.js';
 import taxonomyJson from './offeringsTaxonomy.json' with { type: 'json' };
 
 /**
@@ -36,64 +37,24 @@ export const OFFERINGS_TAXONOMY = Object.freeze(taxonomyJson);
  */
 export const OFFERING_LADDER = Object.freeze(['category', 'full']);
 
-/** Words too common (NL/EN function words) to count as category-keyword evidence. */
-const STOPWORDS = new Set([
-  'en', 'de', 'het', 'een', 'voor', 'met', 'naar', 'van', 'wat', 'die', 'dat', 'niet',
-  'and', 'the', 'for', 'with', 'that', 'not', 'alles', 'hierboven', 'past', 'anything',
-  'does', 'fit', 'above', 'other', 'anders', 'kleine', 'small', 'samen', 'together',
-]);
-
-/** Lowercase word tokens (letters incl. accents + digits; hyphens split). */
-function tokenise(text) {
-  if (typeof text !== 'string' || !text) return [];
-  return text.toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter((w) => w.length >= 3 && !STOPWORDS.has(w));
-}
-
-/** The keyword set for one taxonomy category: id parts + label + hint words (nl + en). */
-function categoryKeywords(cat) {
-  const words = new Set(tokenise(String(cat?.id ?? '').replace(/-/g, ' ')));
-  for (const field of [cat?.label, cat?.hint]) {
-    for (const v of Object.values(field ?? {})) for (const w of tokenise(v)) words.add(w);
-  }
-  return words;
-}
-
 /**
- * Best-effort category for an open offering item — DETERMINISTIC tag/keyword scoring against the
- * taxonomy, no model. Per category: a tag equal to the category id scores 3; a tag or text word
- * found in the category's keyword set (id + label + hint words, NL+EN) scores 2 (tags) / 1
- * (text words); a tag sharing a ≥4-char substring with a keyword scores 1. Highest score wins;
- * ties resolve to taxonomy order; no evidence at all → `null` (callers keep the offering
- * uncategorised or ask the user to pick).
+ * Best-effort category for an open offering item, DETERMINISTIC, no model. A tag that IS a category id wins outright;
+ * otherwise the word table decides (`categoryFor` over the text and the tags, a hyphenated tag read by its parts): the
+ * category most of its known words belong to. A word the table does not know is no evidence, so no known word → `null`
+ * (callers keep the offering uncategorised or ask the user to pick). The categories' hint words are for people to read
+ * and score nothing: as a scorer they made "help" a word of Transport.
  *
  * @param {{text?:string, tags?:string[]}} item   an open offering (kind/extra fields ignored)
- * @param {{categories?:Array<{id:string,label?:object,hint?:object}>}} [taxonomy=OFFERINGS_TAXONOMY]
+ * @param {{categories?:Array<{id:string}>}} [taxonomy=OFFERINGS_TAXONOMY]
  * @returns {string|null} categoryId
  */
 export function deriveOfferingCategory(item = {}, taxonomy = OFFERINGS_TAXONOMY) {
-  const tags = new Set(
-    (Array.isArray(item?.tags) ? item.tags : []).map(normalizeTag).filter(Boolean),
-  );
-  const textWords = new Set(tokenise(typeof item?.text === 'string' ? item.text : ''));
-  const categories = Array.isArray(taxonomy?.categories) ? taxonomy.categories : [];
-
-  let best = null;
-  let bestScore = 0;
-  for (const cat of categories) {
-    const keywords = categoryKeywords(cat);
-    let score = 0;
-    for (const tag of tags) {
-      if (tag === cat.id) { score += 3; continue; }
-      if (keywords.has(tag)) { score += 2; continue; }
-      // hyphenated tags ('bicycle-repair') → try their parts, then loose substring overlap
-      const parts = tag.split('-').filter((p) => p.length >= 3 && !STOPWORDS.has(p));
-      if (parts.some((p) => keywords.has(p))) { score += 2; continue; }
-      if (tag.length >= 4 && [...keywords].some((k) => k.length >= 4 && (k.includes(tag) || tag.includes(k)))) score += 1;
-    }
-    for (const w of textWords) if (keywords.has(w)) score += 1;
-    if (score > bestScore) { best = cat.id; bestScore = score; }
-  }
-  return bestScore > 0 ? best : null;
+  const tags = (Array.isArray(item?.tags) ? item.tags : []).map(normalizeTag).filter(Boolean);
+  const picked = tags.find((tag) => isCategoryId(tag, taxonomy));
+  if (picked) return picked;
+  const words = [typeof item?.text === 'string' ? item.text : '', ...tags.map((tag) => tag.replace(/-/g, ' '))].join(' ');
+  const { categoryId } = categoryFor(words);
+  return isCategoryId(categoryId, taxonomy) ? categoryId : null;
 }
 
 /** Is `id` a category id of the given taxonomy? */

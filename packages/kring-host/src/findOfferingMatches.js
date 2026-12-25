@@ -14,11 +14,7 @@
  * integration (rendering the matches under a posted question + wiring
  * the [Ask]/[Skip] taps) lives in the follow-up.
  *
- * Scoring is intentionally simple at V0: case-folded token containment
- * with a small bonus for category / radius / openness signals.  Real
- * relevance signals (per-skill openness against the asker's circles,
- * status: actief/gepauzeerd, distance buckets) land when the substrate
- * declares them on a candidate; the helper is forward-compatible.
+ * The comparing itself is the caller's (`fits`): one comparison for the asker's phone and the offerer's.
  */
 
 import { MATCH_SOURCES } from './circleOfferings.js';
@@ -31,15 +27,18 @@ const STOPWORDS = new Set([
   // Dutch — every-day fillers.
   'de', 'het', 'een', 'en', 'is', 'in', 'op', 'van', 'voor', 'naar',
   'ik', 'jij', 'wij', 'mijn', 'jouw', 'iemand', 'wie', 'wat',
+  'met', 'te', 'om', 'aan', 'kan', 'wil', 'heb', 'heeft', 'graag', 'nodig', 'leen', 'lenen',
+  // words that say help is asked or given, not what the help is
+  'help', 'helpen', 'hulp', 'helping', 'need', 'needs', 'can', 'could', 'anyone', 'someone', 'love', 'like',
+  'zoek', 'zoeken', 'gezocht', 'looking', 'wanted', 'want',
 ]);
 
 // Parameter register (#36) — default offering-match result cap (scope:device, kind:internal).
 const MAX_RESULTS_DEFAULT = param({ key: 'circleHost.maxResults', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5 });
 
 /**
- * Tokenize free text → lowercased non-stopword tokens.  Exposed for
- * tests + so hosts can tokenize the query the same way before passing
- * to alternative scorers (e.g. embeddings later).
+ * The content words of a free text: lowercased, the filler words left out. This is the ONE list of filler words; the
+ * labels proposed to a person are made with it. It does not decide a match: that is `fits`, on labels.
  */
 export function tokenize(s) {
   if (typeof s !== 'string') return [];
@@ -49,11 +48,16 @@ export function tokenize(s) {
 }
 
 /**
- * Rank candidates against a free-text query.
+ * Rank candidates against a free-text query. WHETHER a query and an offering meet is not decided here: the caller
+ * hands in the one comparison (`fits`), the same one a person's own phone uses on what arrives, so the asker's phone
+ * and the offerer's phone never disagree. This function walks the roster, keeps the best offering per candidate and
+ * ranks.
  *
  * @param {object} args
  * @param {string} args.query                  user question text
- * @param {object[]} [args.members=[]]         circle members; each {webid|id, displayName|handle|label, offerings:[{text|label, category?, openness?}]} (legacy `skills` read-accepted)
+ * @param {(query: string, offering: {text: string, tags: string[]}) => ({score: number, words: string[]}|null)} args.fits
+ *   the comparison: null when the two do not meet, else a rank and the offering's words for what they share
+ * @param {object[]} [args.members=[]]         circle members; each {webid|id, displayName|handle|label, offerings:[{text|label, tags?}]} (legacy `skills` read-accepted)
  * @param {object[]} [args.agents=[]] agent participants; same offering shape
  * @param {object[]} [args.hopCandidates=[]] via-hop candidates; same offering shape
  * @param {number}   [args.maxResults]
@@ -61,13 +65,15 @@ export function tokenize(s) {
  */
 export function findOfferingMatches({
   query,
+  fits,
   members = [],
   agents = [],
   hopCandidates = [],
   maxResults = MAX_RESULTS_DEFAULT,
 } = {}) {
-  const queryTokens = tokenize(query);
-  if (queryTokens.length === 0) return [];
+  if (typeof fits !== 'function') throw new TypeError('findOfferingMatches: the caller hands in the comparison (fits)');
+  const asked = typeof query === 'string' ? query.trim() : '';
+  if (!asked) return [];
 
   const scoreOne = (cand, source) => {
     // Read-accept: new callers pass `offerings`; legacy callers pass `skills`.
@@ -78,16 +84,12 @@ export function findOfferingMatches({
     for (const sk of offerings) {
       const skillText = pickText(sk);
       if (!skillText) continue;
-      const skillTokens = tokenize(skillText);
-      const matched = queryTokens.filter((q) => skillTokens.includes(q));
-      if (matched.length === 0) continue;
-      // Base score: matched-token ratio against the query, +0.5 per
-      // matched token (so 2 matches beat 1 match in a short query),
-      // small floor so any match shows up.
-      const ratio = matched.length / queryTokens.length;
-      const score = ratio + matched.length * 0.5;
+      const hit = fits(asked, { text: skillText, tags: Array.isArray(sk?.tags) ? sk.tags : [] });
+      if (!hit || !Array.isArray(hit.words) || hit.words.length === 0) continue;
+      // Rank: the comparison's own score, +0.5 per shared label (two shared labels beat one).
+      const score = (Number(hit.score) || 0) + hit.words.length * 0.5;
       if (!best || score > best.score) {
-        best = { score, skill: skillText, matchedTokens: matched };
+        best = { score, skill: skillText, matchedTokens: hit.words };
       }
     }
     if (!best) return null;

@@ -13,12 +13,14 @@
  * foundation (REMAINING-WORK §4 E2 / S4).
  */
 
+import { notForMeChoices } from '../../src/v2/matchDeclines.js';   // what "not for me" can be said to under a match
 import { embedChipsOf, embedTypeLabelKey, shortRef, screenForEmbedType } from '../../src/v2/embedChips.js';
 import { buildAttachControl } from './attachControl.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { paintItemLine } from './itemDeliveryLine.js';
 import { NOTICEBOARD_INTENTS } from '../../src/v2/circlePinboardScope.js';
 import { renderOfferingMatches } from './circleOfferingMatches.js';
+import { labelChips, toggleLabel, postLabelArgs } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { closeRemovedButton } from './closeRemovedButton.js';
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -34,6 +36,10 @@ export function renderCircleNoticeboard(container, {
   draft = '',
   onDraft,
   onAction,
+  onSendAsk = null,         // (post, match, text) => the outcome line: Ask under a match sends a question (null: it opens the thread)
+  askStateOf = null,        // (post, match) => that button's state, kept by the host across repaints
+  // after a few "not for me" on one label: the offer to show that driver's matches quietly ({word}), or null
+  quietOffer = null,
   onIntent,
   attachment = null,        // the pending image attachment ({thumbnail, name}) or null
   onAttach,                 // (file) => void — host encodes + sets the pending attachment (the FILE entry's media pipeline)
@@ -100,6 +106,40 @@ export function renderCircleNoticeboard(container, {
   row.appendChild(post);
   composer.appendChild(row);
 
+  // the proposed labels as chips (the shared `labelChips`): on until tapped; the post carries the ones left on
+  let labelsOff = [];
+  const labelRow = document.createElement('div');
+  labelRow.className = 'cc-noticeboard__labels';
+  const paintLabels = () => {
+    const { chips, costKey } = labelChips({ text: input.value, off: labelsOff });
+    labelRow.replaceChildren();
+    if (chips.length) {
+      const title = document.createElement('span');
+      title.className = 'cc-noticeboard__labels-title';
+      title.textContent = tr('circle.labels.title');
+      labelRow.appendChild(title);
+    }
+    for (const c of chips) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `cc-btn cc-btn--quiet cc-noticeboard__label${c.on ? '' : ' cc-noticeboard__label--off'}`;
+      chip.textContent = c.label;
+      chip.setAttribute('aria-pressed', String(c.on));
+      chip.setAttribute('aria-label', tr(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label }));
+      chip.addEventListener('click', () => { labelsOff = toggleLabel(labelsOff, c.label); paintLabels(); });
+      labelRow.appendChild(chip);
+    }
+    if (costKey) {
+      const cost = document.createElement('span');
+      cost.className = 'cc-noticeboard__labels-cost';
+      cost.textContent = tr(costKey);
+      labelRow.appendChild(cost);
+    }
+  };
+  input.addEventListener('input', paintLabels);
+  paintLabels();
+  composer.appendChild(labelRow);
+
   // pending-attachment preview (thumbnail + remove).
   if (attachment && attachment.thumbnail) {
     const preview = document.createElement('div');
@@ -142,7 +182,7 @@ export function renderCircleNoticeboard(container, {
     if (!text && !attachment) return;   // an image-only post is valid
     // the field is NOT emptied here: the host clears it once the post landed (sendKeepingWords)
     const dueAt = due?.value ? Date.parse(due.value) : undefined;
-    if (typeof onPost === 'function') onPost({ intent, text, ...(Number.isFinite(dueAt) ? { dueAt } : {}) });
+    if (typeof onPost === 'function') onPost({ intent, text, ...(Number.isFinite(dueAt) ? { dueAt } : {}), ...postLabelArgs({ text, off: labelsOff }) });
   });
   if (readOnlyNote) {
     const note = document.createElement('div');
@@ -169,6 +209,25 @@ export function renderCircleNoticeboard(container, {
     empty.textContent = tr('circle.noticeboard.empty');
     container.appendChild(empty);
     return container;
+  }
+
+  // the offer after a few "not for me" on one label: show that driver's matches quietly in this circle
+  if (quietOffer?.word && typeof onAction === 'function') {
+    const offer = document.createElement('div');
+    offer.className = 'cc-noticeboard__quiet-offer';
+    const said = document.createElement('span');
+    said.textContent = tr('circle.match.quiet_offer', { label: quietOffer.word });
+    offer.appendChild(said);
+    for (const [key, accept] of [['quiet_offer_yes', true], ['quiet_offer_no', false]]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.accept = String(accept);
+      b.className = accept ? 'cc-btn cc-btn--primary' : 'cc-btn cc-btn--quiet';
+      b.textContent = tr(`circle.match.${key}`);
+      b.addEventListener('click', () => onAction({ action: 'quietOffer', accept }));
+      offer.appendChild(b);
+    }
+    container.appendChild(offer);
   }
 
   const list = document.createElement('ul');
@@ -245,6 +304,35 @@ export function renderCircleNoticeboard(container, {
       badge.className = 'cc-noticeboard__resonance';
       badge.textContent = `✨ ${tr('circle.noticeboard.resonates', { reason: p.resonance.reason })}`;
       li.appendChild(badge);
+      // "NOT FOR ME" under the match: this post only, or stop matching on a label it rests on. Kept on this device.
+      const choice = notForMeChoices(p);
+      if (choice && typeof onAction === 'function') {
+        const row = document.createElement('div');
+        row.className = 'cc-noticeboard__notforme';
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'cc-btn cc-btn--ghost cc-noticeboard__notforme-open';
+        open.textContent = tr('circle.match.not_for_me');
+        open.addEventListener('click', () => {
+          if (row.querySelector('.cc-noticeboard__notforme-choices')) return;
+          const choices = document.createElement('span');
+          choices.className = 'cc-noticeboard__notforme-choices';
+          const add = (label, word) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'cc-btn cc-btn--quiet cc-noticeboard__notforme-choice';
+            b.textContent = label;
+            if (word) b.dataset.word = word;
+            b.addEventListener('click', () => onAction({ action: 'notForMe', post: p, word }));
+            choices.appendChild(b);
+          };
+          add(tr('circle.match.not_this_post'), null);
+          for (const word of choice.words) add(tr('circle.match.stop_label', { label: word }), word);
+          row.appendChild(choices);
+        });
+        row.appendChild(open);
+        li.appendChild(row);
+      }
     }
 
     const meta = document.createElement('div');
@@ -273,15 +361,19 @@ export function renderCircleNoticeboard(container, {
     if (!p.mine) chip('mute', 'circle.noticeboard.action.mute', ' cc-noticeboard__chip--muted');
     li.appendChild(actions);
 
-    // who in this circle offers what I asked (`askMatchChoices`, on my own open ask only): Ask opens the contact
-    // thread, Skip hides the match on this device
+    // who in this circle offers what I asked (`askMatchChoices`, on my own open ask only): Ask sends them a question,
+    // Skip hides the match on this device
     if (p.mine && Array.isArray(p.matches) && p.matches.length) {
       const box = document.createElement('div');
       box.className = 'cc-noticeboard__matches';
       renderOfferingMatches(box, {
-        matches: p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human' })),
+        matches: p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human', away: m.away === true })),
         t,
         onAsk:  (row) => { if (typeof onAction === 'function') onAction({ action: 'askMatch', post: p, match: row.id }); },
+        ...(typeof onSendAsk === 'function' ? {
+          onSendAsk: (row, text) => onSendAsk(p, p.matches.find((m) => m.webid === row.id), text),
+          askStateOf: (row) => askStateOf(p, p.matches.find((m) => m.webid === row.id)),
+        } : {}),
         onSkip: (row) => { if (typeof onAction === 'function') onAction({ action: 'skipMatch', post: p, match: row.id }); },
       });
       li.appendChild(box);

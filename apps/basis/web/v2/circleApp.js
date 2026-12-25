@@ -184,6 +184,8 @@ import { buildConsentModel, installMapping } from '../../src/v2/extensionInstall
 import { createContactSkillRegistry } from '../../src/v2/contactSkillsLive.js';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRequestRows } from '../../src/v2/messageRequestAccept.js';
+import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
+import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
 import { contactSealMark } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
@@ -425,6 +427,8 @@ import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handler
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
 // drivers #5 (b) — flag noticeboard posts that resonate with my private drivers (on-device match).
 import { annotateResonantPosts } from '../../src/core/handlers/driverMatchNotify.js';
+import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
+import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 import { loadCircleStoragePod } from '../../src/v2/circleStoragePolicy.js';
 // connectivity — populate the app PeerGraph with the admin's per-transport
@@ -844,7 +848,7 @@ import { resolveCircleEmbedder } from '../../src/v2/embedPicker.js';
 import { quickCreateCircle } from '../../src/v2/circleCreate.js';
 import { setActiveCircle, getActiveCircle, subscribeActiveCircle } from '../../src/v2/activeCircle.js';
 import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
-import { buildFindExtras } from '@onderling/kring-host/findExtras';
+import { buildFindExtras } from '../../src/v2/offeringFit.js';
 import { executeBulkDispatch } from '../../src/bulkOps.js';
 import { mergeCirclePolicy, mergeMemberOverride, settingsSaveNeedsProposal, policyPatch } from '../../src/v2/circlePolicy.js';
 // Phase 4 §9 — the manifest-declared settings controls (transport-mode · relay endpoint · private-DM).
@@ -886,6 +890,7 @@ import { openerForIdentity } from '../../src/v2/sharedCopyOpener.js';
 import { renderCircleViewAs } from './circleViewAs.js';
 // §2 — the MEMBERS-tab card views + their shared reveal projections (member-persona / self-view).
 import { renderMemberPersonaCard, renderSelfViewCard } from './circleMemberCard.js';
+import { askStateIn, sendOfferingAsk } from '../../src/v2/offeringAskForm.js';
 import { memberPersonaView, selfViewSplit } from '../../src/v2/memberCards.js';
 import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
@@ -2427,6 +2432,8 @@ const {
 const contactThreads = new Map();
 // The matches I skipped under my own asks — this device only (localStorage), never the circle.
 const askMatchSkips = createAskMatchSkips(localStorageAskMatchSkipsIo());
+// What I said "not for me" to under a match (posts, labels): this device only, sealed, read by the matcher.
+const matchDeclines = createMatchDeclines(localStorageMatchDeclinesIo());
 let _activeContactThread = null; // { contactId, rerender } — set while a DM thread is on screen
 let circlePendingFollowUp = null;// a single-field needsForm awaiting the user's next message (conversational elicitation)
 let circlePendingFormFollowUp = null; // a 2+-field needsForm → inline multi-field form (mobile parity); cleared on submit
@@ -2660,6 +2667,8 @@ function buildCircleBot(agent) {
     authFor: agent.linkedTurnAuth ?? null,
     // a first message from someone the person did not choose is a request, decided before anything is kept
     messageRequests: agent.messageRequests ?? null,
+    // a question about what the person offers, or an answer to one they asked: judged behind that door, and the way out
+    offeringAsks: agent.offeringAsks ?? null,
     // what THIS device keeps of contact turns and of a file's bytes (Mij / My data → sync selection)
     selection: makeSyncSelection({ getParamValue: (k) => agent.getParamValue?.(k) }),
     localActor: LOCAL_ACTOR,
@@ -3370,8 +3379,11 @@ async function showContacts() {
   // first messages from people not chosen: the requests section at the top (only when there is one)
   let requests = [];
   try { requests = messageRequestRows((await rawCallSkill('pinboard', 'listMessageRequests', {}))?.requests ?? []); } catch { requests = []; }
+  // questions circle members put to me about what I offer: under the requests (only when there is one)
+  const questions = await loadOfferingAskRows({ callSkill: rawCallSkill, circleNameOf: (id) => (circlesCache ?? []).find((c) => c?.id === id)?.name ?? null });
   renderContactsRoster(rootEl, {
-    contacts, unread, t, requests,
+    contacts, unread, t, requests, questions,
+    onQuestion: async (id, verdict, text) => { await answerOfferingAsk({ callSkill: rawCallSkill, id, verdict, text }); showContacts().catch(() => {}); },
     onAccept: async (from) => {
       const r = await acceptMessageRequest({ callSkill: rawCallSkill, channel: circleContactChannel, from }).catch(() => null);
       if (r?.accepted && r.turns > 0) noteNewContactTurn(from, 'bot');   // the held turns are new: the tab and the row say so
@@ -3759,6 +3771,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
           ...(m.file ? { file: m.file } : {}),
           ...(m.returned ? { returned: true } : {}),
           ...(m.held ? { held: m.held } : {}),   // a turn held after a refusal: what it could not keep (heldNote.js)
+          ...offeringFieldsOf(m),   // a question about an offering, or its answer: the line above the words
         })).concat(notYetDurable);
       }
     } catch { /* best-effort — a rehydrate failure just shows an empty thread */ }
@@ -3826,6 +3839,10 @@ async function showContactThread(contactId, { draft = '' } = {}) {
     inputValue: thread.draft ?? '',
     face,
     resolvePicture: resolveFace,
+    // the remark on a question that could not go to the list, put away: off the stored turn, then off the screen
+    onDismissNote: (m) => {
+      circleContactChannel?.dismissNote?.(m.messageId)?.then?.((gone) => { if (gone) { delete m.held; rerender(); } })?.catch?.(() => {});
+    },
     messages: (() => {
       const room = ensureNearbyRoom();
       const pending = room?.pendingReachFrom?.(thread.peerAddr);
@@ -3945,19 +3962,19 @@ function replyTextFromResult(res) {
 // the contactId for a native peer); appends the other party's bubble and
 // re-renders if that thread is on screen. For a brand-new thread (someone DMs you
 // first), resolves their display name from the merged directory, best-effort.
-function onContactReply({ contactId: keyedBy, fromAddr, threadId, text, buttons, messageId, replyTo, ts, file }) {
+function onContactReply({ contactId: keyedBy, fromAddr, threadId, text, buttons, messageId, replyTo, ts, file, held, offeringAsk, offeringAnswer }) {
   // The PERSON, when the caller resolved one (Frits 2026-09-03: threads are keyed by identity, so the
   // same peer arriving over a second route joins the thread you already have with them). A bot reply
   // still routes by its echoed threadId; an unresolved sender still falls back to their address.
   const contactId = keyedBy
     ?? ((threadId && contactThreads.has(threadId)) ? threadId : fromAddr);
-  const painted = paintContactTurn({ contactId, fromAddr, origin: 'bot', text, buttons, messageId, replyTo, file, ts });
+  const painted = paintContactTurn({ contactId, fromAddr, origin: 'bot', text, buttons, messageId, replyTo, file, ts, held, offeringAsk, offeringAnswer });
   // Phase 2 (C3 / the G18 fix): persist the inbound turn so the thread is durable
   // in BOTH directions (dedup on messageId is shared with sendTurn's outbound). Persisting is also
   // what hands the turn to my OTHER DEVICES, so their thread reads the same as this one.
   // …and the persist decides whether THIS turn brought a hidden contact back: the bubble then carries the marker.
   try {
-    circleContactChannel?.persistInbound?.({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, file })
+    circleContactChannel?.persistInbound?.({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, file, held, offeringAsk, offeringAnswer })
       ?.then?.((r) => {
         if (r?.returned && painted) { painted.returned = true; if (_activeContactThread?.contactId === contactId) _activeContactThread.rerender(); }
         if (!r?.deduped) noteNewContactTurn(contactId, 'bot');
@@ -3979,19 +3996,20 @@ async function onOwnDeviceContactTurn(wire) {
     origin:    landed.origin,
     text: landed.text, buttons: landed.buttons, messageId: landed.messageId,
     replyTo: landed.replyTo, file: landed.file, returned: landed.returned, ts: landed.ts,
+    held: landed.held, offeringAsk: landed.offeringAsk, offeringAnswer: landed.offeringAnswer,
   });
   noteNewContactTurn(landed.contactId, landed.origin);   // stored already (the channel persisted before answering)
 }
 
 // The render half every arriving turn shares: put the bubble in its thread, paint if that thread is
 // on screen, and give a thread nobody has named yet a real name when the directory can supply one.
-function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageId, replyTo, file, returned, ts }) {
+function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageId, replyTo, file, returned, ts, held, offeringAsk, offeringAnswer }) {
   let thread = contactThreads.get(contactId);
   const isNew = !thread;
   if (isNew) { thread = { name: contactId, peerAddr: fromAddr, messages: [] }; contactThreads.set(contactId, thread); }
   // `file` — a received peer-wire file (photo, document) rides the turn; the thread is its durable home.
   // `returned` — this turn brought a hidden contact back; the renderer paints the marker above it.
-  const bubble = { origin, text, buttons, messageId, ...(replyTo ? { replyTo } : {}), ...(file ? { file } : {}), ...(returned ? { returned: true } : {}) };
+  const bubble = { origin, text, buttons, messageId, ...(replyTo ? { replyTo } : {}), ...(file ? { file } : {}), ...(returned ? { returned: true } : {}), ...(held ? { held } : {}), ...offeringFieldsOf({ offeringAsk, offeringAnswer }) };
   thread.messages.push(bubble);
   if (_activeContactThread?.contactId === contactId) {
     _activeContactThread.rerender();
@@ -7840,6 +7858,19 @@ async function openAboutMePanel(personaId) {
         try { await rawCallSkill('agents', 'setProfileDisclosure', { id: forPersonaId ?? (model.defaultId ?? 'default'), contextId, key, enabled }); } catch { /* */ }
         await draw();
       },
+      // the labels stopped with "not for me", and the way back (this device's list)
+      stoppedLabels: (await matchDeclines.read()).labels,
+      onResumeLabel: async (label) => { await matchDeclines.resumeLabel(label); await draw(); },
+      // "use for matching" for one driver in one circle: off · quiet · notify (the shared setMatchMode)
+      onSetMatchMode: async (circleId, key, mode, forPersonaId) => {
+        await setMatchMode({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, mode });
+        await draw();
+      },
+      // "people may ask me" about an offering this circle sees (the shared setMayAsk)
+      onSetMayAsk: async (circleId, key, on, forPersonaId) => {
+        await setMayAsk({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, on });
+        await draw();
+      },
       // personas#2 — push a persona's current disclosure for `contextId` up to the circle roster.
       onShareToCircle: (contextId, forPersonaId) => shareCircleRelease(contextId, forPersonaId),
     });
@@ -8329,6 +8360,7 @@ function showCircle(id, circle, policy) {
   let noticeboardPosts = [];
   let noticeboardIntent = 'ask';
   let noticeboardBusy = false;
+  let noticeboardQuietOffer = null;   // {driverKey, label, word} after a few "not for me" on one label, until answered
   let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
@@ -8443,6 +8475,11 @@ function showCircle(id, circle, policy) {
           posts:      noticeboardPosts,
           // the drivers of the self this device is in this circle (a persona's circle is the persona's)
           getDrivers: async () => (await rawCallSkill('agents', 'getProfileDrivers', { id: profileIdOfCircle(id) }))?.drivers ?? {},
+          // a driver that self switched off for matching in this circle is not compared
+          getMatchModes: () => matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id }),
+          // a post or a label I said "not for me" to is not shown as a match again
+          getDeclines: () => matchDeclines.read(),
+          t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
     } catch { noticeboardPosts = []; }
@@ -8593,13 +8630,16 @@ function showCircle(id, circle, policy) {
     rerender();
   }
 
-  async function noticeboardPost({ intent, text, dueAt }) {
+  async function noticeboardPost({ intent, text, dueAt, requiredSkills, categoryId }) {
     noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
     const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
       intent, text,
       ...(dueAt ? { dueAt } : {}),
+      // the labels the person left on and their category (the composer's chips, `postLabelArgs`)
+      ...(Array.isArray(requiredSkills) && requiredSkills.length ? { requiredSkills } : {}),
+      ...(categoryId ? { categoryId } : {}),
       ...(pending ? { attachments: [pending.encoded] } : {}),
     }));
     // consumed when it landed; on a refusal the words and the image stay so the person can post again
@@ -8697,7 +8737,7 @@ function showCircle(id, circle, policy) {
       show: (uri, st) => { if (paint) paint(uri, st); else paint = showImageModal(uri, st); } });
   }
 
-  async function noticeboardAction({ action, post, responder = null, match = null }) {
+  async function noticeboardAction({ action, post, responder = null, match = null, word = null, accept = false }) {
     // Opened AFTER the board reload below — the reload repaints the circle view, and a thread opened
     // before it was painted over the instant it appeared (browser story 4 found it).
     let openThreadWith = null;
@@ -8727,7 +8767,7 @@ function showCircle(id, circle, policy) {
       } else if (action === 'markReturned') {
         toldTap(await pinboardCall('pinboard', 'markReturned', { requestId: post.id }, { door: 'tap' }));
       } else if (action === 'askMatch' && match) {
-        // Ask: the contact thread with the person who offers it (nothing is sent until I write)
+        // the contact thread with the person who offers it: after a question was sent, or where none can be
         const choice = (post.matches ?? []).find((m) => m.webid === match);
         const threadId = askMatchThreadId(choice, { identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
         if (threadId) {
@@ -8737,6 +8777,14 @@ function showCircle(id, circle, policy) {
         return;
       } else if (action === 'skipMatch' && match) {
         await askMatchSkips.add(post.id, match);
+      } else if (action === 'notForMe') {
+        // this post only, or (with a word) no more matches on that label; after a few it offers the quiet setting
+        const modeOf = await matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id });
+        noticeboardQuietOffer = (await sayNotForMe({ declines: matchDeclines, post, word, modeOf })).offerQuiet;
+      } else if (action === 'quietOffer') {
+        const offer = noticeboardQuietOffer;
+        noticeboardQuietOffer = null;
+        if (accept && offer) await setMatchMode({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id, key: offer.driverKey, mode: 'quiet' });
       } else if (action === 'accept' && responder) {
         toldTap(await pinboardCall('pinboard', 'acceptResponder', { requestId: post.id, responderWebid: responder }, { door: 'tap' }));
       } else if (action === 'mute') {
@@ -8944,6 +8992,12 @@ function showCircle(id, circle, policy) {
         draft:    noticeboardDraft,
         onDraft:  (v) => { noticeboardDraft = v; },
         onAction: noticeboardAction,
+        quietOffer: noticeboardQuietOffer,
+        // Ask under a match: a question to that member about what they offer, my ask's own words to start with
+        ...(_peerAgent?.offeringAsks?.ask ? {
+          onSendAsk: (post, m, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: m.webid, offering: m.offering, text }),
+          askStateOf: (post, m) => askStateIn(offeringAskStates, `${id}|${post.id}|${m.webid}|${m.offering}`, { text: post.text ?? '' }),
+        } : {}),
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME
         // resolved media composition (`circleMedia` = getCircleMediaComposition(id, policy))
@@ -9673,6 +9727,8 @@ function showAdvisor(id) {
 // viewer (me) may see of THAT member. The sees/hides split re-runs the built
 // reveal rules (memberPersonaView → splitViewAsAttributes); this only fetches my
 // webid + the circle policy and draws the returned split.
+// the Ask buttons' states (what is typed, what was said), per circle, member and offering: this page's lifetime
+const offeringAskStates = new Map();
 async function showMemberPersona(id, member) {
   if (!member) { showDetail(id); return; }
   const policy = (await policyStore.get(id))?.revealPolicy ?? 'pairwise';
@@ -9685,6 +9741,14 @@ async function showMemberPersona(id, member) {
   const resolvePicture = makeCirclePictureResolver(_comp?.mediaGateway?.opener);
   renderMemberPersonaCard(rootEl, {
     member, split, t, onBack: () => showDetail(id), resolvePicture,
+    ...(_peerAgent?.offeringAsks?.ask && member.circleAddress && member.id !== myWebid ? {
+      onSendAsk: (o, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: member.id, offering: o.text, text }),
+      askStateOf: (o) => askStateIn(offeringAskStates, `${id}|card|${member.id}|${o.key}`),
+      onOpenThread: () => {
+        const threadId = askMatchThreadId({ address: member.circleAddress }, { identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
+        if (threadId) showContactThread(threadId);
+      },
+    } : {}),
     // §8 — file a report against this member (goes to the circle's admins).
     onReport: (m) => {
       const ref = m?.webid || m?.id;
@@ -10861,6 +10925,8 @@ async function boot() {
         sharedWithMeStore,
         // a noticeboard post from another member lands through the items lane; the hook bridges it into pinboard's index
         noticeboardLanded: true,
+        t,   // a match's notification is stored worded
+        getMatchDeclines: () => matchDeclines.read(),   // a label I stopped does not notify
         addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
         logger: console,
         lanes: {

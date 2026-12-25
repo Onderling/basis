@@ -148,6 +148,7 @@ import { makeRulesUpdateEmitter } from '../../v2/rulesUpdateLane.js';
 import { makePolicyUpdateEmitter, denyWinsMerge, POLICY_UPDATE_KIND } from '../../v2/policyUpdateLane.js';
 import { normalizeCirclePolicy, decisionClassFor } from '../../v2/circlePolicy.js';
 import { chainOfBodies, judgePolicyChain, membershipGateFor, proposalsOn } from '../../v2/governanceReceiverGate.js';   // the governed gate's host half
+import { createOfferingAskSides } from '../../v2/offeringAskTurn.js';
 import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal says why
 import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
 import { personKeyAt, provenFounding } from '../../v2/creationProof.js';
@@ -205,24 +206,17 @@ import {
   setDisclosure as setDisclosurePolicy, forgetDisclosureKey,
   releasedValues as releaseFromPolicy,
   createDriver, isDriverValue,
-  driversFromProperties,
   effectiveDrivers,
   setCircleMembership as registrySetCircleMembership,
   removeCircleMembership as registryRemoveCircleMembership,
   circleMembershipsOf, chosenHandleOf,
   deviceDelegationOf, deviceDelegationsOf, profileHasOtherDevices, setDeviceDelegation as registrySetDeviceDelegation,
   ownedNodesOf, setOwnedNode, addPendingRevokes, clearPendingRevoke, pendingRevokesOf,
-  isRequestable,
-  effectiveProperties,
   profileFactsOf, withProfileFacts, factsDiffer, nextFactsAt, stampChangedFacts,
   firstMessagesOf, FIRST_MESSAGE_POLICIES, FIRST_MESSAGES_KEY, CIRCLE_MEMBERS_KEY, circleMembersMayWriteOf,
 } from '@onderling/agent-registry';
 import { personaPlusSettings } from './personaPlusSettings.js';
-// REQUESTABLE BRIDGE (host-wiring seam J6) — the recipient's per-circle task
-// surface (`createTaskStore`) + the convergence handler (`requestableSkillHandler`)
-// that mints a `request` task instead of executing an offering. Wired below onto the
-// live host agent as the `requestOffering` peer-facing dispatcher op.
-import { createTaskStore, requestableSkillHandler, memoryDataSource, createGenericAtomHandlers } from '@onderling/item-store';
+import { memoryDataSource, createGenericAtomHandlers } from '@onderling/item-store';
 import { matchProfileDrivers } from '@onderling/agent-registry';
 import { postSide } from '../../v2/postSide.js';
 import { isAwayNow } from '../../v2/memberAvailability.js';
@@ -2333,7 +2327,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       },
       // Personas — the PERSISTED per-context disclosure policy ("what this persona shares in circle X").
       // Merge via the pure disclosure setter, then re-register the FULL entry (preserves properties/key/grants).
-      setDisclosure: async ({ profileId, contextId, key, enabled, rung, matchable, requestable }) => {
+      setDisclosure: async ({ profileId, contextId, key, enabled, rung, matchable, requestable, matchMode }) => {
         const cur = await agentsRegistry.lookup(profileId);
         if (!cur) throw new Error(`setDisclosure: no such profile ${profileId}`);
         // Forward only the axes actually supplied (three independent axes);
@@ -2341,8 +2335,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         const patch = {};
         if (enabled !== undefined) patch.enabled = enabled;
         if (rung !== undefined) patch.rung = rung;
-        if (matchable !== undefined) patch.matchable = matchable;
-        if (requestable !== undefined) patch.requestable = requestable;
+        // the other axes, and the three-way "use for matching" choice: each only when it was handed in
+        for (const [axis, v] of Object.entries({ matchable, requestable, matchMode })) if (v !== undefined) patch[axis] = v;
         await agentsRegistry.register({ ...cur, disclosure: setDisclosurePolicy(cur.disclosure ?? { perContext: {} }, contextId, key, patch) });
         return { ok: true };
       },
@@ -2426,72 +2420,6 @@ export async function createRealHouseholdAgent(opts = {}) {
         }
       } catch (err) { console.warn('[enroll] delegation registry record deferred:', err?.message ?? err); }
     }
-
-    /* ─── REQUESTABLE BRIDGE — the HOST-WIRING seam #1 (NOTE-skills-vs-capabilities
-     * volleys 2–4 · journey J6) ─────────────────────────────────────────────────
-     * A peer (A) invokes a local member's REQUESTABLE offering (a skill-kind driver
-     * marked `requestable` in a circle's disclosure policy). The invocation does NOT
-     * execute the offering — it MINTS a `request` task in that circle ("A asks: …")
-     * that the recipient (B) then handles through the ordinary task lifecycle. That
-     * is the convergence: "a request to a human IS a task."
-     *
-     * Wired as a PEER-FACING dispatcher op — same direct-register pattern as
-     * `resolveContact`; `from` is the A2A caller (requester A). It is NOT
-     * on `manifest.js` (this is an agent-to-agent op, not a local chat/web surface —
-     * exactly like resolveContact), so it carries NO coverage-snapshot entry.
-     *
-     * ARCHITECTURAL CHOICE — resolve the circle context at INVOCATION time inside the
-     * handler, NOT by pre-projecting one skill per offering onto the AgentCard. A
-     * member is in N circles with DIFFERENT requestable policies AND a different task
-     * store per circle, and invariant #6 is one-agent — so the single dispatcher takes
-     * `{ contextId, key }` and resolves the right policy + per-circle store per call.
-     * Pre-projecting N per-offering handlers would fan the one agent out per circle.
-     *
-     * DISCOVERY/ADVERTISEMENT stays a SEPARATE seam: `offeringsToSkillDefinitions`
-     * (@onderling/item-store) is the offering→AgentCard projector (NOTE volley 3) —
-     * deliberately NOT built in this pass. */
-    hostAgent.register('requestOffering', async ({ parts, from }) => {
-      try {
-        const args      = parts?.[0]?.data ?? {};
-        const contextId = String(args.contextId ?? '').trim();
-        const key       = String(args.key ?? '').trim();
-        if (!contextId || !key) return [DataPart({ ok: false, error: 'contextId-and-key-required' })];
-
-        // Persona for this context. No explicit persona↔circle binding exists in this
-        // factory yet, so default to the 'default' profile (the no-login pseudonym) —
-        // the same profile the rest of this block treats as this device's identity.
-        const profileId = 'default';
-        const self      = await agentsRegistry.lookup(profileId);
-
-        // THE GUARD — a non-requestable offering mints NOTHING.
-        if (!isRequestable(self?.disclosure ?? { perContext: {} }, contextId, key)) {
-          return [DataPart({ ok: false, error: 'not-requestable' })];
-        }
-
-        // Find the offering — a skill-kind driver on the persona. Registry `properties`
-        // are stored in the own/inherit envelope ({ mode, value }); resolve to EFFECTIVE
-        // (unwrapped) values before `driversFromProperties` reads the driver shapes.
-        const props  = effectiveProperties((id) => (id === profileId ? self : null), profileId, { defaultProfileId: 'default' });
-        const driver = driversFromProperties(props)[key];
-        if (!driver) return [DataPart({ ok: false, error: 'no-such-offering' })];
-        const offering = { key, ...driver };   // stamp the key for source-provenance legibility
-
-        // The recipient's task surface for THAT circle — the per-circle CircleItemStore
-        // (the established accessor, as the household wired path uses). `recipient` is this
-        // device's local household member webid — the same local webid the seed / calendar
-        // host ops use, so the minted task's `forMember` is legible alongside them.
-        const recipient = 'webid:local-demo-user';
-        const taskStore = createTaskStore(householdService.stores.getStore(contextId), {});
-
-        const res = await requestableSkillHandler({ taskStore, offering, recipient, contextId })({
-          from,
-          requestText: typeof args.requestText === 'string' ? args.requestText : undefined,
-        });
-        return [DataPart(res)];   // { created:true, taskId, status:'pending', task }
-      } catch (e) {
-        return [DataPart({ ok: false, error: e?.message ?? 'request-failed' })];
-      }
-    }, { visibility: 'authenticated' });
   }
 
   // v0.5 — snapshot factory for the J7 embed primitive. Consumed by
@@ -4034,7 +3962,16 @@ export async function createRealHouseholdAgent(opts = {}) {
       const to = await sealTargetFor(peerAddr);
       return to ? { sealed: 'person', to } : { sealed: 'device' };
     },
-    sealFor: async (peerAddr, content) => {
+    // `circleId`: a turn inside that circle is sealed FROM the persona I am there, to the key that member's row there
+    // names: another persona's key on it would tell them who else I am
+    sealFor: async (peerAddr, content, { circleId = null } = {}) => {
+      if (circleId) {
+        const pk = personas.get(profileIdOf(circleId))?.personKey ?? null;
+        const to = pk?.seed ? (await memberRowOf(circleId, peerAddr))?.personKey ?? null : null;
+        if (!to?.pubKey || !Number.isInteger(to.version)) return null;
+        const box = await sealToPersonKey(pk.seed, to.pubKey, content);
+        return { to: { version: to.version, pubKey: to.pubKey }, from: { version: pk.version, pubKey: personKeyPubKeyB64(pk.seed) }, sealed: box.sealed, nonce: box.nonce };
+      }
       // to a contact filed under a PERSONA: sealed FROM that persona's person key (never the default's)
       const self = await contactSelf(peerAddr).catch(() => null);
       const pk = self?.personaId ? personas.get(self.personaId)?.personKey : null;
@@ -7238,6 +7175,21 @@ export async function createRealHouseholdAgent(opts = {}) {
       return (await matchProfileDrivers({ properties: offerings, item: post, side: postSide(post) ?? undefined })).length > 0;
     } catch { return false; }
   };
+  // QUESTIONS ABOUT WHAT THIS PERSON OFFERS, both sides, over this agent's own reads (offeringAskTurn.js). Closures, no op:
+  // nothing on the wire or in a surface can put a row in the list past the checks.
+  const offeringAsks = createOfferingAskSides({
+    asks: () => pinboardAgentRef.current.bundle.offeringAsks,
+    myAddressIn: (circleId) => circleAddressFor(circleId),
+    myCircles: async () => ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))),
+    memberIn: (circleId, who) => memberRowOf(circleId, who),
+    personaIn: (circleId) => profileIdOf(circleId),
+    driversOf: async (pid) => (await callSkill('agents', 'getProfileDrivers', { id: pid }))?.drivers ?? {},
+    policyOf: async (pid) => (await agentsRegistryRef?.lookup?.(pid))?.disclosure ?? null,
+    acceptWords: (offering) => agentT('circle.contacts.questions.accept_words', { offering }),
+    declineWords: (offering) => agentT('circle.contacts.questions.decline_words', { offering }),
+    canSeal: async (circleId, address) => !!(await contactSeal.sealFor(address, { text: '' }, { circleId })),
+    refused: (reason) => processRefusalLog().note({ tag: 'door', lane: 'contact', check: 'offering-ask', reason }),
+  });
   const pinboardAgent = await createBrowserPinboardAgent({ ...assertPinboardHostBindings({
     matchesMine,
     bus,
@@ -8768,6 +8720,12 @@ export async function createRealHouseholdAgent(opts = {}) {
         tellMyRostersWhatISay()
           .then((r) => console.info(`[member-props] ${r?.error ? r.error : `told ${r.emitted.length} circle(s)${r.unchanged.length ? `, ${r.unchanged.length} unchanged` : ''}${r.failed.length ? `, FAILED in ${r.failed.map((c) => String(c).slice(0, 12)).join(' ')}` : ''}`}`))
           .catch((err) => console.warn(`[member-props] not every roster was told: ${err?.message ?? err}`));
+      }
+      // AN ANSWER TO A QUESTION ABOUT WHAT I OFFER goes to who asked, whichever surface gave it (the list, the slash
+      // command): the state is on the row, a quiet decline sends nothing. `told`: false = the row says so but it did not leave.
+      if (realOpId === 'decideOfferingAsk' && out?.ask) {
+        const told = await offeringAsks.tell(out.ask, { verdict: realArgs?.verdict ?? null });
+        if (told !== null) return { ...out, told };
       }
       // LEAVING a circle takes it off the profile (a restore must not re-open it) and tells the person's other devices
       // (2026-09-22): each still in it leaves too. A leave that FOLLOWS a sibling's tells nobody — the sibling did.
@@ -10427,6 +10385,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       const rows = (await Promise.all([...personas.keys()].map((pid) => deviceSiblingRowsOf(pid).catch(() => [])))).flat();
       return rows.some((d) => d?.address === address);
     },
+    // questions about what this person offers, and the ones they asked others (offeringAskTurn.js): what the contact
+    // channel hands an arriving typed turn to, behind its door
+    offeringAsks,
     messageRequests: Object.freeze({
       // BLOCKED (Frits 2026-11-12: a block is about direct contact): on the block list by this address or any address the
       // resolver binds to the same person. Asked FIRST by the direct doors and by a direct send; never by circle traffic.

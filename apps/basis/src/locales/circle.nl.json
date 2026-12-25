@@ -3612,9 +3612,35 @@
       "text": "Wie biedt dit aan",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Vragen (afwezig: kan een dag duren)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Je vraag",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Verstuurd. Het antwoord komt bij je berichten.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Niet verstuurd. Het kan nu niet privé naar deze persoon. Probeer het later nog eens.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Niet verstuurd. Probeer het later nog eens.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open het gesprek",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Vragen",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Overslaan",
@@ -4716,6 +4742,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "Biedt aan",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "Wat dit lid aan jou heeft laten zien.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -7104,6 +7134,30 @@
       "doc": "A door at the foot of Contacten: the people this device blocks, and the one place a block is undone."
     },
     "held": {
+      "ask_off": {
+        "text": "Dit was een vraag over iets wat je aanbiedt, maar daarover neem je in die kring geen vragen aan.",
+        "doc": "Remark on a message that was a question about something the person offers, while questions about it are off (or it is not shown in that circle). Only the person sees it."
+      },
+      "ask_unknown": {
+        "text": "Dit was een vraag over iets wat je niet aanbiedt.",
+        "doc": "Remark on a message that was a question about something the person does not offer (any more). Only the person sees it."
+      },
+      "ask_elsewhere": {
+        "text": "Dit was een vraag over iets wat je aanbiedt, maar niet uit een kring die jullie delen.",
+        "doc": "Remark on a message that was a question naming a circle the sender and the person do not share, or not sent through it."
+      },
+      "ask_unsealed": {
+        "text": "Dit was een vraag over iets dat je aanbiedt. Die kwam niet verzegeld binnen en staat daarom niet in je lijst.",
+        "doc": "Remark on a message that was a question about an offering which did not come sealed to the person."
+      },
+      "ask_not_kept": {
+        "text": "Dit was een vraag over iets wat je aanbiedt. Die kon niet op je lijst.",
+        "doc": "Remark on a message that was a question the list could not take (it is full, or keeping it failed)."
+      },
+      "dismiss": {
+        "text": "Weghalen",
+        "doc": "Button beside such a remark on a question: takes the remark away. The message stays."
+      },
       "cut": {
         "text": "Dit bericht was te lang en is ingekort."
       },
@@ -7142,6 +7196,108 @@
       "ignored_fold": {
         "text": "Genegeerd ({{n}})",
         "doc": "The fold holding ignored requests. {{n}} is how many."
+      }
+    },
+    "questions": {
+      "turn": {
+        "asks": {
+          "text": "Vraag over: {{offering}}",
+          "doc": "Line above the words of a question that arrived. {{offering}} is what it is about."
+        },
+        "asked": {
+          "text": "Jouw vraag over: {{offering}}",
+          "doc": "Line above the words of a question the person sent."
+        },
+        "accepted": {
+          "text": "Aangenomen: {{offering}}",
+          "doc": "Line above the words of the message that accepts a question."
+        },
+        "declined": {
+          "text": "Afgewezen: {{offering}}",
+          "doc": "Line above the words of the message that declines a question."
+        },
+        "answered": {
+          "text": "Antwoord over: {{offering}}",
+          "doc": "Line above the words of the message that answers a question."
+        }
+      },
+      "decline_words": {
+        "text": "Nee, helaas: {{offering}}.",
+        "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "accept_words": {
+        "text": "Ja, dat is goed: {{offering}}.",
+        "doc": "The message the asker gets when the person accepts their question. {{offering}} is what it was about."
+      },
+      "not_told": {
+        "text": "Je antwoord kon niet worden verstuurd. De ander heeft het niet.",
+        "doc": "Under a question whose answer could not be sent: the answer is kept here, the asker does not have it."
+      },
+      "title": {
+        "text": "Vragen over wat je aanbiedt",
+        "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
+      },
+      "from": {
+        "text": "{{name}}, in {{circle}}",
+        "doc": "A question row: who asked and in which circle. {{name}} is the name they chose in that circle, {{circle}} the circle's name."
+      },
+      "from_name": {
+        "text": "{{name}}",
+        "doc": "A question row when this device has no name for the circle: who asked only."
+      },
+      "from_unnamed": {
+        "text": "Iemand in {{circle}}",
+        "doc": "A question row when this device has no name for who asked: the circle only. Never their key."
+      },
+      "from_unknown": {
+        "text": "Iemand in een van je kringen",
+        "doc": "A question row when this device has a name for neither the asker nor the circle."
+      },
+      "about": {
+        "text": "Over: {{offering}}",
+        "doc": "A question row: which offering the question is about. {{offering}} is the start of the offering's own text."
+      },
+      "accept": {
+        "text": "Aannemen",
+        "doc": "Button on an open question: the person takes it on."
+      },
+      "answer": {
+        "text": "Beantwoorden",
+        "doc": "Button on an open or accepted question: opens a field for the person's answer."
+      },
+      "decline-told": {
+        "text": "Afwijzen en laten weten",
+        "doc": "Button on an open question: the person turns it down, and who asked gets a message saying so."
+      },
+      "decline": {
+        "text": "Stil afwijzen",
+        "doc": "Button on an open question: the person turns it down and nothing is sent."
+      },
+      "answer_hint": {
+        "text": "Je antwoord",
+        "doc": "Placeholder of the answer field under a question."
+      },
+      "answer_done": {
+        "text": "Versturen",
+        "doc": "Button beside the answer field: keeps the answer with the question and sends it to who asked."
+      },
+      "your_answer": {
+        "text": "Je antwoord: {{answer}}",
+        "doc": "Under an answered question: what the person answered."
+      },
+      "state": {
+        "accepted": {
+          "text": "Aangenomen",
+          "doc": "State line of a question the person accepted."
+        },
+        "answered": {
+          "text": "Beantwoord",
+          "doc": "State line of a question the person answered."
+        },
+        "declined": {
+          "text": "Afgewezen",
+          "doc": "State line of a question the person declined."
+        }
       }
     },
     "wire_older": {
@@ -8916,7 +9072,135 @@
       "doc": "Governance settings — heading over the per-action decision-class controls (admin-only)."
     }
   },
+  "labels": {
+    "title": {
+      "text": "Labels waarmee de telefoon van een ander dit vindt. Tik op een label om het weg te laten.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for and how to drop one."
+    },
+    "none_cost": {
+      "text": "Zonder label vindt een telefoon dit alleen met een model op het eigen apparaat van de eigenaar.",
+      "doc": "the label chips: shown when no label is left, so skipping says what it costs."
+    },
+    "chip_on": {
+      "text": "Label {{label}}, in gebruik. Tik om het weg te laten.",
+      "doc": "the label chips: a screen reader's words for a chip that is on."
+    },
+    "chip_off": {
+      "text": "Label {{label}}, weggelaten. Tik om het te gebruiken.",
+      "doc": "the label chips: a screen reader's words for a chip that is off."
+    }
+  },
+  "match": {
+    "not_for_me": {
+      "text": "niets voor mij",
+      "doc": "noticeboard — small button under a post matched with my own offerings or interests; opens the two answers."
+    },
+    "not_this_post": {
+      "text": "alleen dit bericht",
+      "doc": "noticeboard — answer to 'not for me': this post is not shown as a match again; nothing else changes."
+    },
+    "stop_label": {
+      "text": "geen matches meer op ‘{{label}}’",
+      "doc": "noticeboard — answer to 'not for me': stop matching on this label, in every circle, until taken back in the profile."
+    },
+    "quiet_offer": {
+      "text": "Je zei een paar keer ‘niets voor mij’ bij berichten over ‘{{label}}’. Zulke matches voortaan stil tonen, zonder melding?",
+      "doc": "noticeboard — the offer after a few 'not for me' on one label: set that offering to quiet in this circle."
+    },
+    "quiet_offer_yes": {
+      "text": "Stil tonen",
+      "doc": "noticeboard — accept the quiet offer."
+    },
+    "quiet_offer_no": {
+      "text": "Zo laten",
+      "doc": "noticeboard — decline the quiet offer."
+    },
+    "stopped_title": {
+      "text": "Geen matches op deze labels",
+      "doc": "mij#circles — heading of the list of labels the person stopped matching on (this device)."
+    },
+    "stopped_resume": {
+      "text": "weer matchen op ‘{{label}}’",
+      "doc": "mij#circles — button that takes a stopped label back."
+    },
+    "reason_labels": {
+      "text": "jullie noemen allebei: {{labels}}",
+      "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."
+    },
+    "reason_category": {
+      "text": "hetzelfde soort hulp",
+      "doc": "a match's reason when only the category is shared: weaker than a label, never notified."
+    },
+    "reason_model": {
+      "text": "een model zegt: {{text}}",
+      "doc": "a match's reason when a model the person set judged it: the model's own sentence."
+    },
+    "reason_model_unsaid": {
+      "text": "een model ziet een overeenkomst en gaf geen reden",
+      "doc": "a match a model judged without giving a sentence."
+    },
+    "notify": {
+      "text": "Dit past misschien bij jou: “{{title}}” ({{reason}})",
+      "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
+    },
+    "notify_untitled": {
+      "text": "Dit past misschien bij jou ({{reason}})",
+      "doc": "the same notification for a post with no text (a picture only)."
+    }
+  },
   "mij": {
+    "asking_title": {
+      "text": "Mensen mogen mij vragen in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "Aan: een vraag erover van iemand uit deze kring komt in je lijst, met aannemen, beantwoorden en afwijzen. Uit: die komt tussen je berichten. Wie je kan schrijven verandert hier niet door.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "Mensen mogen mij vragen over: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "uit",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "aan",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
+    "matching_title": {
+      "text": "Gebruiken om te matchen in {{circle}}",
+      "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
+    },
+    "matching_note": {
+      "text": "Je telefoon vergelijkt deze met wat in deze kring wordt geplaatst. Daarvoor wordt niets verstuurd, en de kring ziet alleen wat je laat zien.",
+      "doc": "mij#circles — one line under the heading: what matching is and is not."
+    },
+    "matching_for": {
+      "text": "Gebruiken om te matchen: {{what}}",
+      "doc": "mij#circles — a screen reader's name for the three-way control of one row."
+    },
+    "matching_usual": {
+      "text": "niet gekozen: dit is het gebruikelijke",
+      "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
+    },
+    "match_mode": {
+      "off": {
+        "text": "uit",
+        "doc": "mij#circles — the three-way matching choice: this phone does not compare it."
+      },
+      "quiet": {
+        "text": "stil",
+        "doc": "mij#circles — the three-way matching choice: a match shows as a line under the post, no notification."
+      },
+      "notify": {
+        "text": "meld het mij",
+        "doc": "mij#circles — the three-way matching choice: a match also notifies."
+      }
+    },
     "called_here": {
       "text": "Hier heet je {{name}}",
       "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."

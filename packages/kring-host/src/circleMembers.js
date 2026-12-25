@@ -250,6 +250,8 @@ export function memberToViewAs(member) {
     // release like the name above) — never anything unreleased; the key is kept so a match names which one. Only when
     // there is one, so a plain row stays byte-identical.
     ...((() => { const o = releasedOfferings(m.personaProperties); return o.length ? { offerings: o } : {}; })()),
+    // AWAY, when they released an availability here and it says so: a question to them may wait. Only then.
+    ...((m.personaProperties?.availability?.state ?? m.personaProperties?.availability) === 'away' ? { away: true } : {}),
     // THE FACE — the picture this member released to this circle (a sealed media ref; the shell opens it with the
     // circle's opener). Only when released, so a row without one stays byte-identical.
     ...(m.personaProperties?.profilePicture && typeof m.personaProperties.profilePicture === 'object'

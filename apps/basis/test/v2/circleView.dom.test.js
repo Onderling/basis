@@ -719,6 +719,29 @@ describe('renderCircleView · noticeboard tab → noticeboard (S1 #1)', () => {
     expect(el.querySelector('.circle-view__composer')).toBeNull();
   });
 
+  // the view once copied the board's options by name, and three built things never reached a person
+  it('hands the board everything its host gives it: the kept words, the quiet offer, Ask under a match', () => {
+    const el = mount();
+    const onDraft = vi.fn(); const onAction = vi.fn();
+    const state = { open: false, text: 'boormachine?', busy: false, said: null };
+    renderCircleView(el, {
+      circle, rows, t, onSend: vi.fn(), tabs, activeTab: 'noticeboard',
+      noticeboard: {
+        posts: [{ id: 'p1', type: 'ask', text: 'boormachine?', mine: true, matches: [{ webid: 'w-bram', label: 'Bram', offering: 'boormachine uitlenen' }] }],
+        intent: 'ask', onPost: vi.fn(), onAction, draft: 'half een zin', onDraft, quietOffer: { word: 'gereedschap' },
+        onSendAsk: vi.fn(), askStateOf: () => state,
+      },
+    });
+    const input = el.querySelector('.cc-noticeboard__input');
+    expect(input.value).toBe('half een zin');
+    input.value = 'half een zin meer'; input.dispatchEvent(new Event('input'));
+    expect(onDraft).toHaveBeenCalledWith('half een zin meer');
+    expect(el.textContent).toContain('circle.match.quiet_offer');
+    el.querySelector('.circle-offering-matches__ask').click();
+    expect(el.querySelector('.cc-ask__field')?.value, 'Ask opens the field').toBe('boormachine?');
+    expect(onAction, 'and does not open the conversation').not.toHaveBeenCalled();
+  });
+
   it('paints nothing (not the conversation) when no noticeboard prop is supplied yet', () => {
     const el = mount();
     renderCircleView(el, { circle, rows, t, onSend: vi.fn(), tabs, activeTab: 'noticeboard' });

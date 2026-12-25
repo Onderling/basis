@@ -30,7 +30,7 @@ import { sentUnaskedRow } from './sentUnaskedRow.js';
 
 const FIRST_CONTACT_KEYS = new Set(FIRST_CONTACT_CONTROLS.map((c) => c.key));
 import { attributeKeys, bucketsFor } from '@onderling/attribute-charter';
-import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey, chosenHandleOf } from '@onderling/agent-registry';
+import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey, chosenHandleOf, circleMembershipsOf, onDeviceMatchMode, chosenMatchMode, isDisclosed, isRequestable } from '@onderling/agent-registry';
 
 /** The free-text "when" note of a structured availability value ({ state, when }), or null. */
 function availabilityWhen(value) {
@@ -333,11 +333,32 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
       // the name chosen for this circle only (the join's mask), off the record of the self that is in it: the person's
       // own view says what this circle calls them, where it is not the persona's name (one name everywhere otherwise)
       const chosenName = list.map((p) => chosenHandleOf(p, c.id)).find(Boolean) ?? null;
+      // "USE FOR MATCHING", a line per driver: the drivers of the self that is in this circle (a persona's circle is
+      // the persona's; its own drivers over the general ones), each with its value here and whether the person chose
+      // it or it is the kind's default. Listed whether the circle sees the driver or not: matching is not showing.
+      const self = list.find((p) => p.id !== defaultId && circleMembershipsOf(p)?.[c.id]) ?? dflt;
+      const selfDrivers = new Map(generalDrivers.map((d) => [d.key, d]));
+      if (self && self !== dflt) for (const d of driverEntries(self.properties ?? {})) selfDrivers.set(d.key, d);
+      const matching = self ? [...selfDrivers.values()].map((d) => ({
+        personaId: self.id,
+        key: d.key,
+        kind: d.kind,
+        text: d.text || d.tags.join(', '),
+        mode: onDeviceMatchMode(self.disclosure, c.id, d.key, d.kind),
+        chosen: chosenMatchMode(self.disclosure, c.id, d.key) != null,
+      })) : [];
+      // "PEOPLE MAY ASK ME", a line per offering this circle SEES: asking needs showing, so an offering that is not
+      // shown has no line
+      const asking = self ? [...selfDrivers.values()]
+        .filter((d) => d.kind === 'offering' && isDisclosed(self.disclosure, c.id, d.key))
+        .map((d) => ({ personaId: self.id, key: d.key, text: d.text || d.tags.join(', '), on: isRequestable(self.disclosure, c.id, d.key) })) : [];
       return {
         circleId: c.id,
         name: (typeof c.name === 'string' && c.name) ? c.name : c.id,
         chosenName,
         rows,
+        matching,
+        asking,
         addable,
         canWithdraw: rows.length === 0 && onLane,
         charter: normaliseCharter(c.charter),

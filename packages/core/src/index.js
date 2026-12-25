@@ -212,7 +212,7 @@ export { PERSON_KEY_KIND, personKeyFacts, isSelfPersonKeyStatement, foldPersonKe
 export { PERSON_KEY_VAULT_KEY, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, signWithPersonKey, personKeyAnnouncement, loadPersonKey, storePersonKey, signPersonKeyLink, verifyPersonKeyChain, personKeyLinkMessage, sealToPersonKey, openFromPersonKey } from './identity/personKey.js';   // the rotating person key: derivation, the sealed-vault entry, the announcement shape   // the person's current (rotating) key per circle — the person-key head
 // the byte helpers for payloads that travel in a QR code (the contact card, the circle invite): one packing for both
 export { b64urlFromBytes, bytesFromB64url, rawOfB64url, rawOfHex, hexFromBytes, leb, unleb, utf8Bytes, utf8String,
-         writeField, readFields, base32FromBytes, bytesFromBase32 } from './wire/fieldCodec.js';
+         writeField, readFields, base32FromBytes, bytesFromBase32, checksum, checkedBody, packValue, unpackValue } from './wire/fieldCodec.js';
 export { INVITE_SCHEME, encodeInviteUri, decodeInviteUri } from './wire/inviteWire.js';   // the circle invite a QR carries
 export { encode as b64encode,
          decode as b64decode }         from './crypto/b64.js';

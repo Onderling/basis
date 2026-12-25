@@ -117,6 +117,8 @@ async function setOwnModel(phonePort) {
  */
 async function makeSelf(name) {
   await openAboutMe();   // out of the settings screen setOwnModel leaves open, then the persona panel's Edit
+  // the panel paints its sections once the personas have loaded (before that it shows one line, no scroll)
+  await soon(by.id('mij-scroll'), 30_000);
   await waitFor(element(by.id('mij-new-persona'))).toBeVisible().whileElement(by.id('mij-scroll')).scroll(400, 'down');
   await pause(800);
   await element(by.id('mij-new-persona')).tap();

@@ -173,6 +173,13 @@ version does not wake a phone whose app is closed: messages come in when you ope
 What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
 has it".
 
+## What you share can be copied
+
+What you share in a circle, its members can copy and pass on. Basis cannot take it back. The app says this once, after
+the first message you send in a circle.
+
+What you do: share in a circle what you would tell its members in person.
+
 ## Files in a circle
 
 A picture or file you post in a circle, up to about 150 KB, is sent to every member's device once, sealed. A member

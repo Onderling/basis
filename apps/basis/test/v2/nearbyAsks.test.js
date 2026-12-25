@@ -89,6 +89,17 @@ describe('matching runs on the RESPONDER device', () => {
     expect(JSON.stringify(a)).toBe(before);         // …and the ask is untouched
   });
 
+  it('an ask is an ask: it meets what I offer, never what I am looking for myself (two seekers do not meet)', async () => {
+    const mine = async () => ({
+      pump: { kind: 'offering', text: 'I lend my bike pump', tags: ['fiets'] },
+      want: { kind: 'desire', text: 'looking for a bike', tags: ['fiets'] },
+    });
+    const r = await evaluateIncomingAsk({ ask: ask(), getDrivers: mine, now: at(0) });
+    expect(r.matches.map((m) => m.key)).toEqual(['pump']);
+    const seeker = await evaluateIncomingAsk({ ask: ask(), getDrivers: async () => ({ want: (await mine()).want }), now: at(0) });
+    expect(seeker).toMatchObject({ resonant: false, matches: [] });
+  });
+
   it('no overlap ⇒ no signal at all', async () => {
     const r = await evaluateIncomingAsk({ ask: ask(), getDrivers: drivers(['tuinieren']), now: at(0) });
     expect(r).toMatchObject({ resonant: false, reason: null, matches: [] });

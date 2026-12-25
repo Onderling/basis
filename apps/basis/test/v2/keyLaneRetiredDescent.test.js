@@ -26,7 +26,7 @@ const rosterSkill = (rows) => async (app, op) => {
   throw new Error(`unexpected callSkill ${app}.${op}`);
 };
 
-async function scene() {
+async function scene({ onUnknownSigner = null } = {}) {
   const old = await AgentIdentity.generate(new VaultMemory());
   const live = await AgentIdentity.generate(new VaultMemory());
   const me = await AgentIdentity.generate(new VaultMemory());
@@ -47,8 +47,9 @@ async function scene() {
     circleIdentityFor: async () => me,
     myRef: 'ref-me',
     callSkill: rosterSkill([admin, member]),   // the rail's own verifier, as the agent builds it
+    onUnknownSigner,
   });
-  return { rail, establish, grant, rotate, forged, old, sign };
+  return { rail, establish, grant, rotate, forged, old, sign, admin };
 }
 
 /** Deliver in `order`, as the fan does, one at a time: no catch-up. A version refused for want of its live descendant is
@@ -115,5 +116,27 @@ describe('a retired address\'s key statements bind when a live version descends 
     const stranger = await AgentIdentity.generate(new VaultMemory());
     await deliver(s.rail, [s.sign(stranger, 'key-rotate', evt(2, ['r-x']), null)]);
     expect(s.rail.keptAwaitingDescendant(CIRCLE)).toEqual([]);
+  });
+
+  it('a version signed by an address the member\'s row does not show yet is refused and SAID, once per arrival, so its circle is asked again; once the address is known it is taken', async () => {
+    const said = [];
+    const s = await scene({ onUnknownSigner: (circleId) => said.push(circleId) });
+    const next = await AgentIdentity.generate(new VaultMemory());
+    const early = s.sign(next, 'key-rotate', evt(2, ['r-admin', 'r-me']), null, [s.rotate.body.hash]);
+    expect((await s.rail.ingest(CIRCLE, early))?.ok ?? false).toBe(false);
+    expect(said).toEqual([CIRCLE]);
+    expect(s.rail.keptAwaitingDescendant(CIRCLE), 'the statement itself is not kept').toEqual([]);
+    s.admin.circleAddresses.push(next.pubKey);
+    expect((await s.rail.ingest(CIRCLE, early))?.ok, 'the copy that comes again').toBe(true);
+    expect(said, 'a statement that is taken says nothing').toEqual([CIRCLE]);
+  });
+
+  it('nothing is said for a version refused for another reason: a retired address\'s, or one a member who is no admin signed', async () => {
+    const said = [];
+    const s = await scene({ onUnknownSigner: (circleId) => said.push(circleId) });
+    await deliver(s.rail, [s.establish, s.forged]);
+    s.admin.role = 'member';
+    await deliver(s.rail, [s.rotate]);
+    expect(said).toEqual([]);
   });
 });

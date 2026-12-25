@@ -90,3 +90,52 @@ describe('annotateResonantPosts (#5b)', () => {
     expect(out[0].resonance?.reason).toBe('you both care about: sailing');
   });
 });
+
+describe('the seam reads the post\'s intent: which things meet', () => {
+  const mine = {
+    lend: createDriver({ kind: 'offering', text: 'I lend my hammer', tags: ['hamer'] }),
+    want: createDriver({ kind: 'desire', text: 'looking for a hammer', tags: ['hamer'] }),
+    wood: createDriver({ kind: 'hobby', text: 'woodwork', tags: ['hamer'] }),
+  };
+  const drivers = async () => mine;
+  const keysFor = async (item) => (await evaluateItemForDrivers({ item, getDrivers: drivers })).map((m) => m.key).sort();
+
+  it('postSide: a stored request seeks, an offer or a lend offers, an announcement is a topic, an untyped item states none', async () => {
+    const { postSide } = await import('../src/core/handlers/driverMatchNotify.js');
+    expect(postSide({ type: 'request', kind: 'borrow' })).toBe('seeks');
+    expect(postSide({ type: 'offer', kind: 'give' })).toBe('offers');
+    expect(postSide({ type: 'offer', kind: 'lend' })).toBe('offers');
+    expect(postSide({ type: 'post', postType: 'offer' })).toBe('offers');     // the agent's reply rows
+    expect(postSide({ type: 'ask' })).toBe('seeks');                           // a shell's board row (the board word)
+    expect(postSide({ type: 'lend' })).toBe('offers');
+    expect(postSide({ source: { type: 'request' } })).toBe('seeks');
+    expect(postSide({ type: 'announcement' })).toBe('topic');
+    expect(postSide({ text: 'no type at all', tags: ['x'] })).toBeNull();
+  });
+
+  it('an ask for a hammer meets my offering and my hobby, never my own wish for one (two seekers)', async () => {
+    expect(await keysFor({ id: 'p1', type: 'request', kind: 'borrow', text: 'hamer te leen?', tags: ['hamer'] })).toEqual(['lend', 'wood']);
+  });
+  it('an offer of a hammer meets my wish and my hobby, never my own offering', async () => {
+    expect(await keysFor({ id: 'p2', type: 'offer', kind: 'lend', text: 'hamer te leen', tags: ['hamer'] })).toEqual(['want', 'wood']);
+  });
+  it('the board marks the same posts the arriving path would (one reading of the side)', async () => {
+    const posts = [{ id: 'a', type: 'ask', text: 'hamer?', skillTags: ['hamer'] }, { id: 'b', type: 'offer', text: 'hamer', skillTags: ['hamer'] }];
+    const out = await annotateResonantPosts({ posts, getDrivers: async () => ({ want: mine.want }) });
+    expect(out[0].resonance).toBeUndefined();
+    expect(out[1].resonance.matches.map((m) => m.key)).toEqual(['want']);
+  });
+
+  it('a match on the category alone is worded as such and never notifies; the board still shows it', async () => {
+    const getOffer = async () => ({ fiets: { kind: 'offering', text: 'Fietsen maken', tags: ['fiets'], categoryId: 'vervoer' } });
+    const notify = vi.fn();
+    const item = { id: 'p3', type: 'request', text: 'iemand?', categoryId: 'vervoer' };
+    const res = await notifyIfResonant({ item, getDrivers: getOffer, notify });
+    expect(res.matches).toHaveLength(1);
+    expect(res.notified).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+    expect(matchReasonText(res.matches[0])).toBe('the same kind of help');
+    const [shown] = await annotateResonantPosts({ posts: [item], getDrivers: getOffer });
+    expect(shown.resonance.reason).toBe('the same kind of help');
+  });
+});

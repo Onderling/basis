@@ -3,6 +3,8 @@
     "doc": "Add a task; the rest of the line is its text.",
     "verbs": [
       "add",
+      "add task",
+      "add a task",
       "todo",
       "new task"
     ],

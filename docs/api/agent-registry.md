@@ -867,7 +867,7 @@ set is not fully enabled no higher preset can be either, so the scan stops there
 **Kind:** function · **Import:** `deriveSignature` from `'@onderling/agent-registry'`
 
 ```js
-deriveSignature({ text = '', tags = [] } = {})
+deriveSignature({ text = '', tags = [], side } = {})
 ```
 
 A "driver signature" is what an item carries for matching: `{ text, tags[] }` (#5 puts it on
@@ -877,12 +877,46 @@ questions/tasks). Normalises to the same tag space as a driver so overlap is sta
 
 - `sig` `{text?:string, tags?:string[]}`
 
+### `MATCH_SIDES`
+
+**Kind:** constant · **Import:** `MATCH_SIDES` from `'@onderling/agent-registry'`
+
+The side a post is on: it `seeks` something (an ask), it `offers` something (an offer, something to lend), or it is
+on a `topic` and does neither. A signature that states no side (a profile's matchable surface) is on none.
+
+### `driverSide`
+
+**Kind:** function · **Import:** `driverSide` from `'@onderling/agent-registry'`
+
+```js
+driverSide(kind)
+```
+
+The side a driver of mine is on, by its kind: what I offer, what I look for, or what I care about.
+
+### `mayMeet`
+
+**Kind:** function · **Import:** `mayMeet` from `'@onderling/agent-registry'`
+
+```js
+mayMeet(side, kind)
+```
+
+WHICH THINGS MEET. Opposite sides meet (an ask meets my offering; an offer meets what I look for); a post on a topic
+meets what I care about, whatever its side; two seekers never meet, nor two offerers. A signature with no side stated
+meets every kind.
+
+**Parameters**
+
+- `side` `string|undefined` — the signature's side (`MATCH_SIDES`), or none
+- `kind` `string` — the driver's kind
+
 ### `itemSignature`
 
 **Kind:** function · **Import:** `itemSignature` from `'@onderling/agent-registry'`
 
 ```js
-itemSignature(item)
+itemSignature(item, { side } = {})
 ```
 
 Derive a driver signature FROM an item. An item that carries an explicit `driverSignature`
@@ -892,13 +926,14 @@ Derive a driver signature FROM an item. An item that carries an explicit `driver
 **Parameters**
 
 - `item` `{driverSignature?:object, text?:string, title?:string, tags?:string[]}`
+- `[o]` `{side?: string}` — the side the post is on (`MATCH_SIDES`), as its caller reads it from the post's intent
 
 ### `matchProfileDrivers`
 
 **Kind:** function · **Import:** `matchProfileDrivers` from `'@onderling/agent-registry'`
 
 ```js
-matchProfileDrivers({ properties, item, judge, modelConsent = false, minShared = 1 } = {})
+matchProfileDrivers({ properties, item, side, judge, modelConsent = false, minShared = 1 } = {})
 ```
 
 Convenience bridge: match an item against the DRIVER properties held on a profile's property map
@@ -911,6 +946,7 @@ incoming feed item — the private drivers stay in the profile, on-device.
 - `a` `object`
 - `a.properties` `Record<string, any>` — the profile's full property map
 - `a.item` `object` — the incoming item (carries a driverSignature or text/tags)
+- `[a.side]` `string` — the side the item is on (`MATCH_SIDES`): an ask, an offer, a topic
 - `[a.judge]` `Function` — optional injected LLM judge
 - `[a.minShared=1]` `number`
 
@@ -991,24 +1027,36 @@ jaccard(a = [], b = [])
 
 Jaccard overlap ∈ [0,1] over two tag sets — used ONLY to RANK explainable matches, never to gate.
 
+### `fits`
+
+**Kind:** function · **Import:** `fits` from `'@onderling/agent-registry'`
+
+```js
+fits(signature, driver, { minShared = 1 } = {})
+```
+
+THE ONE COMPARISON: does this signature fit this driver, and why. Every caller that asks "do these two meet" asks
+here. Null when the two may not meet by their sides (`mayMeet`) or share nothing. A shared LABEL is the reason
+(`{kind:'tags'}`); the category alone is a weaker match (`weak`, `{kind:'category'}`): it is worded differently and
+never notifies. `score` (Jaccard) only ranks.
+
+**Parameters**
+
+- `signature` `{text?:string, tags?:string[], side?:string}`
+- `driver` `{kind:string, text:string, tags:string[], categoryId?:string}`
+- `[opts]` `{minShared?:number}`
+
+**Returns:** `{kind:string, score:number, sharedTags:string[], reason:object, weak?:true}|null`
+
 ### `scoreDriver`
 
 **Kind:** function · **Import:** `scoreDriver` from `'@onderling/agent-registry'`
 
 ```js
-scoreDriver(driver, signature, { minShared = 1 } = {})
+scoreDriver(driver, signature, opts = {})
 ```
 
-Deterministic score of ONE driver against a signature. Returns a match ONLY when they share at
-least `minShared` tags (the explainable signal); otherwise null. `score` (Jaccard) is for ranking.
-
-**Parameters**
-
-- `driver` `{kind:string, text:string, tags:string[]}`
-- `signature` `{text:string, tags:string[]}`
-- `[opts]` `{minShared?:number}`
-
-**Returns:** `{kind:string, score:number, sharedTags:string[], reason:{kind:'tags',tags:string[]}}|null`
+Deterministic score of ONE driver against a signature: `fits`, kept under its older name for its callers.
 
 ### `matchDrivers`
 

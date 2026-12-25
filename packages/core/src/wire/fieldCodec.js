@@ -9,6 +9,8 @@
  *                   base64url in byte mode), and every character is safe inside a URL query
  */
 
+import { parseUntrustedJson } from '../security/untrustedJson.js';
+
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const B64_INDEX = Object.fromEntries([...B64].map((ch, n) => [ch, n]));
 
@@ -159,4 +161,97 @@ export function bytesFromBase32(s) {
     if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
   }
   return out;
+}
+
+/**
+ * Fletcher-16 over a body, as two bytes to append: a code cut or altered in transit is refused whole, not read in part
+ * (a cut between two fields would otherwise still parse).
+ */
+export function checksum(bytes) {
+  let a = 0; let b = 0;
+  for (let i = 0; i < bytes.length; i++) { a = (a + bytes[i]) % 255; b = (b + a) % 255; }
+  return [b, a];
+}
+
+/** The body without its two checksum bytes, or null when they do not match. */
+export function checkedBody(bytes) {
+  if (!bytes || bytes.length < 3) return null;
+  const body = Array.from(bytes.slice(0, -2));
+  const [b, a] = checksum(body);
+  return bytes[bytes.length - 2] === b && bytes[bytes.length - 1] === a ? body : null;
+}
+
+// ── a whole value, packed: for a payload with lists (add a device carries one record per circle) ─────────────────
+
+const V = Object.freeze({ NULL: 0, TRUE: 1, FALSE: 2, UINT: 3, HEX: 4, B64: 5, TEXT: 6, LIST: 7, OBJECT: 8, JSON: 9 });
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_DEPTH = 16;
+
+/**
+ * Pack any JSON value losslessly: a key or an id costs its bytes (raw hex / base64url), a whole number LEB128, the
+ * rest UTF-8. Whatever is not one of those (a negative or a fractional number) rides as JSON.
+ * @returns {number[]}
+ */
+export function packValue(v, out = [], depth = 0) {
+  if (depth > MAX_DEPTH) throw new Error('nested too deep');
+  if (v === null || v === undefined) out.push(V.NULL);
+  else if (v === true) out.push(V.TRUE);
+  else if (v === false) out.push(V.FALSE);
+  else if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) out.push(V.UINT, ...leb(v));
+  else if (typeof v === 'string') {
+    const hex = rawOfHex(v);
+    const raw = hex ? null : rawOfB64url(v);
+    const bytes = hex ?? raw ?? utf8Bytes(v);
+    out.push(hex ? V.HEX : raw ? V.B64 : V.TEXT, ...leb(bytes.length), ...bytes);
+  } else if (Array.isArray(v)) {
+    out.push(V.LIST, ...leb(v.length));
+    for (const x of v) packValue(x, out, depth + 1);
+  } else if (typeof v === 'object') {
+    const entries = Object.entries(v).filter(([, x]) => x !== undefined);
+    out.push(V.OBJECT, ...leb(entries.length));
+    for (const [k, x] of entries) { const kb = utf8Bytes(k); out.push(...leb(kb.length), ...kb); packValue(x, out, depth + 1); }
+  } else {
+    const bytes = utf8Bytes(JSON.stringify(v));
+    out.push(V.JSON, ...leb(bytes.length), ...bytes);
+  }
+  return out;
+}
+
+/**
+ * Read back what `packValue` wrote. Throws on anything else: a cut, an unknown type, a prototype key (someone else's
+ * bytes never set a decoded object's prototype), trailing bytes.
+ */
+export function unpackValue(bytes) {
+  let i = 0;
+  const take = (n) => { if (i + n > bytes.length) throw new Error('cut'); const s = bytes.slice(i, i + n); i += n; return s; };
+  const len = () => { const [n, next] = unleb(bytes, i); i = next; return n; };
+  const read = (depth) => {
+    if (depth > MAX_DEPTH) throw new Error('nested too deep');
+    if (i >= bytes.length) throw new Error('cut');
+    const type = bytes[i++];
+    switch (type) {
+      case V.NULL: return null;
+      case V.TRUE: return true;
+      case V.FALSE: return false;
+      case V.UINT: return len();
+      case V.HEX: return hexFromBytes(take(len()));
+      case V.B64: return b64urlFromBytes(take(len()));
+      case V.TEXT: return utf8String(take(len()));
+      case V.JSON: return parseUntrustedJson(utf8String(take(len())));
+      case V.LIST: { const n = len(); const a = []; for (let k = 0; k < n; k++) a.push(read(depth + 1)); return a; }
+      case V.OBJECT: {
+        const n = len(); const o = {};
+        for (let k = 0; k < n; k++) {
+          const key = utf8String(take(len()));
+          if (UNSAFE_KEYS.has(key)) throw new Error('prototype key');
+          o[key] = read(depth + 1);
+        }
+        return o;
+      }
+      default: throw new Error('unknown value type');
+    }
+  };
+  const v = read(0);
+  if (i !== bytes.length) throw new Error('trailing bytes');
+  return v;
 }

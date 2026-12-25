@@ -17,6 +17,9 @@
  */
 
 import { matchProfileDrivers } from '@onderling/agent-registry';
+import { postSide } from '../../v2/postSide.js';
+
+export { postSide };
 
 /**
  * Annotate noticeboard posts with driver RESONANCE for render (#5, item b). Each post that matches the
@@ -40,7 +43,7 @@ export async function annotateResonantPosts({ posts, getDrivers, judge, modelCon
   if (!drivers || Object.keys(drivers).length === 0) return list;
   return Promise.all(list.map(async (p) => {
     let matches = [];
-    try { matches = await matchProfileDrivers({ properties: drivers, item: p, judge, modelConsent, minShared }); }
+    try { matches = await matchProfileDrivers({ properties: drivers, item: p, side: postSide(p) ?? undefined, judge, modelConsent, minShared }); }
     catch { matches = []; }
     return matches.length ? { ...p, resonance: { reason: matchReasonText(matches[0]), matches } } : p;
   }));
@@ -49,6 +52,8 @@ export async function annotateResonantPosts({ posts, getDrivers, judge, modelCon
 /** Human reason for a single match — reused for the notification body. Deterministic, explainable. */
 export function matchReasonText(match) {
   if (match?.reason?.kind === 'tags') return `you both care about: ${match.reason.tags.join(', ')}`;
+  // the category alone: weaker than a label, and said as such
+  if (match?.reason?.kind === 'category') return 'the same kind of help';
   if (match?.reason?.kind === 'llm')  return match.reason.text || 'a resonant match';
   return 'a resonant match';
 }
@@ -59,18 +64,20 @@ export function matchReasonText(match) {
  *
  * @param {object} a
  * @param {object} a.item                         the incoming item (driverSignature | text/tags)
+ * @param {string} [a.side]                       the item's side when its caller knows it (a nearby ask `seeks`);
+ *                                                else read from the item (`postSide`)
  * @param {() => Promise<Record<string,object>>} a.getDrivers   loads the active persona's drivers
  * @param {Function} [a.judge]                    optional injected LLM judge
  * @param {boolean} [a.modelConsent=false]        the persona's yes; the judge runs only under it
  * @param {number} [a.minShared=1]
  * @returns {Promise<Array<object>>}
  */
-export async function evaluateItemForDrivers({ item, getDrivers, judge, modelConsent = false, minShared = 1 } = {}) {
+export async function evaluateItemForDrivers({ item, side, getDrivers, judge, modelConsent = false, minShared = 1 } = {}) {
   if (!item || typeof getDrivers !== 'function') return [];
   let drivers = {};
   try { drivers = (await getDrivers()) ?? {}; } catch { return []; }
   if (!drivers || Object.keys(drivers).length === 0) return [];
-  try { return await matchProfileDrivers({ properties: drivers, item, judge, modelConsent, minShared }); }
+  try { return await matchProfileDrivers({ properties: drivers, item, side: side ?? postSide(item) ?? undefined, judge, modelConsent, minShared }); }
   catch { return []; }
 }
 
@@ -92,8 +99,10 @@ export async function evaluateItemForDrivers({ item, getDrivers, judge, modelCon
  */
 export async function notifyIfResonant({ item, getDrivers, notify, judge, modelConsent = false, minShared = 1 } = {}) {
   const matches = await evaluateItemForDrivers({ item, getDrivers, judge, modelConsent, minShared });
-  if (!matches.length || typeof notify !== 'function') return { notified: false, matches };
-  const top = matches[0];
+  // a match on the category alone is shown under the post, it never notifies
+  const strong = matches.filter((m) => !m.weak);
+  if (!strong.length || typeof notify !== 'function') return { notified: false, matches };
+  const top = strong[0];
   const itemTitle = item?.title ?? item?.text ?? '';
   const reason = matchReasonText(top);
   try {

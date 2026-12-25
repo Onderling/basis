@@ -8,7 +8,8 @@ import { annotateResonantPosts, evaluateItemForDrivers, notifyIfResonant } from 
 import { evaluateIncomingAsk } from '../../src/v2/nearbyAsks.js';
 import { createDriver } from '@onderling/agent-registry';
 
-const drivers = { zeilen: createDriver({ kind: 'goal', text: 'leren zeilen', tags: ['zeilen'] }) };
+// a hobby: it meets a post on its topic whatever side the post is on (a goal would not meet an ask: two seekers)
+const drivers = { zeilen: createDriver({ kind: 'hobby', text: 'zeilen', tags: ['zeilen'] }) };
 const getDrivers = async () => drivers;
 const post = { id: 'p1', text: 'wie wil er mee de boot op', tags: ['varen'] };
 const judgeYes = () => vi.fn(async () => ({ match: true, reason: 'past bij zeilen' }));

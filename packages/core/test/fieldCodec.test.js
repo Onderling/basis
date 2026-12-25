@@ -53,3 +53,16 @@ describe('field codec', () => {
     expect(() => readFields(out.slice(0, -1))).toThrow();
   });
 });
+
+describe('packValue: what only LOOKS like a key comes back as it was', () => {
+  it('hex-like and base64url-like text, negative and fractional numbers, nesting', async () => {
+    const { packValue, unpackValue } = await import('../src/wire/fieldCodec.js');
+    const v = { n: 'deadbeef', h: 'Vrienden', u: 'DEADBEEF', a: [-1, 0.25, 2 ** 40, null, true, false, ''], o: { x: { y: 'z' } } };
+    expect(unpackValue(packValue(v))).toEqual(v);
+  });
+  it('a prototype key refuses the whole value', async () => {
+    const { packValue, unpackValue } = await import('../src/wire/fieldCodec.js');
+    const bytes = packValue(JSON.parse('{"__proto__":{"isAdmin":true}}'));
+    expect(() => unpackValue(bytes)).toThrow(/prototype/);
+  });
+});

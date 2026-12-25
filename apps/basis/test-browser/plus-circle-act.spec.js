@@ -140,3 +140,36 @@ test('"stuur een bericht naar de kring: ik ben later" in the "+" is a card, and 
   await expect(page.locator('.circle-view').getByText('ik ben vandaag later'), 'the line is in the circle').toBeVisible({ timeout: 15_000 });
   expect(errs, errs.join('\n')).toEqual([]);
 });
+
+// A MESSAGE TO A PERSON from the "+": the card names them on its button, Cancel sends nothing, and the yes puts the line in
+// that person's thread (no connection here: it waits there, and the "+" says so or says it went, never that it failed).
+test('"/stuur Cor: ik ben later" in the "+" is a card, and its yes puts the line in Cor\'s thread', async ({ page }) => {
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
+  await page.goto('/');
+  await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
+  const cor = Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString('base64url');
+  const added = await page.evaluate((webid) => window.onderlingCall('pinboard', 'addContact', { webid, pubKey: webid, displayName: 'Cor' }), cor);
+  expect(added?.error ?? null, JSON.stringify(added)).toBeNull();
+
+  await page.locator('.circle-vandaag__plus').dblclick();
+  const say = async (line) => { await page.locator('.circle-vandaag-plus__line').fill(line); await page.locator('.circle-vandaag-plus__line').press('Enter'); };
+  const card = page.locator('.circle-vandaag-plus__card');
+  await say('/stuur Cor: niet versturen');
+  await expect(card).toContainText('niet versturen', { timeout: 15_000 });
+  await card.locator('.circle-vandaag-plus__card-no').click();
+  await expect(card).toHaveCount(0);
+
+  await say('/stuur Cor: ik ben later');
+  await expect(card).toContainText('ik ben later', { timeout: 15_000 });
+  await expect(card.locator('.circle-vandaag-plus__card-in')).toContainText('Cor');
+  await card.locator('.circle-vandaag-plus__card-in').click();
+  await expect(page.locator('.circle-vandaag-plus__turn--assistant').last(), 'it says who it is for').toContainText('Cor', { timeout: 20_000 });
+
+  await page.locator('.circle-vandaag-plus__close').first().click();
+  await page.locator('[data-tab="contacten"]').click();
+  await page.getByText('Cor', { exact: true }).first().click();
+  await expect(page.getByText('ik ben later').first(), 'the line is in the thread').toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('niet versturen')).toHaveCount(0);
+  expect(errs, errs.join('\n')).toEqual([]);
+});

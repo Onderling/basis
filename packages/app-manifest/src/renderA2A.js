@@ -84,6 +84,8 @@ export const NEVER_DELEGABLE = Object.freeze(new Set([
   'agents.getPlusCeiling', 'agents.setPlusCeiling',
   // what goes to a company's model without asking: a connection that could set it could stop the question
   'agents.getSentUnasked', 'agents.setSentUnasked',
+  // a line said as the person, to a circle or a person: it goes out only from a card they pressed
+  'messages.passLine',
   // The pod session (2026-09-01). Signing in navigates a browser to an identity provider and signing out
   // ends the session every other grant is read under — neither is a thing to do TO someone from
   // somewhere else. Withheld here rather than merely omitted from the connection manifest list, because

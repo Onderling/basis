@@ -324,9 +324,9 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__card-in';
-      b.dataset.circleId = r.circleId;
+      b.dataset.circleId = r.circleId ?? r.contactId;
       b.textContent = words.labelFor(r);
-      b.addEventListener('click', () => onCircleRun?.(r.circleId));
+      b.addEventListener('click', () => onCircleRun?.(r.ref ?? r.circleId));
       box.appendChild(b);
     }
     const no = document.createElement('button');

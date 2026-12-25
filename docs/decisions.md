@@ -4122,6 +4122,29 @@ Limits for a person: unchanged
 
 ---
 
+## 2026-12-25 — A line passed on from the "+" is one op, always a card, sent by the sends that exist (the coordinator ruled)
+
+**Status:** decided; built with this entry: the op and its card. Not built: "next time without asking", and the reply as a quote
+(rules 2 and 5 of 2026-12-23 on the "+").
+
+**Context:** a message to a circle had a card whose yes sent it outside the waist, so the person's model and the "/" list could
+not reach it, and there was nothing for a person or a bot.
+
+**Decision:**
+- `passLine` takes the words and a place (a circle, or a contact, who may be a bot). It replaces the old card's own way out.
+- It holds no send. A shell gives the agent its two: a circle line's and a contact turn's, with the contact's address and filter.
+- Who the line comes from is decided there: the person's self in that circle, or the persona that contact knows. The persona
+  chosen in the "+" does not change it.
+- It weighs as a circle's content (3), so a persona kept to its own things has none of it. A connection from outside never gets it.
+- Every line is a card, also to a bot: whose bot a bot is cannot be shown, and a model may have worded the line.
+
+**Alternatives:** *an op per kind of place:* three names for one act. *A send of its own:* a second way out that could miss
+the filter or the signature.
+
+Limits for a person: unchanged
+
+---
+
 ## 2026-12-25 — A removal waits until this device has caught up, and finishes by itself when that comes late
 
 **Status:** built, web and phone.

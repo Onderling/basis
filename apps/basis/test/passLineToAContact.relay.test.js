@@ -37,4 +37,14 @@ describe('a line passed on to a contact', () => {
     expect(await texts(cor, ann.pubKey)).not.toContain('te vroeg');
     expect(await texts(ann, cor.pubKey)).toContain('ik ben later');
   }, 60_000);
+
+  it('a contact that asked for the filter never receives the number: it is out before the line leaves, and the answer says so', async () => {
+    const rows = (await loadBookRows(call(ann))).map((r) => (r.contactId === cor.pubKey ? { ...r, redact: 'pre-send' } : r));
+    expect(rows.some((r) => r.redact === 'pre-send'), 'Cor is on the list').toBe(true);
+    ann.agent.passLineBy({ contact: (contactId, text) => sendContactLine({ channel: ann.contactThreadChannel, rows, contactId, text }) });
+    const r = await ann.agent.callSkill('messages', 'passLine', { to: `contact:${cor.pubKey}`, text: 'mijn rekening is NL91ABNA0417164300 hoor' });
+    expect(r).toMatchObject({ ok: true, passed: { filtered: true } });
+    const got = async () => ((await cor.contactThreadChannel.rehydrate(ann.pubKey)) ?? []).map((m) => m.text).find((x) => x?.startsWith('mijn rekening')) ?? null;
+    expect(await until(got, { timeout: 20_000, step: 250 })).toBe('mijn rekening is [iban] hoor');
+  }, 60_000);
 });

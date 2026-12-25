@@ -2531,6 +2531,60 @@ pairwise machinery, not here). Never leaks a level the participant hasn't chosen
 
 - `self` `{talkId:string, side:string, level:string, persona:object|null}`
 
+## `src/sentUnasked.js`
+
+### `SENT_UNASKED_KEY`
+
+**Kind:** constant · **Import:** `SENT_UNASKED_KEY` from `'@onderling/agent-registry'`
+
+The profile property that holds the list.
+
+### `SEND_KINDS`
+
+**Kind:** constant · **Import:** `SEND_KINDS` from `'@onderling/agent-registry'`
+
+The kinds of value the check on the device knows by their form.
+
+### `SEND_HOWS`
+
+**Kind:** constant · **Import:** `SEND_HOWS` from `'@onderling/agent-registry'`
+
+What a kind on the list may say.
+
+### `sentUnaskedFor`
+
+**Kind:** function · **Import:** `sentUnaskedFor` from `'@onderling/agent-registry'`
+
+```js
+sentUnaskedFor(getProfile, personaId, { defaultProfileId = null } = {})
+```
+
+The kinds on a persona's list: its own list, else the default persona's, else none. Anything unknown is dropped (and
+so asked about).
+
+**Parameters**
+
+- `getProfile` `(id: string) => object|null` — @param {string} personaId
+- `[opts]` `{ defaultProfileId?: string|null }`
+
+**Returns:** `Record<string, 'written'|'without'>`
+
+### `withSentUnasked`
+
+**Kind:** function · **Import:** `withSentUnasked` from `'@onderling/agent-registry'`
+
+```js
+withSentUnasked(list, kind, how)
+```
+
+The list with one kind set, or taken off (`how` null). What else the list holds stays.
+
+**Parameters**
+
+- `list` `object|null` — @param {string} kind @param {'written'|'without'|null} how
+
+**Returns:** `object|null` — the new list, or null for a kind or an answer it does not know
+
 ## `src/skillExposure.js`
 
 ### `EMPTY_EXPOSURE`

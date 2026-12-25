@@ -2437,7 +2437,8 @@ rule skipped the whole restore after a single setting changed before the pod doo
 
 **What it closes and what it does not:** this is the fix for a pod-restored founder who is no longer admin. The
 registry snapshot stays the quick start only: it is NOT widened. Its member-list switch (`pod.carriesMemberLists`)
-stays OFF and is to be REMOVED, with the snapshot's roster part, after the alpha: the log carries membership. A phone
+stays OFF and is to be REMOVED, with the snapshot's roster part, after the alpha: the log carries membership.
+*(Reversed for the member list on 2026-12-25, Frits decided: the switch stays and is ON by default; see that entry.)* A phone
 lost while offline loses what it did offline: the mirror can only write when the pod can be reached (said, not fixed).
 
 **Alternatives:** *carry each circle's own rows in the snapshot always*: a second carrier of membership beside the log,
@@ -3664,9 +3665,11 @@ what the "+" may DO in a circle, and what a model may READ.
    checked itself. On a company's route they are not sent; the "+" says why and offers to send them for this one
    question, with the senders' names left out. A confidential route the app has NOT checked counts as a company's
    route.
+   *Amended 2026-12-23: except as rule 4 says, see "The circle says how its members' assistants behave in it".*
 4. **A circle whose members are all the person or bots of theirs** has no other person's words in it: there the "+"
    reads and acts without a card, on any route. It is judged every turn; a bot that brings in messages from outside
    (a chat service) does carry other people's words.
+   *Replaced 2026-12-23, see "The circle says how its members' assistants behave in it".*
 5. **A reply is a quote.** What a bot or a circle answers is shown in the "+" as a quote from that thread, with a link,
    and is not kept in the "+" conversation's memory.
 6. **The person's own things** still go as written (2026-11-17). Before text that has the form of a bank account
@@ -3713,6 +3716,7 @@ model reads it only as rule 5 says.
 5. A model may judge a match only when the persona has said yes to that, as today, and only on a route nobody outside
    can read (rule 3 of the entry above: the person's own machine, or a confidential route this app has checked itself):
    the post is another person's words. There is no "send this once" for a match.
+   *Amended 2026-12-23, see "A company's model may judge a match when the person chooses it".*
 
 **Alternatives / why:** matching on labels alone, as built — a person looking for a hammer was matched with another
 person looking for one. A count for the asker ("3 people match") — in a small circle a count is a name.
@@ -3761,6 +3765,96 @@ Limits for a person: unchanged
 
 ---
 
+## 2026-12-23 — A company's model may judge a match when the person chooses it (amends rule 5 of "A match always states its reason")
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 5 of that entry let a model judge a match only on a route nobody outside can read, with no way past it.
+Frits: a company's route may judge a match too, and that is up to the person in the end, because the app cannot enforce
+it. A circle's own settings, for where its words may be read and for "no model" (a circle's default), still count, until
+the person goes past each on purpose.
+
+**Decision:** rule 5 becomes:
+
+> 5. A model judges a match only when the persona has said yes to that, as today. By default it judges only on a
+>    route nobody outside can read. The person may widen that to any route, per persona, after a warning that names
+>    what is then sent to a company: the other person's post and the person's own offering or interest, a hidden one
+>    included. A post from a circle whose words stay on closed routes (rule 4) is then still not sent, unless the
+>    person widens that too, per circle, with the circle's setting named in the warning. A post from a circle set to
+>    "no model" is not judged at all, on any route, unless the person overrides that, per circle, after a warning that
+>    names that setting; it is the same yes as for their own "+". Each yes is kept on the
+>    persona, listed and removable there, holds until the person switches it off, and is never offered to the "+".
+>    A nearby ask from a stranger has no circle: the persona's widening alone decides. There is no "send this once"
+>    for a match.
+
+**"Rule 4" in that text** is the circle's setting "Where this circle's words may be read", whose default is: only on a
+route nobody outside can read. It is in the new rule 4, in the entry below, not in the rule 4 the "+" entry began with.
+Until the setting is built, every circle counts as one whose words stay on closed routes.
+
+**Not enforced:** the judging happens on the member's own device, where nobody else sees it. A changed app can send a
+circle's post to any model. So the circle's settings are norms here, not locks, and the app must not present them as one.
+
+**Alternatives / why:** closed routes only, as rule 5 said: stricter on paper, but it binds only people who keep this app
+as it is. The persona's yes alone, for every circle: it would pass over what a circle chose without the person noticing.
+An offer per match, as the "+" has for one question: a match is judged when a post arrives, with nobody there to ask.
+
+**Consequences:** three standing choices, each with its own warning: any route (per persona), past a circle's closed routes,
+and past a circle's "no model" (both per circle). The last lifts "no model" only, not the route. The author of a post is
+not told that a member's model at a company may read it. Nothing is built by this entry, so the line below says
+unchanged; the PR that builds it changes the limits page and says so.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — The circle says how its members' assistants behave in it (replaces rule 4 of the "+" entry, amends its rule 3)
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 4 of the "+" entry let the "+" read and act without a card, on any route, in a circle whose members are
+all the person or bots of theirs. Frits asked whether that is too strict: he wants to steer things from his assistant in a
+circle of housemates with home automation, a public game circle, and a work circle of people and agents. In none of
+those is "everyone here is me" true, and whose bot a bot is cannot be proven. What matters is what the circle agreed.
+
+**Decision:** rule 4 becomes:
+
+> 4. **The circle says how its members' assistants behave in it**, in two settings changed as any setting of the
+>    circle is. "An assistant asks first" (default: yes): when a circle switches it off, a member may let their "+"
+>    do the circle's ordinary acts without a card, also in words a model chose; a role, a removal, the rules and a
+>    key are a card everywhere. "Where this circle's words may be read" (default: only on a route nobody outside can
+>    read): when a circle widens it, rule 3's offer is not asked there. Both are what this app does by default. They
+>    are not locks: a member who runs another app, or who copies the words out, is not stopped, and the app says so
+>    where the settings are shown.
+
+And rule 3 gains "except as rule 4 says". Rule 7 stands: a circle's own chat follows rule 3, and so reads the same setting.
+
+**Settled with it (Frits, 2026-12-23):**
+- One admin may widen either setting for everyone, where the circle lets any admin change its settings (the default).
+- A circle's "no model" is its default, and by default it holds for a member's own "+" and for the match judge too. A
+  member may override it, per circle, after a warning that names the circle's setting (Frits, 2026-12-24). It is one yes
+  for both: for their own "+", and for judging that circle's posts (rule 5, the entry above). The yes is kept as
+  rule 5's widening is: on the persona, listed and removable there, never offered to the "+". It lifts "no model" only:
+  on which route the words may then go is still rules 3 and 4. The circle's own chat stays without a model.
+- Someone about to join is told, by the app and not by the circle, when either setting is wider than its default.
+
+**What ends:** the automatic case. A circle of only the person and their bots starts with both defaults like any other;
+its one admin widens both in one save. Nothing of the old rule 4 was built, so no circle changes.
+
+**Not enforced:** nobody can see whether a member's app showed a card, whether it kept to a circle's "no model", or where
+it sent the words it may read. What does bind is who may change the settings, and every act the circle puts to a vote. The line at joining repeats what the
+inviter's device said. On a company's route the senders' names are replaced; a name inside a text stays.
+
+**Alternatives / why:** ownership as the test, as rule 4 had it: it needs proof that a bot is "mine", and it helps none of
+the three circles. Making every member agree to each act before it runs: the game and the light switch would stop working,
+and it still could not see how an act was made. The person alone decides: other members' words are not theirs alone.
+
+**Consequences:** which acts are "ordinary" is said per act, in the act's own declaration, with no as the default; how heavy
+an act is does not say whom it touches. In a circle that widens the second setting, what a member writes may be read at
+a company by another member's model. Nothing is built by this entry, so the line below says unchanged; the PR that builds
+the second setting changes the limits page and says so.
+
+Limits for a person: unchanged
+
 ## 2026-12-23 — A question about an offering is a typed private turn, kept on the person's own devices (amends two entries of 2026-07-18)
 
 **Status:** settled (Frits, 2026-12-23, after a second opinion that compared seven ways); built with this entry.
@@ -3797,6 +3891,9 @@ that circle who asked whom, because a circle's store syncs to all of them.
    someone the person never wrote to; there is one open question per member per offering, and a second one updates the
    first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
    ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
+   and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
+   offering shown as a category only has no Ask button.
 
 **Alternatives / why:** the task in the circle's store: see the context. A message kind of its own: it would need its own
 door, and the contact door already decides who may write. A plain message with nothing typed: simplest, and what every
@@ -3804,6 +3901,8 @@ failed question falls back to, but then there is no row, so no list, no accept a
 the switch to decide. Telling the asker why a question failed: it would let any
 member find out what someone offers and does not show. Asking about something that is not shown, the 2026-07-18 entry's
 own example (a drill): it needs a way to say that something can be asked for without saying what, which nobody designed.
+Publishing the setting on the roster row, so that Ask could open the conversation where it is off: a new field every
+member reads, stale after a change, for something the owner's own phone already settles.
 
 **Later direction:** a task may follow an accept, never precede it. Once the owner accepts, the two may make a task of it,
 with accept, counter and decline; that keeps the 2026-07-18 idea that a request to a person is a task, at the point where
@@ -3858,6 +3957,34 @@ the person open to the device they were removing.
 
 **Not closed:** a circle with no other admin's device, while the person's own is off: the lost device cannot speak there, and
 reads on under the old key until the key changes.
+
+## 2026-12-25 — The pod copy carries each circle's member list by default, sealed (Frits decided)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, The words alone do not bring back your circles
+
+**Context:** the pod copy of the registry carried each circle's rules rows (its name) and, only when the person turned
+it on, the member list. Off was the default (2026-11-30: the history mirror was to carry membership). On a phone walk a
+circle came back from the pod named, with nobody to reach: the restore had no member to announce itself to, and the
+mirror is not there when the pod was attached late or the history was never written.
+
+**Decision:** `pod.carriesMemberLists` is on by default. The member list rides in the one sealed body of the pod copy, as
+the recovery file carries it. A restore from the pod makes the same bootstrap offer a restore from the file makes: each
+circle's other members are told this device's new address and asked for every lane, and a circle the person is alone in
+still has its connection point taken up. The switch is on the Advanced screen (developer mode only, for now).
+
+**The price:** the person's pod now holds, sealed, who else is in each of their circles. The host sees one sealed body and
+cannot read or count it; whoever has the person's recovery words can.
+
+**Alternatives:** *keep it off and rely on the history mirror* (2026-11-30): a restore with nobody to reach whenever the
+mirror is missing. *Carry it unsealed:* never; the pod host would read other people's names.
+
+**Not closed:** a persona's circles come back through the file only; the pod path makes the offer for the general self.
+
+Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `bootstrapRestoredFromPod` (the offer
+after a pod pull in a restore's start), `recoveryBootstrap.js` (one offer for the file and the pod). Proven by
+`test/restoreFromPodReachesMembers.relay.test.js`.
 
 ## 2026-12-25 — A connection is held to the circles ticked for it, at the person's own device
 

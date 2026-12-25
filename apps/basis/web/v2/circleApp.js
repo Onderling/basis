@@ -184,7 +184,7 @@ import { buildConsentModel, installMapping } from '../../src/v2/extensionInstall
 import { createContactSkillRegistry } from '../../src/v2/contactSkillsLive.js';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRequestRows } from '../../src/v2/messageRequestAccept.js';
-import { loadOfferingAskRows, answerOfferingAsk } from '../../src/v2/offeringAskList.js';
+import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
 import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
 import { contactSealMark } from '../../src/v2/contactSealMark.js';
@@ -890,6 +890,7 @@ import { openerForIdentity } from '../../src/v2/sharedCopyOpener.js';
 import { renderCircleViewAs } from './circleViewAs.js';
 // §2 — the MEMBERS-tab card views + their shared reveal projections (member-persona / self-view).
 import { renderMemberPersonaCard, renderSelfViewCard } from './circleMemberCard.js';
+import { askStateIn, sendOfferingAsk } from '../../src/v2/offeringAskForm.js';
 import { memberPersonaView, selfViewSplit } from '../../src/v2/memberCards.js';
 import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
@@ -7851,6 +7852,11 @@ async function openAboutMePanel(personaId) {
         await setMatchMode({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, mode });
         await draw();
       },
+      // "people may ask me" about an offering this circle sees (the shared setMayAsk)
+      onSetMayAsk: async (circleId, key, on, forPersonaId) => {
+        await setMayAsk({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, on });
+        await draw();
+      },
       // personas#2 — push a persona's current disclosure for `contextId` up to the circle roster.
       onShareToCircle: (contextId, forPersonaId) => shareCircleRelease(contextId, forPersonaId),
     });
@@ -8747,7 +8753,7 @@ function showCircle(id, circle, policy) {
       } else if (action === 'markReturned') {
         toldTap(await pinboardCall('pinboard', 'markReturned', { requestId: post.id }, { door: 'tap' }));
       } else if (action === 'askMatch' && match) {
-        // Ask: the contact thread with the person who offers it (nothing is sent until I write)
+        // the contact thread with the person who offers it: after a question was sent, or where none can be
         const choice = (post.matches ?? []).find((m) => m.webid === match);
         const threadId = askMatchThreadId(choice, { identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
         if (threadId) {
@@ -8973,6 +8979,11 @@ function showCircle(id, circle, policy) {
         onDraft:  (v) => { noticeboardDraft = v; },
         onAction: noticeboardAction,
         quietOffer: noticeboardQuietOffer,
+        // Ask under a match: a question to that member about what they offer, my ask's own words to start with
+        ...(_peerAgent?.offeringAsks?.ask ? {
+          onSendAsk: (post, m, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: m.webid, offering: m.offering, text }),
+          askStateOf: (post, m) => askStateIn(offeringAskStates, `${id}|${post.id}|${m.webid}|${m.offering}`, { text: post.text ?? '' }),
+        } : {}),
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME
         // resolved media composition (`circleMedia` = getCircleMediaComposition(id, policy))
@@ -9702,6 +9713,8 @@ function showAdvisor(id) {
 // viewer (me) may see of THAT member. The sees/hides split re-runs the built
 // reveal rules (memberPersonaView → splitViewAsAttributes); this only fetches my
 // webid + the circle policy and draws the returned split.
+// the Ask buttons' states (what is typed, what was said), per circle, member and offering: this page's lifetime
+const offeringAskStates = new Map();
 async function showMemberPersona(id, member) {
   if (!member) { showDetail(id); return; }
   const policy = (await policyStore.get(id))?.revealPolicy ?? 'pairwise';
@@ -9714,6 +9727,14 @@ async function showMemberPersona(id, member) {
   const resolvePicture = makeCirclePictureResolver(_comp?.mediaGateway?.opener);
   renderMemberPersonaCard(rootEl, {
     member, split, t, onBack: () => showDetail(id), resolvePicture,
+    ...(_peerAgent?.offeringAsks?.ask && member.circleAddress && member.id !== myWebid ? {
+      onSendAsk: (o, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: member.id, offering: o.text, text }),
+      askStateOf: (o) => askStateIn(offeringAskStates, `${id}|card|${member.id}|${o.key}`),
+      onOpenThread: () => {
+        const threadId = askMatchThreadId({ address: member.circleAddress }, { identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
+        if (threadId) showContactThread(threadId);
+      },
+    } : {}),
     // §8 — file a report against this member (goes to the circle's admins).
     onReport: (m) => {
       const ref = m?.webid || m?.id;

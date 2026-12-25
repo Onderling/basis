@@ -84,3 +84,14 @@ export async function answerOfferingAsk({ callSkill, id, verdict, text = '', per
     return { ok: false, reason: r?.error ?? 'no-answer' };
   } catch (e) { return { ok: false, reason: e?.message ?? 'failed' }; }
 }
+
+/**
+ * "People may ask me" about one offering in one circle, through the waist. Refused for an offering not shown there.
+ * @returns {Promise<{ok: boolean, reason?: string}>}
+ */
+export async function setMayAsk({ callSkill, personaId = 'default', circleId, key, on } = {}) {
+  try {
+    const r = await callSkill('agents', 'setProfileDisclosure', { id: personaId, contextId: circleId, key, requestable: on === true });
+    return r?.ok === false ? { ok: false, reason: r.reason ?? 'refused' } : { ok: true };
+  } catch (e) { return { ok: false, reason: e?.message ?? 'failed' }; }
+}

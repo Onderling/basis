@@ -36,6 +36,8 @@ export function renderCircleNoticeboard(container, {
   draft = '',
   onDraft,
   onAction,
+  onSendAsk = null,         // (post, match, text) => the outcome line: Ask under a match sends a question (null: it opens the thread)
+  askStateOf = null,        // (post, match) => that button's state, kept by the host across repaints
   // after a few "not for me" on one label: the offer to show that driver's matches quietly ({word}), or null
   quietOffer = null,
   onIntent,
@@ -359,15 +361,19 @@ export function renderCircleNoticeboard(container, {
     if (!p.mine) chip('mute', 'circle.noticeboard.action.mute', ' cc-noticeboard__chip--muted');
     li.appendChild(actions);
 
-    // who in this circle offers what I asked (`askMatchChoices`, on my own open ask only): Ask opens the contact
-    // thread, Skip hides the match on this device
+    // who in this circle offers what I asked (`askMatchChoices`, on my own open ask only): Ask sends them a question,
+    // Skip hides the match on this device
     if (p.mine && Array.isArray(p.matches) && p.matches.length) {
       const box = document.createElement('div');
       box.className = 'cc-noticeboard__matches';
       renderOfferingMatches(box, {
-        matches: p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human' })),
+        matches: p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human', away: m.away === true })),
         t,
         onAsk:  (row) => { if (typeof onAction === 'function') onAction({ action: 'askMatch', post: p, match: row.id }); },
+        ...(typeof onSendAsk === 'function' ? {
+          onSendAsk: (row, text) => onSendAsk(p, p.matches.find((m) => m.webid === row.id), text),
+          askStateOf: (row) => askStateOf(p, p.matches.find((m) => m.webid === row.id)),
+        } : {}),
         onSkip: (row) => { if (typeof onAction === 'function') onAction({ action: 'skipMatch', post: p, match: row.id }); },
       });
       li.appendChild(box);

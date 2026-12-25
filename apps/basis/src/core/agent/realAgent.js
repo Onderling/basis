@@ -321,6 +321,7 @@ import { stashEnrollOffer, pendingEnrollOffer, offerWithPersonaCircles, offeredD
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
+import { createRestoreReach } from '../../v2/restoreReach.js';   // what a pod restore takes up (its gate: this start)
 import { createMembershipStored } from '../../v2/membershipStored.js';
 import { createRestoredCircleAskBack } from '../../v2/restoredCircleAskBack.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
@@ -583,6 +584,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     restorePendingAtBoot = !!note;
     addedBesideAtBoot = !!note && JSON.parse(note)?.added === true;
   } catch { /* no note, or one that does not say: a restore */ }
+  const restoreReach = createRestoreReach({ restoring: restorePendingAtBoot, storage: opts.enrollOfferStorage ?? null, memberships: () => readSelfCircleMemberships(), selfPubKey: () => chatId.pubKey, askBack: (ids) => restoredAskBack.mark(ids), consume: () => selfAgent?.bootstrapFromStashedOffer?.(), snapshots: () => registryPodSnapshots(), land: (snaps) => landCircleSnapshots(snaps), reopen: () => reopenMemberCircles() });
   let ownerRoot = null;
   let custodySeed = null;            // delegation mode: the key door's (delegation) seed
   if (custody.mode === 'delegation') {
@@ -1941,8 +1943,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         onKeyMismatch: () => opts.onRegistryKeyMismatch?.(),
         warn: (m) => { if (typeof console !== 'undefined') console.warn(m); },
         // THE CIRCLES' OWN ROWS and the point each rides ride the pod copy (one path with the recovery file,
-        // recoveryBodyOf): the rules rows always, the member list only when the person's `pod.carriesMemberLists` says so
-        // (off by default)
+        // recoveryBodyOf): the rules rows always, the member list unless the person's `pod.carriesMemberLists` says not
+        // (on by default, Frits 2026-12-25: sealed like the rest, and a pod restore has members to reach)
         decorateUpload: async (body) => (await recoveryBodyOf(body, { carriesMembers: () => paramsService.register.valueOf('pod.carriesMemberLists') === true })).body,
       });
       registryPodSnapshots = () => carrier.podSnapshots();
@@ -5684,7 +5686,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (made) {
           let stashed = false;
           if (opts.enrollOfferStorage) {
-            try { stashed = (await stashEnrollOffer(opts.enrollOfferStorage, made.offer)).ok === true; } catch { stashed = false; }
+            try { stashed = (await stashEnrollOffer(opts.enrollOfferStorage, made.offer, { keepPoints: true })).ok === true; } catch { stashed = false; }
           }
           bootstrap = { ...made, rosters: landed, stashed };
           // Consume it NOW, through the shell's own consume (it attaches `bootstrapFromStashedOffer`
@@ -5758,11 +5760,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       const st = await attachRegistryLater();
       // circles the pod brought in open now, in this start (as the boot's re-open loop does for a boot-time pull)
       let reopened = [];
-      if (st?.merged || st?.pulled) {
-        // each circle's own rows from the pod copy (its rules: a one-member circle is then listed and named), then open
-        try { await landCircleSnapshots(registryPodSnapshots()); } catch { /* the rows land at the next pull */ }
-        try { reopened = (await reopenMemberCircles())?.reopened ?? []; } catch { reopened = []; }
-      }
+      // each circle's own rows from the pod copy (a one-member circle is then listed and named), open them, and on a restore its points
+      if (st?.merged || st?.pulled) reopened = await restoreReach.landAndReach(st);
       if (st?.mode !== 'cache' && st?.probe === 'transport') podDoorRetryLater();
       else podDoorRetry.delay = 0;
       return [DataPart({ ok: true, settings, reopened, mode: st?.mode ?? 'local', probe: st?.probe ?? null, merged: Boolean(st?.merged), pulled: Boolean(st?.pulled) })];
@@ -6376,8 +6375,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     return { reopened };
   }
   // a boot that pulled or merged the pod's registry copy lands each circle's own rows it carried (one path with the file)
-  try { await landCircleSnapshots(registryPodSnapshots()); } catch { /* the rows land at the next pull */ }
-  await reopenMemberCircles();
+  await restoreReach.landAndReach(registryCarrierStatus());
 
   // Pre-seed the demo circle with 4 starter tasks — the demo + journey
   // fixtures expect /mytasks to show these out of the box.  DEMO-ONLY: a real

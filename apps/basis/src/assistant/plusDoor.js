@@ -219,6 +219,13 @@ export function availableOnly(catalogue, manifestsByOrigin = {}, policy = null) 
 }
 
 /**
+ * May a setting of the conversation (its memory, its language) run at once? Only when the person said it themselves: a
+ * command or a phrase the app reads word for word. Anything else, a door added later too, gets a card.
+ * @param {string|null|undefined} door  the door the line came through
+ */
+export const settingRunsAtOnce = (door) => door === 'slash' || door === 'phrase';
+
+/**
  * @param {object} a
  * @param {{invoke: Function}|null} a.llm          the person's OWN model (`ownModelOf`), or null: no model
  * @param {object} a.threads                        the bot threads over this device's log (`createBotThreads`): the
@@ -405,9 +412,9 @@ export function createPlusDoor({
     const cmd = typeof input === 'object' && input ? input : null;
     // above this persona's ceiling: refused, whichever way it came in (a slash line, a phrase, the model's pick)
     if (cmd && overCeiling(cmd.opId)) { outcome = { error: t('circle.vandaag.plus_ceiling_refused') }; return; }
-    // the conversation's own settings (memory mode, language): the door's ops. The person's own command runs at once; a
-    // MODEL's pick is a card, since the memory is what the "+" keeps of them (forgetting it is never a model's tool)
-    if (cmd && DOOR_OP_IDS.has(cmd.opId) && (ctx?.door ?? lineDoor) === 'model') {
+    // the conversation's own settings (memory mode, language): the door's ops. The person's own words run at once; a
+    // model's pick (and any door not known) is a card, since the memory is what the "+" keeps of them (forgetting it is never a model's tool)
+    if (cmd && DOOR_OP_IDS.has(cmd.opId) && !settingRunsAtOnce(ctx?.door ?? lineDoor)) {
       const card = settingCard(entryOf(cmd.opId), cmd.args, ctx?.id ?? threadId);
       outcome = card ? { card } : unread();
       return;

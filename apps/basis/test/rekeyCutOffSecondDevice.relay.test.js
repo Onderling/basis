@@ -150,6 +150,9 @@ describe('a revoke cut off right after the move, with a second device that stays
       // …and what the next address itself sends her does not arrive: an envelope refused for its key would ask for all of it
       const relay = c.relay.meddle();
       relay.set('drop', { sentBy: now, sentTo: bea.agent.circleAddressFor(G) });
+      // what her device asks the circle again for something it refused, as the shells hand it the pull
+      let askedAgain = 0;
+      bea.agent.setCatchUpAfterRefusal((circleId) => { if (circleId === G && !holding) askedAgain += 1; return bea.pullLanes(circleId); });
       const again = await c.start(); await c.connect(again);
       expect(await until(() => (early > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation reached Bea first').toBe(true);
       expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
@@ -157,6 +160,7 @@ describe('a revoke cut off right after the move, with a second device that stays
       expect(relay.counts().dropped, 'the next address spoke to her itself').toBeGreaterThan(0);
       holding = false; relay.set('pass');
       for (const env of waiting) await deliver(env);
+      expect(await until(() => (askedAgain > 0 ? true : null), { timeout: 15_000, step: 50 }), 'her device never asked the circle again').toBe(true);
       await c.finished(again);
     } finally { await c.close(); }
   }, 300_000);

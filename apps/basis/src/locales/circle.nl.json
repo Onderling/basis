@@ -6318,6 +6318,7 @@
     "menu_agenda": "Agenda-link",
     "household_circle_name": "Huishouden",
     "revoked_circle": "Uit het huishouden in de app gehaald.",
+    "revoked_circle_left": "Diegene zit nog in het huishouden in de app: eruit halen lukte nu niet. Geef dezelfde opdracht over een paar minuten opnieuw.",
     "revoked_key_kept": "Diegene kan misschien nog lezen wat daar komt tot de sleutel is vervangen; dat lukte nu niet.",
     "inapp_invite_link": "Je uitnodiging voor het huishouden in je eigen app. Alleen jij kunt hem gebruiken, één keer, binnen 24 uur. Tik op deze link op je telefoon; de app opent met de uitnodiging:\n{{link}}\n\nOpent hij niet, plak dan dit in de app bij Kringen → Lid worden:\n{{invite}}",
     "menu_roles": "Rollen",
@@ -8297,6 +8298,22 @@
     "connection_unpair": {
       "text": "Ontkoppelen",
       "doc": "Trekt de koppeling in: nieuwe berichten gaan niet meer mee, en handelingen worden geweigerd."
+    },
+    "connection_all_circles": {
+      "text": "elke kring",
+      "doc": "De sectie die een koppeling aan geen kring in het bijzonder bindt: de handelingen werken in al je kringen, en ze ziet ze allemaal. Bewust aangevinkt."
+    },
+    "connection_circles_hold": {
+      "text": "De handelingen werken alleen in de kringen die je hieronder aanvinkt. Zonder kring werken ze in geen enkele: alleen je eigen dingen en dit apparaat.",
+      "doc": "Boven de handelingen op het koppelformulier: de aangevinkte kringen binden ook de handelingen, op je apparaat gecontroleerd bij elke aanroep."
+    },
+    "connection_op_across_circles": {
+      "text": "werkt over kringen heen: alleen met elke kring aangevinkt",
+      "doc": "Naast een grijze handeling die meerdere kringen tegelijk leest."
+    },
+    "connection_op_needs_circle": {
+      "text": "heeft een kring nodig: vink er hieronder een aan",
+      "doc": "Naast een grijze handeling die in één kring werkt, terwijl er geen kring is aangevinkt."
     },
     "connection_device_section": {
       "text": "apparaatinstellingen",

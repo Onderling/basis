@@ -121,6 +121,9 @@ export function isDeviceOp(op) {
  *   the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent,
  *   as before (a person's own agent: its screen IS the owner).
  * @param {Iterable<string>} [opts.never] — the shell's own withheld ops (`app.opId`), besides the kernel's
+ * @param {(handlerCtx:object, op:object, args:object, manifest:object)=>Promise<object|null>|object|null} [opts.refuseCall] — the shell's
+ *   own check of a verified call before the op runs (a connection held to its circles): a refusal `{layer, code}`
+ *   refuses it, nothing lets it go on
  * @returns {Array<{id:string, handler:Function, visibility:string, policy:string, description:string}>}
  *   Skill definitions, ready for `SkillRegistry.register`. NOT registered here — this is a projector, and
  *   deciding WHICH agent exposes them is the composing app's call, not the manifest's.
@@ -133,6 +136,8 @@ export function renderA2A(manifestOrList, args, opts = {}) {
   const isNever = opts.isNeverDelegable ?? ((opId) => NEVER_DELEGABLE.has(opId) || extraNever.has(opId));
   const ctxFor = typeof opts.ctxFor === 'function' ? opts.ctxFor : null;
   const readArgs = opts.readArgs ?? defaultReadArgs;
+  const refuseCall = typeof opts.refuseCall === 'function' ? opts.refuseCall : async () => null;
+  const refused = (r) => ({ ok: false, error: r.code, refusal: r });
 
   const out = [];
   const seen = new Set();
@@ -153,11 +158,17 @@ export function renderA2A(manifestOrList, args, opts = {}) {
         visibility:  'authenticated',
         description: op.surfaces?.chat?.hint ?? `${op.verb ?? 'call'} ${op.id}`,
         handler:     async (hctx) => {
-          if (!ctxFor) return callSkill(appOrigin, op.id, readArgs(hctx?.parts));
+          if (!ctxFor) {
+            const args = readArgs(hctx?.parts);
+            const r = await refuseCall(hctx ?? {}, op, args, manifest);
+            return r ? refused(r) : callSkill(appOrigin, op.id, args);
+          }
           // the shell answers as a person: no person for this call → refused before the op, never run as the host
           const ctx = await ctxFor(hctx ?? {}, { appOrigin, opId: op.id });
-          if (!ctx) return { ok: false, error: 'not-bound', refusal: { layer: 'admission', code: 'not-bound' } };
-          return callSkill(appOrigin, op.id, declaredOnly(readArgs(hctx?.parts), op), ctx);
+          if (!ctx) return refused({ layer: 'admission', code: 'not-bound' });
+          const args = declaredOnly(readArgs(hctx?.parts), op);
+          const r = await refuseCall(hctx ?? {}, op, args, manifest);
+          return r ? refused(r) : callSkill(appOrigin, op.id, args, ctx);
         },
       });
     }

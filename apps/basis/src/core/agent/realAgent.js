@@ -24,6 +24,7 @@
  */
 
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
+import { connectionCircleRefusal, callTokenOf } from '../../v2/connectionCircleHold.js';
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
 import { CHUNK_TRANSFER_MAX_CHARS } from '../../v2/circleMediaFan.js';
@@ -10157,7 +10158,13 @@ export async function createRealHouseholdAgent(opts = {}) {
   if (Array.isArray(opts.a2aManifests) && opts.a2aManifests.length) {
     try {
       const { renderA2A } = await import('@onderling/app-manifest');
-      const skills = renderA2A(opts.a2aManifests, { callSkill });
+      // held to the circles ticked for it: the grant the call's token belongs to, on the issuing self's lane
+      const refuseCall = async (hctx, op, args, manifest) => {
+        const token = callTokenOf(hctx); const set = grantSetOfIssuer(token?.issuer);
+        const grants = set ? (await set.ready, set.grants) : (await surfaceGrantsReady, surfaceGrants);
+        return connectionCircleRefusal({ entry: grants.activeEntryOf(token?.id), manifest, op, args });
+      };
+      const skills = renderA2A(opts.a2aManifests, { callSkill }, { refuseCall });
       for (const def of skills) chatAgent.skills.register(def.id, def.handler, def);
       console.info(`[a2a] ${skills.length} declared ops exposed to peers (token-gated)`);
     } catch (e) {

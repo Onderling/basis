@@ -20,7 +20,8 @@ function form() {
   const root = document.createElement('div');
   renderCircleMyData(root, {
     t, only: ['connection-add'],
-    connectionChoices: { ops: [{ id: 'household.listOpenTasks', label: 'taken' }], sections: [] },
+    // a one-circle act, and a circle to hold it to (the acts follow the circles ticked)
+    connectionChoices: { ops: [{ id: 'household.listOpenTasks', label: 'taken', reach: 'circle' }], sections: [{ id: 'fam', kind: 'circle', label: 'Thuis' }] },
     screenPairing: pairing, onPaired: vi.fn(),
   });
   const input = root.querySelector('.cc-mydata__connection-offer');
@@ -88,10 +89,15 @@ describe('the web pairing form', () => {
     const real = await screenCode('SCREEN', 'n3');
     await f.pick(f.root.querySelector(`.cc-mydata__connection-code[data-code="${real}"]`));
     expect(f.root.querySelector('.cc-mydata__connection-picker').hidden).toBe(false);
-    f.root.querySelector('.cc-mydata__connection-picker input[type=checkbox]').checked = true;
+    const box = (v) => f.root.querySelector(`.cc-mydata__connection-picker input[type=checkbox][value="${v}"]`);
+    expect(box('household.listOpenTasks').disabled, 'greyed while no circle is ticked').toBe(true);
+    box('fam').checked = true;
+    box('fam').dispatchEvent(new Event('change', { bubbles: true }));
+    expect(box('household.listOpenTasks').disabled).toBe(false);
+    box('household.listOpenTasks').checked = true;
     await f.confirm();
     expect(f.callSkill).toHaveBeenCalledTimes(1);
     expect(f.callSkill.mock.calls[0].slice(0, 2)).toEqual(['household', 'grantSurface']);
-    expect(f.callSkill.mock.calls[0][2]).toMatchObject({ viewPubKey: 'SCREEN', nonce: 'n3', ops: ['household.listOpenTasks'] });
+    expect(f.callSkill.mock.calls[0][2]).toMatchObject({ viewPubKey: 'SCREEN', nonce: 'n3', ops: ['household.listOpenTasks'], reads: { circles: ['fam'] } });
   });
 });

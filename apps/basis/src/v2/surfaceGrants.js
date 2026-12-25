@@ -401,12 +401,12 @@ export function createSurfaceGrants({ identity, agentId, onReadGrantChange, rail
     /**
      * The live grant a token belongs to, or null: the token's id is among the tokens of a view's CURRENT grant on the
      * lane (not superseded, not revoked). An allow-list answer — a token the lane never saw has no entry.
-     * @returns {{viewPubKey: string, actingAs: string|null}|null}
+     * @returns {{viewPubKey: string, actingAs: string|null, reads: object|null}|null}  `reads` holds the circles ticked
      */
     activeEntryOf(tokenId) {
       if (typeof tokenId !== 'string' || !tokenId || !ready || folded.revokedIds.has(tokenId)) return null;
       for (const [viewPubKey, e] of folded.granted) {
-        if (e.tokens.some((t) => t.id === tokenId)) return { viewPubKey, actingAs: e.actingAs ?? null, label: e.label ?? null, toolbox: e.toolbox ?? null };
+        if (e.tokens.some((t) => t.id === tokenId)) return { viewPubKey, actingAs: e.actingAs ?? null, label: e.label ?? null, toolbox: e.toolbox ?? null, reads: e.reads ?? null };
       }
       return null;
     },

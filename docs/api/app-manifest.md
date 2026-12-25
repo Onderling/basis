@@ -211,6 +211,19 @@ In doubt, the heavier one. An op that writes several things declares the heavies
 What a READ hands out, when that matters: `keys` (the answer is itself a key or a credential, e.g. an offer that
 adds a device) or `none`. Declared as `reveals` on the op row; a read in `group: 'device'` must say which.
 
+### `READ_SCOPES`
+
+**Kind:** constant · **Import:** `READ_SCOPES` from `'@onderling/app-manifest'`
+
+WHAT A READ RANGES OVER — `reads: { scope }` on a read's op row, the read's twin of `writes.scope`:
+  • `circle`  — one circle's things, the circle the call names (`circleArg`), else the one open on the device;
+  • `circles` — several circles at once, whatever circle the call names (my tasks across circles, the list of my
+                circles, which circles an appointment could go to);
+  • `person`  — the person's own things, no circle's;
+  • `device`  — this device and the software on it.
+A connection held to some circles may call a `circle` read for one of them and a `person`/`device` read; a
+`circles` read only with every circle ticked. A read that declares none counts as `circles`.
+
 ### `ACCEPTED_FROM`
 
 **Kind:** constant · **Import:** `ACCEPTED_FROM` from `'@onderling/app-manifest'`
@@ -803,6 +816,7 @@ verified caller when `ctxFor` says so.
 - `[opts.readArgs]` `(parts:any)=>object` — how to read args off the inbound Parts
 - `[opts.ctxFor]` `(handlerCtx:object, op:{appOrigin:string, opId:string})=>Promise<object|null>|object|null` — who a peer's call runs AS: the waist's ctx, from the verified call (its token's `actingAs`). Returning nothing refuses the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent, as before (a person's own agent: its screen IS the owner).
 - `[opts.never]` `Iterable<string>` — the shell's own withheld ops (`app.opId`), besides the kernel's
+- `[opts.refuseCall]` `(handlerCtx:object, op:object, args:object, manifest:object)=>Promise<object|null>|object|null` — the shell's own check of a verified call before the op runs (a connection held to its circles): a refusal `{layer, code}` refuses it, nothing lets it go on
 
 **Returns:** `Array<{id:string, handler:Function, visibility:string, policy:string, description:string}>` — Skill definitions, ready for `SkillRegistry.register`. NOT registered here — this is a projector, and deciding WHICH agent exposes them is the composing app's call, not the manifest's.
 

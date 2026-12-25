@@ -82,6 +82,10 @@ again. It does that when you open the app. If it cannot read what it kept for th
 And if another device of yours was off during the removal and then changed something about who is in a circle, such as removing
 someone, before it heard of it, that change is undone. Look, and do it again if so.
 
+What you wrote before the removal stays yours, also for a member whose device was off at the time: they get it when they
+come back. In rare cases a message from just before it does not reach such a member, for example one that had failed and that
+you sent again. And what someone wrote with the lost device before the circle heard of the removal stays there under your name.
+
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 
 ## A member you removed

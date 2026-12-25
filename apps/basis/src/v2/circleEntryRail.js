@@ -22,6 +22,7 @@
  */
 import { processRefusalLog } from './refusalLog.js';
 import { signSpine, verifySpine, authorHead, frontier, isCeremonyKind, processSignatureMemo, processVerdictMemo, spineVerdictKey, signatureEquationBatches, spineSignedMessage, createTimeSlice } from '@onderling/core';
+import { laneBodies, authorTips } from './retiredContentCut.js';
 
 /**
  * @param {object} deps
@@ -159,13 +160,6 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       // An undeclared kind is a bug at the DECLARING side — fail loudly at the write, never silently.
       throw new Error(`circleEntryRail(${entryKind}): kind "${kind}" is not declared [${declaredKinds.join(', ')}]`);
     }
-    let resolved = null;
-    // A per-call signer override: ceremony statements are signed with the CEREMONY key
-    // (phrase-derived), not the device's circle identity (custody D1).
-    try { resolved = signer ?? await signerFor(circleId); } catch { resolved = null; }
-    const identity = resolved?.identity ?? resolved;
-    const ref = resolved?.ref ?? identity?.pubKey ?? null;
-    if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     // A RESTORED DEVICE WITHOUT ITS HISTORY chains from nothing: a second statement off the parent its earlier device
     // already used, a fork every member answers by distrusting the address. Held until the history answered (restoreHold).
     // `kind` rides along: a circle's creation passing the hold founds it there (restoreHold.js). A held statement is never
@@ -174,6 +168,14 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       console.info(`[restore-hold] held a ${kind} in ${String(circleId).slice(0, 12)} (${entryKind}): this device's history there has not answered yet`);
       return null;
     }
+    // The signer AFTER that: a re-key can move this device's address while it waits (actsWaitForMove.js).
+    let resolved = null;
+    // A per-call signer override: ceremony statements are signed with the CEREMONY key
+    // (phrase-derived), not the device's circle identity (custody D1).
+    try { resolved = signer ?? await signerFor(circleId); } catch { resolved = null; }
+    const identity = resolved?.identity ?? resolved;
+    const ref = resolved?.ref ?? identity?.pubKey ?? null;
+    if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = after ?? authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);
@@ -184,13 +186,8 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const laneHeads = [];
     for (const lane of Array.isArray(crossLanes) ? crossLanes : []) {
       if (typeof lane !== 'string' || !lane || lane === entryKind) continue;
-      let theirs = [];
-      try {
-        theirs = (typeof eventLog.entriesOf === 'function' ? eventLog.entriesOf(lane, circleId) : eventLog.query({}))
-          .filter((e) => e && e.type === lane && e.circleId === circleId && e.payload?.body).map((e) => e.payload.body);
-      } catch { theirs = []; }
-      const head = authorHead(theirs, identity.pubKey);
-      if (head && !laneHeads.includes(head)) laneHeads.push(head);
+      // every one: another device of this person at the same address has its own, and nobody names it for that device
+      for (const head of authorTips(laneBodies(eventLog, lane, circleId), identity.pubKey)) if (!laneHeads.includes(head)) laneHeads.push(head);
     }
     // The member ref rides the SIGNED payload — the read side verifies the binding, never trusts the claim.
     const statement = signSpine(identity, {

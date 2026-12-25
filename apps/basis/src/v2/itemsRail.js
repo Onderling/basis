@@ -20,6 +20,7 @@ import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests, ROW_CLOCK_TOO_FAR } from '@onderling/item-store';
 import { itemsManifest, ITEMS_LANE } from './itemsManifest.js';
 import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
+import { keepLinesOfTheAddressLeft } from './linesOfTheAddressLeft.js';
 import { forkedActJudge, forkViewOf } from './forkedKeyActs.js';
 import { judgeItemStatement } from './contentJudge.js';
 import { linksIndex, lineRelation } from './contentLine.js';
@@ -119,7 +120,8 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function' || typeof storeFor !== 'function') return null;
   const isOwn = (circleId) => (typeof own?.isOwn === 'function' ? own.isOwn(circleId) === true : (Boolean(own?.scope) && circleId === own.scope));
-  const rosterBinding = verifyBinding ?? rosterBindingVerifier(callSkill);
+  const left = keepLinesOfTheAddressLeft();   // refused for now: a retired address's statement that came before what proves it
+  const rosterBinding = verifyBinding ?? rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting });
   const ownSigner = async (scope) => { try { return (await own?.signer?.(scope)) ?? null; } catch { return null; } };
   const ownBelongs = (scope, item) => { try { return typeof own?.belongs === 'function' ? own.belongs(scope, item) === true : true; } catch { return false; } };
   const ownSeal = () => { try { return own?.seal?.() ?? null; } catch { return null; } };
@@ -744,7 +746,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     return applied;
   }
 
-  return {
+  return left.on({
     ...base,
     /** The ref this device signs a circle's item statements with (null on an own lane): the maker a local new row is
      *  stamped with (`madeBy`), so the maker's own device and every receiver hold the same one. */
@@ -798,7 +800,7 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
       }
       return res;
     },
-  };
+  });
 }
 
 /**

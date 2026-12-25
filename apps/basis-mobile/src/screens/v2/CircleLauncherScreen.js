@@ -2559,12 +2559,12 @@ export default function CircleLauncherScreen({
           return r;
         }}
         // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-        onCircleRun={async (card, circleId, asSelf) => {
+        onCircleRun={async (card, circleId, asSelf, how) => {
           const r = await plusDoorNow().exchange({ asSelf }, async () => {
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
             return last;
-          }, card);
+          }, card, how);
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}

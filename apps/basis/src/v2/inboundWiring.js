@@ -82,12 +82,12 @@ export function buildInboundWiring({
   recipe = null, calendar = null, circleMedia = null,
   deliverToContactThread = null, notePeer = () => {},
   sharedWithMeStore = null, noticeboardLanded = false, addressesLearned = null,
-  t, logger = console,
+  t, getMatchDeclines = null, logger = console,
 } = {}) {
   if (noticeboardLanded) {
     agent?.setNoticeboardLandedHook?.(landedNoticeboardHandler({
       // …resonating with the drivers of the self this device is in that circle (a persona's circle is the persona's)
-      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, t, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
+      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, t, getMatchDeclines, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
       self: agent.identity?.pubKey ?? null,
     }));
   }

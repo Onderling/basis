@@ -103,6 +103,7 @@ import { OidcSessionRN }            from '@onderling/oidc-session-rn';
 import * as SecureStore             from 'expo-secure-store';
 import { ExpoSecureStore }          from '@onderling/react-native/ports';
 import AsyncStorage                 from '@react-native-async-storage/async-storage';
+import { matchDeclines } from '../core/matchDeclinesStore.js';   // this phone's "not for me" list, read by the matcher
 import SlashFAB            from '../rn/SlashFAB.js';
 import ThreadDrawer        from '../rn/ThreadDrawer.js';
 import MultiFieldFormBubble from '../rn/MultiFieldFormBubble.js';
@@ -465,6 +466,7 @@ export default function ChatScreen({
     // a circle bubble on web). The default handler below (the main-thread bubble) stays the screen's.
     const { handlers, lanes } = buildPhoneInboundWiring({
       bundle, agent, callSkill, contactChannel, t,
+      getMatchDeclines: () => matchDeclines.read(),   // what the person said "not for me" to, on this phone
       // the bundle's shared redeem map, so a join made from the launcher correlates here too; the ref is the fallback
       pendingRedeems: pendingPeerRedeems ?? pendingPeerRedeemsRef.current,
       sharedWithMeStore: sharedWithMeStore ?? null,

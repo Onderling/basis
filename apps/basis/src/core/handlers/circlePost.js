@@ -21,7 +21,7 @@ import { matchModesOf } from '../../v2/matchSteering.js';
  * @returns {(fromAddr: string, envelope: object) => Promise<void>}
  */
 export function makeHandleCirclePost({
-  callSkill, publishEvent, getDrivers, personaId = 'default', profileIdOf = null, t, logger = console,
+  callSkill, publishEvent, getDrivers, personaId = 'default', profileIdOf = null, getMatchDeclines = null, t, logger = console,
 } = {}) {
   if (typeof callSkill !== 'function') throw new Error('makeHandleCirclePost: callSkill required');
   // Drivers #5 — load MY private drivers on-device to match incoming posts (default: the default persona).
@@ -52,6 +52,8 @@ export function makeHandleCirclePost({
         getDrivers: () => loadDrivers(groupId),
         // that self's "use for matching" choice per driver in THIS circle: off is not compared, quiet never notifies
         getMatchModes: () => matchModesOf({ callSkill, personaId: selfFor(groupId), circleId: groupId ?? null }),
+        // this device's "not for me" list (the shell's sealed store): a label the person stopped does not notify
+        getDeclines: getMatchDeclines,
         t,
         notify: (p) => publishEvent?.({
           app: 'pinboard', type: 'notification', actor: payload.from ?? fromAddr,

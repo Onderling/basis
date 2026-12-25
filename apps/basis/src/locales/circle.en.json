@@ -8888,6 +8888,38 @@
     }
   },
   "match": {
+    "not_for_me": {
+      "text": "not for me",
+      "doc": "noticeboard — small button under a post matched with my own offerings or interests; opens the two answers."
+    },
+    "not_this_post": {
+      "text": "this post only",
+      "doc": "noticeboard — answer to 'not for me': this post is not shown as a match again; nothing else changes."
+    },
+    "stop_label": {
+      "text": "no more matches on “{{label}}”",
+      "doc": "noticeboard — answer to 'not for me': stop matching on this label, in every circle, until taken back in the profile."
+    },
+    "quiet_offer": {
+      "text": "You said “not for me” a few times to posts on “{{label}}”. Show such matches quietly from now on, without a notification?",
+      "doc": "noticeboard — the offer after a few 'not for me' on one label: set that offering to quiet in this circle."
+    },
+    "quiet_offer_yes": {
+      "text": "Show quietly",
+      "doc": "noticeboard — accept the quiet offer."
+    },
+    "quiet_offer_no": {
+      "text": "Leave it",
+      "doc": "noticeboard — decline the quiet offer."
+    },
+    "stopped_title": {
+      "text": "No matches on these labels",
+      "doc": "mij#circles — heading of the list of labels the person stopped matching on (this device)."
+    },
+    "stopped_resume": {
+      "text": "match on “{{label}}” again",
+      "doc": "mij#circles — button that takes a stopped label back."
+    },
     "reason_labels": {
       "text": "you both name: {{labels}}",
       "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."

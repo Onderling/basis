@@ -425,7 +425,8 @@ import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handler
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
 // drivers #5 (b) — flag noticeboard posts that resonate with my private drivers (on-device match).
 import { annotateResonantPosts } from '../../src/core/handlers/driverMatchNotify.js';
-import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';   // the persona's "use for matching" choice per driver in a circle
+import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
+import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 import { loadCircleStoragePod } from '../../src/v2/circleStoragePolicy.js';
 // connectivity — populate the app PeerGraph with the admin's per-transport
@@ -2428,6 +2429,8 @@ const {
 const contactThreads = new Map();
 // The matches I skipped under my own asks — this device only (localStorage), never the circle.
 const askMatchSkips = createAskMatchSkips(localStorageAskMatchSkipsIo());
+// What I said "not for me" to under a match (posts, labels): this device only, sealed, read by the matcher.
+const matchDeclines = createMatchDeclines(localStorageMatchDeclinesIo());
 let _activeContactThread = null; // { contactId, rerender } — set while a DM thread is on screen
 let circlePendingFollowUp = null;// a single-field needsForm awaiting the user's next message (conversational elicitation)
 let circlePendingFormFollowUp = null; // a 2+-field needsForm → inline multi-field form (mobile parity); cleared on submit
@@ -7827,6 +7830,9 @@ async function openAboutMePanel(personaId) {
         try { await rawCallSkill('agents', 'setProfileDisclosure', { id: forPersonaId ?? (model.defaultId ?? 'default'), contextId, key, enabled }); } catch { /* */ }
         await draw();
       },
+      // the labels stopped with "not for me", and the way back (this device's list)
+      stoppedLabels: (await matchDeclines.read()).labels,
+      onResumeLabel: async (label) => { await matchDeclines.resumeLabel(label); await draw(); },
       // "use for matching" for one driver in one circle: off · quiet · notify (the shared setMatchMode)
       onSetMatchMode: async (circleId, key, mode, forPersonaId) => {
         await setMatchMode({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, mode });
@@ -8321,6 +8327,7 @@ function showCircle(id, circle, policy) {
   let noticeboardPosts = [];
   let noticeboardIntent = 'ask';
   let noticeboardBusy = false;
+  let noticeboardQuietOffer = null;   // {driverKey, label, word} after a few "not for me" on one label, until answered
   let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
@@ -8437,6 +8444,8 @@ function showCircle(id, circle, policy) {
           getDrivers: async () => (await rawCallSkill('agents', 'getProfileDrivers', { id: profileIdOfCircle(id) }))?.drivers ?? {},
           // a driver that self switched off for matching in this circle is not compared
           getMatchModes: () => matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id }),
+          // a post or a label I said "not for me" to is not shown as a match again
+          getDeclines: () => matchDeclines.read(),
           t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
@@ -8695,7 +8704,7 @@ function showCircle(id, circle, policy) {
       show: (uri, st) => { if (paint) paint(uri, st); else paint = showImageModal(uri, st); } });
   }
 
-  async function noticeboardAction({ action, post, responder = null, match = null }) {
+  async function noticeboardAction({ action, post, responder = null, match = null, word = null, accept = false }) {
     // Opened AFTER the board reload below — the reload repaints the circle view, and a thread opened
     // before it was painted over the instant it appeared (browser story 4 found it).
     let openThreadWith = null;
@@ -8735,6 +8744,14 @@ function showCircle(id, circle, policy) {
         return;
       } else if (action === 'skipMatch' && match) {
         await askMatchSkips.add(post.id, match);
+      } else if (action === 'notForMe') {
+        // this post only, or (with a word) no more matches on that label; after a few it offers the quiet setting
+        const modeOf = await matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id });
+        noticeboardQuietOffer = (await sayNotForMe({ declines: matchDeclines, post, word, modeOf })).offerQuiet;
+      } else if (action === 'quietOffer') {
+        const offer = noticeboardQuietOffer;
+        noticeboardQuietOffer = null;
+        if (accept && offer) await setMatchMode({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id, key: offer.driverKey, mode: 'quiet' });
       } else if (action === 'accept' && responder) {
         toldTap(await pinboardCall('pinboard', 'acceptResponder', { requestId: post.id, responderWebid: responder }, { door: 'tap' }));
       } else if (action === 'mute') {
@@ -8942,6 +8959,7 @@ function showCircle(id, circle, policy) {
         draft:    noticeboardDraft,
         onDraft:  (v) => { noticeboardDraft = v; },
         onAction: noticeboardAction,
+        quietOffer: noticeboardQuietOffer,
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME
         // resolved media composition (`circleMedia` = getCircleMediaComposition(id, policy))
@@ -10860,6 +10878,7 @@ async function boot() {
         // a noticeboard post from another member lands through the items lane; the hook bridges it into pinboard's index
         noticeboardLanded: true,
         t,   // a match's notification is stored worded
+        getMatchDeclines: () => matchDeclines.read(),   // a label I stopped does not notify
         addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
         logger: console,
         lanes: {

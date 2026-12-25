@@ -47,4 +47,12 @@ describe('the matching line per driver per circle', () => {
     renderMij(c, { model: { ...model, circles: [{ ...model.circles[0], matching: [] }] }, t: (k) => k });
     expect(c.querySelector('.cc-mij__matching')).toBeNull();
   });
+
+  it('the labels stopped with "not for me" are listed with the way back', () => {
+    const calls = [];
+    const c = mount({ stoppedLabels: ['bicycle'], onResumeLabel: (l) => calls.push(l) });
+    c.querySelector('.cc-mij__stopped [data-label="bicycle"]').click();
+    expect(calls).toEqual(['bicycle']);
+    expect(mount().querySelector('.cc-mij__stopped')).toBeNull();
+  });
 });

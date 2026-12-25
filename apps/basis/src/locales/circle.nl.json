@@ -8883,6 +8883,38 @@
     }
   },
   "match": {
+    "not_for_me": {
+      "text": "niets voor mij",
+      "doc": "noticeboard — small button under a post matched with my own offerings or interests; opens the two answers."
+    },
+    "not_this_post": {
+      "text": "alleen dit bericht",
+      "doc": "noticeboard — answer to 'not for me': this post is not shown as a match again; nothing else changes."
+    },
+    "stop_label": {
+      "text": "geen matches meer op ‘{{label}}’",
+      "doc": "noticeboard — answer to 'not for me': stop matching on this label, in every circle, until taken back in the profile."
+    },
+    "quiet_offer": {
+      "text": "Je zei een paar keer ‘niets voor mij’ bij berichten over ‘{{label}}’. Zulke matches voortaan stil tonen, zonder melding?",
+      "doc": "noticeboard — the offer after a few 'not for me' on one label: set that offering to quiet in this circle."
+    },
+    "quiet_offer_yes": {
+      "text": "Stil tonen",
+      "doc": "noticeboard — accept the quiet offer."
+    },
+    "quiet_offer_no": {
+      "text": "Zo laten",
+      "doc": "noticeboard — decline the quiet offer."
+    },
+    "stopped_title": {
+      "text": "Geen matches op deze labels",
+      "doc": "mij#circles — heading of the list of labels the person stopped matching on (this device)."
+    },
+    "stopped_resume": {
+      "text": "weer matchen op ‘{{label}}’",
+      "doc": "mij#circles — button that takes a stopped label back."
+    },
     "reason_labels": {
       "text": "jullie noemen allebei: {{labels}}",
       "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."

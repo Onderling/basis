@@ -52,3 +52,13 @@ describe('the invite on the wire', () => {
     expect(read(uri.slice(0, uri.length - 9)).inviteParseError).toBeTruthy();
   });
 });
+
+describe('what only LOOKS like a key comes back as it was', () => {
+  it('a name that reads as hex or base64url, and negative or fractional numbers, are unchanged', () => {
+    const odd = {
+      ...CLUB, name: 'deadbeef', code: 'Vrienden', groupId: 'DEADBEEF00', adminPeerAddr: 'abcdefgh',
+      expiresAt: -5, future: 1.5, rules: { ...CLUB.rules, name: 'Vrienden', rotationDays: -1, inviteExpiresInHours: 0.5 },
+    };
+    expect(decodeInviteUri(encodeInviteUri(odd))).toEqual(odd);
+  });
+});

@@ -71,6 +71,8 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `ceremonyCommitment` | function | [`core.md`](core.md#ceremonycommitment) |
 | `ceremonyRevealFacts` | function | [`core.md`](core.md#ceremonyrevealfacts) |
 | `ceremonyRevealMessage` | function | [`core.md`](core.md#ceremonyrevealmessage) |
+| `checkedBody` | function | [`core.md`](core.md#checkedbody) |
+| `checksum` | function | [`core.md`](core.md#checksum) |
 | `CIRCLE_ADDRESS_ANNOUNCE_KIND` | constant | [`core.md`](core.md#circle_address_announce_kind) |
 | `circleAddressAnnouncement` | function | [`core.md`](core.md#circleaddressannouncement) |
 | `circleAddressSigner` | function | [`core.md`](core.md#circleaddresssigner) |
@@ -231,6 +233,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `ownerRootFingerprint` | function | [`core.md`](core.md#ownerrootfingerprint) |
 | `P` | constant | [`core.md`](core.md#p) |
 | `packSealed` | function | [`core.md`](core.md#packsealed) |
+| `packValue` | function | [`core.md`](core.md#packvalue) |
 | `parentsOf` | function | [`core.md`](core.md#parentsof) |
 | `parseUntrustedJson` | function | [`core.md`](core.md#parseuntrustedjson) |
 | `Parts` | class | [`core.md`](core.md#parts) |
@@ -361,6 +364,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `TrustRegistry` | class | [`core.md`](core.md#trustregistry) |
 | `TunnelSessions` | class | [`core.md`](core.md#tunnelsessions) |
 | `unleb` | function | [`core.md`](core.md#unleb) |
+| `unpackValue` | function | [`core.md`](core.md#unpackvalue) |
 | `unregisterCustomRole` | function | [`core.md`](core.md#unregistercustomrole) |
 | `unregisterRoleBundle` | function | [`core.md`](core.md#unregisterrolebundle) |
 | `UNSAFE_JSON_KEYS` | constant | [`core.md`](core.md#unsafe_json_keys) |

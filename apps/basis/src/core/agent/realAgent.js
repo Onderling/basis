@@ -159,7 +159,7 @@ onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'cir
 import { makeKeyRail, makeKeyEmitter, KEY_CATCHUP_SUBTYPES } from '../../v2/keyRail.js';   // the group-key lane — sealed key events as signed spine statements
 // The add-a-device offer (`onderling-enroll://`): the transport bootstrap the existing device
 // shows as a QR and the freshly enrolled device consumes after its ceremony (#54 tail).
-import { encodeEnrollOffer, sealOfferPersonas } from '../../v2/enrollOffer.js';
+import { encodeEnrollOffer, sealOfferPart } from '../../v2/enrollOffer.js';
 // The roster seed (pod-less enroll S1): a sibling serves its membership trail rows, device-set
 // verified, so a trail-less enrolled device can project rosters and fold statements.
 import {
@@ -224,6 +224,7 @@ import {
 // live host agent as the `requestOffering` peer-facing dispatcher op.
 import { createTaskStore, requestableSkillHandler, memoryDataSource, createGenericAtomHandlers } from '@onderling/item-store';
 import { matchProfileDrivers } from '@onderling/agent-registry';
+import { postSide } from '../../v2/postSide.js';
 import { isAwayNow } from '../../v2/memberAvailability.js';
 
 /**
@@ -320,7 +321,7 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
 import { createRegistryCarrier, registryPodName, sealRecoveryFile, openRecoveryFile } from '../../v2/registryCarrier.js';
 import { podSpaceName, withinPodSpace } from '../../v2/podSpace.js'; // several people or personas on one pod: each its own space // the registry survives the device
 import { rosterSnapshot, restorePointsOf, bodyWithRosters, bodyWithRiddenRelays, rostersOf, bootstrapOfferFromRosters, aloneCirclesOf, aloneAsAdminOf, foundingsOf } from '../../v2/recoveryBootstrap.js';
-import { stashEnrollOffer, stashRestorePoints, pendingEnrollOffer, offerWithPersonaCircles, sealOfferDevices, offeredDevicesFor, parseEnrollOffer, openOfferEpochs } from '../../v2/enrollOffer.js';
+import { stashEnrollOffer, stashRestorePoints, pendingEnrollOffer, offerWithPersonaCircles, offeredDevicesFor, parseEnrollOffer, openOfferEpochs } from '../../v2/enrollOffer.js';
 import { parsePairUri } from '../qrSchemes.js';   // the pairing code's one reader (the declared pairCirclePeer op)
 import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
@@ -4685,7 +4686,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // the person's personas, SEALED to the phrase (only the device it is typed into can read them, and pick) — each with
       // its circles, so a device given a persona rejoins them as it; with the root resident only (a delegated device runs
       // no persona to offer)
-      let personasSealed = null;
+      let personaList = null;
       let personaCircles = 0;
       if (ownerRoot) {
         const list = [];
@@ -4702,7 +4703,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           personaCircles += pc.length;
           list.push({ id: pid, ...(name ? { name } : {}), circles: pc });
         }
-        personasSealed = sealOfferPersonas(ownerRoot, list);
+        personaList = list;
       }
       if (circles.length === 0 && personaCircles === 0) return [DataPart({ ok: false, error: 'no-circles' })];
       // THIS DEVICE, sealed to the phrase (its delegation record per self it runs): the new device shares every circle
@@ -4713,8 +4714,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       for (const [pid, rt] of personas) if (rt?.enrolledDevice?.record?.pubKey) ownRecords[pid] = rt.enrolledDevice.record;
       const epochs = {};
       for (const [pid, rt] of personas) if (Number.isInteger(rt?.circleRoot?.epoch)) epochs[pid] = rt.circleRoot.epoch;
-      const devicesSealed = sealOfferDevices(recoverySealSeed, ownRecords, epochs);
-      const uri = encodeEnrollOffer({ relays: relayUrl ? [relayUrl] : [], circles, personasSealed, devicesSealed });
+      // the personas and this device's records in ONE box (`sealOfferPart`: why one, and why its step)
+      // the personas at the root's level (the key from the seal AND the root), the records alone at the seal's
+      const sealed = sealOfferPart(recoverySealSeed, { personas: personaList, records: ownRecords, epochs, root: personaList ? ownerRoot : null });
+      if (!sealed) return [DataPart({ ok: false, error: 'offer-failed' })];
+      const uri = encodeEnrollOffer({ relays: relayUrl ? [relayUrl] : [], circles, sealed });
       return [DataPart({ ok: true, uri, circles: circles.length })];
     } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'offer-failed' })]; }
   }, { visibility: 'private' });   // enumerates the person's circles: owner-only
@@ -4792,7 +4796,7 @@ export async function createRealHouseholdAgent(opts = {}) {
               const parsed = widened ? parseEnrollOffer(widened) : pending;   // the pending offer comes parsed
               if (parsed?.ok) {
                 await stashEnrollOffer(opts.enrollOfferStorage, encodeEnrollOffer({
-                  relays: parsed.relays, circles: parsed.circles, personasSealed: parsed.personasSealed, devicesSealed: parsed.devicesSealed, introduce,
+                  relays: parsed.relays, circles: parsed.circles, sealed: parsed.sealed, introduce,
                 }), { keepIntroduce: true });
               }
             }
@@ -6884,6 +6888,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // anything reaches their fold — and a forked rotator's statements are DISCOUNTED (L3). Without
   // a device log the append lands on an ephemeral log — same honest degrade as the riders below.
   const keyRail = makeKeyRail({
+    onUnknownSigner: (circleId) => refusalCatchUp.refused(circleId),   // asked again when the roster gains a key
     mayChain,   // the restore's hold (restoreHold.js)
     eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
     circleIdentityFor,
@@ -7261,7 +7266,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       const pid = circleId ? profileIdOf(circleId) : 'default';
       const drivers = (await callSkill('agents', 'getProfileDrivers', { id: pid }))?.drivers ?? {};
       const offerings = Object.fromEntries(Object.entries(drivers).filter(([, d]) => d?.kind === 'offering'));
-      return (await matchProfileDrivers({ properties: offerings, item: post })).length > 0;
+      // by the post's side: an ask meets what I offer, an offer of the same thing does not
+      return (await matchProfileDrivers({ properties: offerings, item: post, side: postSide(post) ?? undefined })).length > 0;
     } catch { return false; }
   };
   const pinboardAgent = await createBrowserPinboardAgent({ ...assertPinboardHostBindings({

@@ -16,6 +16,7 @@ import { circleAddressSetOf } from './circleAddressKeys.js';
 import { isSilentEntry } from '../eventLog.js';
 import { membershipNoticeRows, forkNoticeRows } from './membershipNotices.js';
 import { governanceNoticeRows } from './governanceNotices.js';
+import { shareNoticeRows } from './shareNotice.js';
 import { revealedMemberLabel } from './circleViewAs.js';
 
 /**
@@ -211,6 +212,8 @@ export function chatRows(opts = {}) {
       ...membershipNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t, wants }),
       // a key that forked — to its person and to the admins (L133); not switchable off
       ...forkNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t }),
+      // what sharing is, once, after the person's first shared line; not switchable off
+      ...shareNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t }),
       ...governanceNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t, wants, openDecisions, members }),
     ];
     if (notices.length) rows = [...rows, ...notices].sort((a, b) => b.ts - a.ts);

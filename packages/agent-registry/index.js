@@ -78,7 +78,7 @@ export { LOCATION_LADDER, LOCATION_IN_AREA, isLocationValue, locationLabel, inAr
 // surface chat photos already ride, no new mechanism.
 export { PROFILE_PICTURE_KEY, isSealedMediaRef, mediaDescriptor, profilePictureDescriptor } from './src/mediaProperty.js';
 // personal-drivers matcher (#4) — on-device, explainable-only (tag overlap + optional injected LLM judge).
-export { deriveSignature, itemSignature, sharedTags, jaccard, scoreDriver, matchDrivers, matchDriversSemantic, matchProfileDrivers } from './src/driverMatch.js';
+export { deriveSignature, itemSignature, sharedTags, jaccard, scoreDriver, fits, mayMeet, driverSide, MATCH_SIDES, matchDrivers, matchDriversSemantic, matchProfileDrivers } from './src/driverMatch.js';
 // matchable-aware matching (P4c) — profile↔profile match on the `matchable` axis: `matchableSignature`
 // turns a candidate's releasedForMatching set into a signature, `matchProfilesMatchable` scores MY
 // drivers against it. NOT a disclosure (fed to the on-device matcher only; see releasedForMatching).

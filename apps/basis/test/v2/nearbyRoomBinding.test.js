@@ -11,9 +11,10 @@ import { createAsk, answerAsk } from '../../src/v2/nearbyAsks.js';
 import { createCard, createChatMessage, roomAllows } from '../../src/v2/nearbyRoom.js';
 import { prepareBroadcastInvite } from '../../src/v2/nearbyInvites.js';
 import { makeReceiptSender } from '../../src/v2/deliverySettings.js';
+import { encodeInviteUri } from '@onderling/core';
 
 const T0 = 1_700_000_000_000;
-const INVITE_URI = `onderling-invite://${globalThis.btoa(JSON.stringify({ groupId: 'c1', code: 'abc', expiresAt: T0 + 60_000, adminPeerAddr: 'a', relayUrl: 'wss://relay.example' }))}`;
+const INVITE_URI = encodeInviteUri({ groupId: 'c1', code: 'abc', expiresAt: T0 + 60_000, adminPeerAddr: 'a', relayUrl: 'wss://relay.example' });
 const now = () => T0;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 // two people's own keys (what a card names) and the card each hands out

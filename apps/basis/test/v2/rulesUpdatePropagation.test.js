@@ -33,6 +33,7 @@ import { makeGovernanceCatchUp } from '../../src/v2/governanceCatchUp.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../src/v2/rulesUpdateLane.js';
 import { EventLog } from '../../src/eventLog.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
+import { decodeInviteUri } from '@onderling/core';
 
 let CIRCLE;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
@@ -294,7 +295,7 @@ describe('rules-update propagation — the doc travels the governance lane, pod-
     wasNotToldAgain(D);
     const built = await buildCircleInviteUri({ callSkill: aCall, circleId: CIRCLE3, adminPeerAddr: A.agent.circleSelf?.(CIRCLE3)?.webid ?? A.pubKey });
     const raw = String(built.uri).replace(/^onderling-invite:[/]*/i, '');
-    const invite = JSON.parse(Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    const invite = decodeInviteUri(raw);
     delete invite.rules; delete invite.name;
     const dCall = (app, op, args) => D.agent.callSkill(app, op, args);
     const joined = await joinCircleFromInvite({

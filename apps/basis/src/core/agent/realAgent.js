@@ -385,7 +385,7 @@ import { createSecureMeshEnvelopeAdapter } from '../sync/secureMeshEnvelopeAdapt
 import { isGenericOpId, decodeGenericOpId, isPeopleWritten, circleArg } from '@onderling/app-manifest';
 import { makeSharedCirclePeerScope }        from '../../v2/sharedCirclePeerScope.js';
 import { makeIsKnownPeer, rosterRowNaming } from '../../v2/knownPeer.js';
-import { parseUntrustedJson } from '@onderling/core';
+import { parseUntrustedJson, decodeInviteUri } from '@onderling/core';
 import { createTimeSlice } from '@onderling/core';
 import { createInProcessSenderAuthorizer } from '@onderling/core';
 import { seedDemoHousehold, sweepDemoSeedOnce } from './demoHouseholdSeed.js';
@@ -8450,22 +8450,14 @@ export async function createRealHouseholdAgent(opts = {}) {
         };
       }
       if (realOpId === 'redeemInvite' && typeof realArgs.invite === 'string') {
-        // User pastes either a QR URL (`onderling-invite://<base64url>`) or
+        // User pastes either a QR URL (`onderling-invite://<base32>`, read by core's inviteWire.js) or
         // raw JSON.  Decode the URL form back to the invite object that
         // the real skill expects.  Pass JSON through unchanged.
         let inv = realArgs.invite.trim();
-        const PREFIX = 'onderling-invite://';
-        if (inv.startsWith(PREFIX)) {
-          try {
-            const b64 = inv.slice(PREFIX.length);
-            const padded = b64.replace(/-/g, '+').replace(/_/g, '/')
-                              + '=='.slice(0, (4 - b64.length % 4) % 4);
-            const json = typeof globalThis.atob === 'function'
-              ? globalThis.atob(padded) : padded;
-            realArgs = { ...realArgs, invite: parseUntrustedJson(json) };
-          } catch (err) {
-            return { ok: false, error: tr('circle.tasks.invite.bad_url', { error: err.message ?? String(err) }) };
-          }
+        if (/^onderling-invite[:/]/i.test(inv)) {
+          const decoded = decodeInviteUri(inv);
+          if (!decoded) return { ok: false, error: tr('circle.tasks.invite.bad_url', { error: 'cut, altered or not an invite' }) };
+          realArgs = { ...realArgs, invite: decoded };
         } else if (inv.startsWith('{')) {
           try {
             realArgs = { ...realArgs, invite: parseUntrustedJson(inv) };

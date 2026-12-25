@@ -7,15 +7,13 @@
 import {
   PLUS_CEILING_KEY, isPlusCeiling, plusCeilingFor, SENT_UNASKED_KEY, sentUnaskedFor, withSentUnasked, setOwn, resolveProperty,
 } from '@onderling/agent-registry';
-
-/** The general persona, whose word every persona inherits. */
-const GENERAL = 'default';
+import { DEFAULT_PROFILE } from './ownerRootRestore.js';
 
 /** @param {{ lookup: (id: string) => Promise<object|null>, register: (entry: object) => Promise<any> }} registry */
 export function personaPlusSettings(registry) {
   const profilesFor = async (id) => {
-    const [self, dflt] = await Promise.all([registry.lookup(id), id === GENERAL ? null : registry.lookup(GENERAL)]);
-    const byId = { ...(self ? { [id]: self } : {}), ...(dflt ? { [GENERAL]: dflt } : {}) };
+    const [self, dflt] = await Promise.all([registry.lookup(id), id === DEFAULT_PROFILE ? null : registry.lookup(DEFAULT_PROFILE)]);
+    const byId = { ...(self ? { [id]: self } : {}), ...(dflt ? { [DEFAULT_PROFILE]: dflt } : {}) };
     return (x) => byId[x] ?? null;
   };
   const write = async (id, key, valueFrom) => {
@@ -24,7 +22,7 @@ export function personaPlusSettings(registry) {
     await registry.register({ ...cur, properties: setOwn(cur.properties ?? {}, key, valueFrom()) });
     return { ok: true };
   };
-  const general = { defaultProfileId: GENERAL };
+  const general = { defaultProfileId: DEFAULT_PROFILE };
   return {
     setPlusCeiling: async ({ profileId, ceiling }) => (isPlusCeiling(ceiling)
       ? write(profileId, PLUS_CEILING_KEY, () => ceiling) : { ok: false, reason: 'invalid-ceiling' }),

@@ -3,8 +3,8 @@
  * on this device with the fixed patterns of `presendFloor.js` (no model call). It knows the FORM of a bank account, a
  * citizen number, a phone number and an e-mail address, never the meaning of a text.
  *
- * It stands around the model client, so it sees everything a call carries: the line, the own things looked up for it,
- * a read handed back. A value of a kind nobody decided on stops the call (`asked`), and nothing has left. The person's
+ * It stands around the model client, so it sees what a call says: the instruction, the line, the own things looked
+ * up for it, a read handed back. A value of a kind nobody decided on stops the call (`asked`), and nothing has left. The person's
  * earlier turns are never asked about again: their values go as placeholders (`conceal`), unless the kind is on the
  * persona's list as "written".
  */
@@ -21,6 +21,14 @@ const ANY_MARK = new RegExp(`\u0001(${SEND_KINDS.join('|')})\u0001`, 'g');
 
 /** LLM-facing: how to treat a placeholder. */
 const PLACEHOLDER_LINE = 'A word in square brackets such as [iban] or [phone 2] stands for a value the member kept back. Copy it exactly as it stands, never ask for it.';
+
+/** A value with every string in it, however deep, replaced by what `fn` answers. */
+const inStrings = (v, fn) => {
+  if (typeof v === 'string') return fn(v);
+  if (Array.isArray(v)) return v.map((x) => inStrings(x, fn));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, inStrings(x, fn)]));
+  return v;
+};
 
 /**
  * One turn's check.
@@ -53,12 +61,7 @@ export function createSendCheck({ unasked = {}, answer = null } = {}) {
     for (const h of hits) (queue[h.type] ??= []).push(h.value);
     return marked.replace(ANY_MARK, (_m, kind) => say(kind, queue[kind].shift()));
   };
-  const reveal = (v) => {
-    if (typeof v === 'string') return [...values].reduce((s, [name, value]) => s.split(name).join(value), v);
-    if (Array.isArray(v)) return v.map(reveal);
-    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, reveal(x)]));
-    return v;
-  };
+  const reveal = (v) => inStrings(v, (s) => [...values].reduce((out, [name, value]) => out.split(name).join(value), s));
 
   const check = {
     /** What stopped a call: `[{kind, value}]`, or null. Read after the turn: the dispatcher swallows some errors. */
@@ -69,18 +72,21 @@ export function createSendCheck({ unasked = {}, answer = null } = {}) {
       ...llm,
       invoke: async (req) => {
         const found = [];
-        const messages = (req?.messages ?? []).map((m) => (typeof m?.content !== 'string' ? m : {
-          ...m,
-          content: each(m.content, (kind, value) => {
-            const how = howFor(kind, value);
-            if (!how && !found.some((f) => f.value === value)) found.push({ kind, value });
-            return how === 'without' ? placeholderOf(kind, value) : value;
-          }),
+        const judged = (v) => inStrings(v, (s) => each(s, (kind, value) => {
+          const how = howFor(kind, value);
+          if (!how && !found.some((f) => f.value === value)) found.push({ kind, value });
+          return how === 'without' ? placeholderOf(kind, value) : value;
         }));
+        // the tools are the app's own words, the same for everyone, so they are not read
+        const system = judged(req?.system);
+        const messages = (req?.messages ?? []).map((m) => (m && typeof m === 'object' ? { ...m, content: judged(m.content) } : judged(m)));
         if (found.length) { check.asked = found; throw new Error('asked-before-sending'); }
         const last = messages.at(-1);
-        if (values.size && typeof last?.content === 'string') messages[messages.length - 1] = { ...last, content: `${last.content}\n${PLACEHOLDER_LINE}` };
-        const r = await llm.invoke({ ...req, messages });
+        if (values.size && last) {
+          const content = Array.isArray(last.content) ? [...last.content, { type: 'text', text: PLACEHOLDER_LINE }] : `${last.content ?? ''}\n${PLACEHOLDER_LINE}`;
+          messages[messages.length - 1] = { ...last, content };
+        }
+        const r = await llm.invoke({ ...req, ...(system === undefined ? {} : { system }), messages });
         return values.size && r ? reveal(r) : r;
       },
     }),

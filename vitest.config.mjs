@@ -19,7 +19,9 @@ const atRoot = path.resolve(process.cwd()) === ROOT;
 
 export default {
   test: {
-    ...(atRoot ? { include: ['scripts/**/*.test.mjs'] } : {}),
+    // The yield setup keeps a file's synchronous tests from adding up against vitest's fixed 60 s worker RPC timer
+    // (see scripts/vitest-yield-setup.mjs).
+    ...(atRoot ? { include: ['scripts/**/*.test.mjs'], setupFiles: [path.join(ROOT, 'scripts/vitest-yield-setup.mjs')] } : {}),
     testTimeout: 120_000,
     hookTimeout: 120_000,
   },

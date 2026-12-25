@@ -3958,34 +3958,6 @@ the person open to the device they were removing.
 **Not closed:** a circle with no other admin's device, while the person's own is off: the lost device cannot speak there, and
 reads on under the old key until the key changes.
 
-## 2026-12-25 — The pod copy carries each circle's member list by default, sealed (Frits decided)
-
-**Status:** decided; built with this entry.
-
-**Limits for a person:** changed, The words alone do not bring back your circles
-
-**Context:** the pod copy of the registry carried each circle's rules rows (its name) and, only when the person turned
-it on, the member list. Off was the default (2026-11-30: the history mirror was to carry membership). On a phone walk a
-circle came back from the pod named, with nobody to reach: the restore had no member to announce itself to, and the
-mirror is not there when the pod was attached late or the history was never written.
-
-**Decision:** `pod.carriesMemberLists` is on by default. The member list rides in the one sealed body of the pod copy, as
-the recovery file carries it. A restore from the pod makes the same bootstrap offer a restore from the file makes: each
-circle's other members are told this device's new address and asked for every lane, and a circle the person is alone in
-still has its connection point taken up. The switch is on the Advanced screen (developer mode only, for now).
-
-**The price:** the person's pod now holds, sealed, who else is in each of their circles. The host sees one sealed body and
-cannot read or count it; whoever has the person's recovery words can.
-
-**Alternatives:** *keep it off and rely on the history mirror* (2026-11-30): a restore with nobody to reach whenever the
-mirror is missing. *Carry it unsealed:* never; the pod host would read other people's names.
-
-**Not closed:** a persona's circles come back through the file only; the pod path makes the offer for the general self.
-
-Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `bootstrapRestoredFromPod` (the offer
-after a pod pull in a restore's start), `recoveryBootstrap.js` (one offer for the file and the pod). Proven by
-`test/restoreFromPodReachesMembers.relay.test.js`.
-
 ## 2026-12-25 — A connection is held to the circles ticked for it, at the person's own device
 
 **Status:** decided (the coordinator ruled the shape, from the designer's view); built with this entry.
@@ -4016,3 +3988,31 @@ nothing used a connection yet, so nothing breaks.
 
 **Not closed:** the household bot's screens are held to a person's role, not to circles. A lazily started tasks circle
 can show the first circle's members until its own are known (not checked).
+
+## 2026-12-25 — The pod copy carries each circle's member list by default, sealed (Frits decided)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, The words alone do not bring back your circles
+
+**Context:** the pod copy of the registry carried each circle's rules rows (its name) and, only when the person turned
+it on, the member list. Off was the default (2026-11-30: the history mirror was to carry membership). On a phone walk a
+circle came back from the pod named, with nobody to reach: the restore had no member to announce itself to, and the
+mirror is not there when the pod was attached late or the history was never written.
+
+**Decision:** `pod.carriesMemberLists` is on by default. The member list rides in the one sealed body of the pod copy, as
+the recovery file carries it. A restore from the pod makes the same bootstrap offer a restore from the file makes: each
+circle's other members are told this device's new address and asked for every lane, and a circle the person is alone in
+still has its connection point taken up. The switch is on the Advanced screen (developer mode only, for now).
+
+**The price:** the person's pod now holds, sealed, who else is in each of their circles. The host sees one sealed body and
+cannot read or count it; whoever has the person's recovery words can.
+
+**Alternatives:** *keep it off and rely on the history mirror* (2026-11-30): a restore with nobody to reach whenever the
+mirror is missing. *Carry it unsealed:* never; the pod host would read other people's names.
+
+**Not closed:** a persona's circles come back through the file only; the pod path makes the offer for the general self.
+
+Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `bootstrapRestoredFromPod` (the offer
+after a pod pull in a restore's start), `recoveryBootstrap.js` (one offer for the file and the pod). Proven by
+`test/restoreFromPodReachesMembers.relay.test.js`.

@@ -6293,6 +6293,7 @@
     "menu_agenda": "Agenda link",
     "household_circle_name": "Household",
     "revoked_circle": "Removed from the household in the app.",
+    "revoked_circle_left": "They are still in the household in the app: I could not take them out just now. Give the same command again in a few minutes.",
     "revoked_key_kept": "They may still read what comes there until its key changes; that did not work just now.",
     "inapp_invite_link": "Your invite to the household in your own app. Only you can use it, once, within 24 hours. Tap this link on your phone; the app opens with the invite:\n{{link}}\n\nIf it does not open, paste this in the app under Circles → Join:\n{{invite}}",
     "menu_roles": "Roles",
@@ -8275,6 +8276,22 @@
     "connection_unpair": {
       "text": "Disconnect",
       "doc": "Revokes the pairing: new messages stop going to it, and its actions are refused."
+    },
+    "connection_all_circles": {
+      "text": "every circle",
+      "doc": "The section that holds a connection to no circle in particular: its acts work in all your circles, and it sees all of them. Ticked on purpose."
+    },
+    "connection_circles_hold": {
+      "text": "The acts work only in the circles you tick below. With no circle ticked they work in none: only your own things and this device.",
+      "doc": "Above the acts on the pairing form: the circles ticked bind the acts too, checked on your device at every call."
+    },
+    "connection_op_across_circles": {
+      "text": "works across circles: only with every circle ticked",
+      "doc": "Beside a greyed act that reads several circles at once."
+    },
+    "connection_op_needs_circle": {
+      "text": "needs a circle: tick one below",
+      "doc": "Beside a greyed act that works in one circle, while no circle is ticked."
     },
     "connection_device_section": {
       "text": "device settings",

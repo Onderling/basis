@@ -219,6 +219,19 @@ export const WRITE_WHATS = Object.freeze(['content', 'preference', 'control', 'k
 export const REVEALS = Object.freeze(['keys', 'none']);
 
 /**
+ * WHAT A READ RANGES OVER — `reads: { scope }` on a read's op row, the read's twin of `writes.scope`:
+ *   • `circle`  — one circle's things, the circle the call names (`circleArg`), else the one open on the device;
+ *   • `circles` — several circles at once, whatever circle the call names (my tasks across circles, the list of my
+ *                 circles, which circles an appointment could go to);
+ *   • `person`  — the person's own things, no circle's;
+ *   • `device`  — this device and the software on it.
+ * A connection held to some circles may call a `circle` read for one of them and a `person`/`device` read; a
+ * `circles` read only with every circle ticked. A read that declares none counts as `circles`.
+ * @type {ReadonlyArray<'circle'|'circles'|'person'|'device'>}
+ */
+export const READ_SCOPES = Object.freeze(['circle', 'circles', 'person', 'device']);
+
+/**
  * WHO A SIGNED STATEMENT IS ACCEPTED FROM, by every device that receives it: `acceptedFrom` on an op row that appends
  * to a circle's lane (`appends`), a list of one or more of:
  *   • `member`  — any member of the circle, about anything the lane carries;

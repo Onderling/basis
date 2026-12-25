@@ -58,6 +58,19 @@ describe('the household circle and the bound invite', () => {
   }, 120_000);
 });
 
+describe('a removal the bot could not sign', () => {
+  const evictWith = (answers) => createHouseholdInApp({ circleId: 'household:00', selfWebid: 'BOT', name: () => 'Thuis',
+    callSkill: async (app, op) => { const a = answers[op]; if (a instanceof Error) throw a; return a; } }).evict('BOB');
+  const members = { members: [{ webid: 'BOT' }, { webid: 'BOB' }] };
+  it('is counted as still in, also when the op threw or the roster could not be read', async () => {
+    expect(await evictWith({ listGroupMembers: members, removeMember: { error: 'not-signed' } })).toEqual({ removed: 0, left: 1 });
+    expect(await evictWith({ listGroupMembers: members, removeMember: new Error('x') })).toEqual({ removed: 0, left: 1 });
+    expect(await evictWith({ listGroupMembers: new Error('x') })).toEqual({ removed: 0, left: 1 });
+    expect(await evictWith({ listGroupMembers: members, removeMember: { revoked: true } })).toEqual({ removed: 1 });
+    expect(await evictWith({ listGroupMembers: { members: [{ webid: 'BOT' }] } }), 'not in it: nothing left').toEqual({ removed: 0 });
+  });
+});
+
 describe('the invite as a link that opens the app', () => {
   it('with the app\'s address: a link that opens it with ?join= and the relay; without: the invite alone', async () => {
     const calls = [];

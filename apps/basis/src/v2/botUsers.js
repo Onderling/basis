@@ -165,8 +165,10 @@ export function createBotUsers({ store, adminUid = null, onChange = null } = {})
     async revoke(nameOrId) {
       const want = String(nameOrId ?? '').trim();
       if (!want) return null;
-      const row = personNamed((await store.list()).filter((r) => r && isChannel(r.channel) && !r.hidden), want);
-      if (!row) return null;
+      const all = (await store.list()).filter((r) => r && isChannel(r.channel));
+      const row = personNamed(all.filter((r) => !r.hidden), want);
+      // somebody dropped before: the same command again finishes what could not be done then (the household's circle)
+      if (!row) return personNamed(all.filter((r) => r.hidden), want) ?? null;
       if (typeof store.hide === 'function') await store.hide(row.id);
       else await store.put({ ...row, hidden: true });
       return changed(row);

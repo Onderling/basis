@@ -29,7 +29,8 @@ import Btn from './Btn.js';
 import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
 import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
 import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
-import { MATCH_MODES } from '@onderling/agent-registry';   // the chips under the text: proposed labels, on until tapped
+import { MATCH_MODES } from '@onderling/agent-registry';
+import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the labels stopped with "not for me" (this phone)   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
 import {
   loadMijModel, setGeneralProperty, createPersona,
@@ -72,6 +73,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [model, setModel] = useState(null);
+  const [stoppedLabels, setStoppedLabels] = useState([]);   // labels the person stopped matching on, this phone
   const [picUri, setPicUri] = useState(null);             // current profile picture as a data: URI (or null)
   const [openEditor, setOpenEditor] = useState(null);     // property key whose inline editor is open
   const [propDrafts, setPropDrafts] = useState({});       // free-text property edits before save
@@ -84,6 +86,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const load = useCallback(async () => {
     const m = await loadMijModel({ callSkill, personaId, circles });
     setModel(m);
+    setStoppedLabels((await matchDeclines.read()).labels);
     // Resolve the general persona's current picture to a preview URI (owner self-opener).
     if (profilePicture) {
       const [ref, opener] = await Promise.all([
@@ -148,6 +151,8 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
     await setMatchMode({ callSkill, personaId: forPersonaId ?? (model?.defaultId ?? 'default'), circleId, key, mode });
     await load();
   }, [callSkill, model?.defaultId, load]);
+
+  const onResumeLabel = useCallback(async (label) => { await matchDeclines.resumeLabel(label); await load(); }, [load]);
 
   // personas#2 — push a persona's current disclosure for the circle up to its roster.
   const onShareToCircle = useCallback(async (circleId, forPersonaId, { stop = false } = {}) => {
@@ -607,6 +612,17 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
             </View>
           );
         })}
+        {/* the labels stopped with "not for me" under a match, with the way back; this phone only */}
+        {stoppedLabels.length ? (
+          <View style={styles.matching} testID="mij-stopped-labels">
+            <Text style={styles.matchingTitle}>{t('circle.match.stopped_title')}</Text>
+            {stoppedLabels.map((label) => (
+              <Pressable key={label} accessibilityRole="button" style={styles.matchingMode} onPress={() => onResumeLabel(label)} testID={`mij-resume-${label}`}>
+                <Text style={styles.matchingModeText}>{t('circle.match.stopped_resume', { label })}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </Section>
     </ScrollView>
   );

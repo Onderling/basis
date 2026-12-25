@@ -63,6 +63,8 @@ export function renderMij(container, {
   onPersonaWrite,
   onToggleDisclosure,
   onSetMatchMode,
+  stoppedLabels = [],      // the labels the person stopped matching on, on this device (matchDeclines)
+  onResumeLabel,           // (label) → match on it again
   onShareToCircle,
   onSetPicture,
   resolvePicture,
@@ -84,7 +86,7 @@ export function renderMij(container, {
 
   container.appendChild(renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang }));
   container.appendChild(renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }));
-  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, onShareToCircle, canCarryMedia }));
+  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, stoppedLabels, onResumeLabel, onShareToCircle, canCarryMedia }));
   return container;
 }
 
@@ -410,7 +412,7 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
 }
 
 // ── 3 · PER CIRCLE — wie ziet wat ────────────────────────────────────────────
-function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, onShareToCircle, canCarryMedia = null }) {
+function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, stoppedLabels = [], onResumeLabel = null, onShareToCircle, canCarryMedia = null }) {
   const sec = section(tr, 'circle.mij.circles_eyebrow', 'circle.mij.circles_tagline');
   const circles = model.circles || [];
   if (!circles.length) {
@@ -589,6 +591,21 @@ function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, o
       // nobody chose: the value shown is the usual one for this kind of driver, and it says so
       if (!m.chosen) row.appendChild(el('span', 'cc-mij__matching-usual', tr('circle.mij.matching_usual')));
       box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
+
+  // the labels the person stopped matching on ("not for me" under a match), with the way back; this device only
+  if (stoppedLabels.length) {
+    const box = el('div', 'cc-mij__panel cc-mij__matching cc-mij__stopped');
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.match.stopped_title')));
+    for (const label of stoppedLabels) {
+      const btn = el('button', 'cc-mij__matching-mode', tr('circle.match.stopped_resume', { label }));
+      btn.type = 'button';
+      btn.dataset.label = label;
+      if (typeof onResumeLabel === 'function') btn.addEventListener('click', () => onResumeLabel(label));
+      else btn.disabled = true;
+      box.appendChild(btn);
     }
     sec.appendChild(box);
   }

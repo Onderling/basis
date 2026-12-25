@@ -13,6 +13,7 @@ import { localStorageAvailabilityIo } from '../../src/v2/memberAvailability.js';
 import { boxStores } from '../../src/v2/boxStorage.js';
 import { actionFrequencyIo, ACTION_FREQ_KEY } from '../../src/v2/actionFrequency.js';
 import { sealedAskMatchSkipsIo } from '../../src/v2/askMatches.js';
+import { sealedMatchDeclinesIo } from '../../src/v2/matchDeclines.js';
 import { localStorageOverrideIo } from '../../src/v2/circlePolicyStore.js';
 import { localStoragePinIo } from '../../src/v2/circlePinStore.js';
 import { localStorageSharedWithMeIo } from '../../src/v2/sharedWithMeStore.js';
@@ -107,6 +108,7 @@ describe('an old plain value is resealed at the start', () => {
   for (const [label, make, key] of [
     ['the action frequency', actionFrequencyIo, ACTION_FREQ_KEY],
     ['the ask-match skips', sealedAskMatchSkipsIo, 'basis.askMatchSkips'],
+    ['the declined matches', sealedMatchDeclinesIo, 'basis.matchDeclines'],
     ['the member overrides', localStorageOverrideIo, 'basis.circleOverride.c1'],
     ['the circle pins', localStoragePinIo, 'basis.circlePinned'],
     ['shared with me', localStorageSharedWithMeIo, 'basis.sharedWithMe'],

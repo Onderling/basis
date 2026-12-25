@@ -18,6 +18,7 @@
 
 import { translatorOr } from '../../locales/translatorOr.js';
 import { matchProfileDrivers, defaultMatchMode } from '@onderling/agent-registry';
+import { withoutDeclined } from '../../v2/matchDeclines.js';   // what the person said "not for me" to, on this device
 import { postSide } from '../../v2/postSide.js';
 
 export { postSide };
@@ -40,18 +41,25 @@ export { postSide };
  *   choice per driver in this circle (`matchModesOf`); absent = the kind's default
  * @returns {Promise<Array<object>>}  posts, each optionally carrying `resonance`
  */
-export async function annotateResonantPosts({ posts, getDrivers, getMatchModes, judge, modelConsent = false, minShared = 1, t } = {}) {
+export async function annotateResonantPosts({ posts, getDrivers, getMatchModes, getDeclines, judge, modelConsent = false, minShared = 1, t } = {}) {
   const list = Array.isArray(posts) ? posts : [];
   let drivers = {};
   // a driver switched off for matching is not compared; a quiet one is, and shows here like any other
   try { drivers = (await steered(getDrivers, getMatchModes)).drivers; } catch { drivers = {}; }
   if (!drivers || Object.keys(drivers).length === 0) return list;
+  const declines = await declinesOr(getDeclines);
   return Promise.all(list.map(async (p) => {
     let matches = [];
     try { matches = await matchProfileDrivers({ properties: drivers, item: p, side: postSide(p) ?? undefined, judge, modelConsent, minShared }); }
     catch { matches = []; }
+    matches = withoutDeclined(matches, p?.id ?? null, declines);
     return matches.length ? { ...p, resonance: { reason: matchReasonText(matches[0], t), matches } } : p;
   }));
+}
+
+/** This device's "not for me" list, or null where there is none or it cannot be read (then nothing is filtered). */
+async function declinesOr(getDeclines) {
+  try { return typeof getDeclines === 'function' ? await getDeclines() : null; } catch { return null; }
 }
 
 /**
@@ -126,11 +134,13 @@ export async function evaluateItemForDrivers({ item, side, getDrivers, getMatchM
  * @param {number} [a.minShared=1]
  * @returns {Promise<{notified:boolean, matches:Array<object>}>}
  */
-export async function notifyIfResonant({ item, getDrivers, getMatchModes, notify, judge, modelConsent = false, minShared = 1, t } = {}) {
+export async function notifyIfResonant({ item, getDrivers, getMatchModes, getDeclines, notify, judge, modelConsent = false, minShared = 1, t } = {}) {
   // the modes are read once and used for both: which drivers are compared, and which of the matches may notify
   let modeOf = (_key, kind) => defaultMatchMode(kind);
   try { const m = typeof getMatchModes === 'function' ? await getMatchModes() : null; if (typeof m === 'function') modeOf = m; } catch { /* the defaults hold */ }
-  const matches = await evaluateItemForDrivers({ item, getDrivers, getMatchModes: async () => modeOf, judge, modelConsent, minShared });
+  const found = await evaluateItemForDrivers({ item, getDrivers, getMatchModes: async () => modeOf, judge, modelConsent, minShared });
+  // a post or a label the person said "not for me" to is not matched again
+  const matches = withoutDeclined(found, item?.id ?? item?.source?.requestId ?? null, await declinesOr(getDeclines));
   // a match on the category alone is shown under the post, it never notifies; nor does a driver set to quiet
   const strong = matches.filter((m) => !m.weak && modeOf(m.key, m.kind) === 'notify');
   if (!strong.length || typeof notify !== 'function') return { notified: false, matches };

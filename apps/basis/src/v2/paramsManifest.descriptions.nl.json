@@ -11,6 +11,10 @@
     "what": "Laat de instellingen zien die je zelf kunt kiezen.",
     "params": {}
   },
+  "setAppearance": {
+    "what": "Verander hoe de app eruitziet.",
+    "params": {"look": "koel, neutraal of warm", "mode": "licht, donker of zoals het apparaat staat", "evening": "een stap warmer in de avond"}
+  },
   "restore-probe": {
     "what": "Kijk of de instellingen op je pod hier passen.",
     "params": {}

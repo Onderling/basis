@@ -224,6 +224,7 @@ import {
 // live host agent as the `requestOffering` peer-facing dispatcher op.
 import { createTaskStore, requestableSkillHandler, memoryDataSource, createGenericAtomHandlers } from '@onderling/item-store';
 import { matchProfileDrivers } from '@onderling/agent-registry';
+import { postSide } from '../../v2/postSide.js';
 import { isAwayNow } from '../../v2/memberAvailability.js';
 
 /**
@@ -7244,7 +7245,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       const pid = circleId ? profileIdOf(circleId) : 'default';
       const drivers = (await callSkill('agents', 'getProfileDrivers', { id: pid }))?.drivers ?? {};
       const offerings = Object.fromEntries(Object.entries(drivers).filter(([, d]) => d?.kind === 'offering'));
-      return (await matchProfileDrivers({ properties: offerings, item: post })).length > 0;
+      // by the post's side: an ask meets what I offer, an offer of the same thing does not
+      return (await matchProfileDrivers({ properties: offerings, item: post, side: postSide(post) ?? undefined })).length > 0;
     } catch { return false; }
   };
   const pinboardAgent = await createBrowserPinboardAgent({ ...assertPinboardHostBindings({

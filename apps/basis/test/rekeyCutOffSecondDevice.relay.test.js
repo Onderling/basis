@@ -31,9 +31,10 @@ const seals = (node, G) => { try { return strategy(node, G).seal('daarna'); } ca
  *   the second circle, when the app closes between two). onIntroduced: called once, right as the introduction is written
  *   laptopSigns: the laptop is the device that signs for the person, so the phone takes that over at the removal and has to
  *   catch up first; the answers it catches up from reach it this many ms late.
+ *   boxSigns: the box, which stays, is the device that signs for the person
  *   waitMs: how long the phone waits for that. closes false: the app stays open and the removal runs to its end
  */
-async function cutOff({ introduced = true, retired = introduced, onIntroduced = null, laptopSigns = null, waitMs = null, closes = true } = {}) {
+async function cutOff({ introduced = true, retired = introduced, onIntroduced = null, laptopSigns = null, boxSigns = false, waitMs = null, closes = true } = {}) {
   const relay = await startJourneyRelay(); const nodes = [];
   const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
   try {
@@ -74,9 +75,13 @@ async function cutOff({ introduced = true, retired = introduced, onIntroduced = 
     expect([box, laptop].map((n) => n.agent.circleAddressFor(G)), 'three devices at one address').toEqual([old, old]);
     await openSealed(bea, G, { vault: new VaultMemory(), pod: newPod() });
 
+    const signer = (n) => n.agent.spinePoint.current?.()?.deviceId ?? null;
+    if (boxSigns) {
+      await box.agent.spinePoint.claim();
+      expect(await until(() => (signer(box) && signer(phone) === signer(box) ? true : null), { timeout: 15_000, step: 50 }), 'the phone knows the box signs').toBe(true);
+    }
     if (laptopSigns !== null) {
       await laptop.agent.spinePoint.claim();
-      const signer = (n) => n.agent.spinePoint.current?.()?.deviceId;
       expect(await until(() => (signer(laptop) && signer(phone) === signer(laptop) ? true : null), { timeout: 15_000, step: 50 }), 'the phone knows the laptop signs').toBe(true);
       const deliver = phone._routerRef.fn; const late = Date.now() + laptopSigns;
       phone._routerRef.fn = (env) => {
@@ -142,7 +147,7 @@ async function cutOff({ introduced = true, retired = introduced, onIntroduced = 
       }).join(' | ');
       expect(read, `the phone, the box and Bea read each other, the laptop none of it (key versions, + = names it): ${seen()}`).toBe(true);
     };
-    return { relay, nodes, G, bea, cas, box, laptop, old, now, rowAt, retiredAt, start, connect, finished, close };
+    return { relay, nodes, G, bea, cas, box, laptop, old, now, rowAt, retiredAt, signer: boxSigns ? signer(box) : null, start, connect, finished, close };
   } catch (err) { await close(); throw err; }
 }
 
@@ -158,6 +163,15 @@ describe('a revoke cut off right after the move, with a second device that stays
   it('the laptop signed for the person: the phone catches up before it says anything, and the old address is retired before the app closes', async () => {
     const c = await cutOff({ laptopSigns: 3000 });
     try {
+      const again = await c.start(); await c.connect(again);
+      await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('the box signs for the person: it says the next address and retires the old one before the app closes, and still signs after it', async () => {
+    const c = await cutOff({ boxSigns: true });
+    try {
+      expect(c.signer, 'the box signed when the app closed').toBe(c.box.agent.spinePoint.current()?.deviceId);
       const again = await c.start(); await c.connect(again);
       await c.finished(again);
     } finally { await c.close(); }

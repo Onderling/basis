@@ -25,11 +25,12 @@ export const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.ou
  * @param {(circleId: string) => boolean} a.signsHere  this device is the one that signs there
  * @param {(circleId: string) => boolean} a.spineOpen  …and has caught up, so it may
  * @param {() => (Function|undefined)} a.membershipEmit  the membership lane's emit (built later than this, or not at all)
+ * @param {(act: object) => Promise<string|null>} [a.sayByThePoint]  said by the device that signs, when it is another: the statement's hash (introducedByThePoint.js)
  * @param {() => {listenAt: Function, room: Function}} a.otherEpochs  speak as another epoch's address for a moment (otherEpochs.js)
  */
 export function createAddressIntroductions({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, rootMove, speakAsHeard, currentAddressAnnouncement,
-  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, otherEpochs,
+  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, sayByThePoint = async () => null, otherEpochs,
 }) {
   /** The proven announcement of the address the next circle root gives in a circle, or null. */
   const nextAnnouncement = (c, seed) => ownCircleAddressAnnouncement({
@@ -101,14 +102,15 @@ export function createAddressIntroductions({
     // …and ON THE LANE, said by the address being left while it still binds (membership.address): the live
     // announce above is the fast path; a member that missed it (away, or its door not ready for the sender yet)
     // learns the next address from the membership catch-up, before or after this address's retirement folds.
-    // ONLY WHERE THIS DEVICE SIGNS NOW (the point, caught up): the ceremony's retirement names where the old address
-    // stopped (`upTo`, bound by the reveal) from this device's own lane. A statement handed to the point, or queued,
-    // lands after that cut, so the point would hold its own statement past its own retirement. A re-key run on a
-    // device that is not the point, or not caught up, says the next address by the announce only (still open).
-    const said = signsHere(c) && spineOpen(c) ? await membershipEmit()({
+    // The ceremony's retirement names where the old address stopped (`upTo`, bound by the reveal): at this statement. So it
+    // is signed here where this device signs and has caught up, and by the device that signs otherwise, which answers with
+    // its hash. Queued, or handed over with no answer, it would land after that cut: then the live announce is all there is.
+    const act = {
       kind: 'address', circleId: c, subject: ann.memberWebid,
       payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true, ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}) }, actor: ann.memberWebid,
-    }).catch((err) => { console.warn(`[ceremony] the next address was not said on the lane in ${c}: ${err?.message ?? err}`); return null; }) : null;
+    };
+    const byPoint = signsHere(c) ? null : await sayByThePoint(act).catch(() => null);
+    const said = byPoint ? { body: { hash: byPoint } } : signsHere(c) && spineOpen(c) ? await membershipEmit()(act).catch((err) => { console.warn(`[ceremony] the next address was not said on the lane in ${c}: ${err?.message ?? err}`); return null; }) : null;
     if (!said) console.warn(`[ceremony] the next address in ${c} rides the live announce only`);
     return { told: live || !!said, hash: said?.body?.hash ?? null };
   };

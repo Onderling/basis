@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from '../test/support/pairRealAgents.js';
 import { decodeContactCard } from '@onderling-app/pinboard/lib/contactCard';
 import { addBoxCard, boxIsUp } from '../test/support/addBoxCard.js';
+import { decodeInviteUri } from '@onderling/core';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
 test.skip(!R1, 'needs PEER_TEST_RELAY');
@@ -102,7 +103,7 @@ test('a joined app holds the household\'s existing lines, without a reload', asy
     await expect(page.locator('.cc-mydata-modal__card'), 'the join completed (the wizard closed)').toHaveCount(0, { timeout: 90_000 });
 
     // ── the existing line is in the app's own store for the household's circle — no reload ──
-    const circleId = JSON.parse(Buffer.from(invite.replace('onderling-invite://', ''), 'base64url').toString('utf8')).groupId;
+    const circleId = decodeInviteUri(invite).groupId;
     expect(circleId).toMatch(/^house-[0-9a-f]+$/);   // minted at the bot's first boot (householdBotStore.js)
     await expect.poll(async () => page.evaluate(async (cid) => {
       const r = await window.onderlingCall('lists', 'listEntries', { circleId: cid, list: 'Boodschappen' });

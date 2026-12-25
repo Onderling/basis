@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { buildCircleInviteUri } from '../../src/v2/circleInvite.js';
 import { announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
 import en from '../../src/locales/circle.en.json';
+import { decodeInviteUri } from '@onderling/core';
 
 const t = (k) => k.split('.').reduce((o, p) => o?.[p], { circle: en })?.text ?? k;
 const callSkill = vi.fn(async (app, op) => (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
@@ -23,7 +24,7 @@ describe('the announcer is told a connection point is needed', () => {
   });
   it('the note is the admin\'s own: never on the wire', async () => {
     const none = await buildCircleInviteUri({ callSkill, circleId: 'c', adminPeerAddr: 'PUBKEY' });
-    const d = Buffer.from(none.uri.replace(/^onderling-invite:\/\//, '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString();
+    const d = JSON.stringify(decodeInviteUri(none.uri));
     expect(d).not.toMatch(/noRelayPoint/);
   });
 });

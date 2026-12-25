@@ -11,17 +11,18 @@ const G = 'circle-1';
 /** One device: its vault outlives a start, its rows and what it said do not depend on the module. */
 function device({ epoch = 1, at = 'new' } = {}) {
   const d = {
-    vault: new VaultMemory(), epoch, at, may: true, sends: true, says: true, online: true, handed: [], said: [], order: [],
+    vault: new VaultMemory(), epoch, at, may: true, sends: true, says: true, online: true, handed: [], said: [], resent: [], order: [],
     row: { circleAddresses: ['new', 'old'], retiredAddresses: [] },
     async start() {
       const o = createOwedRetirements({
-        vault: d.vault, epochOf: () => d.epoch, circleAddressFor: () => d.at, mayRetire: async () => d.may, ownRowOf: async () => d.row,
+        vault: d.vault, epochOf: () => d.epoch, nextEpochOf: () => d.next ?? null, circleAddressFor: () => d.at, mayRetire: async () => d.may, ownRowOf: async () => d.row,
         sayRetirement: async (k) => {
           if (!d.says) return false;
           d.said.push(k); d.order.push('retire');
           if (d.lands !== false) d.row = { ...d.row, retiredAddresses: [...d.row.retiredAddresses, { address: k.address }] };
           return true;
         },
+        resendRetirement: async (k) => { if (!d.online) return false; d.resent.push(k.address); return true; },
         introduceAgain: async () => { d.order.push('introduce'); if (!d.online) throw new Error('offline'); d.row = { ...d.row, circleAddresses: ['old', 'new'] }; return true; },
         sendRoot: async (pid, r) => { if (!d.sends) return false; d.handed.push(r); d.order.push('root'); return true; },
       });
@@ -136,5 +137,57 @@ describe('what a cut-off re-key still owes', () => {
     e.row.retiredAddresses = [{ address: 'old' }];
     await o.ran(P, { retired: [{ circleId: G, address: 'old' }], rootHanded: true });
     expect([e.order, await e.stored()]).toEqual([[], {}]);
+  });
+
+  it('closed before the move with the next root kept: everything stays, nothing is sent before the move, and all of it after', async () => {
+    const d = device({ epoch: 0, at: 'old' }); d.next = 1;
+    const other = left({ address: 'older', upTo: null });   // not the address presented: only the epoch says it is too soon
+    await (await d.start()).keep(P, { epoch: 1, root, left: [left({ early: true }), other] });
+    const o = await d.start(); d.sends = false;   // the hand-over goes with the seed the device stands at: not yet
+    await finish(o);
+    expect([d.order, (await d.stored())[P].left.length]).toEqual([[], 2]);
+    d.epoch = 1; d.at = 'new'; d.next = null; d.sends = true;
+    await finish(o);
+    expect([d.order, await d.stored()]).toEqual([['root', 'retire', 'retire'], {}]);
+  });
+
+  it('a retirement that went out before the move stands on the row already: the same statement is sent again once somebody is reached, and nothing new is signed', async () => {
+    const d = device(); d.row.retiredAddresses = [{ address: 'old' }];
+    await (await d.start()).keep(P, { epoch: 1, left: [left({ early: true, upTo: 'intro' })] });
+    // signed anew by the next address it could fork that address: another device of the person stands there too
+    const o = await d.start(); d.online = false;
+    await o.retireOwed(); expect([d.resent, (await d.stored())[P].left.length]).toEqual([[], 1]);
+    d.online = true;
+    await o.retireOwed(); await o.retireOwed();
+    expect([d.resent, d.said, await d.stored()]).toEqual([['old'], [], {}]);
+  });
+
+  it('closed between an introduction and the write of its cut: the lane does not count, the members are told live first', async () => {
+    const d = device(); d.online = false; d.row.movedAddresses = [{ from: 'old', to: 'new' }];
+    await (await d.start()).keep(P, { epoch: 1, left: [left({ introduced: false, ahead: true })] });
+    const o = await d.start();
+    await o.retireOwed(); expect(d.said, 'its cut would refuse the lane\'s introduction').toEqual([]);
+    d.online = true;
+    await o.retireOwed(); expect(d.said).toHaveLength(1);
+  });
+
+  it('another device moved this one on: what was kept for the move it did not make is dropped, not what went out or an earlier one owes', async () => {
+    const d = device({ epoch: 1, at: 'one' }); d.next = 2;
+    const o = await d.start();
+    await o.keep(P, { epoch: 1, left: [left({ address: 'zero' })] }); await o.ran(P, { retired: [], rootHanded: true });
+    d.row = { circleAddresses: [], retiredAddresses: [] };
+    await o.keep(P, { epoch: 2, root, left: [left({ address: 'one' }), left({ circleId: 'circle-2', address: 'one', early: true })] }); o.interrupted(P);
+    await o.movedOtherwise(P, 1);
+    expect((await d.stored())[P]).toMatchObject({ root: null, left: [{ address: 'zero', epoch: 1 }, { circleId: 'circle-2', early: true }] });
+    expect((await d.stored())[P].left).toHaveLength(2);
+  });
+
+  it('says whether a re-key runs now, and lets go of it when it was interrupted', async () => {
+    const d = device({ epoch: 0, at: 'old' }); d.next = 1; const o = await d.start();
+    expect(o.running(P)).toBe(false);
+    await o.keep(P, { epoch: 1, left: [left()] });
+    expect([o.running(P), o.owes()]).toEqual([true, false]);
+    o.interrupted(P);
+    expect([o.running(P), o.owes(), (await d.stored())[P].left.length]).toEqual([false, true, 1]);
   });
 });

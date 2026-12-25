@@ -24,6 +24,7 @@
  */
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { CONTACT_QR } from '../../src/v2/contactCardLink.js';
+import { paintQr } from '../../src/web/paintQr.js';
 
 export function renderShareMyContact(container, { payload = null, link = null, qr = null, linkState = null, onWithdraw = null, available = [], ticked = null, onFlipRoute = null, t, onBack, backLabel = null } = {}) {
   if (!container) return container;
@@ -71,15 +72,11 @@ export function renderShareMyContact(container, { payload = null, link = null, q
     const dpr = Math.max(1, Number(globalThis.devicePixelRatio) || 1);
     canvas.style.width = `${cssPx}px`;
     canvas.style.height = `${cssPx}px`;
-    import('qrcode').then((mod) => {
-      (mod.default ?? mod).toCanvas(canvas, qrValue, {
-        width: Math.round(cssPx * dpr), margin: CONTACT_QR.quietZoneModules, errorCorrectionLevel: CONTACT_QR.errorCorrectionLevel,
-      }, () => {
-        // the lib sizes the canvas in device pixels; keep it at the CSS size asked for
-        canvas.style.width = `${cssPx}px`;
-        canvas.style.height = `${cssPx}px`;
-      });
-    }).catch(() => { canvas.remove(); });
+    void paintQr(canvas, qrValue, {
+      width: Math.round(cssPx * dpr), margin: CONTACT_QR.quietZoneModules, ecl: CONTACT_QR.errorCorrectionLevel, t: tr,
+      // the lib sizes the canvas in device pixels; keep it at the CSS size asked for
+      onDrawn: () => { canvas.style.width = `${cssPx}px`; canvas.style.height = `${cssPx}px`; },
+    });
   };
   const enlarged = () => Math.max(CONTACT_QR.size, Math.min((globalThis.innerWidth || 0) - 32, (globalThis.innerHeight || 0) - 32, 560));
   canvas.addEventListener('click', () => {

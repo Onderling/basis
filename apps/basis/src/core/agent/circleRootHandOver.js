@@ -28,11 +28,12 @@ export const CIRCLE_ROOT_SUBTYPE = 'own-circle-root';
  * @param {Function} a.sendToSibling              a message to one of the person's own devices
  * @param {{installIn: Function, tell: Function}} a.rootMove  what follows a move of the root (circleRootMove.js)
  * @param {{current: Promise<void>}} a.circleRootTake  the take in flight; the key lane's ingest waits for it
+ * @param {(pid: string, stood: number) => Promise<void>} a.movedOtherwise  what this device kept for a move of its own is past (owedRetirements.js)
  * @param {(pid: string) => Promise<void>} a.runWaiting  what waited on this device for the next root
  */
 export function createCircleRootHandOver({
   personas, pidOf, circleAddressFor, circleSelfRef, ceremonyCommitmentFor, ownCeremonyNonceFor, callSkill,
-  keyRail, sealHold, deviceSiblingRowsOf, forgetDeviceRows, sendToSibling, rootMove, circleRootTake, runWaiting,
+  keyRail, sealHold, deviceSiblingRowsOf, forgetDeviceRows, sendToSibling, rootMove, circleRootTake, movedOtherwise, runWaiting,
 }) {
   // THE HAND-OVER of the next circle root to the person's SURVIVING full devices: sent only to the device addresses live
   // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
@@ -126,7 +127,9 @@ export function createCircleRootHandOver({
     }
     if (!vouched) { console.warn(`[circle-root] a next root from ${String(fromAddr).slice(0, 8)}… was not vouched for by any circle here — kept the current one`); return; }
     // held before the move: this device seals nothing in the persona's circles until the rotation reaches it
+    const stood = rt.circleRoot.epoch;
     if (!(await moveCircleRootHeld(pid, moved, () => rt.switchCircleRoot({ epoch: payload.epoch, seed })))) return;
+    await movedOtherwise(pid, stood).catch(() => {});
     await rootMove.installIn(moved, { tag: 'circle-root', when: 'after the hand-over' });   // never throws: `switched` must run
     switched();   // this device presents the new address: what waited for the take (the key lane's ingest) goes on
     await rootMove.tell({ epoch: payload.epoch, circleIds: moved });

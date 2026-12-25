@@ -7,6 +7,7 @@
  *   - nothing reaches Object.prototype, and a decoded object carries no prototype the input chose.
  */
 import { describe, it, expect, afterEach } from 'vitest';
+import { encodeInviteUri } from '@onderling/core';
 import { encodeEnrollOffer, parseEnrollOffer, ENROLL_SCHEME } from '../src/v2/enrollOffer.js';
 import { encodePairingOffer, parsePairingOffer } from '../src/v2/connectionPairing.js';
 import { decodeContactCard, CONTACT_SCHEME } from '../src/v2/contactCardLink.js';
@@ -183,9 +184,10 @@ describe('a prototype key refuses the code, at every decoder', () => {
       expect(parse(`${app}#${frag}=${b64raw(withProto(`{"v":1,"b":"${ADDR}"}`))}`)).toMatchObject({ ok: false });
     }
   });
-  it('a pasted invite (raw JSON and base64)', () => {
+  it('a pasted invite (raw JSON and the code)', () => {
     const inv = withProto('{"groupId":"g","code":"c"}');
-    for (const pasted of [inv, `onderling-invite://${b64raw(inv)}`]) {
+    // JSON.parse keeps `__proto__` as an own key: the encoder carries it in its field for unnamed keys
+    for (const pasted of [inv, encodeInviteUri(JSON.parse(inv))]) {
       const state = {};
       decodeInvite(pasted, state);
       expect(state.invite ?? null, pasted.slice(0, 30)).toBeNull();

@@ -12608,6 +12608,16 @@
       "doc": "The assistant panel's second tab: what the person pinned and their own acts (a note, an appointment, feedback), each opening its form."
     }
   },
+  "qrCode": {
+    "dense": {
+      "text": "Deze code is dicht: een camera kan hem missen. Stuur de link, toon de code groter, of zet het scherm feller.",
+      "doc": "Under any QR code whose version is above 15 (both shells, qrFit.js): the person showing it is told a camera may miss it, with the ways out."
+    },
+    "too_big": {
+      "text": "Deze code bevat te veel om te tekenen. Stuur de link.",
+      "doc": "Instead of a QR code that cannot be drawn at all (both shells, qrFit.js), e.g. add a device with many circles."
+    }
+  },
   "window": {
     "close": {
       "text": "Sluiten",

@@ -1,0 +1,9 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <!-- Android 12 and later draw the start themselves: one colour and an icon. The paper and the start's logo, so the
+       app's own first frame (the logo over the app, src/rn/StartLineCover.js) continues it. -->
+  <style name="Theme.App.SplashScreen" parent="AppTheme">
+    <item name="android:windowBackground">@drawable/ic_launcher_background</item>
+    <item name="android:windowSplashScreenBackground">@color/splashscreen_background</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/start_logo</item>
+  </style>
+</resources>

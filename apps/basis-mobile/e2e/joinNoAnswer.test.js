@@ -8,15 +8,16 @@
 
 const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
+const { execFileSync } = require('child_process');
+const path = require('path');
 
 let peer = null;
 
-/** The invite with its admin address replaced by one nobody holds (read and written by the app's own codec). */
-async function unansweredInvite(uri) {
-  const { decodeInviteUri, encodeInviteUri } = await import('../../../packages/core/src/wire/inviteWire.js');
-  const inv = decodeInviteUri(uri);
-  inv.adminPeerAddr = `nobody-${Date.now().toString(36)}`;
-  return encodeInviteUri(inv);
+/** The invite with its admin address replaced by one nobody holds (read and written by the app's own codec, in a node
+ *  process of its own: Detox's Jest refuses a dynamic import of the ES-module codec). */
+function unansweredInvite(uri) {
+  const script = path.join(__dirname, 'support', 'unansweredInvite.mjs');
+  return execFileSync(process.execPath, [script, uri], { encoding: 'utf8' }).trim();
 }
 
 describe('a join whose redeem gets no answer', () => {
@@ -29,7 +30,7 @@ describe('a join whose redeem gets no answer', () => {
   afterAll(async () => { peer?.stop(); });
 
   it('says no admin is online, beside the Join button', async () => {
-    await device.openURL({ url: await unansweredInvite(peer.ready.invite) });
+    await device.openURL({ url: unansweredInvite(peer.ready.invite) });
     const step = async (box, nextId) => {
       await soon(by.id(box), 60_000);
       for (let i = 0; i < 3; i += 1) {

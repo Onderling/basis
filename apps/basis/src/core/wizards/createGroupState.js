@@ -625,7 +625,7 @@ export function buildRulesObjectFromState(state) {
 
 /**
  * Encode the substrate's `{groupId, code, expiresAt, adminPeerAddr?, rules?}`
- * result into a `onderling-invite://<base64url-of-JSON>` URL the joiner
+ * result into a `onderling-invite://<base32>` code (core inviteWire.js) the joiner
  * can paste into `/join-group`.  Lifted from web/createGroupWizard.js
  * 2026-05-27 so the mobile success-screen can reuse it.
  *

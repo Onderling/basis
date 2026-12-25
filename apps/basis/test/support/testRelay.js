@@ -69,11 +69,15 @@ export async function startJourneyRelay(opts = {}) {
      * throws it away. `replay()` sends every recorded frame again to the socket it went to; `release({ reverse })` sends
      * the held ones (last first, with reverse). The bytes are never changed: this is what a relay can do without a key.
      * `set(mode, { to })` limits the mode to the sockets that registered one of the addresses in `to` (the frames to
-     * one device, for a case where only that device must miss a statement); every other socket passes.
+     * one device, for a case where only that device must miss a statement); every other socket passes. `set(mode, { sentBy, sentTo })`
+     * limits it to the envelopes one address sends another (both read off the frame), wherever they registered.
      * In-process relays only. Returns the controller; `stop()` puts every socket back.
      */
     meddle() {
-      let mode = 'pass'; let only = null;
+      let mode = 'pass'; let only = null; let pair = null; let dropped = 0;
+      const between = (raw, { sentBy, sentTo }) => {
+        try { const e = JSON.parse(String(raw))?.envelope; return e?._from === sentBy && e?._to === sentTo; } catch { return false; }
+      };
       const addressesOf = new WeakMap();   // socket → the addresses it registered
       const recorded = []; const held = [];
       const offs = [];
@@ -84,7 +88,8 @@ export async function startJourneyRelay(opts = {}) {
         s.on('message', onIn);
         s.send = (raw, ...rest) => {
           if (only && ![...mine].some((a) => only.has(a))) return send(raw, ...rest);
-          if (mode === 'drop') return undefined;
+          if (pair && !between(raw, pair)) return send(raw, ...rest);
+          if (mode === 'drop') { dropped += 1; return undefined; }
           if (mode === 'hold') { held.push(() => send(raw, ...rest)); return undefined; }
           if (mode === 'record') recorded.push(() => send(raw, ...rest));
           return send(raw, ...rest);
@@ -95,11 +100,13 @@ export async function startJourneyRelay(opts = {}) {
       relay.wss?.on('connection', attach);
       const safe = (f) => { try { f(); } catch { /* a socket that closed meanwhile */ } };
       return {
-        set(m, { to = null } = {}) { mode = m; only = Array.isArray(to) && to.length ? new Set(to) : null; },
-        counts: () => ({ recorded: recorded.length, held: held.length }),
+        set(m, { to = null, sentBy = null, sentTo = null } = {}) {
+          mode = m; only = Array.isArray(to) && to.length ? new Set(to) : null; pair = sentBy && sentTo ? { sentBy, sentTo } : null;
+        },
+        counts: () => ({ recorded: recorded.length, held: held.length, dropped }),
         replay() { const n = recorded.length; for (const f of recorded.splice(0)) safe(f); return n; },
         release({ reverse = false } = {}) { const list = held.splice(0); if (reverse) list.reverse(); for (const f of list) safe(f); return list.length; },
-        stop() { relay.wss?.off('connection', attach); for (const off of offs) off(); mode = 'pass'; only = null; },
+        stop() { relay.wss?.off('connection', attach); for (const off of offs) off(); mode = 'pass'; only = null; pair = null; },
       };
     },
     // the relay's own teardown is `stop` (it has no `close`): without it every relay a suite starts keeps its port

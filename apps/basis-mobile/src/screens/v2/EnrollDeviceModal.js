@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Pressable, StyleSheet, Share } from 'react-native';
-import { QrCodeView } from '@onderling/react-native/qr/view';
+import QrWithNote from './QrWithNote.js';
 import { createFlowRunner, renderFlow } from '@onderling/app-manifest';
 import { householdManifest } from '../../../../household/manifest.js';
 import { useTheme } from './themeContext.js';
@@ -106,7 +106,7 @@ export default function EnrollDeviceModal({ visible, callSkill, onClose, beforeO
                 <View>
                   <Text style={styles.body}>{t('circle.enroll.offer_hint')}</Text>
                   <View style={styles.qrBox} testID="enroll-offer-qr">
-                    <QrCodeView value={offerView.uri} size={220} />
+                    <QrWithNote value={offerView.uri} size={220} />
                   </View>
                   <Text style={styles.offerUri} selectable numberOfLines={3}>{offerView.uri}</Text>
                 </View>

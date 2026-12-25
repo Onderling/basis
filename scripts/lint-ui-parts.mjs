@@ -8,7 +8,7 @@
  * `Modal`s on the phone and no shared window on web, and buttons each screen styled anew. Counted here:
  *   - window   a phone `<Modal` outside the part (PartWindow.js); a web layer of its own: a JS overlay
  *              (`inset: '0'`, or `inset:0` in a cssText) outside web/v2/uiParts.js, or a circle.css rule with `position: fixed` and `inset: 0`
- *              other than `.cc-window`.
+ *              other than `.cc-window` (and the layers in NOT_WINDOWS, each with why).
  *   - button   a web `createElement('button')` whose class (set in the lines after it) is none of the family's
  *              (`cc-btn`, `cc-wizard-btn`) or the parts' (`cc-row`, `cc-header__*`, `cc-window__close`).
  * The phone's buttons are counted by lint-mobile-buttons (hand-styled Pressables), not again here.
@@ -49,12 +49,17 @@ export function webWindows(src) {
   return out;
 }
 
+/** Fixed layers over the whole page that are not windows, each with why: nothing in them is read or pressed. */
+const NOT_WINDOWS = new Map([
+  ['.start-line', 'the start: the logo over the page until the first screen is there (web/v2/startScreen.js); no content, no close, clicks pass through'],
+]);
+
 /** circle.css's overlay rules other than the part: the selector of each rule with `position: fixed` and `inset: 0`. */
 export function cssWindows(css) {
   const out = [];
   for (const m of String(css).matchAll(/([^{}]+)\{([^}]*)\}/g)) {
     const sel = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
-    if (/position:\s*fixed/.test(m[2]) && /inset:\s*0\b/.test(m[2]) && sel !== '.cc-window') out.push(sel);
+    if (/position:\s*fixed/.test(m[2]) && /inset:\s*0\b/.test(m[2]) && sel !== '.cc-window' && !NOT_WINDOWS.has(sel)) out.push(sel);
   }
   return out;
 }

@@ -98,7 +98,7 @@ describe.each([{ retirementFirst: false }, { retirementFirst: true }])('the key 
     await A.agent.callSkill('pinboard', 'recordCircleAddressAnnouncement', { groupId: CIRCLE, ...ann });
     await A.circleControlAgentRouter.grantRecipient({ groupId: CIRCLE, publicKey: sealingPublicKeyFromNetworkKey(lostAddr), ownerWebId: A.pubKey });   // the announce handler names the owner
     const lostKey = sealingPublicKeyFromNetworkKey(lostAddr);
-    const { foldKeyEvents } = await import('@onderling/pod-client');
+    const { foldKeyEvents, readKeyChain, currentGroupKey, makeOpener } = await import('@onderling/pod-client');
     // the CURRENT recipients, as the key fold reads the phone's key lane (a grant adds to a version; a rotation moves on)
     const latestRecipients = async () => foldKeyEvents(await keyEventsFromRail(A.agent.keyRail, CIRCLE), { groupId: CIRCLE })?.recipients ?? [];
     expect(await until(async () => ((await latestRecipients()).includes(lostKey) ? true : null), { timeout: 15000, step: 200 }), 'the lost key was never a recipient').toBe(true);
@@ -135,6 +135,10 @@ describe.each([{ retirementFirst: false }, { retirementFirst: true }])('the key 
       `the box holds ${await versions(A2)}, the point ${await versions(A)}`).toBe(true);
     A2.agent.keyRail.ingest = boxIngest;
     if (retirementFirst) expect(heldBack, 'the forced order held nothing back: it tested the usual order').toBeGreaterThan(0);
+    // the point took the next root too: from its move until the rotation to its new address it holds no key, and the app
+    // seals nothing (sealHold.js). The helper below asks no hold, so it waits for the key itself
+    expect(await until(() => { try { return currentGroupKey(readKeyChain(A.keyEventStore.list(CIRCLE), { groupId: CIRCLE, opener: makeOpener(A.agent.circleSealingKeyPairFor(CIRCLE).privateKey) })) ? true : null; } catch { return null; } }, { timeout: 20000, step: 50 }),
+      'the point never got a key for the address it moved to').toBe(true);
     // what comes next is sealed to the survivors — the box (the person) among them
     const env = await postSealed({ admin: A, members: [A2], groupId: CIRCLE, text: 'na de intrekking' });
     const opened = await until(() => { try { return readSealed(A2, env, CIRCLE) === 'na de intrekking' ? true : null; } catch { return null; } }, { timeout: 15000, step: 200 });
@@ -162,7 +166,7 @@ describe.each([{ retirementFirst: false }, { retirementFirst: true }])('the key 
     };
     expect(opened, `the box cannot read after its own ceremony — the phone at ${String(A.agent.circleAddressFor(CIRCLE)).slice(0, 8)}, the box at ${String(A2.agent.circleAddressFor(CIRCLE)).slice(0, 8)}; re-key ${JSON.stringify(r?.rekey)}; ${opened ? '' : await boxKeyChain()}`).toBe(true);
     // …and the claim itself: the REVOKED device's own key opens nothing that came after
-    const { sealingKeyPairFromNetworkKey, readKeyChain, openAcrossKeyChain, open } = await import('@onderling/pod-client');
+    const { sealingKeyPairFromNetworkKey, openAcrossKeyChain, open } = await import('@onderling/pod-client');
     const { deriveCircleSeed, b64encode } = await import('@onderling/core');
     const lostPriv = sealingKeyPairFromNetworkKey(b64encode(deriveCircleSeed(lostSeed, CIRCLE))).privateKey;
     let lostChain = [];

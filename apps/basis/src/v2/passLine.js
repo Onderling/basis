@@ -1,7 +1,7 @@
 /**
  * PASSING A LINE from the person's own "+" to a circle, a person or a bot. One op, `passLine` (./messagesManifest.js), for the
- * plain line ("tell the circle …"), the slash command and what the person's model proposes; always a card first, with the
- * words and a button per place, and only a button sends.
+ * plain line ("tell the circle …"), the slash command and what the person's model proposes: a card first, with the words and
+ * a button per place. Only the person's own typed words go without one, to a place they ticked for that (`passesUnasked`).
  *
  * There is no send here. The handler hands the words to the two that exist: a circle line's (`sendCircleLine`,
  * ./circleLine.js) and a contact thread's (`sendTurn`, by the address and with the filter that thread uses). A shell

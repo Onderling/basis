@@ -449,7 +449,7 @@ export function createPlusDoor({
       }
       return;
     }
-    // a line for somebody else: always a card with the words and a button per place, whichever way it came in
+    // a line for somebody else: a card with the words and a button per place, or sent now (`passOrAsk`)
     if (e && e.op.id === PASS_LINE_OP) {
       const [cs, people] = await Promise.all([circles, contacts].map((f) => Promise.resolve().then(() => f()).catch(() => [])));
       const card = passCard(currentLine, cmd.args ?? {}, passPlaces({ circles: (cs ?? []).filter((c) => c?.id !== HELP_CIRCLE_ID), contacts: people }));

@@ -4123,8 +4123,8 @@ Limits for a person: unchanged
 
 ## 2026-12-25 — A line passed on from the "+" is one op, always a card, sent by the sends that exist (the coordinator ruled)
 
-**Status:** decided; built with this entry: the op and its card. Not built: "next time without asking", and the reply as a quote
-(rules 2 and 5 of 2026-12-23 on the "+").
+**Status:** decided; built with this entry: the op and its card. "Next time without asking" came after it (the next entry). Not
+built: the reply as a quote (rules 2 and 5 of 2026-12-23 on the "+").
 
 **Context:** a message to a circle had a card whose yes sent it outside the waist, so the person's model and the "/" list could
 not reach it, and there was nothing for a person or a bot.
@@ -4139,5 +4139,28 @@ not reach it, and there was nothing for a person or a bot.
 
 **Alternatives:** *an op per kind of place:* three names for one act. *A send of its own:* a second way out that could miss
 the filter or the signature.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — "Next time without asking" for a line passed on: a place on the one list, and only for typed words
+
+**Status:** built, web and phone.
+
+**Context:** every line the "+" passes on is a card. The rules of 2026-12-23 give the person a "next time without asking".
+
+**Decision:**
+- The place goes on the persona's list `_send.unasked`, beside the kinds of value, by the same op (`setSentUnasked`, `to`). One
+  list, one row on the persona's card in Mij, each place taken off by a tap.
+- A line goes at once only when it came by a command or a fixed phrase, the words stand in it as they were typed, and it means one
+  place that is on the list of every self the turn reads for. A line a model worded is a card, also for that place.
+- The box to tick stands only on a card with one place. With a choice the same words would be asked again.
+- It is kept once the line went out, and the answer to every later line says to whom it went.
+
+**Alternatives:** *a list of its own for places:* two lists behind one promise. *Also for a model's lines:* a wrong line would
+leave with nobody having read it.
+
+**Not covered:** the same words, typed for one circle, are asked again once the person is in a second circle.
 
 Limits for a person: unchanged

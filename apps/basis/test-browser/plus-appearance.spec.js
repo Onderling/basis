@@ -56,6 +56,8 @@ test('the own model picks: the look at once, the memory of the conversation only
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
   await page.addInitScript((script) => { window.__onderlingTestModel = { script }; }, [
     { when: 'thema wat donkerder', toolCall: { id: 'setAppearance', args: { mode: 'dark' } } },
+    // each answer is given once: one for the line that is cancelled, one for the line that is confirmed
+    { when: 'niets meer van dit gesprek', toolCall: { id: 'assistant-memory', args: { mode: 'off' } } },
     { when: 'niets meer van dit gesprek', toolCall: { id: 'assistant-memory', args: { mode: 'off' } } },
   ]);
   await page.goto('/');

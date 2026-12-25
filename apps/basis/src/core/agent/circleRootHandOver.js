@@ -38,7 +38,8 @@ export function createCircleRootHandOver({
   // on the device map at that moment (the revoked device's tombstone is written before the re-key starts, so it is not
   // among them), over the own-devices lane, held for a device that is away. Each carries, per circle, the root's own
   // reveal for the new address there — a survivor takes the root only when one verifies against its own self's commitment.
-  const handOverCircleRoot = async ({ root, profileId, epoch, seed, circleIds }) => {
+  /** The root's own reveals for the next address in each circle: null when no circle can vouch for it. */
+  const makeCircleRootProofs = ({ root, profileId, epoch, seed, circleIds }) => {
     const proofs = [];
     for (const c of circleIds) {
       try {
@@ -47,10 +48,17 @@ export function createCircleRootHandOver({
         }) });
       } catch { /* that circle cannot vouch; another may */ }
     }
-    if (!proofs.length) return { handed: 0 };
+    return proofs.length ? proofs : null;
+  };
+  /** The persona's other devices live on the device map now; null when it could not be read. */
+  const liveDevicesOf = async (profileId) => {
     forgetDeviceRows();
-    let live = [];
-    try { live = (await deviceSiblingRowsOf(profileId)).map((d) => d.address).filter(Boolean); } catch { live = []; }
+    try { return (await deviceSiblingRowsOf(profileId)).map((d) => d.address).filter(Boolean); } catch { return null; }
+  };
+  /** Sent to the devices live NOW; `only` narrows it to those that were live when kept proofs were made. */
+  const sendCircleRoot = async ({ profileId, epoch, seed, proofs, only = null }) => {
+    const listed = await liveDevicesOf(profileId);
+    const live = (listed ?? []).filter((d) => !only || only.includes(d));
     let handed = 0;
     for (const to of live) {
       try {
@@ -58,7 +66,11 @@ export function createCircleRootHandOver({
         handed += 1;
       } catch { /* held or lost: that device keeps the old root and is refused at it until a phrase ceremony */ }
     }
-    return { handed, to: live.length };
+    return { handed, to: live.length, ...(listed ? {} : { unread: true }) };
+  };
+  const handOverCircleRoot = async (a) => {
+    const proofs = makeCircleRootProofs(a);
+    return proofs ? sendCircleRoot({ ...a, proofs }) : { handed: 0 };
   };
   /** A persona's circle root moves: each of its circles is held for sealing at the key version this device's key lane
    *  shows now, the one the address it leaves holds, and the hold is taken back when the move did not happen
@@ -131,5 +143,5 @@ export function createCircleRootHandOver({
     circleRootTake.current = Promise.all([earlier, gate]).then(() => {});
     try { await takeCircleRoot(fromAddr, payload, open); } finally { open(); }
   };
-  return { moveCircleRootHeld, handOverCircleRoot, circleRootHandler };
+  return { moveCircleRootHeld, handOverCircleRoot, makeCircleRootProofs, liveDevicesOf, sendCircleRoot, circleRootHandler };
 }

@@ -318,6 +318,7 @@ async function buildCirclePod(circleId, policy) {
       circleId, storagePosture: policy?.storagePosture ?? 'p0', vault: circleVault,
       generateKeypair: podGenerateKeypair, sealingKeyPair,
       sealingKeyPairNow: () => (_keyEventWiring?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
+      leftKeys: () => (_keyEventWiring?.sealingKeysLeftIn?.(circleId) ?? []),   // the addresses left here never get the key again (web parity)
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device (web parity)
@@ -375,8 +376,9 @@ export async function seedCircleRosterFor({ circleId, policy, callSkill }) {
     callSkill, circleId, router: circleControlAgentRouter,
     deriveSealingKey: podSealingPublicKeyFromNetworkKey,
   });
-  // the producer has started and its roster is seeded: one audience round (the key owner's device only; web parity)
-  await runKeyAudienceCheck({ circleId, producer: prod, callSkill });
+  // the producer has started and its roster is seeded: one audience round (the key owner's device only; web parity),
+  // through the router's one-round-per-circle runner, never beside a round a landing started
+  await circleControlAgentRouter.audienceRound(circleId);
   return n;
 }
 

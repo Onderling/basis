@@ -15,12 +15,18 @@ import { makeCircleLists } from '@onderling/kring-host/circleLists';
 import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
 import { submitListAdd } from '../../../../basis/src/v2/listsOps.js';
 import { actStateLine } from '../../../../basis/src/v2/actState.js';
+import { listNodeItem } from '../../../../basis/src/v2/itemDelivery.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const typeLabel = (type) => t(`circle.container.type.${type}`);
 
 // `embedded`: painted inside the circle's Lists tab — no back row on its index (the tab bar is the way out)
 export default function CircleListsScreen({ circleId, storeFor, callSkill, onBack, embedded = false, onRefusal = null, onCircleChanged = null }) {
+  // an entry added here that has not left this device says so (shared: followItemDelivery), asked by the entry's own id
+  // (`listNodeItem`); a new function when a line moves, so the tab repaints
+  const deliveryOf = useItemDeliveryOf(circleId ?? null);
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told by the launcher, as a typed line's
   const told = (r) => { if (r?.refusal?.layer === 'availability') onRefusal?.(r.refusal); return r; };
   const theme = useTheme();
@@ -139,6 +145,7 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
           ))}
           {node.canAdd ? <Chip accent label={t('circle.container.add')} onPress={() => onAdd(node)} /> : null}
         </View>
+        <ItemDeliveryLine presentation={deliveryOf(listNodeItem(node, circleId))} itemId={node.id ?? ''} />
         {(node.children || []).map((c) => renderNode(c, depth + 1))}
       </View>
     );

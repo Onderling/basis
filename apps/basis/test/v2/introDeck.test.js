@@ -4,8 +4,8 @@ import nl from '../../src/locales/circle.nl.json';
 import en from '../../src/locales/circle.en.json';
 
 describe('the introduction deck', () => {
-  it('seven cards in the agreed order', () => {
-    expect(INTRO_CARDS).toEqual(['welcome', 'circles', 'contacts', 'plus', 'selves', 'nearby', 'keys']);
+  it('eight cards in the agreed order, the look second', () => {
+    expect(INTRO_CARDS).toEqual(['welcome', 'look', 'circles', 'contacts', 'plus', 'selves', 'nearby', 'keys']);
   });
 
   it('every card turns the page with Next and can be skipped, but the last leaves with Get started', () => {
@@ -13,8 +13,13 @@ describe('the introduction deck', () => {
       expect(introStep(i)).toMatchObject({ isLast: false, nextKey: 'circle.introDeck.next', skipKey: 'circle.introDeck.skip' });
       expect(introNext(i)).toBe(i + 1);
     }
-    expect(introStep(6)).toMatchObject({ id: 'keys', isLast: true, nextKey: 'circle.introDeck.start', position: { at: 7, of: 7 } });
-    expect(introNext(6)).toBeNull();
+    expect(introStep(7)).toMatchObject({ id: 'keys', isLast: true, nextKey: 'circle.introDeck.start', position: { at: 8, of: 8 } });
+    expect(introNext(7)).toBeNull();
+  });
+
+  it('only the look card holds a choice', () => {
+    expect(introStep(1)).toMatchObject({ id: 'look', choice: 'look' });
+    for (let i = 0; i < INTRO_CARDS.length; i += 1) if (i !== 1) expect(introStep(i).choice).toBeNull();
   });
 
   it('an index outside the deck is clamped into it', () => {

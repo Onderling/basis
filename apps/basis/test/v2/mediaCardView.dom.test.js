@@ -80,6 +80,20 @@ describe('media chip — full-image [View] affordance', () => {
     expect(overlay.querySelector('.cc-media-lightbox__status')).toBeNull();
   });
 
+  it('a file its poster declared as a page opens as a download, never in Basis\'s origin', async () => {
+    resetBody();
+    const types = [];
+    const real = URL.createObjectURL;
+    URL.createObjectURL = (blob) => { types.push(blob.type); return 'blob:x'; };
+    try {
+      const page = new TextEncoder().encode('<script>alert(1)</script>');
+      const chip = renderChip({ openFull: () => ({ bytes: page, media: { mime: 'text/html' } }) });
+      chip.querySelector('.cc-media-view').click();
+      await flush();
+    } finally { URL.createObjectURL = real; }
+    expect(types).toEqual(['application/octet-stream']);
+  });
+
   it('the thumbnail is NOT the only trigger — clicking it also opens the lightbox', async () => {
     resetBody();
     // Provide an opener so the inline thumbnail renders (openThumbnail path).
@@ -135,6 +149,17 @@ describe('media chip — full-image [View] affordance', () => {
     const status = overlay.querySelector('.cc-media-lightbox__status--error');
     expect(status).not.toBeNull();
     expect(status.textContent).toBe('circle.media.view.error');
+  });
+
+  it("a file not held says what happened, the phone's words (web = mobile): asked of its poster, or not here", async () => {
+    for (const [error, key] of [['asked', 'media.open.asked'], ['not-here', 'media.open.not_here']]) {
+      resetBody();
+      const chip = renderChip({ openFull: () => Promise.reject(new Error(error)) });
+      chip.querySelector('.cc-media-view').click();
+      await flush();
+      const status = document.querySelector('.cc-media-lightbox .cc-media-lightbox__status--error');
+      expect(status?.textContent, error).toBe(key);
+    }
   });
 
   it('an async-rejected openFull degrades the same quiet way', async () => {

@@ -61,7 +61,31 @@ and then it says it could not finish. Your own devices already refuse the lost d
 still take it for you, also when only one of them did not answer: it reads and writes there until you try again and it
 goes through.
 
+A phone lost before the test version of 19 December 2026 kept one more key in each circle it was in, a key nobody can name.
+With it, it can read on in those circles, also after you removed it. A circle made after that version has no such key.
+
+If the app closes while you are removing a device, the removal can be half done. It finishes by itself, without your
+recovery words, the next time you open the app and another member can be reached. Until then some of your circles may
+still take the lost device for you, and it may read there. If the device you were using never starts again, nothing
+finishes the removal: do it again from another device of yours, with your recovery words. And if another device of yours
+changed something about who is in a circle in the meantime, such as removing someone, that change can be undone when the
+removal finishes. Look, and do it again if so.
+
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
+
+## A member you removed
+
+When you remove a member from a circle, the circle gets a new key and their devices are taken out of it. Until that has
+happened they can still read what is said there; the screen tells you when changing the key did not work. Two cases stay
+open longer:
+
+- a device of that member that a restored phone of yours never noted, when that phone is the one that removes them;
+- a key another admin of the circle gave them, to an address that is not on their row in the member list.
+
+In both cases that device reads on until an admin who knows it changes the key again.
+
+What you do: when the screen says the key did not change, try again. With several admins, let the one who added the
+member also remove them.
 
 ## What a removed device still has
 
@@ -160,6 +184,14 @@ until it is on again. A member's device keeps such a file only when it asked for
 in a circle.
 
 What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
+
+## Quiet on Nearby
+
+On Quiet, or before you choose what a room may see of you, nobody near you sees you, and you see nobody either: names
+come over a link between two devices, and while quiet your device opens none and answers none. Links it had to others
+close at once; only your own other devices stay in touch. You cannot look around a room without being seen.
+
+What you do: to see who is here, choose what the room may see of you; they then see you too.
 
 ## A test account may have to be made anew
 

@@ -95,13 +95,14 @@
   font-size: 13.5px;
   font-weight: 700;
   padding: 8px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px; /* one shape for every button: round (src/v2/uiParts.js BUTTON_LOOK) */
   cursor: pointer;
   border: 1.5px solid transparent;
 }
-/* the primary is THE accent (terracotta), the same colour as Vandaag's "+": one strong colour per screen */
+/* the primary is the theme's accent (cream in the dark theme, ink in the light one), as theme.js says; terracotta
+   (--accent-ink) is for text and the "+" only. One per screen or window (src/v2/uiParts.js BUTTON_LOOK). */
 .cc-btn--primary,
-.cc-wizard-btn-primary { background: var(--accent-ink); color: var(--accent-contrast); }
+.cc-wizard-btn-primary { background: var(--accent); color: var(--accent-contrast); }
 .cc-btn--primary:hover,
 .cc-wizard-btn-primary:hover { filter: brightness(1.08); }
 .cc-btn--quiet,
@@ -121,7 +122,7 @@
 .circle-page .circle-rules-consent__agree {
   display: inline-block;
   background: var(--accent); color: var(--accent-contrast); border: 1.5px solid var(--accent);
-  border-radius: var(--radius-sm); padding: 10px 18px;
+  border-radius: 999px; padding: 10px 18px;
   font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
 }
 .circle-page [class$="__save"]:hover,
@@ -310,9 +311,20 @@
 .cc-list-none { color: var(--ink-soft); font-size: 14px; padding: 4px 4px 12px; margin: 0; }
 [data-row-group][hidden] { display: none; }
 /* the customise sheet: a block's name, its controls beside it with room between, wrapping as a row */
-.vandaag-customise__block { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
-.vandaag-customise__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vandaag-customise__control-title { flex-basis: 100%; font-size: 12px; color: var(--ink-soft); }
+/* Today's Customise window: the page tabs, then one line per block that opens its choices under it */
+.vandaag-customise__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.vandaag-customise__line { display: flex; align-items: center; gap: 6px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.vandaag-customise__line.is-open { border-bottom: 0; padding-bottom: 4px; }
+.vandaag-customise__line > .cc-row__words { flex: 1; min-width: 0; }
+.vandaag-customise__arrow { min-width: 32px; padding: 4px 6px; }
+.vandaag-customise__choices { padding: 0 0 8px 12px; border-bottom: 1px solid var(--line); }
+.vandaag-customise__choices .cc-row { padding: 8px 0; border-bottom: 0; }
+.vandaag-customise__control-title { font-size: 12px; color: var(--ink-soft); margin: 6px 0 2px; }
+.vandaag-customise__name { flex: 1; min-width: 0; }
+.vandaag-customise__tick { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.vandaag-customise__foot-left { margin-right: auto; }
+/* Remove is a shape with its word, never a text button: it starts its own line under the choices */
+.vandaag-customise__choices > .cc-btn--danger { margin-top: 8px; }
 .circle-tile { position: relative; }
 /* P6.3 — unread badge (board 5A): small red circle with the count. */
 /* a circle an admin removed you from: kept, quieter, marked, until you close it */
@@ -638,7 +650,7 @@
 .circle-view__embeds-label { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.4px; }
 .circle-view__embed { font-size: 12px; color: var(--ink); background: var(--paper-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
 /* S6.B — a screen button (opens a panel) reads as a filled affordance vs the outline op buttons. */
-.circle-view__screen-button { background: var(--accent-ink); color: var(--accent-contrast); border-color: var(--accent-ink); } /* = .cc-btn--primary (colours) */
+.circle-view__screen-button { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); border-radius: 999px; } /* = .cc-btn--primary (colours) */
 .cc-screen-panel { position: fixed; inset: 0; z-index: 65; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.45); }
 .cc-screen-panel__card { width: min(560px, 100%); max-height: 88vh; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
 .cc-screen-panel__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -646,7 +658,7 @@
 .cc-screen-panel__close { cursor: pointer; font-size: 14px; line-height: 1; border: 1px solid var(--line); border-radius: 50%; width: 26px; height: 26px; background: var(--paper); color: var(--ink); }
 /* Theme B — settings chatbot (guided setup). */
 /* = .cc-btn--primary (+ layout: align-self/margin) */
-.circle-settings__guided { align-self: flex-start; margin: 6px 0 12px; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; padding: 8px 16px; border-radius: var(--radius-sm); border: 1.5px solid transparent; background: var(--accent); color: var(--accent-contrast); }
+.circle-settings__guided { align-self: flex-start; margin: 6px 0 12px; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; padding: 8px 16px; border-radius: 999px; border: 1.5px solid transparent; background: var(--accent); color: var(--accent-contrast); }
 .circle-settings__guided:hover { background: var(--accent-ink); }
 .cc-guided__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .cc-guided__title { margin: 0; font-size: 17px; }
@@ -656,7 +668,7 @@
 .cc-guided__opt { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .cc-guided__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .cc-guided__btn { cursor: pointer; font: inherit; font-size: 14px; padding: 8px 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
-.cc-guided__btn--primary { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--accent-contrast); font-weight: 700; } /* = .cc-btn--primary (colours) */
+.cc-guided__btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 700; border-radius: 999px; } /* = .cc-btn--primary (colours) */
 .cc-guided__btn--option:hover { border-color: var(--accent); }
 .cc-guided__done { font-size: 14px; color: var(--ink-soft); }
 /* δ.2 — per-message delivery state (lives in the bubble's meta line).  Pending = clock,
@@ -1652,6 +1664,12 @@
 .circle-intro__title { margin: 0; }
 .circle-intro__body { margin: 0; line-height: 1.5; }
 .circle-intro__next, .circle-intro__skip { align-self: flex-start; }
+/* the look card's choice: three looks, the evening switch, light or dark (src/v2/looks.js lookChoiceModel) */
+.circle-intro__choice { display: flex; flex-direction: column; gap: 10px; }
+.circle-intro__group { display: flex; flex-wrap: wrap; gap: 6px; }
+.circle-intro__evening { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.circle-intro__sub, .circle-intro__mode-head { color: var(--ink-soft); font-size: 0.9em; }
+.circle-intro__mode-head { margin: 4px 0 0; }
 
 /* THE FIRST OPEN (firstOpen.js): the welcome's title, one line, three doors stacked */
 .circle-first-open { display: flex; flex-direction: column; gap: 12px; max-width: 28rem; margin: 15vh auto 0; padding: 0 16px; }
@@ -1719,3 +1737,33 @@
 .cc-persona-panel__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .cc-persona-panel__tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .cc-persona-panel__foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* ── the shared parts (src/v2/uiParts.js; painted by web/v2/uiParts.js; the phone's twins in screens/v2) ── */
+/* the header: an optional back link, the title on one line, at most one button */
+.cc-header { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0 0 12px; }
+.cc-header__back { padding-left: 0; }
+.cc-header__row { display: flex; align-items: center; gap: 12px; width: 100%; }
+.cc-header__title { flex: 1; min-width: 0; margin: 0; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the window: title left, ✕ right, the primary button last; closes by ✕, outside, Escape, a swipe down */
+.cc-window { position: fixed; inset: 0; z-index: 210; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
+.cc-window__sheet { width: min(440px, 100%); max-height: 88vh; overflow: auto; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 18px; box-shadow: 0 12px 40px var(--shadow); }
+.cc-window__head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.cc-window__title { flex: 1; min-width: 0; margin: 0; font-size: 17px; }
+.cc-window__close { cursor: pointer; font: inherit; font-size: 16px; line-height: 1; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); }
+.cc-window__close:hover { background: var(--paper-2); color: var(--ink); }
+.cc-window__foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+/* the section label: small grey capitals */
+.cc-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--ink-soft); margin: 16px 0 6px; }
+/* a row a tap opens, ending in › */
+.cc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 4px; font: inherit; text-align: left; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cc-row:hover { background: var(--paper-2); }
+.cc-row__words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cc-row__label { font-size: 15px; }
+.cc-row__sub { font-size: 13px; color: var(--ink-soft); }
+.cc-row__mark { font-size: 18px; color: var(--ink-soft); }
+/* the short choice (the fifth part): small round shapes, the chosen one filled (SHORT_CHOICE_LOOK) */
+.cc-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.cc-pick__one { cursor: pointer; font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); }
+.cc-pick__one[aria-checked="true"] { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+/* an empty place: grey, upright, no dash */
+.cc-empty { font-size: 14px; font-style: normal; color: var(--ink-soft); margin: 8px 0; }

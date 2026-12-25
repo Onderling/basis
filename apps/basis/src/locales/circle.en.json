@@ -2082,6 +2082,42 @@
     "plus_not_understood": {
       "text": "I did not understand that. Try for example: {{example}}",
       "doc": "The \"+\" when the model found nothing to do in a line: not understood, with one line it does read here that is close to what was typed ({{example}}). Fable's words."
+    },
+    "page_name": {
+      "text": "Name",
+      "doc": "Customise window: the row with the page's name, before Rename."
+    },
+    "page_circles": {
+      "text": "Circles on this page",
+      "doc": "Customise window: the row that opens which circles a page of one's own shows."
+    },
+    "remove_from_page": {
+      "text": "Remove from this page",
+      "doc": "Customise window: the red text button inside an opened block; takes the block off the page."
+    },
+    "new_page_tab": {
+      "text": "+ New page",
+      "doc": "Customise window: the last of the page tabs; makes a new page."
+    },
+    "block_open": {
+      "text": "Choices for {{name}}",
+      "doc": "Customise window: what a screen reader says for the mark that opens or closes a block's choices."
+    },
+    "pick_back": {
+      "text": "Back",
+      "doc": "Customise window: back from a list of circles to the page."
+    },
+    "page_name_save": {
+      "text": "Save",
+      "doc": "Customise window: saves the page's new name."
+    },
+    "add": {
+      "text": "Add",
+      "doc": "Customise window: adds a block to the page, at the end of its row."
+    },
+    "chosen": {
+      "text": "Chosen",
+      "doc": "Customise window: under the one circle picked in a list."
     }
   },
   "screens": {
@@ -4049,10 +4085,10 @@
     },
     "here_quiet": {
       "text": "Quiet for now",
-      "doc": "Gear menu, how you are here: see the room without being seen, for this visit only."
+      "doc": "Gear menu, how you are here: not seen and not seeing (no link is opened or answered), for this visit only."
     },
     "here_quiet_body": {
-      "text": "You see who is here, they do not see you. This once only.",
+      "text": "Nobody here sees you, and you see nobody either: names come over a link, and while quiet you open none. Your own devices stay in touch. This once only.",
       "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
@@ -4212,7 +4248,7 @@
       "doc": "Visibility banner heading in ghost mode."
     },
     "hidden_body": {
-      "text": "You can see who is around; they cannot see you.",
+      "text": "Nobody around sees you, and you see nobody either: names come over a link, and while hidden you open none.",
       "doc": "Visibility banner body in ghost mode."
     },
     "not_chosen_title": {
@@ -4408,8 +4444,8 @@
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
     },
     "as_self_nobody": {
-      "text": "Nobody here sees your name: the room shows only that one more person is here.",
-      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: no name is shown to anyone."
+      "text": "Nobody here sees you, and you see nobody either: names come over a link, and as nobody you open none. Your own devices stay in touch.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: the device hides as under Quiet, so nobody sees it and it sees nobody."
     },
     "as_self_pick": {
       "text": "Who do you appear as here?",
@@ -7672,9 +7708,18 @@
       "text": "This browser has no lock code, so anyone at it can open these words. You can set one in Settings → Recovery.",
       "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
     },
-    "mnemonic_lock_prompt": {"text": "Unlock your phone to see your words.", "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."},
-    "mnemonic_lock_not_passed": {"text": "Your words stay hidden: the phone was not unlocked.", "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."},
-    "mnemonic_no_screen_lock": {"text": "This phone has no screen lock, so anyone holding it can open these words. You can set one in the phone's settings.", "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."},
+    "mnemonic_lock_prompt": {
+      "text": "Unlock your phone to see your words.",
+      "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."
+    },
+    "mnemonic_lock_not_passed": {
+      "text": "Your words stay hidden: the phone was not unlocked.",
+      "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."
+    },
+    "mnemonic_no_screen_lock": {
+      "text": "This phone has no screen lock, so anyone holding it can open these words. You can set one in the phone's settings.",
+      "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."
+    },
     "mnemonic_typeback": {
       "text": "I wrote them down: type them back",
       "doc": "The recovery phrase dialog, under the words: go on to typing every word back."
@@ -11846,6 +11891,22 @@
         "text": "Appearance",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "display_look": {
+        "text": "Look",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_lookEvening": {
+        "text": "Warmer in the evening",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningFrom": {
+        "text": "Evening starts at (hour)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningUntil": {
+        "text": "Evening ends at (hour)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "app_lang": {
         "text": "Language",
         "doc": "A setting's label (projected from the parameter register)."
@@ -12014,6 +12075,18 @@
       },
       "dark": {
         "text": "Dark",
+        "doc": "A choice on the settings screen."
+      },
+      "cool": {
+        "text": "Cool",
+        "doc": "A choice on the settings screen."
+      },
+      "neutral": {
+        "text": "Neutral",
+        "doc": "A choice on the settings screen."
+      },
+      "warm": {
+        "text": "Warm",
         "doc": "A choice on the settings screen."
       },
       "lang_device": {
@@ -12283,6 +12356,48 @@
       "doc": "'Nieuw voor jou' on Today: the notification projection's rows (what came in for the person, from others, not yet read on any of their devices)."
     }
   },
+  "looks": {
+    "group": {
+      "text": "Look",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "cool": {
+      "text": "Cool",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "neutral": {
+      "text": "Neutral",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "warm": {
+      "text": "Warm",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening": {
+      "text": "Warmer in the evening",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening_sub": {
+      "text": "One step warmer from the evening on",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode": {
+      "text": "Light or dark",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_system": {
+      "text": "As the phone is set",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_light": {
+      "text": "Light",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_dark": {
+      "text": "Dark",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    }
+  },
   "introDeck": {
     "welcome_title": {
       "text": "Welcome",
@@ -12291,6 +12406,14 @@
     "welcome_body": {
       "text": "Basis is an app by Onderling for arranging things with the people around you: your household, your street, your club. Your data is on your own device, not with us.",
       "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+    },
+    "look_title": {
+      "text": "How should it look",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
+    },
+    "look_body": {
+      "text": "Pick what is easy on your eyes. You can change it any time in Settings.",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
     },
     "circles_title": {
       "text": "Circles",
@@ -12425,6 +12548,12 @@
     "too_big": {
       "text": "This code holds too much to draw. Send the link instead.",
       "doc": "Instead of a QR code that cannot be drawn at all (both shells, qrFit.js), e.g. add a device with many circles."
+    }
+  },
+  "window": {
+    "close": {
+      "text": "Close",
+      "doc": "The close mark of every window (its spoken label): the window's ✕, the only way to close it besides a touch outside it, the back key and a swipe down."
     }
   }
 }

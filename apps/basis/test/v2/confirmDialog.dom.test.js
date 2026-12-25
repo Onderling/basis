@@ -53,7 +53,11 @@ describe('renderConfirmDialog — the danger dialog renders the manifest message
     expect(accept.textContent).toBe('circle.confirm.accept');
     expect(accept.dataset.severity).toBe('danger');
     expect(accept.classList.contains('cc-confirm__accept--danger')).toBe(true);
-    expect(el.querySelector('.cc-confirm__cancel').textContent).toBe('circle.confirm.cancel');
+    // the window's ✕ is the cancel: its spoken words are the cancel's, and there is no second Cancel button
+    const cancel = el.querySelector('.cc-confirm__cancel');
+    expect(cancel.getAttribute('aria-label')).toBe('circle.confirm.cancel');
+    expect(cancel.classList.contains('cc-window__close')).toBe(true);
+    expect(el.querySelectorAll('button').length).toBe(2);
     el.remove();
   });
 
@@ -107,6 +111,28 @@ describe('the full web chain — gate + dialog + dispatch', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(onCancelNotice).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.cc-confirm')).toBeNull();
+  });
+
+  it('a click outside the window and a swipe down each cancel (never accept)', async () => {
+    for (const how of ['outside', 'swipe']) {
+      const el = mount();
+      const execute = vi.fn();
+      const run = runConfirmGate({
+        route: revokeRoute(), catalogue, t,
+        present: domPresenter(el), execute, onCancelNotice: () => {},
+      });
+      const layer = document.querySelector('.cc-confirm');
+      if (how === 'outside') layer.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      else {
+        const sheet = layer.querySelector('.cc-window__sheet');
+        const touch = (type, y) => { const e = new Event(type, { bubbles: true }); e[type === 'touchstart' ? 'touches' : 'changedTouches'] = [{ clientY: y }]; sheet.dispatchEvent(e); };
+        touch('touchstart', 100);
+        touch('touchend', 300);
+      }
+      const r = await run;
+      expect(r.executed, how).toBe(false);
+      expect(execute).not.toHaveBeenCalled();
+    }
   });
 
   it('ESC cancels (never accepts)', async () => {

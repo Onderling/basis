@@ -53,7 +53,7 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import Constants from 'expo-constants';
 import { View, Text, Pressable, ScrollView, StyleSheet, BackHandler, Modal, Alert, findNodeHandle, NativeModules, AppState, Image, Share } from 'react-native';
 import { CONTACT_NKN_CHOICES, nknSettingsState, nknSettingsArgs } from '../../../../basis/src/v2/contactNkn.js';
-import { useTheme } from './themeContext.js';
+import { useTheme, useSetLookSeed } from './themeContext.js';
 import DeliveryChip from '../../rn/DeliveryChip.js';
 import { FAB_CLEARANCE, PERSONA_BUTTON, SETTINGS_BUTTON_GAP } from './fab.js';
 // The status bar overlaps a full-screen View on Android/iOS. Every screen in this file draws its own
@@ -97,7 +97,7 @@ import {
   // the small kind chip on a conversation item (the shared item-kind vocabulary)
   itemKindChip,
   // Taken (tasks) tab — task-store item → stream-row projection (shared web≡mobile).
-  buildTaskRows, taskStatusShown,
+  buildTaskRows, taskStatusShown, taskRowItem,
   // the /transports line (the mode by its label; shared with web)
   transportsStatusLine,
   // per-circle bottom tabs from policy.features (v2 §1).
@@ -228,7 +228,9 @@ import { pickRowText } from '../../../../basis/src/v2/rowText.js';
 import { makeOpAvailability, adminStateOf } from '../../../../basis/src/v2/opAvailability.js';
 import { composerReplyToStream } from '../../../../basis/src/v2/composerReply.js';
 import { cardSummary } from '../../../../basis/src/v2/cardSummary.js';
-import { mountPhoneAppOps } from '../../core/phoneAppOps.js';   // the lists + basis's ops on the waist, composed once
+import { mountPhoneAppOps } from '../../core/phoneAppOps.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + basis's ops on the waist, composed once
 import { openFilePicker as openMobileFilePicker } from '../../core/filePicker.js';
 import QrWithNote from './QrWithNote.js';
 import { buildCircleInviteUri } from '../../../../basis/src/v2/circleInvite.js';
@@ -256,6 +258,7 @@ import { buildMediaCardModel } from '../../core/mediaCardModel.js';
 import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
 import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
+import { headerColourSeed } from '../../../../basis/src/v2/looks.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../../../basis/src/v2/personaSet.js';
 import PersonaSwitcherModal from './PersonaSwitcherModal.js';
 import FaceView from './FaceView.js';
@@ -264,7 +267,7 @@ import CircleMandatePicker from './CircleMandatePicker.js';
 import { buildCircleLlmProviders } from '../../../../basis/src/v2/circleLlmProviders.js';
 import { createClarifyingDispatch } from '../../../../basis/src/v2/clarifyingDispatch.js';
 // the shared confirm gate at the dispatch waist (mobile presenter: Alert.alert, destructive style).
-import { runConfirmGate, alertConfirmPresenter } from '../../core/confirmDispatch.js';
+import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
 import { createUserLlmDefaultStore, asyncStorageUserLlmIo } from '../../../../basis/src/v2/userLlmDefault.js';
 import { buildUserLlmRuntime, validateUserLlmConfig, ownModelOf, ownRouteOf } from '../../../../basis/src/v2/userLlmRuntime.js';
 import { t, lang } from '../../core/localisation.js';
@@ -1060,6 +1063,7 @@ export default function CircleLauncherScreen({
   // THE PERSONA BUTTON — loaded from the shared loader, the picture opened with this device's self-opener; reloaded when
   // the person's editor closes (a new picture or name shows at once). A tap goes to Mij and opens the editor there.
   const [personaButton, setPersonaButton] = useState(null);
+  const setLookSeed = useSetLookSeed();
   // THE SWITCHER'S SET: this device's selves and which of them the app shows (the screens book's `personaSet`, changed
   // only through `screen-set-personas`). With one self there is nothing to switch.
   const [heldSelves, setHeldSelves] = useState([]);
@@ -1070,10 +1074,11 @@ export default function CircleLauncherScreen({
     try { held = (await bundle?.agent?.personasHere?.()) ?? []; } catch { held = []; }
     setHeldSelves(held);
     const selfId = writeAs(held.length ? activeSelves(screensBook ?? {}, held) : ['default']) ?? 'default';
+    setLookSeed(headerColourSeed(held, selfId));   // the accent is the colour of the self the header shows
     const a = await loadPersonaAvatar({ callSkill: bundle.callSkill, profileId: selfId, name: held.find((p) => p.id === selfId)?.name ?? null });
     const opener = a.picture ? await profilePicture.getOpener().catch(() => null) : null;
     setPersonaButton({ ...a, uri: a.picture && opener ? resolveSealedThumbUri(a.picture, opener) : null });
-  }, [bundle, profilePicture, screensBook]);
+  }, [bundle, profilePicture, screensBook, setLookSeed]);
   useEffect(() => { refreshPersonaButton(); }, [refreshPersonaButton]);
   const selvesOn = useMemo(() => (heldSelves.length ? activeSelves(screensBook ?? {}, heldSelves) : ['default']), [screensBook, heldSelves]);
   const profileIdOfCircle = useCallback((cid) => { try { return bundle?.agent?.profileIdOf?.(cid) ?? 'default'; } catch { return 'default'; } }, [bundle]);
@@ -3943,6 +3948,9 @@ function CircleDetail({
   // uses. Loads lazily when the tab opens; `tasksReloadTick` forces a refresh after a task
   // op or an /addtask turn. The explicit circleId scopes the read (basis is multi-pod).
   const [circleTasks, setCircleTasks] = useState([]);
+  // a task added here that has not left this device says so on the tasks tab (shared: followItemDelivery), asked by the
+  // task's own id (`taskRowItem`: the row's id is not the item's); a new function when a line moves, so the tab repaints
+  const taskDeliveryOf = useItemDeliveryOf(circle?.id ?? null);
   const [tasksReloadTick, setTasksReloadTick] = useState(0);
   useEffect(() => {
     if (activeTab !== 'tasks' || !circle?.id || typeof rawCallSkill !== 'function') return undefined;
@@ -4337,7 +4345,7 @@ function CircleDetail({
     if (dispatch.kind === 'needsConfirm') {
       await runConfirmGate({
         route: dispatch, catalogue, t,
-        present: alertConfirmPresenter(Alert.alert),
+        present: windowConfirmPresenter,
         onCancelNotice: () => appendCircleMessage({ actor: 'bot', text: t('circle.confirm.cancelled') }),
         execute: executeResolved,
       });
@@ -5411,6 +5419,7 @@ function CircleDetail({
                       </Pressable>
                     ))}
                   </View>
+                  <ItemDeliveryLine presentation={taskDeliveryOf(taskRowItem(row))} itemId={row.taskId ?? ''} />
                 </View>
               ))
             )}
@@ -5422,9 +5431,10 @@ function CircleDetail({
           renderBubblesWithDayDividers(rows, t, {
             // a picture in the conversation opens with THIS circle's key
             mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
-            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); one that cannot open says why
-            onOpenCardFile: async (card, text) => {
-              const read = await readCircleCardFile({ card, media: circleMedia, text });
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); a file this phone does not
+            // hold is asked of the member who posted it (the message's author); one that cannot open says why
+            onOpenCardFile: async (card, text, posterRef) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text, circleId: circle?.id ?? null, posterRef, callSkill: pinboardCall });
               const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
               if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
             },
@@ -5842,7 +5852,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
         return (
           <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
             disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
-            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text)}>
+            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
             {picture?.thumbUri ? (
               <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
                 accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />

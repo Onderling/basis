@@ -21,6 +21,13 @@ describe('renderPersonaButton', () => {
     b.click();
     expect(onOpen).toHaveBeenCalled();
   });
+  it('the initials stand on the avatar\'s own colour, the same colour as the screen\'s accent', () => {
+    const colour = { id: 'teal', avatar: '#7fb7a3', onLight: '#2a6b58' };
+    const el = renderPersonaButton(document.createElement('div'), { avatar: { name: 'F', initials: 'F' }, colour, t });
+    const b = el.querySelector('.cc-persona-button__button');
+    expect(b.dataset.colour).toBe('teal');
+    expect(b.style.background).toMatch(/7fb7a3|127, 183, 163/);
+  });
   it('the picture when there is one', () => {
     const el = renderPersonaButton(document.createElement('div'), { avatar: { name: 'F', initials: 'F' }, pictureUrl: 'blob:x', t });
     expect(el.querySelector('.cc-persona-button__picture').getAttribute('src')).toBe('blob:x');

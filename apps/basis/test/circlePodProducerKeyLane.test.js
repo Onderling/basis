@@ -216,3 +216,47 @@ describe('a key on the lane that the file does not hold', () => {
     expect((await run(r)).counts, 'cannot tell: nothing').toMatchObject({ rotatedPast: 0, takenOver: 0 });
   });
 });
+
+// ANOTHER ADMIN'S DEVICE, in a circle without a pod: it grants too, and has no note of an address somebody else left. The
+// records it does have are signed: the old address handed over to the new one, and the new one rotated the key without it.
+describe('an address its own person left, on another admin\'s device', () => {
+  const next = generateKeypair(); const third = generateKeypair(); const other = generateGroupKey();
+  const rotated = (to) => buildKeyEvent({ groupId: 'c1', version: 2, groupKey: other, recipients: to.map((k) => k.publicKey) });
+  /** This admin holds version 1 with the old address in it; then version 2 comes by the lane, signed by `by`. */
+  const seen = async ({ moved, by, to, vouched = [lost, next] }) => {
+    const events = [event(1, [lost, own])]; const rotations = [];
+    const p = await build({ keyLane: { events: async () => events, answered: async () => true, rotations: async () => rotations } });
+    events.push(rotated(to)); rotations.push({ by: by.publicKey, recipients: to.map((k) => k.publicKey) });
+    const rows = [{ webid: 'anna', circleAddress: next.publicKey, vouchedAddresses: vouched.map((k) => k.publicKey), movedAddresses: moved.map(([a, b]) => ({ from: a.publicKey, to: b.publicKey })) }];
+    const round = () => checkKeyAudience({ circleId: 'c1', producer: p, storagePosture: 'p2', memberStatusOf: async () => 'in', rowsOf: async () => rows, keyOfAddress: (a) => a });
+    await round(); await round();
+    const f = await file(p);
+    return { p, holds: (k) => f.recipients.includes(k.publicKey), version: f.version };
+  };
+
+  it('left out by the address it handed over to: it never gets the key back, not at the door either', async () => {
+    const s = await seen({ moved: [[lost, next]], by: next, to: [own, next] });
+    expect([s.version, s.holds(next), s.holds(lost)]).toEqual([2, true, false]);
+    expect(s.p.keyHolders.isBanned(lost.publicKey), 'the door asks the same list').toBe(true);
+  });
+
+  it('…also when it handed over twice before the key moved', async () => {
+    const s = await seen({ moved: [[lost, next], [next, third]], by: third, to: [own, third], vouched: [lost, third] });
+    expect([s.holds(third), s.holds(lost)]).toEqual([true, false]);
+  });
+
+  it('THE ATTACK: the lost phone signs a rotation without the new address; the new one keeps its key', async () => {
+    const s = await seen({ moved: [[lost, next]], by: lost, to: [own, lost] });
+    expect([s.holds(next), s.p.keyHolders.isBanned(next.publicKey)]).toEqual([true, false]);
+  });
+
+  it('…nor by an address it made up and handed over to itself', async () => {
+    const s = await seen({ moved: [[lost, next], [lost, third]], by: third, to: [own, lost, third] });
+    expect([s.holds(next), s.p.keyHolders.isBanned(next.publicKey)]).toEqual([true, false]);
+  });
+
+  it('a rotation somebody else signed, or a member who did not move: the address is granted as before', async () => {
+    expect((await seen({ moved: [[lost, next]], by: bea, to: [own, next] })).holds(lost)).toBe(true);
+    expect((await seen({ moved: [], by: next, to: [own, next] })).holds(lost)).toBe(true);
+  });
+});

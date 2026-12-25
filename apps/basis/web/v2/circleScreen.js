@@ -25,6 +25,7 @@
 
 import { blockEmptyLine, blockOpensWhole, blockHidden } from '../../src/v2/blockTitle.js';
 import { paintItemLine } from './itemDeliveryLine.js';
+import { agendaRowItem } from '../../src/v2/itemDelivery.js';
 import { paintFace } from './faceView.js';
 import { labelShown } from '../../src/v2/personLabel.js';
 import { agendaGroups, taskGroups } from '../../src/v2/dayShape.js';
@@ -169,13 +170,13 @@ function renderBlock(block, { tr, onAction, onEmbedOpen, highlightRef, deliveryO
     case 'text':         renderText(section, block, tr);         break;
     case 'photo':        renderPhoto(section, block, tr);        break;
     case 'noticeboard':  renderNoticeboard(section, block, tr, deliveryOf);  break;
-    case 'calendar':       renderAgenda(section, block, tr, highlightRef, onAction);       break;
+    case 'calendar':       renderAgenda(section, block, tr, highlightRef, onAction, deliveryOf);       break;
     case 'tasks':        renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction, deliveryOf); break;
     case 'lists':        renderLists(section, block, tr, onAction, deliveryOf); break;
     // ONE block for any item type across circles: chores and appointments in their own painters, any other type a list
     case 'items':
       if (block.content?.noun === 'task') renderTasks(section, block, tr, onEmbedOpen, highlightRef, onAction, deliveryOf);
-      else if (block.content?.noun === 'calendar-event') renderAgenda(section, block, tr, highlightRef, onAction);
+      else if (block.content?.noun === 'calendar-event') renderAgenda(section, block, tr, highlightRef, onAction, deliveryOf);
       else renderItems(section, block, tr, onAction, deliveryOf);
       break;
     case 'rules':        renderRules(section, block, tr);        break;
@@ -437,7 +438,7 @@ function renderNoticeboard(section, block, tr, deliveryOf = null) {
   section.appendChild(list);
 }
 
-function renderAgenda(section, block, tr, highlightRef, onAction) {
+function renderAgenda(section, block, tr, highlightRef, onAction, deliveryOf = null) {
   const title = document.createElement('h3');
   title.className = 'circle-screen__block-title';
   title.textContent = tr(block.titleKey ?? 'circle.recipe.block.calendar');
@@ -464,6 +465,8 @@ function renderAgenda(section, block, tr, highlightRef, onAction) {
     lbl.className = 'circle-screen__agenda-label';
     lbl.textContent = (ev.moment ? ev.title : null) || ev.label || '';
     li.appendChild(lbl);
+    // an appointment added here that has not left this device says so, asked by its own id and circle
+    itemLine(li, deliveryOf, agendaRowItem(ev), tr);
     // S6.B — a chip-tap that referenced this event flashes its row + scrolls to it.
     if (matchesHighlight(ev.id, highlightRef)) {
       li.classList.add('circle-screen__agenda-row--highlight');

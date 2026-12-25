@@ -53,13 +53,13 @@ import {
   setPersona,
   applyCharterOfferingsDefault,
   setShareOfferingsAtJoin,
-  prepareJoinIdentity,
+  prepareJoinIdentity, landedPersonas,
   setLinkChoice,
   setJoinReveal,
   REVEAL_PRESETS, isJoinDirty, personaLabel, secondPersonaRefusal, submitErrorText } from '../../core/wizards/joinGroupState.js';
 import { RULES_FIELDS } from '../../v2/circleRules.js';
 import { t } from '../../localisation.js';
-import { mkHandleField } from './_wizardKit.js';   // the one handle field the join and create wizards share
+import { mkHandleField, handleSuggestionRow, lateSlot } from './_wizardKit.js';   // the one handle field the join and create wizards share
 import { capabilityLabel } from '../../v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
 
 /**
@@ -102,18 +102,22 @@ export function renderJoinGroupWizard(opts) {
   applyCharterOfferingsDefault(state);
 
   // Kick off the rules fetch when state.step === 1.
+  // The reads below may land on the last step, where a person types a name: there they repaint their own parts, never
+  // the step (a redraw replaces the field in use, the caret goes and the next keys land nowhere).
+  let repaintLate = null;   // the last step's own repaint, null on every other screen
+  const landed = () => { if (repaintLate) repaintLate(); else rerender(); };
   if (state.invite && !state.inviteParseError) {
-    fetchGroupRules({ state, callSkill }).then(rerender).catch((err) => {
+    fetchGroupRules({ state, callSkill }).then(landed).catch((err) => {
       state.rulesError = err?.message ?? String(err);
-      rerender();
+      landed();
     });
     // Property layer — load the join-with-persona options in the background so
     // the step-3 picker is populated by the time the joiner reaches it. Failure
     // is silent (empty list → picker offers only "join minimally").
-    loadPersonas({ callSkill }).then((personas) => { state.personas = personas; rerender(); }).catch(() => {});
+    loadPersonas({ callSkill }).then((read) => { state.personas = landedPersonas(state, read); landed(); }).catch(() => {});
     // #4 — background-load the join-time identity inputs (prior handles + the existing-selves
     // list for the "continue as an existing self" key choice). Failure leaves safe defaults.
-    prepareJoinIdentity({ state, callSkill, circles, profileIdOf }).then(rerender).catch(() => {});
+    prepareJoinIdentity({ state, callSkill, circles, profileIdOf }).then(landed).catch(() => {});
   }
 
   // Dismissing by clicking outside the card used to discard a half-filled join without a word — the same
@@ -127,6 +131,7 @@ export function renderJoinGroupWizard(opts) {
 
   function rerender() {
     container.innerHTML = '';
+    repaintLate = null;
     renderStepHeader(container, doc, state);
     if (state.inviteParseError) {
       renderError(container, doc, state.inviteParseError, onClose);
@@ -134,7 +139,7 @@ export function renderJoinGroupWizard(opts) {
     }
     if (state.step === 1) renderRulesStep(container, doc, state, () => { state.step = 2; rerender(); }, onClose, rerender);
     if (state.step === 2) renderPrivacyStep(container, doc, state, () => { state.step = 3; rerender(); }, () => { state.step = 1; rerender(); }, onClose, rerender);
-    if (state.step === 3) renderHandleStep(container, doc, state, async () => {
+    if (state.step === 3) repaintLate = renderHandleStep(container, doc, state, async () => {
       rerender(); // show submitting state
       const { result } = await finalSubmit({
         state, callSkill, sendPeerRedeem, circleAddressFor, signCircleLink, dialEndpoint, activeEndpointUrl,
@@ -355,6 +360,7 @@ function renderPrivacyStep(container, doc, state, onNext, onBack, onCancel, rere
   ]);
 }
 
+/** Paints the last step; answers how to repaint the parts a background read changes, the text fields left alone. */
 function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rerender, callSkill) {
   const wrap = doc.createElement('div');
   wrap.className = 'cc-wizard-body';
@@ -385,14 +391,16 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
 
   // Another name in this circle: an optional mask. Empty = the persona's name. Typing keeps focus.
   mkHandleField(fold, doc, {
-    t, value: state.handle, suggestions: handleSuggestions(state.priorHandles ?? []),
+    t, value: state.handle,
     label: t('circle.join.wizard.handle.label'), hint: t('circle.join.wizard.handle.intro'),
     onInput: (v) => { typeJoinName(state, v); refresh(); },
-    onPick: (v) => { typeJoinName(state, v); rerender(); },
   });
+  const late = [lateSlot(fold, doc, () => handleSuggestionRow(doc, handleSuggestions(state.priorHandles ?? []),
+    (v) => { typeJoinName(state, v); rerender(); }))];
 
   // The persona you join as: its name is the name, and only what it shares in this circle is shared.
-  if (Array.isArray(state.personas) && state.personas.length) {
+  late.push(lateSlot(fold, doc, () => {
+    if (!Array.isArray(state.personas) || !state.personas.length) return null;
     const pWrap = doc.createElement('div');
     pWrap.className = 'cc-wizard-persona';
 
@@ -431,13 +439,13 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
       warn.textContent = t('circle.join.wizard.persona.already_in', { persona: personaLabel(held, t) });
       pWrap.appendChild(warn);
     }
-    fold.appendChild(pWrap);
-  }
+    return pWrap;
+  }));
 
   // The address. A new one is the default, and the sentence under it says honestly what it hides: the link
   // from the relay, not from members who are in both circles. Presenting another circle's address is offered
   // only when there is one.
-  {
+  late.push(lateSlot(fold, doc, () => {
     const lWrap = doc.createElement('div');
     lWrap.className = 'cc-wizard-address';
     if (Array.isArray(state.existingSelves) && state.existingSelves.length) {
@@ -465,8 +473,8 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
     lHint.className = 'cc-wizard-field-hint cc-wizard-address-hint';
     lHint.textContent = t(addressHintKey(state));
     lWrap.appendChild(lHint);
-    fold.appendChild(lWrap);
-  }
+    return lWrap;
+  }));
 
   // The real separation: a new persona, a different person to everyone, members included.
   {
@@ -507,7 +515,7 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
   // members see in THIS circle. The joiner PICKS it here (default = the resolved preset from
   // prepareJoinIdentity: your saved "usual level", else the fallback); the circle's suggested level
   // is a NON-BINDING hint, never forced.
-  {
+  late.push(lateSlot(fold, doc, () => {
     const rWrap = doc.createElement('div');
     rWrap.className = 'cc-wizard-reveal';
     const rLabel = doc.createElement('div');
@@ -535,8 +543,8 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
       rSug.textContent = t('circle.join.wizard.reveal.suggested', { level: t(`circle.reveal.preset.${state.circleSuggestedReveal}`) });
       rWrap.appendChild(rSug);
     }
-    fold.appendChild(rWrap);
-  }
+    return rWrap;
+  }));
   wrap.appendChild(fold);
 
   // Fold-in phase C — the charter-driven offering-sharing default, VISIBLE and
@@ -590,6 +598,11 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
       disabled: joinNeedsName(state) || state.submitting,
       kind: 'primary', className: 'cc-wizard-submit' },
   ]);
+  return () => {
+    for (const repaint of late) repaint();
+    if (joinFoldStartsOpen(state)) fold.open = true;   // never shut by a read: a field may be in use in it
+    refresh();
+  };
 }
 
 function renderError(container, doc, message, onClose) {

@@ -1,0 +1,174 @@
+{
+  "apps/basis-mobile/src/rn/QrScannerModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/rn/SlashFAB.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/rn/ThreadDrawer.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/ChoiceSheet.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js": {
+    "window": 6
+  },
+  "apps/basis-mobile/src/screens/v2/CircleMandatePicker.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/CircleNoticeboard.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/CircleRecipeConflictScreen.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/ExtensionConsentSheet.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/GuidedSetupPanel.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/IntroDeckModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/OpPageModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/OwnerPhraseTypeBack.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/PersonaPanelSheet.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/PersonaSwitcherModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/ReceivePersonasModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/RecipeConsentCard.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/RelayQuestionModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/RestartRequiredScreen.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/RestoreFinishModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/RestoreFlowModal.js": {
+    "window": 1
+  },
+  "apps/basis-mobile/src/screens/v2/VandaagPlusModal.js": {
+    "window": 1
+  },
+  "apps/basis/src/web/domAdapter.js": {
+    "window": 1
+  },
+  "apps/basis/src/web/extensionConsentCard.js": {
+    "window": 1
+  },
+  "apps/basis/src/web/pagePanel.js": {
+    "button": 2
+  },
+  "apps/basis/src/web/wizards/_wizardKit.js": {
+    "button": 1
+  },
+  "apps/basis/src/web/wizards/createGroupWizard.js": {
+    "button": 3
+  },
+  "apps/basis/src/web/wizards/joinGroupWizard.js": {
+    "button": 2
+  },
+  "apps/basis/src/web/wizards/postAudienceWizard.js": {
+    "button": 1
+  },
+  "apps/basis/web/v2/circle.css": {
+    "window": 4
+  },
+  "apps/basis/web/v2/circleAdminPanel.js": {
+    "button": 6
+  },
+  "apps/basis/web/v2/circleAdvisor.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/circleApp.js": {
+    "window": 3,
+    "button": 11
+  },
+  "apps/basis/web/v2/circleFolio.js": {
+    "button": 4
+  },
+  "apps/basis/web/v2/circleLauncher.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/circleMemberCard.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/circleMyData.js": {
+    "button": 17
+  },
+  "apps/basis/web/v2/circleNearby.js": {
+    "button": 4
+  },
+  "apps/basis/web/v2/circleNoticeboard.js": {
+    "button": 4
+  },
+  "apps/basis/web/v2/circleScreen.js": {
+    "button": 6
+  },
+  "apps/basis/web/v2/circleSettings.js": {
+    "button": 4
+  },
+  "apps/basis/web/v2/circleSettingsHome.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/circleTabBar.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/circleView.js": {
+    "button": 12
+  },
+  "apps/basis/web/v2/circleViewAs.js": {
+    "button": 1
+  },
+  "apps/basis/web/v2/contactThread.js": {
+    "button": 9
+  },
+  "apps/basis/web/v2/contactsRoster.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/containerCard.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/guidedSetupPanel.js": {
+    "button": 2
+  },
+  "apps/basis/web/v2/listRow.js": {
+    "button": 1
+  },
+  "apps/basis/web/v2/recipeConflictResolver.js": {
+    "window": 1
+  },
+  "apps/basis/web/v2/recipeConsentCard.js": {
+    "window": 1
+  },
+  "apps/basis/web/v2/relayQuestionDialog.js": {
+    "window": 1
+  },
+  "apps/basis/web/v2/themeToggle.js": {
+    "button": 1
+  }
+}

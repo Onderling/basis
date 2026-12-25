@@ -41,6 +41,7 @@ export async function openSealed(node, groupId, { vault, pod, seeded = true, ...
     circleId: groupId, storagePosture: 'p2', vault, generateKeypair, keyEventLog, circleRootUri: `pseudo-pod://shared/circles/${groupId}`,
     makePodClient: () => new PodClient({ podRoot: 'pseudo-pod://shared/', auth: { getAuthHeaders: async () => ({}) }, pseudoPod: pod }),
     sealingKeyPair: node.agent.circleSealingKeyPairFor(groupId), sealingKeyPairNow: () => node.agent.circleSealingKeyPairFor(groupId),
+    leftKeys: () => node.agent.sealingKeysLeftIn(groupId),
     mayEstablish: () => selfMayEstablishKey({ callSkill: call, circleId: groupId, selfRef: node.agent.circleSelf?.(groupId)?.webid ?? node.pubKey }),
     ...more,
     keyLane: keyLaneOf({ circleId: groupId, store: node.keyEventStore, rail: node.agent.keyRail, mayChain: node.agent.restoreMayChain }),

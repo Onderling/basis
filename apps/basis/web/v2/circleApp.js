@@ -218,6 +218,8 @@ import { paintQr } from '../../src/web/paintQr.js';
 import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
+import { parseThemeCache, themeCacheValue } from '../../src/v2/themePref.js';
+import { lookNow, lookSettingsFrom, headerColourSeed, lookChoiceModel, DEFAULT_LOOK, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY } from '../../src/v2/looks.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../src/v2/personaSet.js';
 import { renderPersonaSwitcher } from './personaSwitcher.js';
 import { renderCircleAdminPanel } from './circleAdminPanel.js';
@@ -230,7 +232,7 @@ import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
 } from '../../src/v2/deliverySettings.js';
 import { createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION } from '../../src/v2/addressFallback.js';
-import { followItemDelivery } from '../../src/v2/itemDelivery.js';
+import { followItemDelivery, listNodeItem } from '../../src/v2/itemDelivery.js';
 import { repaintItemLines } from './itemDeliveryLine.js';
 import { membersStillWithoutAddress } from '../../src/v2/missingAddresses.js';
 import { setAddressFallbackReportHook } from '@onderling-app/pinboard';
@@ -261,7 +263,7 @@ import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.j
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
-import { viewCircleFile, forgetPostFiles } from '../../src/v2/circleFileView.js';
+import { viewCircleFile, forgetPostFiles, openCircleCardLine } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
 import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
@@ -294,7 +296,7 @@ import { buildSubjectLabeler, subjectLabelerFor } from '../../src/v2/governanceV
 import { noticeWants } from '../../src/v2/noticeSettings.js';
 import { renderGovernancePanel } from './circleGovernancePanel.js';
 import { createMediaEmbed, circleFileMessage } from '../../src/core/handlers/mediaEmbed.js';
-import { openThumbnail } from '@onderling/blob-gateway';
+import { makeCirclePictureResolver } from '../../src/web/pictureResolver.js';   // a sealed picture ref → an object URL, its type from the bytes
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected "inline menu").
 import { embedButtonsForReply, embedsFromReply } from '../../src/v2/replyEmbeds.js';
 // S6.C — per-user preference selecting which projection (inline / screen / minimal) renders.
@@ -407,7 +409,7 @@ import {
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
-import { buildTaskRows } from '../../src/v2/taskRows.js';
+import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
 import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/actionFrequency.js';
 import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
@@ -449,7 +451,8 @@ import { ensureVandaagBook, expandedPage, customiseModel, customiseOp, vandaagLa
 import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
-import { renderVandaagCustomise } from './vandaagCustomise.js';
+import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
+import { openWindow } from './uiParts.js';
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
 import { renderCircleView, paintDeliveryChip } from './circleView.js';
@@ -1379,8 +1382,19 @@ let personClock = null;
  * the theme control. The pre-paint hook in index.html reads the same key at boot; 'system' = follow the OS.
  */
 function getThemePref() {
-  // pre-boot cache of display.theme
-  try { return localStorage.getItem(storageName('theme')) || 'system'; } catch { return 'system'; }
+  // pre-boot cache of display.theme (its value also carries the painted look and colour: themePref.js parseThemeCache)
+  try { return parseThemeCache(localStorage.getItem(storageName('theme'))).pref; } catch { return 'system'; }
+}
+/** Write the pre-boot cache: the preference, the look painted and the avatar's colour, in the one value. */
+function writeThemeCache(part) {
+  try {
+    // pre-boot cache of display.theme
+    const cur = parseThemeCache(localStorage.getItem(storageName('theme')));
+    const v = themeCacheValue({ ...cur, ...part });
+    // pre-boot cache of display.theme — written through so the pre-paint hook sees the new choice
+    if (v == null) localStorage.removeItem(storageName('theme'));
+    else localStorage.setItem(storageName('theme'), v);
+  } catch { /* best-effort */ }
 }
 
 /**
@@ -1391,11 +1405,7 @@ function getThemePref() {
  */
 function setThemePref(v) {
   if (v !== 'system' && v !== 'light' && v !== 'dark') return false;
-  try {
-    // pre-boot cache of display.theme — written through so the pre-paint hook sees the new choice
-    if (v === 'system') localStorage.removeItem(storageName('theme'));
-    else localStorage.setItem(storageName('theme'), v);
-  } catch { /* best-effort */ }
+  writeThemeCache({ pref: v });
   // The register is the AUTHORITY (device-params consolidation); localStorage stays the
   // PRE-PAINT CACHE (index.html's boot hook reads it before any script runs). Same-value
   // echoes from the reconcile are idempotent.
@@ -1404,6 +1414,43 @@ function setThemePref(v) {
   if (v === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = v;
   return true;
+}
+
+/**
+ * THE LOOK (src/v2/looks.js): Cool, Neutral or Warm, one step warmer in the evening, and the accent in the colour of
+ * the header avatar. theme.css holds every look's values; this only stamps which one (data-look; none = the standard)
+ * and the person's two colour forms. Called at boot, when the page comes to the front, when the header's self changes
+ * and when a look setting is set — never on a clock while the page is in view.
+ */
+let _lookColour = null;
+function applyLook() {
+  const root = document.documentElement;
+  const now = lookNow({
+    settings: lookSettingsFrom((k) => circleHouseholdAgent?.getParamValue?.(k)),
+    seed: headerColourSeed(_selfSet.held, writeAs(_selfSet.on) ?? 'default'),
+  });
+  if (now.look === DEFAULT_LOOK) delete root.dataset.look;
+  else root.dataset.look = now.look;
+  _lookColour = now.colour;
+  if (now.colour) root.dataset.colour = now.colour.id;
+  else delete root.dataset.colour;
+  // the next load's first paint is already this look and colour (the pre-paint hook in index.html reads the cache)
+  writeThemeCache({ look: now.look, colour: now.colour?.id ?? null });
+  return now;
+}
+/** The introduction's look card: the choice as it stands, and where each pick goes. */
+function introLookChoice() {
+  return {
+    model: () => lookChoiceModel({ ...lookSettingsFrom((k) => circleHouseholdAgent?.getParamValue?.(k)), themePref: getThemePref() }),
+    onLook: (id) => setLookParam(LOOK_PARAM_KEY, id),
+    onEvening: (on) => setLookParam(LOOK_EVENING_PARAM_KEY, on === true),
+    onMode: (id) => { setThemePref(id); },
+  };
+}
+/** Set one look setting (the look, the evening switch) through the one kind-gated write, then repaint the look. */
+async function setLookParam(key, value) {
+  try { await circleHouseholdAgent?.callSkill?.('params', 'set-param', { key, value }); } catch { /* the old value stands */ }
+  applyLook();
 }
 
 /**
@@ -2316,6 +2363,7 @@ async function buildCirclePod(circleId, policy) {
     const producer = await createCirclePodProducer({
       circleId, storagePosture, vault: circleVault, generateKeypair: podGenerateKeypair, sealingKeyPair,
       sealingKeyPairNow: () => (_peerAgent?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
+      leftKeys: () => (_peerAgent?.sealingKeysLeftIn?.(circleId) ?? []),   // the addresses left here never get the key again
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device: on a central-pod circle a
@@ -2353,8 +2401,9 @@ function ensureCirclePodSeeded(circleId, policy) {
     .then((prod) => {
       if (!prod?.controlAgent) return prod;
       return seedCircleRoster({ callSkill: rawCallSkill, circleId, router: circleControlAgentRouter, deriveSealingKey: podSealingPublicKeyFromNetworkKey })
-        // the producer has started and its roster is seeded: one audience round (the key owner's device only)
-        .then(() => runKeyAudienceCheck({ circleId, producer: prod, callSkill: rawCallSkill }))
+        // the producer has started and its roster is seeded: one audience round (the key owner's device only), through
+        // the router's one-round-per-circle runner, never beside a round a landing started
+        .then(() => circleControlAgentRouter.audienceRound(circleId))
         .then(() => prod);
     });
 }
@@ -2394,12 +2443,13 @@ let _lastCircleListing = null;    // { appOrigin, items } from the most-recent l
 const _fileShareInbox = new Map();   // fileId → {name,mime,dataB64,size} of a received peer file, for [Download]
 const _chatCatchUpPendingAllows = new Map();   // circleId → allow() of a pending chat-history offer awaiting the user's yes
 
-// Turn an inline base64 file body (from a received file-share) into a real browser download.
-function triggerBlobDownloadFromBase64(dataB64, name, mime) {
+// Turn an inline base64 file body (from a received file-share) into a real browser download. The sender's `mime` is
+// not the blob's type: a blob URL is this page's origin, and a download needs no type, so it is always octet-stream.
+function triggerBlobDownloadFromBase64(dataB64, name, _mime) {
   const bin = atob(dataB64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   const a = document.createElement('a');
   a.href = url; a.download = name || 'file'; a.style.display = 'none';
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -3229,7 +3279,7 @@ function paintPersonaButton() {
   }
   placePersonaButton();
   // the persona button opens the persona panel over the tab; the settings button beside it, the settings home
-  renderPersonaButton(_personaButtonEl, { avatar: _personaButton, pictureUrl: _personaButtonUrl, availability: _availabilityNow, connected: connectedNow(), t,
+  renderPersonaButton(_personaButtonEl, { avatar: _personaButton, pictureUrl: _personaButtonUrl, colour: _lookColour, availability: _availabilityNow, connected: connectedNow(), t,
     onOpen: () => showPersonaPanel(), onSettings: () => showSettingsHome({ from: _activeTab }) });
 }
 async function refreshPersonaButton() {
@@ -3243,6 +3293,7 @@ async function refreshPersonaButton() {
     const resolve = makeCirclePictureResolver(opener);
     _personaButtonUrl = _personaButton.picture && resolve ? (await Promise.resolve(resolve(_personaButton.picture)).catch(() => null)) : null;
   } catch { /* the initials stand */ }
+  applyLook();   // the accent is the colour of the self the header shows
   _availabilityNow = await Promise.resolve().then(() => availabilityStore.get()).catch(() => null);
   paintPersonaButton();
 }
@@ -4787,7 +4838,7 @@ async function _showVandaag({ landing = false } = {}) {
     for (const page of book.screens) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'cc-btn cc-btn--quiet circle-vandaag__page';
+      b.className = `cc-btn cc-btn--quiet circle-vandaag__page${page.id === screen?.id ? ' is-active' : ''}`;
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(page.id === screen?.id));
       b.dataset.pageId = page.id;
@@ -5217,13 +5268,27 @@ function showVandaagPlus({ edit = null } = {}) {
 }
 
 function showVandaagCustomise() {
-  const { card, close } = _restoreOverlay();
   // the edits run one after another, and closing waits for the last one — so the page never paints a book from
   // before an edit still in flight
   let pending = Promise.resolve();
-  const paint = () => renderVandaagCustomise(card, {
+  // what is open in the window and which list shows: the window's own paint state, kept between paints
+  let ui = CUSTOMISE_UI_START;
+  const w = openWindow({
+    title: t('circle.vandaag.customise_title'),
+    className: 'vandaag-customise__window',
+    onClose: async () => {
+      await pending;
+      _screensBook = await userScreenStore.get();
+      _showVandaag();
+    },
+  });
+  w.sheet.appendChild(w.foot);
+  const paint = () => renderVandaagCustomise(w.body, {
+    foot: w.foot,
     model: customiseModel(_screensBook ?? { screens: [], activeId: null }, { circles: circlesCache ?? [] }),
     t,
+    ui,
+    onUi: (next) => { ui = next; paint(); },
     onAct: (act, args) => {
       pending = pending.then(async () => {
         const { opId, args: opArgs } = customiseOp(act, args ?? {});
@@ -5231,12 +5296,6 @@ function showVandaagCustomise() {
         _screensBook = await userScreenStore.get();
         paint();
       });
-    },
-    onClose: async () => {
-      close();
-      await pending;
-      _screensBook = await userScreenStore.get();
-      _showVandaag();
     },
   });
   paint();
@@ -5931,7 +5990,7 @@ function showFirstOpen() {
 function openIntroDeck() {
   // every way out (its buttons, a click outside the card) paints Today again: the repaint the flag write sets off is not
   // reliably there in time (the click-outside spec was flaky under a full-suite load, 2026-11-17)
-  mountMyDataWizard(({ container, onClose }) => renderIntroDeck({ container, t, onClose }), { afterClose: () => _showVandaag() });
+  mountMyDataWizard(({ container, onClose }) => renderIntroDeck({ container, t, onClose, look: introLookChoice() }), { afterClose: () => _showVandaag() });
 }
 
 function openHelpDoor() {
@@ -6564,6 +6623,8 @@ function renderListsInto(body, circleId) {
       if (tree) {
         body.appendChild(renderContainerCard(tree, {
           t,
+          // an entry added here that has not left this device says so, by the entry's own id (shared: followItemDelivery)
+          deliveryOf: itemDeliveryOf, itemOf: (node) => listNodeItem(node, circleId),
           onAdd: (node) => {
             // type picker: an AMBIGUOUS container (≥2 accepted types, no default) picks the type FIRST;
             // a container with a default goes straight to the input.
@@ -8750,6 +8811,7 @@ function showCircle(id, circle, policy) {
       noRelay: !_relayKnownNow,
       // a task, an entry or a post written here that has not left this device says so (shared: followItemDelivery)
       itemDeliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? id, item?.id) ?? null,
+      taskItemOf: (row) => taskRowItem(row),   // the tasks tab asks the line by the task's own id, not the row's
       circle, rows, t,
       // §8 — report another member's message to the admins (a governance `message` report).
       onReportMessage: (msgId, row) => {
@@ -8841,8 +8903,13 @@ function showCircle(id, circle, policy) {
       // media — the sealed attach affordance + the chip's opener. Both null until the
       // circle's media composition resolves (and forever for p0/p1 — sealed-only).
       onAttachMedia: circleMedia ? circleAttachMedia : null,
-      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself)
-      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: (line) => circleMedia.openFullImage(line) } : null,
+      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself);
+      // one this device does not hold is asked of the member who posted the message (openCircleCardLine, as the phone does)
+      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: async (line, { posterRef = null } = {}) => {
+        const r = await openCircleCardLine({ media: circleMedia, line, circleId: id, posterRef, callSkill: pinboardCall });
+        if (r.error) throw new Error(r.error);
+        return r.res;
+      } } : null,
       // (J4) — the projected attach menu for the chat composer's "+". The FILE
       // entry (embed-file) uses onAttachMedia above; every other entry dispatches
       // via onAttachCommand → dispatchReady (params gathered by the form machinery).
@@ -9622,22 +9689,6 @@ function circlePictureResolver(circleId, policy = null) {
     const comp = await getCircleMediaComposition(circleId, pol).catch(() => null);
     const open = makeCirclePictureResolver(comp?.mediaGateway?.opener);
     return open ? open(ref) : null;
-  };
-}
-
-// Resolve a profile-picture SEALED media ref → an object-URL of its sealed inline
-// thumbnail (avatar-sized; no gate/fetch — the thumb ships in the manifest line),
-// via the circle's content opener. Undefined when no opener; null when no thumb /
-// unseal fails (the card then leaves an empty <img>, never plaintext).
-function makeCirclePictureResolver(opener) {
-  if (typeof opener !== 'function') return undefined;
-  return (ref) => {
-    try {
-      const bytes = openThumbnail({ line: ref, opener });
-      if (!bytes) return null;
-      const mime = (ref && ref.enc && ref.enc.mime) || 'image/jpeg';
-      return URL.createObjectURL(new Blob([bytes], { type: mime }));
-    } catch { return null; }
   };
 }
 
@@ -10592,6 +10643,10 @@ async function boot() {
         }
       } catch { /* the caches stand — the next explicit set converges both */ }
     })();
+    // the look follows the person (the register is up now); again whenever the page comes back to the front, so the
+    // evening step happens on opening, never under someone's eyes
+    applyLook();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyLook(); });
     // #36 — apply the persisted chat-retention (hydrated into the register at agent boot) to the live eventLog,
     // so a value set on another device (via shared.json/pod) — or last session — takes effect on this boot.
     try { eventLog.setRetention(retentionFromDays(agent.getParamValue('retention.chatDays'))); } catch { /* prune failure must not block boot */ }

@@ -4,7 +4,7 @@
  *
  * Exercised at the LOGIC level through the exact module the launcher
  * imports (`src/core/confirmDispatch.js` — the shared confirmGate bound
- * to an injected `Alert.alert`), matching how the other mobile screen
+ * to the confirm window's store), matching how the other mobile screen
  * tests assert models rather than native renders (vitest excludes
  * src/screens entirely).  The catalogue is mobile's OWN composition
  * (`composeManifests`), so the fixtures are the real merged danger ops:
@@ -19,7 +19,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 import { resolveDispatch } from '@onderling-app/basis';
 import { composeManifests } from '../src/core/composeManifests.js';
-import { runConfirmGate, confirmRequestFromRoute, alertConfirmPresenter } from '../src/core/confirmDispatch.js';
+import { runConfirmGate, confirmRequestFromRoute, createConfirmWindowStore } from '../src/core/confirmDispatch.js';
 import { agentsManifest } from '../../agents/manifest.js';
 
 const catalogue = composeManifests();
@@ -37,11 +37,10 @@ function routeFor({ opId, args }) {
   return resolveDispatch({ kind: 'slash', opId, args, appOrigin: 'agents', command: '(bot)', body: '' }, catalogue);
 }
 
-/** A fake Alert.alert that records the call and lets the test press a button. */
-function fakeAlert() {
-  const calls = [];
-  const alert = (title, message, buttons, options) => { calls.push({ title, message, buttons, options }); };
-  return { alert, calls, last: () => calls[calls.length - 1] };
+/** A confirm window store, with the question it shows now: the test answers as the window's buttons do. */
+function fakeWindow() {
+  const store = createConfirmWindowStore();
+  return { store, present: store.present, shown: () => store.current() };
 }
 
 describe('emission over the REAL mobile composition — needsConfirm before execute', () => {
@@ -56,56 +55,49 @@ describe('emission over the REAL mobile composition — needsConfirm before exec
   }
 });
 
-describe('alertConfirmPresenter — Alert.alert as the RN presenter', () => {
-  it('renders the manifest message with a destructive accept + cancel button', async () => {
-    const { alert, last } = fakeAlert();
-    const present = alertConfirmPresenter(alert);
+describe('the confirm window — the question in the app\'s own window', () => {
+  it('shows the manifest message; only the accept resolves true', async () => {
+    const { present, shown } = fakeWindow();
     const request = confirmRequestFromRoute(routeFor(DANGER_FIXTURES[0]), { t });
     const p = present(request);
-    const call = last();
-    expect(call.title).toBe('circle.confirm.title');
-    expect(call.message).toBe(agentsManifest.operations.find((o) => o.id === 'revokeAgent').surfaces.ui.confirm.message);
-    expect(call.buttons.map((b) => b.style)).toEqual(['cancel', 'destructive']);   // danger → destructive accept
-    expect(call.options).toMatchObject({ cancelable: true });
-    call.buttons[1].onPress();   // accept
+    expect(shown().request.title).toBe('circle.confirm.title');
+    expect(shown().request.message).toBe(agentsManifest.operations.find((o) => o.id === 'revokeAgent').surfaces.ui.confirm.message);
+    expect(shown().request.severity).toBe('danger');
+    shown().settle(true);
     await expect(p).resolves.toBe(true);
+    expect(shown()).toBeNull();
   });
 
-  it('a warn severity accept is NOT destructive-styled', () => {
-    const { alert, last } = fakeAlert();
-    alertConfirmPresenter(alert)(confirmRequestFromRoute(
-      { kind: 'needsConfirm', severity: 'warn', message: 'Sure?', opId: 'x', args: {} }, { t },
-    ));
-    expect(last().buttons[1].style).toBe('default');
-  });
-
-  it('cancel press / onDismiss resolve false; a double-firing Alert settles once', async () => {
-    const { alert, last } = fakeAlert();
-    const present = alertConfirmPresenter(alert);
+  it('a close resolves false and settles once; a late accept is ignored', async () => {
+    const { present, shown } = fakeWindow();
     const p = present(confirmRequestFromRoute(routeFor(DANGER_FIXTURES[1]), { t }));
-    const call = last();
-    call.buttons[0].onPress();          // cancel
-    call.buttons[1].onPress();          // late accept must be ignored (settled)
-    call.options.onDismiss();           // and so is a late dismiss
+    const open = shown();
+    open.settle(false);            // ✕, outside, back or a swipe down
+    open.settle(true);             // late accept must be ignored (settled)
     await expect(p).resolves.toBe(false);
+  });
 
-    const q = present(confirmRequestFromRoute(routeFor(DANGER_FIXTURES[1]), { t }));
-    last().options.onDismiss();         // Android back / outside tap ⇒ cancel
-    await expect(q).resolves.toBe(false);
+  it('a second question cancels the first, never accepts it', async () => {
+    const { present, shown } = fakeWindow();
+    const first = present(confirmRequestFromRoute(routeFor(DANGER_FIXTURES[0]), { t }));
+    const second = present(confirmRequestFromRoute(routeFor(DANGER_FIXTURES[1]), { t }));
+    await expect(first).resolves.toBe(false);
+    shown().settle(true);
+    await expect(second).resolves.toBe(true);
   });
 });
 
-describe('the full mobile chain — gate + Alert presenter + dispatch', () => {
+describe('the full mobile chain — gate + window presenter + dispatch', () => {
   for (const fx of DANGER_FIXTURES) {
     it(`${fx.opId}: accept → executes exactly once with the confirmed ready dispatch`, async () => {
-      const { alert, last } = fakeAlert();
+      const { present, shown } = fakeWindow();
       const execute = vi.fn();
       const onCancelNotice = vi.fn();
       const run = runConfirmGate({
         route: routeFor(fx), catalogue, t,
-        present: alertConfirmPresenter(alert), execute, onCancelNotice,
+        present, execute, onCancelNotice,
       });
-      last().buttons[1].onPress();      // the destructive accept
+      shown().settle(true);             // the destructive accept
       const r = await run;
       expect(r.executed).toBe(true);
       expect(execute).toHaveBeenCalledTimes(1);
@@ -116,14 +108,14 @@ describe('the full mobile chain — gate + Alert presenter + dispatch', () => {
     });
 
     it(`${fx.opId}: cancel → never executes; the quiet notice fires`, async () => {
-      const { alert, last } = fakeAlert();
+      const { present, shown } = fakeWindow();
       const execute = vi.fn();
       const onCancelNotice = vi.fn();
       const run = runConfirmGate({
         route: routeFor(fx), catalogue, t,
-        present: alertConfirmPresenter(alert), execute, onCancelNotice,
+        present, execute, onCancelNotice,
       });
-      last().buttons[0].onPress();      // cancel
+      shown().settle(false);            // the window closed
       const r = await run;
       expect(r.executed).toBe(false);
       expect(execute).not.toHaveBeenCalled();

@@ -54,6 +54,15 @@ describe('a member\'s own address statement', () => {
     expect(roster.map((m) => m.webid)).toEqual(['B']);
   });
 
+  it('the row says which address handed over to which, by the key that signed the statement', () => {
+    const by = (n, to, over = {}) => said(to, { authorKey: addrOf(n), ...over });
+    expect(rowOf({ spineStatements: [by(1, 2), by(2, 3)] }).movedAddresses).toEqual([{ from: addrOf(1), to: addrOf(2) }, { from: addrOf(2), to: addrOf(3) }]);
+    // an address that says itself, one added beside the primary, a proof that fails, and a statement with no signer: no move
+    const beside = by(1, 2, { payload: { address: addrOf(2), proof: proofOf(2) } });
+    const bad = by(1, 2, { payload: { address: addrOf(2), proof: proofOf(3), primary: true } });
+    for (const st of [by(2, 2), beside, bad, said(2)]) expect(rowOf({ spineStatements: [st] }).movedAddresses).toBeUndefined();
+  });
+
   it('a statement without the primary flag adds the address beside the primary', () => {
     const b = rowOf({ spineStatements: [said(2, { payload: { address: addrOf(2), proof: proofOf(2) } })] });
     expect(b.circleAddress).toBe(addrOf(1));

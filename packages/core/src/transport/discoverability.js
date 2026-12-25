@@ -110,6 +110,16 @@ export function createDiscoverabilityControl({ transports, onChange = null, onDe
   // Has anyone asked for a state yet? `requested` alone cannot say: OFF is both "never asked" and "asked to
   // be hidden", and `settle()` must re-apply the latter while merely reading the former.
   let asked = false;
+  // Does this device HIDE on an open Nearby view (Quiet, or appearing as nobody)? Then it opens no link, answers no
+  // hello and keeps only its siblings' links: a dial or a hello hands a newcomer its key, listed or not. At rest and
+  // while announced it does not hide (a phone at rest finds its own siblings by dialling). Kept here so a transport
+  // that lands later is told too (`set`, `settle`).
+  let hiding = false;
+  const tellHiding = () => {
+    for (const t of Object.values(transports() ?? {})) {
+      try { t?.setHiding?.(hiding); } catch { /* a transport that cannot be told does not hide; reported nowhere */ }
+    }
+  };
   const subscribers = new Set();
 
   const notify = (fn, report) => { try { fn?.(report); } catch { /* diagnostics must never break the surface */ } };
@@ -142,6 +152,7 @@ export function createDiscoverabilityControl({ transports, onChange = null, onDe
       requested = norm.value;
       asked = true;
 
+      tellHiding();
       const named = Object.entries(transports() ?? {}).filter(([, t]) => t && t.supportsDiscoverability);
       const results = [];
       for (const [name, t] of named) {
@@ -229,8 +240,22 @@ export function createDiscoverabilityControl({ transports, onChange = null, onDe
      * discover") would stand for as long as the screen is open, however wrong it became.
      */
     async settle() {
+      tellHiding();
       return asked ? this.set(requested) : this.refresh();
     },
+
+    /**
+     * Hide on an open Nearby view, or stop: hiding, no link is opened, no hello answered, and every link but a
+     * sibling's closes. Applied to every transport now and to one that lands later.
+     * @param {boolean} on
+     */
+    setHiding(on) {
+      hiding = on === true;
+      tellHiding();
+    },
+
+    /** Whether this device hides on an open Nearby view. */
+    get hiding() { return hiding; },
     /**
      * Observe every report the control produces (`set`, `reannounce`, `refresh`, `settle`). A surface that
      * holds the control from boot needs this to redraw when the answer changes underneath it.

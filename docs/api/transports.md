@@ -117,7 +117,7 @@ exercise:
   native.stop()                       -> Promise
   native.connect(host, port)          -> Promise<connectionId>
   native.send(connectionId, base64)   -> Promise
-  native.close?.(connectionId)        -> Promise                     // optional
+  native.disconnect?.(connectionId)   -> Promise                     // the phone module's name (mdnsNativeContract.test.js)
 
   emitter.addListener(name, fn) -> { remove() }
     'MdnsServiceDiscovered'  { host, port, pubKey }
@@ -129,7 +129,7 @@ exercise:
 A backend with `start` but no `startAdvertising`/`startDiscovery` is honoured as far as it goes and says
 so — see `_applyDiscoverability`.
 
-**Methods:** `useLanIdentity()` · `connect()` · `supportsSplit()` · `_applyDiscoverability()` · `_reannounce()` · `disconnect()` · `connectedPeers()` · `_hasPeer()` · `lastActivityAt()` · `canReach()` · `isStale()` · `forgetPeer()` · `addAddress()` · `useWhisper()` · `_defaultSenderFor()` · `_mayCarry()` · `_put()`
+**Methods:** `useLanIdentity()` · `connect()` · `supportsSplit()` · `_applyDiscoverability()` · `_reannounce()` · `disconnect()` · `connectedPeers()` · `announcedPeers()` · `setHiding()` · `_hasPeer()` · `lastActivityAt()` · `canReach()` · `isStale()` · `forgetPeer()` · `addAddress()` · `useWhisper()` · `_defaultSenderFor()` · `_mayCarry()` · `_put()`
 
 ## `src/MqttTransport.js`
 

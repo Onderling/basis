@@ -1,0 +1,147 @@
+/**
+ * A REVOKE THAT IS CUT OFF, WITH A SECOND DEVICE THAT STAYS. The phone revokes the laptop and its app closes right after its
+ * address moved: nothing is handed over, rotated or retired yet, and the phrase is gone. The next start finishes it in
+ * order. The person's box takes the next root BEFORE the old address is retired (it stands at that address), and the
+ * laptop is out. Bea is an admin too: her device rotates as well when it hears the retirement.
+ */
+import { describe, it, expect } from 'vitest';
+import { VaultMemory } from '@onderling/vault';
+import { createMemoryBackend } from '@onderling/pseudo-pod';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { EventLog } from '../src/eventLog.js';
+import { startJourneyRelay } from './support/testRelay.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, memberSealingPubKey, until, teardown } from './support/pairRealAgents.js';
+import { openSealed, newPod } from './support/restoredOwner.js';
+import { enrolFull } from './support/enrolFull.js';
+import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
+import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
+
+const log = () => new EventLog({ initial: [], muted: [] });
+const strategy = (node, G) => strategyFromKeyLog({ events: node.keyEventStore.list(G), groupId: G, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(G).privateKey });
+const opens = (node, G, text) => { try { return strategy(node, G).open(text); } catch { return null; } };
+const seals = (node, G) => { try { return strategy(node, G).seal('daarna'); } catch { return null; } };
+
+/**
+ * The phone (the one that signs), a box and a laptop of the same person, and Bea and Cas; Bea is an admin whose device
+ * grants too. The phone revokes the laptop and is closed right after its address moved.
+ * @param {{ introduced?: boolean }} a  false: the introduction of the next address threw before the move
+ */
+async function cutOff({ introduced = true } = {}) {
+  const relay = await startJourneyRelay(); const nodes = [];
+  const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
+  try {
+    const disk = fs.mkdtempSync(path.join(os.tmpdir(), 'rekey-cut-'));
+    const stays = {
+      ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log(),
+      pinboardPersistDb: { path: path.join(disk, 'pinboard-state.json') }, householdPersistDb: { path: path.join(disk, 'household-state.json') },
+    };
+    let throwing = false; let thrown = 0; let phone = null; let G = null; let old = null;
+    phone = await bootRealAgentNode('phone', { agentOpts: { ...stays, allowAddressFallback: () => {
+      if (throwing && phone?.agent.circleAddressFor(G) === old) { thrown += 1; throw new Error('the introduction did not go out'); }
+      return false;
+    } } }); nodes.push(phone);
+    const [bea, cas] = await Promise.all(['bea', 'cas'].map((n) => bootRealAgentNode(n, { agentOpts: { deviceLog: log() } }))); nodes.push(bea, cas);
+    await connectNodesOverRelay([phone, bea, cas], { relayUrl: relay.url });
+    ({ groupId: G } = await createCircle(phone, { name: 'Huis' }));
+    await joinExistingCircle(phone, bea, { groupId: G, handle: 'bea' });
+    await joinExistingCircle(phone, cas, { groupId: G, handle: 'cas' });
+    await bindCircleAddresses([phone, bea, cas], G);
+    const vault = new VaultMemory();
+    await openSealed(phone, G, { vault, pod: newPod() });
+    expect(await until(() => (bea.keyEventStore.list(G).length ? true : null), { timeout: 15_000, step: 50 })).toBe(true);
+    expect((await phone.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: bea.pubKey, role: 'admin' }))?.error ?? null).toBeNull();
+    const rowAt = async (node, who = phone) => (await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === who.pubKey);
+    const retiredAt = async (node) => !!(await rowAt(node))?.retiredAddresses?.some((r) => r.address === old);
+    const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {})).mnemonic;
+    const box = await enrolFull({ A: phone, label: 'box', relay, circle: G, phrase }); nodes.push(box);
+    const laptop = await enrolFull({ A: phone, label: 'laptop', relay, circle: G, phrase }); nodes.push(laptop);
+    old = phone.agent.circleAddressFor(G);
+    expect([box, laptop].map((n) => n.agent.circleAddressFor(G)), 'three devices at one address').toEqual([old, old]);
+    await openSealed(bea, G, { vault: new VaultMemory(), pod: newPod() });
+
+    // CUT OFF: the first listener told of the move never answers
+    const unhook = introduced ? () => {} : onAnnouncementBuilt(phone, G, () => { throwing = true; });
+    let cut; const moved = new Promise((res) => { cut = res; });
+    phone.agent.onCircleRootMoved(() => { cut(true); return new Promise(() => {}); });
+    phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: [G] }).catch(() => {});
+    expect(await Promise.race([moved, new Promise((res) => { setTimeout(() => res(false), 60_000); })]), 'the address moved').toBe(true);
+    unhook(); throwing = false;
+    const now = phone.agent.circleAddressFor(G);
+    expect(now).not.toBe(old);
+    if (!introduced) expect(thrown, 'the introduction never threw').toBeGreaterThan(0);
+    if (introduced) expect(await until(async () => ((await rowAt(bea)).circleAddresses.includes(now) ? true : null), { timeout: 15_000, step: 100 }), 'Bea knows the next address').toBe(true);
+    else expect((await rowAt(bea)).circleAddresses, 'Bea does not know the next address').not.toContain(now);
+    expect([box.agent.circleAddressFor(G), await retiredAt(bea)], 'nothing is handed over or retired yet').toEqual([old, false]);
+    await teardown(phone);
+
+    /** The app started again on the same storage, not connected yet. */
+    const start = async () => {
+      const again = await bootRealAgentNode('phone-again', { agentOpts: stays }); nodes.push(again);
+      expect(again.agent.circleAddressFor(G), 'the phone stands where it moved to').toBe(now);
+      return again;
+    };
+    const connect = async (again) => {
+      await again.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => again._routerRef.fn?.(env), awaitRelayReady: true });
+      await bindCircleAddresses([again], G);
+      await openSealed(again, G, { vault, pod: newPod() });
+      again.pullLanes?.(G);
+    };
+    /** Everything the cut-off revoke still owed is done, and the person is whole: at every device that stays. */
+    const finished = async (again) => {
+      const got = {
+        boxMoved: await until(() => (box.agent.circleAddressFor(G) === now ? true : null), { timeout: 30_000, step: 200 }) === true,
+        retiredAtBea: await until(async () => ((await retiredAt(bea)) ? true : null), { timeout: 30_000, step: 200 }) === true,
+        retiredAtBox: await until(async () => ((await retiredAt(box)) ? true : null), { timeout: 30_000, step: 200 }) === true,
+      };
+      expect(got).toEqual({ boxMoved: true, retiredAtBea: true, retiredAtBox: true });
+      expect((await rowAt(bea)).circleAddresses, 'the person still has an address').toContain(now);
+      // whoever seals last, everyone who stays reads it and the laptop does not
+      const read = await until(() => {
+        const stay = [again, box, bea]; const texts = stay.map((n) => seals(n, G));
+        return texts.every((t) => t && stay.every((n) => opens(n, G, t) === 'daarna') && opens(laptop, G, t) === null) ? true : null;
+      }, { timeout: 30_000, step: 300 });
+      const seen = () => Object.entries({ phone: again, box, bea, laptop }).map(([name, n]) => {
+        const list = n.keyEventStore.list(G); const mine = memberSealingPubKey(n, G);
+        return `${name}: ${list.map((e) => `v${e.version}${e.recipients?.includes(mine) ? '+' : '-'}`).join(' ')}, seals ${!!seals(n, G)}`;
+      }).join(' | ');
+      expect(read, `the phone, the box and Bea read each other, the laptop none of it (key versions, + = names it): ${seen()}`).toBe(true);
+    };
+    return { relay, nodes, G, bea, cas, box, laptop, old, now, rowAt, retiredAt, start, connect, finished, close };
+  } catch (err) { await close(); throw err; }
+}
+
+describe('a revoke cut off right after the move, with a second device that stays', () => {
+  it('the next start hands the box the next root, rotates and retires the old address; the box goes on, the laptop reads nothing new', async () => {
+    const c = await cutOff();
+    try {
+      const again = await c.start(); await c.connect(again);
+      await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('the introduction had not gone out and the app starts without a connection: the retirement waits, or the person would have no address left; once connected it is all finished', async () => {
+    const c = await cutOff({ introduced: false });
+    try {
+      const again = await c.start();
+      await new Promise((res) => { setTimeout(res, 4000); });
+      expect(await c.retiredAt(again), 'retired while nobody was told the next address').toBe(false);
+      await c.connect(again);
+      await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('THE COST: what the box signed at the old address after the phone was cut off is undone when the retirement folds', async () => {
+    const c = await cutOff();
+    try {
+      const { box, bea, cas, G } = c;
+      await box.agent.spinePoint.claim();
+      const done = await box.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: cas.pubKey, role: 'admin' });
+      expect(done?.error ?? null, JSON.stringify(done)).toBeNull();
+      expect(await until(async () => ((await c.rowAt(bea, cas))?.role === 'admin' ? true : null), { timeout: 20_000, step: 200 }), 'the box\'s act stands at Bea before the phone is back').toBe(true);
+      const again = await c.start(); await c.connect(again);
+      expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 200 })).toBe(true);
+      expect(await until(async () => ((await c.rowAt(bea, cas))?.role !== 'admin' ? true : null), { timeout: 10_000, step: 200 }), 'the act past the cut is refused').toBe(true);
+      expect((await c.rowAt(bea, cas)), 'Cas is still a member').toBeTruthy();
+    } finally { await c.close(); }
+  }, 300_000);
+});

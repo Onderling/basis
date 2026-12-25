@@ -34,6 +34,10 @@ import { SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM
 import { DEFAULT_SURFACE_PREF, SURFACE_PREF_PARAM_KEY, SURFACE_PREFS } from './surfacePref.js';
 import { TRANSPORT_MODES } from './circleSettingsControls.js';
 import { DEFAULT_THEME_PREF, THEME_PREFS } from './themePref.js';
+import {
+  LOOK_IDS, DEFAULT_LOOK, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY, DEFAULT_LOOK_EVENING,
+  EVENING_FROM_PARAM_KEY, EVENING_UNTIL_PARAM_KEY, EVENING_FROM, EVENING_UNTIL,
+} from './looks.js';
 import { ASSISTANT_APPS } from './assistantApps.js';
 import { START_SCREEN, START_SCREEN_CHOICES } from './startScreen.js';
 import { PLUS_MIDDLE, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from './plusDial.js';
@@ -117,6 +121,12 @@ export const BASIS_USER_PARAMS = [
   // the agent exists); the register is the AUTHORITY: every set writes through here, and the
   // shells reconcile cache←register once the agent is up (register wins; the live apply follows).
   { key: 'display.theme',                       scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: DEFAULT_THEME_PREF, choices: THEME_PREFS },
+  // The look (Cool · Neutral · Warm, looks.js) and "Warmer in the evening" follow the PERSON to their devices (shared);
+  // light or dark above stays per device, and so do the evening's hours (the device's own clock).
+  { key: LOOK_PARAM_KEY,                        scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: DEFAULT_LOOK, choices: LOOK_IDS },
+  { key: LOOK_EVENING_PARAM_KEY,                scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: DEFAULT_LOOK_EVENING },
+  { key: EVENING_FROM_PARAM_KEY,                scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: EVENING_FROM },
+  { key: EVENING_UNTIL_PARAM_KEY,               scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: EVENING_UNTIL },
   { key: 'app.lang',                            scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: '', choices: APP_LANG_CHOICES },
   { key: 'relay.url',                           scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: '' },
   { key: DEVELOPER_PARAM_KEY,                   scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: false },

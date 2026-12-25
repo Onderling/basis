@@ -24,6 +24,27 @@ export const DEFAULT_THEME_PREF = 'system';
 // pre-boot cache of display.theme
 export const THEME_PREF_KEY = storageName('theme');
 
+/**
+ * The pre-boot cache's value. Besides the preference it carries the look that was painted last and the header
+ * avatar's colour (src/v2/looks.js), so the first paint is already in the person's look: `<pref>|<look>|<colour>`,
+ * each part an id, an empty part = the standard. A bare 'light' / 'dark' (the older form) still reads. The pre-paint
+ * hook in web/index.html splits the same three parts and stamps data-theme, data-look and data-colour.
+ */
+const ID = /^[a-z]+$/;
+export function parseThemeCache(raw) {
+  const [p = '', look = '', colour = ''] = String(raw ?? '').split('|');
+  return { pref: normalizeThemePref(p), look: ID.test(look) ? look : null, colour: ID.test(colour) ? colour : null };
+}
+/** The cache value for a preference, a painted look and a colour; null when all are the standard (the key is removed). */
+export function themeCacheValue({ pref, look = null, colour = null } = {}) {
+  const p = normalizeThemePref(pref);
+  const l = ID.test(look ?? '') && look !== 'neutral' ? look : '';
+  const c = ID.test(colour ?? '') ? colour : '';
+  if (p === 'system' && !l && !c) return null;
+  if (!l && !c) return p;
+  return `${p === 'system' ? '' : p}|${l}|${c}`;
+}
+
 /** Normalize an arbitrary value to a known preference. */
 export function normalizeThemePref(value) {
   return THEME_PREFS.includes(value) ? value : DEFAULT_THEME_PREF;
@@ -77,13 +98,19 @@ export function createThemePrefStore(io = {}) {
  * default reads back as 'system' (an absent key = follow the OS).
  */
 export function asyncStorageThemePrefIo(AsyncStorage, key = THEME_PREF_KEY) {
+  const write = async (value) => {
+    if (value == null) await AsyncStorage?.removeItem(key);
+    else await AsyncStorage?.setItem(key, value);
+  };
+  const read = async () => { try { return parseThemeCache(await AsyncStorage?.getItem(key)); } catch { return parseThemeCache(null); } };
   return {
-    get: async () => { try { return await AsyncStorage?.getItem(key); } catch { return null; } },
-    set: async (v) => {
-      try {
-        if (v == null || v === 'system') await AsyncStorage?.removeItem(key);
-        else await AsyncStorage?.setItem(key, v);
-      } catch { /* best-effort */ }
+    get: async () => (await read()).pref,
+    // the preference changes; the painted look and colour in the same value stay
+    set: async (v) => { try { await write(themeCacheValue({ ...(await read()), pref: v })); } catch { /* best-effort */ } },
+    /** The look and colour painted last (for the first paint, before the agent is up). */
+    getLook: async () => { const c = await read(); return { look: c.look, colour: c.colour }; },
+    setLook: async ({ look = null, colour = null } = {}) => {
+      try { await write(themeCacheValue({ pref: (await read()).pref, look, colour })); } catch { /* best-effort */ }
     },
   };
 }

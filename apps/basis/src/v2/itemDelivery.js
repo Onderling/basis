@@ -30,6 +30,29 @@ export function itemFanEntry(op, args, out) {
   return { msgId: args.msgId, item, state: classifyFanOut(out), ...(reason ? { reason } : {}) };
 }
 
+/**
+ * The item an agenda row stands for, as the line under an item is asked: the appointment's store id (an agenda row is
+ * the calendar-event item itself, in a circle's agenda and in the merged one) and the circle it is in, when the row
+ * names one (a circle's own agenda leaves it to the circle on screen). Both agendas ask by this (`lint-shell-seams`).
+ * @param {{id?: string, circleId?: string}} event
+ * @returns {{id: string|null, circleId: string|null}}
+ */
+export function agendaRowItem(event) {
+  return { id: typeof event?.id === 'string' && event.id ? event.id : null, circleId: event?.circleId ?? null };
+}
+
+/**
+ * The item a lists tab row stands for, as the line under an item is asked (`presentationOf` / a shell's
+ * `itemDeliveryOf(item)`): the entry's store id (a container tree's node id IS the item's) in the circle the tab shows.
+ * Both lists tabs ask by this, so a shell that paints an entry without it is caught (`lint-shell-seams`).
+ * @param {{id?: string}} node  a node of the lists service's tree
+ * @param {string|null} circleId
+ * @returns {{id: string|null, circleId: string|null}}
+ */
+export function listNodeItem(node, circleId = null) {
+  return { id: typeof node?.id === 'string' && node.id ? node.id : null, circleId: circleId ?? null };
+}
+
 const itemEntry = (e) => (e?.type === 'delivery-state' && typeof e.payload?.item === 'string' && typeof e.payload?.msgId === 'string'
   && typeof e.payload?.state === 'string' ? e : null);
 

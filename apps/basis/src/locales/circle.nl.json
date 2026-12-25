@@ -2085,6 +2085,42 @@
     "plus_not_understood": {
       "text": "Dat begreep ik niet. Probeer bijvoorbeeld: {{example}}",
       "doc": "The \"+\" when the model found nothing to do in a line: not understood, with one line it does read here that is close to what was typed ({{example}}). Fable's words."
+    },
+    "page_name": {
+      "text": "Naam",
+      "doc": "Customise window: the row with the page's name, before Rename."
+    },
+    "page_circles": {
+      "text": "Kringen op deze pagina",
+      "doc": "Customise window: the row that opens which circles a page of one's own shows."
+    },
+    "remove_from_page": {
+      "text": "Van deze pagina halen",
+      "doc": "Customise window: the red text button inside an opened block; takes the block off the page."
+    },
+    "new_page_tab": {
+      "text": "+ Nieuwe pagina",
+      "doc": "Customise window: the last of the page tabs; makes a new page."
+    },
+    "block_open": {
+      "text": "Keuzes voor {{name}}",
+      "doc": "Customise window: what a screen reader says for the mark that opens or closes a block's choices."
+    },
+    "pick_back": {
+      "text": "Terug",
+      "doc": "Customise window: back from a list of circles to the page."
+    },
+    "page_name_save": {
+      "text": "Bewaren",
+      "doc": "Customise window: saves the page's new name."
+    },
+    "add": {
+      "text": "Toevoegen",
+      "doc": "Customise window: adds a block to the page, at the end of its row."
+    },
+    "chosen": {
+      "text": "Gekozen",
+      "doc": "Customise window: under the one circle picked in a list."
     }
   },
   "screens": {
@@ -4054,10 +4090,10 @@
     },
     "here_quiet": {
       "text": "Even stil",
-      "doc": "Gear menu, how you are here: see the room without being seen, for this visit only."
+      "doc": "Gear menu, how you are here: not seen and not seeing (no link is opened or answered), for this visit only."
     },
     "here_quiet_body": {
-      "text": "Jij ziet wie er is, zij zien jou niet. Alleen deze keer.",
+      "text": "Niemand hier ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en stil maak je er geen. Je eigen apparaten blijven verbonden. Alleen deze keer.",
       "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
@@ -4217,7 +4253,7 @@
       "doc": "Visibility banner heading in ghost mode."
     },
     "hidden_body": {
-      "text": "Jij ziet wie er is; zij zien jou niet.",
+      "text": "Niemand in de buurt ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en verborgen maak je er geen.",
       "doc": "Visibility banner body in ghost mode."
     },
     "not_chosen_title": {
@@ -4413,8 +4449,8 @@
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
     },
     "as_self_nobody": {
-      "text": "Niemand hier ziet je naam: de ruimte laat alleen zien dat er nog iemand is.",
-      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: no name is shown to anyone."
+      "text": "Niemand hier ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en als niemand maak je er geen. Je eigen apparaten blijven verbonden.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: the device hides as under Quiet, so nobody sees it and it sees nobody."
     },
     "as_self_pick": {
       "text": "Als wie verschijn je hier?",
@@ -7674,9 +7710,18 @@
       "text": "Deze browser heeft geen vergrendelcode, dus iedereen achter deze computer kan deze woorden openen. Je kunt er een instellen bij Instellingen → Herstel.",
       "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
     },
-    "mnemonic_lock_prompt": {"text": "Ontgrendel je telefoon om je woorden te zien.", "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."},
-    "mnemonic_lock_not_passed": {"text": "Je woorden blijven verborgen: de telefoon is niet ontgrendeld.", "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."},
-    "mnemonic_no_screen_lock": {"text": "Deze telefoon heeft geen schermvergrendeling, dus wie hem vasthoudt kan deze woorden openen. Je kunt er een instellen in de instellingen van de telefoon.", "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."},
+    "mnemonic_lock_prompt": {
+      "text": "Ontgrendel je telefoon om je woorden te zien.",
+      "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."
+    },
+    "mnemonic_lock_not_passed": {
+      "text": "Je woorden blijven verborgen: de telefoon is niet ontgrendeld.",
+      "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."
+    },
+    "mnemonic_no_screen_lock": {
+      "text": "Deze telefoon heeft geen schermvergrendeling, dus wie hem vasthoudt kan deze woorden openen. Je kunt er een instellen in de instellingen van de telefoon.",
+      "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."
+    },
     "mnemonic_typeback": {
       "text": "Ik heb ze opgeschreven: typ ze terug",
       "doc": "The recovery phrase dialog, under the words: go on to typing every word back."
@@ -11841,6 +11886,22 @@
         "text": "Weergave",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "display_look": {
+        "text": "Uiterlijk",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_lookEvening": {
+        "text": "Warmer in de avond",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningFrom": {
+        "text": "Avond begint om (uur)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningUntil": {
+        "text": "Avond eindigt om (uur)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "app_lang": {
         "text": "Taal",
         "doc": "A setting's label (projected from the parameter register)."
@@ -12009,6 +12070,18 @@
       },
       "dark": {
         "text": "Donker",
+        "doc": "A choice on the settings screen."
+      },
+      "cool": {
+        "text": "Koel",
+        "doc": "A choice on the settings screen."
+      },
+      "neutral": {
+        "text": "Neutraal",
+        "doc": "A choice on the settings screen."
+      },
+      "warm": {
+        "text": "Warm",
         "doc": "A choice on the settings screen."
       },
       "lang_device": {
@@ -12278,6 +12351,48 @@
       "doc": "'Nieuw voor jou' on Today: the notification projection's rows (what came in for the person, from others, not yet read on any of their devices)."
     }
   },
+  "looks": {
+    "group": {
+      "text": "Uiterlijk",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "cool": {
+      "text": "Koel",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "neutral": {
+      "text": "Neutraal",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "warm": {
+      "text": "Warm",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening": {
+      "text": "Warmer in de avond",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening_sub": {
+      "text": "Vanaf de avond een stap warmer",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode": {
+      "text": "Licht of donker",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_system": {
+      "text": "Zoals de telefoon staat",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_light": {
+      "text": "Licht",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_dark": {
+      "text": "Donker",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    }
+  },
   "introDeck": {
     "welcome_title": {
       "text": "Welkom",
@@ -12286,6 +12401,14 @@
     "welcome_body": {
       "text": "Basis is een app van Onderling om dingen te regelen met de mensen om je heen: je huishouden, je straat, je club. Je gegevens staan op je eigen apparaat, niet bij ons.",
       "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+    },
+    "look_title": {
+      "text": "Hoe moet het eruitzien",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
+    },
+    "look_body": {
+      "text": "Kies wat prettig is voor je ogen. Je kunt het altijd veranderen in Instellingen.",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
     },
     "circles_title": {
       "text": "Kringen",
@@ -12419,6 +12542,12 @@
     "too_big": {
       "text": "Deze code bevat te veel om te tekenen. Stuur de link.",
       "doc": "Instead of a QR code that cannot be drawn at all (both shells, qrFit.js), e.g. add a device with many circles."
+    }
+  },
+  "window": {
+    "close": {
+      "text": "Sluiten",
+      "doc": "The close mark of every window (its spoken label): the window's ✕, the only way to close it besides a touch outside it, the back key and a swipe down."
     }
   }
 }

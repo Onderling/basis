@@ -7,15 +7,22 @@
          'self'. 'unsafe-eval': the item-type validator (ajv) compiles its checks at runtime; dropping it needs
          precompiled validators (ledger L1056). 'wasm-unsafe-eval': the NKN library's WebAssembly.
          webOwnOrigin.test.js holds the hash to the script. -->
-    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-DlmXtjNvDMi/ohTi1lwoAZ0TRvFYf95HRvkvPX8rx4A=' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-kLIzd6OBT33Y9qrkJN7KQJzr/DLT9IxYa0Ay+0HWaNg=' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'" />
     <title>Basis — Onderling</title>
+    <!-- The app's icon: the disc with the line low in it. The files are in web/public, copied as they are into the
+         build, and named relative so the page works under any path it is served from. -->
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <!-- Bulletin design (2026-07): system fonts only — the Google-Fonts
          Source Serif download is gone with the linen theme (theme-linen.js). -->
     <link rel="stylesheet" href="./v2/theme.css" />
     <!-- theme pre-paint: apply a saved light/dark choice before first render;
          without a choice (or without JS) the OS preference decides. -->
-    <!-- pre-boot cache of display.theme — this runs before any module, which is why the cache exists -->
-    <script>try{var _t=localStorage.getItem('basis.theme');if(_t==='dark'||_t==='light')document.documentElement.dataset.theme=_t}catch(e){}</script>
+    <!-- pre-boot cache of display.theme — this runs before any module, which is why the cache exists. Its value is
+         `<pref>|<look>|<colour>` (src/v2/themePref.js parseThemeCache): light or dark, the look painted last and the
+         header avatar's colour, so the first paint is already the person's look. -->
+    <script>try{var _v=(localStorage.getItem('basis.theme')||'').split('|'),_r=document.documentElement,_i=/^[a-z]+$/;if(_v[0]==='dark'||_v[0]==='light')_r.dataset.theme=_v[0];if(_i.test(_v[1]||''))_r.dataset.look=_v[1];if(_i.test(_v[2]||''))_r.dataset.colour=_v[2]}catch(e){}</script>
     <link rel="stylesheet" href="./v2/circle.css" />
     <!-- The NKN library, from THIS origin (ledger L1041: nothing the app runs comes from another origin). It is the
          installed nkn-sdk, served and built in by vite.config.js (sameOriginNkn); circleApp.js reads window.nkn and

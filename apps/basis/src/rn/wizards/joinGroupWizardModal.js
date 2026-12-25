@@ -13,10 +13,10 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal, View, ScrollView, StyleSheet, Pressable, Text } from 'react-native';
 
 import {
-  initialState, decodeInvite, fetchGroupRules,
+  initialState, decodeInvite, loadJoinLate, withJoinLate,
   handleSuggestions, joinAsLine, joinNeedsName, joinFoldStartsOpen, typeJoinName, joinAsNewPersona, addressHintKey,
-  finalSubmit, joinSubmitLabelKey, loadPersonas, setPersona, isJoinDirty,
-  prepareJoinIdentity, setLinkChoice,
+  finalSubmit, joinSubmitLabelKey, setPersona, isJoinDirty,
+  setLinkChoice,
   setJoinReveal, REVEAL_PRESETS,
   personaLabel,
   secondPersonaRefusal, submitErrorText,
@@ -64,14 +64,10 @@ export default function JoinGroupWizardModal({
     let active = true;
     if (state.inviteParseError || !state.invite) return;
     (async () => {
-      const next = { ...state };
-      await fetchGroupRules({ state: next, callSkill });
-      // Property layer — populate the join-with-persona options for the step-3
-      // picker. Failure is silent (empty → picker offers only "join minimally").
-      next.personas = await loadPersonas({ callSkill });
-      // #4 — load the existing-selves list for the "continue as an existing self" key choice.
-      try { await prepareJoinIdentity({ state: next, callSkill, circles, profileIdOf }); } catch { /* safe defaults */ }
-      if (active) setState(next);
+      // The rules, the personas for the step-3 picker and the circles you are in. A failed read is silent (safe defaults).
+      const read = await loadJoinLate({ invite: state.invite, callSkill, circles, profileIdOf });
+      // laid over the state of THIS moment: the person may be steps further, with a name typed
+      if (active) setState((s) => withJoinLate(s, read));
     })();
     return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps

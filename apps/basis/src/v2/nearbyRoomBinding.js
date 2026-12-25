@@ -497,9 +497,21 @@ export function createNearbyRoomBinding({
   const greetings = new Set();   // the greetings still under way (`settled` waits for them)
   // ONE GREETING PER PEER, each on its own: a peer that never answers waits out its own handshake and holds up no
   // other peer's greeting (one chain for the whole room made every later greeting wait behind it, and it grew)
+  // the room key the greetings went out from: a NEW KEY IS A NEW PRESENCE (nearbyRoomKey.js), so the peers met under the
+  // old one are greeted again from the new one. A peer's id does not change when mine does; when the radio's drop and
+  // redial fell inside one list update, the peer stayed known and never heard the new key's name (two phones: a phone
+  // set to Visible was not named by the one already in the room until that one restarted).
+  let greetedFrom = null;
+  // UNSEEN BY CHOICE (Quiet, Nobody, the radio off: a hidden leave) until I arrive again. A quiet device still listens,
+  // so it finds whoever enters after; greeting them would tell a newcomer my name (two phones: the one entering after
+  // the other went quiet listed it by name for minutes). They are greeted when I am seen again.
+  let unseen = false;
   const onPeers = (peers) => {
+    let me = null;
+    try { me = myAddress?.() ?? null; } catch { me = null; }
+    if (me !== greetedFrom) { known.clear(); greetedFrom = me; }
     const ids = new Set((peers ?? []).map(peerId).filter(Boolean));
-    for (const id of ids) if (!known.has(id)) {
+    if (!unseen) for (const id of ids) if (!known.has(id)) {
       known.add(id);
       const g = Promise.resolve().then(() => greet(id)).catch((err) => report(err, 'greet'));
       greetings.add(g); g.finally(() => greetings.delete(g));
@@ -541,7 +553,7 @@ export function createNearbyRoomBinding({
         subscribeToPresence: this.subscribeToPresence,
         announceLeaving:     (o) => this.announceLeaving(o),
         // seen again (quiet ended, a level chosen, the radio on): my face to everyone connected, which lists me again
-        announceArriving:    () => this.announceFace(),
+        announceArriving:    () => this.announceArriving(),
         subscribeToHeard:    (fn) => this.subscribeToHeard(fn),
         // an answer to my ask is shown under it (myAsks): the screen re-reads when one lands
         subscribeToAnswers:  this.subscribeToAnswers,
@@ -636,6 +648,12 @@ export function createNearbyRoomBinding({
      * and that silence is how the original report happened. The binding is the only place that knows,
      * so it answers rather than making each shell re-derive it.
      */
+    /** Seen again (quiet ended, a level chosen, the radio on): greet whoever came while I was unseen, then my face to all. */
+    async announceArriving() {
+      unseen = false;
+      onPeers(peersNow());
+      return this.announceFace();
+    },
     async announceFace() {
       let face = null;
       try { face = await (typeof myFace === 'function' ? myFace() : null); } catch { face = null; }
@@ -654,6 +672,7 @@ export function createNearbyRoomBinding({
      * (Nobody, the radio off), so they forget the name too; without it I only closed the view.
      */
     async announceLeaving({ hidden = false } = {}) {
+      if (hidden === true) unseen = true;   // nobody new hears my name until I arrive again
       let told = 0;
       const presence = { label: null, leaving: true, ...(hidden === true ? { hidden: true } : {}) };
       for (const p of peersNow()) {

@@ -7,19 +7,25 @@
  * no fetching or local discovery happens here. Mirrors CircleStreamScreen.
  *
  * Two places paint it (web parity): a page of its own (with `onBack`), and inline under the asker's own ask on the
- * noticeboard (with `onAsk` / `onSkip` — one pair of buttons per match; no back bar, no scroll of its own).
+ * noticeboard (with `onAsk` / `onSkip`, and `onSendAsk` where a question can be sent: then Ask asks, starting from
+ * `askText`, and `onAsk` opens the conversation afterwards — one pair of buttons per match; no back bar, no scroll of its own).
  */
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useTheme } from './themeContext.js';
 import Btn from './Btn.js';
+import OfferingAskForm from './OfferingAskForm.js';
 import { buildOfferingMatches } from '@onderling-app/basis';
 import { t } from '../../core/localisation.js';
 
-export default function CircleOfferingMatchesScreen({ matches = [], onBack, onAsk, onSkip }) {
+export default function CircleOfferingMatchesScreen({ matches = [], onBack, onAsk, onSkip, onSendAsk = null, askText = '' }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const rows = useMemo(() => buildOfferingMatches({ matches }), [matches]);
+
+  const awayIds = useMemo(() => new Set(matches.filter((m) => m?.away).map((m) => m.id)), [matches]);
+  const skipBtn = (row) => (typeof onSkip === 'function'
+    ? <Btn label={t('circle.offerings.match_skip')} onPress={() => onSkip(row)} testID={`ask-match-skip-${row.id}`} /> : null);
 
   if (typeof onAsk === 'function') {
     return (
@@ -29,11 +35,15 @@ export default function CircleOfferingMatchesScreen({ matches = [], onBack, onAs
           <View key={row.id} style={styles.inlineRow} testID={`ask-match-${row.id}`}>
             <Text style={styles.label}>{row.label}</Text>
             {row.offering ? <Text style={styles.offering}>{row.offering}</Text> : null}
-            <View style={styles.inlineActions}>
-              <Btn variant="primary" label={t('circle.offerings.match_ask')} onPress={() => onAsk(row)} testID={`ask-match-ask-${row.id}`} />
-              {typeof onSkip === 'function'
-                ? <Btn label={t('circle.offerings.match_skip')} onPress={() => onSkip(row)} testID={`ask-match-skip-${row.id}`} /> : null}
-            </View>
+            {typeof onSendAsk === 'function' && row.offering ? (
+              <OfferingAskForm id={`ask-match-ask-${row.id}`} startText={askText} away={awayIds.has(row.id)}
+                onSend={(text) => onSendAsk(row, text)} onOpen={() => onAsk(row)} beside={skipBtn(row)} />
+            ) : (
+              <View style={styles.inlineActions}>
+                <Btn variant="primary" label={t('circle.offerings.match_ask')} onPress={() => onAsk(row)} testID={`ask-match-ask-${row.id}`} />
+                {skipBtn(row)}
+              </View>
+            )}
           </View>
         ))}
       </View>

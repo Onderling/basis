@@ -30,6 +30,7 @@ import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../
 import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
 import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
 import { MATCH_MODES } from '@onderling/agent-registry';
+import { setMayAsk } from '../../../../basis/src/v2/offeringAskList.js';   // "people may ask me" about a shown offering
 import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the labels stopped with "not for me" (this phone)   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
 import {
@@ -149,6 +150,12 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   // "use for matching" for one driver in one circle (the shared setMatchMode), then a fresh read
   const onSetMatchMode = useCallback(async (circleId, key, mode, forPersonaId) => {
     await setMatchMode({ callSkill, personaId: forPersonaId ?? (model?.defaultId ?? 'default'), circleId, key, mode });
+    await load();
+  }, [callSkill, model?.defaultId, load]);
+
+  // "people may ask me" about an offering this circle sees (the shared setMayAsk), then a fresh read
+  const onSetMayAsk = useCallback(async (circleId, key, on, forPersonaId) => {
+    await setMayAsk({ callSkill, personaId: forPersonaId ?? (model?.defaultId ?? 'default'), circleId, key, on });
     await load();
   }, [callSkill, model?.defaultId, load]);
 
@@ -442,6 +449,22 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 <Text style={styles.inherit}>{t(row.hintKey)}</Text>
               </View>
             ))(p.plusCeiling) : null}
+            {/* what goes to a company's model without asking (sentUnaskedRow.js, web twin: circleMij's card): one line per
+                kind, each taken off by a tap */}
+            {p.sentUnasked ? ((row) => (
+              <View style={styles.firstContact}>
+                <Text style={styles.entryKey}>{t(row.labelKey)}</Text>
+                {row.entries.map((e) => (
+                  <View key={e.kind}>
+                    <Text style={styles.inherit}>{`${t(e.kindKey)}: ${t(e.howKey)}`}</Text>
+                    <Pressable accessibilityRole="button" style={styles.choice} testID={`mij-sent-unasked-${p.id}-${e.kind}`}
+                      onPress={async () => { try { await callSkill(e.remove.app, e.remove.opId, e.remove.args); } catch { /* the model shows what holds */ } await load(); }}>
+                      <Text style={styles.choiceText}>{t(row.removeKey)}</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ))(p.sentUnasked) : null}
           </View>
         ))}
 
@@ -605,6 +628,28 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                         ))}
                       </View>
                       {!m.chosen ? <Text style={styles.matchingNote}>{t('circle.mij.matching_usual')}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {/* "PEOPLE MAY ASK ME", a line per offering this circle sees (the model's `asking` rows): on or off. It decides
+                  where a question about it lands, not who may write. */}
+              {circle.asking?.length ? (
+                <View style={styles.matching} testID={`mij-asking-${circle.circleId}`}>
+                  <Text style={styles.matchingTitle}>{t('circle.mij.asking_title', { circle: circle.name })}</Text>
+                  <Text style={styles.matchingNote}>{t('circle.mij.asking_note')}</Text>
+                  {circle.asking.map((a) => (
+                    <View key={a.key} style={styles.matchingRow}>
+                      <Text style={styles.matchingWhat}>{a.text}</Text>
+                      <View style={styles.matchingModes} accessibilityLabel={t('circle.mij.asking_for', { what: a.text })}>
+                        {[false, true].map((on) => (
+                          <Pressable key={String(on)} accessibilityRole="button" accessibilityState={{ selected: on === a.on }}
+                            style={[styles.matchingMode, on === a.on && styles.matchingModeActive]}
+                            onPress={() => onSetMayAsk(circle.circleId, a.key, on, a.personaId)} testID={`mij-ask-${circle.circleId}-${a.key}-${on ? 'on' : 'off'}`}>
+                            <Text style={[styles.matchingModeText, on === a.on && styles.matchingModeTextActive]}>{t(`circle.mij.may_ask.${on ? 'yes' : 'no'}`)}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
                     </View>
                   ))}
                 </View>

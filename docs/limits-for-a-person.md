@@ -42,6 +42,12 @@ The words bring back who you are, but not the list of your circles. With only th
 yourself again with nothing to open. To get your circles back you also need one of these: your recovery file, your
 pod, or another device of yours that still works.
 
+What your pod holds of others: if you use a pod, it keeps a copy of your circles, and that copy includes each circle's
+member list, so a phone you restore from the pod can reach the others again. The copy is sealed: the pod's host cannot
+read it, but anyone who has your recovery words and your pod can. In this test version the member lists can only be
+turned off under Settings, Advanced, which shows with developer mode on; a restore from the pod then brings your
+circles back without anyone to reach.
+
 What you do: save a recovery file (in My data) and keep it apart from the paper. If you have one phone, this is the
 one that matters most.
 
@@ -75,6 +81,10 @@ From the moment the first circle has heard, the device you are using has to fini
 again. It does that when you open the app. If it cannot read what it kept for that, you need your recovery words again on it.
 And if another device of yours was off during the removal and then changed something about who is in a circle, such as removing
 someone, before it heard of it, that change is undone. Look, and do it again if so.
+
+What you wrote before the removal stays yours, also for a member whose device was off at the time: they get it when they
+come back. In rare cases a message from just before it does not reach such a member, for example one that had failed and that
+you sent again. And what someone wrote with the lost device before the circle heard of the removal stays there under your name.
 
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 
@@ -233,6 +243,20 @@ come over a link between two devices, and while quiet your device opens none and
 close at once; only your own other devices stay in touch. You cannot look around a room without being seen.
 
 What you do: to see who is here, choose what the room may see of you; they then see you too.
+
+## What a company's model reads
+
+If you set a model that a company runs, that company can read what your "+" sends it: your line, and the notes,
+appointments and lists of yours that go with it. Before something that looks like a bank account number, a citizen
+service number, a phone number or an e-mail address is sent, the "+" asks you. It knows what such a thing looks like,
+not what your text means: it does not notice "my diagnosis", a name or an address.
+
+In a circle's chat, what others wrote is not sent to such a model, nor are the circle's lists, notes and tasks. The
+assistant then knows less, says so, and you can send them for one question. The names of who wrote them are left out; a
+name inside a text is not. This is what this app does. Another member's app, or another member who sends them, is not
+stopped.
+
+What you do: do not type to a company's model what the company may not read, or set a model you run yourself.
 
 ## A test account may have to be made anew
 

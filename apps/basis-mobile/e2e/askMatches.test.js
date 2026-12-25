@@ -67,7 +67,10 @@ describe('an ask on the phone shows who offers it — a real second person over 
   });
 
   it('Ask opens the contact thread with Bram', async () => {
+    // Ask opens a field with my own words; sent, the conversation opens from there
     await tapSoon(ASK);
+    await tapSoon(by.text('Send').withAncestor(INLINE));
+    await tapSoon(by.text('Open the conversation').withAncestor(INLINE));
     await soon(by.id('contact-thread-screen'), 30_000);
     await device.takeScreenshot('ask-03-thread');
     await tapSoon(by.id('contact-thread-back'));

@@ -26,10 +26,11 @@
 
 import { firstContactRows, FIRST_CONTACT_CONTROLS } from './firstContact.js';
 import { plusCeilingRow } from './plusCeilingRow.js';
+import { sentUnaskedRow } from './sentUnaskedRow.js';
 
 const FIRST_CONTACT_KEYS = new Set(FIRST_CONTACT_CONTROLS.map((c) => c.key));
 import { attributeKeys, bucketsFor } from '@onderling/attribute-charter';
-import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey, chosenHandleOf, circleMembershipsOf, onDeviceMatchMode, chosenMatchMode } from '@onderling/agent-registry';
+import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey, chosenHandleOf, circleMembershipsOf, onDeviceMatchMode, chosenMatchMode, isDisclosed, isRequestable } from '@onderling/agent-registry';
 
 /** The free-text "when" note of a structured availability value ({ state, when }), or null. */
 function availabilityWhen(value) {
@@ -287,7 +288,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
     });
     // who may write to this persona first: its two first-contact controls (firstContact.js), with the values in force
     // and how far the person's own "+" goes for it (plusCeilingRow.js), inherited from the general persona
-    return { id: p.id, name: (typeof p.name === 'string' && p.name) ? p.name : p.id, isDefault, entries, firstContact: firstContactRows(p), plusCeiling: plusCeilingRow(p, { general: dflt }) };
+    return { id: p.id, name: (typeof p.name === 'string' && p.name) ? p.name : p.id, isDefault, entries, firstContact: firstContactRows(p), plusCeiling: plusCeilingRow(p, { general: dflt }), sentUnasked: sentUnaskedRow(p, { general: dflt }) };
   });
 
   // ── 3 · per circle: who sees what ────────────────────────────────────────
@@ -346,12 +347,18 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
         mode: onDeviceMatchMode(self.disclosure, c.id, d.key, d.kind),
         chosen: chosenMatchMode(self.disclosure, c.id, d.key) != null,
       })) : [];
+      // "PEOPLE MAY ASK ME", a line per offering this circle SEES: asking needs showing, so an offering that is not
+      // shown has no line
+      const asking = self ? [...selfDrivers.values()]
+        .filter((d) => d.kind === 'offering' && isDisclosed(self.disclosure, c.id, d.key))
+        .map((d) => ({ personaId: self.id, key: d.key, text: d.text || d.tags.join(', '), on: isRequestable(self.disclosure, c.id, d.key) })) : [];
       return {
         circleId: c.id,
         name: (typeof c.name === 'string' && c.name) ? c.name : c.id,
         chosenName,
         rows,
         matching,
+        asking,
         addable,
         canWithdraw: rows.length === 0 && onLane,
         charter: normaliseCharter(c.charter),

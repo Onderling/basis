@@ -2029,6 +2029,58 @@
       "text": "'{{line}}': not done. Nothing was stored.",
       "doc": "The \"+\" conversation: a card (which place, or make a list) was answered with Cancel; the line was not done and nothing was stored."
     },
+    "plus_send_ask": {
+      "text": "Before this goes to {{host}}",
+      "doc": "The \"+\" card before text that looks like a bank account, citizen number, phone number or e-mail address goes to a model a company runs: heading, with the host."
+    },
+    "plus_send_ask_unnamed": {
+      "text": "Before this goes to your model",
+      "doc": "The same card where the route has no host to name."
+    },
+    "plus_send_found": {
+      "text": "“{{value}}” looks like {{kind}}.",
+      "doc": "The same card: one line per value found, with what it looks like (plus_send_kind_*)."
+    },
+    "plus_send_kind_iban": {
+      "text": "a bank account number",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_bsn": {
+      "text": "a citizen service number (BSN)",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_phone": {
+      "text": "a phone number",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_email": {
+      "text": "an e-mail address",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_limit": {
+      "text": "This check knows what such a thing looks like, not what your text means.",
+      "doc": "The same card: what the check does not do, so nobody leans on it."
+    },
+    "plus_send_without": {
+      "text": "Send without it",
+      "doc": "The same card, first button: the model sees a placeholder."
+    },
+    "plus_send_written": {
+      "text": "Send as written",
+      "doc": "The same card, second button."
+    },
+    "plus_send_no": {
+      "text": "Not now",
+      "doc": "The same card, third button: nothing is sent."
+    },
+    "plus_send_remember": {
+      "text": "Do not ask again, do the same next time",
+      "doc": "The same card, a box: keeps the answer for the kinds shown, on the persona; taken off in Mij."
+    },
+    "plus_send_not_sent": {
+      "text": "Not sent to your model.",
+      "doc": "The \"+\" conversation, after \"Not now\" on that card."
+    },
     "plus_intro_own": {
       "text": "This is your own assistant. I work with your notes, appointments and lists.",
       "doc": "The \"+\" the first time a self's conversation opens, line 1: what it is (Fable's words, plan step B)."
@@ -3563,9 +3615,35 @@
       "text": "Who offers this",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Ask (away: may take a day)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Your question",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Sent. The answer comes in your messages.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Not sent. It cannot go to them privately now. Try again later.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Not sent. Try again later.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open the conversation",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Ask",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Skip",
@@ -4667,6 +4745,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "What they offer",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "What this member has revealed to you.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -5550,6 +5632,18 @@
     "ok": {
       "text": "✓ {{label}}",
       "doc": "Generic one-line confirmation for a dispatched circle-bot command (verbs other than add/complete)."
+    },
+    "words_stayed": {
+      "text": "What others in this circle wrote stayed on this device: {{host}} could read it.",
+      "doc": "Under the circle assistant's answer when its model is a company's (or a route this app did not check): the circle's items and other people's messages were not sent. Host of the model."
+    },
+    "words_stayed_unnamed": {
+      "text": "What others in this circle wrote stayed on this device: others could read it on the way your model answers by.",
+      "doc": "The same line where the route has no host to name."
+    },
+    "send_once": {
+      "text": "Send it for this one question",
+      "doc": "The button under that line: asks the same question again, now with what the circle holds about it. Only this once."
     },
     "basic_mode": {
       "text": "💬 I can do buttons and quick commands right now (like “add milk” or /list). Chatting in your own words with the assistant isn’t available at the moment.",
@@ -9080,6 +9174,28 @@
     }
   },
   "mij": {
+    "asking_title": {
+      "text": "People may ask me in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "On: a question about it from someone in this circle comes into your list, with accept, answer and decline. Off: it comes among your messages. This does not change who can write to you.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "People may ask me about: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "off",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "on",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
     "matching_title": {
       "text": "Use for matching in {{circle}}",
       "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
@@ -9273,6 +9389,22 @@
     "plus_ceiling_hint": {
       "text": "Who may join a circle and how a circle is set up, you arrange yourself. That never goes through the +.",
       "doc": "under the row: what the + never does, whatever the ceiling (a circle's members and settings)."
+    },
+    "sent_unasked": {
+      "text": "Goes to a company's model without asking",
+      "doc": "mij#personas: a persona card: heading of the kinds of value the person ticked \"do not ask again\" for."
+    },
+    "sent_unasked_written": {
+      "text": "as written",
+      "doc": "the same list: this kind is sent as it stands."
+    },
+    "sent_unasked_without": {
+      "text": "left out",
+      "doc": "the same list: the model sees a placeholder for this kind."
+    },
+    "sent_unasked_remove": {
+      "text": "Ask me again",
+      "doc": "the same list: a button per line that takes it off."
     },
     "first_messages": {
       "text": "Who may write to this persona first",
@@ -12087,7 +12219,7 @@
       },
       "pod_carriesMemberLists": {
         "text": "Your pod also keeps your circles' member lists",
-        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (off by default)."
+        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (on by default)."
       },
       "history_restore_recencyDays": {
         "text": "When restoring, first the last … days",

@@ -392,7 +392,7 @@ export const SEAMS = Object.freeze([
   { id: 'circle-policy-lane',        pattern: /makeCirclePolicyLane\(/,         why: 'the circle policy as a signed admin statement on the governance lane — one composition, a shell injects its stores' },
   { id: 'circle-policy-lane-folds',  pattern: /circlePolicyLane\??\.apply\(/,     why: 'the policy is applied where governance changes land — a shell that never folds it keeps the default posture' },
   { id: 'circle-policy-lane-serves', pattern: /circlePolicyLane\??\.preserved\(/, why: 'the winning statement is served at catch-up after the audit window — a later joiner converges from any peer' },
-  { id: 'assistant-reply-line',  pattern: /assistantReplyText\(/,               why: 'the line a door speaks when the assistant did not act or was cut short ("en verder?") — one answer for every door' },
+  { id: 'assistant-reply-line',  pattern: /(assistantReplyText|circleAssistantReply)\(/,               why: 'the line a door speaks when the assistant did not act or was cut short ("en verder?") — one answer for every door' },
   // The assistant takes a thread's lines one turn at a time. A line the door answers itself (its pending ask, a
   // confirmation, a command) is claimed in that lane, so a line typed while the turn that asks is running answers it.
   { id: 'assistant-lane-claims-the-ask', pattern: /\bclaim:\s/,              why: 'an answer typed during the turn that asks is the answer — not a new request, not a chat line for the circle' },
@@ -486,6 +486,14 @@ export const SEAMS = Object.freeze([
   // THE "+" SAYS WHICH ROUTE ANSWERS (`plusRouteLine` over `ownRouteOf`): the line at the top of the conversation,
   // confidential only when the route guard accepts a confidential preset. A shell that words it itself, or leaves it
   // out, says something else about where the person's words go. The box's door has its own route line.
+  // A CIRCLE'S CHAT FOLLOWS THE ROUTE: the shell names the route its model answers by (`circleRoutesOf`), and the engine keeps
+  // other people's words here where somebody outside can read it. A shell that names none sends them. The box's
+  // Telegram door has one route, a confidential one checked on the box, and no circle chat of its own.
+  { id: 'circle-chat-route', pattern: /createAssistantEngine\(\{[\s\S]{0,1600}?\broute: \(\) =>[\s\S]{0,200}?\bembedRoute: \(\) =>/, shells: ['web', 'mobile'], why: 'a circle\'s items and other people\'s messages do not go to a company\'s model unless the person sends them for one question' },
+  { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
+  { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
+  { id: 'plus-send-answer', pattern: /plusDoorNow\(\)\.answerSend\(/, shells: ['web', 'mobile'], why: 'the answer on that question goes back through the shared door, which covers only what the card showed' },
+  { id: 'plus-sent-unasked-row', pattern: /p\.sentUnasked/, shells: ['web', 'mobile'], why: 'what a person ticked "do not ask again" for is listed and taken off, on both shells' },
   { id: 'plus-route-line', pattern: /plusRouteLine\(/, shells: ['web', 'mobile'], why: 'the "+" names the route that answers and whether it is confidential' },
   { id: 'plus-kept-thread', pattern: /createPlusDoor\(\{[^}]*threads:/, shells: ['web', 'mobile'], why: 'the "+" opens on the person\'s kept conversation; each read is one shared exchange that keeps the line and the answer' },
   // A FORM THE "+" OPENED IS SETTLED IN THE CONVERSATION (`settled` on the door): saved, or closed without saving (a

@@ -2032,6 +2032,58 @@
       "text": "'{{line}}': niet gedaan. Er is niets opgeslagen.",
       "doc": "The \"+\" conversation: a card (which place, or make a list) was answered with Cancel; the line was not done and nothing was stored."
     },
+    "plus_send_ask": {
+      "text": "Voordat dit naar {{host}} gaat",
+      "doc": "The \"+\" card before text that looks like a bank account, citizen number, phone number or e-mail address goes to a model a company runs: heading, with the host."
+    },
+    "plus_send_ask_unnamed": {
+      "text": "Voordat dit naar je model gaat",
+      "doc": "The same card where the route has no host to name."
+    },
+    "plus_send_found": {
+      "text": "“{{value}}” lijkt op {{kind}}.",
+      "doc": "The same card: one line per value found, with what it looks like (plus_send_kind_*)."
+    },
+    "plus_send_kind_iban": {
+      "text": "een rekeningnummer",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_bsn": {
+      "text": "een burgerservicenummer (BSN)",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_phone": {
+      "text": "een telefoonnummer",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_email": {
+      "text": "een e-mailadres",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_limit": {
+      "text": "Deze controle herkent hoe zoiets eruitziet, niet wat je tekst betekent.",
+      "doc": "The same card: what the check does not do, so nobody leans on it."
+    },
+    "plus_send_without": {
+      "text": "Zonder versturen",
+      "doc": "The same card, first button: the model sees a placeholder."
+    },
+    "plus_send_written": {
+      "text": "Versturen zoals het er staat",
+      "doc": "The same card, second button."
+    },
+    "plus_send_no": {
+      "text": "Niet nu",
+      "doc": "The same card, third button: nothing is sent."
+    },
+    "plus_send_remember": {
+      "text": "Niet meer vragen, volgende keer hetzelfde doen",
+      "doc": "The same card, a box: keeps the answer for the kinds shown, on the persona; taken off in Mij."
+    },
+    "plus_send_not_sent": {
+      "text": "Niet naar je model gestuurd.",
+      "doc": "The \"+\" conversation, after \"Not now\" on that card."
+    },
     "plus_intro_own": {
       "text": "Dit is je eigen assistent. Ik werk met jouw notities, afspraken en lijsten.",
       "doc": "The \"+\" the first time a self's conversation opens, line 1: what it is (Fable's words, plan step B)."
@@ -3568,9 +3620,35 @@
       "text": "Wie biedt dit aan",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Vragen (afwezig: kan een dag duren)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Je vraag",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Verstuurd. Het antwoord komt bij je berichten.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Niet verstuurd. Het kan nu niet privé naar deze persoon. Probeer het later nog eens.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Niet verstuurd. Probeer het later nog eens.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open het gesprek",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Vragen",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Overslaan",
@@ -4672,6 +4750,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "Biedt aan",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "Wat dit lid aan jou heeft laten zien.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -5555,6 +5637,18 @@
     "ok": {
       "text": "✓ {{label}}",
       "doc": "Generic one-line confirmation (verbs other than add/complete)."
+    },
+    "words_stayed": {
+      "text": "Wat anderen in deze kring schreven bleef op dit apparaat: {{host}} zou het kunnen lezen.",
+      "doc": "Under the circle assistant's answer when its model is a company's (or a route this app did not check): the circle's items and other people's messages were not sent. Host of the model."
+    },
+    "words_stayed_unnamed": {
+      "text": "Wat anderen in deze kring schreven bleef op dit apparaat: anderen zouden het kunnen lezen op de weg naar je model.",
+      "doc": "The same line where the route has no host to name."
+    },
+    "send_once": {
+      "text": "Stuur het mee voor deze ene vraag",
+      "doc": "The button under that line: asks the same question again, now with what the circle holds about it. Only this once."
     },
     "basic_mode": {
       "text": "💬 Ik kan nu knoppen en korte opdrachten aan (zoals “melk toevoegen” of /list). In je eigen woorden met de assistent chatten kan even niet.",
@@ -9075,6 +9169,28 @@
     }
   },
   "mij": {
+    "asking_title": {
+      "text": "Mensen mogen mij vragen in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "Aan: een vraag erover van iemand uit deze kring komt in je lijst, met aannemen, beantwoorden en afwijzen. Uit: die komt tussen je berichten. Wie je kan schrijven verandert hier niet door.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "Mensen mogen mij vragen over: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "uit",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "aan",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
     "matching_title": {
       "text": "Gebruiken om te matchen in {{circle}}",
       "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
@@ -9268,6 +9384,22 @@
     "plus_ceiling_hint": {
       "text": "Wie er in een kring bij mag en hoe een kring is ingesteld, regel je zelf. Dat gaat nooit via de +.",
       "doc": "under the row: what the + never does, whatever the ceiling (a circle's members and settings)."
+    },
+    "sent_unasked": {
+      "text": "Gaat zonder vragen naar het model van een bedrijf",
+      "doc": "mij#personas: a persona card: heading of the kinds of value the person ticked \"do not ask again\" for."
+    },
+    "sent_unasked_written": {
+      "text": "zoals het er staat",
+      "doc": "the same list: this kind is sent as it stands."
+    },
+    "sent_unasked_without": {
+      "text": "weggelaten",
+      "doc": "the same list: the model sees a placeholder for this kind."
+    },
+    "sent_unasked_remove": {
+      "text": "Vraag het weer",
+      "doc": "the same list: a button per line that takes it off."
     },
     "first_messages": {
       "text": "Wie mag deze persona als eerste schrijven",
@@ -12082,7 +12214,7 @@
       },
       "pod_carriesMemberLists": {
         "text": "Je pod bewaart ook de ledenlijsten van je kringen",
-        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (off by default)."
+        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (on by default)."
       },
       "history_restore_recencyDays": {
         "text": "Bij herstellen eerst de laatste … dagen",

@@ -27,6 +27,14 @@
     "what": "Toon wat de + voor een persona mag doen.",
     "params": {"id": "welke persona"}
   },
+  "setSentUnasked": {
+    "what": "Kies wat voor een persona zonder vragen naar het model van een bedrijf gaat.",
+    "params": {"id": "welke persona", "kind": "rekeningnummer, burgerservicenummer, telefoonnummer of e-mailadres", "how": "zoals geschreven, zonder, of vragen"}
+  },
+  "getSentUnasked": {
+    "what": "Toon wat voor een persona zonder vragen naar het model van een bedrijf gaat.",
+    "params": {"id": "welke persona"}
+  },
   "setProfileProperty": {
     "what": "Leg iets over een persona vast, zoals waar je woont.",
     "params": {"id": "welke persona", "key": "wat", "value": "de waarde"}
@@ -57,7 +65,7 @@
   },
   "setProfileDisclosure": {
     "what": "Kies of een persona iets over zich deelt in een kring.",
-    "params": {"id": "welke persona", "contextId": "in welke kring", "key": "wat", "enabled": "delen of niet", "rung": "hoe precies", "matchMode": "gebruiken om te matchen: uit, stil of melden"}
+    "params": {"id": "welke persona", "contextId": "in welke kring", "key": "wat", "enabled": "delen of niet", "rung": "hoe precies", "matchMode": "gebruiken om te matchen: uit, stil of melden", "requestable": "of mensen je erover mogen vragen"}
   },
   "getProfileDisclosure": {
     "what": "Laat zien wat een persona waar deelt.",

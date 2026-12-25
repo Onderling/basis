@@ -44,6 +44,18 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
     }
     return hi;
   };
+  /** The addresses live on this self's own row that the phrase derives at some epoch: `Map<circleId, string[]>`. Not those of
+   *  a device of the person that holds no circle root: they derive from that device's own seed. */
+  const liveOwnAddresses = async (profileSeed, circles, reader = createEpochReader(profileSeed)) => {
+    const out = new Map();
+    for (const c of circles) {
+      let row = null;
+      try { row = ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => (m.webid ?? m.addr ?? m.ref) === selfRefOf(c)) ?? null; } catch { row = null; }
+      const live = [...new Set([row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean))].filter((a) => reader.epochOf(c, a) !== null);
+      if (live.length) out.set(c, live);
+    }
+    return out;
+  };
   /** The epochs this self's own rows show live in these circles, a row's primary first (the file's rosters carry that
    *  one; a device that came back announces its own address on the row, so the members' can stand behind it). */
   const liveEpochsOnRows = async (circles, reader) => {
@@ -191,6 +203,7 @@ export function createMembersEpoch({ held, personas, pidOf, selfRefOf, callSkill
   };
   return {
     highestEpochOnRows,
+    liveOwnAddresses,
     seekMembersEpoch,
     standWhereRowsProve,
     /** Whether a seek runs for this persona: its address may be about to move. */

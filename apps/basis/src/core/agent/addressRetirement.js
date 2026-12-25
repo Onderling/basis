@@ -7,6 +7,7 @@ import { signCeremonyReveal, ceremonyRevealFacts } from '@onderling/core';
 import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { heldNow } from '../../v2/sealHold.js';
 import { keyEventsFromRail } from '../../v2/keyRail.js';
+import { reached } from './addressIntroductions.js';
 
 /**
  * @param {object} a
@@ -25,10 +26,12 @@ import { keyEventsFromRail } from '../../v2/keyRail.js';
  * @param {{heldAbove: Function}} a.sealHold               no seal between a move and its rotation (sealHold.js)
  * @param {() => Promise<void>} a.loadSpineOutbox
  * @param {Map<string, object>} a.spineOutbox
+ * @param {(circleId: string) => Array<{body: object}>} a.storedStatements  this device's membership lane
+ * @param {Function} a.callSkill                           the agent's waist
  */
 export function createAddressRetirement({
   membershipEmit, profileIdOf, circleSelfRef, circleAddressFor, speakAsHeard, rereadCircleRoster,
-  signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere, keyRail, sealHold, loadSpineOutbox, spineOutbox,
+  signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere, keyRail, sealHold, loadSpineOutbox, spineOutbox, storedStatements, callSkill,
 }) {
   /** One address's retirement, signed by the root and not said: as the circle's own self (its persona's authority reveals,
    *  its persona's ref says it; the default's, by default). `upTo` is WHERE THE ADDRESS STOPPED (a re-key of the persona's
@@ -41,8 +44,9 @@ export function createAddressRetirement({
       facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: upTo ? { upTo } : {} }),
     }),
   });
-  /** …and said, with the ban of its key. Needs no root. True when the statement went out. */
-  const sayRetirement = async ({ circleId, address, reveal, upTo = null }) => {
+  /** …and said, with the ban of its key (`ban: false`: the statement only, while this device still presents the address).
+   *  Needs no root. True when the statement went out. */
+  const sayRetirement = async ({ circleId, address, reveal, upTo = null }, { ban = true } = {}) => {
     const emit = membershipEmit();
     if (typeof emit !== 'function') return false;
     const me = circleSelfRef(circleId);
@@ -52,6 +56,7 @@ export function createAddressRetirement({
     }).catch(() => null);
     // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
     if (stmt) { speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId); }
+    if (!ban) return !!stmt;
     try {
       // the ban is a key-lane statement on the shared circle key: only the point writes it (handed the ADDRESS — public,
       // on the person's own row — never a key)
@@ -60,6 +65,14 @@ export function createAddressRetirement({
       else await forwardKeyAct({ op: 'ban', circleId, address });
     } catch { /* sealing degrades gracefully — the statement above is the transport island-ing */ }
     return !!stmt;
+  };
+  /** One that stands on the lane here already, sent to the members once more: THE SAME STATEMENT, nothing signed. A start that
+   *  signed it anew would put a first statement on the next address's chain, and another device of the person may have
+   *  signed there since: that forks the address, and what the other device did to others would count no more. True when a
+   *  member was reached. */
+  const resendRetirement = async ({ circleId, address }) => {
+    const statement = storedStatements(circleId).find((s) => s?.body?.kind === 'address-revoke' && s.body.subject === address);
+    return !!statement && reached(await callSkill('pinboard', 'broadcastCircleMembership', { groupId: circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }));
   };
   const retireAddresses = async ({ root, addressFor, circleIds, includeOwn = false, upToFor = null }) => {
     const revokedIn = [];
@@ -82,5 +95,5 @@ export function createAddressRetirement({
     await loadSpineOutbox();
     return [...spineOutbox.values()].some((e) => e.lane === 'key' && e.act?.op === 'rotate' && e.act?.circleId === circleId);
   };
-  return { signRetirement, sayRetirement, retireAddresses, mayRetire };
+  return { signRetirement, sayRetirement, resendRetirement, retireAddresses, mayRetire };
 }

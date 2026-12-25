@@ -202,6 +202,13 @@ a box or a second phone, block them there too in this test version.
 What you do: leave "People may ask me" off for anything you would rather be asked about in person. If a member keeps
 asking, block them, or ask the circle's admin.
 
+## What you share can be copied
+
+What you share in a circle, its members can copy and pass on. Basis cannot take it back. The app says this once, after
+the first message you send in a circle.
+
+What you do: share in a circle what you would tell its members in person.
+
 ## Files in a circle
 
 A picture or file you post in a circle, up to about 150 KB, is sent to every member's device once, sealed. A member

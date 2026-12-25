@@ -14,6 +14,7 @@ import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf, assistantLineAfterRead } from '../../../../basis/src/v2/assistantTabs.js';   // the two tabs, shared (web twin)
 import { t, lang } from '../../core/localisation.js';
 import { PLUS_ACTS, plusLabel, actRunsAtOnce, plusCardWords, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../../../basis/src/v2/vandaagPlus.js';
+import { sendCardWords } from '../../../../basis/src/v2/sentUnaskedRow.js';
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';   // the card's cap in window pixels, the scroll may shrink to it
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -29,6 +30,8 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   onCircleRun = null,
   // the card's no (Cancel): `onCircleCancel(card, asSelf)`, so the conversation says the line was not done
   onCircleCancel = null,
+  // the question before sensitive text goes to a company's model: `onSendAnswer(asked, {how, remember}, asSelf, {onSlow})`
+  onSendAnswer = null,
   // the own acts in the order to offer them (most used first: `orderedPlusActs`); absent, the declared order
   acts = PLUS_ACTS,
   // an act that makes nothing (feedback): the host runs it at once — the sheet only hands it over
@@ -93,6 +96,9 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
     setLineState((cur) => { const v = next(cur); lineNow.current = v; return v; });
   };
   const [card, setCard] = useState(null);
+  // the question before sending, while a turn waits for its answer (the door's `askSend`), and its box
+  const [sendCard, setSendCard] = useState(null);
+  const [sendRemember, setSendRemember] = useState(false);
   const [done, setDone] = useState(null);
   const [opening, setOpening] = useState(null);
   // asked once per open, for the conversation's self; an edit of an own row is no conversation opening
@@ -103,7 +109,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
     return () => { live = false; };
   }, [visible]);   // eslint-disable-line react-hooks/exhaustive-deps -- once per open, as on web
   useEffect(() => {
-    if (!visible) { setActId(null); setValues({}); setError(null); setBusy(false); setAsSelf(writeAsSelf); setLine(''); setCard(null); setDone(null); return; }
+    if (!visible) { setActId(null); setValues({}); setError(null); setBusy(false); setAsSelf(writeAsSelf); setLine(''); setCard(null); setSendCard(null); setDone(null); return; }
     if (edit?.act) { setActId(edit.act.id); setValues(edit.values ?? {}); setAsSelf(edit.asSelf ?? 'default'); }  // changed as the self that made it
   }, [visible, writeAsSelf, edit]);
   if (!visible) return null;
@@ -136,18 +142,31 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   };
   // the free line: an own act picks the act and fills the fields below (editable before Save); a circle's act ran at
   // once (`done`) or asks which circle (`card`)
+  const onSlow = () => { setDone(t('circle.bot.slow')); setError(null); };
   const read = async () => {
-    setDone(null);
+    setDone(null); setSendCard(null);
     // the ticked self goes with the line: the person's own lists are read and written as that self
     // a slow model is said while the person waits ("even geduld"); its answer replaces it (web twin: circleApp.js)
-    const r = await onRead?.(lineNow.current, asSelf, { onSlow: () => { setDone(t('circle.bot.slow')); setError(null); } });
+    showRead(await onRead?.(lineNow.current, asSelf, { onSlow }));
+  };
+  // what the door answered, on the sheet (web twin: showRead)
+  const showRead = (r) => {
+    setSendCard(r?.askSend ?? null); setSendRemember(false);
     setCard(r?.card && Array.isArray(r.card.to) && r.card.to.length ? r.card : null);
     // the question gives way once the thread holds its answer (shared rule; the web repaints its line empty)
     setLine((cur) => assistantLineAfterRead(cur, r));
-    if (r?.card) setError(null);
+    if (r?.card || r?.askSend) { setError(null); if (r.askSend) setDone(null); }
     else if (r && 'done' in r) { setDone(r.done ?? null); setError(null); }
     else if (r?.actId) { setActId(r.actId); setValues((cur) => ({ ...cur, ...r.values })); setError(null); }
     else if (r?.error) setError(r.error);
+  };
+  const answerSend = async (how) => {
+    const asked = sendCard;
+    setSendCard(null);
+    setBusy(true);
+    const r = await onSendAnswer?.(asked, { how, remember: sendRemember }, asSelf, { onSlow });
+    setBusy(false);
+    showRead(r);
   };
   const runIn = async (circleId) => {
     const c = card;
@@ -300,6 +319,18 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
               <Btn variant="ghost" label={t('circle.confirm.cancel')} onPress={() => { const c = card; setCard(null); onCircleCancel?.(c, asSelf); }} testID="vandaag-plus-card-no" style={styles.btnAt} />
             </View>
           ) : null}
+          {/* the question before sending (shared words: sendCardWords; web twin: vandaagPlus.js) */}
+          {sendCard ? ((words) => (
+            <View testID="vandaag-plus-send">
+              {[words.question, ...words.found, words.limit].map((text) => <Text key={text} style={styles.label}>{text}</Text>)}
+              {words.answers.map((a) => (
+                <Btn key={a.how} label={a.label} onPress={() => answerSend(a.how)} disabled={busy} testID={`vandaag-plus-send-${a.how}`} style={styles.btnAt} />
+              ))}
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: sendRemember }} onPress={() => setSendRemember((on) => !on)} testID="vandaag-plus-send-remember">
+                <Text style={styles.label}>{`${sendRemember ? '☑' : '☐'} ${words.remember}`}</Text>
+              </Pressable>
+            </View>
+          ))(sendCardWords(sendCard, { t })) : null}
           {/* an answer or error the thread already holds is not said twice (shared rule; web twin: the same call) */}
           {plusAnswerLineShown(done, shownTurns) ? <Text style={styles.label} testID="vandaag-plus-done">{done}</Text> : null}
           {plusAnswerLineShown(error, shownTurns) ? <Text style={styles.error} testID="vandaag-plus-error">{error}</Text> : null}

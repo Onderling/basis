@@ -405,6 +405,22 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 <Text style={styles.inherit}>{t(row.hintKey)}</Text>
               </View>
             ))(p.plusCeiling) : null}
+            {/* what goes to a company's model without asking (sentUnaskedRow.js, web twin: circleMij's card): one line per
+                kind, each taken off by a tap */}
+            {p.sentUnasked ? ((row) => (
+              <View style={styles.firstContact}>
+                <Text style={styles.entryKey}>{t(row.labelKey)}</Text>
+                {row.entries.map((e) => (
+                  <View key={e.kind}>
+                    <Text style={styles.inherit}>{`${t(e.kindKey)}: ${t(e.howKey)}`}</Text>
+                    <Pressable accessibilityRole="button" style={styles.choice} testID={`mij-sent-unasked-${p.id}-${e.kind}`}
+                      onPress={async () => { try { await callSkill(e.remove.app, e.remove.opId, e.remove.args); } catch { /* the model shows what holds */ } await load(); }}>
+                      <Text style={styles.choiceText}>{t(row.removeKey)}</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ))(p.sentUnasked) : null}
           </View>
         ))}
 

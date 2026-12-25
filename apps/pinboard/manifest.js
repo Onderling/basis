@@ -763,7 +763,8 @@ export const pinboardManifest = {
     // ── Questions about what the person offers ──
     // A member of one of the person's circles asks about an offering shown there. One row per question on the person's
     // OWN store (never the circle's: that syncs to every member), with accept, answer and decline as state on the row.
-    // These two ops read and answer the rows; nothing here receives or sends one.
+    // These two ops read and answer the rows. A question arrives as a field on a private turn and an accept or an answer
+    // goes back as one (basis, `offeringAskTurn.js`); a decline tells the asker nothing.
     {
       id:   'listOfferingAsks', visibility: 'authenticated', group: 'data', verb: 'list',
       circleScoped: false,   // the person's own questions, never a circle's
@@ -780,18 +781,18 @@ export const pinboardManifest = {
     {
       id:   'decideOfferingAsk', visibility: 'authenticated', group: 'admin', verb: 'submit',
       circleScoped: false,
-      writes: { scope: 'person', what: 'content' },
+      writes: { scope: 'person', what: 'control' },   // an accept or an answer reaches who asked: the person's own act, never the assistant's
       appliesTo: { type: 'offering-ask' },
       resolves: [{ field: 'state', policy: 'content' }],   // the newer answer wins between the person's devices
       params: [
         { name: 'id',      kind: 'string', required: true, ...ID_NONEMPTY },
-        { name: 'verdict', kind: 'enum', of: ['accept', 'answer', 'decline'], required: true },
+        { name: 'verdict', kind: 'enum', of: ['accept', 'answer', 'decline-told', 'decline'], required: true },
         { name: 'text',    kind: 'string', required: false },
         { name: 'persona', kind: 'string', required: false },
       ],
       surfaces: {
         slash: { command: '/answer-question', body: 'flags' },
-        chat:  { reply: 'text', hint: 'accept, answer or decline a question about what you offer' },
+        chat:  { reply: 'text', hint: 'accept, answer or decline (said or quietly) a question about what you offer' },
       },
     },
     // ── Shared contact links (Frits 2026-11-12) ──

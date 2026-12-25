@@ -74,8 +74,11 @@ catalogue's baseline and moves here as it is written up.
 - Questions about what a person offers: `offering-ask` rows on the same store, one per question, for the persona it
   was put to: `apps/pinboard/src/lib/OfferingAsks.js` (type `packages/item-types/src/types/offeringAsk.js`,
   own-devices). Accept, answer and decline are state on the row (`decideOfferingAsk`); the list is
-  `listOfferingAsks`. Never in a circle's store, which syncs to every member. Nothing receives or sends a question
-  yet: the rows exist in tests only until the receiving side is built.
+  `listOfferingAsks`. Never in a circle's store, which syncs to every member. A question arrives as a field on a
+  private turn, behind the contact door: `apps/basis/src/v2/offeringAskTurn.js` (`agent.offeringAsks`, handed to the
+  contact channel by every shell) keeps it, or leaves it among the messages with a remark. An accept or an answer goes
+  back as a turn; what the person asked others is a row with `to` on it. No screen asks yet: `offeringAsks.ask` has no
+  button. Proof: `apps/basis/test/v2/offeringAskArrives.relay.test.js`.
 - The block set: the secure agent's (`packages/secure-agent/src/mute.js`, enforced in `createSecureAgent.js` at the
   hello gate, on receive and on send), reached through basis's `mute` / `unmute` / `muted` ops.
 

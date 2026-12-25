@@ -101,7 +101,7 @@
   },
   "decideOfferingAsk": {
     "what": "Een vraag over wat je aanbiedt aannemen, beantwoorden of afwijzen.",
-    "params": {"id": "welke vraag", "verdict": "aannemen, beantwoorden of afwijzen", "text": "je antwoord", "persona": "als welke persona"}
+    "params": {"id": "welke vraag", "verdict": "aannemen, beantwoorden, afwijzen met bericht of stil", "text": "je antwoord", "persona": "als welke persona"}
   },
   "mintSharedCard": {
     "what": "Maak een link waarmee iemand je als contact toevoegt.",

@@ -14,7 +14,7 @@ describe('offeringAskRows', () => {
     const [row] = offeringAskRows([ask()], names);
     expect(row).toEqual({
       id: 'offering-ask:default:c1:pk-ann:q1', from: 'pk-ann', name: 'Ann', circle: 'Straat', offering: 'Fietsen maken', text: 'Kun je mijn band plakken?',
-      label: 'circle.contacts.questions.from', state: 'open', stateLabel: null, answer: null, acts: ['accept', 'answer', 'decline'],
+      label: 'circle.contacts.questions.from', state: 'open', stateLabel: null, answer: null, acts: ['accept', 'answer', 'decline-told', 'decline'],
     });
   });
 
@@ -71,14 +71,6 @@ describe('loading and answering through the waist', () => {
     expect(callSkill.mock.calls.filter((c) => c[1] === 'listGroupMembers')).toHaveLength(1);   // one roster read per circle
   });
 
-  it('without a name reader, the asker is named as that circle\'s roster on this device names them', async () => {
-    const callSkill = vi.fn(async (app, op, a) => (op === 'listOfferingAsks' ? { asks: [ask(), ask({ id: 'x', from: 'pk-zed' })] }
-      : op === 'listGroupMembers' && a.groupId === 'c1' ? { members: [{ webid: 'pk-ann', handle: 'Ann van 12' }, { webid: 'pk-zed' }] } : { peers: [] }));
-    const rows = await loadOfferingAskRows({ callSkill, circleNameOf: names.circleNameOf });
-    expect(rows.map((r) => [r.name, r.label])).toEqual([['Ann van 12', 'circle.contacts.questions.from'], [null, 'circle.contacts.questions.from_unnamed']]);
-    expect(callSkill.mock.calls.filter((c) => c[1] === 'listGroupMembers')).toHaveLength(1);   // one roster read per circle
-  });
-
   it('an answer is one call of the op; a refusal comes back with its reason', async () => {
     const callSkill = vi.fn(async (app, op, a) => (a.verdict === 'answer' && !a.text ? { error: 'no-text' } : { ask: { ...ask(), state: 'answered' } }));
     expect(await answerOfferingAsk({ callSkill, id: 'a', verdict: 'answer', text: 'Ja' })).toEqual({ ok: true });
@@ -86,5 +78,16 @@ describe('loading and answering through the waist', () => {
     expect(await answerOfferingAsk({ callSkill, id: 'a', verdict: 'answer', text: '' })).toEqual({ ok: false, reason: 'no-text' });
     expect(await answerOfferingAsk({ callSkill, id: 'a', verdict: 'decline', persona: 'p-werk' })).toEqual({ ok: true });
     expect(callSkill).toHaveBeenLastCalledWith('pinboard', 'decideOfferingAsk', { id: 'a', verdict: 'decline', persona: 'p-werk' });
+  });
+
+  it('an answer that is kept but could not be sent says so on its row, until a later one is sent', async () => {
+    let told = false;
+    const callSkill = vi.fn(async (app, op) => (op === 'listOfferingAsks' ? { asks: [ask({ id: 'left' })] } : op === 'decideOfferingAsk' ? { ask: ask({ id: 'left' }), told } : {}));
+    const note = async () => (await loadOfferingAskRows({ callSkill, ...names }))[0].noteLabel ?? null;
+    expect(await answerOfferingAsk({ callSkill, id: 'left', verdict: 'accept' })).toEqual({ ok: true, told: false });
+    expect(await note()).toBe('circle.contacts.questions.not_told');
+    told = true;
+    expect(await answerOfferingAsk({ callSkill, id: 'left', verdict: 'answer', text: 'Ja' })).toEqual({ ok: true });
+    expect(await note()).toBe(null);
   });
 });

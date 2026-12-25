@@ -15,7 +15,8 @@ import { sectionsOf } from '../../src/v2/screenSections.js';
 import { buildDeliveryChip } from './circleView.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { returnedMarkerKey } from '../../src/v2/contactDelete.js';
-import { heldNoteKey } from '../../src/v2/heldNote.js';
+import { heldNoteKey, heldNoteDismissable } from '../../src/v2/heldNote.js';
+import { offeringTurnLine } from '../../src/v2/offeringAskTurn.js';
 import { paintFace } from './faceView.js';
 import { CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../src/v2/contactNkn.js';
 import { buildAttachControl, attachMenuWasOpen } from './attachControl.js';
@@ -60,6 +61,7 @@ export function renderContactThread(container, {
   onSend,
   onBack,
   onButtonTap,
+  onDismissNote = null,   // (turn) => put away the remark on a question that could not go to the list
   onSkillTap,
   inputValue = '',   // pre-fill the composer (inline edit: ✏ a point → its text appears, editable)
   inputHint = '',    // optional placeholder override (e.g. "Editing point N")
@@ -311,6 +313,14 @@ export function renderContactThread(container, {
       const note = document.createElement('div');
       note.className = 'cc-cthread__system cc-cthread__held';
       note.textContent = tr(heldKey);
+      if (typeof onDismissNote === 'function' && m.messageId && heldNoteDismissable(m.held)) {
+        const away = document.createElement('button');
+        away.type = 'button';
+        away.className = 'cc-btn cc-btn--quiet cc-cthread__held-dismiss';
+        away.textContent = tr('circle.contacts.held.dismiss');
+        away.addEventListener('click', () => onDismissNote(m));
+        note.append(' ', away);
+      }
       log.appendChild(note);
     }
     const row = document.createElement('div');
@@ -326,6 +336,14 @@ export function renderContactThread(container, {
       const ref = document.createElement('div');
       ref.className = 'cc-cthread__reply-ref';
       ref.textContent = tr('circle.contacts.reply_to_post');
+      bubble.prepend(ref);
+    }
+    // a question about something offered, or the answer to one, says so above its words (shared `offeringTurnLine`)
+    const about = offeringTurnLine(m);
+    if (about) {
+      const ref = document.createElement('div');
+      ref.className = 'cc-cthread__reply-ref cc-cthread__offering-ref';
+      ref.textContent = tr(about.key, about.params);
       bubble.prepend(ref);
     }
     // A received peer-wire FILE rides the turn ({id, name, mime, size, dataB64} — the thread is its

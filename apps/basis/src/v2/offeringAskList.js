@@ -9,8 +9,8 @@
 
 const QUESTIONS = 'circle.contacts.questions';
 
-/** What a person can still do with a question in each state. */
-const ACTS = Object.freeze({ open: ['accept', 'answer', 'decline'], accepted: ['answer'], answered: [], declined: [] });
+/** What a person can still do with a question in each state. Declining is two acts: say so to who asked, or quietly. */
+const ACTS = Object.freeze({ open: ['accept', 'answer', 'decline-told', 'decline'], accepted: ['answer'], answered: [], declined: [] });
 
 /**
  * @param {Array<object>} asks  as `listOfferingAsks` returns them
@@ -63,17 +63,24 @@ export async function loadOfferingAskRows({ callSkill, persona = null, nameOf = 
     }
     named = (circleId, who) => (rosters.get(circleId) ?? []).find((m) => m?.webid === who)?.handle ?? null;
   }
-  return offeringAskRows(asks, { nameOf: named, circleNameOf, blocked });
+  return offeringAskRows(asks, { nameOf: named, circleNameOf, blocked })
+    .map((r) => (notTold.has(r.id) ? { ...r, noteLabel: 'circle.contacts.questions.not_told' } : r));
 }
 
+// answers given on this device since it started that could not be sent (the asker is no longer in that circle, or this
+// device has no way out): the answer stands on the row, and the row says it did not reach them
+const notTold = new Set();
+
 /**
- * The person's answer to one question: accept, answer (with words) or decline.
- * @returns {Promise<{ok: boolean, reason?: string}>}
+ * The person's answer to one question: accept, answer (with words), decline and say so, or decline quietly.
+ * @returns {Promise<{ok: boolean, told?: false, reason?: string}>}  `told: false` = kept, not sent
  */
 export async function answerOfferingAsk({ callSkill, id, verdict, text = '', persona = null } = {}) {
   if (typeof callSkill !== 'function' || typeof id !== 'string' || !id) return { ok: false, reason: 'not-composed' };
   try {
     const r = await callSkill('pinboard', 'decideOfferingAsk', { id, verdict, ...(text ? { text } : {}), ...(persona ? { persona } : {}) });
-    return r?.ask ? { ok: true } : { ok: false, reason: r?.error ?? 'no-answer' };
+    if (r?.ask && r.told === false) notTold.add(id); else notTold.delete(id);
+    if (r?.ask) return r.told === false ? { ok: true, told: false } : { ok: true };
+    return { ok: false, reason: r?.error ?? 'no-answer' };
   } catch (e) { return { ok: false, reason: e?.message ?? 'failed' }; }
 }

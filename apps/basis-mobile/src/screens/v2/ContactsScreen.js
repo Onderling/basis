@@ -183,6 +183,7 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
       {q.text ? <Text style={styles.reqLine}>{q.text}</Text> : null}
       {q.stateLabel ? <Text style={styles.reqLine} testID={`question-state-${q.id}`}>{t(q.stateLabel)}</Text> : null}
       {q.answer ? <Text style={styles.reqLine}>{t('circle.contacts.questions.your_answer', { answer: q.answer })}</Text> : null}
+      {q.noteLabel ? <Text style={styles.reqLine} testID={`question-note-${q.id}`}>{t(q.noteLabel)}</Text> : null}
       {q.acts.length ? (
         <View style={styles.reqActs}>
           {q.acts.map((act) => (

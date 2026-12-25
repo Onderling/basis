@@ -7052,6 +7052,30 @@
       "doc": "A door at the foot of Contacten: the people this device blocks, and the one place a block is undone."
     },
     "held": {
+      "ask_off": {
+        "text": "Dit was een vraag over iets wat je aanbiedt, maar daarover neem je in die kring geen vragen aan.",
+        "doc": "Remark on a message that was a question about something the person offers, while questions about it are off (or it is not shown in that circle). Only the person sees it."
+      },
+      "ask_unknown": {
+        "text": "Dit was een vraag over iets wat je niet aanbiedt.",
+        "doc": "Remark on a message that was a question about something the person does not offer (any more). Only the person sees it."
+      },
+      "ask_elsewhere": {
+        "text": "Dit was een vraag over iets wat je aanbiedt, maar niet uit een kring die jullie delen.",
+        "doc": "Remark on a message that was a question naming a circle the sender and the person do not share, or not sent through it."
+      },
+      "ask_unsealed": {
+        "text": "Dit was een vraag over iets dat je aanbiedt. Die kwam niet verzegeld binnen en staat daarom niet in je lijst.",
+        "doc": "Remark on a message that was a question about an offering which did not come sealed to the person."
+      },
+      "ask_not_kept": {
+        "text": "Dit was een vraag over iets wat je aanbiedt. Die kon niet op je lijst.",
+        "doc": "Remark on a message that was a question the list could not take (it is full, or keeping it failed)."
+      },
+      "dismiss": {
+        "text": "Weghalen",
+        "doc": "Button beside such a remark on a question: takes the remark away. The message stays."
+      },
       "cut": {
         "text": "Dit bericht was te lang en is ingekort."
       },
@@ -7093,6 +7117,40 @@
       }
     },
     "questions": {
+      "turn": {
+        "asks": {
+          "text": "Vraag over: {{offering}}",
+          "doc": "Line above the words of a question that arrived. {{offering}} is what it is about."
+        },
+        "asked": {
+          "text": "Jouw vraag over: {{offering}}",
+          "doc": "Line above the words of a question the person sent."
+        },
+        "accepted": {
+          "text": "Aangenomen: {{offering}}",
+          "doc": "Line above the words of the message that accepts a question."
+        },
+        "declined": {
+          "text": "Afgewezen: {{offering}}",
+          "doc": "Line above the words of the message that declines a question."
+        },
+        "answered": {
+          "text": "Antwoord over: {{offering}}",
+          "doc": "Line above the words of the message that answers a question."
+        }
+      },
+      "decline_words": {
+        "text": "Nee, helaas: {{offering}}.",
+        "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "accept_words": {
+        "text": "Ja, dat is goed: {{offering}}.",
+        "doc": "The message the asker gets when the person accepts their question. {{offering}} is what it was about."
+      },
+      "not_told": {
+        "text": "Je antwoord kon niet worden verstuurd. De ander heeft het niet.",
+        "doc": "Under a question whose answer could not be sent: the answer is kept here, the asker does not have it."
+      },
       "title": {
         "text": "Vragen over wat je aanbiedt",
         "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
@@ -7125,17 +7183,21 @@
         "text": "Beantwoorden",
         "doc": "Button on an open or accepted question: opens a field for the person's answer."
       },
+      "decline-told": {
+        "text": "Afwijzen en laten weten",
+        "doc": "Button on an open question: the person turns it down, and who asked gets a message saying so."
+      },
       "decline": {
-        "text": "Afwijzen",
-        "doc": "Button on an open question: the person turns it down."
+        "text": "Stil afwijzen",
+        "doc": "Button on an open question: the person turns it down and nothing is sent."
       },
       "answer_hint": {
         "text": "Je antwoord",
         "doc": "Placeholder of the answer field under a question."
       },
       "answer_done": {
-        "text": "Klaar",
-        "doc": "Button beside the answer field: keeps the answer with the question."
+        "text": "Versturen",
+        "doc": "Button beside the answer field: keeps the answer with the question and sends it to who asked."
       },
       "your_answer": {
         "text": "Je antwoord: {{answer}}",

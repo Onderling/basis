@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { ownPlaceCatalogue, withinWeight, PLUS_CEILING } from '../../src/assistant/plusDoor.js';
 import { opWeight } from '@onderling/app-manifest';
+import { pinboardManifest as PINBOARD } from '../../../pinboard/manifest.js';
 
 describe('the "+" offers nothing heavier than its ceiling', () => {
   it('every op it offers has a weight, and none is above the ceiling', () => {
@@ -32,5 +33,13 @@ describe('the "+" offers nothing heavier than its ceiling', () => {
     expect(kept(3)).toEqual(['readIt', 'myNote', 'theirTask']);
     expect(kept(1)).toEqual(['readIt']);
     expect(kept(0)).toEqual([]);                       // hidden: nothing at all
+  });
+
+  it('answering a question about what I offer is mine alone: it reaches another person, so the "+" is never handed it', () => {
+    const of = (id) => PINBOARD.operations.find((o) => o.id === id);
+    const ids = ['listOfferingAsks', 'decideOfferingAsk', 'acceptMessageRequest'];
+    const catalogue = { opsById: new Map(ids.map((id) => [id, { appOrigin: 'pinboard', op: of(id) }])) };
+    expect([...withinWeight(catalogue, { pinboard: PINBOARD }, PLUS_CEILING).opsById.keys()]).toEqual(['listOfferingAsks']);
+    expect(opWeight(PINBOARD, of('decideOfferingAsk'))).toBe(opWeight(PINBOARD, of('acceptMessageRequest')));
   });
 });

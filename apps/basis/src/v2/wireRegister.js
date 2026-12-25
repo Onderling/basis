@@ -67,7 +67,7 @@ export const WIRE_SERVES = Object.freeze(['member', 'own', 'contact', 'code']);
 /** What a handled entry's handler may write (`writes`): the stores, by what a person would call them. */
 export const WIRE_STORES = Object.freeze([
   'thread', 'book', 'pair-roster', 'requests', 'peer-graph', 'shared-with-me', 'delivery-state', 'calendar', 'roster',
-  'circles', 'screens', 'grants', 'revocations', 'circle-log', 'recipes', 'circle-key', 'circle-files',
+  'circles', 'screens', 'grants', 'revocations', 'circle-log', 'recipes', 'circle-key', 'circle-files', 'offering-asks',
 ]);
 
 function row(home, fields, extra = {}) {
@@ -97,15 +97,17 @@ const CATCHUP_OFFER = { circleId: 'string', count: 'number', approxBytes: 'numbe
 const CONTACT = {
   text: 'string', messageId: 'string', threadId: 'string?', ts: 'number', replyTo: 'string?', card: 'string?',
   sealed: 'object?', auth: 'object?', webid: 'string?', pairInvite: 'string?', pairRequest: 'boolean?', displayName: 'string?',
+  offeringAsk: 'object?', offeringAnswer: 'object?',   // a question about an offering, or its answer (offeringAskTurn.js); inside the seal when there is one
 };
+const CONTACT_ROW = { v: 2, additive: 'two optional fields, a question about an offering and its answer; an older build ignores them and shows the words as a plain message' };
 // The device-to-device carries that name a device and when it claimed (primaryDevice.js).
 const DEVICE_CLAIM = { deviceId: 'string', at: 'number' };
 
 /** Every wire subtype, by its wire value. */
 export const WIRE = Object.freeze({
   // ── direct: a person's messages, files and answers ──────────────────────────────────────────────────────────────
-  'contact-msg':           row('direct', CONTACT, { inMap: true, admits: 'door', writes: ['thread', 'book', 'pair-roster', 'requests'] }),
-  'contact-reply':         row('direct', CONTACT, { inMap: true, admits: 'door', writes: ['thread', 'book', 'pair-roster', 'requests'] }),   // read from its receiver (contactThreadChannel.js): no test sends one
+  'contact-msg':           row('direct', CONTACT, { ...CONTACT_ROW, inMap: true, admits: 'door', writes: ['thread', 'book', 'pair-roster', 'requests', 'offering-asks'] }),
+  'contact-reply':         row('direct', CONTACT, { ...CONTACT_ROW, inMap: true, admits: 'door', writes: ['thread', 'book', 'pair-roster', 'requests'] }),   // read from its receiver (contactThreadChannel.js): no test sends one
   'chat-message':          row('direct', { type: 'string', body: 'string', msgId: 'string?', sentAt: 'number?', threadId: 'string?', nonce: 'string?', fromWebid: 'string?', fromStableId: 'string?' }, { inMap: true, admits: 'known', writes: ['thread', 'peer-graph'] }),
   'file-share':            row('direct', { type: 'string', file: 'object', sealed: 'object?', msgId: 'string?', sentAt: 'number?' }, { inMap: true, admits: 'known', writes: ['thread', 'peer-graph'] }),
   'shared-copy':           row('direct', { sealed: 'object', itemMeta: 'object', from: 'string' }, { inMap: true, admits: 'known', writes: ['shared-with-me'] }),

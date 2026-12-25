@@ -6,6 +6,9 @@
  * What the person does with it is state ON this row: open, accepted, answered (with the answer's words) or declined.
  * Nothing about it is written to the circle: no task, no post, no field on the roster.
  *
+ * A question I put to someone else is the same row with `to`: the address in that circle it was sent to. Its state is
+ * what they answered (a decline is never told, so it stays open).
+ *
  * `from` is the asker's identity as this device knows them; `circleId` the circle the offering is shown in;
  * `offering` the offering's key (the first characters of its text); `askId` the asker's own id for the question, so a
  * repeat of one question is one row on every device of mine.
@@ -26,6 +29,7 @@ export const OFFERING_ASK_SCHEMA = {
     type:      { const: 'offering-ask' },
     self:      { type: 'string', minLength: 1 },
     from:      { type: 'string', minLength: 1 },
+    to:        { type: 'string', minLength: 1 },
     circleId:  { type: 'string', minLength: 1 },
     offering:  { type: 'string', minLength: 1 },
     askId:     { type: 'string', minLength: 1 },

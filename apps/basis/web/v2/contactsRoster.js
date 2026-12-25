@@ -127,6 +127,7 @@ export function renderContactsRoster(container, { contacts = [], unread = {}, t,
       if (q.text) line('cc-requests__line', q.text);
       if (q.stateLabel) line('cc-requests__note cc-questions__state', tr(q.stateLabel));
       if (q.answer) line('cc-requests__line cc-questions__answer', tr('circle.contacts.questions.your_answer', { answer: q.answer }));
+      if (q.noteLabel) line('cc-requests__note cc-questions__note', tr(q.noteLabel));
       if (typeof onQuestion === 'function' && q.acts.length) {
         const btns = document.createElement('span');
         btns.className = 'cc-requests__acts';

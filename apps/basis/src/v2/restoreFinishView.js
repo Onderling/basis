@@ -44,6 +44,15 @@ export function heldRetireView(out, { t = null } = {}) {
   return { circles: namesOf(held), alone, noPoint, silentLines };
 }
 
+/**
+ * Did a removal end while this device still had to catch up in a circle (a re-key's `behindIn`)? The members there take the
+ * removed device for the person until it has; the re-key finishes by itself then, so there is nothing to press again.
+ * @param {object|null} out  the op's answer
+ */
+export function removalWaitsToCatchUp(out) {
+  return [out?.rekey, ...Object.values(out?.personaRekeys ?? {})].some((r) => r?.behindIn?.length > 0);
+}
+
 /** How many of the members who did not answer are named; the rest are counted. */
 const NAMED = 3;
 /**
@@ -82,6 +91,7 @@ export function restoreFinishOutcome(inst, { t = null } = {}) {
   else if (sourceOutcome === 'pod-empty') messageKey = 'circle.restore_finish.err_pod_empty';
   else if (sourceOutcome === 'pod-failed') messageKey = 'circle.restore_finish.err_pod_failed';
   else if (produces.intent === 'adding') messageKey = 'circle.restore_finish.done_adding';
+  else if (retireOutcome === 'ok' && removalWaitsToCatchUp(inst?.steps?.retire?.out)) messageKey = 'circle.revoke.not_finished';
   else if (retireOutcome === 'ok') messageKey = produces.intent === 'lost' ? 'circle.restore_finish.done_loud' : 'circle.restore_finish.done_quiet';
   else if (retireOutcome === 'wrong-phrase' || retireOutcome === 'invalid-phrase') messageKey = 'circle.enroll.invalid_phrase';
   // THE RESTORE'S HOLD stopped the retire: the one reading both doors share (`heldRetireView`)

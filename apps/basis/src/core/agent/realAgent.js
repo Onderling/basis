@@ -305,6 +305,8 @@ import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
 import { createOwedRetirements } from './owedRetirements.js';
 import { createActsWaitForMove, contentWaitsForMove } from './actsWaitForMove.js';
+import { createCaughtUpBeforeRekey } from './caughtUpBeforeRekey.js';
+import { createIntroducedByThePoint } from './introducedByThePoint.js';
 import { createAddressRetirement } from './addressRetirement.js';
 import { createUnfinishedMove } from './unfinishedMove.js';
 import { createKeepWhatItOpens } from './keepWhatItOpens.js';
@@ -3363,6 +3365,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!(await deviceSiblingRowsOf(pidOf(e.act?.circleId))).some((d) => d.address === fromAddr)) return;
     if (typeof payload.hash === 'string' && payload.hash && !ownRailHolds(payload.hash, e.act?.circleId)) spineOutbox.set(payload.actId, { ...e, ackedHash: payload.hash });
     else spineOutbox.delete(payload.actId);
+    introducedByThePoint.acked(payload.actId, payload.hash);
     await saveSpineOutbox();
   };
   // the point's seen-set: an act id signed inside the window is acked again, never signed again — kept in the vault
@@ -3439,6 +3442,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (!isPointDevice(actCircle) || typeof localMembershipEmitRef.current !== 'function') return;
     if (!(await fromOwnDevice())) return;
     const act = payload.act ?? {};
+    if (introducedByThePoint.tooLate(act)) { await done(); return; }
     if (typeof act.circleId !== 'string' || !MEMBERSHIP_RAIL_KINDS.includes(act.kind)) return;
     // IDENTITY COMES FROM THE POINT: an act naming any other self (actor, by, voter, authorRef) is refused whole — a
     // device of the person may ask the point to act AS the person, never as anyone else
@@ -3454,6 +3458,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // NOTHING SIGNED (the restore's hold kept it): no ack, so the sibling keeps the act in its outbox and its screen says
       // it waits; this point tries it again when the hold answers
       if (!res) { spineHeldByRestore.set(actId ?? `held-${spineHeldByRestore.size}-${Date.now()}`, { fromAddr, payload }); return; }
+      introducedByThePoint.signed(act);
       await done(res?.body?.hash ?? res?.statement?.body?.hash ?? null);   // the emit returns the signed statement itself
     } catch { /* the sibling's act is retried by nothing: it said 'forwarded' — the next act shows the roster as it is */ }
   };
@@ -3466,6 +3471,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
   });
   const localMembershipEmitRef = { current: null };
+  const introducedByThePoint = createIntroducedByThePoint({
+    handOver: sendSpineAct, circleAddressFor: (c) => circleAddressFor(c), holdActs: actsWaitForMove.hold,
+    withdraw: async (actId) => { spineOutbox.delete(actId); await saveSpineOutbox(); },
+  });
   // THE KEY LANE FROM THE POINT TOO: a circle's group key is produced, wrapped and its key event signed only on the point.
   // Another device of the person hands the point the ACT — add or remove a member — and never key material: the point
   // generates and wraps from its own state, and takes a recipient's sealing key from ITS OWN roster.
@@ -3636,6 +3645,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         && x.body.kind === act.kind && x.body.subject === act.subject && JSON.stringify(x.body.payload ?? null) === want);
     } catch { return false; }
   };
+  const caughtUpBeforeRekey = createCaughtUpBeforeRekey({ signsHere: (c) => signsHere(c), isOpen: (c) => spineOpen(c), ask: (c) => askSpineCatchUpRef.current?.(c), ...(opts.rekeyCatchUpWaitMs ? { waitMs: opts.rekeyCatchUpWaitMs } : {}) });
   const finishOwedRef = { current: null };   // all of it, in order (heldRotations.js, bound below)
   const retireOwedRef = { current: null };   // the retirement a cut-off re-key still owes (owedRetirements.js, bound below)
   /** A circle caught up (or nobody is there to fork against): sign what waited, in the order it waited. */
@@ -3643,7 +3653,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     if (spineOpen(circleId)) return;
     clearTimeout(spineClosed.get(circleId));
     spineClosed.delete(circleId);
-    spineCaughtUp.add(circleId);
+    spineCaughtUp.add(circleId); caughtUpBeforeRekey.opened();
     await saveSpineGate();
     await loadSpineOutbox();
     // What waited HERE is signed. What this device handed the PREVIOUS point without ever seeing an ack is not: it may have
@@ -4950,15 +4960,16 @@ export async function createRealHouseholdAgent(opts = {}) {
     return rotatePastOwnOld(c, exclude);
   };
   // a re-keyed persona's next address, said in a circle: before the move, and once more after it (addressIntroductions.js)
+  rootMove.onMoved(({ circleIds }) => introducedByThePoint.moved(circleIds));   // the device that signs took the next root
   const { introduceLeftAgain, ...introductions } = createAddressIntroductions({
     personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), rootMove, speakAsHeard,
     currentAddressAnnouncement: (c) => currentAddressAnnouncement(c), memberProofFor: (c, address) => memberProofFor(c, address),
-    personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit, otherEpochs: () => otherEpochs,
+    personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit, sayByThePoint: introducedByThePoint.say, otherEpochs: () => otherEpochs,
   });
   const ownRowOf = async (c) => ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => m?.webid === circleSelfRef(c)) ?? null;
   // what a re-key still owes when the app closes in it: signed before the move, finished at the next start (owedRetirements.js)
   const owedRetirements = createOwedRetirements({
-    vault: chatVault, circleAddressFor, sayRetirement, resendRetirement, mayRetire,
+    vault: chatVault, circleAddressFor, sayRetirement, resendRetirement, mayRetire, caughtUpIn: (c) => spineOpen(c),
     epochOf: (pid) => personas.get(pid)?.circleRoot?.epoch ?? null, nextEpochOf: (pid) => personas.get(pid)?.nextRoot?.epoch ?? null,
     introduceAgain: (c, from) => introductions.tellFromLeft(c, from),
     ownRowOf,
@@ -5022,7 +5033,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   });
   // the re-key of a persona, its five steps (personaRekey.js); what it leaves is kept first, and retired by the root's reveal
   const rekeyPersona = createPersonaRekey({
-    personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), signsHere: (c) => signsHere(c), takePointFrom, membersEpoch, rootMove, speakAsHeard,
+    personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), signsHere: (c) => signsHere(c), takePointFrom, caughtUp: caughtUpBeforeRekey.wait, membersEpoch, rootMove, speakAsHeard,
     introductions: { introduceLeftAgain, ...introductions }, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft,
     keepWhatItOpens, sayRetirement, signStatement, holdActs: actsWaitForMove.hold,
     retireLeft: ({ root, circleIds, before }) => retireAddresses({ root, circleIds, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) }),

@@ -9983,6 +9983,7 @@
     "body": "Typ de herstelzin om dit apparaat overal in te trekken. Zijn sleutels worden in al je kringen geweigerd; het apparaat zelf wordt een eiland. Wat het al heeft geopend, blijft erop staan: geen app kan dat terughalen. Was het bij je pod ingelogd, verander dan je podwachtwoord bij je podaanbieder.",
     "submit": "Dit apparaat intrekken",
     "done": "Apparaat ingetrokken. Elke kring weigert nu zijn sleutels.",
+    "not_finished": "Het intrekken is nog niet klaar. Dit apparaat moet nog horen wat het ingetrokken apparaat het laatst in je kringen heeft veranderd. Tot dan zien sommige kringen het ingetrokken apparaat nog voor jou aan. Het gaat vanzelf verder zodra dat binnen is; houd de app open en online.",
     "failed": "Intrekken is mislukt.",
     "outcome_history_loading": "Je geschiedenis staat nog niet terug op dit apparaat. Tot dat zo is, ondertekent dit apparaat niets in je kringen, zodat niets wat het ondertekent botst met wat je vorige apparaat ondertekende. Meld je aan bij je pod of ga weer online, en probeer het dan opnieuw. Er is nog niets ingetrokken.",
     "outcome_partial": "Ingetrokken in de kringen van de persona's op dit apparaat. Herhaal dit op een apparaat met je algemene persona — daar wordt het apparaat ook uit je algemene kringen gezet.",

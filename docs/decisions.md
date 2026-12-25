@@ -2678,9 +2678,8 @@ attacker stalls a retirement by withholding a message. *The announcement rides t
 not lane statements and carry no chain.
 
 **Open:** a join's address and a second device's address still enter by announcement and the join's payload only.
-A re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up) says the
-next address by announcement only: the retirement's cut is taken from that device's own lane, and a statement handed
-to the point or queued would land after it.
+A re-key run on a device that does not sign for the circle at that moment: settled on 2026-12-25, "A removal waits until this
+device has caught up" and "A removal while another device signs".
 
 ## 2026-12-07 — A proposal's close counts from an admin or its own proposer; a close this device folded from an admin stays counted (Fable ruled, on Opus's read)
 
@@ -4070,6 +4069,8 @@ read a circle's items yet; when it does, it takes the same rule. Nobody can see 
 
 Limits for a person: changed, What a company's model reads
 
+---
+
 ## 2026-12-25 — What an address said before a re-key binds on the content lanes by its own chain, whatever arrived first (the coordinator ruled)
 
 **Status:** decided; built with this entry.
@@ -4141,6 +4142,60 @@ not reach it, and there was nothing for a person or a bot.
 the filter or the signature.
 
 Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — A removal waits until this device has caught up, and finishes by itself when that comes late
+
+**Status:** built, web and phone.
+
+**Context:** when the removed device was the one that signed for the person, the device in hand takes the signing over and
+signs nothing until it has caught up. The re-key did not wait for that. It moved, and the person key that proves the new
+address was not said yet, so members refused the person at the new address and went on admitting the old one, which the
+removed device holds. It was not repaired while the app stayed open.
+
+**Decision:**
+- The re-key waits for the catch-up before it says anything, at most 15 seconds (`ceremony.rekeyCatchUpWaitMs`).
+- Past that it goes on. At the catch-up the address is said again from the address left, and only then is that one
+  retired, in the same session. Until then nothing owed is said in that circle.
+- The screen says the removal is not finished, in place of "every circle refuses its keys".
+
+**Alternatives:** *Wait without a bound:* with nobody online a removal would never end. *Retire at once and introduce
+later:* the members would hold no address of the person at all.
+
+**Not covered:** a device that is kept and signs for the person: the next entry.
+
+Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-25 — A removal while another device signs: that device says the next address, and retires the old one
+
+**Status:** built, web, phone and the always-on device.
+
+**Context:** spine statements come only from the point, and an always-on device is the point when there is one (2026-10-31).
+A removal run on the phone then said its next address by announcement only, and could not retire the old one before it
+moved: an app closed right after the move left the removed device's address standing until the next start.
+
+**Decision:**
+- The phone does not take the signing over from a device that is kept. It hands the introduction of the next address to it
+  and waits for the answer, at most 8 seconds (`ceremony.introducedByPointWaitMs`); a device that cannot be reached is not
+  waited for.
+- The answer names the signed statement. There the old address stops: the phone signs the retirement with that cut, while the
+  recovery words are in hand, and hands it over too, before it moves.
+- An introduction is good for that short time only. Signed later it would stand past the cut, so nobody signs it then.
+- Between that statement and its own move, the signing device keeps the person's other acts in that circle waiting, as the
+  phone does.
+
+**Alternatives:** *The phone takes the signing over for the removal:* against 2026-10-31, and the two devices could fork the
+chain. *The signing device runs the whole re-key:* it would need the recovery words.
+
+**Not covered:** the signing device is away or silent. The removal goes on as before, with the announcement only, so an app
+closed before its end finishes it at the next start. The validity time is read on two clocks: a signing device whose clock is
+ahead refuses the introduction, with the same result; one whose clock is behind can still sign an introduction that came late,
+and that statement then stands past the old address's end.
+
+Limits for a person: changed, Remove a lost device
 
 ---
 

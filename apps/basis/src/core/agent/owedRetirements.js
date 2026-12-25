@@ -38,12 +38,13 @@ export const OWED_RETIREMENTS_KEY = 'rekey-owed';
  *   true when a member was reached
  * @param {(circleId: string) => Promise<object|null>} a.ownRowOf  this self's own row
  * @param {(kept: {circleId: string, address: string, reveal: object, upTo: string|null, statement?: object}, o?: {asKept: boolean}) => Promise<boolean>} a.sayRetirement
+ * @param {(circleId: string) => boolean} [a.caughtUpIn]  this device holds what was signed there before it took over; until then nothing is said
  * @param {(kept: {circleId: string, address: string}) => Promise<boolean>} a.resendRetirement  one that stands on the lane here, sent
  *   once more as it is; true when a member was reached
  * @param {(pid: string, root: {epoch: number, proofs: object[], to: string[]}) => Promise<boolean>} a.sendRoot  the hand-over; true when every one of `to`
  *   that is still a live device was sent it
  */
-export function createOwedRetirements({ vault, epochOf, nextEpochOf = () => null, circleAddressFor, mayRetire, ownRowOf, introduceAgain, sayRetirement, resendRetirement, sendRoot }) {
+export function createOwedRetirements({ vault, epochOf, nextEpochOf = () => null, circleAddressFor, mayRetire, caughtUpIn = () => true, ownRowOf, introduceAgain, sayRetirement, resendRetirement, sendRoot }) {
   let owed = {};               // persona → { root: { epoch, proofs, to }|null, left: [{ epoch, circleId, address, reveal, upTo, introduced, early?, statement?, ahead? }] }
   const inCeremony = new Set();  // personas whose re-key runs now: it retires by itself, after its rotation
   const said = new Set();        // said since this start, not on the row yet
@@ -72,6 +73,8 @@ export function createOwedRetirements({ vault, epochOf, nextEpochOf = () => null
         if (inCeremony.has(pid)) break;
         const here = circleAddressFor(kept.circleId);
         if (!here || here === kept.address || kept.epoch > (epochOf(pid) ?? Infinity)) continue;
+        // the person key that proves the present address is signed there only once this device has caught up
+        if (!caughtUpIn(kept.circleId)) continue;
         const onRow = async () => {
           const row = await ownRowOf(kept.circleId);
           return { gone: (row?.retiredAddresses ?? []).some((r) => r?.address === kept.address), stands: [row?.circleAddress, ...(row?.circleAddresses ?? [])].includes(here), onLane: (row?.movedAddresses ?? []).some((m) => m?.to === here) };

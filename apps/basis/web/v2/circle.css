@@ -1777,3 +1777,16 @@
 .cc-pick__one[aria-checked="true"] { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
 /* an empty place: grey, upright, no dash */
 .cc-empty { font-size: 14px; font-style: normal; color: var(--ink-soft); margin: 8px 0; }
+
+/* ───────────────── the start: the logo, then its line becomes the bar's edge (web/v2/startScreen.js) ─────────────────
+   The sizes are src/v2/startLine.js's startLogo, in CSS so the logo stands before any script runs: the disc 28% of the
+   screen's shorter side between 72 and 120 points, in the middle; the line 90% of its width at 48/72 of its height,
+   6/72 thick. */
+.start-line { position: fixed; inset: 0; z-index: 1000; pointer-events: auto; } /* takes taps while it hides the screen; startScreen.js lets them through as it fades */
+.start-line__paper { position: absolute; inset: 0; background: var(--paper); }
+.start-line__logo {
+  position: absolute; inset: 0; margin: auto;
+  width: clamp(72px, 28vmin, 120px); height: clamp(72px, 28vmin, 120px);
+}
+.start-line__disc { position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--line); box-sizing: border-box; }
+.start-line__line { position: absolute; background: var(--ink); left: 5%; width: 90%; top: calc(100% * 48 / 72); height: max(2px, calc(100% * 6 / 72)); }

@@ -6086,3 +6086,222 @@ to make that visible in a log without drowning the receive path.
 - `[opts.onUnauthenticated]` `(msg: string) => void` — called once, on the first unchecked frame
 
 **Returns:** `(raw: *, envelope: object) => {ok: boolean, reason: string, claimed: string|null, authenticated: string|string[]|null}`
+
+## `src/wire/fieldCodec.js`
+
+### `b64urlFromBytes`
+
+**Kind:** function · **Import:** `b64urlFromBytes` from `'@onderling/core'`
+
+```js
+b64urlFromBytes(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string} base64url, no padding
+
+### `bytesFromB64url`
+
+**Kind:** function · **Import:** `bytesFromB64url` from `'@onderling/core'`
+
+```js
+bytesFromB64url(s)
+```
+
+@param {string} s base64url, no padding @returns {number[]|null}
+
+### `rawOfB64url`
+
+**Kind:** function · **Import:** `rawOfB64url` from `'@onderling/core'`
+
+```js
+rawOfB64url(str)
+```
+
+The raw bytes of a base64url string, when the string is exactly their encoding; else null.
+
+### `rawOfHex`
+
+**Kind:** function · **Import:** `rawOfHex` from `'@onderling/core'`
+
+```js
+rawOfHex(str)
+```
+
+The raw bytes of a lower-case hex string of even length (an id, an NKN address); else null.
+
+### `hexFromBytes`
+
+**Kind:** function · **Import:** `hexFromBytes` from `'@onderling/core'`
+
+```js
+hexFromBytes(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string} lower-case hex
+
+### `leb`
+
+**Kind:** function · **Import:** `leb` from `'@onderling/core'`
+
+```js
+leb(n)
+```
+
+@param {number} n a non-negative integer @returns {number[]} LEB128
+
+### `unleb`
+
+**Kind:** function · **Import:** `unleb` from `'@onderling/core'`
+
+```js
+unleb(bytes, i)
+```
+
+@returns {[number, number]} the value and the index after it; throws on a truncated or over-long one
+
+### `utf8Bytes`
+
+**Kind:** function · **Import:** `utf8Bytes` from `'@onderling/core'`
+
+```js
+utf8Bytes(str)
+```
+
+@param {string} str @returns {number[]}
+
+### `utf8String`
+
+**Kind:** function · **Import:** `utf8String` from `'@onderling/core'`
+
+```js
+utf8String(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string}
+
+### `writeField`
+
+**Kind:** function · **Import:** `writeField` from `'@onderling/core'`
+
+```js
+writeField(out, tag, bytes)
+```
+
+Append one field to `out`.
+
+### `readFields`
+
+**Kind:** function · **Import:** `readFields` from `'@onderling/core'`
+
+```js
+readFields(bytes, start = 0)
+```
+
+Every field after `start`, in order. Throws on a field that runs past the end (a cut payload is refused whole).
+
+**Returns:** `Array<{tag: number, value: number[]}>`
+
+### `base32FromBytes`
+
+**Kind:** function · **Import:** `base32FromBytes` from `'@onderling/core'`
+
+```js
+base32FromBytes(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string} base32, upper case, no padding
+
+### `bytesFromBase32`
+
+**Kind:** function · **Import:** `bytesFromBase32` from `'@onderling/core'`
+
+```js
+bytesFromBase32(s)
+```
+
+@param {string} s base32 (case ignored) @returns {number[]|null}
+
+### `checksum`
+
+**Kind:** function · **Import:** `checksum` from `'@onderling/core'`
+
+```js
+checksum(bytes)
+```
+
+Fletcher-16 over a body, as two bytes to append: a code cut or altered in transit is refused whole, not read in part
+(a cut between two fields would otherwise still parse).
+
+### `checkedBody`
+
+**Kind:** function · **Import:** `checkedBody` from `'@onderling/core'`
+
+```js
+checkedBody(bytes)
+```
+
+The body without its two checksum bytes, or null when they do not match.
+
+### `packValue`
+
+**Kind:** function · **Import:** `packValue` from `'@onderling/core'`
+
+```js
+packValue(v, out = [], depth = 0)
+```
+
+Pack any JSON value losslessly: a key or an id costs its bytes (raw hex / base64url), a whole number LEB128, the
+rest UTF-8. Whatever is not one of those (a negative or a fractional number) rides as JSON.
+
+**Returns:** `number[]`
+
+### `unpackValue`
+
+**Kind:** function · **Import:** `unpackValue` from `'@onderling/core'`
+
+```js
+unpackValue(bytes)
+```
+
+Read back what `packValue` wrote. Throws on anything else: a cut, an unknown type, a prototype key (someone else's
+bytes never set a decoded object's prototype), trailing bytes.
+
+## `src/wire/inviteWire.js`
+
+### `INVITE_SCHEME`
+
+**Kind:** constant · **Import:** `INVITE_SCHEME` from `'@onderling/core'`
+
+The scheme of a circle invite code; lower case, because Android matches a link's scheme case-sensitively.
+
+### `encodeInviteUri`
+
+**Kind:** function · **Import:** `encodeInviteUri` from `'@onderling/core'`
+
+```js
+encodeInviteUri(payload)
+```
+
+The body is `[format][fields…][checksum: 2 bytes]`.
+
+**Parameters**
+
+- `payload` `object` — the invite object (`encodeMembershipCodeUrl` builds it)
+
+**Returns:** `string` — `onderling-invite://<base32>`
+
+### `decodeInviteUri`
+
+**Kind:** function · **Import:** `decodeInviteUri` from `'@onderling/core'`
+
+```js
+decodeInviteUri(uri)
+```
+
+Read an invite code back into the invite object, or refuse it whole.
+
+**Parameters**
+
+- `uri` `string` — `onderling-invite://<base32>` (the scheme in any case, `:`, `:/` or `/` after it, as a slash parser may leave it), or the bare body
+
+**Returns:** `object|null` — the invite, or null when it is not one (cut, altered, another format)

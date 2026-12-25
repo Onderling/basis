@@ -65,11 +65,16 @@ A phone lost before the test version of 19 December 2026 kept one more key in ea
 With it, it can read on in those circles, also after you removed it. A circle made after that version has no such key.
 
 If the app closes while you are removing a device, the removal can be half done. It finishes by itself, without your
-recovery words, the next time you open the app and another member can be reached. Until then some of your circles may
-still take the lost device for you, and it may read there. If the device you were using never starts again, nothing
-finishes the removal: do it again from another device of yours, with your recovery words. And if another device of yours
-changed something about who is in a circle in the meantime, such as removing someone, that change can be undone when the
-removal finishes. Look, and do it again if so.
+recovery words, the next time you open the app and another member can be reached. In a circle whose members had heard of it
+already, nobody takes the lost device for you any more, also when the device you were using never starts again. It can still
+read what is said there until the circle has a new key, and that takes your own device, or the device of another member who
+manages that circle. In a circle whose members had not heard yet, the lost device can go on reading and writing. If the
+device you were using never starts again, do the removal once more from another device of yours, with your recovery words.
+
+From the moment the first circle has heard, the device you are using has to finish the removal before it can speak for you
+again. It does that when you open the app. If it cannot read what it kept for that, you need your recovery words again on it.
+And if another device of yours was off during the removal and then changed something about who is in a circle, such as removing
+someone, before it heard of it, that change is undone. Look, and do it again if so.
 
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 
@@ -167,6 +172,13 @@ version does not wake a phone whose app is closed: messages come in when you ope
 
 What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
 has it".
+
+## What you share can be copied
+
+What you share in a circle, its members can copy and pass on. Basis cannot take it back. The app says this once, after
+the first message you send in a circle.
+
+What you do: share in a circle what you would tell its members in person.
 
 ## Files in a circle
 

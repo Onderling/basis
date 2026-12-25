@@ -6,8 +6,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createBotCircles, botCircleHandle } from '../src/v2/botCircles.js';
+import { encodeInviteUri } from '@onderling/core';
 
-const invite = (o = {}) => `onderling-invite://${Buffer.from(JSON.stringify({ groupId: 'circle-1', code: 'C0DE', name: 'Huize Rood', rules: { purpose: 'samen boodschappen' }, adminPeerAddr: 'ADMIN', ...o })).toString('base64url')}`;
+const invite = (o = {}) => encodeInviteUri({ groupId: 'circle-1', code: 'C0DE', name: 'Huize Rood', rules: { purpose: 'samen boodschappen' }, adminPeerAddr: 'ADMIN', ...o });
 
 function memRows() {
   const m = new Map();

@@ -51,9 +51,13 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `authorityPubKeyB64Of` | function | [`core.md`](core.md#authoritypubkeyb64of) |
 | `b64decode` | function | [`core.md`](core.md#b64decode) |
 | `b64encode` | function | [`core.md`](core.md#b64encode) |
+| `b64urlFromBytes` | function | [`core.md`](core.md#b64urlfrombytes) |
+| `base32FromBytes` | function | [`core.md`](core.md#base32frombytes) |
 | `Bootstrap` | class | [`core.md`](core.md#bootstrap) |
 | `browses` | function | [`core.md`](core.md#browses) |
 | `buildSkillTopic` | function | [`core.md`](core.md#buildskilltopic) |
+| `bytesFromB64url` | function | [`core.md`](core.md#bytesfromb64url) |
+| `bytesFromBase32` | function | [`core.md`](core.md#bytesfrombase32) |
 | `canonicalDeep` | function | [`core.md`](core.md#canonicaldeep) |
 | `canonicalize` | function | [`core.md`](core.md#canonicalize) |
 | `canPromote` | function | [`core.md`](core.md#canpromote) |
@@ -67,6 +71,8 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `ceremonyCommitment` | function | [`core.md`](core.md#ceremonycommitment) |
 | `ceremonyRevealFacts` | function | [`core.md`](core.md#ceremonyrevealfacts) |
 | `ceremonyRevealMessage` | function | [`core.md`](core.md#ceremonyrevealmessage) |
+| `checkedBody` | function | [`core.md`](core.md#checkedbody) |
+| `checksum` | function | [`core.md`](core.md#checksum) |
 | `CIRCLE_ADDRESS_ANNOUNCE_KIND` | constant | [`core.md`](core.md#circle_address_announce_kind) |
 | `circleAddressAnnouncement` | function | [`core.md`](core.md#circleaddressannouncement) |
 | `circleAddressSigner` | function | [`core.md`](core.md#circleaddresssigner) |
@@ -94,6 +100,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `DataSource` | class | [`core.md`](core.md#datasource) |
 | `DataSourceAccessDeniedError` | class | [`core.md`](core.md#datasourceaccessdeniederror) |
 | `DataSourcePolicy` | class | [`core.md`](core.md#datasourcepolicy) |
+| `decodeInviteUri` | function | [`core.md`](core.md#decodeinviteuri) |
 | `DEFAULT_ORIGIN_WINDOW_MS` | constant | [`core.md`](core.md#default_origin_window_ms) |
 | `DEFAULT_VERIFY_LIMITS` | constant | [`core.md`](core.md#default_verify_limits) |
 | `defineRoleBundle` | function | [`core.md`](core.md#definerolebundle) |
@@ -123,6 +130,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `ed25519KeyPairFromSeed` | function | [`core.md`](core.md#ed25519keypairfromseed) |
 | `ed25519Sign` | function | [`core.md`](core.md#ed25519sign) |
 | `Emitter` | class | [`core.md`](core.md#emitter) |
+| `encodeInviteUri` | function | [`core.md`](core.md#encodeinviteuri) |
 | `envelopeByteLength` | function | [`core.md`](core.md#envelopebytelength) |
 | `envelopeExceedsLimit` | function | [`core.md`](core.md#envelopeexceedslimit) |
 | `EnvelopeTooLargeError` | class | [`core.md`](core.md#envelopetoolargeerror) |
@@ -158,6 +166,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `handleTaskRequest` | function | [`core.md`](core.md#handletaskrequest) |
 | `hashHex` | function | [`core.md`](core.md#hashhex) |
 | `hasRoleBundle` | function | [`core.md`](core.md#hasrolebundle) |
+| `hexFromBytes` | function | [`core.md`](core.md#hexfrombytes) |
 | `hmacBase64Url` | function | [`core.md`](core.md#hmacbase64url) |
 | `homeNetworkKind` | function | [`core.md`](core.md#homenetworkkind) |
 | `ImagePart` | function | [`core.md`](core.md#imagepart) |
@@ -165,6 +174,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `IndexedDBSource` | class | [`core.md`](core.md#indexeddbsource) |
 | `InternalBus` | class | [`core.md`](core.md#internalbus) |
 | `InternalTransport` | class | [`core.md`](core.md#internaltransport) |
+| `INVITE_SCHEME` | constant | [`core.md`](core.md#invite_scheme) |
 | `invokeAgentSkill` | function | [`core.md`](core.md#invokeagentskill) |
 | `invokeWithHop` | function | [`core.md`](core.md#invokewithhop) |
 | `isBackgroundSend` | function | [`core.md`](core.md#isbackgroundsend) |
@@ -181,6 +191,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `isStandardRole` | function | [`core.md`](core.md#isstandardrole) |
 | `isWireRefusal` | function | [`core.md`](core.md#iswirerefusal) |
 | `lastWriteWins` | function | [`core.md`](core.md#lastwritewins) |
+| `leb` | function | [`core.md`](core.md#leb) |
 | `listKnownRoles` | function | [`core.md`](core.md#listknownroles) |
 | `listRoleBundles` | function | [`core.md`](core.md#listrolebundles) |
 | `LiveSyncSkill` | class | [`core.md`](core.md#livesyncskill) |
@@ -222,6 +233,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `ownerRootFingerprint` | function | [`core.md`](core.md#ownerrootfingerprint) |
 | `P` | constant | [`core.md`](core.md#p) |
 | `packSealed` | function | [`core.md`](core.md#packsealed) |
+| `packValue` | function | [`core.md`](core.md#packvalue) |
 | `parentsOf` | function | [`core.md`](core.md#parentsof) |
 | `parseUntrustedJson` | function | [`core.md`](core.md#parseuntrustedjson) |
 | `Parts` | class | [`core.md`](core.md#parts) |
@@ -246,11 +258,14 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `publishes` | function | [`core.md`](core.md#publishes) |
 | `pullPeerList` | function | [`core.md`](core.md#pullpeerlist) |
 | `RAIL_PAYLOAD_FIELDS` | constant | [`core.md`](core.md#rail_payload_fields) |
+| `rawOfB64url` | function | [`core.md`](core.md#rawofb64url) |
+| `rawOfHex` | function | [`core.md`](core.md#rawofhex) |
 | `reachability` | function | [`core.md`](core.md#reachability) |
 | `REACHABILITY_ORACLE_TOPIC` | constant | [`core.md`](core.md#reachability_oracle_topic) |
 | `REACHABILITY_TIERS` | constant | [`core.md`](core.md#reachability_tiers) |
 | `ReachabilityOracle` | class | [`core.md`](core.md#reachabilityoracle) |
 | `ReachabilityTier` | constant | [`core.md`](core.md#reachabilitytier) |
+| `readFields` | function | [`core.md`](core.md#readfields) |
 | `refuseSender` | function | [`core.md`](core.md#refusesender) |
 | `registerCapabilitiesSkill` | function | [`core.md`](core.md#registercapabilitiesskill) |
 | `registerCustomRole` | function | [`core.md`](core.md#registercustomrole) |
@@ -348,6 +363,8 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `TRANSPORT_PRIORITY` | constant | [`core.md`](core.md#transport_priority) |
 | `TrustRegistry` | class | [`core.md`](core.md#trustregistry) |
 | `TunnelSessions` | class | [`core.md`](core.md#tunnelsessions) |
+| `unleb` | function | [`core.md`](core.md#unleb) |
+| `unpackValue` | function | [`core.md`](core.md#unpackvalue) |
 | `unregisterCustomRole` | function | [`core.md`](core.md#unregistercustomrole) |
 | `unregisterRoleBundle` | function | [`core.md`](core.md#unregisterrolebundle) |
 | `UNSAFE_JSON_KEYS` | constant | [`core.md`](core.md#unsafe_json_keys) |
@@ -355,6 +372,8 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `useSecretbox` | function | [`core.md`](core.md#usesecretbox) |
 | `useSignatureEquation` | function | [`core.md`](core.md#usesignatureequation) |
 | `useSigningEquation` | function | [`core.md`](core.md#usesigningequation) |
+| `utf8Bytes` | function | [`core.md`](core.md#utf8bytes) |
+| `utf8String` | function | [`core.md`](core.md#utf8string) |
 | `validateMnemonic` | function | [`core.md`](core.md#validatemnemonic) |
 | `verifyAddressPossession` | function | [`core.md`](core.md#verifyaddresspossession) |
 | `verifyCeremonyReveal` | function | [`core.md`](core.md#verifyceremonyreveal) |
@@ -378,6 +397,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `WIRE_VERSION` | constant | [`core.md`](core.md#wire_version) |
 | `wireAccepted` | function | [`core.md`](core.md#wireaccepted) |
 | `wireDeviceId` | function | [`core.md`](core.md#wiredeviceid) |
+| `writeField` | function | [`core.md`](core.md#writefield) |
 
 ### From `@onderling/transports`
 

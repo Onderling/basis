@@ -178,8 +178,14 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     return Number.isInteger(v?.epoch) && v.epoch >= 0 && seed instanceof Uint8Array && seed.length === 32 ? { epoch: v.epoch, seed } : null;
   };
   let previousRoot = rootOf(slot?.previous);
+  // THE NEXT ROOT: the one a running re-key moves this persona to, kept from before its first introduction until the
+  // move. From that moment the members may hold the address left as retired, so an app closed in between must be able to
+  // finish the move at its next start, without the phrase. In the one slot, so that the move is one write: a torn one
+  // cannot leave a retired present root and no next.
+  let nextRoot = rootOf(slot?.next);
   const slotOf = (root) => JSON.stringify({
     epoch: root.epoch, seed: seedToString(root.seed),
+    ...(nextRoot && nextRoot.epoch > root.epoch ? { next: { epoch: nextRoot.epoch, seed: seedToString(nextRoot.seed) } } : {}),
     ...(previousRoot ? { previous: { epoch: previousRoot.epoch, seed: seedToString(previousRoot.seed) } } : {}),
   });
   let circleRoot = await (async () => {
@@ -281,10 +287,25 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     }
     circleRoot = { epoch, seed };
     circleSeed = seed;
+    if (!seek && nextRoot && nextRoot.epoch <= epoch) nextRoot = null;
     circleIdentities.clear();
     circleAddresses.clear();
     return true;
   };
+
+  const writeNext = async (next) => {
+    const before = nextRoot;
+    nextRoot = next;
+    try { await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf(circleRoot)); } catch (err) { nextRoot = before; throw err; }
+  };
+  /** Kept before the first introduction of a re-key; `switchCircleRoot` promotes it. Never at or below the present root. */
+  const keepNextRoot = async ({ epoch, seed }) => {
+    if (!circleRoot || !Number.isInteger(epoch) || epoch <= circleRoot.epoch || !(seed instanceof Uint8Array) || seed.length !== 32) return false;
+    await writeNext({ epoch, seed });
+    return true;
+  };
+  /** Given up: its address is retired, or the person moved past it on another device. */
+  const dropNextRoot = async () => { if (nextRoot) await writeNext(null); };
 
   /** The root a seek found its members at is kept: written to the slot, as a re-key's is. */
   const keepCircleRoot = async () => { if (circleRoot) await vault.set(CIRCLE_ROOT_VAULT_KEY, slotOf(circleRoot)); };
@@ -297,7 +318,8 @@ export async function createPersonaRuntime({ profileId = 'default', ownerRoot = 
     // read live: a re-key moves both
     get circleSeed() { return circleSeed; },
     get circleRoot() { return circleRoot; },
-    switchCircleRoot, keepCircleRoot,
+    get nextRoot() { return nextRoot; },
+    switchCircleRoot, keepCircleRoot, keepNextRoot, dropNextRoot,
     // the address, signing identity and address signer under the previous root, per circle (null without one): listened
     // at, and spoken from only to hand a member over (realAgent: `formerCircleAddressFor`)
     previousCircleAddressFor: (circleId) => (previousRoot ? deriveCircleAddress(previousRoot.seed, circleId) : null),

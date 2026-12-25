@@ -447,6 +447,12 @@
       "doc": "The one button on the caretaker notice. Tapping it emits the caretaker’s own signed statement (the acknowledgeCaretaker op), which is what stops the notice repeating. The device must never sign on render: the whole value of the signature is that it means the person SAW it, not that a screen was drawn."
     }
   },
+  "sharing": {
+    "can_be_copied": {
+      "text": "Wat je in een kring deelt, kunnen de leden kopiëren en doorgeven. Basis kan het niet terughalen.",
+      "doc": "Said once, in the conversation, after the first line this person shared in any circle; to them alone (shareNotice.js). One line on how sharing works, instead of a notice per feature. The limits page says the same. Wording by Frits, 2026-12-25."
+    }
+  },
   "membership": {
     "you_were_removed": {
       "text": "Je bent geen lid meer van deze kring. Een beheerder heeft je verwijderd. Wat er al stond blijft van jou en kun je hier blijven lezen; nieuwe berichten komen niet meer binnen.",
@@ -12550,6 +12556,16 @@
     "tab_make": {
       "text": "Maken",
       "doc": "The assistant panel's second tab: what the person pinned and their own acts (a note, an appointment, feedback), each opening its form."
+    }
+  },
+  "qrCode": {
+    "dense": {
+      "text": "Deze code is dicht: een camera kan hem missen. Stuur de link, toon de code groter, of zet het scherm feller.",
+      "doc": "Under any QR code whose version is above 15 (both shells, qrFit.js): the person showing it is told a camera may miss it, with the ways out."
+    },
+    "too_big": {
+      "text": "Deze code bevat te veel om te tekenen. Stuur de link.",
+      "doc": "Instead of a QR code that cannot be drawn at all (both shells, qrFit.js), e.g. add a device with many circles."
     }
   },
   "window": {

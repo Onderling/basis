@@ -1,8 +1,8 @@
 /**
  * A REVOKE THAT IS CUT OFF, WITH A SECOND DEVICE THAT STAYS. The phone revokes the laptop and its app closes right after its
- * address moved: nothing is handed over, rotated or retired yet, and the phrase is gone. The next start finishes it in
- * order. The person's box takes the next root BEFORE the old address is retired (it stands at that address), and the
- * laptop is out. Bea is an admin too: her device rotates as well when it hears the retirement.
+ * address moved: nothing is rotated yet, and the phrase is gone. The person's box took the next root BEFORE the old address was
+ * retired (it stands at that address), and both went out before the move. The next start does the rest, and the laptop is
+ * out. Bea is an admin too: her device rotates as well when it hears the retirement.
  */
 import { describe, it, expect } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -15,6 +15,7 @@ import { openSealed, newPod } from './support/restoredOwner.js';
 import { enrolFull } from './support/enrolFull.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
+import { KEY_STATEMENT_BROADCAST } from '../src/v2/keyRail.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
 const strategy = (node, G) => strategyFromKeyLog({ events: node.keyEventStore.list(G), groupId: G, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(G).privateKey });
@@ -71,7 +72,11 @@ async function cutOff({ introduced = true } = {}) {
     if (!introduced) expect(thrown, 'the introduction never threw').toBeGreaterThan(0);
     if (introduced) expect(await until(async () => ((await rowAt(bea)).circleAddresses.includes(now) ? true : null), { timeout: 15_000, step: 100 }), 'Bea knows the next address').toBe(true);
     else expect((await rowAt(bea)).circleAddresses, 'Bea does not know the next address').not.toContain(now);
-    expect([box.agent.circleAddressFor(G), await retiredAt(bea)], 'nothing is handed over or retired yet').toEqual([old, false]);
+    // both went out before the move, the root first; where nobody heard of the next address, the old one is not retired
+    if (introduced) {
+      expect(await until(async () => ((await retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
+      expect(await until(() => (box.agent.circleAddressFor(G) === now ? true : null), { timeout: 30_000, step: 100 }), 'the box took the next root').toBe(true);
+    } else expect(await retiredAt(bea), 'retired while nobody was told the next address').toBe(false);
     await teardown(phone);
 
     /** The app started again on the same storage, not connected yet. */
@@ -111,7 +116,7 @@ async function cutOff({ introduced = true } = {}) {
 }
 
 describe('a revoke cut off right after the move, with a second device that stays', () => {
-  it('the next start hands the box the next root, rotates and retires the old address; the box goes on, the laptop reads nothing new', async () => {
+  it('the next start rotates; the box goes on, the laptop reads nothing new', async () => {
     const c = await cutOff();
     try {
       const again = await c.start(); await c.connect(again);
@@ -130,18 +135,48 @@ describe('a revoke cut off right after the move, with a second device that stays
     } finally { await c.close(); }
   }, 300_000);
 
-  it('THE COST: what the box signed at the old address after the phone was cut off is undone when the retirement folds', async () => {
+  it('Bea hears the rotation before she knows the address that signed it: once the address is announced she gets it, without a restart', async () => {
+    const c = await cutOff({ introduced: false });
+    try {
+      const { bea, G, now } = c;
+      // the announcements of an address wait at Bea's door; everything else goes in
+      const deliver = bea._routerRef.fn; const waiting = []; let holding = true; let early = 0;
+      bea._routerRef.fn = (env) => {
+        const p = env?.payload;
+        if (holding && p?.subtype === 'circle-address-announce') { waiting.push(env); return undefined; }
+        if (holding && p?.subtype === KEY_STATEMENT_BROADCAST && p.event?.body?.author === now) early += 1;
+        return deliver(env);
+      };
+      // …and what the next address itself sends her does not arrive: an envelope refused for its key would ask for all of it
+      const relay = c.relay.meddle();
+      relay.set('drop', { sentBy: now, sentTo: bea.agent.circleAddressFor(G) });
+      // what her device asks the circle again for something it refused, as the shells hand it the pull
+      let askedAgain = 0;
+      bea.agent.setCatchUpAfterRefusal((circleId) => { if (circleId === G && !holding) askedAgain += 1; return bea.pullLanes(circleId); });
+      const again = await c.start(); await c.connect(again);
+      expect(await until(() => (early > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation reached Bea first').toBe(true);
+      expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
+      expect((await c.rowAt(bea)).circleAddresses ?? [], 'Bea does not know the next address yet').not.toContain(now);
+      expect(relay.counts().dropped, 'the next address spoke to her itself').toBeGreaterThan(0);
+      holding = false; relay.set('pass');
+      for (const env of waiting) await deliver(env);
+      expect(await until(() => (askedAgain > 0 ? true : null), { timeout: 15_000, step: 50 }), 'her device never asked the circle again').toBe(true);
+      await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('what the box signs while the phone is gone counts, and still does when the phone is back: it stands at the next address', async () => {
     const c = await cutOff();
     try {
       const { box, bea, cas, G } = c;
+      const casIsAdmin = async () => (await c.rowAt(bea, cas))?.role === 'admin';
       await box.agent.spinePoint.claim();
       const done = await box.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: cas.pubKey, role: 'admin' });
       expect(done?.error ?? null, JSON.stringify(done)).toBeNull();
-      expect(await until(async () => ((await c.rowAt(bea, cas))?.role === 'admin' ? true : null), { timeout: 20_000, step: 200 }), 'the box\'s act stands at Bea before the phone is back').toBe(true);
+      expect(await until(async () => ((await casIsAdmin()) ? true : null), { timeout: 30_000, step: 200 }), 'the box\'s act stands at Bea before the phone is back').toBe(true);
       const again = await c.start(); await c.connect(again);
-      expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 200 })).toBe(true);
-      expect(await until(async () => ((await c.rowAt(bea, cas))?.role !== 'admin' ? true : null), { timeout: 10_000, step: 200 }), 'the act past the cut is refused').toBe(true);
-      expect((await c.rowAt(bea, cas)), 'Cas is still a member').toBeTruthy();
+      await c.finished(again);
+      expect(await casIsAdmin(), 'undone by the phone\'s second retirement').toBe(true);
     } finally { await c.close(); }
   }, 300_000);
 });

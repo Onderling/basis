@@ -8,16 +8,16 @@
 
 const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
+const { execFileSync } = require('child_process');
+const path = require('path');
 
 let peer = null;
 
-/** The invite with its admin address replaced by one nobody holds (base64url JSON after the scheme). */
+/** The invite with its admin address replaced by one nobody holds (read and written by the app's own codec, in a node
+ *  process of its own: Detox's Jest refuses a dynamic import of the ES-module codec). */
 function unansweredInvite(uri) {
-  const PREFIX = 'onderling-invite://';
-  const body = uri.slice(PREFIX.length);
-  const inv = JSON.parse(Buffer.from(body.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
-  inv.adminPeerAddr = `nobody-${Date.now().toString(36)}`;
-  return PREFIX + Buffer.from(JSON.stringify(inv), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const script = path.join(__dirname, 'support', 'unansweredInvite.mjs');
+  return execFileSync(process.execPath, [script, uri], { encoding: 'utf8' }).trim();
 }
 
 describe('a join whose redeem gets no answer', () => {

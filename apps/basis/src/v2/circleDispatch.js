@@ -34,8 +34,11 @@ import { splitRecentTurns } from './circleMemory.js';
  * @param {(cmd:{opId:string,args:object,appOrigin?:string}) => object[]} [a.expand]  a door's rewrite of a chosen op
  *        into the ops it stands for (a household bot: one add per thing named) — the gate's and the model's alike
  * @param {(ctx:object) => any} [a.onSlow]  the model route is slow and retrying: tell the person to wait (their turn's ctx)
+ * @param {(ctx:object) => boolean|Promise<boolean>} [a.wordsStay]  can somebody outside read this turn's route? Then other
+ *        people's words (the looked-up items, the turns that are not the person's own, a read handed back) are not sent,
+ *        unless the person said so for this turn (`ctx.sendOnce`); `onNoMatch` then says `held: true`
  */
-export function createCircleDispatch({ catalogue, policy, userDefault, llmProviders, interpret, dispatch, postToCircle, onUnhandled, onNoMatch, onLlmUnavailable, dispatchSlash = true, gate, botName = 'assistant', recentTurns, peek = null, expand = null, onSlow = null }) {
+export function createCircleDispatch({ catalogue, policy, userDefault, llmProviders, interpret, dispatch, postToCircle, onUnhandled, onNoMatch, onLlmUnavailable, dispatchSlash = true, wordsStay = null, gate, botName = 'assistant', recentTurns, peek = null, expand = null, onSlow = null }) {
   if (typeof dispatch !== 'function') {
     throw new Error('createCircleDispatch: dispatch is required');
   }
@@ -130,9 +133,17 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
 
         // The turn needs free-text UNDERSTANDING → the LLM, but only if smart chat is available.
         if (llm) {
+          const outside = typeof wordsStay === 'function' && await wordsStay(ctx) === true;
+          const stay = outside && ctx?.sendOnce !== true;
+          let held = false;   // something of the circle's was kept from the model in this turn
+          if (stay && Array.isArray(context) && context.length) { held = true; context = undefined; }
+          const noMatch = async (opts) => { if (typeof onNoMatch === 'function') await onNoMatch(modelText, ctx, held ? { ...opts, held: true } : opts); };
           // Conversation memory, so follow-ups ("en schoenen ook", "that one") resolve against what was just said:
           // the member's and the assistant's turns as messages, an op's result as a context line.
-          const remembered = splitRecentTurns(typeof recentTurns === 'function' ? (recentTurns() || []) : []);
+          const turnsOf = (o) => (typeof recentTurns === 'function' ? (recentTurns(o) || []) : []);
+          const turns = stay ? turnsOf({ ownOnly: true }) : turnsOf();
+          if (stay && turnsOf().some((l) => !turns.includes(l))) held = true;
+          const remembered = splitRecentTurns(turns);
           if (remembered.context.length) context = [...remembered.context, ...(Array.isArray(context) ? context : [])];
           // Part D — scope the LLM's tool list to the circle's apps. Gate/dispatch unaffected.
           const scopedCatalogue = scopeCatalogueToApps(getCatalogue(), circlePolicy?.apps);
@@ -161,13 +172,14 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
             const again = await interpret(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context: [...(Array.isArray(context) ? context : []), NO_CLAIM_RETRY], history }).catch(() => null);
             if (again && (again.opId || (typeof again.reply === 'string' && again.reply && !claimsResult(again.reply)))) cmd = again;
             else {
-              if (typeof onNoMatch === 'function') await onNoMatch(modelText, ctx, { notDone: true });
+              await noMatch({ notDone: true });
               return { via: 'llm-not-done' };
             }
           }
-          if (cmd && cmd.opId && typeof peek === 'function' && !(Array.isArray(cmd.more) && cmd.more.length) && isRead(scopedCatalogue, cmd.opId)) {
+          // where the words stay, the read is shown to the person and the model never sees it
+          if (!stay && cmd && cmd.opId && typeof peek === 'function' && !(Array.isArray(cmd.more) && cmd.more.length) && isRead(scopedCatalogue, cmd.opId)) {
             const seen = await Promise.resolve(peek({ opId: cmd.opId, args: cmd.args ?? {} }, through(ctx, 'model'))).catch(() => null);
-            const line = readLine(cmd, seen);
+            const line = readLine(cmd, seen, { itemsOnly: outside });
             if (line) {
               const history = Array.isArray(ctx?.history) ? ctx.history : (remembered.history.length ? remembered.history : undefined);
               const again = await interpret(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context: [...(Array.isArray(context) ? context : []), line, READ_THEN_ACT], history }).catch(() => null);
@@ -181,7 +193,7 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
               if (m && m.opId) for (const c of expanded({ opId: m.opId, args: m.args && typeof m.args === 'object' ? m.args : {} })) await dispatch(c, through(ctx, 'model'));
             }
             // The turn was cut (the per-turn cap, or a call the output cut off): ask the member for the rest.
-            if (cmd.partial && typeof onNoMatch === 'function') await onNoMatch(modelText, ctx, { partial: true });
+            if (cmd.partial) await noMatch({ partial: true });
             return { via: 'llm', cmd };
           }
           // The LLM ran but mapped the message to NO tool. If it spoke a conversational reply (a clarifying
@@ -189,7 +201,7 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
           // shell falls back to its generic "couldn't turn that into an action" via onNoMatch.
           const reply = cmd && typeof cmd.reply === 'string' && cmd.reply ? cmd.reply : null;
           const partial = !reply && cmd?.partial === true;   // every call was cut off: ask for it again
-          if (typeof onNoMatch === 'function') { await onNoMatch(modelText, ctx, reply ? { reply } : partial ? { partial: true } : undefined); return reply ? { via: 'llm-reply', reply } : { via: 'llm-nomatch' }; }
+          if (typeof onNoMatch === 'function') { await noMatch(reply ? { reply } : partial ? { partial: true } : undefined); return reply ? { via: 'llm-reply', reply } : { via: 'llm-nomatch' }; }
           // couldn't map it to a command → fall through to the sink.
         } else {
           // Smart chat is OFF (not configured / circle opted out). The bot was addressed with free text the
@@ -253,10 +265,12 @@ function isRead(catalogue, opId) {
 }
 
 /** A read's result as one context line for the model: its entries by id and words, or the result itself, short. */
-function readLine(cmd, reply) {
+// `itemsOnly`: a reply that is not a list says who wrote or did what in its fields, so an outside route never gets it
+function readLine(cmd, reply, { itemsOnly = false } = {}) {
   const p = reply && typeof reply === 'object' && 'payload' in reply ? reply.payload : reply;
   if (p == null) return null;
   const items = Array.isArray(p?.items) ? p.items : null;
+  if (itemsOnly && !items) return null;
   const body = items
     ? (items.length ? items.slice(0, 40).map((it) => `[${it?.id ?? '?'}] ${it?.label ?? it?.text ?? it?.title ?? ''}`).join('; ') : '(nothing)')
     : JSON.stringify(p).slice(0, 600);

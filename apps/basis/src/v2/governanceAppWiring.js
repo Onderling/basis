@@ -19,6 +19,7 @@ import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests } from '@onderling/item-store';
 import { governanceManifest, GOVERNANCE_LANE } from './governanceManifest.js';
 import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
+import { keepLinesOfTheAddressLeft } from './linesOfTheAddressLeft.js';
 import { MEMBERSHIP_LANE } from './membershipManifest.js';
 import { KEY_LANE } from './keyManifest.js';
 import { ITEMS_LANE } from './itemsManifest.js';
@@ -63,6 +64,7 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
   // refused as "unverifiable key-ref binding" wherever a composition relied on the default
   // (found 2026-08-20 while putting rules-updates on this lane; the harness had been supplying
   // the binding explicitly, which is why node repros passed).
+  const left = keepLinesOfTheAddressLeft();   // refused for now: a retired address's statement that came before what proves it
   const rail = makeCircleEntryRail({
     mayChain,
     eventLog,
@@ -73,8 +75,9 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
     declaredKinds: GOVERNANCE_RAIL_KINDS,
     // …and a REPORT statement lands only as its rule says (`reportLane.js`): a filed report's `by` is its author, a
     // resolution's author an admin — checked here, at ingest, so a live fan and a catch-up batch are held to it alike
-    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill), callSkill, adminsOf),
+    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting }), callSkill, adminsOf),
   });
+  if (rail) left.on(rail);
   // A FORKED KEY'S ACTS ON OTHERS (forkedKeyActs.js): the rules and settings lanes judge what a key signed by its causal
   // place against the forks it made on EITHER lane, so this rail reads the membership lane beside its own (read only,
   // over the same device log, with that lane's own binding rule). Never from inside a roster read: it reads the roster.

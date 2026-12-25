@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   lookNow, lookSettingsFrom, lookChoiceModel, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY, personColour, LOOKS,
-  resolveThemeName,
+  resolveThemeName, APPEARANCE_OP, THEME_PARAM_KEY,
 } from '@onderling-app/basis';
 
 describe('the looks, as the phone imports them', () => {
@@ -14,6 +14,8 @@ describe('the looks, as the phone imports them', () => {
     for (const f of [lookNow, lookSettingsFrom, lookChoiceModel, personColour]) expect(typeof f).toBe('function');
     expect(LOOK_PARAM_KEY).toBe('display.look');
     expect(LOOK_EVENING_PARAM_KEY).toBe('display.lookEvening');
+    expect(APPEARANCE_OP).toBe('setAppearance');
+    expect(THEME_PARAM_KEY).toBe('display.theme');
   });
 
   it('the theme the phone builds: light or dark from the preference, the look and the accent from lookNow', () => {

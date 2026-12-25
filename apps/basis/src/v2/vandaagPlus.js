@@ -3,6 +3,7 @@
  * scope: carried to their other devices, never to a circle's members). One model both shells paint: the acts, their
  * fields, and the op each compiles to through the waist. Moving one into a circle later is the existing share act.
  */
+import { appearanceWords } from './appearance.js';
 import { OWN_DEVICES_SCOPE } from './grantsManifest.js';
 import { getActiveScreen } from './userScreens.js';
 import { readDayAndTime } from '../forms/parseDate.js';
@@ -499,6 +500,10 @@ export function plusCardLabel(t, to) {
  * @returns {{question: string, labelFor: (to: object) => string}}
  */
 export function plusCardWords(card, { t } = {}) {
+  // an act that was done already: what it did, and the button that puts it back
+  if (card?.undo) return { question: card.said, labelFor: () => t('circle.vandaag.plus_undo') };
+  // a setting of this conversation the model picked: what would change, never only that something would
+  if (card?.setting) return { question: t(`circle.vandaag.plus_setting_ask.${card.setting}_${card.value}`), labelFor: () => t('circle.confirm.accept') };
   const to = Array.isArray(card?.to) ? card.to : [];
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
   if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };
@@ -541,7 +546,14 @@ export function plusAnswerLineShown(said, turns = []) {
   return !(last && String(last.text ?? '').trim() === String(said).trim());
 }
 
+/** The card's other button: leave things as they are. After an act that was done already that means keeping it. */
+export function plusCardNoLabel(card, { t }) {
+  return t(card?.undo ? 'circle.vandaag.plus_keep' : 'circle.confirm.cancel');
+}
+
 export function plusDoneLine(result, { opId, args = {}, t } = {}) {
+  const looks = appearanceWords(result, { t });
+  if (looks) return looks;
   const said = replyLine(result, { opId, args, t });
   // ANY read that answers items (a list's entries, the own agenda's appointments, …) is said by its name and its lines,
   // empty as "nothing on it": a read the "+" ran never ends in "could not read that"

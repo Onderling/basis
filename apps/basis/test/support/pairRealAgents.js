@@ -259,7 +259,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // circleAddress roster rows, so the DEFAULT binding here resolves through the live in-process node
   // registry: it asks the claimed member's OWN agent for its circle key and compares — the same fact a
   // roster row attests, established through the test process's omniscience instead of the announce flow.
-  // A test probing binding FAILURE overrides with `verifyChatBinding`.
+  // A test probing binding FAILURE overrides with `verifyChatBinding`; `'production'` leaves the rail its own.
   const rosterBinding = rosterBindingVerifier(callSkill);
   const chatRail = makeChatRail({
     // the restore's hold, as the agent's own lane asks it: a restored node signs no line until its history answered
@@ -268,7 +268,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     circleIdentityFor: agent.circleIdentityFor,
     myRef: agent.identity.chat.pubKey,
     callSkill,
-    verifyBinding: verifyChatBinding ?? (async (q) => {
+    verifyBinding: verifyChatBinding === 'production' ? null : verifyChatBinding ?? (async (q) => {
       const { author, ref, circleId } = q ?? {};
       // MEMBERSHIP FIRST, from the circle's own record — the same question production's verifier
       // asks. A binding is two facts: this key belongs to this ref, AND this ref belongs to this

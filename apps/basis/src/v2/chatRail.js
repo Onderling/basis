@@ -29,6 +29,7 @@ import { entryKindRegistryFromManifests, toEventLogItem, kindWakes } from '@onde
 import { cardForCircleWire } from '@onderling/kring-host/circleBroadcast';
 import { chatManifest, CHAT_LANE } from './chatManifest.js';
 import { rosterBindingVerifier } from './membershipRail.js';
+import { keepLinesOfTheAddressLeft } from './linesOfTheAddressLeft.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
 import { DELIVERY_WAITING_ENTRY, HELD_FOR_HISTORY, isHeldLine } from './deliveryState.js';
 import { MEMBERSHIP_LANE } from './membershipManifest.js';
@@ -69,7 +70,8 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     throw new Error('chatRail: an eventLog with query + append is required');
   }
   if (typeof circleIdentityFor !== 'function') return null;
-  const bindingOkForeign = verifyBinding ?? rosterBindingVerifier(callSkill);
+  const left = keepLinesOfTheAddressLeft();   // refused for now: a retired address's line that came before what proves it
+  const bindingOkForeign = verifyBinding ?? rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting });
   /**
    * Whether the restore's hold keeps a line written here for now: until this circle's chat history answered (to chain from
    * the real head), AND its membership did. A restored member list is as old as the recovery file, so a line sent on the
@@ -105,12 +107,12 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
   };
 
   /** Is `author` (a circle key) genuinely `ref`'s key IN this circle? Self-binding, else the roster rows. */
-  async function bindingOk(author, ref, circleId) {
+  async function bindingOk(author, ref, circleId, hash) {
     try {
       const mine = await circleIdentityFor(circleId);
       if (mine?.pubKey === author) return refIn(circleId) === ref;
     } catch { /* fall through to the foreign resolver */ }
-    try { return !!(await bindingOkForeign({ author, ref, circleId })); } catch { return false; }
+    try { return !!(await bindingOkForeign({ author, ref, circleId, hash })); } catch { return false; }
   }
 
   /**
@@ -218,7 +220,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     if (!CHAT_RAIL_KINDS.includes(b.kind)) return { ok: false, reason: `undeclared kind: ${b.kind}` };
     const ref = b.payload?.authorRef;
     if (typeof ref !== 'string' || !ref) return { ok: false, reason: 'missing authorRef' };
-    if (!(await bindingOk(b.author, ref, circleId))) return { ok: false, reason: 'unverifiable key-ref binding' };
+    if (!(await bindingOk(b.author, ref, circleId, b.hash))) return { ok: false, reason: 'unverifiable key-ref binding' };
     return { ok: true, body: b };
   }
   // NOTE (2026-09-17): `ingest` repeats `verify`'s gate inline rather than awaiting it. Routing it through the
@@ -232,7 +234,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     const ref = b.payload?.authorRef;
     if (typeof ref !== 'string' || !ref) return { ok: false, reason: 'missing authorRef' };
     // The roster binding doubles as the EVICTION gate: no roster row → no landing.
-    if (!(await bindingOk(b.author, ref, circleId))) return { ok: false, reason: 'unverifiable key-ref binding' };
+    if (!(await bindingOk(b.author, ref, circleId, b.hash))) return { ok: false, reason: 'unverifiable key-ref binding' };
     const msgId = typeof b.payload.msgId === 'string' && b.payload.msgId ? b.payload.msgId : b.subject;
     if (typeof msgId !== 'string' || !msgId) return { ok: false, reason: 'missing msgId' };
     const existing = findEntry(msgId);
@@ -302,7 +304,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     return out;
   }
 
-  return { entryKind: CHAT_LANE, appendMessage, signEntry, signHeld, ingest, verify, storedStatements, statementsAsArrived, hasEntry, checkSigned, checkEntry };
+  return left.on({ entryKind: CHAT_LANE, appendMessage, signEntry, signHeld, ingest, verify, storedStatements, statementsAsArrived, hasEntry, checkSigned, checkEntry });
 }
 
 /**

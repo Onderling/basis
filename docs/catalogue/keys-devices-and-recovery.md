@@ -186,8 +186,12 @@ person's, and whether the device's lock lets the words be shown, are decided onc
 
 ## Key versions an address signed before its retirement
 
-- A retired address binds on most lanes by position only: what landed on a device before the retirement did. The key
-  lane adds one rule: a version a retired address signed also binds when a version signed by a live address builds on
+- A retired address binds what landed on a device before the retirement did. On chat, items, rules and votes it also binds
+  what the address provably signed before it stopped, whatever arrived first: the retirement's last membership statement
+  names its last statement on each of those lanes, and its own chain leads back from there. A line that comes before that
+  proof is kept in memory and judged again. Lives in `apps/basis/src/v2/retiredContentCut.js`, `keptToJudgeAgain.js` and
+  `linesOfTheAddressLeft.js`; proven by `test/oldAddressActsReachTheOneAway.test.js` and `test/v2/retiredContentCut.test.js`.
+  The key lane adds one rule of its own: a version a retired address signed also binds when a version signed by a live address builds on
   it (through its parents). So a member whose catch-up brings the retirement before the key lane, and a device that
   hears its own rotations late, still hold every key the circle sealed with. A version the old address signs after its
   retirement has nothing live built on it, so it never binds, and it does not make the old chain a fork. One refused

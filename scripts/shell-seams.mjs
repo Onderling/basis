@@ -43,6 +43,9 @@ export const SEAMS = Object.freeze([
   // THE LOOK AND THE PERSON'S COLOUR: both painting shells resolve the look (Cool · Neutral · Warm, one step warmer in
   // the evening) and the accent from the header avatar's self through the one shared decision; the box paints nothing
   { id: 'look-and-own-colour', shells: ['web', 'mobile'], pattern: /headerColourSeed\(/, why: 'without it a shell paints the standard look in the text colour, whatever the person chose, and its accent is nobody\'s' },
+  // THE START: the logo's line becomes the tab bar's edge (src/v2/startLine.js); each shell lands it when its bar is
+  // first painted. The box paints nothing.
+  { id: 'start-line-lands-on-the-bar', shells: ['web', 'mobile'], pattern: /landStartLine\(/, why: 'without it the start\'s logo waits out its whole wait over the first screen, and the line never becomes the bar\'s edge' },
   { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).

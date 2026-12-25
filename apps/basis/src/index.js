@@ -406,6 +406,8 @@ export {
   EVENING_UNTIL_PARAM_KEY, normalizeLook, personColour, isEvening, lookAt, palette, lookChoiceModel, lookNow,
   lookSettingsFrom, headerColourSeed,
 } from './v2/looks.js';
+// the start: the logo, then its line becomes the tab bar's edge (both shells paint it from this)
+export { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from './v2/startLine.js';
 export { buildMijViewModel } from './v2/personaView.js';
 export { loadMijModel } from './v2/mijLoader.js';
 export { offeringKeyFor } from './v2/offeringKey.js';

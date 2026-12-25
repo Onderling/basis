@@ -314,6 +314,7 @@ import CircleRulesScreen from './CircleRulesScreen.js';
 import { changeRulesDoor, readCircleRules, rulesForSave } from '../../../../basis/src/v2/governanceDoors.js';
 import CircleRulesConsentScreen from './CircleRulesConsentScreen.js';
 import CircleTabBar, { PlusDialButtons } from './CircleTabBar.js';
+import { landStartLine } from '../../rn/StartLineCover.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY } from '../../../../basis/src/v2/plusDial.js';
 import CircleScreenView from './CircleScreenView.js';
 import PersonaButton from './PersonaButton.js';
@@ -517,6 +518,7 @@ function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, 
   // Advanced tab was where that showed; the frame is where it belongs, because a screen should not have
   // to remember to paint the ground it did not choose to stand on.
   const theme = useTheme();
+  const barRef = useRef(null);
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.paper }}>
       <View style={{ flex: 1 }}>{children}</View>
@@ -533,7 +535,10 @@ function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, 
       ) : null}
       <PlusDialButtons plus={plus} />
       {plusSheet}
-      <CircleTabBar active={active} onSelect={onSelect} badges={badges} hasMesh={hasMesh} plus={plus} />
+      {/* the bar laid out: the start's line lands on its top edge (once per start, StartLineCover.js) */}
+      <View ref={barRef} onLayout={() => barRef.current?.measureInWindow?.((x, y) => landStartLine(y))} collapsable={false}>
+        <CircleTabBar active={active} onSelect={onSelect} badges={badges} hasMesh={hasMesh} plus={plus} />
+      </View>
     </View>
   );
 }

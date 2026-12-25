@@ -440,6 +440,9 @@ export function createPlusDoor({
   const commands = createComposerCommands({ kind: 'own', catalogue: cat });
 
   const engine = createAssistantEngine({
+    // the own place's own apps: with none named the dispatcher keeps a circle's default apps, and what only the own place
+    // has (how the app looks, the conversation's settings) never reached the model
+    policy: { llmTool: llm ? 'local' : 'off', apps: Object.keys(manifestsByOrigin) },
     catalogue: cat, catalogueFor: () => cutFor(turnCeiling), lang, llm: guardedLlm, interpret, collectMs: 0, dispatchSlash: false, gateRules: [], promptLines: [...OWN_PLACE_LINES],
     // a line about one family gets that family's tools (the own note's too); no family is kept regardless here
     // the read of the turn before, if any (one turn only)

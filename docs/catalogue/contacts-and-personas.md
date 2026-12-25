@@ -71,11 +71,17 @@ catalogue's baseline and moves here as it is written up.
   the person answers; Contacten names them from the card their turn carried (`nameLinkOpeners`). Reachable by a link
   lasts as long as the link: an opener the person never answered is a requester again once the link's row expires
   (30 days; an expired row goes on the next share), so answering is what keeps them.
+- Questions about what a person offers: `offering-ask` rows on the same store, one per question, for the persona it
+  was put to: `apps/pinboard/src/lib/OfferingAsks.js` (type `packages/item-types/src/types/offeringAsk.js`,
+  own-devices). Accept, answer and decline are state on the row (`decideOfferingAsk`); the list is
+  `listOfferingAsks`. Never in a circle's store, which syncs to every member. Nothing receives or sends a question
+  yet: the rows exist in tests only until the receiving side is built.
 - The block set: the secure agent's (`packages/secure-agent/src/mute.js`, enforced in `createSecureAgent.js` at the
   hello gate, on receive and on send), reached through basis's `mute` / `unmute` / `muted` ops.
 
 <!-- catalogue-ops
 pinboard: holdMessageRequest listMessageRequests acceptMessageRequest ignoreMessageRequest removeMessageRequest
+pinboard: listOfferingAsks decideOfferingAsk
 pinboard: mintSharedCard listSharedCards withdrawSharedCard useSharedCard clearContactLinkToken
 household: getNknChoices setNknChoice
 -->

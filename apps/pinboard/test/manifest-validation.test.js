@@ -171,8 +171,8 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
   // read; a rules change travels the rules-update lane → 93.
   // +1 broadcastCircleMedia (2026-12-22): a circle file's sealed bytes fan to the members beside the post → 94.
   // +1 askCircleMedia (2026-12-23): a member whose device missed a circle file asks the poster for it → 95.
-  it('ships the full chat+slash surface (one pinboard manifest, 95 ops)', () => {
-    expect(pinboardManifest.operations.length).toBe(95);
+  it('ships the full chat+slash surface (one pinboard manifest, 97 ops)', () => {
+    expect(pinboardManifest.operations.length).toBe(97);
   });
 
   // No two ops may declare the same slash command (Part G hard guardrail
@@ -188,7 +188,7 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
   // Part G dissolve (2026-06-17) — adds the app-local chat-shell types
   // 'post'/'contact'/'member' (used by the relocated ops' appliesTo +
   // the feed/contacts views) on top of the eight D.1 substrate types.
-  it('declares the substrate itemTypes, the three Part-G chat-shell types the held message request and the shared contact link', () => {
+  it('declares the substrate itemTypes, the three Part-G chat-shell types the held message request, the question about an offering and the shared contact link', () => {
     expect(pinboardManifest.itemTypes).toEqual([
       'ask',
       'offer',
@@ -201,6 +201,7 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
       'contact',
       'member',
       'message-request',
+      'offering-ask',
       'shared-card',
     ]);
   });

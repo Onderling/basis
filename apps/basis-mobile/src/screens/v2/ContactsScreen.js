@@ -31,6 +31,9 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';   // never the key on screen
 import { contactPointAdopter, cardPointTaker } from './RelayQuestionModal.js';
+import Btn from './Btn.js';
+// questions circle members put to me about what I offer: the rows and the answer, shared with web
+import { loadOfferingAskRows, answerOfferingAsk } from '../../../../basis/src/v2/offeringAskList.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 // `unread` — per contact `{unread, lastTs}` from the shared `buildContactUnread` (the launcher computes it, web parity).
@@ -43,7 +46,9 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   // the help circle is on this device: Contacten shows the help bot as one synthetic row (shared `withHelpContact`)
   helpAvailable = false,
   // the contacts of the selves ticked in the header (shared `contactsInSet`); absent = all
-  keep = null }) {
+  keep = null,
+  // a circle's name as the launcher shows it: the questions section names the circle a question was asked in
+  circleNameOf = null }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar, as the launcher does
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
@@ -52,6 +57,9 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   const [contacts, setContacts] = useState([]);
   const [requests, setRequests] = useState([]);
   const [ignoredOpen, setIgnoredOpen] = useState(false);
+  const [questions, setQuestions] = useState([]);
+  const [answering, setAnswering] = useState(null);   // the question whose answer field is open
+  const [answerText, setAnswerText] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [addText, setAddText] = useState('');
   const [error, setError] = useState(false);
@@ -79,7 +87,9 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
     try { const all = await loadContactRoster({ peerGraph, agent: bundle?.agent ?? null, callSkill, names: contactNames, feedbackCard: FEEDBACK_CARD }); const kept = typeof keep === 'function' ? keep(all) : all; setContacts(withHelpContact(kept, { t, available: helpAvailable })); }
     catch { setContacts([]); }
     try { setRequests(messageRequestRows((await callSkill?.('pinboard', 'listMessageRequests', {}))?.requests ?? [])); } catch { setRequests([]); }
-  }, [peerGraph, callSkill, contactNames, helpAvailable]);
+    // questions circle members put to me about what I offer (the shared rows; never throws)
+    setQuestions(callSkill ? await loadOfferingAskRows({ callSkill, circleNameOf }) : []);
+  }, [peerGraph, callSkill, contactNames, helpAvailable, circleNameOf]);
 
   // the three acts on a request (shared with web), then the screen reads again
   const onAccept = useCallback(async (from) => { await acceptMessageRequest({ callSkill, channel: bundle?.contactChannel, from }).catch(() => null); reload(); }, [callSkill, bundle, reload]);
@@ -160,6 +170,51 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
       </View>
     </View>
   );
+  // QUESTIONS ABOUT WHAT YOU OFFER (web: contactsRoster.js), under the requests and only when there is one
+  const onQuestion = useCallback(async (id, verdict, text = '') => {
+    await answerOfferingAsk({ callSkill, id, verdict, text });
+    setAnswering(null); setAnswerText('');
+    reload();
+  }, [callSkill, reload]);
+  const questionRow = (q) => (
+    <View key={`question-${q.id}`} style={styles.reqRow} testID={`question-${q.id}`}>
+      <Text style={styles.reqName}>{t(q.label, { name: q.name ?? '', circle: q.circle ?? '' })}</Text>
+      <Text style={styles.reqLine}>{t('circle.contacts.questions.about', { offering: q.offering })}</Text>
+      {q.text ? <Text style={styles.reqLine}>{q.text}</Text> : null}
+      {q.stateLabel ? <Text style={styles.reqLine} testID={`question-state-${q.id}`}>{t(q.stateLabel)}</Text> : null}
+      {q.answer ? <Text style={styles.reqLine}>{t('circle.contacts.questions.your_answer', { answer: q.answer })}</Text> : null}
+      {q.acts.length ? (
+        <View style={styles.reqActs}>
+          {q.acts.map((act) => (
+            <Btn key={act} variant="quiet" label={t(`circle.contacts.questions.${act}`)} testID={`question-${act}-${q.id}`}
+              onPress={() => (act === 'answer' ? (setAnswering(q.id), setAnswerText('')) : onQuestion(q.id, act))} />
+          ))}
+        </View>
+      ) : null}
+      {answering === q.id ? (
+        <View style={styles.addRow}>
+          <ThemedTextInput
+            style={styles.addInput}
+            value={answerText}
+            onChangeText={setAnswerText}
+            placeholder={t('circle.contacts.questions.answer_hint')}
+            placeholderTextColor={theme.color.inkSoft}
+            onSubmitEditing={() => { if (answerText.trim()) onQuestion(q.id, 'answer', answerText.trim()); }}
+            testID={`question-answer-input-${q.id}`}
+          />
+          <Btn variant="primary" label={t('circle.contacts.questions.answer_done')} testID={`question-answer-done-${q.id}`}
+            onPress={() => { if (answerText.trim()) onQuestion(q.id, 'answer', answerText.trim()); }} />
+        </View>
+      ) : null}
+    </View>
+  );
+  const questionsSection = questions.length ? (
+    <View style={styles.requests} testID="contacts-questions">
+      <Text style={styles.reqTitle}>{t('circle.contacts.questions.title')}</Text>
+      {questions.map(questionRow)}
+    </View>
+  ) : null;
+
   const openRequests = requests.filter((r) => !r.ignored);
   const ignoredRequests = requests.filter((r) => r.ignored);
   const requestsSection = requests.length ? (
@@ -223,6 +278,7 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
         onResult={(res) => { setAddOpen(false); onRouted?.(res); }} />
       {error && <Text style={styles.error}>{t(typeof error === 'string' ? error : 'circle.contacts.add_failed')}</Text>}
       {requestsSection}
+      {questionsSection}
 
       {contacts.length === 0 ? (
         <>

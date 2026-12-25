@@ -351,7 +351,13 @@ jobs:
     needs: same-bytes
     # the matrix is scripts/ci-affected.mjs's list: every suite, or on a light PR run the ones the change reaches (none: skipped)
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' && needs.same-bytes.outputs.suites != '[]' }}
-    runs-on: ubuntu-latest
+    # The three basis jobs (SUITES entries with `local: true`) go to the self-hosted runner on this project's own machine
+    # (label onderling-local, plans-side tool run-local-runners.sh): the free organisation runs 20 GitHub jobs at once,
+    # one CI run is ~30 jobs, and the merge queue waited two hours for runners on 2026-12-25. SAFETY: the repository is
+    # PUBLIC, so only merge_group and push runs may go there, never pull_request (a fork's PR must never run its code on
+    # the machine) and never workflow_dispatch; and only while the repository variable LOCAL_RUNNER is 'on'. Off
+    # switch: `gh variable set LOCAL_RUNNER --body off`; every job then runs on ubuntu-latest, as before.
+    runs-on: ${{ (matrix.suite.local && vars.LOCAL_RUNNER == 'on' && (github.event_name == 'merge_group' || github.event_name == 'push')) && 'onderling-local' || 'ubuntu-latest' }}
     timeout-minutes: 60   # the basis suite alone took 42 minutes here on 2026-12-17 (it was 29 on 2026-12-11)
     strategy:
       fail-fast: false

@@ -3638,6 +3638,88 @@ Limits for a person: changed, Quiet on Nearby
 
 ---
 
+## 2026-12-23 — The person's own "+" and a circle's chat send other people's words to a model by the ROUTE; acting in a circle is by card (amends 2026-11-17)
+
+**Status:** settled (Frits, 2026-12-23, after a discussion on a clickable sketch); not built yet.
+
+**Context:** 2026-11-17 let the own "+" send the person's own things only, never a circle's rows, because setting your
+own route is your agreement about YOUR data and a circle's rows are other members' words too. Frits wants the "+" to be
+the one place to start anything, safely, with risks that can be explained. Two questions were mixed in that sentence:
+what the "+" may DO in a circle, and what a model may READ.
+
+**Decision:**
+1. **Doing.** The model may propose an act in a circle; it is shown as a card the person approves, except as rules 2
+   and 4 say. Proposing sends the person's line and the names of the acts, not the circle's rows, so this needs no
+   consent beyond 2026-11-17. The four levels per persona (off · look things up · own things · things in my circles
+   when I approve them) stay as they are, for now.
+2. **Without asking.** A card carries a box "next time, send to this one without asking". It is a yes for ONE target
+   (this bot, this circle), kept on the persona, listed and removed in the persona's settings; the "+" is never offered
+   the act that changes it. For a target with other people in it, the yes covers only a line the person typed
+   themselves: when a model wrote or changed the words, the card shows them. For a bot that is the person's alone it
+   also covers a line a model worded.
+3. **Reading.** Other people's words (a circle's rows, a reply from a circle or a bot that carries them) go to a model
+   only on a route nobody outside can read: a model on the person's own machine, or a confidential route this app has
+   checked itself. On a company's route they are not sent; the "+" says why and offers to send them for this one
+   question, with the senders' names left out. A confidential route the app has NOT checked counts as a company's
+   route.
+4. **A circle whose members are all the person or bots of theirs** has no other person's words in it: there the "+"
+   reads and acts without a card, on any route. It is judged every turn; a bot that brings in messages from outside
+   (a chat service) does carry other people's words.
+5. **A reply is a quote.** What a bot or a circle answers is shown in the "+" as a quote from that thread, with a link,
+   and is not kept in the "+" conversation's memory.
+6. **The person's own things** still go as written (2026-11-17). Before text that has the form of a bank account
+   number, a citizen number, a phone number (Dutch mobile or landline, or international with + or 00) or an e-mail
+   address goes to a company's route, the "+" asks, once per kind if the person says so. It knows the form of such a thing, not its meaning.
+7. **A circle's own chat follows rule 3**, the same rule in the same place. Until now it sent the circle's items to
+   whichever model the circle's policy names (the circle's own machine, a company's, or each member's own), with no
+   look at who can read that route.
+
+**Alternatives / why:** a new level per persona for "acts at once" — the levels measure how heavy an act is, and a
+stored level 3 would have changed meaning under people. A filter on names instead of a rule by route — it only
+strips sender fields, names inside a text stay, and it protects nothing where the text is read anyway. A consent
+card on every question — rejected in 2026-11-17 for the same reason as then. Persona types (a "work" persona that is
+stricter by default) — the risk of a work persona is its route, which the route line already says.
+
+**Consequences:** rule 7 changes a shipped behaviour. The page on what a person's account can and cannot do gains a
+heading on what a model the person set reads. The name hiding on "send this once" covers sender fields only, and the
+words must not promise more. Nothing is built by this entry, so the line below says unchanged; each PR that builds
+rule 3, 4 or 7 writes that heading on the page and a line here that names it.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — A match always states its reason, and two seekers do not meet
+
+**Status:** settled (Frits, 2026-12-23). Rule 1 has been in the code since the matcher was written
+(`packages/agent-registry/src/driverMatch.js`); it was never recorded here. Where a judge gives no sentence the code
+says a fixed "a semantic match", which is not the judging model's own sentence. Rules 2 to 5 are not built yet.
+
+**Context:** a person's phone compares what arrives (a post on a circle's board, an ask from someone nearby) with that
+person's own offerings and interests, including ones they show nobody. Nothing is sent to anyone for it; a
+model reads it only as rule 5 says.
+
+**Decision:**
+1. Every match is shown with the reason it was made: the shared label, or the judging model's own sentence. A score is
+   never a reason.
+2. What meets what follows the two sides of a thing: an ask meets an offering; an offer meets something the person is
+   looking for; a post on a hobby or an interest meets the people who share it. Two people looking for the same thing
+   do not meet.
+3. A match on the category alone is weaker than one on a label: it is worded differently and never notifies.
+4. The person steers it per offering or interest, per circle: off, quietly, or with a notification; and every match
+   can be dismissed, for this post or for that label. All of it stays on the person's own device.
+5. A model may judge a match only when the persona has said yes to that, as today, and only on a route nobody outside
+   can read (rule 3 of the entry above: the person's own machine, or a confidential route this app has checked itself):
+   the post is another person's words. There is no "send this once" for a match.
+
+**Alternatives / why:** matching on labels alone, as built — a person looking for a hammer was matched with another
+person looking for one. A count for the asker ("3 people match") — in a small circle a count is a name.
+
+**Consequences:** the matcher reads a post's intent and a driver's kind. Labels come from one shared word table
+(Dutch and English onto one label); hobbies and interests have labels and no category.
+
+Limits for a person: unchanged
+
 ## 2026-12-24 — A re-key says both facts before it moves: the next address, and that the old one is retired (the coordinator ruled, after two second opinions)
 
 **Status:** decided; built with this entry.

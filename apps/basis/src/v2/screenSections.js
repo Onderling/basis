@@ -25,6 +25,8 @@ export const SCREEN_SECTIONS = Object.freeze({
   memberCard: Object.freeze([
     Object.freeze({ id: 'membercard-preset', titleKey: 'circle.memberCard.preset_label' }),
     Object.freeze({ id: 'membercard-sees',   titleKey: 'circle.memberCard.sees' }),
+    // what they offer here, each with the one Ask button
+    Object.freeze({ id: 'membercard-offerings', titleKey: 'circle.memberCard.offerings' }),
     Object.freeze({ id: 'membercard-hides',  titleKey: 'circle.memberCard.hides' }),
   ]),
   // A file someone sent in a contact thread: an image shows itself, every file its name and size, and a way to keep it

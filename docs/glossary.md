@@ -109,9 +109,11 @@ they fit together.
   (`MemberMap.offerings`), not a callable. An offering becomes reachable only through the disclosure policy.
 - **The three disclosure axes** — each property carries **disclosed** `{enabled, rung}` (the only value-releasing
   axis; `rung` is the coarsening ladder), **matchable** (may be matched on-device without being disclosed), and
-  **requestable** (another's agent may invoke or ask about it; default off). The three are independent.
-- **Requestable bridge** — the `requestOffering` dispatcher: invoking a *requestable* offering does not execute
-  it, it **mints a `request`-kind task** the owner accepts/adapts/refuses — the offering→task convergence.
+  **requestable** (a member's question about it lands in the owner's list; default off, and in the alpha only for what
+  is disclosed). The three are independent in the data.
+- **Question about an offering** (`offeringAsk`) — a private turn that asks a member about something they show in a
+  circle; kept as one row on the owner's own devices, which they accept, answer or decline. Not a *request*: that word is
+  a held first message, or an ask on the noticeboard.
 
 ## Reachability (transports)
 

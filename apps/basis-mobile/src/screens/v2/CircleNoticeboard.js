@@ -8,6 +8,7 @@
  * `callSkill` (the same already-wired pinboard ops). Shows the shared circle's posts
  * (one pinboard agent today); per-circle scoping arrives with the pod foundation.
  */
+import { sendOfferingAsk } from '../../../../basis/src/v2/offeringAskForm.js';   // Ask under a match
 import Btn from './Btn.js';
 import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';
@@ -48,6 +49,8 @@ const INTENTS = NOTICEBOARD_INTENTS;
 const askMatchSkips = createAskMatchSkips(asyncStorageAskMatchSkipsIo(AsyncStorage));
 
 export default function CircleNoticeboard({ circleId = null, selfProfileId = 'default', callSkill, onRefusal = null, onPinboardEvent, refreshKey = 0, onEmbedOpen, media = null, onReportPost = null, onPeerMuted = null, contactChannel = null, notePeer = null, identityOf = null, onReplied = null, onOpenContact = null,
+  // `offeringAsks.ask`: Ask under a match sends that member a question (absent: it opens the thread)
+  askOffering = null,
   // Who posted, through the reveal ladder — the roster + the viewer + the circle's reveal policy, the
   // same three the conversation and the screen-mode noticeboard block are stamped with. Absent (roster
   // still loading) → no byline rather than a wire address.
@@ -420,7 +423,9 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
           </View>
           {p.mine && Array.isArray(p.matches) && p.matches.length > 0 && (
             <CircleOfferingMatchesScreen
-              matches={p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human' }))}
+              matches={p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human', away: m.away === true }))}
+              askText={p.text ?? ''}
+              onSendAsk={typeof askOffering === 'function' ? (row, text) => sendOfferingAsk({ ask: askOffering, circleId, who: row.id, offering: row.offering, text }) : null}
               onAsk={(row) => askMatch(p, row.id)}
               onSkip={(row) => skipMatch(p, row.id)} />
           )}

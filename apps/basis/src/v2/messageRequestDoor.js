@@ -22,7 +22,9 @@
  *   - NOT KNOWN, a member of one of the persona's circles, but the persona does NOT let them write first (the person
  *     switched it off after they wrote, never having answered them: `coMember`) → HELD as a request WITHOUT a card (their
  *     card rode only their first message), shown by the name they have in the circle (Fable's ruling, 2026-11-14).
- *   - past the budgets → 'dropped', with a count line (kind + reason, never who).
+ *   - past the budgets → 'dropped', with a count line (kind + reason, never who). A question about an offering that the
+ *     person's list takes (`listed`), from a member who may write first, is not counted (Frits 2026-12-23: no number for
+ *     questions; one open question per member per offering, and a member who keeps asking is blocked).
  *   - a turn the hold REFUSES (no card on a new request, a card naming someone else, a file, too large, or the hold
  *     failing) is NEVER dropped silently: the refusal is written to the refusal log with its reason code (`refusal`), and
  *     the turn is held anyway on a second call marked `refused` (the hold leaves off what it cannot keep). Only when
@@ -53,8 +55,9 @@ export function createMessageRequestDoor({ isKnown, iWrote = null, isMember = nu
   // a request, below), and a known peer is admitted without a question
   const admission = createInboundAdmission({ admit: async () => ({ known: true }), isKnown, answered: iWrote, open: true, count, now });
 
-  return async function decide({ contactId, fromAddr, text = '', card = null, messageId = null, ts = null, file = false, policy = 'request', to = null, linkToken = null } = {}) {
-    const r = await admission({ contactId, fromAddr, text, messageId, channel: 'contact' });
+  return async function decide({ contactId, fromAddr, text = '', card = null, messageId = null, ts = null, file = false, policy = 'request', to = null, linkToken = null, listed = false } = {}) {
+    const mayWrite = async () => { try { return typeof isMember === 'function' && (await isMember({ contactId, fromAddr, to })) === true; } catch { return false; } };
+    const r = await admission({ contactId, fromAddr, text, messageId, channel: 'contact', uncounted: listed === true && await mayWrite() });
     if (!r.admitted) return 'dropped';   // the admission said its own count line
     if (!r.stranger || policy === 'open') return 'known';
     // a shared link's first opener: their first turn uses the link, their later turns pass while its use names them
@@ -65,9 +68,7 @@ export function createMessageRequestDoor({ isKnown, iWrote = null, isMember = nu
     if (typeof letOnByLink === 'function') {
       try { if ((await letOnByLink({ by, to })) === true) return 'member'; } catch { /* decided as a stranger's */ }
     }
-    let member = false;
-    try { member = typeof isMember === 'function' && (await isMember({ contactId, fromAddr, to })) === true; } catch { member = false; }
-    if (member) return 'member';
+    if (await mayWrite()) return 'member';
     // a co-member the persona does not let write first: held without a card, named as in the circle
     let memberName = null;
     try { if (typeof coMember === 'function') { const n = (await coMember({ contactId, fromAddr, to }))?.name; memberName = typeof n === 'string' && n.trim() ? n.trim() : null; } } catch { memberName = null; }

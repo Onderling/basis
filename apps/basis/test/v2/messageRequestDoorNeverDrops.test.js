@@ -22,6 +22,25 @@ const base = (over = {}) => {
 };
 const turn = { contactId: 'cas', fromAddr: 'cas-addr', text: 'tweede', messageId: 'cas-2', ts: 900 };
 
+describe('a question the list takes does not count as a stranger\'s turn', () => {
+  it('a member\'s questions pass beyond the daily number and leave it for messages; the number holds for messages', async () => {
+    const { door } = base(() => ({ isMember: () => true }));
+    let n = 0; const send = (more = {}) => door({ ...turn, messageId: `m${n += 1}`, ...more });
+    for (let i = 0; i < 6; i += 1) expect(await send({ listed: true })).toBe('member');
+    for (let i = 0; i < 3; i += 1) expect(await send()).toBe('member');
+    expect(await send()).toBe('dropped');
+    expect(await send({ listed: true })).toBe('member');
+  });
+  it('someone who may not write first is counted, whatever the turn says it is; and the size holds for everyone', async () => {
+    const { door } = base(() => ({}));
+    let n = 0; const send = () => door({ ...turn, messageId: `h${n += 1}`, listed: true });
+    for (let i = 0; i < 3; i += 1) expect(await send()).toBe('held');
+    expect(await send()).toBe('dropped');
+    const big = base(() => ({ isMember: () => true }));
+    expect(await big.door({ ...turn, messageId: 'b', listed: true, text: 'x'.repeat(17 * 1024) })).toBe('dropped');
+  });
+});
+
 describe('the contact door never drops a turn silently', () => {
   it('a co-member who may not write first (the switch went off) is held without a card, named as in the circle', async () => {
     const { door, holds } = base(() => ({ coMember: async () => ({ name: 'Cas' }) }));

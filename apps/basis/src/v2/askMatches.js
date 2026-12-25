@@ -6,7 +6,7 @@
  * (`normalizeCircleMembers`), so an offering kept private is matched by nobody. The match itself is the one
  * comparison on labels (`fits`, the same one the offerer's phone uses), computed on this device — no model in the path.
  *
- * Ask opens the contact thread with the match; Skip hides that match on THIS device (`createAskMatchSkips`).
+ * Ask sends that member a question about it (`offeringAskForm.js`), and opens the contact thread where it was sent; Skip hides that match on THIS device (`createAskMatchSkips`).
  */
 import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { findOfferingMatches } from './offeringFit.js';   // the roster walk with the one comparison handed in
@@ -34,6 +34,7 @@ export function askMatchChoices(item, { viewerId = null, members = [], policy = 
   const others = (Array.isArray(members) ? members : [])
     .filter((m) => m?.id && m.id !== viewerId && m.circleAddress && !answered.has(m.id) && !hidden.has(askMatchSkipKey(item.id, m.id)));
   const addressOf = new Map(others.map((m) => [m.id, m.circleAddress]));
+  const away = new Set(others.filter((m) => m.away).map((m) => m.id));
   return findOfferingMatches({ query: item.text ?? item.label ?? '', members: others })
     .filter((m) => typeof m.id === 'string' && addressOf.has(m.id))
     .map((m) => ({
@@ -42,6 +43,7 @@ export function askMatchChoices(item, { viewerId = null, members = [], policy = 
       label: memberLabelFor(m.id, { members, viewerId, policy }) ?? m.label,
       offering: m.skill,
       matchedTokens: m.matchedTokens,
+      ...(away.has(m.id) ? { away: true } : {}),
     }));
 }
 

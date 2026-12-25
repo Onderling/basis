@@ -2678,9 +2678,10 @@ attacker stalls a retirement by withholding a message. *The announcement rides t
 not lane statements and carry no chain.
 
 **Open:** a join's address and a second device's address still enter by announcement and the join's payload only.
-A re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up) says the
-next address by announcement only: the retirement's cut is taken from that device's own lane, and a statement handed
-to the point or queued would land after it.
+A re-key run on a device that does not sign for the circle, because another device that is kept does, says the next
+address by announcement only: the retirement's cut is taken from the re-keying device's own lane, and a statement handed
+to the point would land after it. (A device that signs but has not caught up: settled on 2026-12-25, "A removal waits
+until this device has caught up".)
 
 ## 2026-12-07 — A proposal's close counts from an admin or its own proposer; a close this device folded from an admin stays counted (Fable ruled, on Opus's read)
 
@@ -4069,3 +4070,28 @@ every "added" too.
 read a circle's items yet; when it does, it takes the same rule. Nobody can see what another member's app sends.
 
 Limits for a person: changed, What a company's model reads
+
+---
+
+## 2026-12-25 — A removal waits until this device has caught up, and finishes by itself when that comes late
+
+**Status:** built, web and phone.
+
+**Context:** when the removed device was the one that signed for the person, the device in hand takes the signing over and
+signs nothing until it has caught up. The re-key did not wait for that. It moved, and the person key that proves the new
+address was not said yet, so members refused the person at the new address and went on admitting the old one, which the
+removed device holds. It was not repaired while the app stayed open.
+
+**Decision:**
+- The re-key waits for the catch-up before it says anything, at most 15 seconds (`ceremony.rekeyCatchUpWaitMs`).
+- Past that it goes on. At the catch-up the address is said again from the address left, and only then is that one
+  retired, in the same session. Until then nothing owed is said in that circle.
+- The screen says the removal is not finished, in place of "every circle refuses its keys".
+
+**Alternatives:** *Wait without a bound:* with nobody online a removal would never end. *Retire at once and introduce
+later:* the members would hold no address of the person at all.
+
+**Not covered:** a device that is kept, such as an always-on one, that signs for the person. The device in hand does not
+take the signing from it (2026-10-31), so an app closed during the removal still leaves the old address until its next start.
+
+Limits for a person: changed, Remove a lost device

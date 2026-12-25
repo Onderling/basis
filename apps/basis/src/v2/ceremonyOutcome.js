@@ -1,5 +1,5 @@
 import { HISTORY_LOADING } from './restoreHold.js';
-import { heldRetireView, silentMembersLine } from './restoreFinishView.js';
+import { heldRetireView, removalWaitsToCatchUp, silentMembersLine } from './restoreFinishView.js';
 
 /**
  * Whether a ceremony ENDED (done — close, no retry): `ok`, and `partial` — it did what this device can, and its line
@@ -16,9 +16,10 @@ export function ceremonyFinished(outcome) { return outcome === 'ok' || outcome =
  * @returns {string}
  */
 export function ceremonyOutcomeText({ keyPrefix, outcome = null, out = null, t }) {
+  const waits = removalWaitsToCatchUp(out) ? t('circle.revoke.not_finished') : null;
   if (outcome === 'ok') {
     const silent = silentMembersLine(out);
-    return [t(`circle.${keyPrefix}.done`), ...(silent ? [t(silent.lineKey, silent.lineParams)] : [])].join('\n');
+    return [waits ?? t(`circle.${keyPrefix}.done`), ...(silent ? [t(silent.lineKey, silent.lineParams)] : [])].join('\n');
   }
   if (outcome === 'wrong-phrase' || outcome === 'invalid-phrase') return t('circle.enroll.invalid_phrase');
   if (outcome) {
@@ -29,7 +30,7 @@ export function ceremonyOutcomeText({ keyPrefix, outcome = null, out = null, t }
     const held = outcome === HISTORY_LOADING ? heldRetireView(out, { t }) : null;
     const said = t(key, held ? { circles: held.circles } : undefined);
     // …and whom to wait for, one line per held circle (the finish screen's own lines)
-    if (said && said !== key) return [said, ...(held?.silentLines ?? []).map((l) => t(l.lineKey, l.lineParams))].join('\n');
+    if (said && said !== key) return [said, ...(waits ? [waits] : []), ...(held?.silentLines ?? []).map((l) => t(l.lineKey, l.lineParams))].join('\n');
   }
   return out?.error ?? t(`circle.${keyPrefix}.failed`);
 }

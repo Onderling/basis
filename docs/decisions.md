@@ -3762,3 +3762,32 @@ the person open to the device they were removing.
 
 **Not closed:** a circle with no other admin's device, while the person's own is off: the lost device cannot speak there, and
 reads on under the old key until the key changes.
+
+## 2026-12-25 — What an address said before a re-key binds on the content lanes by its own chain, whatever arrived first (the coordinator ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** on the content lanes (chat, items, rules and votes) a retired address bound only what had landed on a device before
+its retirement did. A member who was away hears the retirement first and the lines after it, from another member. Walked with
+three real agents: the line was refused at every try, one member had it and the other never got it.
+
+**Decision:**
+- No new field. A retirement names the address's last membership statement (`upTo`), and a membership statement names, signed,
+  its author's last statements on the other lanes (`laneHeads`). Chat joins those. A content lane binds what the retired address
+  signed up to those statements, back along its own chain (`retiredContentCut.js`).
+- `laneHeads` names every last statement of the author, not one: a second device of the person at the same address has its own.
+- The position rule stays beside it. What a member already has does not disappear.
+- A line that arrives before its proof is kept in memory and judged again when the line its author signed after it lands: the
+  key lane's rule, now one shared helper (`keptToJudgeAgain.js`). At most 500 per lane and circle.
+- What the person signs on these lanes while the re-key moves their address waits for the move, as their membership acts do.
+  It is asked in the check every rail already makes before it signs, so a rail a shell builds itself waits too.
+
+**Alternatives:** *the chain instead of the position rule:* it would also refuse a line forged with the lost device's key that
+reached a member before the retirement did, but it takes away lines a member already has, wherever the chain has a gap.
+*A field of its own on the retirement:* the same facts signed twice.
+
+**Not closed:** that forged line still stands. A retirement whose last membership statement was signed before the newest lines
+(an introduction that went out by the live announcement only) does not name them, and they bind by position alone. A gap in
+the chain, such as a line sent again under the same id or one past its keeping time, ends the proof there.

@@ -13,7 +13,7 @@ import { conversationSelf } from '../../../../basis/src/assistant/plusDoor.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf, assistantLineAfterRead } from '../../../../basis/src/v2/assistantTabs.js';   // the two tabs, shared (web twin)
 import { t, lang } from '../../core/localisation.js';
-import { PLUS_ACTS, plusLabel, actRunsAtOnce, plusCardWords, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../../../basis/src/v2/vandaagPlus.js';
+import { PLUS_ACTS, plusLabel, actRunsAtOnce, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../../../basis/src/v2/vandaagPlus.js';
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';   // the card's cap in window pixels, the scroll may shrink to it
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -297,7 +297,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
                 <Btn key={r.circleId} label={plusCardWords(card, { t }).labelFor(r)}
                   onPress={() => runIn(r.circleId)} disabled={busy} testID={`vandaag-plus-card-in-${r.circleId}`} style={styles.btnAt} />
               ))}
-              <Btn variant="ghost" label={t('circle.confirm.cancel')} onPress={() => { const c = card; setCard(null); onCircleCancel?.(c, asSelf); }} testID="vandaag-plus-card-no" style={styles.btnAt} />
+              <Btn variant="ghost" label={plusCardNoLabel(card, { t })} onPress={() => { const c = card; setCard(null); onCircleCancel?.(c, asSelf); }} testID="vandaag-plus-card-no" style={styles.btnAt} />
             </View>
           ) : null}
           {/* an answer or error the thread already holds is not said twice (shared rule; web twin: the same call) */}

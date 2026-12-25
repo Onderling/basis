@@ -94,6 +94,14 @@ describe('ci-affected', () => {
     expect(outputLines(run(['package.json']))).toContain('light=false');
   });
 
+  it('the three basis jobs, and only they, are marked for the local runner (test.yml reads matrix.suite.local)', () => {
+    const local = SUITES.filter((s) => s.local === true).map((s) => s.label);
+    expect(local).toEqual(['basis', 'basis serial 1/2', 'basis serial 2/2']);
+    for (const s of SUITES) if (!local.includes(s.label)) expect(s.local, s.label).toBeUndefined();
+    const lines = outputLines(run(['package.json']));
+    expect(JSON.parse(lines[0].slice('suites='.length)).filter((s) => s.local).map((s) => s.label)).toEqual(local);
+  });
+
   it('on the real tree: core reaches nothing above it, and basis reaches core', () => {
     const real = packageGraph();
     expect(reach(real, 'apps/basis').has('packages/core')).toBe(true);

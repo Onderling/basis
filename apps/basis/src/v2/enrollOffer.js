@@ -36,7 +36,8 @@ import { GOV_CATCHUP_REQUEST } from './governanceCatchUp.js';
 import { KEY_CATCHUP_SUBTYPES } from './keyRail.js';
 import nacl from 'tweetnacl';
 import { secretboxSeal, secretboxOpen } from '@onderling/core';   // secretbox behind the port a shell may speed up (L619)
-import { parseUntrustedJson, Bootstrap, verifyDeviceDelegation, authorityPubKeyB64Of } from '@onderling/core';
+import { parseUntrustedJson, Bootstrap, verifyDeviceDelegation, authorityPubKeyB64Of,
+  packValue, unpackValue, checksum, checkedBody, base32FromBytes, bytesFromBase32 } from '@onderling/core';
 import { RECOVERY_SEAL_LABEL } from '../core/agent/personaVault.js';
 
 /** A persona's id (a minted label, never a name). */
@@ -56,20 +57,16 @@ export const ENROLL_SCHEME = 'onderling-enroll://';
 /** Where a scanned/pasted offer waits out the ceremony reload (plain storage — it is public data). */
 export const ENROLL_OFFER_STORAGE_KEY = storageName('enrollOffer');
 
-const b64url = {
-  encode(obj) {
-    const json = JSON.stringify(obj);
-    const bytes = new TextEncoder().encode(json);
-    let bin = '';
-    for (const b of bytes) bin += String.fromCharCode(b);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  },
+// The wire form: the body packed losslessly (core `packValue`: a key or an id costs its bytes), a checksum, base32 —
+// which a QR packs in alphanumeric mode. Add a device carries one record per circle, and at 23 circles the old
+// base64-of-JSON was too big for any QR (the screen drew nothing, 2026-12-23).
+const wire = {
+  encode(obj) { const body = packValue(obj); return base32FromBytes([...body, ...checksum(body)]); },
   decode(str) {
-    const pad = str.replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(pad + '='.repeat((4 - (pad.length % 4)) % 4));
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return parseUntrustedJson(new TextDecoder().decode(bytes));
+    if (!/^[0-9A-Za-z]+$/.test(str)) throw new Error('not base32');
+    const body = checkedBody(bytesFromBase32(str));
+    if (!body) throw new Error('cut or altered');
+    return unpackValue(body);
   },
 };
 
@@ -109,7 +106,7 @@ export function encodeEnrollOffer({ relays = [], circles = [], personasSealed = 
   // a person whose circles are all under personas offers none in the clear: the sealed part carries them
   if (c.length === 0 && !hasSealed) throw new Error('encodeEnrollOffer: at least one circle with an address is required');
   const r = (Array.isArray(relays) ? relays : []).filter((u) => typeof u === 'string' && u);
-  return ENROLL_SCHEME + b64url.encode({
+  return ENROLL_SCHEME + wire.encode({
     v: 1, ...(r.length ? { r } : {}), c,
     ...(typeof personasSealed === 'string' && personasSealed ? { p: personasSealed } : {}),
     ...(typeof devicesSealed === 'string' && devicesSealed ? { d: devicesSealed } : {}),
@@ -127,7 +124,7 @@ export function encodeEnrollOffer({ relays = [], circles = [], personasSealed = 
 export function parseEnrollOffer(uri) {
   if (typeof uri !== 'string' || !uri.trim().startsWith(ENROLL_SCHEME)) return { ok: false, reason: 'not-an-enroll-uri' };
   let body;
-  try { body = b64url.decode(uri.trim().slice(ENROLL_SCHEME.length)); }
+  try { body = wire.decode(uri.trim().slice(ENROLL_SCHEME.length)); }
   catch { return { ok: false, reason: 'unreadable' }; }
   if (!body || typeof body !== 'object') return { ok: false, reason: 'unreadable' };
   if (body.v !== 1) return { ok: false, reason: 'wrong-version' };

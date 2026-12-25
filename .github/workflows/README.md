@@ -6,7 +6,7 @@ on every feature PR, on the release PR, and again after each merge, the same byt
 
 | Tier | Jobs | Runs on | Blocks |
 | --- | --- | --- | --- |
-| **the gate** | `guards + doc lint` · every package/app suite (`core`, `basis`, `basis-mobile`, `pinboard`, …) · `live-pod integration` · `e2e journeys` | every pull request · every push to `development` and `live` · by hand | merging (mark these required in branch protection — still a manual GitHub step) |
+| **the gate** | `guards + doc lint` · every package/app suite (the `basis` suite in three jobs, every other one in ONE `packages (n)` job, run one after another by `scripts/run-suites.mjs`) · `live-pod integration` · `e2e journeys` | every pull request · every push to `development` and `live` · by hand | merging (mark these required in branch protection — still a manual GitHub step) |
 | **the tail** | `browser (shard n/8)` — the only jobs that test a SHELL COMPOSITION | a pull request into `development` (since 2026-12-05; skipped when every changed file is on the skip list in `scripts/browser-skip.mjs`) · a push to `development` or `live` (i.e. after a merge) · by hand (`workflow_dispatch`) — never in the merge queue | the next **release**, not the next merge |
 
 Feature branches run nothing until a PR is opened (a branch per feature ends in a PR anyway), and a draft PR runs

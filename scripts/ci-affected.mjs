@@ -73,10 +73,11 @@ export const SUITES = Object.freeze([
   // the one first-match loop a scanned text is classified by (web router and phone scanner share it)
   { label: 'qr', dir: 'packages/qr', args: '' },
   // basis in three jobs (2026-12-17): its serial project (a real agent booted per test) alone took most of a 42-minute
-  // job; the parallel project is one job, the serial one two shards
-  { label: 'basis', dir: 'apps/basis', args: '-- --project parallel' },
-  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2' },
-  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2' },
+  // job; the parallel project is one job, the serial one two shards. `own`: a job of its own (outputLines); every
+  // other suite runs in the one folded job, since each holds a runner and a full setup for 0-2 minutes of tests
+  { label: 'basis', dir: 'apps/basis', args: '-- --project parallel', own: true },
+  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2', own: true },
+  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2', own: true },
   { label: 'basis-mobile', dir: 'apps/basis-mobile', args: '' },
   // household, calendar and agents are composed into basis (their manifests are what the shells paint)
   { label: 'household', dir: 'apps/household', args: '' },
@@ -332,11 +333,26 @@ export function affected(changed, graph, { podDirs = [...new Set(INTEGRATION_TES
   };
 }
 
+/**
+ * The `suites` matrix for a list of suite labels: an `own` suite is an entry of its own; the others are ONE entry
+ * (`packages (n)`, or the suite's own name when it is alone), run one after another by scripts/run-suites.mjs.
+ * Why: the organisation runs 20 jobs at once, and a full run held about 26 of them, seventeen of which spent a runner
+ * and a full setup on 0-2 minutes of tests; folded, those run in about 12-15 minutes, under the basis serial shards.
+ * `labels` is what run-suites reads (comma-joined; no label holds a comma).
+ */
+export function suiteMatrix(labels) {
+  const list = SUITES.filter((s) => labels.includes(s.label));
+  const folded = list.filter((s) => !s.own).map((s) => s.label);
+  return [
+    ...list.filter((s) => s.own).map((s) => ({ label: s.label, labels: s.label })),
+    ...(folded.length ? [{ label: folded.length === 1 ? folded[0] : `packages (${folded.length})`, labels: folded.join(',') }] : []),
+  ];
+}
+
 /** The GITHUB_OUTPUT lines for a verdict: the matrix list, the three job switches, and whether this is a light run. */
 export function outputLines(v) {
-  const list = SUITES.filter((s) => v.suites.includes(s.label));
   return [
-    `suites=${JSON.stringify(list)}`,
+    `suites=${JSON.stringify(suiteMatrix(v.suites))}`,
     `run_pod=${v.pod}`,
     `run_journeys=${v.journeys}`,
     `run_browser=${v.browser}`,

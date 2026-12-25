@@ -87,11 +87,34 @@ describe('ci-affected', () => {
     expect(v).toMatchObject({ all: false, suites: [], pod: false, journeys: false, browser: false });
   });
 
+  const matrixOf = (v) => JSON.parse(outputLines(v)[0].slice('suites='.length));
+
   it('the output lines carry the matrix list as JSON and say whether the run is light', () => {
     const lines = outputLines(run(['packages/qr/src/a.js']));
-    expect(JSON.parse(lines[0].slice('suites='.length))).toEqual([SUITES.find((s) => s.label === 'qr')]);
+    expect(JSON.parse(lines[0].slice('suites='.length))).toEqual([{ label: 'qr', labels: 'qr' }]);
     expect(lines).toContain('light=true');
     expect(outputLines(run(['package.json']))).toContain('light=false');
+  });
+
+  it('a full run: the basis suites keep a job each, every other suite runs in ONE job, each suite exactly once', () => {
+    const m = matrixOf(run(['package.json']));
+    const own = SUITES.filter((s) => s.own).map((s) => s.label);
+    const folded = SUITES.filter((s) => !s.own).map((s) => s.label);
+    expect(own).toEqual(['basis', 'basis serial 1/2', 'basis serial 2/2']);
+    expect(m).toEqual([...own.map((l) => ({ label: l, labels: l })), { label: `packages (${folded.length})`, labels: folded.join(',') }]);
+    const all = m.flatMap((e) => e.labels.split(','));
+    expect([...all].sort()).toEqual(SUITES.map((s) => s.label).sort());
+  });
+
+  it('a light run folds only the small suites it reaches; one alone keeps its own name; none folds to nothing', () => {
+    const two = { all: false, suites: ['core', 'qr'], pod: false, journeys: false, browser: false };
+    expect(matrixOf(two)).toEqual([{ label: 'packages (2)', labels: 'core,qr' }]);
+    expect(matrixOf({ ...two, suites: ['basis', 'qr'] })).toEqual([{ label: 'basis', labels: 'basis' }, { label: 'qr', labels: 'qr' }]);
+    expect(matrixOf({ ...two, suites: [] })).toEqual([]);
+  });
+
+  it('no label holds the comma the folded list is joined with', () => {
+    for (const s of SUITES) expect(s.label.includes(','), s.label).toBe(false);
   });
 
   it('on the real tree: core reaches nothing above it, and basis reaches core', () => {

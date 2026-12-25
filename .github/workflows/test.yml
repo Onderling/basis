@@ -356,7 +356,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the suites and why each is there: scripts/ci-affected.mjs (SUITES); an empty output fails the job, never passes it
+        # the suites and why each is there: scripts/ci-affected.mjs (SUITES); the basis ones a job each, the rest ONE job
+        # (suiteMatrix); an empty output fails the job, never passes it
         suite: ${{ fromJSON(needs.same-bytes.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
@@ -379,8 +380,12 @@ jobs:
       # depend on the cache.
       - name: Rebuild native bindings (better-sqlite3)
         run: npm rebuild better-sqlite3 --prefix packages/relay
+      # one suite, or (`packages (n)`) every small suite one after another: scripts/run-suites.mjs runs each as
+      # `npm test --prefix <dir> <args>` from the suite list, goes on after a red one, names every red suite and fails
       - name: ${{ matrix.suite.label }}
-        run: npm test --prefix ${{ matrix.suite.dir }} ${{ matrix.suite.args }}
+        env:
+          SUITE_LABELS: ${{ matrix.suite.labels }}
+        run: node scripts/run-suites.mjs "$SUITE_LABELS"
 
   # ── The live-pod tier. Its own lane because it boots real servers. ─────────
   # These are the `*.css.test.js` suites: each needs a real Solid pod and self-skips without one, so

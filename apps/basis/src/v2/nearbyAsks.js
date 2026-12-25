@@ -108,7 +108,8 @@ export async function evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent
   if (!ask) return { resonant: false, reason: null, matches: [], expired: false };
   if (!isAskLive(ask, now)) return { resonant: false, reason: null, matches: [], expired: true };
 
-  const matches = await evaluateItemForDrivers({ item: ask, getDrivers, judge, modelConsent, minShared });
+  // an ask seeks: it meets what I offer and what I care about, never what I look for myself
+  const matches = await evaluateItemForDrivers({ item: ask, side: 'seeks', getDrivers, judge, modelConsent, minShared });
   if (!matches.length) return { resonant: false, reason: null, matches: [], expired: false };
 
   return { resonant: true, reason: matchReasonText(matches[0]), matches, expired: false };

@@ -1,6 +1,5 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The window behind the app as it starts (Android 11 and older show it as the start): the paper and the logo. -->
   <item android:drawable="@color/splashscreen_background"/>
-  <item>
-    <bitmap android:gravity="center" android:src="@drawable/splashscreen_logo"/>
-  </item>
+  <item android:gravity="center" android:width="240dp" android:height="240dp" android:drawable="@drawable/start_logo"/>
 </layer-list>

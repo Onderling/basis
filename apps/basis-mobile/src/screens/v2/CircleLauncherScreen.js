@@ -232,7 +232,7 @@ import { mountPhoneAppOps } from '../../core/phoneAppOps.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
 import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + basis's ops on the waist, composed once
 import { openFilePicker as openMobileFilePicker } from '../../core/filePicker.js';
-import { QrCodeView } from '@onderling/react-native/qr/view';
+import QrWithNote from './QrWithNote.js';
 import { buildCircleInviteUri } from '../../../../basis/src/v2/circleInvite.js';
 import { feedHouseholdRoster } from '../../../../basis/src/v2/householdRosterPairing.js';
 // Conversation memory — recent circle turns woven into the bot's interpret context.
@@ -314,6 +314,7 @@ import CircleRulesScreen from './CircleRulesScreen.js';
 import { changeRulesDoor, readCircleRules, rulesForSave } from '../../../../basis/src/v2/governanceDoors.js';
 import CircleRulesConsentScreen from './CircleRulesConsentScreen.js';
 import CircleTabBar, { PlusDialButtons } from './CircleTabBar.js';
+import { landStartLine } from '../../rn/StartLineCover.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY } from '../../../../basis/src/v2/plusDial.js';
 import CircleScreenView from './CircleScreenView.js';
 import PersonaButton from './PersonaButton.js';
@@ -517,6 +518,7 @@ function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, 
   // Advanced tab was where that showed; the frame is where it belongs, because a screen should not have
   // to remember to paint the ground it did not choose to stand on.
   const theme = useTheme();
+  const barRef = useRef(null);
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.paper }}>
       <View style={{ flex: 1 }}>{children}</View>
@@ -533,7 +535,10 @@ function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, 
       ) : null}
       <PlusDialButtons plus={plus} />
       {plusSheet}
-      <CircleTabBar active={active} onSelect={onSelect} badges={badges} hasMesh={hasMesh} plus={plus} />
+      {/* the bar laid out: the start's line lands on its top edge (once per start, StartLineCover.js) */}
+      <View ref={barRef} onLayout={() => barRef.current?.measureInWindow?.((x, y) => landStartLine(y))} collapsable={false}>
+        <CircleTabBar active={active} onSelect={onSelect} badges={badges} hasMesh={hasMesh} plus={plus} />
+      </View>
     </View>
   );
 }
@@ -2330,7 +2335,7 @@ export default function CircleLauncherScreen({
               <Text style={styles.inviteTitle}>{t('circle.invite.title')}</Text>
               {inviteFor?.uri ? (
                 <>
-                  <QrCodeView value={inviteFor.uri} size={200} />
+                  <QrWithNote value={inviteFor.uri} size={200} />
                   {/* the link itself under the code, selectable, as web shows it: for someone who cannot scan */}
                   <Text style={styles.inviteLink} selectable numberOfLines={3} testID="invite-link">{inviteFor.uri}</Text>
                   <Text style={styles.inviteHint} testID={inviteFor.forFunction ? 'invite-bot-hint' : 'invite-hint'}>{t(inviteFor.forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint')}</Text>

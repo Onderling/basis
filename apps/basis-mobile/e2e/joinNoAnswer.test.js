@@ -11,13 +11,12 @@ const { startPeer } = require('./support/peer');
 
 let peer = null;
 
-/** The invite with its admin address replaced by one nobody holds (base64url JSON after the scheme). */
-function unansweredInvite(uri) {
-  const PREFIX = 'onderling-invite://';
-  const body = uri.slice(PREFIX.length);
-  const inv = JSON.parse(Buffer.from(body.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+/** The invite with its admin address replaced by one nobody holds (read and written by the app's own codec). */
+async function unansweredInvite(uri) {
+  const { decodeInviteUri, encodeInviteUri } = await import('../../../packages/core/src/wire/inviteWire.js');
+  const inv = decodeInviteUri(uri);
   inv.adminPeerAddr = `nobody-${Date.now().toString(36)}`;
-  return PREFIX + Buffer.from(JSON.stringify(inv), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return encodeInviteUri(inv);
 }
 
 describe('a join whose redeem gets no answer', () => {
@@ -30,7 +29,7 @@ describe('a join whose redeem gets no answer', () => {
   afterAll(async () => { peer?.stop(); });
 
   it('says no admin is online, beside the Join button', async () => {
-    await device.openURL({ url: unansweredInvite(peer.ready.invite) });
+    await device.openURL({ url: await unansweredInvite(peer.ready.invite) });
     const step = async (box, nextId) => {
       await soon(by.id(box), 60_000);
       for (let i = 0; i < 3; i += 1) {

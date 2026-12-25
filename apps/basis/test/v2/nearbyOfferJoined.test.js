@@ -11,10 +11,10 @@ import { describe, it, expect } from 'vitest';
 import { createNearbyScreen, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES } from '../../src/v2/nearbyScreen.js';
 import EN from '../../src/locales/circle.en.json' with { type: 'json' };
 import NL from '../../src/locales/circle.nl.json' with { type: 'json' };
+import { encodeInviteUri } from '@onderling/core';
 
 const T0 = 1_700_000_000_000;
-const URI = `onderling-invite://${globalThis.btoa(JSON.stringify({ kind: 'membershipCode', groupId: 'c1', code: 'CODE-1' }))
-  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+const URI = encodeInviteUri({ kind: 'membershipCode', groupId: 'c1', code: 'CODE-1' });
 const textOf = (dict, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], dict)?.text;
 
 function room(inCircles) {

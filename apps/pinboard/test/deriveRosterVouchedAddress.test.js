@@ -145,4 +145,19 @@ describe('a remembered word never keeps an address that stopped', () => {
     expect(waits.vouchedAddresses).toEqual([addrOf(1)]);
     expect(rowOf({ redemptions: [bram()] }).vouchedAddresses).toBeUndefined();
   });
+
+  it('the word a member says with their address on the lane stands for it, so its key may be granted', () => {
+    const said = (n, memberProof) => ({ kind: 'address', circleId: 'g1', author: 'B', subject: 'B', authorKey: addrOf(1), payload: { address: addrOf(n), proof: proofOf(n), primary: true, ...(memberProof ? { memberProof } : {}) } });
+    const only = { type: 'membership-redemption', source: { groupId: 'g1', redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1), memberProof: wordFor(1, 2) } };
+    const row = (...statements) => rowOf({ redemptions: [only], spineStatements: [rotation(2), ...statements] });
+    expect(row(said(4)).vouchedAddresses, 'without a word it is on the row only').toEqual([addrOf(1)]);
+    const b = row(said(4, wordFor(4, 2)));
+    expect([b.circleAddress, b.vouchedAddresses, b.memberProof]).toEqual([addrOf(4), [addrOf(4), addrOf(1)], wordFor(4, 2)]);
+    // a lost phone says the next address again, with a word nobody can verify, or an old one: that takes nothing away
+    for (const bad of ['99:x', wordFor(4, 1), wordFor(4, 2, { seed: seedOf(99) })]) {
+      const r = row(said(4), said(4, bad));
+      expect([addressesOf(r), r.vouchedAddresses]).toEqual([[addrOf(4), addrOf(1)], [addrOf(1)]]);
+      expect(row(said(4, wordFor(4, 2)), said(4, bad)).vouchedAddresses).toEqual([addrOf(4), addrOf(1)]);
+    }
+  });
 });

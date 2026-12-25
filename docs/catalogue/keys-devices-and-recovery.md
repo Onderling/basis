@@ -143,6 +143,17 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   `apps/basis/src/core/agent/otherEpochs.js`. Proof: `apps/basis/test/restoreFromFileBeforeRekey.relay.test.js`,
   `apps/basis/test/restoreSeekCutOff.relay.test.js`, `apps/basis/test/restoreSeekManyCircles.relay.test.js`.
 
+## A removal that the app closing cut short
+
+- A re-key tells the members both facts before the device moves: the next address, and that the old one is retired. So a
+  device that never starts again leaves no address behind that a lost one can speak from, in every circle that had heard.
+  Before the first of it the device keeps, sealed, the next circle root (`next` in the slot of the present one) and the
+  retirements the phrase signed. A start that finds them makes the move first, before it signs anything, and then hands on,
+  rotates and retires what is left. A next root whose address the own row shows retired or left is given up. Lives in
+  `apps/basis/src/core/agent/personaRekey.js`, `unfinishedMove.js`, `owedRetirements.js` and `addressRetirement.js` beside
+  it. Proof: `apps/basis/test/rekeyCutOffBeforeMove.relay.test.js`, `apps/basis/test/rekeyCutOffSecondDevice.relay.test.js`,
+  `apps/basis/test/personaRekeyOrder.test.js`, `apps/basis/test/unfinishedMove.test.js`.
+
 ## A member who missed a re-key
 
 - A re-key says the address it moves to twice: live, as an address announcement, and on the membership lane, as the

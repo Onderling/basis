@@ -6,6 +6,10 @@
  */
 import { ownCircleAddressAnnouncement, deriveCircleAddress, signCircleLinkFromSeed, deriveCircleRoot, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '@onderling/core';
 
+/** Written to a connection for at least one member, or nobody to tell. A message HELD for later counts as sent in the
+ *  fan's own count, not here: it may never leave this device. */
+export const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.outcomes ?? []).some((o) => o?.outcome === 'written'));
+
 /**
  * @param {object} a
  * @param {Map<string, object>} a.personas   each persona's running identity
@@ -76,16 +80,14 @@ export function createAddressIntroductions({
     }
     return at;
   };
-  /** Written to a connection for at least one member, or nobody to tell. A message HELD for later counts as sent in the
-   *  fan's own count, not here: it may never leave this device. */
-  const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.outcomes ?? []).some((o) => o?.outcome === 'written'));
   /**
    * THE NEXT ADDRESS, said while the one being left still binds: live to the members, and on the lane where this device
    * signs. Throws when it could not be announced.
    * @param {string} c  the circle
    * @param {Uint8Array} seed  the next circle root
-   * @returns {Promise<'told'|'held'|false>} 'told': a member was reached, or it is on the lane; 'held': it waits here;
-   *   false when the next address could not be proven, and nothing was said
+   * @returns {Promise<{told: boolean, hash: string|null}|false>} `told`: a member was reached, or it is on the lane (else it
+   *   waits here); `hash`: the lane statement, where the address being left stops; false when the next address could not
+   *   be proven, and nothing was said
    */
   const introduceNext = async (c, seed) => {
     const ann = nextAnnouncement(c, seed);
@@ -105,10 +107,10 @@ export function createAddressIntroductions({
     // device that is not the point, or not caught up, says the next address by the announce only (still open).
     const said = signsHere(c) && spineOpen(c) ? await membershipEmit()({
       kind: 'address', circleId: c, subject: ann.memberWebid,
-      payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true }, actor: ann.memberWebid,
+      payload: { address: ann.circleAddress, proof: ann.circleAddressProof, primary: true, ...(typeof ann.memberProof === 'string' ? { memberProof: ann.memberProof } : {}) }, actor: ann.memberWebid,
     }).catch((err) => { console.warn(`[ceremony] the next address was not said on the lane in ${c}: ${err?.message ?? err}`); return null; }) : null;
     if (!said) console.warn(`[ceremony] the next address in ${c} rides the live announce only`);
-    return live || said ? 'told' : 'held';
+    return { told: live || !!said, hash: said?.body?.hash ?? null };
   };
 
   /**

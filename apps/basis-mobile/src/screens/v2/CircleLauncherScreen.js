@@ -232,7 +232,7 @@ import { mountPhoneAppOps } from '../../core/phoneAppOps.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
 import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + basis's ops on the waist, composed once
 import { openFilePicker as openMobileFilePicker } from '../../core/filePicker.js';
-import { QrCodeView } from '@onderling/react-native/qr/view';
+import QrWithNote from './QrWithNote.js';
 import { buildCircleInviteUri } from '../../../../basis/src/v2/circleInvite.js';
 import { feedHouseholdRoster } from '../../../../basis/src/v2/householdRosterPairing.js';
 // Conversation memory — recent circle turns woven into the bot's interpret context.
@@ -2333,7 +2333,7 @@ export default function CircleLauncherScreen({
               <Text style={styles.inviteTitle}>{t('circle.invite.title')}</Text>
               {inviteFor?.uri ? (
                 <>
-                  <QrCodeView value={inviteFor.uri} size={200} />
+                  <QrWithNote value={inviteFor.uri} size={200} />
                   {/* the link itself under the code, selectable, as web shows it: for someone who cannot scan */}
                   <Text style={styles.inviteLink} selectable numberOfLines={3} testID="invite-link">{inviteFor.uri}</Text>
                   <Text style={styles.inviteHint} testID={inviteFor.forFunction ? 'invite-bot-hint' : 'invite-hint'}>{t(inviteFor.forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint')}</Text>

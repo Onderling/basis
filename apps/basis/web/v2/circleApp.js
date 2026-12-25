@@ -214,6 +214,7 @@ import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSave
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
 import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
+import { paintQr } from '../../src/web/paintQr.js';
 import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
@@ -6302,7 +6303,7 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   canvas.width = 220; canvas.height = 220;
   canvas.style.cssText = 'display:block;margin:10px auto;background:#fff;max-width:220px'; // hex-ok: QR scanner contrast
   card.appendChild(canvas);
-  import('qrcode').then((m) => (m.default ?? m).toCanvas(canvas, deepLink, { width: 220, margin: 1, errorCorrectionLevel: 'L' }, () => {})).catch(() => { canvas.remove(); });
+  void paintQr(canvas, deepLink, { width: 220, ecl: 'L', t });
   const hint = document.createElement('p');
   hint.textContent = t(forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint');
   card.appendChild(hint);
@@ -6974,9 +6975,7 @@ function showEnrollDeviceFlow({ needs = null } = {}) {
     canvas.width = 220; canvas.height = 220;
     canvas.style.cssText = 'display:block;max-width:220px;margin:8px 0;background:#fff'; // hex-ok: QR scanner contrast
     card.appendChild(canvas);
-    import('qrcode').then((mod) => {
-      (mod.default ?? mod).toCanvas(canvas, built.uri, { width: 220, margin: 1, errorCorrectionLevel: 'M' }, () => {});
-    }).catch(() => { canvas.remove(); });   // the copyable text below stays the fallback
+    void paintQr(canvas, built.uri, { width: 220, ecl: 'M', t });   // the copyable text below stays the fallback
     // The person chooses HOW to share: the QR above, the raw code, or — for anything with a
     // browser at the other end — a clickable LINK wrapping the identical payload.
     const copyRow = (value, label) => {

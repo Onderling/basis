@@ -433,3 +433,4 @@ export { itemKindChip } from './v2/embedChips.js';
 
 // an admin's settings save: stated to the circle, written here only when that went out (web and phone)
 export { statingPolicyStore, saveCircleSettings } from './v2/policyUpdateLane.js';
+export { qrFit, QR_DENSE_VERSION } from './v2/qrFit.js';   // will a camera read this code: both shells' QR painters ask it

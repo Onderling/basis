@@ -18,6 +18,7 @@
  *   onCreatePersona(name, { takeOfferings })         → createProfile (newPersonaArgs)
  *   onToggleDisclosure(circleId, key, on, personaId) → setProfileDisclosure
  *   onSetMatchMode(circleId, key, mode, personaId)     → the shared setMatchMode ("use for matching": off · quiet · notify)
+ *   onSetMayAsk(circleId, key, on, personaId)         → the shared setMayAsk ("people may ask me" about a shown offering)
  *   onShareToCircle(circleId, personaId)             → push the release to the roster
  */
 
@@ -63,6 +64,7 @@ export function renderMij(container, {
   onPersonaWrite,
   onToggleDisclosure,
   onSetMatchMode,
+  onSetMayAsk,
   stoppedLabels = [],      // the labels the person stopped matching on, on this device (matchDeclines)
   onResumeLabel,           // (label) → match on it again
   onShareToCircle,
@@ -86,7 +88,7 @@ export function renderMij(container, {
 
   container.appendChild(renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang }));
   container.appendChild(renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }));
-  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, stoppedLabels, onResumeLabel, onShareToCircle, canCarryMedia }));
+  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, onSetMayAsk, stoppedLabels, onResumeLabel, onShareToCircle, canCarryMedia }));
   return container;
 }
 
@@ -412,7 +414,7 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
 }
 
 // ── 3 · PER CIRCLE — wie ziet wat ────────────────────────────────────────────
-function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, stoppedLabels = [], onResumeLabel = null, onShareToCircle, canCarryMedia = null }) {
+function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, onSetMayAsk = null, stoppedLabels = [], onResumeLabel = null, onShareToCircle, canCarryMedia = null }) {
   const sec = section(tr, 'circle.mij.circles_eyebrow', 'circle.mij.circles_tagline');
   const circles = model.circles || [];
   if (!circles.length) {
@@ -590,6 +592,36 @@ function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, s
       row.appendChild(modes);
       // nobody chose: the value shown is the usual one for this kind of driver, and it says so
       if (!m.chosen) row.appendChild(el('span', 'cc-mij__matching-usual', tr('circle.mij.matching_usual')));
+      box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
+
+  // "PEOPLE MAY ASK ME", a line per offering this circle sees (the model's `asking` rows): on or off. It decides where a
+  // question about it lands, not who may write.
+  for (const c of circles) {
+    if (!c.asking?.length) continue;
+    const box = el('div', 'cc-mij__panel cc-mij__matching cc-mij__asking');
+    box.dataset.circleId = c.circleId;
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.asking_title', { circle: c.name })));
+    box.appendChild(el('p', 'cc-mij__matching-note', tr('circle.mij.asking_note')));
+    for (const a of c.asking) {
+      const row = el('div', 'cc-mij__matching-row');
+      row.dataset.key = a.key;
+      row.appendChild(el('span', 'cc-mij__matching-what', a.text));
+      const group = el('span', 'cc-mij__matching-modes');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', tr('circle.mij.asking_for', { what: a.text }));
+      for (const on of [false, true]) {
+        const btn = el('button', `cc-mij__matching-mode${on === a.on ? ' is-active' : ''}`, tr(`circle.mij.may_ask.${on ? 'yes' : 'no'}`));
+        btn.type = 'button';
+        btn.dataset.on = String(on);
+        btn.setAttribute('aria-pressed', String(on === a.on));
+        if (typeof onSetMayAsk === 'function') btn.addEventListener('click', () => onSetMayAsk(c.circleId, a.key, on, a.personaId));
+        else btn.disabled = true;
+        group.appendChild(btn);
+      }
+      row.appendChild(group);
       box.appendChild(row);
     }
     sec.appendChild(box);

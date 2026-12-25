@@ -378,19 +378,12 @@ export function renderCircleView(container, {
   } else if (effectiveTab === 'noticeboard' && noticeboard) {
     // S1 #1 — the circle noticeboard (its own composer + post list).
     renderCircleNoticeboard(body, {
-      posts:    noticeboard.posts ?? [],
+      // everything the host gives, never a list of names: an option left off such a list is built and reaches nobody
+      ...noticeboard,
+      // except the "+" menu's commands: on the board their answers would land in the conversation. Only the image entry
+      attachMenu: [],
       deliveryOf: itemDeliveryOf,
-      intent:   noticeboard.intent ?? 'ask',
-      busy:     noticeboard.busy ?? false,
       t:        tr,
-      onPost:   noticeboard.onPost,
-      onAction: noticeboard.onAction,
-      onIntent: noticeboard.onIntent,
-      // inline image attachments.
-      attachment:       noticeboard.attachment ?? null,
-      onAttach:         noticeboard.onAttach,
-      onClearAttach:    noticeboard.onClearAttach,
-      onViewAttachment: noticeboard.onViewAttachment,
       onEmbedOpen,
       // a circle an admin removed this person from: the board reads, it does not post
       readOnlyNote: typeof onCloseRemoved === 'function' ? tr(composerNoteKey ?? 'circle.membership.removed_note') : null,

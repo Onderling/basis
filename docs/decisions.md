@@ -3713,6 +3713,7 @@ model reads it only as rule 5 says.
 5. A model may judge a match only when the persona has said yes to that, as today, and only on a route nobody outside
    can read (rule 3 of the entry above: the person's own machine, or a confidential route this app has checked itself):
    the post is another person's words. There is no "send this once" for a match.
+   *Amended 2026-12-23, see "A company's model may judge a match when the person chooses it".*
 
 **Alternatives / why:** matching on labels alone, as built — a person looking for a hammer was matched with another
 person looking for one. A count for the asker ("3 people match") — in a small circle a count is a name.
@@ -3761,6 +3762,47 @@ Limits for a person: unchanged
 
 ---
 
+## 2026-12-23 — A company's model may judge a match when the person chooses it (amends rule 5 of "A match always states its reason")
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 5 of that entry let a model judge a match only on a route nobody outside can read, with no way past it.
+Frits: a company's route may judge a match too, and that is up to the person in the end, because the app cannot enforce
+it. A circle's own settings, for where its words may be read and for "no model" (a circle's default), still count, until
+the person goes past each on purpose.
+
+**Decision:** rule 5 becomes:
+
+> 5. A model judges a match only when the persona has said yes to that, as today. By default it judges only on a
+>    route nobody outside can read. The person may widen that to any route, per persona, after a warning that names
+>    what is then sent to a company: the other person's post and the person's own offering or interest, a hidden one
+>    included. A post from a circle whose words stay on closed routes (rule 4) is then still not sent, unless the
+>    person widens that too, per circle, with the circle's setting named in the warning. A post from a circle set to
+>    "no model" is not judged at all, on any route, unless the person overrides that, per circle, after a warning that
+>    names that setting; it is the same yes as for their own "+". Each yes is kept on the
+>    persona, listed and removable there, holds until the person switches it off, and is never offered to the "+".
+>    A nearby ask from a stranger has no circle: the persona's widening alone decides. There is no "send this once"
+>    for a match.
+
+**"Rule 4" in that text** is the circle's setting "Where this circle's words may be read", whose default is: only on a
+route nobody outside can read. It is meant to replace rule 4 of the "+" entry above, which today says something else (a
+circle of only the person and their bots); that change is not in this file yet. Until the setting exists, every circle
+counts as one whose words stay on closed routes.
+
+**Not enforced:** the judging happens on the member's own device, where nobody else sees it. A changed app can send a
+circle's post to any model. So the circle's settings are norms here, not locks, and the app must not present them as one.
+
+**Alternatives / why:** closed routes only, as rule 5 said: stricter on paper, but it binds only people who keep this app
+as it is. The persona's yes alone, for every circle: it would pass over what a circle chose without the person noticing.
+An offer per match, as the "+" has for one question: a match is judged when a post arrives, with nobody there to ask.
+
+**Consequences:** three standing choices, each with its own warning: any route (per persona), past a circle's closed routes,
+and past a circle's "no model" (both per circle). The last lifts "no model" only, not the route. The author of a post is
+not told that a member's model at a company may read it. Nothing is built by this entry, so the line below says
+unchanged; the PR that builds it changes the limits page and says so.
+
+Limits for a person: unchanged
+
 ## 2026-12-23 — A question about an offering is a typed private turn, kept on the person's own devices (amends two entries of 2026-07-18)
 
 **Status:** settled (Frits, 2026-12-23, after a second opinion that compared seven ways); built with this entry.
@@ -3797,6 +3839,9 @@ that circle who asked whom, because a circle's store syncs to all of them.
    someone the person never wrote to; there is one open question per member per offering, and a second one updates the
    first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
    ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
+   and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
+   offering shown as a category only has no Ask button.
 
 **Alternatives / why:** the task in the circle's store: see the context. A message kind of its own: it would need its own
 door, and the contact door already decides who may write. A plain message with nothing typed: simplest, and what every
@@ -3804,6 +3849,8 @@ failed question falls back to, but then there is no row, so no list, no accept a
 the switch to decide. Telling the asker why a question failed: it would let any
 member find out what someone offers and does not show. Asking about something that is not shown, the 2026-07-18 entry's
 own example (a drill): it needs a way to say that something can be asked for without saying what, which nobody designed.
+Publishing the setting on the roster row, so that Ask could open the conversation where it is off: a new field every
+member reads, stale after a change, for something the owner's own phone already settles.
 
 **Later direction:** a task may follow an accept, never precede it. Once the owner accepts, the two may make a task of it,
 with accept, counter and decline; that keeps the 2026-07-18 idea that a request to a person is a task, at the point where

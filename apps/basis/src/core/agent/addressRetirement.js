@@ -27,11 +27,12 @@ import { reached } from './addressIntroductions.js';
  * @param {() => Promise<void>} a.loadSpineOutbox
  * @param {Map<string, object>} a.spineOutbox
  * @param {(circleId: string) => Array<{body: object}>} a.storedStatements  this device's membership lane
+ * @param {(circleId: string, act: object) => Promise<object|null>} a.signOnLane  a statement signed by the present address, not written
  * @param {Function} a.callSkill                           the agent's waist
  */
 export function createAddressRetirement({
   membershipEmit, profileIdOf, circleSelfRef, circleAddressFor, speakAsHeard, rereadCircleRoster,
-  signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere, keyRail, sealHold, loadSpineOutbox, spineOutbox, storedStatements, callSkill,
+  signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere, keyRail, sealHold, loadSpineOutbox, spineOutbox, storedStatements, signOnLane, callSkill,
 }) {
   /** One address's retirement, signed by the root and not said: as the circle's own self (its persona's authority reveals,
    *  its persona's ref says it; the default's, by default). `upTo` is WHERE THE ADDRESS STOPPED (a re-key of the persona's
@@ -44,15 +45,24 @@ export function createAddressRetirement({
       facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: upTo ? { upTo } : {} }),
     }),
   });
+  const payloadOf = ({ circleId, reveal, upTo = null }) => ({ by: circleSelfRef(circleId), reveal, ...(upTo ? { upTo } : {}) });
+  /** The whole statement of it, signed by the address this device presents NOW and not said: a start after the move sends
+   *  this very one. Signed only then, it would be a first statement on the next address's chain, and another device of the
+   *  person may have signed there since: a fork, and what that device did to others would count no more. `after`: the hash
+   *  of the one it follows. Null when it could not be signed. */
+  const signStatement = async (retirement, { after = null } = {}) => signOnLane(retirement.circleId, {
+    kind: 'address-revoke', subject: retirement.address, payload: payloadOf(retirement), after,
+  }).catch(() => null);
   /** …and said, with the ban of its key (`ban: false`: the statement only, while this device still presents the address).
-   *  Needs no root. True when the statement went out. */
-  const sayRetirement = async ({ circleId, address, reveal, upTo = null }, { ban = true } = {}) => {
+   *  Needs no root. True when the statement went out. `asKept`: the statement signed at the introduction is said as
+   *  it is, before the move or at a later start. After its move the re-key signs one more, anew: this device's first statement at the next address, by which a
+   *  restored device sees that a lost one was there too (`ownAddressUsedElsewhere`). */
+  const sayRetirement = async ({ circleId, address, reveal, upTo = null, statement = null }, { ban = true, asKept = false } = {}) => {
     const emit = membershipEmit();
     if (typeof emit !== 'function') return false;
-    const me = circleSelfRef(circleId);
     const stmt = await emit({
       kind: 'address-revoke', circleId, subject: address,
-      payload: { by: me, reveal, ...(upTo ? { upTo } : {}) }, actor: me,
+      payload: payloadOf({ circleId, reveal, upTo }), actor: circleSelfRef(circleId), ...(asKept && statement ? { statement } : {}),
     }).catch(() => null);
     // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
     if (stmt) { speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId); }
@@ -95,5 +105,5 @@ export function createAddressRetirement({
     await loadSpineOutbox();
     return [...spineOutbox.values()].some((e) => e.lane === 'key' && e.act?.op === 'rotate' && e.act?.circleId === circleId);
   };
-  return { signRetirement, sayRetirement, resendRetirement, retireAddresses, mayRetire };
+  return { signRetirement, signStatement, sayRetirement, resendRetirement, retireAddresses, mayRetire };
 }

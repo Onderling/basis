@@ -25,14 +25,16 @@ describe('the add-a-device offer on the wire', () => {
     expect(uri.slice(ENROLL_SCHEME.length)).toMatch(/^[0-9A-Z]+$/);
   });
 
-  it('comes back as it went in, sealed parts and all', () => {
+  it('comes back as it went in, its sealed part and all', () => {
     const cs = circles(5);
-    const uri = encodeEnrollOffer({ relays: ['wss://relay.test'], circles: cs, personasSealed: b64(90), devicesSealed: b64(40) });
+    const sealed = b64(90);
+    const uri = encodeEnrollOffer({ relays: ['wss://relay.test'], circles: cs, sealed });
     const r = parseEnrollOffer(uri);
     expect(r.ok).toBe(true);
     expect(r.circles.map((c) => [c.id, c.handle, c.address, c.member, c.others])).toEqual(cs.map((c) => [c.id, c.handle, c.address, c.member === true, c.others ?? []]));
     expect(r.circles[0].chosenName).toEqual({ handle: 'Frits', at: 1798042865113 });
     expect(r.relays).toEqual(['wss://relay.test']);
+    expect(r.sealed).toBe(sealed);
   });
 
   it('a cut or altered offer is unreadable, never half read', () => {

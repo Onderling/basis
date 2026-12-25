@@ -12194,7 +12194,7 @@
       },
       "pod_carriesMemberLists": {
         "text": "Je pod bewaart ook de ledenlijsten van je kringen",
-        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (off by default)."
+        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (on by default)."
       },
       "history_restore_recencyDays": {
         "text": "Bij herstellen eerst de laatste … dagen",

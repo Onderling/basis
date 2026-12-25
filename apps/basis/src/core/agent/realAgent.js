@@ -587,6 +587,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     restorePendingAtBoot = !!note;
     addedBesideAtBoot = !!note && JSON.parse(note)?.added === true;
   } catch { /* no note, or one that does not say: a restore */ }
+  // …and whether THIS start is that restore's, for what the restore does later in it: the finish screen's first step
+  // clears the note above (restoreStatus) BEFORE the person picks the pod, so a gate on the note was shut by then
+  const restoringThisBoot = restorePendingAtBoot;
   let ownerRoot = null;
   let custodySeed = null;            // delegation mode: the key door's (delegation) seed
   if (custody.mode === 'delegation') {
@@ -5814,12 +5817,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   /**
    * A RESTORE FROM THE POD TAKES UP THE POINTS its circles ride: the pod's copy names on each circle record the point it
    * rides (recoveryBodyOf), and nothing else took them up, so a restored device sat on no point at all (emulator walk
-   * 2026-12-25). Only while a restore is pending (a pull on a device that already rides its points takes nothing up), and
+   * 2026-12-25). Only in the start a restore made (a pull on a device that already rides its points takes nothing up), and
    * through the shell's own consume of the stash, which takes a point up as the shells do (with no relay yet it becomes
    * the relay). The general self's circles: a persona's ride the persona's own sockets.
    */
   async function takeUpRestoredPoints() {
-    if (!restorePendingAtBoot || !opts.enrollOfferStorage) return false;
+    if (!restoringThisBoot || !opts.enrollOfferStorage) return false;
     let stashed = false;
     try { stashed = await stashRestorePoints(opts.enrollOfferStorage, restorePointsOf(await readSelfCircleMemberships().catch(() => ({})))); } catch { stashed = false; }
     if (stashed) setTimeout(() => { try { selfAgent?.bootstrapFromStashedOffer?.(); } catch { /* the shell's consume at its next connect */ } }, 0);

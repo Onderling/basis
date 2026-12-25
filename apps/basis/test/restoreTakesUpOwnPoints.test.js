@@ -61,6 +61,8 @@ async function theRestoredPhone({ anna, pod, mnemonic, pending = true }) {
   const session = { on: false };
   const phone = await boot({ vaults, pod, session, storage });
   expect(phone.restorePending(), 'the restore left its note').toBe(pending);
+  // the shells' order: "Finishing your restore" asks the status FIRST (it clears the note), the person then picks the pod
+  if (pending) await phone.callSkill('household', 'restoreStatus', {});
   session.on = true;
   expect((await phone.callSkill('household', 'podSessionReady', {}))?.ok).toBe(true);
   return { phone, storage };

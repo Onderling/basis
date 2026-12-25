@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // AN INVITE NOBODY ANSWERS, for the joinNoAnswer walk: reads a circle invite URI (argv[2]), names an admin address in
-// it that nobody holds, and prints the new URI. Read and written by the app's own codec (packages/core inviteWire.js).
+// it that nobody holds, and prints the new URI. Read and written by the app's own codec (@onderling/core).
 // A separate node process on purpose: Detox's Jest runs the walk as CommonJS and refuses a dynamic import of an ES
 // module ("A dynamic import callback was invoked without --experimental-vm-modules"), so the walk spawns this instead.
-import { decodeInviteUri, encodeInviteUri } from '../../../../packages/core/src/wire/inviteWire.js';
+import { decodeInviteUri, encodeInviteUri } from '@onderling/core';
 
 /** The invite with its admin address replaced by one nobody holds. */
 export function unansweredInvite(uri, now = Date.now()) {

@@ -9,7 +9,7 @@
  * AUTHORITATIVE membership — the wall-clock exit path retires with this rider.
  */
 import { selfRefIn } from './selfRef.js';
-import { inAuthorChainUpTo } from './authorChainCut.js';
+import { inAuthorChainUpTo, earliestCut } from './authorChainCut.js';
 import { verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
 import { creationBindsItself } from './creationProof.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
@@ -139,11 +139,13 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
    *  this self's OWN commitment (derived from the persona's authority this device holds) — no roster involved. A
    *  device that has just re-keyed and reloaded holds no trail row yet, and its own history must still bind. The
    *  commitment is asked for only once a stored revoke names this author: almost no statement's author has one. */
-  const ownRetiredCut = (circleId, author, ref) => ownRetirement(circleId, author, ref, (b) => typeof b.payload?.upTo === 'string')?.payload.upTo ?? null;
-  /** The statement that retired this self's own address `author`, its reveal verified as above, or null. */
-  const ownRetirement = (circleId, author, ref, wanted = () => true) => {
+  const ownRetiredCut = (circleId, author, ref) => ownRetirement(circleId, author, ref, (b) => typeof b.payload?.upTo === 'string', true);
+  /** The statement that retired this self's own address `author`, its reveal verified as above, or null; with `cut`, where
+   *  it stopped by all of them (two devices of this self can each have retired it). */
+  const ownRetirement = (circleId, author, ref, wanted = () => true, cut = false) => {
     if (typeof ownCeremonyCommitmentFor !== 'function' || typeof storedFor !== 'function') return null;
     let commitment;
+    const cuts = [];
     for (const b of revokeBodies(circleId)) {
       if (b?.kind !== 'address-revoke' || b.subject !== author || b.payload?.authorRef !== ref || !wanted(b)) continue;
       if (commitment === undefined) {
@@ -151,9 +153,9 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
       }
       if (!commitment) return null;
       const facts = ceremonyRevealFacts({ kind: b.kind, payload: b.payload });
-      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts, nonce: ownNonce(circleId) })) return b;
+      if (verifyCeremonyReveal(b.payload?.reveal, { circleId, kind: b.kind, subject: author, authorRef: ref, commitment, facts, nonce: ownNonce(circleId) })) { if (!cut) return b; cuts.push(b.payload.upTo); }
     }
-    return null;
+    return cuts.length ? earliestCut(typeof chainFor === 'function' ? chainFor(circleId) : () => null, author, cuts) : null;
   };
   // Spineless read → no recursion → no breaker (see rosterBindingVerifier above). Two of them: the base binding reads the
   // trail WITH the ceremony retirements folded in (they verify by their root reveal, so folding them reads only the
@@ -296,6 +298,8 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
       return !!mine && firsts.size > 1;
     } catch { return false; }
   };
+  /** Of several cuts for one retired address, the one that counts (authorChainCut.js): the roster fold asks it. */
+  rail.earliestCut = (circleId, address, cuts) => earliestCut(chainFor(circleId), address, cuts);
   railRef.current = rail;
   return rail;
 }

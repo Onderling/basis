@@ -16,6 +16,7 @@ import {
 } from '../../src/v2/nearbyInvites.js';
 import { encodeMembershipCodeUrl } from '../../src/core/wizards/createGroupState.js';
 import { decodeInvite } from '../../src/core/wizards/joinGroupState.js';
+import { encodeInviteUri } from '@onderling/core';
 
 const ALLOWS = { c1: true };
 const decode = (uri) => { const s = {}; decodeInvite(uri, s); return s.invite; };
@@ -77,10 +78,10 @@ describe('stripForBroadcast', () => {
     // the reason stripForBroadcast re-encodes generically rather than via encodeMembershipCodeUrl:
     // that whitelist silently dropped podBacked/podUrl until 2026-07-28, and a round-trip through it
     // would re-create the same silent loss for every future field.
-    const withNovel = `onderling-invite://${globalThis.btoa(JSON.stringify({
+    const withNovel = encodeInviteUri({
       kind: 'membershipCode', groupId: 'c1', code: 'X', relayUrl: 'wss://r',
       podBacked: true, podUrl: 'https://pod/', somethingNew: 42,
-    })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    });
     const after = decode(stripForBroadcast(withNovel).uri);
     expect(after.somethingNew).toBe(42);
     expect(after.relayUrl).toBeUndefined();

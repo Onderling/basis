@@ -1,0 +1,75 @@
+/**
+ * The start of the app: the logo's line becomes the ground (start screen B, chosen 2026-12-24).
+ *
+ * Between pressing the icon and the first screen a person sees the logo: a disc with the line low in it. When the
+ * first screen with the tab bar is ready, the disc lets go, its line runs out to both edges and sinks to where the bar
+ * begins, thinning to the bar's own hairline; the cover over the screen goes, and the first screen stands on it. Half
+ * a second, once per start. With the device set to reduce motion it does not move: the logo goes and the screen is
+ * there.
+ *
+ * Both shells paint it from what this file says (the web with the Web Animations API, the phone with Animated), so the
+ * two starts are one start by construction. A shell measures the screen and the bar's top; everything else is here.
+ */
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+
+/** How long the move takes, start to end. */
+export const START_LINE_MS = param({ key: 'display.startLineMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
+/**
+ * How long the logo waits for the first screen with the bar, at most. A start that paints another screen first (the
+ * lock, the first open, the start-over page) lets the logo go there itself; this is only the floor under a start that
+ * says nothing.
+ */
+export const START_LINE_WAIT_MS = param({ key: 'display.startLineWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6000 });
+
+/**
+ * From where in the move taps reach the screen (0 to 1). Until then the paper hides the screen, so a tap would land on
+ * something the person cannot see (a Remove, a Leave): the cover takes it. From here the paper fades and the screen
+ * shows, so taps pass. A cover that never moves (less motion, a screen without the bar, the wait's floor) is gone at
+ * once and takes nothing.
+ */
+export const START_LINE_TAPS_FROM = 0.8;
+
+/** The logo's proportions (its 72-point drawing): the line's top and height, and the chord it makes in the disc. */
+const LINE_TOP = 48 / 72;
+const LINE_HEIGHT = 6 / 72;
+const LINE_CHORD = 0.9;   // the line's width inside the disc, of the disc's width
+/** The disc's diameter on a screen, of the screen's shorter side, and its bounds in points. */
+const DISC_OF_SIDE = 0.28;
+const DISC_MIN = 72;
+const DISC_MAX = 120;
+
+/** Does the start move? Not when the device asks for less motion. */
+export function startLinePlays({ reducedMotion = false } = {}) {
+  return !reducedMotion;
+}
+
+/**
+ * Where the logo stands on a screen of this size: the disc and its line, in points from the screen's top left.
+ * @param {{ width: number, height: number }} screen
+ */
+export function startLogo({ width, height }) {
+  const d = Math.round(Math.min(DISC_MAX, Math.max(DISC_MIN, Math.min(width, height) * DISC_OF_SIDE)));
+  const disc = { left: (width - d) / 2, top: (height - d) / 2, size: d };
+  const lineWidth = d * LINE_CHORD;
+  const line = { left: (width - lineWidth) / 2, top: disc.top + d * LINE_TOP, width: lineWidth, height: Math.max(2, d * LINE_HEIGHT) };
+  return { disc, line };
+}
+
+/**
+ * The move, as keyframes a shell plays over START_LINE_MS. `at` runs from 0 to 1; each frame holds the line's box,
+ * its tone (the text's colour, then on the ground the bar's own hairline colour), the disc's opacity and the cover's
+ * opacity (the paper over the first screen). Between frames a shell eases.
+ * @param {{ width: number, height: number, barTop: number }} screen  barTop: the tab bar's top edge, in points
+ */
+export function startLineFrames({ width, height, barTop }) {
+  const { line } = startLogo({ width, height });
+  const out = { left: 0, top: line.top, width, height: line.height };
+  const ground = { left: 0, top: barTop, width, height: 1 };
+  return [
+    { at: 0, line: { ...line }, tone: 'ink', disc: 1, cover: 1 },
+    { at: 0.2, line: { ...line }, tone: 'ink', disc: 0, cover: 1 },
+    { at: 0.45, line: out, tone: 'ink', disc: 0, cover: 1 },
+    { at: START_LINE_TAPS_FROM, line: ground, tone: 'ink', disc: 0, cover: 0.6 },
+    { at: 1, line: { ...ground }, tone: 'line', disc: 0, cover: 0 },
+  ];
+}

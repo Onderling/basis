@@ -56,7 +56,7 @@ import {
   CIRCLE_ADDRESS_ANNOUNCE_KIND, verifyCircleAddressAnnouncement, verifyCircleAddressAnnouncements,
   createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM, foldRoster,
   verifyCeremonyReveal, isCeremonyKind as isCeremonyStatementKind, ceremonyRevealFacts, PERSON_KEY_KIND, verifyPersonKeyChain, memberStatusFrom,
-  verifyJoinPair, foundingGivesId, memberProofVersion,
+  verifyJoinPair, foundingGivesId, memberProofVersion, encodeInviteUri,
 } from '@onderling/core';
 import { wireSkill } from '@onderling/sdk';
 import { pinboardManifest } from '../../manifest.js';
@@ -204,21 +204,6 @@ function dataArgs(parts) {
   if (!Array.isArray(parts)) return {};
   const dp = parts.find((p) => p?.type === 'DataPart');
   return dp?.data ?? {};
-}
-
-/**
- * Encode an object as a base64url-encoded compact JSON string — the body of
- * `onderling-invite://` payloads. A contact card has its own compact codec (`lib/contactCard.js`).
- */
-function _encodeQrPayload(obj) {
-  const json = JSON.stringify(obj);
-  const bytes = new TextEncoder().encode(json);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
-  const std = (typeof btoa === 'function')
-    ? btoa(bin)
-    : Buffer.from(bytes).toString('base64');
-  return std.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
 /**
@@ -1005,7 +990,9 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         ? membershipRead.forkedActJudge({ forkedKeys, statements: bodies ?? [] }) : () => true;
       unheardJoins = (bodies ?? []).filter((b) => b.kind === 'join' && b.author !== b.subject && !stands(b));
       spineStatements = (bodies ?? []).filter((b) => {
-        if (b.author !== b.subject && !stands(b)) return false;
+        // a statement of the phrase is not that key's act: its reveal was checked at the rail, whoever's key is on the
+        // envelope. By KIND: a field on the payload is the signer's to add
+        if (b.author !== b.subject && !isCeremonyStatementKind(b.kind) && !stands(b)) return false;
         if (b.kind !== 'join') return true;
         if (b.author === b.subject) {
           const ref = b.payload?.redemptionRef;
@@ -1065,6 +1052,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // The signed spine deltas fold ON TOP of the trail head (the cutover model — no data migration).
     spineStatements,
     ceremonyRetirements,
+    earliestCut: typeof membershipRead?.earliestCut === 'function' ? (address, cuts) => membershipRead.earliestCut(groupId, address, cuts) : null,
     joinPairs,
     unheardJoins,
     // The fold's compaction verdict goes back to the rail (L121): only on the rail path, only when the fold names
@@ -4068,13 +4056,13 @@ export function buildSkills({
      * getInviteQrPayload({invite})
      *   — produce the canonical string an invite QR encodes.  Apps
      *   pass this to any QR-rendering library; Pinboard ships no
-     *   renderer.  Wire shape: a `onderling-invite://` URL whose path
-     *   is a compact-JSON base64url-encoded invite token.
+     *   renderer.  Wire shape: core's `encodeInviteUri` (`onderling-invite://<base32>`),
+     *   the one writer of the code.
      */
     defineSkill('getInviteQrPayload', async ({ parts }) => {
       const a = dataArgs(parts);
       if (!a.invite || typeof a.invite !== 'object') return { error: 'invite required' };
-      return { payload: `onderling-invite://${_encodeQrPayload(a.invite)}` };
+      return { payload: encodeInviteUri(a.invite) };
     }, {
       description: 'Canonical encoding of an invite for QR/URL display.',
       visibility:  'authenticated',

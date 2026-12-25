@@ -10,23 +10,11 @@ import {
   bootRealAgentNode, connectNodesOverBus, pairCircle, until, teardown, goOffline, goOnline, sendCircleChat,
 } from './support/pairRealAgents.js';
 import { ownAnnouncementFor } from '../src/v2/circleAddressAnnounce.js';
-import { rosterBindingVerifier } from '../src/v2/membershipRail.js';
 import { EventLog } from '../src/eventLog.js';
 
-const refused = [];   // whose line which device did not take, by address
-const boot = async (label) => {
-  const ref = {};
-  const node = await bootRealAgentNode(label, {
-    agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) },
-    verifyChatBinding: async (a) => {
-      const ok = await rosterBindingVerifier((app, op, args) => ref.node.agent.callSkill(app, op, args))(a);
-      if (!ok) refused.push(`${label}:${a.author}`);
-      return ok;
-    },
-  });
-  ref.node = node;
-  return node;
-};
+const boot = (label) => bootRealAgentNode(label, {
+  agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) }, verifyChatBinding: 'production',
+});
 
 describe('a line said before a re-key, and a member who was away', () => {
   let A; let B; let C; let G;
@@ -54,9 +42,16 @@ describe('a line said before a re-key, and a member who was away', () => {
     for (const n of [B, C]) expect(await until(() => (has(n, 'everyone-here') ? true : null), { timeout: 15_000, step: 100 })).toBe(true);
 
     await goOffline(C);
-    await say('while-cato-was-away');
-    expect(await until(() => (has(B, 'while-cato-was-away') ? true : null), { timeout: 15_000, step: 100 }), 'Bram has it').toBe(true);
-    expect((await revoke('gone-1')).rekey?.ok).toBe(true);
+    const AWAY = ['away-1', 'away-2', 'while-cato-was-away'];
+    for (const id of AWAY) await say(id);
+    expect(await until(() => (AWAY.every((id) => has(B, id)) ? true : null), { timeout: 15_000, step: 100 }), 'Bram has them').toBe(true);
+    // …and she goes on writing while the removal runs: signed by whichever address she stands at, it must count
+    let moving = true; const during = [];
+    const writes = (async () => { for (let i = 0; moving && i < 40; i += 1) { during.push(`during-${i}`); await say(`during-${i}`); await new Promise((res) => { setTimeout(res, 25); }); } })();
+    const moved = await revoke('gone-1');
+    moving = false; await writes;
+    expect(moved.rekey?.ok).toBe(true);
+    expect(await until(() => (during.every((id) => has(B, id)) ? true : null), { timeout: 20_000, step: 100 }), `Bram misses ${during.filter((id) => !has(B, id))}`).toBe(true);
     expect(A.agent.circleAddressFor(G), 'Anna did not move').not.toBe(old);
     expect(await until(async () => ((await retired(B, old)) ? true : null), { timeout: 20_000, step: 100 }), 'Bram holds the retirement').toBe(true);
     expect(has(C, 'while-cato-was-away'), 'Cato had it before he was back').toBe(false);
@@ -72,7 +67,8 @@ describe('a line said before a re-key, and a member who was away', () => {
     expect(has(C, 'while-cato-was-away'), 'the line came before the retirement').toBe(false);
     first = false;
     for (const env of later) await route(env);
-    const got = await until(async () => { if (has(C, 'while-cato-was-away')) return true; await C.pullLanes(G); return null; }, { timeout: 15_000, step: 1_000 });
-    expect(got, `Cato never got what Anna said before she removed the device; Bram has it. Refused at Cato for the old address: ${refused.filter((x) => x === `cato:${old}`).length} times`).toBe(true);
+    const all = [...AWAY, ...during];
+    const got = await until(async () => { if (all.every((id) => has(C, id))) return true; await C.pullLanes(G); return null; }, { timeout: 20_000, step: 1_000 });
+    expect(got, `Cato never got what Anna said before she removed the device; Bram has it: ${all.filter((id) => !has(C, id))}`).toBe(true);
   }, 240_000);
 });

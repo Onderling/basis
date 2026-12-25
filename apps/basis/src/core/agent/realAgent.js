@@ -307,7 +307,7 @@ import { createDeviceRemoval } from './deviceRemoval.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
 import { createOwedRetirements } from './owedRetirements.js';
-import { createActsWaitForMove } from './actsWaitForMove.js';
+import { createActsWaitForMove, contentWaitsForMove } from './actsWaitForMove.js';
 import { createAddressRetirement } from './addressRetirement.js';
 import { createUnfinishedMove } from './unfinishedMove.js';
 import { createKeepWhatItOpens } from './keepWhatItOpens.js';
@@ -675,8 +675,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // Has the history answered (restoreAnswers.js): what a restored device may sign, and the wait for it.
   const restoreAskId = `ask-${b64encode(globalThis.crypto.getRandomValues(new Uint8Array(9)))}`;   // this start's ask id (ownAsk.js)
   const membersOf = async (circleId) => (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members;
+  const actsWaitForMove = createActsWaitForMove(); const mayChain = contentWaitsForMove((...a) => historyMayChain(...a), actsWaitForMove);
   let hydrateAgainNow = () => {};   // set where the history read lives (historyMirrorSync's hydrate)
-  const { restoreHold, mayChain, awaitAnswers: awaitRestoreAnswers, memberAnswers, heldCircleAsk, ...restoreAnswers } = await createRestoreAnswers({
+  const { restoreHold, mayChain: historyMayChain, awaitAnswers: awaitRestoreAnswers, memberAnswers, heldCircleAsk, ...restoreAnswers } = await createRestoreAnswers({
     vault: hostVault, addedBeside: addedBesideAtBoot, waitMs: RESTORE_ANSWER_WAIT_MS,
     restoredAt: async () => {   // the restore's own time: the key check it sealed
       if (!restorePendingAtBoot) return null;
@@ -3541,7 +3542,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       await spineActHandler(p.fromAddr, p.payload).catch(() => {});
     }
   });
-  const localMembershipEmitRef = { current: null }; const actsWaitForMove = createActsWaitForMove();
+  const localMembershipEmitRef = { current: null };
   // THE KEY LANE FROM THE POINT TOO: a circle's group key is produced, wrapped and its key event signed only on the point.
   // Another device of the person hands the point the ACT — add or remove a member — and never key material: the point
   // generates and wraps from its own state, and takes a recipient's sealing key from ITS OWN roster.

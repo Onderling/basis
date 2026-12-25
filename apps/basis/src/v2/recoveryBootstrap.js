@@ -177,9 +177,34 @@ export function aloneAsAdminOf(body, selfRefs) {
 }
 
 /**
+ * THE POINTS A RESTORE TAKES UP: every connection point the person's own membership records name, each as its circle's.
+ * A circle record names the point it rides (`bodyWithRiddenRelays` writes it into the file and the pod's copy alike); a
+ * restore that only took up the points of circles with other members left a circle the person is alone in, and the
+ * pod's restore every circle, on no point at all ("No connection point: this message waits", emulator walk 2026-12-25).
+ * @param {object} [memberships]  `{ [circleId]: record }` — the self's records, each `relays` the points it rides
+ * @param {object} [o]
+ * @param {string[]} [o.skip]     circles taken care of otherwise (an offer's circle entry takes its relays up itself)
+ * @returns {Array<{url: string, circleId: string}>}
+ */
+export function restorePointsOf(memberships = {}, { skip = [] } = {}) {
+  const out = [];
+  const seen = new Set();
+  for (const [circleId, rec] of Object.entries(memberships ?? {})) {
+    if (!circleId || skip.includes(circleId)) continue;
+    for (const url of (Array.isArray(rec?.relays) ? rec.relays : [])) {
+      if (typeof url !== 'string' || !url || seen.has(`${circleId}\n${url}`)) continue;
+      seen.add(`${circleId}\n${url}`);
+      out.push({ url, circleId });
+    }
+  }
+  return out;
+}
+
+/**
  * The enrol offer a restored device consumes: one circle per snapshot, naming EVERY other member —
  * an admin first — by their own address (the address a person is greeted at; a restored device speaks
- * to members as the person, out of circle scope). Null when no snapshot names anyone but the owner.
+ * to members as the person, out of circle scope). Null when no snapshot names anyone but the owner
+ * and no own record names a point (`points`: those, taken up at the consume).
  *
  * @param {object} a
  * @param {object} a.body            the opened file
@@ -204,6 +229,9 @@ export function bootstrapOfferFromRosters({ body, selfPubKey, memberships = {}, 
     circles.push({ id, handle: rec?.handle ?? null, address: addresses[0], others: addresses.slice(1), member: true, ...(persona ? { persona } : {}) });
     for (const url of (Array.isArray(rec?.relays) ? rec.relays : [])) if (url && !relays.includes(url)) relays.push(url);
   }
-  if (circles.length === 0) return null;
-  return { offer: encodeEnrollOffer({ relays, circles }), circles: circles.length, entries: circles, relays };
+  // the circles no member entry takes care of (the person alone in it, or no roster carried): their points, taken up all
+  // the same. The general self's only: a persona's circles ride the persona's own sockets, never the shell's relay.
+  const points = persona ? [] : restorePointsOf(memberships, { skip: circles.map((c) => c.id) });
+  if (circles.length === 0 && points.length === 0) return null;
+  return { offer: encodeEnrollOffer({ relays, circles, points }), circles: circles.length, entries: circles, relays, points };
 }

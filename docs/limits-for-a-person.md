@@ -241,6 +241,11 @@ appointments and lists of yours that go with it. Before something that looks lik
 service number, a phone number or an e-mail address is sent, the "+" asks you. It knows what such a thing looks like,
 not what your text means: it does not notice "my diagnosis", a name or an address.
 
+In a circle's chat, what others wrote is not sent to such a model, nor are the circle's lists, notes and tasks. The
+assistant then knows less, says so, and you can send them for one question. The names of who wrote them are left out; a
+name inside a text is not. This is what this app does. Another member's app, or another member who sends them, is not
+stopped.
+
 What you do: do not type to a company's model what the company may not read, or set a model you run yourself.
 
 ## A test account may have to be made anew

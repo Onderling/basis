@@ -3970,3 +3970,34 @@ about a placeholder and not know why. *Ask about earlier turns too:* one number 
 **Not covered:** the box's Telegram assistant does not ask; it has no such card.
 
 Limits for a person: changed, What a company's model reads
+
+---
+
+## 2026-12-25 — A circle's chat keeps other people's words off a route somebody outside can read (builds rules 3 and 7 of 2026-12-23 for the circle's chat)
+
+**Status:** built, web and phone; the rule is Frits's (2026-12-23), the details below are the builder's and open to review.
+
+**Decision:**
+- One rule for both doors, `routeAsksFirst`: a model on the person's own machine, or a confidential route this app checked
+  itself, gets what it got before. Every other route, an unknown one too, does not. This changes what the app did: until
+  now a circle's chat sent the circle's items to whichever model was set.
+- What stays: the items looked up for a line, what others said, the assistant's own earlier answers (they hold the
+  circle's lists), and a list the model asks to see before it acts. That list is shown to the person instead. The line the
+  person typed and their own earlier messages go.
+- The chat says so, with the offer to send them for this one question, when the assistant did not act and something had
+  stayed. Not when it acted, and not when it showed a list: then there is nothing to miss.
+- "Send it for this one question" asks the same line again with those words. The senders' names are not in them: a looked-up
+  item is its kind and its text, another person's message goes without its sender, and a read that is not a list is not
+  handed back. A name inside a text stays.
+- Search by meaning would give its model every item of the circle, so on such a route search is by words, also after
+  "send once".
+- An address set in the build and not by the person counts as local only when it is on this machine.
+
+**Alternatives:** *Ask before every line:* rejected on 2026-11-17 for the "+", for the same reason. *Refuse the line:* a
+request such as "add milk" needs nobody's words and would stop working. *Say it on every answer:* it would stand under
+every "added" too.
+
+**Not covered:** the circle's own setting that widens this is not built, so every circle has the default. The "+" does not
+read a circle's items yet; when it does, it takes the same rule. Nobody can see what another member's app sends.
+
+Limits for a person: changed, What a company's model reads

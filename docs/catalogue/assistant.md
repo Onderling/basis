@@ -39,6 +39,9 @@ assistant-thread build.
   placeholder), as written, or not now. "Do not ask again" keeps that answer per kind on the persona
   (`setSentUnasked`, `_send.unasked`), listed and taken off on the persona's card. A model on the person's own machine
   is never asked about.
+- In a circle's own chat (`@assistant`), have other people's words stay on the device when a company runs the model: the
+  circle's items, what others said, a list read back. The answer says so and offers to send them for that one question.
+  A model on the person's own machine gets them as before.
 - Find the conversation again after closing the app; "Forget this conversation" empties it (stored things stay).
 - Tick another self: its own conversation, and nothing of the other self reaches the model.
 
@@ -50,6 +53,8 @@ assistant-thread build.
   (`apps/basis/src/assistant/ownItems.js`).
 - The question before sending: `apps/basis/src/assistant/sendCheck.js` around the model call, with the patterns of
   `apps/basis/src/v2/presendFloor.js`; its words and the persona's row: `apps/basis/src/v2/sentUnaskedRow.js`.
+- Other people's words in a circle's chat: the engine's `route` and `embedRoute` (`circleRoutesOf` in `userLlmRuntime.js`),
+  what the bubble says and offers in `apps/basis/src/assistant/circleWords.js`.
 - The engine the household bot also runs: `apps/basis/src/v2/assistantEngine.js` and `circleDispatch.js` (the peek,
   the claimed-result check); the tool narrowing per line: `toolFamilies.js`.
 - The plain reading and the card's words: `apps/basis/src/v2/vandaagPlus.js` (`plusRead`, `plusLineOutcome`,
@@ -70,6 +75,8 @@ agents: setPlusCeiling getPlusCeiling setSentUnasked getSentUnasked
 
 ## Proof
 
+- `apps/basis/test/v2/circleChatRoute.test.js` and `test-browser/circle-chat-route.spec.js` (a circle's chat on a company's
+  route, on this machine, and "send once").
 - `apps/basis/test/v2/plusDoor.test.js` (the door: the journeys with a stand-in model, the own gate, the budget of a
   request, whose words a turn is), `vandaagPlus.test.js`, `readDayAndTime.test.js`, `circleDispatchNoClaim.test.js`,
   `ownRouteCacheSalt.test.js`, `ownRouteReasoning.test.js`, `listEventsDay.test.js`.

@@ -67,3 +67,25 @@ describe('a forked key\'s removal of someone else', () => {
     expect(webids(await rosterWith([melJoin, e0, g1], new Map([[K, new Set(['e0'])]])))).toEqual([FOUNDER]);
   });
 });
+
+/**
+ * …BUT A STATEMENT OF THE PHRASE IS NOT THAT KEY'S ACT. A retirement binds by the root's reveal, whoever's key is on the
+ * envelope (the rail checked it before the body reaches this read). A lost phone holds the retired address's key: were the
+ * retirement left out for that key's fork, one statement off the same parent would undo it.
+ */
+describe('a retirement in an envelope signed by a key that forked', () => {
+  const forked = new Map([[K, new Set(['intro'])]]);
+  const retiredOf = (r) => (r.find((m) => m.webid === FOUNDER)?.retiredAddresses ?? []).map((x) => x.address);
+  const chain = () => [body('intro', 'member-props', FOUNDER, K, FOUNDER, { payload: { displayName: 'A' } }), body('thief', 'member-props', FOUNDER, K, FOUNDER, { parentHash: 'intro', payload: { displayName: 'B' } })];
+
+  it('counts, with where it stopped', async () => {
+    const revoke = body('rev', 'address-revoke', FOUNDER, K, K, { parentHash: 'intro', payload: { upTo: 'intro', reveal: { sig: 's' } } });
+    expect(retiredOf(await rosterWith([...chain(), revoke], forked))).toEqual([K]);
+    expect(retiredOf(await rosterWith([...chain(), revoke], new Map()))).toEqual([K]);
+  });
+
+  it('by its kind, never by what it carries: a removal with a reveal pasted on stays out', async () => {
+    const evict = body('e', 'evict', FOUNDER, K, 'webid:mel', { parentHash: 'intro', deps: ['j-mel'], payload: { reveal: { sig: 's' }, upTo: 'intro' } });
+    expect(webids(await rosterWith([melJoin, ...chain(), evict], forked))).toEqual([FOUNDER, 'webid:mel'].sort());
+  });
+});

@@ -112,7 +112,7 @@ import MultiFieldFormBubble from '../rn/MultiFieldFormBubble.js';
 // values matching one of the registered URI schemes (onderling-contact://,
 // onderling-invite://, basis://).  Substrate at
 // @onderling/react-native/qr/view wraps react-native-qrcode-svg.
-import { QrCodeView }     from '@onderling/react-native/qr/view';
+import QrWithNote         from './v2/QrWithNote.js';
 import QrScannerModal     from '../rn/QrScannerModal.js';
 // L125 — a scanned contact card asks first what the contact will see of you (web parity)
 import { routeScan, scanSayKey } from '../../../basis/src/v2/scanRoute.js';   // the one scan router (lint-scan-schemes)
@@ -1781,7 +1781,7 @@ function MessageBubble({ msg, onButtonTap, onFollowUpTap, onQuickReplyTap, onFor
                 </Text>
                 {valueIsQr && (
                   <View style={styles.recordQrFrame}>
-                    <QrCodeView value={f.value} size={200} />
+                    <QrWithNote value={f.value} size={200} />
                   </View>
                 )}
               </View>

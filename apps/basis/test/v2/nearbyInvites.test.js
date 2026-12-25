@@ -14,6 +14,7 @@ import {
   invitePublishAllows, mayPublish, prepareBroadcastInvite, isInviteLive, receiveInvite, inviteActions,
   BROADCAST_INVITE_MAX_TTL_MS, INVITE_MESSAGE, INVITE_MAX_NAME, INVITE_MAX_URI,
 } from '../../src/v2/nearbyInvites.js';
+import { encodeInviteUri } from '@onderling/core';
 
 const T0 = 1_700_000_000_000;
 const at = (ms) => () => T0 + ms;
@@ -21,9 +22,9 @@ const at = (ms) => () => T0 + ms;
 // relay endpoint before a room hears it (2026-07-31), and fails closed on anything it cannot read — so a
 // placeholder string is no longer a valid fixture. No `relayUrl` here, so the strip is a byte-for-byte
 // no-op and the identity assertions below still hold.
-const URI = `onderling-invite://${globalThis.btoa(JSON.stringify({
+const URI = encodeInviteUri({
   kind: 'membershipCode', groupId: 'c1', code: 'CODE-1',
-})).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+});
 
 describe('per-circle, admin-only, off by default', () => {
   it('nothing is publishable until a specific circle is listed', () => {

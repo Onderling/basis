@@ -40,6 +40,9 @@
          that declare `surfaces.page` (openPagePanel, src/web/pagePanel.js).  Hidden
          until a control opens it; the module toggles `hidden`. -->
     <aside id="page-panel" class="cc-page-panel" hidden></aside>
+    <!-- The start: the logo over the page from the first paint, until the first screen is there (web/v2/startScreen.js
+         moves it and takes it away). Clicks pass through it. -->
+    <div id="start-line" class="start-line" aria-hidden="true"><div class="start-line__paper"></div><div class="start-line__logo"><div class="start-line__disc"></div><div class="start-line__line"></div></div></div>
     <script type="module" src="./v2/circleApp.js"></script>
   </body>
 </html>

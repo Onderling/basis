@@ -27,6 +27,10 @@ export const SEAMS = Object.freeze([
   // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
   // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.
   { id: 'announce-says-point-needed', shells: ['web', 'mobile'], pattern: /announceReachNote\((?:r|inviteFor), t\)/, why: 'without it the announcer offers a circle nobody nearby can join, and is not told why' },
+  // A QR CODE SAYS WHEN A CAMERA MAY MISS IT: every code is drawn through the shell's one painter (web `paintQr`, phone
+  // `QrWithNote`), which asks the shared `qrFit` and adds the note above version 15, or shows it instead of a code too
+  // big to draw. The box draws no codes. The fitness test qrDrawnThroughOnePainter refuses a code drawn around them.
+  { id: 'qr-says-when-dense', shells: ['web', 'mobile'], pattern: /paintQr\(|<QrWithNote\b/, why: 'without it a dense code is shown with no word, and a code too big to draw leaves an empty square' },
   // A JOIN WITH NO CONNECTION POINT IS TOLD AT ONCE: the redeem asks `relayMayCome` whether a relay route can still come;
   // a shell that does not pass it waits the whole 40 s for a route a local network can never give.
   { id: 'join-says-no-point-at-once', pattern: /relayPending: relayMayCome\(agent\)/, why: 'without it a join from a device with no connection point waits out the whole wait before saying that one is needed' },
@@ -43,6 +47,9 @@ export const SEAMS = Object.freeze([
   // THE LOOK AND THE PERSON'S COLOUR: both painting shells resolve the look (Cool · Neutral · Warm, one step warmer in
   // the evening) and the accent from the header avatar's self through the one shared decision; the box paints nothing
   { id: 'look-and-own-colour', shells: ['web', 'mobile'], pattern: /headerColourSeed\(/, why: 'without it a shell paints the standard look in the text colour, whatever the person chose, and its accent is nobody\'s' },
+  // THE START: the logo's line becomes the tab bar's edge (src/v2/startLine.js); each shell lands it when its bar is
+  // first painted. The box paints nothing.
+  { id: 'start-line-lands-on-the-bar', shells: ['web', 'mobile'], pattern: /landStartLine\(/, why: 'without it the start\'s logo waits out its whole wait over the first screen, and the line never becomes the bar\'s edge' },
   { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE OFFER TO GIVE UP PRIVACY is taken back when its members are reached: each shell makes the offer, so each tells it
   // that an address was learned. The box makes no such offer (its person is not there to answer it).

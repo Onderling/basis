@@ -14,9 +14,15 @@
  * or on the lane), and the rotation is stored or waits to be signed. Retired before that, the person would have no address
  * in the circle that anyone admits, and no phrase in hand to mend it. The own row is no proof: it is this device's own note.
  *
- * ONLY FOR A MOVE THAT HAPPENED. Each entry names the epoch it was made for. A re-key closed before its move leaves the
- * device below that epoch: its entries are dropped, never sent, or they would retire the address the device still speaks
- * from, and their cut (`upTo`) would refuse everything that address signed since.
+ * ONLY FOR A MOVE THAT HAPPENED. Each entry names the epoch it was made for, and nothing is sent while the device stands
+ * below it: it would retire the address the device still speaks from. Such entries stay only while the next root of that
+ * very epoch is kept too, so that a start can still make the move (unfinishedMove.js). Otherwise they are dropped: their
+ * cut (`upTo`) would refuse everything that address signed since.
+ *
+ * TWO MARKS ON AN ENTRY. `early`: its cut is the introduction itself and it may have gone out before the move, said by the
+ * address being left; a later start sends that very statement once more, and signs nothing. `ahead`: signed before its
+ * introduction and never replaced (the app closed between the two), so its cut refuses the introduction on the lane; the
+ * members have to be told live first.
  */
 export const OWED_RETIREMENTS_KEY = 'rekey-owed';
 
@@ -24,17 +30,20 @@ export const OWED_RETIREMENTS_KEY = 'rekey-owed';
  * @param {object} a
  * @param {{ get: Function, set: Function }} a.vault   the device's sealed vault
  * @param {(pid: string) => number|null} a.epochOf     the epoch a persona's circle root stands at; null when it is not here
+ * @param {(pid: string) => number|null} [a.nextEpochOf]  the epoch of the next root kept beside it, or null
  * @param {(circleId: string) => string|null} a.circleAddressFor  the address this device presents there
  * @param {(circleId: string) => Promise<boolean>} a.mayRetire  this device has caught up there, and the rotation is stored or queued
  * @param {(circleId: string, from: string) => Promise<boolean>} a.introduceAgain  says the present address from one left;
  *   true when a member was reached
  * @param {(circleId: string) => Promise<object|null>} a.ownRowOf  this self's own row
  * @param {(kept: {circleId: string, address: string, reveal: object, upTo: string|null}) => Promise<boolean>} a.sayRetirement
+ * @param {(kept: {circleId: string, address: string}) => Promise<boolean>} a.resendRetirement  one that stands on the lane here, sent
+ *   once more as it is; true when a member was reached
  * @param {(pid: string, root: {epoch: number, proofs: object[], to: string[]}) => Promise<boolean>} a.sendRoot  the hand-over; true when every one of `to`
  *   that is still a live device was sent it
  */
-export function createOwedRetirements({ vault, epochOf, circleAddressFor, mayRetire, ownRowOf, introduceAgain, sayRetirement, sendRoot }) {
-  let owed = {};               // persona → { root: { epoch, proofs, to }|null, left: [{ epoch, circleId, address, reveal, upTo, introduced }] }
+export function createOwedRetirements({ vault, epochOf, nextEpochOf = () => null, circleAddressFor, mayRetire, ownRowOf, introduceAgain, sayRetirement, resendRetirement, sendRoot }) {
+  let owed = {};               // persona → { root: { epoch, proofs, to }|null, left: [{ epoch, circleId, address, reveal, upTo, introduced, early?, ahead? }] }
   const inCeremony = new Set();  // personas whose re-key runs now: it retires by itself, after its rotation
   const said = new Set();        // said since this start, not on the row yet
   const idOf = (k) => `${k.circleId}|${k.address}`;
@@ -61,18 +70,20 @@ export function createOwedRetirements({ vault, epochOf, circleAddressFor, mayRet
       for (const kept of [...(owed[pid]?.left ?? [])]) {
         if (inCeremony.has(pid)) break;
         const here = circleAddressFor(kept.circleId);
-        if (!here || here === kept.address) continue;
+        if (!here || here === kept.address || kept.epoch > (epochOf(pid) ?? Infinity)) continue;
         const onRow = async () => {
           const row = await ownRowOf(kept.circleId);
           return { gone: (row?.retiredAddresses ?? []).some((r) => r?.address === kept.address), stands: [row?.circleAddress, ...(row?.circleAddresses ?? [])].includes(here), onLane: (row?.movedAddresses ?? []).some((m) => m?.to === here) };
         };
         let { gone, stands, onLane } = await onRow();
-        if (!gone && !kept.introduced && !onLane) {
+        if (!gone && !kept.introduced && (!onLane || kept.ahead)) {
           try { if (await introduceAgain(kept.circleId, kept.address)) { await introduced(kept.circleId); ({ gone, stands } = await onRow()); } }
           catch (err) { console.warn(`[ceremony] the members do not know the present address in ${kept.circleId} yet; the one left stays until they do: ${err?.message ?? err}`); }
           if (!kept.introduced) continue;
         }
         if (!gone && stands && await mayRetire(kept.circleId) && !said.has(idOf(kept)) && await sayRetirement(kept)) { said.add(idOf(kept)); ({ gone } = await onRow()); }
+        // it went out before the move and stands: a member that refused that envelope gets the statement once more
+        if (gone && kept.early && !said.has(idOf(kept))) { if (!(await resendRetirement(kept))) continue; said.add(idOf(kept)); }
         if (gone && owed[pid]) await change(pid, { root: owed[pid].root, left: owed[pid].left.filter((k) => k !== kept) });
       }
     }
@@ -91,7 +102,7 @@ export function createOwedRetirements({ vault, epochOf, circleAddressFor, mayRet
       owed = {};
       for (const [pid, o] of Object.entries(kept)) {
         const at = epochOf(pid);
-        const happened = (e) => at === null || (Number.isInteger(e?.epoch) && e.epoch <= at);
+        const happened = (e) => at === null || (Number.isInteger(e?.epoch) && (e.epoch <= at || e.epoch === nextEpochOf(pid)));
         const root = o?.root && happened(o.root) ? o.root : null;
         const left = (Array.isArray(o?.left) ? o.left : []).filter((k) => k?.circleId && k.address && k.reveal && happened(k));
         if (root || left.length) owed[pid] = { root, left };
@@ -114,6 +125,17 @@ export function createOwedRetirements({ vault, epochOf, circleAddressFor, mayRet
       const o = owed[pid];
       if (o) await change(pid, { root: o.root?.epoch === epoch ? null : o.root, left: o.left.filter((k) => k.epoch !== epoch) });
     },
+    /** The re-key stopped before its move, and the next root is kept: all of it stays for whoever finishes the move. */
+    interrupted(pid) { inCeremony.delete(pid); },
+    /** This device stood at `stood` and the person moved on by another device's ceremony. What was kept for the move this one
+     *  never made is dropped: its cut is from that day, and that ceremony retires the address itself. Not what may have
+     *  gone out (`early`): saying the same again changes nothing. */
+    async movedOtherwise(pid, stood) {
+      const o = owed[pid];
+      if (o) await change(pid, { root: (o.root?.epoch ?? 0) > stood ? null : o.root, left: o.left.filter((k) => k.epoch <= stood || k.early) });
+    },
+    /** A re-key of this persona runs now. */
+    running: (pid) => inCeremony.has(pid),
     /** The re-key ran to its end: `retired` was said by it, and the root was handed over or not. */
     async ran(pid, { retired, rootHanded }) {
       inCeremony.delete(pid);

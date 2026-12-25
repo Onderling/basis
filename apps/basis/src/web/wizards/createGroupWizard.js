@@ -47,6 +47,7 @@ import { RULES_QUESTIONS } from '../../v2/circleRules.js';
 import { localCirclePolicyStore } from '../../v2/circlePolicyStore.js';
 import { consequenceKeyFor } from '../../v2/optionConsequences.js';
 import { t } from '../../localisation.js';
+import { paintQr } from '../paintQr.js';
 import { mkHandleField } from './_wizardKit.js';   // the one handle field the join and create wizards share
 
 /**
@@ -616,21 +617,7 @@ function renderSuccessStep(container, doc, state, onClose) {
   canvas.style.margin = '0.4rem auto';
   wrap.appendChild(canvas);
 
-  // Lazy-load qrcode; renders into the canvas.
-  import('qrcode').then((mod) => {
-    const qrcode = mod.default ?? mod;
-    qrcode.toCanvas(canvas, inviteUrl, {
-      width: 240, margin: 1, errorCorrectionLevel: 'M',
-    }, (err) => {
-      if (err && typeof console !== 'undefined') {
-        console.warn('[createGroupWizard] QR render failed', err);
-      }
-    });
-  }).catch((err) => {
-    if (typeof console !== 'undefined') {
-      console.warn('[createGroupWizard] qrcode lib failed to load', err);
-    }
-  });
+  void paintQr(canvas, inviteUrl, { width: 240, ecl: 'M', t });
 
   // ── URL block (fallback / desktop copy-paste) ──
   const urlRow = doc.createElement('div');

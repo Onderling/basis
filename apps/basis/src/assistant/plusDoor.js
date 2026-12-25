@@ -29,6 +29,7 @@ import { OWN_DEVICES_SCOPE } from '../v2/grantsManifest.js';
 import { makeOpAvailability } from '../v2/opAvailability.js';
 import { ownPlacePolicy } from '../v2/circlePolicy.js';
 import { plusIntro, plusNews, plusHelp, plusNearest, readPlusTold, writePlusTold } from '../v2/plusIntro.js';
+import { opWhat } from '../v2/opDescriptions.js';
 import { HELP_CIRCLE_ID } from '../v2/helpCircle.js';
 import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
 import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
@@ -466,10 +467,11 @@ export function createPlusDoor({
     return { set, primary: asSelf ?? (set.length === 1 ? set[0] : null) };
   };
 
-  // "help", generated from what this door offers (plusIntro.js `plusHelp`): its reads by their "/" names, its own acts,
+  // "help", generated from what this door offers (plusIntro.js `plusHelp`): its reads in a person's words, its own acts,
   // the circle line when the person is in one, and the model's route (or how it works without one)
   async function generatedHelp(asSelf = null) {
-    const readNames = commands.pool.filter((c) => { const e = entryOf(c.opId); return e && reads(e); }).map((c) => c.command);
+    // each read in its description's words (the words the household bot's help uses), never its "/" name or op id
+    const readNames = commands.pool.filter((c) => { const e = entryOf(c.opId); return e && reads(e); }).map((c) => opWhat(c.appOrigin, c.opId, lang)).filter(Boolean);
     const actNames = acts.filter((a) => !actRunsAtOnce(a)).map((a) => plusLabel(t, a));
     const cs = await Promise.resolve(circles()).catch(() => []);
     const route = typeof routeLine === 'function' ? routeLine() : routeLine;

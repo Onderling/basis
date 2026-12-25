@@ -13,7 +13,7 @@
  *
  * Pure render — the host (`circleApp.js`) owns the op calls:
  *   onSetProperty(key, value)                        → setProfileProperty (default profile)
- *   onSaveDriver(section, {text, tags})                 → the shared saveDriver (setProfileDriver / removeProfileDriver)
+ *   onSaveDriver(section, {text, tags, labels, categoryId})                 → the shared saveDriver (setProfileDriver / removeProfileDriver)
  *   onRemoveDriver(key)                                 → the shared removeDriver (removeProfileDriver)
  *   onCreatePersona(name, { takeOfferings })         → createProfile (newPersonaArgs)
  *   onToggleDisclosure(circleId, key, on, personaId) → setProfileDisclosure
@@ -21,6 +21,7 @@
  */
 
 import { driverSections, interestTagsAfter } from '../../src/v2/driversSection.js';
+import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
 
@@ -251,16 +252,36 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       const tags = el('input', 'cc-mij__input');
       tags.type = 'text';
       tags.placeholder = tr('circle.mij.offering_tags_ph');
+      // the proposed labels as chips (the shared `labelChips`): on until tapped; what is left on is saved
+      let off = [];
+      const proposed = () => labelChips({ text: text.value, kind: ds.kind, off });
+      const labels = el('div', 'cc-mij__labels');
+      const paintLabels = () => {
+        const { chips, costKey } = proposed();
+        labels.replaceChildren();
+        if (chips.length) labels.appendChild(el('span', 'cc-mij__labels-title', tr('circle.labels.title')));
+        for (const c of chips) {
+          const chip = el('button', `cc-btn cc-btn--quiet cc-mij__label${c.on ? '' : ' cc-mij__label--off'}`, c.label);
+          chip.type = 'button';
+          chip.setAttribute('aria-pressed', String(c.on));
+          chip.setAttribute('aria-label', tr(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label }));
+          chip.addEventListener('click', () => { off = toggleLabel(off, c.label); paintLabels(); });
+          labels.appendChild(chip);
+        }
+        if (costKey) labels.appendChild(el('span', 'cc-mij__labels-cost', tr(costKey)));
+      };
+      text.addEventListener('input', paintLabels);
       const save = el('button', 'cc-btn cc-btn--primary', tr('circle.mij.offering_save'));
       save.type = 'button';
       save.addEventListener('click', () => {
         if (!text.value.trim() && !tags.value.trim()) return;   // nothing to match on
-        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim() });
+        const { labels: accepted, categoryId } = proposed();
+        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim(), labels: accepted, categoryId });
       });
       const cancel = el('button', 'cc-btn cc-btn--ghost', tr('circle.mij.offering_cancel'));
       cancel.type = 'button';
       cancel.addEventListener('click', () => form.remove());
-      form.append(text, tags, save, cancel);
+      form.append(text, tags, labels, save, cancel);
       add.after(form);
       text.focus();
     });

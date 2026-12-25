@@ -160,7 +160,7 @@ import { buildCapabilityMatrix, renderMobile } from '@onderling/app-manifest';
 import { selectSurfaceButtons } from '../../../../basis/src/v2/surfacePref.js';
 // "only you" vs "whole circle" — message scope (data property; the badge renders it).
 import { scopeForReply } from '../../../../basis/src/v2/messageScope.js';
-import { buildFindExtras } from '@onderling/kring-host/findExtras';
+import { buildFindExtras } from '../../../../basis/src/v2/offeringFit.js';
 // S6.D — is the conversational "chat" projection LLM-enriched here? (user LLM + circle permits)
 import { resolveChatAi } from '../../../../basis/src/v2/chatAi.js';
 import { surfacePrefStore } from '../../core/surfacePrefStore.js';

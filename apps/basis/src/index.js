@@ -243,7 +243,8 @@ export {
 } from './v2/reciprocity.js';
 // skill-match source: rank circle members / agents / hop candidates
 // against a free-text question. Renderer is `buildOfferingMatches`.
-export { findOfferingMatches, tokenize as tokenizeOfferingQuery } from '@onderling/kring-host/findOfferingMatches';
+export { tokenize as tokenizeOfferingQuery } from '@onderling/kring-host/findOfferingMatches';
+export { findOfferingMatches, buildFindExtras, askFitsOffering } from './v2/offeringFit.js';
 // Nearby screen model: intersect local-network peers with my skills.
 export {
   buildNearbyModel,

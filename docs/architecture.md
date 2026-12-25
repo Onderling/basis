@@ -1810,7 +1810,7 @@ ready, not only at boot: the sign-in op asks for it (`podSessionReady`), so a ph
 circles in the same start. The pod copy also carries, per circle, the rows the recovery file carries (one snapshot,
 one landing, sealed in the same single body so the host cannot count circles): the circle's rules rows always (its
 name, so a circle whose only member is its maker is listed again), and its member list and this device's own
-announcement only when the person's `pod.carriesMemberLists` says so (off by default). Without a pod, the pod-less carrier of the same fact is the
+announcement unless the person's `pod.carriesMemberLists` says not (on by default since 2026-12-25), so a restore from the pod reaches the circle's members as one from the file does. Without a pod, the pod-less carrier of the same fact is the
 **recovery file** — the registry (and each circle's roster) sealed to the recovery seal, never the root itself, exported and
 imported from My data on both shells. A person with neither loses the list, not the identity.
 

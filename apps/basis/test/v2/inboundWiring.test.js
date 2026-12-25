@@ -44,6 +44,19 @@ describe('the inbound wiring', () => {
     }
   });
 
+  it('a shell that keeps no peer\'s file (the box) has the post reply without the file entry', () => {
+    const { handlers } = buildInboundWiring({ agent: {}, callSkill: vi.fn(), ...every(), peerFiles: false });
+    expect(typeof handlers['chat-message']).toBe('function');
+    expect(handlers['file-share']).toBeUndefined();
+  });
+
+  it('a refused message is noted where the shell says, by its subtype', async () => {
+    const noted = [];
+    const { handlers } = buildInboundWiring({ agent: {}, callSkill: vi.fn(), ...every(), refusedAt: (lane) => (why) => noted.push([lane, why]) });
+    await handlers['circle-recipe-broadcast']('addr:stranger', { subtype: 'circle-recipe-broadcast', circleId: 'c1', msgId: 'm1', ts: 1, recipe: { version: 1 } });
+    expect(noted).toEqual([['circle-recipe-broadcast', 'not-a-member']]);
+  });
+
   it('no entry of its own shadows a lane entry, whatever is passed', () => {
     const { handlers, lanes } = buildInboundWiring({ agent: {}, callSkill: vi.fn(), ...every() });
     for (const k of Object.keys(lanes.handlers)) expect(handlers[k], `lane entry ${k} was replaced`).toBe(lanes.handlers[k]);

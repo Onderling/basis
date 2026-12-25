@@ -42,6 +42,12 @@ The words bring back who you are, but not the list of your circles. With only th
 yourself again with nothing to open. To get your circles back you also need one of these: your recovery file, your
 pod, or another device of yours that still works.
 
+What your pod holds of others: if you use a pod, it keeps a copy of your circles, and that copy includes each circle's
+member list, so a phone you restore from the pod can reach the others again. The copy is sealed: the pod's host cannot
+read it, but anyone who has your recovery words and your pod can. In this test version the member lists can only be
+turned off under Settings, Advanced, which shows with developer mode on; a restore from the pod then brings your
+circles back without anyone to reach.
+
 What you do: save a recovery file (in My data) and keep it apart from the paper. If you have one phone, this is the
 one that matters most.
 

@@ -80,11 +80,19 @@ const wire = {
  *   per-circle address (the sibling target).
  * @returns {string} an `onderling-enroll://…` URI
  */
+/** A restore's points on the offer: `[url, circleId]` pairs, both non-empty strings; anything else is dropped. */
+const pointsOut = (points) => (Array.isArray(points) ? points : [])
+  .filter((p) => p && typeof p.url === 'string' && p.url && typeof p.circleId === 'string' && p.circleId)
+  .map((p) => [p.url, p.circleId]);
+const pointsIn = (t) => (Array.isArray(t) ? t : [])
+  .filter((p) => Array.isArray(p) && typeof p[0] === 'string' && p[0] && typeof p[1] === 'string' && p[1])
+  .map(([url, circleId]) => ({ url, circleId }));
+
 /** The name chosen for one circle only, compact on the offer: `n` = `[handle|null, at]` (a clear is a mark too). */
 const chosenNameOut = (m) => (m && Number.isFinite(m.at) && (m.handle === null || (typeof m.handle === 'string' && m.handle)) ? { n: [m.handle, m.at] } : {});
 const chosenNameIn = (n) => (Array.isArray(n) && Number.isFinite(n[1]) && (n[0] === null || (typeof n[0] === 'string' && n[0])) ? { chosenName: { handle: n[0], at: n[1] } } : {});
 
-export function encodeEnrollOffer({ relays = [], circles = [], sealed = null, introduce = null } = {}) {
+export function encodeEnrollOffer({ relays = [], circles = [], sealed = null, introduce = null, points = [] } = {}) {
   const c = (Array.isArray(circles) ? circles : [])
     .filter((x) => x && typeof x.id === 'string' && x.id && typeof x.address === 'string' && x.address)
     .map((x) => ({
@@ -103,11 +111,16 @@ export function encodeEnrollOffer({ relays = [], circles = [], sealed = null, in
       ...(typeof x.persona === 'string' && PERSONA_ID.test(x.persona) ? { s: x.persona } : {}),
     }));
   const hasSealed = typeof sealed === 'string' && sealed;
-  // a person whose circles are all under personas offers none in the clear: the sealed part carries them
-  if (c.length === 0 && !hasSealed) throw new Error('encodeEnrollOffer: at least one circle with an address is required');
+  const t = pointsOut(points);
+  // a person whose circles are all under personas offers none in the clear: the sealed part carries them; a restore whose
+  // circles have nobody else in them offers only the points to take up (`t`)
+  if (c.length === 0 && !hasSealed && t.length === 0) throw new Error('encodeEnrollOffer: at least one circle with an address is required');
   const r = (Array.isArray(relays) ? relays : []).filter((u) => typeof u === 'string' && u);
   return ENROLL_SCHEME + wire.encode({
     v: 1, ...(r.length ? { r } : {}), c,
+    // `t` — the points a RESTORE takes up, each `[url, circleId]` (recoveryBootstrap.js `restorePointsOf`): the circles no
+    // entry above takes care of. Only ever on the restored device's own stash.
+    ...(t.length ? { t } : {}),
     ...(hasSealed ? { s: sealed } : {}),
     // `i` — the offering device's records, opened and verified at the ceremony. Only ever on the NEW device's own stash.
     ...(Array.isArray(introduce) && introduce.length ? { i: introduce } : {}),
@@ -138,10 +151,11 @@ export function parseEnrollOffer(uri) {
       others: (Array.isArray(x.o) ? x.o : []).filter((u) => typeof u === 'string' && u),
       ...(typeof x.s === 'string' && PERSONA_ID.test(x.s) ? { persona: x.s } : {}),
     }));
-  if (circles.length === 0 && !(typeof body.s === 'string' && body.s)) return { ok: false, reason: 'incomplete' };
+  const points = pointsIn(body.t);
+  if (circles.length === 0 && !(typeof body.s === 'string' && body.s) && points.length === 0) return { ok: false, reason: 'incomplete' };
   const relays = (Array.isArray(body.r) ? body.r : []).filter((u) => typeof u === 'string' && u);
   return {
-    ok: true, relays, circles,
+    ok: true, relays, circles, points,
     sealed: typeof body.s === 'string' && body.s ? body.s : null,
     introduce: (Array.isArray(body.i) ? body.i : []).filter((r) => r && typeof r === 'object' && typeof r.pubKey === 'string' && typeof r.profileId === 'string'),
   };
@@ -451,18 +465,24 @@ export function enrollOfferFromLink(hrefOrHash) {
  * mobile — both shapes work; results are awaited). Plain storage on purpose: the offer is public
  * data, and the sealed vaults are re-keyed mid-ceremony — exactly the wrong home for it. */
 
-export async function stashEnrollOffer(storage, uriOrLink, { keepIntroduce = false } = {}) {
+export async function stashEnrollOffer(storage, uriOrLink, { keepIntroduce = false, keepPoints = false } = {}) {
   // One paste box takes anything: the raw `onderling-enroll://` code OR the clickable link form.
   const parsed = enrollOfferFromLink(uriOrLink);
   if (!parsed.ok) return parsed;
   // The introduction (`i`) is the CEREMONY's to write — opened and verified with the phrase in hand. A scanned or pasted
-  // offer never carries one into the stash: it would name devices to wait on from whoever made the code.
+  // offer never carries one into the stash: it would name devices to wait on from whoever made the code. The same for a
+  // restore's points (`t`): the restore's own to write (`keepPoints`), never a code's way to set this device's relay.
   let uri = parsed.uri;
-  if (!keepIntroduce) {
-    const inner = parseEnrollOffer(uri);
-    if (inner.ok && inner.introduce?.length) {
-      uri = encodeEnrollOffer({ relays: inner.relays, circles: inner.circles, sealed: inner.sealed });
-    }
+  const inner = parseEnrollOffer(uri);
+  const dropIntroduce = !keepIntroduce && inner.ok && inner.introduce?.length > 0;
+  const dropPoints = !keepPoints && inner.ok && inner.points?.length > 0;
+  if (dropIntroduce || dropPoints) {
+    try {
+      uri = encodeEnrollOffer({
+        relays: inner.relays, circles: inner.circles, sealed: inner.sealed,
+        ...(dropIntroduce ? {} : { introduce: inner.introduce }), ...(dropPoints ? {} : { points: inner.points }),
+      });
+    } catch { return { ok: false, reason: 'incomplete' }; }
   }
   await storage.setItem(ENROLL_OFFER_STORAGE_KEY, uri);
   return uri === parsed.uri ? parsed : { ...parsed, uri };
@@ -773,6 +793,19 @@ export async function consumeEnrollOffer({ agent, callSkill, sendPeerMessage, st
     try { await agent.learnOfferedDevices(offer.introduce); } catch { /* the next boot learns them again */ }
   }
 
+  // A RESTORE'S POINTS first (the circles no entry below takes care of), by the shell's own take-up: with no relay yet
+  // the first becomes the relay. Best-effort, and never what holds the stash: an unreachable point is said where the
+  // circle is ("No connection point"), and a stash kept for it would read as a device offer waiting.
+  const points = [];
+  for (const p of (Array.isArray(offer.points) ? offer.points : [])) {
+    let ok = false;
+    try {
+      if (typeof takeUpPoint === 'function') ok = (await takeUpPoint(p.url, p.circleId))?.ok !== false;
+      else ok = (await agent.addRelay?.(p.url, { awaitReady: true }))?.ok !== false;
+    } catch { ok = false; }
+    points.push({ ...p, ok });
+  }
+
   const report = [];
   let allOk = true;
   let claimedDevice = false;   // the DM half of the primary contact address: once per consume
@@ -784,5 +817,27 @@ export async function consumeEnrollOffer({ agent, callSkill, sendPeerMessage, st
     report.push(row);
   }
   if (allOk) await clearEnrollOffer(storage);
-  return { consumed: true, cleared: allOk, circles: report };
+  return { consumed: true, cleared: allOk, circles: report, points };
+}
+
+/**
+ * STASH A RESTORE'S POINTS for the shell's consume (the pod's restore, which brings the circle list and no offer): kept
+ * beside an offer already waiting, never in its place. False when there is nothing to stash or no storage.
+ * @param {{getItem: Function, setItem: Function}} storage
+ * @param {Array<{url: string, circleId: string}>} points
+ */
+export async function stashRestorePoints(storage, points = []) {
+  if (!storage || !Array.isArray(points) || points.length === 0) return false;
+  const pending = await pendingEnrollOffer(storage);
+  const have = new Set((pending?.points ?? []).map((p) => `${p.circleId}\n${p.url}`));
+  const merged = [...(pending?.points ?? []), ...points.filter((p) => !have.has(`${p?.circleId}\n${p?.url}`))];
+  let uri;
+  try {
+    uri = encodeEnrollOffer({
+      relays: pending?.relays ?? [], circles: pending?.circles ?? [], sealed: pending?.sealed ?? null,
+      introduce: pending?.introduce ?? null, points: merged,
+    });
+  } catch { return false; }
+  await storage.setItem(ENROLL_OFFER_STORAGE_KEY, uri);
+  return true;
 }

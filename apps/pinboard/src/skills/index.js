@@ -1689,6 +1689,9 @@ export function buildSkills({
           // post's text + skillTags/requiredSkills (itemSignature), so tagging already works without this.
           ...(a.driverSignature && typeof a.driverSignature === 'object' && !Array.isArray(a.driverSignature)
             ? { driverSignature: a.driverSignature } : {}),
+          // the category the author accepted with the post's labels; only one the taxonomy knows is kept
+          ...(typeof a.categoryId === 'string' && TAXONOMY.categories.some((c) => c.id === a.categoryId)
+            ? { categoryId: a.categoryId } : {}),
         },
       };
       if (typeof a.dueAt === 'number') itemDraft.dueAt = a.dueAt;

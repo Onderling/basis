@@ -57,7 +57,7 @@
   },
   "setProfileDisclosure": {
     "what": "Choose whether a persona shares something about itself in a circle.",
-    "params": {"id": "which persona", "contextId": "in which circle", "key": "what", "enabled": "share or not", "rung": "how precisely"}
+    "params": {"id": "which persona", "contextId": "in which circle", "key": "what", "enabled": "share or not", "rung": "how precisely", "matchMode": "use for matching: off, quiet or notify"}
   },
   "getProfileDisclosure": {
     "what": "Show what a persona shares where.",

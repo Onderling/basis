@@ -408,7 +408,7 @@ export function createNearbyScreen({
     asksInFlight.add(ask.id);
     let evaluated = { resonant: false, reason: null };
     if (typeof getDrivers === 'function') {
-      try { evaluated = await evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent: modelConsent?.() === true, now }); }
+      try { evaluated = await evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent: modelConsent?.() === true, now, t }); }
       catch (err) { try { onError?.(err, 'evaluateAsk'); } catch { /* diagnostics only */ } }
     }
     asksInFlight.delete(ask.id);

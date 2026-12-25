@@ -28,11 +28,13 @@ import { askMatchChoices, askMatchThreadId, createAskMatchSkips, asyncStorageAsk
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CircleOfferingMatchesScreen from './CircleOfferingMatchesScreen.js';
 import { annotateResonantPosts } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
+import { matchModesOf } from '../../../../basis/src/v2/matchSteering.js';   // the persona's "use for matching" choice per driver in a circle
 import { getCirclePodFetch } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
 import { viewCircleFile, forgetPostFiles } from '../../../../basis/src/v2/circleFileView.js';
 import { attachRefusal } from '../../../../basis/src/v2/attachmentEncoder.js';
+import { labelChips, toggleLabel, postLabelArgs } from '../../../../basis/src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -56,6 +58,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
   const [posts, setPosts] = useState([]);
   const [intent, setIntent] = useState('ask');
   const [text, setText] = useState('');
+  const [labelsOff, setLabelsOff] = useState([]);   // the proposed labels the person tapped away
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [errorVars, setErrorVars] = useState({});
@@ -123,6 +126,9 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
           posts: mapped,
           // the drivers of the self this device is in this circle (a persona's circle is the persona's)
           getDrivers: async () => (await callSkill('agents', 'getProfileDrivers', { id: selfProfileId }))?.drivers ?? {},
+          // a driver that self switched off for matching in this circle is not compared
+          getMatchModes: () => matchModesOf({ callSkill, personaId: selfProfileId, circleId }),
+          t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
       setPosts(annotated);
@@ -168,13 +174,14 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
     const { landed, failureKey } = await sendKeepingWords(() => callSkill('pinboard', 'postRequest', {
       intent, text: body,
       ...(Number.isFinite(dueAt) ? { dueAt } : {}),
+      ...postLabelArgs({ text: body, off: labelsOff }),   // the labels left on and their category
       ...(pending ? { attachments: [pending] } : {}),
     }));
-    if (landed) { setText(''); setDueText(''); setAttachment(null); }
+    if (landed) { setText(''); setDueText(''); setAttachment(null); setLabelsOff([]); }
     else setError(failureKey);
     setBusy(false);
     reload();
-  }, [text, intent, dueText, attachment, callSkill, reload]);
+  }, [text, intent, dueText, attachment, labelsOff, callSkill, reload]);
 
   // A tap on a circle file (`viewCircleFile`, the one decision web and phone call): it opens when this device holds the
   // bytes; else the sealed thumbnail shows, marked waiting, the poster is asked, and the picture replaces it when it comes.
@@ -271,6 +278,25 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
         ) : null}
         <Pressable style={styles.post} onPress={submitPost} testID="nb-post"><Text style={styles.postText}>{t('circle.noticeboard.post')}</Text></Pressable>
       </View>
+      {(() => {
+        // the proposed labels as chips (the shared `labelChips`): on until tapped; the post carries the ones left on
+        const { chips, costKey } = labelChips({ text, off: labelsOff });
+        if (!chips.length && !costKey) return null;
+        return (
+          <View style={styles.labels} testID="nb-labels">
+            {chips.length ? <Text style={styles.labelsNote}>{t('circle.labels.title')}</Text> : null}
+            {chips.map((c) => (
+              <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
+                accessibilityState={{ selected: c.on }}
+                accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
+                onPress={() => setLabelsOff((off) => toggleLabel(off, c.label))} testID={`nb-label-${c.label}`}>
+                <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
+              </Pressable>
+            ))}
+            {costKey ? <Text style={styles.labelsNote}>{t(costKey)}</Text> : null}
+          </View>
+        );
+      })()}
       {attachment && (
         <View style={styles.attachPreview} testID="nb-attach-preview">
           <Image source={{ uri: attachment.thumbnail }} style={styles.attachThumb} />
@@ -404,6 +430,12 @@ const makeStyles = (theme) => StyleSheet.create({
   input: { flex: 1, fontSize: 14, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
   post: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: theme.radius.md, backgroundColor: theme.color.accent, justifyContent: 'center' },
   postText: { fontSize: 14, fontWeight: '600', color: theme.color.white },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 6 },
+  labelsNote: { width: '100%', fontSize: 11.5, color: theme.color.inkSoft },
+  label: { borderWidth: 1, borderColor: theme.color.ink, backgroundColor: theme.color.paper, paddingVertical: 3, paddingHorizontal: 8 },
+  labelOff: { borderStyle: 'dashed', borderColor: theme.color.inkSoft },
+  labelText: { fontFamily: theme.font.mono, fontSize: 11, color: theme.color.ink },
+  labelTextOff: { color: theme.color.inkSoft, textDecorationLine: 'line-through' },
   busy: { fontSize: 12, color: theme.color.inkSoft, fontStyle: 'italic' },
   error: { fontSize: 13, color: '#b3261e' },
   empty: { fontSize: 14, color: theme.color.inkSoft, paddingVertical: 12 },

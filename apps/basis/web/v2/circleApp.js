@@ -425,6 +425,7 @@ import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handler
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
 // drivers #5 (b) — flag noticeboard posts that resonate with my private drivers (on-device match).
 import { annotateResonantPosts } from '../../src/core/handlers/driverMatchNotify.js';
+import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
 import { loadCircleStoragePod } from '../../src/v2/circleStoragePolicy.js';
 // connectivity — populate the app PeerGraph with the admin's per-transport
@@ -844,7 +845,7 @@ import { resolveCircleEmbedder } from '../../src/v2/embedPicker.js';
 import { quickCreateCircle } from '../../src/v2/circleCreate.js';
 import { setActiveCircle, getActiveCircle, subscribeActiveCircle } from '../../src/v2/activeCircle.js';
 import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
-import { buildFindExtras } from '@onderling/kring-host/findExtras';
+import { buildFindExtras } from '../../src/v2/offeringFit.js';
 import { executeBulkDispatch } from '../../src/bulkOps.js';
 import { mergeCirclePolicy, mergeMemberOverride, settingsSaveNeedsProposal, policyPatch } from '../../src/v2/circlePolicy.js';
 // Phase 4 §9 — the manifest-declared settings controls (transport-mode · relay endpoint · private-DM).
@@ -7826,6 +7827,11 @@ async function openAboutMePanel(personaId) {
         try { await rawCallSkill('agents', 'setProfileDisclosure', { id: forPersonaId ?? (model.defaultId ?? 'default'), contextId, key, enabled }); } catch { /* */ }
         await draw();
       },
+      // "use for matching" for one driver in one circle: off · quiet · notify (the shared setMatchMode)
+      onSetMatchMode: async (circleId, key, mode, forPersonaId) => {
+        await setMatchMode({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, mode });
+        await draw();
+      },
       // personas#2 — push a persona's current disclosure for `contextId` up to the circle roster.
       onShareToCircle: (contextId, forPersonaId) => shareCircleRelease(contextId, forPersonaId),
     });
@@ -8429,6 +8435,9 @@ function showCircle(id, circle, policy) {
           posts:      noticeboardPosts,
           // the drivers of the self this device is in this circle (a persona's circle is the persona's)
           getDrivers: async () => (await rawCallSkill('agents', 'getProfileDrivers', { id: profileIdOfCircle(id) }))?.drivers ?? {},
+          // a driver that self switched off for matching in this circle is not compared
+          getMatchModes: () => matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id }),
+          t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
     } catch { noticeboardPosts = []; }
@@ -8579,13 +8588,16 @@ function showCircle(id, circle, policy) {
     rerender();
   }
 
-  async function noticeboardPost({ intent, text, dueAt }) {
+  async function noticeboardPost({ intent, text, dueAt, requiredSkills, categoryId }) {
     noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
     const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
       intent, text,
       ...(dueAt ? { dueAt } : {}),
+      // the labels the person left on and their category (the composer's chips, `postLabelArgs`)
+      ...(Array.isArray(requiredSkills) && requiredSkills.length ? { requiredSkills } : {}),
+      ...(categoryId ? { categoryId } : {}),
       ...(pending ? { attachments: [pending.encoded] } : {}),
     }));
     // consumed when it landed; on a refusal the words and the image stay so the person can post again
@@ -10847,6 +10859,7 @@ async function boot() {
         sharedWithMeStore,
         // a noticeboard post from another member lands through the items lane; the hook bridges it into pinboard's index
         noticeboardLanded: true,
+        t,   // a match's notification is stored worded
         addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
         logger: console,
         lanes: {

@@ -27,6 +27,9 @@ import { useTheme } from './themeContext.js';
 import ProfileBasics from './ProfileBasics.js';
 import Btn from './Btn.js';
 import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
+import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
+import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
+import { MATCH_MODES } from '@onderling/agent-registry';   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
 import {
   loadMijModel, setGeneralProperty, createPersona,
@@ -72,7 +75,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const [picUri, setPicUri] = useState(null);             // current profile picture as a data: URI (or null)
   const [openEditor, setOpenEditor] = useState(null);     // property key whose inline editor is open
   const [propDrafts, setPropDrafts] = useState({});       // free-text property edits before save
-  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags} | null — a section's add form
+  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags, off} | null — a section's add form (`off` = the proposed labels tapped away)
   const [interestDraft, setInterestDraft] = useState('');        // the interest being typed (one tag)
   const [personaForm, setPersonaForm] = useState(null);   // {name} | null — the dashed new-persona form
   const [addShareFor, setAddShareFor] = useState(null);   // circleId whose share-affordance is open
@@ -137,6 +140,12 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const onToggleDisclosure = useCallback(async (contextId, key, enabled, forPersonaId) => {
     await toggleDisclosure({ callSkill, personaId: forPersonaId, defaultId: model?.defaultId, contextId, key, enabled });
     setAddShareFor(null);
+    await load();
+  }, [callSkill, model?.defaultId, load]);
+
+  // "use for matching" for one driver in one circle (the shared setMatchMode), then a fresh read
+  const onSetMatchMode = useCallback(async (circleId, key, mode, forPersonaId) => {
+    await setMatchMode({ callSkill, personaId: forPersonaId ?? (model?.defaultId ?? 'default'), circleId, key, mode });
     await load();
   }, [callSkill, model?.defaultId, load]);
 
@@ -320,9 +329,32 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                     placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, text: v }))} />
                   <ThemedTextInput style={styles.input} value={driverForm.tags} placeholder={t('circle.mij.offering_tags_ph')}
                     placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, tags: v }))} />
+                  {(() => {
+                    // the proposed labels as chips (the shared `labelChips`): on until tapped; what is left on is saved
+                    const { chips, costKey } = labelChips({ text: driverForm.text, kind: ds.kind, off: driverForm.off });
+                    if (!chips.length && !costKey) return null;
+                    return (
+                      <View style={styles.labels} testID={`mij-labels-${ds.id}`}>
+                        {chips.length ? <Text style={styles.labelsNote}>{t('circle.labels.title')}</Text> : null}
+                        {chips.map((c) => (
+                          <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
+                            accessibilityState={{ selected: c.on }}
+                            accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
+                            onPress={() => setDriverForm((f) => ({ ...f, off: toggleLabel(f.off, c.label) }))} testID={`mij-label-${c.label}`}>
+                            <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
+                          </Pressable>
+                        ))}
+                        {costKey ? <Text style={styles.labelsNote}>{t(costKey)}</Text> : null}
+                      </View>
+                    );
+                  })()}
                   <View style={styles.formActions}>
                     <Pressable style={styles.btnPrimary} accessibilityRole="button"
-                      onPress={() => { if (driverForm.text.trim() || driverForm.tags.trim()) onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim() }); }}>
+                      onPress={() => {
+                        if (!driverForm.text.trim() && !driverForm.tags.trim()) return;
+                        const { labels, categoryId } = labelChips({ text: driverForm.text, kind: ds.kind, off: driverForm.off });
+                        onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim(), labels, categoryId });
+                      }}>
                       <Text style={styles.btnPrimaryText}>{t('circle.mij.offering_save')}</Text>
                     </Pressable>
                     <Pressable style={styles.btnGhost} accessibilityRole="button" onPress={() => setDriverForm(null)}>
@@ -332,7 +364,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 </View>
               ) : (
                 <Pressable style={styles.addDashed} accessibilityRole="button" testID={`mij-add-${ds.id}`}
-                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '' })}>
+                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', off: [] })}>
                   <Text style={styles.addDashedText}>{t(ds.id === 'goals' ? 'circle.mij.goal_add' : 'circle.mij.offering_add')}</Text>
                 </Pressable>
               )}
@@ -549,6 +581,29 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                   </Pressable>
                 )
               ) : null}
+              {/* "USE FOR MATCHING", a line per driver (the model's `matching` rows): off · quiet · notify. About what THIS
+                  phone compares with what is posted here, whether or not the circle sees the driver. */}
+              {circle.matching?.length ? (
+                <View style={styles.matching} testID={`mij-matching-${circle.circleId}`}>
+                  <Text style={styles.matchingTitle}>{t('circle.mij.matching_title', { circle: circle.name })}</Text>
+                  <Text style={styles.matchingNote}>{t('circle.mij.matching_note')}</Text>
+                  {circle.matching.map((m) => (
+                    <View key={m.key} style={styles.matchingRow}>
+                      <Text style={styles.matchingWhat}>{m.text}</Text>
+                      <View style={styles.matchingModes} accessibilityLabel={t('circle.mij.matching_for', { what: m.text })}>
+                        {MATCH_MODES.map((mode) => (
+                          <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: mode === m.mode }}
+                            style={[styles.matchingMode, mode === m.mode && styles.matchingModeActive]}
+                            onPress={() => onSetMatchMode(circle.circleId, m.key, mode, m.personaId)} testID={`mij-match-${circle.circleId}-${m.key}-${mode}`}>
+                            <Text style={[styles.matchingModeText, mode === m.mode && styles.matchingModeTextActive]}>{t(`circle.mij.match_mode.${mode}`)}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      {!m.chosen ? <Text style={styles.matchingNote}>{t('circle.mij.matching_usual')}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
           );
         })}
@@ -603,6 +658,22 @@ const makeStyles = (theme) => {
   chipText: { fontSize: 12.5, fontWeight: '700', color: c.ink },
   chipTag: { fontFamily: theme.font.mono, fontSize: 10, color: c.inkSoft },
   chipBadge: { fontFamily: theme.font.mono, fontSize: 10, color: c.accentInk },
+  matching: { marginTop: theme.space.sm, gap: 6 },
+  matchingTitle: { fontSize: 13, fontWeight: '700', color: c.ink },
+  matchingNote: { fontSize: 11.5, color: c.inkSoft },
+  matchingRow: { paddingVertical: 4, borderTopWidth: 1, borderTopColor: c.line, gap: 4 },
+  matchingWhat: { fontSize: 13, color: c.ink },
+  matchingModes: { flexDirection: 'row' },
+  matchingMode: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 4, paddingHorizontal: 10, marginRight: -1 },
+  matchingModeActive: { backgroundColor: c.ink },
+  matchingModeText: { fontSize: 12, color: c.ink },
+  matchingModeTextActive: { color: c.paper },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  labelsNote: { width: '100%', fontSize: 11.5, color: c.inkSoft },
+  label: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 3, paddingHorizontal: theme.space.sm },
+  labelOff: { borderStyle: 'dashed', borderColor: c.inkSoft },
+  labelText: { fontFamily: theme.font.mono, fontSize: 11, color: c.ink },
+  labelTextOff: { color: c.inkSoft, textDecorationLine: 'line-through' },
 
   /* dashed add-affordances (potential-action grammar) */
   addDashed: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.inkSoft, paddingVertical: theme.space.sm, paddingHorizontal: theme.space.md, alignSelf: 'flex-start' },

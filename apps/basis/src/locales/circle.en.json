@@ -8869,7 +8869,81 @@
       "doc": "Governance settings — heading over the per-action decision-class controls (admin-only)."
     }
   },
+  "labels": {
+    "title": {
+      "text": "Labels other people's phones find this by. Tap one to leave it out.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for and how to drop one."
+    },
+    "none_cost": {
+      "text": "Without a label, a phone can only find this with a model on its owner's own machine.",
+      "doc": "the label chips: shown when no label is left, so skipping says what it costs."
+    },
+    "chip_on": {
+      "text": "Label {{label}}, used. Tap to leave it out.",
+      "doc": "the label chips: a screen reader's words for a chip that is on."
+    },
+    "chip_off": {
+      "text": "Label {{label}}, left out. Tap to use it.",
+      "doc": "the label chips: a screen reader's words for a chip that is off."
+    }
+  },
+  "match": {
+    "reason_labels": {
+      "text": "you both name: {{labels}}",
+      "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."
+    },
+    "reason_category": {
+      "text": "the same kind of help",
+      "doc": "a match's reason when only the category is shared: weaker than a label, never notified."
+    },
+    "reason_model": {
+      "text": "a model says: {{text}}",
+      "doc": "a match's reason when a model the person set judged it: the model's own sentence."
+    },
+    "reason_model_unsaid": {
+      "text": "a model sees a likeness and gave no reason",
+      "doc": "a match a model judged without giving a sentence."
+    },
+    "notify": {
+      "text": "Something that may fit you: “{{title}}” ({{reason}})",
+      "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
+    },
+    "notify_untitled": {
+      "text": "Something that may fit you ({{reason}})",
+      "doc": "the same notification for a post with no text (a picture only)."
+    }
+  },
   "mij": {
+    "matching_title": {
+      "text": "Use for matching in {{circle}}",
+      "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
+    },
+    "matching_note": {
+      "text": "Your phone compares these with what is posted in this circle. Nothing is sent for it, and the circle only sees what you show.",
+      "doc": "mij#circles — one line under the heading: what matching is and is not."
+    },
+    "matching_for": {
+      "text": "Use for matching: {{what}}",
+      "doc": "mij#circles — a screen reader's name for the three-way control of one row."
+    },
+    "matching_usual": {
+      "text": "not chosen: this is the usual for it",
+      "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
+    },
+    "match_mode": {
+      "off": {
+        "text": "off",
+        "doc": "mij#circles — the three-way matching choice: this phone does not compare it."
+      },
+      "quiet": {
+        "text": "quietly",
+        "doc": "mij#circles — the three-way matching choice: a match shows as a line under the post, no notification."
+      },
+      "notify": {
+        "text": "notify me",
+        "doc": "mij#circles — the three-way matching choice: a match also notifies."
+      }
+    },
     "called_here": {
       "text": "Here you are called {{name}}",
       "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."

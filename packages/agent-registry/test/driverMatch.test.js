@@ -3,7 +3,7 @@
 // never gates (the explainability invariant that replaced TF-IDF).
 import { describe, it, expect, vi } from 'vitest';
 import {
-  deriveSignature, sharedTags, jaccard, scoreDriver, matchDrivers, matchDriversSemantic, createDriver,
+  deriveSignature, sharedTags, jaccard, matchDrivers, matchDriversSemantic, createDriver, fits,
 } from '../index.js';
 
 const DRIVERS = {
@@ -24,13 +24,13 @@ describe('driver matcher (#4)', () => {
     expect(jaccard([], [])).toBe(0);
   });
 
-  it('scoreDriver: a match only when tags overlap, carrying the shared-tags reason', () => {
+  it('fits: a match only when tags overlap, carrying the shared-tags reason', () => {
     const sig = deriveSignature({ tags: ['sailing', 'weekend'] });
-    const m = scoreDriver(DRIVERS.goals, sig);
+    const m = fits(sig, DRIVERS.goals);
     expect(m.sharedTags).toEqual(['sailing']);
     expect(m.reason).toEqual({ kind: 'tags', tags: ['sailing'] });
     expect(m.kind).toBe('goal');
-    expect(scoreDriver(DRIVERS.hobby, sig)).toBe(null);   // no overlap → no match
+    expect(fits(sig, DRIVERS.hobby)).toBe(null);   // no overlap → no match
   });
 
   it('matchDrivers: only explainable (tag-overlapping) drivers, ranked by score', () => {
@@ -250,5 +250,35 @@ describe('a match on the category alone is weaker', () => {
     const [onLabel] = await matchProfileDrivers({ properties, item: { text: 'band lek', tags: ['fiets'], categoryId: 'vervoer' } });
     expect(onLabel.reason).toEqual({ kind: 'tags', tags: ['fiets'] });
     expect(onLabel.weak).toBeUndefined();
+  });
+});
+
+describe('fits compares LABELS: the accepted ones plus the word table\'s labels found in the text', () => {
+  const offering = (text, tags = []) => ({ kind: 'offering', text, tags });
+
+  it('an ask in English meets an offering in Dutch that nobody labelled, and says the label', () => {
+    const hit = fits(deriveSignature({ text: 'my bike is broken', side: 'seeks' }), offering('Ik repareer fietsen'));
+    // in the words of the one who is told: their own `fietsen`, not the table's `bicycle`
+    expect(hit?.reason).toEqual({ kind: 'tags', tags: ['fietsen'] });
+  });
+
+  it('an accepted label that is a word of the table counts as its one label', () => {
+    expect(fits(deriveSignature({ tags: ['fiets'], side: 'seeks' }), offering('', ['bike']))?.sharedTags).toEqual(['bike']);
+  });
+
+  it('a hyphenated word is read by its parts when the table does not know it whole', () => {
+    expect(fits(deriveSignature({ text: 'fiets kapot', side: 'seeks' }), offering('Fiets-reparatie en onderhoud'))?.sharedTags).toEqual(['fiets']);
+  });
+
+  it('the same plain word on both sides is NOT a match: a word the table does not know is no label', () => {
+    expect(fits(deriveSignature({ text: 'zonnepanelen schoonmaken', side: 'seeks' }), offering('zonnepanelen schoonmaken'))).toBe(null);
+  });
+
+  it('a word accepted as a label on both sides does match, whatever the table knows', () => {
+    expect(fits(deriveSignature({ text: '', tags: ['zonnepanelen'], side: 'seeks' }), offering('', ['zonnepanelen']))?.sharedTags).toEqual(['zonnepanelen']);
+  });
+
+  it('a label found in the text is no evidence of the category: no weak match from it', () => {
+    expect(fits(deriveSignature({ text: 'wie heeft een auto', side: 'seeks' }), offering('Ik repareer fietsen'))).toBe(null);
   });
 });

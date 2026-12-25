@@ -307,6 +307,7 @@ import { createDeviceRemoval } from './deviceRemoval.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
 import { createOwedRetirements } from './owedRetirements.js';
+import { createActsWaitForMove } from './actsWaitForMove.js';
 import { createAddressRetirement } from './addressRetirement.js';
 import { createUnfinishedMove } from './unfinishedMove.js';
 import { createKeepWhatItOpens } from './keepWhatItOpens.js';
@@ -2347,7 +2348,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       },
       // Personas — the PERSISTED per-context disclosure policy ("what this persona shares in circle X").
       // Merge via the pure disclosure setter, then re-register the FULL entry (preserves properties/key/grants).
-      setDisclosure: async ({ profileId, contextId, key, enabled, rung, matchable, requestable }) => {
+      setDisclosure: async ({ profileId, contextId, key, enabled, rung, matchable, requestable, matchMode }) => {
         const cur = await agentsRegistry.lookup(profileId);
         if (!cur) throw new Error(`setDisclosure: no such profile ${profileId}`);
         // Forward only the axes actually supplied (three independent axes);
@@ -2355,8 +2356,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         const patch = {};
         if (enabled !== undefined) patch.enabled = enabled;
         if (rung !== undefined) patch.rung = rung;
-        if (matchable !== undefined) patch.matchable = matchable;
-        if (requestable !== undefined) patch.requestable = requestable;
+        // the other axes, and the three-way "use for matching" choice: each only when it was handed in
+        for (const [axis, v] of Object.entries({ matchable, requestable, matchMode })) if (v !== undefined) patch[axis] = v;
         await agentsRegistry.register({ ...cur, disclosure: setDisclosurePolicy(cur.disclosure ?? { perContext: {} }, contextId, key, patch) });
         return { ok: true };
       },
@@ -3542,7 +3543,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       await spineActHandler(p.fromAddr, p.payload).catch(() => {});
     }
   });
-  const localMembershipEmitRef = { current: null };
+  const localMembershipEmitRef = { current: null }; const actsWaitForMove = createActsWaitForMove();
   // THE KEY LANE FROM THE POINT TOO: a circle's group key is produced, wrapped and its key event signed only on the point.
   // Another device of the person hands the point the ACT — add or remove a member — and never key material: the point
   // generates and wraps from its own state, and takes a recipient's sealing key from ITS OWN roster.
@@ -4910,10 +4911,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     await retireAddresses({ root: ownerRoot, circleIds: [circleId], addressFor: () => old }).catch(() => []);
   };
   // an address retired by the root's reveal: signed, said, and its key banned (addressRetirement.js)
-  const { signRetirement, sayRetirement, resendRetirement, retireAddresses, mayRetire } = createAddressRetirement({
+  const { signRetirement, signStatement, sayRetirement, resendRetirement, retireAddresses, mayRetire } = createAddressRetirement({
     membershipEmit: () => membershipEmit, profileIdOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, speakAsHeard, rereadCircleRoster: (c) => rereadCircleRoster(c),
     signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere: (a) => opts.pinboardControlAgent?.revokeRecipient?.(a), keyRail: () => keyRail, sealHold, loadSpineOutbox, spineOutbox,
-    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], callSkill: (...a) => callSkill(...a),
+    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a),
   });
   const bounded = (p, ms = 3000) => Promise.race([p, new Promise((res) => { setTimeout(res, ms); })]);
   const tombstoneDevices = async ({ root, deviceIds }) => {
@@ -5092,7 +5093,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const rekeyPersona = createPersonaRekey({
     personas, pidOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, callSkill: (...a) => callSkill(...a), signsHere: (c) => signsHere(c), takePointFrom, membersEpoch, rootMove, speakAsHeard,
     introductions: { introduceLeftAgain, ...introductions }, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft,
-    keepWhatItOpens, sayRetirement,
+    keepWhatItOpens, sayRetirement, signStatement, holdActs: actsWaitForMove.hold,
     retireLeft: ({ root, circleIds, before }) => retireAddresses({ root, circleIds, addressFor: (c) => before[c] ?? null, upToFor: (c) => authorChainTip(c, before[c]) }),
     owed: owedRetirements, makeCircleRootProofs, liveDevicesOf,
     signRetirement: ({ root, circleId, address, upTo = authorChainTip(circleId, address) }) => signRetirement({ root, circleId, address, upTo }),
@@ -6580,7 +6581,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       };
     }
     const localMembershipEmit = makeMembershipEmitter({
-      rail: membershipRail,
+      rail: membershipRail, beforeSigning: actsWaitForMove.wait,
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
       fan: (circleId, statement) => fanWithOwnCarry({ subtype: MEMBERSHIP_BROADCAST, circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }, rosterAddressesOf(circleId).then((known) => {
         // remembered against the addresses known NOW, before the send: a member with no address yet can hold the fan in
@@ -6638,6 +6639,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         spineCaughtUp.add(act.circleId);
         Promise.resolve(saveSpineGate()).catch(() => {});
       }
+      if (act?.statement) return localMembershipEmit(act);   // signed before, by a key that may be gone here: nothing is signed now, so nothing can fork
       if (act?.circleId && isPointDevice(act.circleId) && !spineOpen(act.circleId)) { const { signer: _s, ...kept } = act; return queueOwnSpineAct('membership', kept); }   // eslint-disable-line no-unused-vars
       if (!act?.circleId || signsHere(act.circleId)) return localMembershipEmit(act);
       const { signer: _signer, ...plain } = act;   // eslint-disable-line no-unused-vars

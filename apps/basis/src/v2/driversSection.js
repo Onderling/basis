@@ -47,9 +47,11 @@ export function driverSections(drivers = []) {
  * The `setProfileDriver` arguments (without the persona id) for an add or an edit in a section; null when there is
  * nothing to write. Interests write their whole tag list (see `interestTagsAfter`).
  * @param {'offerings'|'interests'|'goals'} section
- * @param {{text?: string, tags?: string|string[]}} input
+ * @param {{text?: string, tags?: string|string[], labels?: string[], categoryId?: string|null}} input
+ *   `labels` = the proposed labels the person left on (`labelChips`), written with the typed tags, none twice;
+ *   `categoryId` = the proposal's category, kept on an offering only
  */
-export function driverWriteArgs(section, { text = '', tags = '' } = {}) {
+export function driverWriteArgs(section, { text = '', tags = '', labels = [], categoryId = null } = {}) {
   const spec = SECTIONS[section];
   if (!spec) return null;
   if (section === 'interests') {
@@ -57,10 +59,15 @@ export function driverWriteArgs(section, { text = '', tags = '' } = {}) {
     return { key: INTERESTS_DRIVER_KEY, kind: 'interest', text: '', tags: list.join(',') };
   }
   const phrase = String(text ?? '').trim();
-  const tagText = Array.isArray(tags) ? tags.join(',') : String(tags ?? '').trim();
+  const accepted = Array.isArray(labels) ? labels.map(norm).filter(Boolean) : [];
+  // with no accepted label the typed tags go as typed (as before); with some, one list, none twice
+  const tagText = accepted.length
+    ? [...new Set([...tagsOf(tags), ...accepted])].join(',')
+    : (Array.isArray(tags) ? tags.join(',') : String(tags ?? '').trim());
   if (!phrase && !tagText) return null;
   const base = offeringKeyFor({ text: phrase, tags: tagText });
-  return { key: section === 'goals' ? `goal:${base}` : base, kind: spec.kind, text: phrase, tags: tagText };
+  const category = section === 'offerings' && typeof categoryId === 'string' && categoryId ? { categoryId } : {};
+  return { key: section === 'goals' ? `goal:${base}` : base, kind: spec.kind, text: phrase, tags: tagText, ...category };
 }
 
 /** The interest tags after one add or one remove (normalised; an existing tag is not doubled). */

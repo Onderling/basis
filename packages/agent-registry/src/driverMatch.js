@@ -13,14 +13,17 @@
 
 import { consentedJudge } from './modelConsent.js';
 import { normalizeTags, driversFromProperties, isDriverValue, normalizeDriverKind } from './drivers.js';
+import { labelsOf, labelWordsOf } from './offeringWords.js';
 
 /**
  * A "driver signature" is what an item carries for matching: `{ text, tags[] }` (#5 puts it on
- * questions/tasks). Normalises to the same tag space as a driver so overlap is stable.
+ * questions/tasks). Its `tags` are its LABELS (`labelsOf`): the accepted ones plus the word table's labels found in
+ * the text, in the same tag space as a driver's so overlap is stable. A plain word of the text is never a label.
  * @param {{text?:string, tags?:string[]}} sig
  */
 export function deriveSignature({ text = '', tags = [], side } = {}) {
-  return { text: String(text ?? '').trim(), tags: normalizeTags(tags), ...(MATCH_SIDES.includes(side) ? { side } : {}) };
+  const words = String(text ?? '').trim();
+  return { text: words, tags: normalizeTags(labelsOf({ text: words, tags: normalizeTags(tags) })), ...(MATCH_SIDES.includes(side) ? { side } : {}) };
 }
 
 /**
@@ -85,9 +88,14 @@ export function categoryTag(categoryId) {
   return `${CATEGORY_TAG}${categoryId}`;
 }
 
-/** A driver's tags as the matcher reads them: its own, plus its category's tag when it has one. */
+/** A driver's labels, each with the word its owner wrote for it (`labelWordsOf`). */
+function driverLabelWords(driver) {
+  return labelWordsOf({ text: typeof driver?.text === 'string' ? driver.text : '', tags: normalizeTags(driver?.tags) });
+}
+
+/** A driver's tags as the matcher reads them: its labels (`labelsOf`), plus its category's tag when it has one. */
 function driverTags(driver) {
-  const own = Array.isArray(driver?.tags) ? driver.tags : [];
+  const own = [...driverLabelWords(driver).keys()];
   return typeof driver?.categoryId === 'string' && driver.categoryId ? [...own, categoryTag(driver.categoryId)] : own;
 }
 
@@ -217,18 +225,16 @@ export function fits(signature, driver, { minShared = 1 } = {}) {
   const kind = driver?.kind ?? 'driver';
   if (!mayMeet(signature?.side, kind)) return null;
   const tags = normalizeTags(driverTags(driver));
-  const theirs = signature?.tags ?? [];
+  // a signature handed in raw (not through `deriveSignature`) is read by the same rule: labels, never plain words
+  const theirs = normalizeTags(labelsOf({ text: typeof signature?.text === 'string' ? signature.text : '', tags: normalizeTags(signature?.tags) }));
   const shared = sharedTags(tags, theirs);
-  const labels = shared.filter((t) => !t.startsWith(CATEGORY_TAG));
+  // the reason names the label in the driver's own word (`fiets`), not the table's (`bicycle`)
+  const words = driverLabelWords(driver);
+  const labels = shared.filter((t) => !t.startsWith(CATEGORY_TAG)).map((t) => words.get(t) ?? t);
   if (labels.length >= minShared) return { kind, score: jaccard(tags, theirs), sharedTags: labels, reason: { kind: 'tags', tags: labels } };
   const category = shared.find((t) => t.startsWith(CATEGORY_TAG));
   if (category) return { kind, score: 0, sharedTags: [], weak: true, reason: { kind: 'category', categoryId: category.slice(CATEGORY_TAG.length) } };
   return null;
-}
-
-/** Deterministic score of ONE driver against a signature: `fits`, kept under its older name for its callers. */
-export function scoreDriver(driver, signature, opts = {}) {
-  return fits(signature, driver, opts);
 }
 
 /**
@@ -249,7 +255,7 @@ export function matchDrivers({ drivers, signature, minShared = 1 } = {}) {
     : Object.entries(drivers ?? {});
   const out = [];
   for (const [key, driver] of entries) {
-    const m = scoreDriver(driver, sig, { minShared });
+    const m = fits(sig, driver, { minShared });
     if (m) out.push({ key: Array.isArray(drivers) ? null : key, ...m });
   }
   out.sort(byStrength);
@@ -306,7 +312,8 @@ export async function matchDriversSemantic({ drivers, signature, judge: offered,
         key: outKey, kind: driver?.kind ?? 'driver',
         score: 0,                              // no tag overlap → ranked below every tag match
         sharedTags: [],
-        reason: { kind: 'llm', text: String(verdict.reason ?? '').trim() || 'a semantic match' },
+        // the judge's OWN sentence, or none: a made-up one is not its reason (the app says a model gave none)
+        reason: { kind: 'llm', text: String(verdict.reason ?? '').trim() },
       });
     }
   }

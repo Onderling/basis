@@ -8864,7 +8864,81 @@
       "doc": "Governance settings — heading over the per-action decision-class controls (admin-only)."
     }
   },
+  "labels": {
+    "title": {
+      "text": "Labels waarmee de telefoon van een ander dit vindt. Tik op een label om het weg te laten.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for and how to drop one."
+    },
+    "none_cost": {
+      "text": "Zonder label vindt een telefoon dit alleen met een model op het eigen apparaat van de eigenaar.",
+      "doc": "the label chips: shown when no label is left, so skipping says what it costs."
+    },
+    "chip_on": {
+      "text": "Label {{label}}, in gebruik. Tik om het weg te laten.",
+      "doc": "the label chips: a screen reader's words for a chip that is on."
+    },
+    "chip_off": {
+      "text": "Label {{label}}, weggelaten. Tik om het te gebruiken.",
+      "doc": "the label chips: a screen reader's words for a chip that is off."
+    }
+  },
+  "match": {
+    "reason_labels": {
+      "text": "jullie noemen allebei: {{labels}}",
+      "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."
+    },
+    "reason_category": {
+      "text": "hetzelfde soort hulp",
+      "doc": "a match's reason when only the category is shared: weaker than a label, never notified."
+    },
+    "reason_model": {
+      "text": "een model zegt: {{text}}",
+      "doc": "a match's reason when a model the person set judged it: the model's own sentence."
+    },
+    "reason_model_unsaid": {
+      "text": "een model ziet een overeenkomst en gaf geen reden",
+      "doc": "a match a model judged without giving a sentence."
+    },
+    "notify": {
+      "text": "Dit past misschien bij jou: “{{title}}” ({{reason}})",
+      "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
+    },
+    "notify_untitled": {
+      "text": "Dit past misschien bij jou ({{reason}})",
+      "doc": "the same notification for a post with no text (a picture only)."
+    }
+  },
   "mij": {
+    "matching_title": {
+      "text": "Gebruiken om te matchen in {{circle}}",
+      "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
+    },
+    "matching_note": {
+      "text": "Je telefoon vergelijkt deze met wat in deze kring wordt geplaatst. Daarvoor wordt niets verstuurd, en de kring ziet alleen wat je laat zien.",
+      "doc": "mij#circles — one line under the heading: what matching is and is not."
+    },
+    "matching_for": {
+      "text": "Gebruiken om te matchen: {{what}}",
+      "doc": "mij#circles — a screen reader's name for the three-way control of one row."
+    },
+    "matching_usual": {
+      "text": "niet gekozen: dit is het gebruikelijke",
+      "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
+    },
+    "match_mode": {
+      "off": {
+        "text": "uit",
+        "doc": "mij#circles — the three-way matching choice: this phone does not compare it."
+      },
+      "quiet": {
+        "text": "stil",
+        "doc": "mij#circles — the three-way matching choice: a match shows as a line under the post, no notification."
+      },
+      "notify": {
+        "text": "meld het mij",
+        "doc": "mij#circles — the three-way matching choice: a match also notifies."
+      }
+    },
     "called_here": {
       "text": "Hier heet je {{name}}",
       "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."

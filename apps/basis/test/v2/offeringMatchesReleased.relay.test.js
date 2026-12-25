@@ -11,7 +11,7 @@ import { startJourneyRelay } from '../support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, readRoster, until, teardown } from '../support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { shareDisclosureToCircle, createDisclosureShareMemo } from '../../src/core/handlers/personaPropsUpdate.js';
-import { findOfferingMatches } from '@onderling/kring-host/findOfferingMatches';
+import { findOfferingMatches } from '../../src/v2/offeringFit.js';   // as the shells call it: the one comparison bound
 import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 
 let G;

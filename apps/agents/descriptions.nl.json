@@ -57,7 +57,7 @@
   },
   "setProfileDisclosure": {
     "what": "Kies of een persona iets over zich deelt in een kring.",
-    "params": {"id": "welke persona", "contextId": "in welke kring", "key": "wat", "enabled": "delen of niet", "rung": "hoe precies"}
+    "params": {"id": "welke persona", "contextId": "in welke kring", "key": "wat", "enabled": "delen of niet", "rung": "hoe precies", "matchMode": "gebruiken om te matchen: uit, stil of melden"}
   },
   "getProfileDisclosure": {
     "what": "Laat zien wat een persona waar deelt.",

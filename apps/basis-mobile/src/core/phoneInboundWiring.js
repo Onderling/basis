@@ -45,6 +45,7 @@ export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
   eventLog, deliveryStateMap = null, chatStoredReceipt = null, addressesLearned = null, onCirclesChanged = null,
   recipe = null, rules = null, circlePolicyLane = null, circleMediaBlobs = null,
+  t,
   paint,
 }) {
   const { addMainBubble, chatCatchUpOffer } = paint;
@@ -197,6 +198,7 @@ export function buildPhoneInboundWiring({
     notePeer: (addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
     sharedWithMeStore,
     noticeboardLanded: true,
+    t,   // a match's notification is stored worded
   });
   // Hand the bundle the catch-ups, so a join made from any screen pulls the circle's lanes (`onCircleJoined`).
   try { if (bundle) bundle.laneCatchUps = lanes.catchUps; } catch { /* a bundle without the slot */ }

@@ -12,6 +12,7 @@ README: [`packages/agent-registry/README.md`](../../packages/agent-registry/READ
 - `'@onderling/agent-registry'`
 - `'@onderling/agent-registry/offerings-taxonomy'`
 - `'@onderling/agent-registry/src/offeringsTaxonomy.js'`
+- `'@onderling/agent-registry/src/offeringWords.js'`
 
 ## `src/AgentRegistry.js`
 
@@ -596,6 +597,46 @@ sanctioned mutation of an existing record is the tombstone: `patch` may be `{rev
 
 ## `src/disclosure.js`
 
+### `MATCH_MODES`
+
+**Kind:** constant · **Import:** `MATCH_MODES` from `'@onderling/agent-registry'`
+
+"Use for matching", per driver per circle: `off` (this phone does not compare it), `quiet` (a match shows as a line
+under the post) or `notify` (a match also notifies its owner). All three stay on the owner's phone.
+
+### `defaultMatchMode`
+
+**Kind:** function · **Import:** `defaultMatchMode` from `'@onderling/agent-registry'`
+
+```js
+defaultMatchMode(kind)
+```
+
+What a driver does when its owner chose nothing: what a person offers or looks for notifies, what they care about is quiet.
+
+### `chosenMatchMode`
+
+**Kind:** function · **Import:** `chosenMatchMode` from `'@onderling/agent-registry'`
+
+```js
+chosenMatchMode(policy, contextId, key)
+```
+
+The three-way choice as its owner made it for this driver in this circle, or null when they made none (NOT a default).
+
+### `onDeviceMatchMode`
+
+**Kind:** function · **Import:** `onDeviceMatchMode` from `'@onderling/agent-registry'`
+
+```js
+onDeviceMatchMode(policy, contextId, key, kind)
+```
+
+THE ON-DEVICE READER of the three-way choice: the owner's choice for this driver in this circle, or its kind's
+default where they made none (also outside any circle). Only the owner's own phone asks this, to decide what it
+compares and whether it notifies. The default lives HERE and never in `isMatchable`: that predicate decides what
+`releasedForMatching` hands to ANOTHER device, and a default there would release every driver nobody chose for.
+
 ### `createDisclosurePolicy`
 
 **Kind:** function · **Import:** `createDisclosurePolicy` from `'@onderling/agent-registry'`
@@ -627,7 +668,7 @@ matchable be TRUE while disclosed is FALSE.
 - `policy` `object`
 - `contextId` `string`
 - `key` `string`
-- `[choice]` `{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean }`
+- `[choice]` `{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean, matchMode?: 'off'|'quiet'|'notify' }`
 
 ### `forgetDisclosureKey`
 
@@ -871,7 +912,8 @@ deriveSignature({ text = '', tags = [], side } = {})
 ```
 
 A "driver signature" is what an item carries for matching: `{ text, tags[] }` (#5 puts it on
-questions/tasks). Normalises to the same tag space as a driver so overlap is stable.
+questions/tasks). Its `tags` are its LABELS (`labelsOf`): the accepted ones plus the word table's labels found in
+the text, in the same tag space as a driver's so overlap is stable. A plain word of the text is never a label.
 
 **Parameters**
 
@@ -1047,16 +1089,6 @@ never notifies. `score` (Jaccard) only ranks.
 - `[opts]` `{minShared?:number}`
 
 **Returns:** `{kind:string, score:number, sharedTags:string[], reason:object, weak?:true}|null`
-
-### `scoreDriver`
-
-**Kind:** function · **Import:** `scoreDriver` from `'@onderling/agent-registry'`
-
-```js
-scoreDriver(driver, signature, opts = {})
-```
-
-Deterministic score of ONE driver against a signature: `fits`, kept under its older name for its callers.
 
 ### `matchDrivers`
 
@@ -1760,6 +1792,70 @@ consentedJudge(judge, consent)
 
 The one gate on the judge seam: the judge is handed on only under a yes (`true`, nothing else).
 
+## `src/offeringWords.js`
+
+### `normaliseTag`
+
+**Kind:** function · **Import:** `normaliseTag` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+normaliseTag(token)
+```
+
+One word in the table: its canonical label and category, or null for a word the table does not know.
+
+**Parameters**
+
+- `token` `string`
+
+**Returns:** `{ tag: string, category?: string } | null`
+
+### `labelWordsOf`
+
+**Kind:** function · **Import:** `labelWordsOf` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+labelWordsOf({ text = '', tags = [] } = {})
+```
+
+The LABELS of a thing, as every comparison reads them, each with the person's own WORD for it: the labels a person
+accepted (one that is a word of the table counts as that word's one label), then the table's labels found in the
+text. A word of the text the table does not know is no label. The word is what a reason shows: `fiets`, not the
+table's `bicycle`.
+
+**Parameters**
+
+- `[thing]` `{text?: string, tags?: string[]}`
+
+**Returns:** `Map<string, string>` — label → the word it was written as; accepted ones first
+
+### `labelsOf`
+
+**Kind:** function · **Import:** `labelsOf` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+labelsOf(thing)
+```
+
+The labels alone (`labelWordsOf`), none twice, accepted ones first.
+
+### `categoryFor`
+
+**Kind:** function · **Import:** `categoryFor` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+categoryFor(text)
+```
+
+The category of a free text and the canonical labels found in it: the category with the most words of the text,
+the first found winning a tie. `{ categoryId: null, tags: [] }` when the table knows none of its words.
+
+**Parameters**
+
+- `text` `string`
+
+**Returns:** `{ categoryId: string | null, tags: string[] }`
+
 ## `src/offeringsTaxonomy.js`
 
 ### `OFFERINGS_TAXONOMY`
@@ -1786,17 +1882,16 @@ Below `category` sits the implicit ∅ — disclosure simply withholds the key.
 deriveOfferingCategory(item = {}, taxonomy = OFFERINGS_TAXONOMY)
 ```
 
-Best-effort category for an open offering item — DETERMINISTIC tag/keyword scoring against the
-taxonomy, no model. Per category: a tag equal to the category id scores 3; a tag or text word
-found in the category's keyword set (id + label + hint words, NL+EN) scores 2 (tags) / 1
-(text words); a tag sharing a ≥4-char substring with a keyword scores 1. Highest score wins;
-ties resolve to taxonomy order; no evidence at all → `null` (callers keep the offering
-uncategorised or ask the user to pick).
+Best-effort category for an open offering item, DETERMINISTIC, no model. A tag that IS a category id wins outright;
+otherwise the word table decides (`categoryFor` over the text and the tags, a hyphenated tag read by its parts): the
+category most of its known words belong to. A word the table does not know is no evidence, so no known word → `null`
+(callers keep the offering uncategorised or ask the user to pick). The categories' hint words are for people to read
+and score nothing: as a scorer they made "help" a word of Transport.
 
 **Parameters**
 
 - `item` `{text?:string, tags?:string[]}` — an open offering (kind/extra fields ignored)
-- `[taxonomy=OFFERINGS_TAXONOMY]` `{categories?:Array<{id:string,label?:object,hint?:object}>}`
+- `[taxonomy=OFFERINGS_TAXONOMY]` `{categories?:Array<{id:string}>}`
 
 **Returns:** `string|null` — categoryId
 

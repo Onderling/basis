@@ -990,7 +990,9 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         ? membershipRead.forkedActJudge({ forkedKeys, statements: bodies ?? [] }) : () => true;
       unheardJoins = (bodies ?? []).filter((b) => b.kind === 'join' && b.author !== b.subject && !stands(b));
       spineStatements = (bodies ?? []).filter((b) => {
-        if (b.author !== b.subject && !stands(b)) return false;
+        // a statement of the phrase is not that key's act: its reveal was checked at the rail, whoever's key is on the
+        // envelope. By KIND: a field on the payload is the signer's to add
+        if (b.author !== b.subject && !isCeremonyStatementKind(b.kind) && !stands(b)) return false;
         if (b.kind !== 'join') return true;
         if (b.author === b.subject) {
           const ref = b.payload?.redemptionRef;
@@ -1050,6 +1052,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // The signed spine deltas fold ON TOP of the trail head (the cutover model — no data migration).
     spineStatements,
     ceremonyRetirements,
+    earliestCut: typeof membershipRead?.earliestCut === 'function' ? (address, cuts) => membershipRead.earliestCut(groupId, address, cuts) : null,
     joinPairs,
     unheardJoins,
     // The fold's compaction verdict goes back to the rail (L121): only on the rail path, only when the fold names

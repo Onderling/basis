@@ -252,7 +252,8 @@ describe('the history mirror — sealed follower of the device log', () => {
     const logB = new EventLog({ initial: [], muted: [] });
     const B = await createRealHouseholdAgent({ seedHousehold: false, settingsDataSource: settings, deviceLog: logB, provisionHistoryMirror, ...vaults });
     deadline = Date.now() + 5000;
-    while (logB.size < 1 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    // for A's own message: this start writes an entry of its own too, and either can be first
+    while (!logB.query().some((e) => e.id === 'a-msg') && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
     expect(logB.query().some((e) => e.id === 'a-msg')).toBe(true);          // A's history is HERE
     await new Promise((r) => setTimeout(r, 300));
     const lanesAfter = [...podMap.keys()].filter((k) => k.includes('/log/')).length;

@@ -15,6 +15,7 @@ import { openSealed, newPod } from './support/restoredOwner.js';
 import { enrolFull } from './support/enrolFull.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
+import { KEY_STATEMENT_BROADCAST } from '../src/v2/keyRail.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
 const strategy = (node, G) => strategyFromKeyLog({ events: node.keyEventStore.list(G), groupId: G, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(G).privateKey });
@@ -130,6 +131,36 @@ describe('a revoke cut off right after the move, with a second device that stays
       await new Promise((res) => { setTimeout(res, 4000); });
       expect(await c.retiredAt(again), 'retired while nobody was told the next address').toBe(false);
       await c.connect(again);
+      await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('Bea hears the rotation before she knows the address that signed it: once the address is announced she gets it, without a restart', async () => {
+    const c = await cutOff({ introduced: false });
+    try {
+      const { bea, G, now } = c;
+      // the announcements of an address wait at Bea's door; everything else goes in
+      const deliver = bea._routerRef.fn; const waiting = []; let holding = true; let early = 0;
+      bea._routerRef.fn = (env) => {
+        const p = env?.payload;
+        if (holding && p?.subtype === 'circle-address-announce') { waiting.push(env); return undefined; }
+        if (holding && p?.subtype === KEY_STATEMENT_BROADCAST && p.event?.body?.author === now) early += 1;
+        return deliver(env);
+      };
+      // …and what the next address itself sends her does not arrive: an envelope refused for its key would ask for all of it
+      const relay = c.relay.meddle();
+      relay.set('drop', { sentBy: now, sentTo: bea.agent.circleAddressFor(G) });
+      // what her device asks the circle again for something it refused, as the shells hand it the pull
+      let askedAgain = 0;
+      bea.agent.setCatchUpAfterRefusal((circleId) => { if (circleId === G && !holding) askedAgain += 1; return bea.pullLanes(circleId); });
+      const again = await c.start(); await c.connect(again);
+      expect(await until(() => (early > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation reached Bea first').toBe(true);
+      expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
+      expect((await c.rowAt(bea)).circleAddresses ?? [], 'Bea does not know the next address yet').not.toContain(now);
+      expect(relay.counts().dropped, 'the next address spoke to her itself').toBeGreaterThan(0);
+      holding = false; relay.set('pass');
+      for (const env of waiting) await deliver(env);
+      expect(await until(() => (askedAgain > 0 ? true : null), { timeout: 15_000, step: 50 }), 'her device never asked the circle again').toBe(true);
       await c.finished(again);
     } finally { await c.close(); }
   }, 300_000);

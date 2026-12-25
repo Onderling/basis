@@ -47,6 +47,9 @@ export const SEAMS = Object.freeze([
   // THE LOOK AND THE PERSON'S COLOUR: both painting shells resolve the look (Cool · Neutral · Warm, one step warmer in
   // the evening) and the accent from the header avatar's self through the one shared decision; the box paints nothing
   { id: 'look-and-own-colour', shells: ['web', 'mobile'], pattern: /headerColourSeed\(/, why: 'without it a shell paints the standard look in the text colour, whatever the person chose, and its accent is nobody\'s' },
+  // HOW THE APP LOOKS IS SET BY ANY DOOR (a control, a command, the "+"): the agent tells the shell, which paints it as
+  // the register holds it. The box has no screen of its own, so it has no look and offers no op for one.
+  { id: 'look-follows-any-door', shells: ['web', 'mobile'], pattern: /onAppearanceChanged/, why: 'without it a look set from the "+" or a command is stored but not seen until the app opens again' },
   // THE START: the logo's line becomes the tab bar's edge (src/v2/startLine.js); each shell lands it when its bar is
   // first painted. The box paints nothing.
   { id: 'start-line-lands-on-the-bar', shells: ['web', 'mobile'], pattern: /landStartLine\(/, why: 'without it the start\'s logo waits out its whole wait over the first screen, and the line never becomes the bar\'s edge' },
@@ -361,8 +364,8 @@ export const SEAMS = Object.freeze([
   { id: 'retention-window', pattern: /setRetention(?:\?\.)?\(retentionFromDays\(/, why: 'the windowed log classes (plumbing, the bot\'s turns, the trail\'s detail) age out on the window the register holds, on every device' },
   // THE INBOUND TABLE is built once (src/v2/inboundWiring.js): every check a direct message meets (the block list, who
   // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
-  // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
-  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
+  // check added there (the web did until 2026-12-04, the box until 2026-12-25). The box adds only its own doors beside it.
+  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one shell and not the others' },
   // A CIRCLE FILE'S BYTES reach the members through the fan bucket each painting shell hands its circle media composition
   // (src/v2/circleMediaFan.js); the members keep them through the door the inbound wiring builds over the same store. A
   // shell that kept the session bucket would post pointers whose bytes never leave it. The box posts no file and paints
@@ -370,9 +373,9 @@ export const SEAMS = Object.freeze([
   { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
   // A CIRCLE'S FILES ARE KEPT, AND A MEMBER WHO MISSED ONE IS ANSWERED, by every shell (circleMediaDoors in
   // src/v2/circleMediaFan.js): web and mobile hand the shared inbound wiring their circle files (`circleMedia: { blobs }`;
-  // the wiring adds the doors only then, circleMediaFan.test.js), the box calls the doors in its own router. The box is
+  // the wiring adds the doors only then, circleMediaFan.test.js), the box hands the same wiring its own store. The box is
   // the device that is on while the poster is away (Frits 2026-12-23), so it holds for those away.
-  { id: 'circle-files-keep', pattern: /circleMediaDoors\(|circleMedia: (?:\{ blobs: circleMediaBlobs \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  { id: 'circle-files-keep', pattern: /circleMedia: (?:\{ blobs: (?:circleMediaBlobs|boxCircleFiles) \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
   // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
   // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
   // saying it fetches while nothing is asked. The box paints no files.
@@ -656,7 +659,7 @@ export const SEAMS = Object.freeze([
 /** A shell is a file SET: the files that together compose the substrate for that surface. */
 export const SHELLS = Object.freeze([
   { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleMyData.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js'] },
-  { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js'] },
+  { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js', 'apps/basis-mobile/src/screens/v2/themeContext.js'] },
   { name: 'box',    files: ['apps/basis/bin/device-runner.mjs', 'apps/basis/src/telegram/runner.js'] },   // the runner is the box's Telegram door
   // THE NODE HARNESS composes the substrate too, and a seam it lacks makes a test measure the harness instead of the
   // product (a sibling that never took up its circle read as a minute-long product delay). OPT-IN: it is held only to

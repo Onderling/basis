@@ -53,10 +53,13 @@ describe('the rails DEFAULT to the verifier the table names (the runtime side of
   // Each rail exposes no getter for its verifier, so the pin reads the module import each rail defaults to.
   // Source-level: the default expression in each factory names one of the four verifier functions.
   const railSource = async (path) => (await import('node:fs')).readFileSync(new URL(path, import.meta.url), 'utf8');
+  // …and a content lane hands it the log and its kept lines: without them a line a person said before a re-key is lost
+  // for whoever was away (retiredContentCut.js).
+  const CONTENT = 'rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting })';
   const cases = [
-    ['items', '../../src/v2/itemsRail.js', 'rosterBindingVerifier(callSkill)'],
-    ['chat-message', '../../src/v2/chatRail.js', 'rosterBindingVerifier(callSkill)'],
-    ['governance', '../../src/v2/governanceAppWiring.js', 'rosterBindingVerifier(callSkill)'],
+    ['items', '../../src/v2/itemsRail.js', CONTENT],
+    ['chat-message', '../../src/v2/chatRail.js', CONTENT],
+    ['governance', '../../src/v2/governanceAppWiring.js', CONTENT],
     ['membership', '../../src/v2/membershipRail.js', 'membershipBindingVerifier(callSkill'],
     ['key-event', '../../src/v2/keyRail.js', 'keyBindingVerifier(callSkill'],
   ];

@@ -25,7 +25,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_THEME_PREF, normalizeThemePref,
   createThemePrefStore, asyncStorageThemePrefIo,
-  lookSettingsFrom, lookChoiceModel, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY,
+  lookSettingsFrom, lookChoiceModel, APPEARANCE_OP, THEME_PARAM_KEY,
 } from '@onderling-app/basis';
 import { resolveTheme, applyTheme, theme as singletonTheme } from './theme.js';
 
@@ -75,19 +75,27 @@ export function ThemeProvider({ children }) {
     store.hydrate().then((p) => { if (alive) setPrefState(p); }).catch(() => {});
     // Reconcile from the REGISTER once the agent attaches (register wins over the cache);
     // the cache follows via store.set so the next pre-boot paint agrees.
-    _onAgentAttached = (agent) => {
+    // The same reading again whenever how the app looks was set, by any door (a control, the "+", a command).
+    const follow = (agent) => {
       if (!alive) return;
       setLookSettings(readLook());
-      setAgentUp(true);
-      const v = agent.getParamValue?.('display.theme');
+      const v = agent.getParamValue?.(THEME_PARAM_KEY);
       const next = normalizeThemePref(v);
       if ((v === 'system' || v === 'light' || v === 'dark') && next !== store.get()) {
         setPrefState(next);
         store.set(next).catch(() => {});
       }
     };
+    let stop = null;
+    _onAgentAttached = (agent) => {
+      if (!alive) return;
+      setAgentUp(true);
+      follow(agent);
+      stop?.();
+      stop = agent.onAppearanceChanged?.(() => follow(agent)) ?? null;
+    };
     if (_agent) _onAgentAttached(_agent);
-    return () => { alive = false; _onAgentAttached = null; };
+    return () => { alive = false; _onAgentAttached = null; stop?.(); };
   }, []);
 
   const look = useMemo(() => (agentUp
@@ -105,9 +113,9 @@ export function ThemeProvider({ children }) {
   // or at render) track the active choice on their next render/mount.
   useEffect(() => { applyTheme(pref, osScheme, look); }, [pref, osScheme, look]);
 
-  // one look setting (the look, the evening switch) through the one kind-gated write, then the theme follows
-  const setLookParam = useCallback(async (key, value) => {
-    try { await _agent?.callSkill?.('params', 'set-param', { key, value }); } catch { /* the old value stands */ }
+  // one look setting (the look, the evening switch) through the one op, then the theme follows
+  const setLook = useCallback(async (args) => {
+    try { await _agent?.callSkill?.('params', APPEARANCE_OP, args); } catch { /* the old value stands */ }
     setLookSettings(readLook());
   }, []);
 
@@ -116,12 +124,12 @@ export function ThemeProvider({ children }) {
     setPrefState(next);
     store.set(next).catch(() => {});   // the pre-boot cache (clears the key on 'system')
     // …and the authority (same-value echoes from the reconcile are idempotent).
-    _agent?.callSkill?.('params', 'set-param', { key: 'display.theme', value: next })
+    _agent?.callSkill?.('params', APPEARANCE_OP, { mode: next })
       .catch(() => { /* the cache stands */ });
   }, []);
 
-  const value = useMemo(() => ({ theme: resolved, pref, setPref, lookSettings, setLookParam, setSeed }),
-    [resolved, pref, setPref, lookSettings, setLookParam]);
+  const value = useMemo(() => ({ theme: resolved, pref, setPref, lookSettings, setLook, setSeed }),
+    [resolved, pref, setPref, lookSettings, setLook]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
@@ -146,8 +154,8 @@ export function useLookChoice() {
   const ctx = useContext(ThemeContext);
   return useMemo(() => ({
     model: lookChoiceModel({ ...(ctx?.lookSettings ?? {}), themePref: ctx?.pref }),
-    onLook: (id) => ctx?.setLookParam?.(LOOK_PARAM_KEY, id),
-    onEvening: (on) => ctx?.setLookParam?.(LOOK_EVENING_PARAM_KEY, on === true),
+    onLook: (id) => ctx?.setLook?.({ look: id }),
+    onEvening: (on) => ctx?.setLook?.({ evening: on === true ? 'on' : 'off' }),
     onMode: (id) => ctx?.setPref?.(id),
   }), [ctx]);
 }

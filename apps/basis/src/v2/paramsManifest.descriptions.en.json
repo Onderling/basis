@@ -11,6 +11,10 @@
     "what": "Show the settings you can choose yourself.",
     "params": {}
   },
+  "setAppearance": {
+    "what": "Change how the app looks.",
+    "params": {"look": "cool, neutral or warm", "mode": "light, dark or as the device is set", "evening": "one step warmer in the evening"}
+  },
   "restore-probe": {
     "what": "Check whether the settings on your pod fit here.",
     "params": {}

@@ -7,6 +7,7 @@
  * Not the re-key's own statements: those are said by the old address on purpose, and the re-key waits for them.
  */
 import { PERSON_KEY_KIND } from '@onderling/core';
+import { CONTENT_LANES } from '../../v2/retiredContentCut.js';
 
 const OF_THE_REKEY = new Set(['address', 'address-revoke', PERSON_KEY_KIND]);
 
@@ -28,3 +29,13 @@ export function createActsWaitForMove() {
     },
   };
 }
+
+/**
+ * What this person signs on the content lanes (a line, a vote, an item) waits as well: the introduction names the old
+ * address's last statement on each, and one after it would count nowhere. Asked where every rail asks before it signs
+ * (`mayChain`), so a rail a shell builds itself waits too.
+ */
+export const contentWaitsForMove = (mayChain, acts) => async (circleId, lane, o = {}) => {
+  if (CONTENT_LANES.includes(lane)) await acts.wait(circleId, o?.kind);
+  return mayChain(circleId, lane, o);
+};

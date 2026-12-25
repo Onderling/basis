@@ -8864,6 +8864,24 @@
       "doc": "Governance settings — heading over the per-action decision-class controls (admin-only)."
     }
   },
+  "labels": {
+    "title": {
+      "text": "Labels waarmee de telefoon van een ander dit vindt. Tik op een label om het weg te laten.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for and how to drop one."
+    },
+    "none_cost": {
+      "text": "Zonder label vindt een telefoon dit alleen met een model op het eigen apparaat van de eigenaar.",
+      "doc": "the label chips: shown when no label is left, so skipping says what it costs."
+    },
+    "chip_on": {
+      "text": "Label {{label}}, in gebruik. Tik om het weg te laten.",
+      "doc": "the label chips: a screen reader's words for a chip that is on."
+    },
+    "chip_off": {
+      "text": "Label {{label}}, weggelaten. Tik om het te gebruiken.",
+      "doc": "the label chips: a screen reader's words for a chip that is off."
+    }
+  },
   "mij": {
     "called_here": {
       "text": "Hier heet je {{name}}",

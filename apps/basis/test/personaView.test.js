@@ -282,7 +282,8 @@ describe('renderMij', () => {
       text.value = phrase;
       tags.value = 'fiets, repareren';
       form.querySelector('.cc-btn--primary').click();
-      expect(onSaveDriver).toHaveBeenLastCalledWith(section, { text: phrase, tags: 'fiets, repareren' });
+      // what was typed goes as typed; the labels left on ride along (profileLabels.dom.test.js covers those)
+      expect(onSaveDriver).toHaveBeenLastCalledWith(section, expect.objectContaining({ text: phrase, tags: 'fiets, repareren' }));
     }
     const interest = el.querySelector('.cc-mij__form--interests');
     interest.querySelector('.cc-mij__input').value = 'Tuinieren';

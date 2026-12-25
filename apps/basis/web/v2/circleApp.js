@@ -844,7 +844,7 @@ import { resolveCircleEmbedder } from '../../src/v2/embedPicker.js';
 import { quickCreateCircle } from '../../src/v2/circleCreate.js';
 import { setActiveCircle, getActiveCircle, subscribeActiveCircle } from '../../src/v2/activeCircle.js';
 import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
-import { buildFindExtras } from '@onderling/kring-host/findExtras';
+import { buildFindExtras } from '../../src/v2/offeringFit.js';
 import { executeBulkDispatch } from '../../src/bulkOps.js';
 import { mergeCirclePolicy, mergeMemberOverride, settingsSaveNeedsProposal, policyPatch } from '../../src/v2/circlePolicy.js';
 // Phase 4 §9 — the manifest-declared settings controls (transport-mode · relay endpoint · private-DM).
@@ -8579,13 +8579,16 @@ function showCircle(id, circle, policy) {
     rerender();
   }
 
-  async function noticeboardPost({ intent, text, dueAt }) {
+  async function noticeboardPost({ intent, text, dueAt, requiredSkills, categoryId }) {
     noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
     const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
       intent, text,
       ...(dueAt ? { dueAt } : {}),
+      // the labels the person left on and their category (the composer's chips, `postLabelArgs`)
+      ...(Array.isArray(requiredSkills) && requiredSkills.length ? { requiredSkills } : {}),
+      ...(categoryId ? { categoryId } : {}),
       ...(pending ? { attachments: [pending.encoded] } : {}),
     }));
     // consumed when it landed; on a refusal the words and the image stay so the person can post again

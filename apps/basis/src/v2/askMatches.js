@@ -3,13 +3,13 @@
  * own open ask on the noticeboard; nobody else sees them, and nothing is written to the circle.
  *
  * The source is the roster only: a row's `offerings` are what that member RELEASED to this circle
- * (`normalizeCircleMembers`), so an offering kept private is matched by nobody. The match itself is the plain token
- * match of `findOfferingMatches`, computed on this device — no model in the path.
+ * (`normalizeCircleMembers`), so an offering kept private is matched by nobody. The match itself is the one
+ * comparison on labels (`fits`, the same one the offerer's phone uses), computed on this device — no model in the path.
  *
  * Ask opens the contact thread with the match; Skip hides that match on THIS device (`createAskMatchSkips`).
  */
 import { storageName } from './storageRegister.js';   // every storage name from the one register
-import { findOfferingMatches } from '@onderling/kring-host/findOfferingMatches';
+import { findOfferingMatches } from './offeringFit.js';   // the roster walk with the one comparison handed in
 import { noticeboardIntentOf } from '@onderling/item-types';
 import { memberLabelFor } from './circleStream.js';
 import { contactIdFor } from '../core/handlers/threadedChat.js';

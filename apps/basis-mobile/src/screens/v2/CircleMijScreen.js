@@ -27,6 +27,7 @@ import { useTheme } from './themeContext.js';
 import ProfileBasics from './ProfileBasics.js';
 import Btn from './Btn.js';
 import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
+import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
 import {
   loadMijModel, setGeneralProperty, createPersona,
@@ -72,7 +73,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const [picUri, setPicUri] = useState(null);             // current profile picture as a data: URI (or null)
   const [openEditor, setOpenEditor] = useState(null);     // property key whose inline editor is open
   const [propDrafts, setPropDrafts] = useState({});       // free-text property edits before save
-  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags} | null — a section's add form
+  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags, off} | null — a section's add form (`off` = the proposed labels tapped away)
   const [interestDraft, setInterestDraft] = useState('');        // the interest being typed (one tag)
   const [personaForm, setPersonaForm] = useState(null);   // {name} | null — the dashed new-persona form
   const [addShareFor, setAddShareFor] = useState(null);   // circleId whose share-affordance is open
@@ -320,9 +321,32 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                     placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, text: v }))} />
                   <ThemedTextInput style={styles.input} value={driverForm.tags} placeholder={t('circle.mij.offering_tags_ph')}
                     placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, tags: v }))} />
+                  {(() => {
+                    // the proposed labels as chips (the shared `labelChips`): on until tapped; what is left on is saved
+                    const { chips, costKey } = labelChips({ text: driverForm.text, kind: ds.kind, off: driverForm.off });
+                    if (!chips.length && !costKey) return null;
+                    return (
+                      <View style={styles.labels} testID={`mij-labels-${ds.id}`}>
+                        {chips.length ? <Text style={styles.labelsNote}>{t('circle.labels.title')}</Text> : null}
+                        {chips.map((c) => (
+                          <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
+                            accessibilityState={{ selected: c.on }}
+                            accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
+                            onPress={() => setDriverForm((f) => ({ ...f, off: toggleLabel(f.off, c.label) }))} testID={`mij-label-${c.label}`}>
+                            <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
+                          </Pressable>
+                        ))}
+                        {costKey ? <Text style={styles.labelsNote}>{t(costKey)}</Text> : null}
+                      </View>
+                    );
+                  })()}
                   <View style={styles.formActions}>
                     <Pressable style={styles.btnPrimary} accessibilityRole="button"
-                      onPress={() => { if (driverForm.text.trim() || driverForm.tags.trim()) onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim() }); }}>
+                      onPress={() => {
+                        if (!driverForm.text.trim() && !driverForm.tags.trim()) return;
+                        const { labels, categoryId } = labelChips({ text: driverForm.text, kind: ds.kind, off: driverForm.off });
+                        onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim(), labels, categoryId });
+                      }}>
                       <Text style={styles.btnPrimaryText}>{t('circle.mij.offering_save')}</Text>
                     </Pressable>
                     <Pressable style={styles.btnGhost} accessibilityRole="button" onPress={() => setDriverForm(null)}>
@@ -332,7 +356,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 </View>
               ) : (
                 <Pressable style={styles.addDashed} accessibilityRole="button" testID={`mij-add-${ds.id}`}
-                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '' })}>
+                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', off: [] })}>
                   <Text style={styles.addDashedText}>{t(ds.id === 'goals' ? 'circle.mij.goal_add' : 'circle.mij.offering_add')}</Text>
                 </Pressable>
               )}
@@ -603,6 +627,12 @@ const makeStyles = (theme) => {
   chipText: { fontSize: 12.5, fontWeight: '700', color: c.ink },
   chipTag: { fontFamily: theme.font.mono, fontSize: 10, color: c.inkSoft },
   chipBadge: { fontFamily: theme.font.mono, fontSize: 10, color: c.accentInk },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  labelsNote: { width: '100%', fontSize: 11.5, color: c.inkSoft },
+  label: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 3, paddingHorizontal: theme.space.sm },
+  labelOff: { borderStyle: 'dashed', borderColor: c.inkSoft },
+  labelText: { fontFamily: theme.font.mono, fontSize: 11, color: c.ink },
+  labelTextOff: { color: c.inkSoft, textDecorationLine: 'line-through' },
 
   /* dashed add-affordances (potential-action grammar) */
   addDashed: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.inkSoft, paddingVertical: theme.space.sm, paddingHorizontal: theme.space.md, alignSelf: 'flex-start' },

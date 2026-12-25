@@ -19,6 +19,7 @@ import { translatorOr } from '../../src/locales/translatorOr.js';
 import { paintItemLine } from './itemDeliveryLine.js';
 import { NOTICEBOARD_INTENTS } from '../../src/v2/circlePinboardScope.js';
 import { renderOfferingMatches } from './circleOfferingMatches.js';
+import { labelChips, toggleLabel, postLabelArgs } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { closeRemovedButton } from './closeRemovedButton.js';
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -100,6 +101,40 @@ export function renderCircleNoticeboard(container, {
   row.appendChild(post);
   composer.appendChild(row);
 
+  // the proposed labels as chips (the shared `labelChips`): on until tapped; the post carries the ones left on
+  let labelsOff = [];
+  const labelRow = document.createElement('div');
+  labelRow.className = 'cc-noticeboard__labels';
+  const paintLabels = () => {
+    const { chips, costKey } = labelChips({ text: input.value, off: labelsOff });
+    labelRow.replaceChildren();
+    if (chips.length) {
+      const title = document.createElement('span');
+      title.className = 'cc-noticeboard__labels-title';
+      title.textContent = tr('circle.labels.title');
+      labelRow.appendChild(title);
+    }
+    for (const c of chips) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `cc-btn cc-btn--quiet cc-noticeboard__label${c.on ? '' : ' cc-noticeboard__label--off'}`;
+      chip.textContent = c.label;
+      chip.setAttribute('aria-pressed', String(c.on));
+      chip.setAttribute('aria-label', tr(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label }));
+      chip.addEventListener('click', () => { labelsOff = toggleLabel(labelsOff, c.label); paintLabels(); });
+      labelRow.appendChild(chip);
+    }
+    if (costKey) {
+      const cost = document.createElement('span');
+      cost.className = 'cc-noticeboard__labels-cost';
+      cost.textContent = tr(costKey);
+      labelRow.appendChild(cost);
+    }
+  };
+  input.addEventListener('input', paintLabels);
+  paintLabels();
+  composer.appendChild(labelRow);
+
   // pending-attachment preview (thumbnail + remove).
   if (attachment && attachment.thumbnail) {
     const preview = document.createElement('div');
@@ -142,7 +177,7 @@ export function renderCircleNoticeboard(container, {
     if (!text && !attachment) return;   // an image-only post is valid
     // the field is NOT emptied here: the host clears it once the post landed (sendKeepingWords)
     const dueAt = due?.value ? Date.parse(due.value) : undefined;
-    if (typeof onPost === 'function') onPost({ intent, text, ...(Number.isFinite(dueAt) ? { dueAt } : {}) });
+    if (typeof onPost === 'function') onPost({ intent, text, ...(Number.isFinite(dueAt) ? { dueAt } : {}), ...postLabelArgs({ text, off: labelsOff }) });
   });
   if (readOnlyNote) {
     const note = document.createElement('div');

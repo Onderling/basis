@@ -21,9 +21,12 @@ import { stashRestorePoints } from './enrollOffer.js';
  * @param {object|null} a.storage               the shell's enrol-offer storage; none = nothing to stash into
  * @param {() => Promise<object>} a.memberships the general self's `{ [circleId]: record }`
  * @param {() => void} a.consume                the shell's consume of the stash (`bootstrapFromStashedOffer`)
+ * @param {() => object|null} [a.snapshots]   the pod copy's circle snapshots from its last pull (handed out once)
+ * @param {(snaps: object|null) => Promise<*>} [a.land]   lands those rows (each circle's own, through the seed's ingest)
+ * @param {() => Promise<{reopened?: string[]}>} [a.reopen]  opens the circles the registry lists
  * @param {(fn: Function, ms: number) => void} [a.later]
  */
-export function createRestoreReach({ restoring, storage, memberships, consume, later = setTimeout } = {}) {
+export function createRestoreReach({ restoring, storage, memberships, consume, snapshots = () => null, land = async () => {}, reopen = async () => ({}), later = setTimeout } = {}) {
   /**
    * After a pull or a merge of the pod's copy. `status` is the carrier's: nothing is done unless it pulled or merged.
    * @returns {Promise<boolean>} whether anything was stashed
@@ -35,5 +38,17 @@ export function createRestoreReach({ restoring, storage, memberships, consume, l
     if (stashed) later(() => { try { consume(); } catch { /* the shell's consume at its next connect */ } }, 0);
     return stashed;
   }
-  return { afterPull };
+  /**
+   * The whole step after the pod's copy came in, at boot or at the sign-in: each circle's own rows land, the circles
+   * open, and on a restore their points are taken up. A landing or an opening that fails is retried at the next pull.
+   * @returns {Promise<string[]>} the circles opened
+   */
+  async function landAndReach(status) {
+    try { await land(snapshots()); } catch { /* the rows land at the next pull */ }
+    let reopened = [];
+    try { reopened = (await reopen())?.reopened ?? []; } catch { reopened = []; }
+    await afterPull(status);
+    return reopened;
+  }
+  return { afterPull, landAndReach };
 }

@@ -330,6 +330,7 @@ import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/p
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
 import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../../../basis/src/v2/circleLine.js';
+import { sendContactLine } from '../../../../basis/src/v2/passLine.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
 import { circleAvailabilityFor, viewerAdminState } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
@@ -2426,6 +2427,18 @@ export default function CircleLauncherScreen({
   // a circle's act the "+" line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); answers what it did, or why not
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)
+  // a line passed on from the "+" goes out by the sends the two composers use (web twin: circleApp `passLineBy`)
+  const plusContacts = useCallback(() => loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD }), [bundle, contactNames]);
+  useEffect(() => {
+    bundle?.agent?.passLineBy?.({
+      circle: async (circleId, text) => {
+        sendCircleLine({ eventLog, rawCallSkill: bundle?.callSkill, deliveryStateMap: deliveryStateMap ?? createAppDeliveryMap(), circleId, text,
+          signStatement: (cid, mid) => bundle?.agent?.chatRail?.signEntry?.(cid, mid) ?? null });
+        return { ok: true, name: (circles ?? []).find((c) => c?.id === circleId)?.name ?? '' };
+      },
+      contact: async (contactId, text) => sendContactLine({ channel: bundle?.contactChannel, rows: await plusContacts(), contactId, text, deliveryMap: deliveryStateMap }),
+    });
+  }, [bundle, eventLog, deliveryStateMap, circles, plusContacts]);
   const plusRunInCircle = async (command, circleId, asSelf = null, door = undefined) => {
     const op = plusCircleOp(command, circleId);
     if (!op) return { error: t('circle.vandaag.plus_line_unread') };
@@ -2482,7 +2495,7 @@ export default function CircleLauncherScreen({
     llm: plusSelf ? ownModelOf(userLlmCfg) : null, threads: plusThread?.threads ?? null, selfKeyOf: plusSelfKeyOf, readAs: plusAsSelf,
     // what no op shows (a proposal declined, a line placed nowhere) in the person's own record — web twin: circleApp
     noteOwn: (e) => bundle?.agent?.noteOwnAct?.(e),
-    householdManifest: bundle?.agent?.manifest, t, lang: lang(), circles: plusCircles, ownListsOf: plusOwnListsOf, runInCircle: plusRunInCircle,
+    householdManifest: bundle?.agent?.manifest, t, lang: lang(), circles: plusCircles, contacts: plusContacts, ownListsOf: plusOwnListsOf, runInCircle: plusRunInCircle,
     // what the "+" told this person it can reach, kept on this device's log (`plus-told`) — web twin: circleApp toldLog
     toldLog: eventLog,
     // who can read the route: on a company's, sensitive text is asked about first (`askSend`) — web twin: circleApp ownRoute
@@ -2547,17 +2560,6 @@ export default function CircleLauncherScreen({
         }}
         // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
         onCircleRun={async (card, circleId, asSelf) => {
-          // a message to the circle: the one send of a circle line (the composer's own two steps), no op (web twin)
-          if (card?.message?.text) {
-            const name = (card.to ?? []).find((r) => r?.circleId === circleId)?.name ?? '';
-            const r = await plusDoorNow().exchange({ asSelf }, async () => {
-              sendCircleLine({ eventLog, rawCallSkill: bundle?.callSkill, deliveryStateMap: deliveryStateMap ?? createAppDeliveryMap(), circleId, text: card.message.text,
-                signStatement: (cid, mid) => bundle?.agent?.chatRail?.signEntry?.(cid, mid) ?? null });
-              return { done: t('circle.vandaag.plus_message_sent', { name }) };
-            });
-            setPlusTurnsTick((n) => n + 1);
-            return r;
-          }
           const r = await plusDoorNow().exchange({ asSelf }, async () => {
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)

@@ -148,6 +148,48 @@ describe('at which of several addresses does a member answer', () => {
     expect(await alone).toMatchObject({ epoch: 2, everyone: false });
   });
 
+  describe('asked in two lanes, the membership and the keys', () => {
+    const two = (o = {}) => {
+      const asks = []; let asker = null;
+      const answers = createMemberAnswers({
+        membersOf: async () => [{ webid: 'bea', circleAddress: 'bea-1' }], selfRefOf: () => 'me', askerId: 'ask-1',
+        lanes: () => ['member', 'key'], waitMs: 80, moreMs: 5, greetedMs: 200, ...o,
+      });
+      const run = () => answers.answeredAt(['c'], { epochOf: (_c, a) => places[a] ?? null, ask: (at, id) => { asker = id; asks.push([...(at.get('c') ?? [])]); } });
+      return { asks, run, tell: (lane) => answers.tell({ asker, circleId: 'c', from: 'bea-1', to: 'mine-3', lane }) };
+    };
+
+    it('a member who answered in one has not answered yet: the addresses stay open for the other', async () => {
+      const { run, tell } = two();
+      let ended = false;
+      const r = run().then((x) => { ended = true; return x; }); await tick();
+      tell('member');
+      await new Promise((go) => { setTimeout(go, 30); });
+      expect(ended, 'the search ended with the key answer still on its way').toBe(false);
+      tell('key');
+      expect(await r).toMatchObject({ epoch: 3, everyone: true });
+    });
+
+    it('…also past the window, and halfway they are asked again', async () => {
+      const { asks, run, tell } = two({ waitMs: 40 });
+      let ended = false;
+      const r = run().then((x) => { ended = true; return x; }); await tick();
+      tell('member');
+      await new Promise((go) => { setTimeout(go, 80); });
+      expect(ended).toBe(false);
+      expect(asks).toEqual([['bea-1'], ['bea-1']]);
+      tell('key');
+      expect(await r).toMatchObject({ epoch: 3, everyone: true });
+    });
+
+    it('…and one whose other answer never comes holds it up to the ceiling only, and still counts as found', async () => {
+      const { run, tell } = two({ waitMs: 20, greetedMs: 60 });
+      const r = run(); await tick();
+      tell('member');
+      expect(await r).toMatchObject({ epoch: 3, everyone: true });
+    });
+  });
+
   it('halfway it asks only who has not answered', async () => {
     const rows = [{ webid: 'bea', circleAddress: 'bea-1' }, { webid: 'cas', circleAddress: 'cas-1' }];
     const answers = createMemberAnswers({ membersOf: async () => rows, selfRefOf: () => 'me', askerId: 'ask-1', waitMs: 40, moreMs: 5 });

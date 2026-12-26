@@ -137,6 +137,11 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  * keeps the window open for that member, within the same `greetedMs` (2026-12-17: in CI the second press closed its first
  * window while the member was still answering the first press, and never found her).
  *
+ * A MEMBER HAS ANSWERED WHEN THEY DID IN EVERY LANE ASKED (`lanes`): the one answer finds the epoch, but the retire waits for
+ * the other too, and it comes to the address asked from. Ended on the first, a search closed those addresses with the last
+ * circle's key answer still on its way, and a busy member did not get to the next question in time (2026-12-26). A member who
+ * answered in one lane is on their way with the other: waited for as one who greeted, within the same `greetedMs`.
+ *
  * AND ONLY AT AN ADDRESS ASKED FROM NOW (`to`): a member that was away answers later what it was asked before. Counted
  * here, that kept the device at a retired address, and the retire then re-keyed to the epoch the lost phone holds. An
  * answer that does not say where it arrived says nothing of any epoch, and counts for none.
@@ -152,6 +157,7 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  * @param {(circleId: string) => Promise<object[]>} a.membersOf   the circle's roster rows
  * @param {(circleId: string) => string|null} a.selfRefOf         this device's self in the circle
  * @param {string} a.askerId                                      this start's ask id
+ * @param {() => string[]} [a.lanes]                              the lanes each question asks; none: any answer is a whole one
  * @param {number} a.waitMs                                       the answer window
  * @param {number} [a.moreMs]                                     how long it stays open after the first answer, at least
  * @param {number} [a.greetedMs]                                  how long, at most, for a member who greeted and has not answered
@@ -162,7 +168,7 @@ export function createRestoreEpochSeek({ moveTo, answeredAmong, steps = RESTORE_
  *   `at`: every member address that answered, and at which epoch, the lower ones too; `asker`: the search's id (a new one
  *   when left out)
  */
-export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS, greetedMs = GREETED_WINDOWS * waitMs }) {
+export function createMemberAnswers({ membersOf, selfRefOf, askerId, lanes = () => [], waitMs, moreMs = RESTORE_SEEK_MORE_ANSWERS_MS, greetedMs = GREETED_WINDOWS * waitMs }) {
   const listeners = new Set();
   const greetings = new Set();   // who hears a greeting: the searches that run
   const greeted = (greeting) => { for (const fn of greetings) { try { fn(greeting); } catch { /* as above */ } } };
@@ -186,8 +192,10 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
     if (!want.length) return null;
     const whoseAt = await membersAddresses(want);
     const silent = new Set([...whoseAt.values()].flatMap((whose) => [...whose.values()]));   // who has not answered yet
-    /** circle → the addresses of its members who have not answered. */
-    const toAsk = () => new Map([...whoseAt].map(([c, whose]) => [c, new Set([...whose].filter(([, who]) => silent.has(who)).map(([address]) => address))]).filter(([, at]) => at.size));
+    const owes = new Map();   // who answered in one lane → the lanes still to come
+    const open = (who) => silent.has(who) || owes.has(who);
+    /** circle → the addresses of its members who have not answered in every lane. */
+    const toAsk = () => new Map([...whoseAt].map(([c, whose]) => [c, new Set([...whose].filter(([, who]) => open(who)).map(([address]) => address))]).filter(([, at]) => at.size));
     return new Promise((resolve) => {
       let done = false; let highest = null; let soon = true;   // soon: the first answer is less than `moreMs` ago
       let over = false;   // the window ended
@@ -196,7 +204,7 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
       const coming = new Set();   // who greeted an address asked from
       let late = false;           // and the longest wait for them is over
       /** Ended by the answers: everybody's, or the window's end with nobody on their way. Never within `moreMs` of the first. */
-      const ended = () => (highest === null || !soon) && ((highest !== null && !silent.size) || (over && (late || ![...silent].some((who) => coming.has(who)))));
+      const ended = () => (highest === null || !soon) && ((highest !== null && !silent.size && !owes.size) || (over && (late || (!owes.size && ![...silent].some((who) => coming.has(who))))));
       const finish = () => { if (done || !ended()) return; done = true; listeners.delete(listen); greetings.delete(greet); for (const t of timers) clearTimeout(t); resolve(highest === null ? null : { epoch: highest, everyone: !silent.size, at: [...at.values()] }); };
       function listen(a) {
         if (typeof a?.from !== 'string' || !whoseAt.get(a.circleId)?.has(a.from)) return;
@@ -209,7 +217,10 @@ export function createMemberAnswers({ membersOf, selfRefOf, askerId, waitMs, mor
         if (highest === null) timers.push(setTimeout(() => { soon = false; finish(); }, moreMs));
         highest = Math.max(highest ?? epoch, epoch);
         at.set(`${a.circleId} ${epoch} ${a.from}`, { circleId: a.circleId, epoch, from: a.from });
-        silent.delete(whoseAt.get(a.circleId).get(a.from));
+        const who = whoseAt.get(a.circleId).get(a.from);
+        const left = (owes.get(who) ?? (silent.has(who) ? lanes() : [])).filter((l) => l !== a.lane);
+        silent.delete(who);
+        if (left.length) owes.set(who, left); else owes.delete(who);
         finish();
       }
       function greet({ from = null, to = null } = {}) {

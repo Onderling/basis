@@ -16,6 +16,7 @@ import { enrolFull } from './support/enrolFull.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
 import { KEY_STATEMENT_BROADCAST } from '../src/v2/keyRail.js';
+import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/membershipRail.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
 const strategy = (node, G) => strategyFromKeyLog({ events: node.keyEventStore.list(G), groupId: G, posture: 'p2', privateKey: node.agent.circleSealingKeyPairFor(G).privateKey });
@@ -28,8 +29,11 @@ const seals = (node, G) => { try { return strategy(node, G).seal('daarna'); } ca
  * @param {{ introduced?: boolean, retired?: boolean }} a  introduced false: the introduction of the next address threw before
  *   the move. retired false: the introduction went out, the retirement of the old address was never written or said (as in
  *   the second circle, when the app closes between two). onIntroduced: called once, right as the introduction is written
+ *   laptopSigns: the laptop is the device that signs for the person, so the phone takes that over at the removal and has to
+ *   catch up first; the answers it catches up from reach it this many ms late.
+ *   waitMs: how long the phone waits for that. closes false: the app stays open and the removal runs to its end
  */
-async function cutOff({ introduced = true, retired = introduced, onIntroduced = null } = {}) {
+async function cutOff({ introduced = true, retired = introduced, onIntroduced = null, laptopSigns = null, waitMs = null, closes = true } = {}) {
   const relay = await startJourneyRelay(); const nodes = [];
   const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
   try {
@@ -47,7 +51,7 @@ async function cutOff({ introduced = true, retired = introduced, onIntroduced = 
     };
     let watching = false; let acted = null;
     let throwing = false; let thrown = 0; let phone = null; let G = null; let old = null;
-    phone = await bootRealAgentNode('phone', { agentOpts: { ...stays, allowAddressFallback: () => {
+    phone = await bootRealAgentNode('phone', { agentOpts: { ...stays, ...(waitMs ? { rekeyCatchUpWaitMs: waitMs } : {}), allowAddressFallback: () => {
       if (throwing && phone?.agent.circleAddressFor(G) === old) { thrown += 1; throw new Error('the introduction did not go out'); }
       return false;
     } } }); nodes.push(phone);
@@ -70,13 +74,25 @@ async function cutOff({ introduced = true, retired = introduced, onIntroduced = 
     expect([box, laptop].map((n) => n.agent.circleAddressFor(G)), 'three devices at one address').toEqual([old, old]);
     await openSealed(bea, G, { vault: new VaultMemory(), pod: newPod() });
 
+    if (laptopSigns !== null) {
+      await laptop.agent.spinePoint.claim();
+      const signer = (n) => n.agent.spinePoint.current?.()?.deviceId;
+      expect(await until(() => (signer(laptop) && signer(phone) === signer(laptop) ? true : null), { timeout: 15_000, step: 50 }), 'the phone knows the laptop signs').toBe(true);
+      const deliver = phone._routerRef.fn; const late = Date.now() + laptopSigns;
+      phone._routerRef.fn = (env) => {
+        if (env?.payload?.subtype !== MEMBERSHIP_CATCHUP_SUBTYPES.batch || Date.now() >= late) return deliver(env);
+        setTimeout(() => deliver(env), late - Date.now()); return undefined;
+      };
+    }
+
     // CUT OFF: the first listener told of the move never answers
     const unhook = introduced ? () => {} : onAnnouncementBuilt(phone, G, () => { throwing = true; });
     refusing = introduced && !retired; watching = typeof onIntroduced === 'function';
     let cut; const moved = new Promise((res) => { cut = res; });
-    phone.agent.onCircleRootMoved(() => { cut(true); return new Promise(() => {}); });
-    phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: [G] }).catch(() => {});
+    phone.agent.onCircleRootMoved(() => { cut(true); return closes ? new Promise(() => {}) : undefined; });
+    const removal = phone.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptop.agent.persona('default').enrolledDevice?.deviceId, circleIds: [G] }).catch(() => {});
     expect(await Promise.race([moved, new Promise((res) => { setTimeout(() => res(false), 60_000); })]), 'the address moved').toBe(true);
+    if (!closes) return { bea, box, phone, old, result: await removal, rowAt, retiredAt, close };
     await acted;   // what the person did meanwhile went out before the app closed
     unhook(); throwing = false;
     if (refusing) expect(unsaid, 'the retirement was never tried').toBeGreaterThan(0);
@@ -136,6 +152,28 @@ describe('a revoke cut off right after the move, with a second device that stays
     try {
       const again = await c.start(); await c.connect(again);
       await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('the laptop signed for the person: the phone catches up before it says anything, and the old address is retired before the app closes', async () => {
+    const c = await cutOff({ laptopSigns: 3000 });
+    try {
+      const again = await c.start(); await c.connect(again);
+      await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
+  it('nobody answers in time: the removal goes on, says where it is not finished, and the old address is retired in the same session once the answer is there', async () => {
+    const c = await cutOff({ laptopSigns: 12_000, waitMs: 1000, closes: false });
+    try {
+      const { bea, box, phone, result } = c;
+      expect(result?.ok, JSON.stringify(result)).toBe(true);
+      expect(result.rekey?.behindIn, JSON.stringify(result.rekey)).toHaveLength(1);
+      expect(await c.retiredAt(bea), 'not retired yet: the phone has not caught up').toBe(false);
+      for (const [name, n] of Object.entries({ bea, box, phone })) {
+        expect(await until(async () => ((await c.retiredAt(n)) ? true : null), { timeout: 40_000, step: 200 }), `the old address is retired at ${name}, with no restart`).toBe(true);
+      }
+      expect((await c.rowAt(bea)).circleAddresses, 'Bea knows the next address').toContain(phone.agent.circleAddressFor(result.rekey.behindIn[0]));
     } finally { await c.close(); }
   }, 300_000);
 

@@ -70,6 +70,13 @@ goes through.
 A phone lost before the test version of 19 December 2026 kept one more key in each circle it was in, a key nobody can name.
 With it, it can read on in those circles, also after you removed it. A circle made after that version has no such key.
 
+If the lost device was the one that last signed for you, the device you are using first has to hear what it changed. The
+removal waits a short while for that. If it takes longer, the screen says the removal is not finished: until then your
+circles can still take the lost device for you. It finishes by itself, without your recovery words, once that has come in.
+
+If another device you keep, such as an always-on one, signs for you, and the app closes while you are removing a device,
+the lost device can be taken for you until you open the app again.
+
 If the app closes while you are removing a device, the removal can be half done. It finishes by itself, without your
 recovery words, the next time you open the app and another member can be reached. In a circle whose members had heard of it
 already, nobody takes the lost device for you any more, also when the device you were using never starts again. It can still

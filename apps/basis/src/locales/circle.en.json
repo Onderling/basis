@@ -9980,6 +9980,7 @@
     "body": "Type the recovery phrase to remove this device everywhere. Its keys stop being accepted in all your circles; the device itself becomes an island. What it already opened stays on it: no app can take that back. If it was signed in to your pod, change your pod password with your pod provider.",
     "submit": "Remove this device",
     "done": "Device removed. Every circle now refuses its keys.",
+    "not_finished": "The removal is not finished yet. This device still has to hear what the removed device last changed in your circles. Until then, some circles still take the removed device for you. It finishes by itself once that has come in; keep the app open and online.",
     "failed": "Removing failed.",
     "outcome_history_loading": "Your history is not back on this device yet. Until it is, this device signs nothing in your circles, so that nothing it signs clashes with what your earlier device signed. Sign in to your pod or come back online, then try again. Nothing has been removed yet.",
     "outcome_partial": "Revoked in the circles of the personas on this device. Repeat this on a device with your general persona — there the device is also taken out of your general circles.",

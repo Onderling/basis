@@ -21,6 +21,7 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
  * @param {Function} a.callSkill             the agent's waist
  * @param {(circleId: string) => boolean} a.signsHere  this device is the one that signs there
  * @param {(pid: string, lostDeviceId: string|null) => Promise<void>} a.takePointFrom  the one that signs moves here when it is the lost one
+ * @param {(circleIds: string[]) => Promise<string[]>} [a.caughtUp]  waits, bounded, until this device may sign in them; the ones where it may not yet (caughtUpBeforeRekey.js)
  * @param {{highestEpochOnRows: Function, liveOwnAddresses: Function}} a.membersEpoch  what the rows here prove (membersEpoch.js)
  * @param {{installIn: Function, tell: Function}} a.rootMove  what follows a move (circleRootMove.js)
  * @param {{moved: Function}} a.speakAsHeard  which of this device's addresses each member admits
@@ -40,7 +41,7 @@ import { circleIdsFrom } from '../../v2/enrolForgets.js';
  * @param {(pid: string) => Promise<string[]|null>} a.liveDevicesOf  the persona's other live devices
  */
 export function createPersonaRekey({
-  personas, pidOf, circleSelfRef, circleAddressFor, callSkill, signsHere, takePointFrom, membersEpoch, rootMove, speakAsHeard,
+  personas, pidOf, circleSelfRef, circleAddressFor, callSkill, signsHere, takePointFrom, caughtUp = async () => [], membersEpoch, rootMove, speakAsHeard,
   introductions, moveCircleRootHeld, handOverCircleRoot, rotatePastLeft, keepWhatItOpens, retireLeft,
   owed, signRetirement, signStatement, holdActs = () => () => {}, sayRetirement, makeCircleRootProofs, liveDevicesOf,
 }) {
@@ -58,6 +59,9 @@ export function createPersonaRekey({
     try { mineHere = circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})); }
     catch (err) { console.warn(`[ceremony] the circles of ${pid} could not be listed for the re-key: ${err?.message ?? err}`); }
     const circles = [...new Set([...circleIds, ...mineHere])].filter((c) => typeof c === 'string' && c && pidOf(c) === pid);
+    // where it just took over the signing it catches up first, or the old address could not be retired before the move
+    const behindStill = await caughtUp(circles);
+    if (behindStill.length) console.warn(`[ceremony] not caught up in ${behindStill.length} circle(s) in time: the old address is retired there once it is`);
     // ABOVE EVERY EPOCH EVER USED, not only above this device's own: a restored or long-away device may hold an older one,
     // and moving to an epoch a lost device already holds would re-key to a root it has. The phrase is in hand, so each
     // circle's row (live and retired addresses) is matched against the epochs up to the bound.
@@ -89,7 +93,9 @@ export function createPersonaRekey({
     }
     const introduced = [];
     const told = new Set();   // …where a member was reached, or it is on the lane: a kept retirement asks this
-    const signLeaving = (more = {}) => leaving.map((l) => ({ ...signRetirement({ root, ...l }), introduced: told.has(l.circleId), ...more }));
+    // …but not where this device has not caught up: the person key that proves the next address waits there too, so a member
+    // refuses the address however often it is said. Said again from the address left once it has (owedRetirements.js)
+    const signLeaving = (more = {}) => leaving.map((l) => ({ ...signRetirement({ root, ...l }), introduced: told.has(l.circleId) && !behindStill.includes(l.circleId), ...more }));
     let kept = [];
     let handOverKept = null;
     const keep = async (next) => {
@@ -210,7 +216,8 @@ export function createPersonaRekey({
     //    that has to learn this person's new one
     const retired = [];
     for (const k of early()) if (await sayRetirement(k)) retired.push({ circleId: k.circleId, address: k.address });
-    const later = circles.filter((c) => !goesEarly(c));
+    //    Not where this device has not caught up: it is kept, and goes after the next address was said again there
+    const later = circles.filter((c) => !goesEarly(c) && !(behindStill.includes(c) && kept.some((k) => k.circleId === c)));
     if (later.length) retired.push(...await retireLeft({ root, circleIds: later, before }));
     //    …and the other addresses a member still admits: a lost phone can speak from those too. Not one that is retired
     //    here already: its first retirement says where it stopped; whoever missed that statement gets it from the lane.
@@ -221,6 +228,6 @@ export function createPersonaRekey({
     }
     if (didMove) await owed.ran(pid, { retired, rootHanded: !handOver?.unread && handOver?.handed === handOver?.to }).catch(() => {});
     // ANNOUNCED, not taken: what went out; whether a member took it is the next line crossing, not a field (sent is not admitted)
-    return { ok: true, epoch, announced: introduced.length, rotated, retired: retired.length, handOver };
+    return { ok: true, epoch, announced: introduced.length, rotated, retired: retired.length, handOver, ...(behindStill.length ? { behindIn: behindStill } : {}) };
   };
 }

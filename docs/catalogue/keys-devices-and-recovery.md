@@ -163,7 +163,10 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   on a verified link proof and only for the author's own row; a retired address never comes back through it. The
   device also keeps hearing at an address it moved off while it holds the key, so the member's catch-up request
   reaches it there. Still by announcement only: a join's address, a second device's address, and the next address
-  of a re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up). Lives in
+  of a re-key run while another device that is kept signs for the circle. A device that takes the signing over from the
+  removed one first catches up, for a bounded time (`caughtUpBeforeRekey.js`); past it the re-key goes on, the screen says
+  the removal is not finished, and at the catch-up the address is said again from the one left, then the old one is
+  retired, in the same session (`rekeyCutOffSecondDevice.relay.test.js`). Lives in
   `apps/pinboard/src/lib/deriveRoster.js`, `apps/basis/src/v2/circleSenderAuthorization.js` and realAgent
   (`rekeyPersona`). Proof: `apps/basis/test/revokeTwoRekeysWhileAway.test.js`,
   `apps/pinboard/test/deriveRosterAddressStatement.test.js`.

@@ -171,6 +171,7 @@ import { SURFACE_NUDGE_SUBTYPE } from '../../v2/surfaceNudge.js'; // the reading
 import { CONNECTION_GRANT_SUBTYPE } from '../../v2/connectionPairing.js';
 import { COMPANION_GRANT_OUTCOMES } from '../../v2/companionGrant.js';   // the words a grant to a node's agent ends on   // pairing: how the grant reaches the view that asked for it
 import { setAppearance, APPEARANCE_OP, APPEARANCE_PARAM_KEYS } from '../../v2/appearance.js';
+import { passLine, PASS_LINE_APP, PASS_LINE_OP } from '../../v2/passLine.js';
 import { paramsManifest } from '../../v2/paramsManifest.js';   // #36 — the params op contract (gates the waist branch)
 import { VaultMemory, VaultLocalStorage, VaultEncrypted, migrateVaultToEncrypted, resealVault, dropUnopenable, seedFromString, createKeyHolder } from '@onderling/vault';
 import { wireSkill } from '@onderling/sdk';
@@ -1365,6 +1366,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     return settingsRestoreCtx.attached === true;
   };
   await attachSettingsMedium();
+  let lineSends = {};   // the shell's two sends of a line passed on from the "+" (`passLineBy`)
   const appearanceListeners = new Set();   // the shells that paint (`onAppearanceChanged`)
   const paramsService = createParamsService({
     register:   basisParamRegistry(),
@@ -8153,6 +8155,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // surfaces skill errors (never throw for this boundary case).
       return { ok: false, error: 'generic-capability-unavailable' };
     }
+    // a line the person passes on from their "+": handed to the shell's own send of a circle line or a contact's turn
+    if (appOrigin === PASS_LINE_APP) return opId === PASS_LINE_OP ? passLine(args ?? {}, lineSends) : { ok: false, error: 'unknown-op', app: appOrigin, op: opId };
     if (appOrigin === 'params') {
       // #36 — the register's read/write surface, routed to paramsService. The `paramsManifest` is the CONTRACT
       // that gates it: only its declared ops (set-param / get-param / list-user-params) dispatch; `set-param`
@@ -10269,6 +10273,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     // #36 — a consumer's read of a registered param's LIVE value (sync, from the hydrated register), e.g. the
     // retention window. Reads only; writes go through callSkill('params','set-param',…).
     getParamValue: (key) => paramsService.register.valueOf(key),
+    /** A shell hands over its two sends of a line (./passLine.js): `{circle, contact}`, each `(id, text) => {ok, name, …}`. */
+    passLineBy: (sends) => { lineSends = sends ?? {}; },
     /** Told after a setting of how the app looks was set (./appearance.js), by any door. Returns the way to stop. */
     onAppearanceChanged: (fn) => { appearanceListeners.add(fn); return () => appearanceListeners.delete(fn); },
     /** The history mirror's live status for the my-data surface (null = not running on this boot; `needsPhrase` = this

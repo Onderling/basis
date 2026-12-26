@@ -9,7 +9,7 @@
  * box door's ops, answered by the same handler.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createPlusDoor, availableOnly, ownPlaceApps } from '../../src/assistant/plusDoor.js';
+import { createPlusDoor, availableOnly, ownPlaceApps, settingRunsAtOnce } from '../../src/assistant/plusDoor.js';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 import { listsManifest as LISTS } from '../../../lists/manifest.js';
 import { plusCardWords } from '../../src/v2/vandaagPlus.js';
@@ -785,6 +785,11 @@ describe('the conversation\'s own settings: the person\'s command runs at once, 
     expect(threads.langOf('own:me')).toBe(null);
     await d.exchange({ asSelf: 'another' }, async () => ({}), r.card);
     expect(threads.langOf('own:me')).toBe('en');
+  });
+
+  it('only the person\'s own words run it at once: a door nobody named gets the card', () => {
+    expect(['slash', 'phrase'].every(settingRunsAtOnce)).toBe(true);
+    for (const door of ['model', 'something-new', null, undefined]) expect(settingRunsAtOnce(door), String(door)).toBe(false);
   });
 
   it('a value there is not gives no card and changes nothing', async () => {

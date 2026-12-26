@@ -313,8 +313,8 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
               {/* the shared wording: the own place confirms the act; a choice of places asks which (web twin: vandaagPlus.js) */}
               <Text style={styles.label}>{plusCardWords(card, { t }).question}</Text>
               {card.to.map((r) => (
-                <Btn key={r.circleId} label={plusCardWords(card, { t }).labelFor(r)}
-                  onPress={() => runIn(r.circleId)} disabled={busy} testID={`vandaag-plus-card-in-${r.circleId}`} style={styles.btnAt} />
+                <Btn key={r.ref ?? r.circleId} label={plusCardWords(card, { t }).labelFor(r)}
+                  onPress={() => runIn(r.ref ?? r.circleId)} disabled={busy} testID={`vandaag-plus-card-in-${r.circleId ?? r.contactId}`} style={styles.btnAt} />
               ))}
               <Btn variant="ghost" label={plusCardNoLabel(card, { t })} onPress={() => { const c = card; setCard(null); onCircleCancel?.(c, asSelf); }} testID="vandaag-plus-card-no" style={styles.btnAt} />
             </View>

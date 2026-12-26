@@ -88,6 +88,7 @@ describe('the ⋯ menu — both shells hand the projection the viewer\'s role an
   it('mobile (CircleLauncherScreen.js)', () => {
     const src = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
     expect(src).toMatch(/circleActionsMobile\(basisManifest, \{[^}]*isAdmin: mandateViewer\.isAdmin/);
-    expect(src).toMatch(/action\.reasonKey/);
+    // the reason rides the shared row (moreMenuRows) into the menu row part, which paints it as the grey line
+    expect(src).toMatch(/reason=\{row\.reasonKey \? t\(row\.reasonKey\) : null\}/);
   });
 });

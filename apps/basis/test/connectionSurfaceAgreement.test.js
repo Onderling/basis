@@ -16,6 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderA2A, NEVER_DELEGABLE } from '@onderling/app-manifest';
 import { connectionOpChoices } from '../src/v2/connections.js';
+import { heavyConnectionOps } from '../src/v2/connectionCeiling.js';
 import { paramsManifest } from '../src/v2/paramsManifest.js';
 import { householdManifest } from '../../household/manifest.js';
 import basisManifest from '../manifest.js';
@@ -25,12 +26,14 @@ import { agentsManifest } from '@onderling-app/agents/manifest';
 
 /** The web shell's CONNECTION_MANIFESTS, mirrored here — the shell itself is a DOM module. */
 const MANIFESTS = [paramsManifest, householdManifest, mockTasksManifest, calendarManifest, agentsManifest];
+/** The surface as the agent composes it (realAgent.js): the acts too heavy for a connection withheld. */
+const surfaceOf = (manifests) => renderA2A(manifests, { callSkill: async () => ({}) }, { never: heavyConnectionOps(manifests) });
 
 describe('the connection surface agrees with the connection menu', () => {
   it('every op the menu offers is reachable over A2A — a ticked op is never refused at the door', () => {
     const offered = connectionOpChoices({ manifests: MANIFESTS }).map((c) => c.opId ?? c.id);
     const reachable = new Set(
-      renderA2A(MANIFESTS, { callSkill: async () => ({}) })
+      surfaceOf(MANIFESTS)
         .filter((s) => s.policy !== 'never')
         .map((s) => s.id),
     );
@@ -40,7 +43,7 @@ describe('the connection surface agrees with the connection menu', () => {
 
   it('every op the surface exposes was offerable — nothing is reachable that nobody could choose', () => {
     const offered = new Set(connectionOpChoices({ manifests: MANIFESTS }).map((c) => c.opId ?? c.id));
-    const reachable = renderA2A(MANIFESTS, { callSkill: async () => ({}) })
+    const reachable = surfaceOf(MANIFESTS)
       .filter((s) => s.policy !== 'never')
       .map((s) => s.id);
     const reachableButUnoffered = reachable.filter((id) => !offered.has(id));
@@ -52,7 +55,7 @@ describe('the connection surface agrees with the connection menu', () => {
 
   it('the escalation family is withheld on BOTH sides, not just one', () => {
     const offered = new Set(connectionOpChoices({ manifests: MANIFESTS }).map((c) => c.opId ?? c.id));
-    const byId = new Map(renderA2A(MANIFESTS, { callSkill: async () => ({}) }).map((s) => [s.id, s]));
+    const byId = new Map(surfaceOf(MANIFESTS).map((s) => [s.id, s]));
     for (const id of NEVER_DELEGABLE) {
       expect(offered.has(id), `${id} is offered by the menu`).toBe(false);
       // …and where it exists as a declared op, the surface refuses it outright rather than relying on
@@ -70,7 +73,7 @@ describe('the person\'s registry is theirs — a connection may see what acts fo
   it('of the agents ops, the menu offers exactly the four views; every other one is refused at the door', () => {
     const all = agentsManifest.operations.map((o) => `agents.${o.id}`);
     const offered = new Set(connectionOpChoices({ manifests: MANIFESTS }).map((c) => c.opId ?? c.id));
-    const skills = renderA2A(MANIFESTS, { callSkill: async () => ({}) });
+    const skills = surfaceOf(MANIFESTS);
     expect(all.filter((id) => offered.has(id)).sort()).toEqual([...MAY_OFFER].sort());
     for (const id of all.filter((x) => !MAY_OFFER.includes(x))) {
       expect(NEVER_DELEGABLE.has(id), `${id} on the withhold list`).toBe(true);
@@ -85,7 +88,7 @@ describe('this device\'s custody is never a connection\'s to act on', () => {
     const ALL = [...MANIFESTS, basisManifest];
     const deviceOps = ALL.flatMap((m) => (m.operations ?? []).filter((o) => o.group === 'device').map((o) => `${m.appId ?? m.app}.${o.id}`));
     expect(deviceOps).toContain('basis.screen-add-page');
-    const surface = renderA2A(ALL, { callSkill: async () => ({}) });
+    const surface = surfaceOf(ALL);
     const reachable = new Set(surface.filter((x) => x.policy !== 'never').map((x) => x.id));
     expect(deviceOps.filter((id) => reachable.has(id)), 'device ops a connection could reach').toEqual([]);
     const offered = new Set(connectionOpChoices({ manifests: ALL }).map((c) => c.id));

@@ -225,6 +225,13 @@ a box or a second phone, block them there too in this test version.
 What you do: leave "People may ask me" off for anything you would rather be asked about in person. If a member keeps
 asking, block them, or ask the circle's admin.
 
+## What a connected screen may not do
+
+A screen you connect to your account, such as a browser on another computer, does the acts you tick for it, without asking
+you each time. So it only gets light ones: reading, adding and changing things in the circles you ticked, and how the app
+looks. It cannot change your settings, invite someone, pause or archive a circle, or put settings back from your pod. You do
+those in the app itself. A screen you connected earlier with such an act ticked keeps its other acts; that one is refused.
+
 ## What you share can be copied
 
 What you share in a circle, its members can copy and pass on. Basis cannot take it back. The app says this once, after

@@ -1963,7 +1963,9 @@ it works on two separate rails that are deliberately not one:
 
 - **Acting** travels as a signed envelope carrying `{opId, args}` plus the presented token, verified at the
   acting agent's door and dispatched through the ordinary waist. There is no second dispatch path. The
-  view's code is untrusted by construction: it may send anything, and nothing outside its picks verifies.
+  view's code is untrusted by construction: it may send anything, and nothing outside its picks verifies. An act
+  above a weight (`connectionCeiling.js`), or one that states none, is no connection's: not on the form, and
+  refused at the door before a token is read, so an older grant does not reach it.
 - **Reading** does not travel at all — the view hydrates a **filtered lane of the sealed history mirror**,
   sealed to its key, containing only the sections the owner granted. What crosses the network is a
   **contentless nudge** carrying a lane id and nothing else.

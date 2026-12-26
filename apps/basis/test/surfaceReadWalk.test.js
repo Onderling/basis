@@ -156,7 +156,7 @@ describe('the agent wires it end to end — grant makes the lane, the switch gov
 
     // Grant with sections while the mirror is OFF: recorded, honest laneActive:false, no lane yet.
     const grant = await A.callSkill('household', 'grantSurface', {
-      viewPubKey: view.pubKey, ops: ['params.set-param'], reads: { circles: ['fam'] }, label: 'tablet',
+      viewPubKey: view.pubKey, ops: ['params.setAppearance'], reads: { circles: ['fam'] }, label: 'tablet',
     });
     expect(grant.ok).toBe(true);
     expect(grant.laneActive).toBe(false);

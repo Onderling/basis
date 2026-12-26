@@ -167,7 +167,7 @@ export async function createRestoreAnswers({ vault, restoredAt, addedBeside, mem
     return still.length ? heldAnswer(still, { retire, tombstoned, sought }) : null;
   };
   // the highest epoch a member answers this device at (restoreEpochSeek.js `createMemberAnswers`); every catch-up answer is told
-  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await membersOf(c)) ?? [], selfRefOf, askerId, waitMs });
+  const memberAnswers = createMemberAnswers({ membersOf: async (c) => (await membersOf(c)) ?? [], selfRefOf, askerId, lanes: signedLanes, waitMs });
   /** A catch-up answer came in. Every one is told, whether or not the hold still waits for it (a ceremony asks whether a
    *  member answers HERE); the hold counts only an answer to this start's own asks (ownAsk.js). */
   const answered = (circleId, lane, from = null, to = null, asker = null) => {

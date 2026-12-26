@@ -178,4 +178,20 @@ describe('a phone restored with the phrase first, in eight circles', () => {
     expect(r?.ok, `${JSON.stringify(r)} ${said.filter((l) => l.includes('[restore-epoch]')).join(' | ')}`).toBe(true);
     expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
   }, 600_000);
+
+  it('one circle answers on its members at once and on its keys 25 s later: the press waits for both', async () => {
+    const { node, circles, said, press } = await restoredInEightCircles(2);   // about time, not the relay's room
+    const last = circles.at(-1);
+    const listens = node._routerRef.fn; const late = [];
+    node._routerRef.fn = (env) => {
+      if (env?.payload?.subtype !== KEY_CATCHUP_SUBTYPES.batch || env.payload.circleId !== last) return listens(env);
+      late.push(setTimeout(() => listens(env), 25_000));   // longer than the app's own window, after the search as well
+      return undefined;
+    };
+    const r = await press();
+    for (const t of late) clearTimeout(t);
+    expect(late.length, 'no key answer was held back: this proves nothing').toBeGreaterThan(0);
+    expect(r?.ok, `${JSON.stringify(r)} ${said.filter((l) => l.includes('[restore-epoch]')).join(' | ')}`).toBe(true);
+    expect(node.agent.persona('default').circleRoot.epoch).toBe(FILE_EPOCH + 2);
+  }, 600_000);
 });

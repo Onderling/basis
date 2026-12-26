@@ -4290,3 +4290,25 @@ what was sealed under it until their next pull of the lanes.
 statements:* a store an outsider could fill.
 
 Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A search for the members' epoch ends when they answered in both lanes, not in one (amends 2026-12-17, "A search asks from the likeliest addresses first")
+
+**Status:** built with this entry.
+
+**Context:** the search a restored device's retire makes asks each member about the membership and about the keys. It ended when
+every member had answered in ONE lane, moved the device and closed the addresses it had asked from. The last circle's key
+answer could still be on its way; the retire then gave that circle one answer window, and a member with a full queue did not
+get to it. The retire was refused with one circle of eight held (three runs, each time the last circle).
+
+**Decision:** a member has answered when they did in every lane asked. One who answered in one lane is on their way with the
+other: asked again halfway, and waited for as one who greeted, four windows (a minute) at most. Which epoch is found, and who
+counts as silent, is unchanged: one answer still settles that.
+
+**Alternatives:** *a longer window after the search:* the answer comes to an address the search closed, and a fixed time is too
+short again for a slower member. *Keep the addresses open after the search:* they take places at the relay the retire needs.
+
+**Limits, named:** a member whose app answers in one lane only keeps each of its searches open for the full four windows.
+
+Limits for a person: unchanged

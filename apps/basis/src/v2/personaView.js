@@ -373,3 +373,16 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
     circles: circleRows,
   };
 }
+
+/**
+ * What the persona panel shows for its model, in both shells: `loading` while no model came yet (the first load still
+ * runs), `unavailable` for a model that is not ok (the load failed), `panel` otherwise. A slow load never reads as a
+ * failed one.
+ * @param {object|null|undefined} model  buildMijViewModel's result, or nothing yet
+ * @returns {{show: 'loading'|'unavailable'|'panel', key: string|null}}
+ */
+export function mijPanelState(model) {
+  if (model == null) return { show: 'loading', key: 'circle.loading' };
+  if (model.ok !== true) return { show: 'unavailable', key: 'circle.mij.unavailable' };
+  return { show: 'panel', key: null };
+}

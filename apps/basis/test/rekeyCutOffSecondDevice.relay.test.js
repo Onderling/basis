@@ -145,6 +145,12 @@ async function cutOff({ introduced = true, retired = introduced, onIntroduced = 
         const list = n.keyEventStore.list(G); const mine = memberSealingPubKey(n, G);
         return `${name}: ${list.map((e) => `v${e.version}${e.recipients?.includes(mine) ? '+' : '-'}`).join(' ')}, seals ${!!seals(n, G)}`;
       }).join(' | ');
+      // …and no version made after the address was left names the laptop's: not for a moment, by nobody (a member's device
+      // that knew neither the hand-over nor the retirement yet let it in again)
+      const lost = memberSealingPubKey(laptop, G);
+      const named = Object.fromEntries(Object.entries({ phone: again, box, bea, laptop })
+        .map(([name, n]) => [name, n.keyEventStore.list(G).filter((e) => e.version > 1 && e.recipients?.includes(lost)).map((e) => e.version)]));
+      expect(named, `key versions after the first that name the lost laptop, per device that holds them: ${JSON.stringify(named)}`).toEqual({ phone: [], box: [], bea: [], laptop: [] });
       expect(read, `the phone, the box and Bea read each other, the laptop none of it (key versions, + = names it): ${seen()}`).toBe(true);
     };
     return { relay, nodes, G, bea, cas, box, laptop, old, now, rowAt, retiredAt, signer: boxSigns ? signer(box) : null, start, connect, finished, close };

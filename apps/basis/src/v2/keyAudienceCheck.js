@@ -49,7 +49,7 @@
  *     address handed over to a next one (`movedAddresses`, signed by the address itself), and that next one signed a
  *     rotation without it. The lost phone can sign a rotation without the NEW address, but the new one never handed over
  *     to an address the phone holds, so that one is ignored. A re-key whose next address went by the live announce only
- *     left no such record: nothing is banned by it;
+ *     left no such record: nothing is banned by it, and until one comes its key is only not granted (`leftOutByOwnAddress`);
  *   - in a recipient-sealed (p3) circle only the granting half runs; the rest is skipped OUT LOUD, once per circle per
  *     start: its outside grantees have no record to tell them from a lost removal.
  * The round's line carries counts only (no keys, no names): found, kept, revoked, unmapped, cannot-place.
@@ -254,6 +254,29 @@ async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyO
 }
 
 /**
+ * AN ADDRESS THE PERSON JUST LEFT, SEEN BEFORE ANYTHING SAYS SO. A device was removed and the key rotated past its address,
+ * signed by the address the person presents now; the hand-over and the retirement are still under way, so the row lists the
+ * old one as theirs. Granting it would give a lost device the key back. So it is skipped, not banned: only a key that stood in
+ * a version before and that a rotation by the row's CURRENT address left out (one that came later was never left out), and only
+ * until a hand-over that names either address is on the row. From then on `banLeftBehind` and the retirement decide. A lost
+ * device that is the current address could keep a good one waiting that long, never longer.
+ * @returns {(row: object, address: string, key: string) => Promise<boolean>} the lane is read once per round, at the first ask
+ */
+function leftOutByOwnAddress(producer) {
+  let lane = null;
+  const read = async () => ({ rotations: (await producer.keyLane?.rotations?.()) ?? [], events: (await producer.keyLane?.events?.()) ?? [] });
+  return async (row, address, key) => {
+    const now = row?.circleAddress;
+    if (!now || now === address) return false;
+    if ((row.movedAddresses ?? []).some((m) => m.from === address || m.to === now)) return false;
+    lane ??= read();
+    const { rotations, events } = await lane;
+    return rotations.some((r) => r.by === now && Number.isInteger(r.version) && !r.recipients.includes(key)
+      && events.some((e) => e.version < r.version && e.recipients?.includes(key)));
+  };
+}
+
+/**
  * The granting half: every address a member's current person key vouches for, whose key is not in the file yet, or whose
  * device this round took out before and has not given what it missed since (the announce door may have granted it first).
  * Such an address whose key IS in the file without a note gets its note here.
@@ -264,6 +287,7 @@ async function grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf
   if (typeof rowsOf !== 'function' || typeof ca.grantRecipient !== 'function') return 0;
   let added = 0;
   let own = null;
+  const leftOut = leftOutByOwnAddress(producer);
   try { own = (await producer.sealingIdentity?.publicKey?.()) ?? null; } catch { return 0; }
   try {
     const holds = new Set((await ca.keyStore?.read?.())?.recipients ?? []);
@@ -281,6 +305,7 @@ async function grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf
         try { key = keyOfAddress(address); } catch { key = null; }
         const out = key ? notes?.droppedIn?.(key) ?? null : null;
         if (!key || notes?.isBanned?.(key)) continue;
+        if (!holds.has(key) && await leftOut(row, address, key)) continue;
         if (holds.has(key) && !out) {
           // IN THE FILE, AND NOBODY NOTED WHOSE: this owner restored on a new phone, the notes stayed on the lost one. The
           // address and the member's current person key name each other here, so it is noted, the member being in NOW.
@@ -294,6 +319,7 @@ async function grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf
           if (notes?.isBanned?.(key)) return false;
           const now = ((await rowsOf(circleId)) ?? []).find((r) => r?.webid === row.webid);
           if (!now?.vouchedAddresses?.includes(address)) return false;
+          if (!holds.has(key) && await leftOutByOwnAddress(producer)(now, address, key)) return false;   // read anew: the rotation can land meanwhile
           const st = await memberStatusOf(circleId, row.webid);
           return st === 'in' ? true : st === 'out' ? false : null;
         };

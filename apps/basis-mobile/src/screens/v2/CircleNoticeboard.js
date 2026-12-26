@@ -227,9 +227,9 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
   // Ask: the contact thread with the person who offers it (nothing is sent until I write). Skip: hidden on this device.
   const askMatch = useCallback((post, webid) => {
     const choice = (post.matches ?? []).find((m) => m.webid === webid);
-    const contactId = askMatchThreadId(choice, { identityOf });
+    const contactId = askMatchThreadId(choice, { identityOf, persona: selfProfileId });
     if (contactId) { try { onOpenContact?.({ contactId, peerAddr: choice.address, name: choice.label }); } catch { /* opening is a courtesy */ } }
-  }, [identityOf, onOpenContact]);
+  }, [identityOf, onOpenContact, selfProfileId]);
   // "Not for me" under a match: this post only, or (with a word) no more matches on that label; after a few on one
   // label the shared function answers with the offer to show that driver's matches quietly here.
   const notForMe = useCallback(async (post, word = null) => {
@@ -255,11 +255,11 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
     // The reply starts a 1:1 conversation with the poster: persisted into their contact thread, and
     // the launcher opens that thread so the answer that comes back has a place to land (web parity).
     let r = null;
-    try { r = told(await replyToPost({ callSkill, contactChannel, notePeer, identityOf, itemId: post.id, body })); } catch { /* */ }
+    try { r = told(await replyToPost({ callSkill, contactChannel, notePeer, identityOf, persona: selfProfileId, itemId: post.id, body })); } catch { /* */ }
     setReplyingTo(null); setReplyText('');
     reload();
     if (r?.ok && r.toPubKey) { try { onReplied?.(r); } catch { /* opening the thread is a courtesy */ } }
-  }, [replyText, callSkill, contactChannel, notePeer, identityOf, onReplied, reload]);
+  }, [replyText, callSkill, contactChannel, notePeer, identityOf, onReplied, reload, selfProfileId]);
 
   const submitAssign = useCallback(async (post) => {
     const borrowerWebid = assignText.trim();

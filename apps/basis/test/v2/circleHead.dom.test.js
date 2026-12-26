@@ -5,6 +5,7 @@
  * fit; a screen inside the circle goes back to the circle and names it. Web paint here; the phone's twin is read in
  * basis-mobile's circleHeadPhone test.
  */
+// @reads-source: the locale files and circle.css are read as text (the words and the tab row's rule)
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

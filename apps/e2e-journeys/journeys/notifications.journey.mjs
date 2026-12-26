@@ -9,7 +9,7 @@
 import { Agent, AgentIdentity, Parts, DataPart } from '@onderling/core';
 import { VaultMemory }                 from '@onderling/vault';
 import { RelayTransport }              from '@onderling/transports';
-import { ReliableExpoPushSender }      from '@onderling/relay';
+import { ReliableExpoPushSender, CONTENTLESS_WAKE } from '@onderling/relay';
 import { seal, open, generateKeypair } from '@onderling/pod-client/sealing';
 import { startCompanionNode }          from '../../companion-node/src/index.js';
 import { rm }     from 'node:fs/promises';
@@ -62,8 +62,8 @@ export async function run({ relayUrl }) {
     check('a burst of 3 deposits yields exactly ONE wake (M1 batching)', wakeBodies.length === 1, `wakes=${wakeBodies.length}`);
     const wake = wakeBodies[0] ?? {};
     check('the wake is RELIABLE (mutable-content → wakes a force-killed iOS app)', wake.mutableContent === true);
-    check('the wake is CONTENTLESS (data = {wake, hint:"message-pending"}, not silent-only)',
-      JSON.stringify(wake.data) === JSON.stringify({ wake: true, hint: 'message-pending' }) && wake._contentAvailable === undefined);
+    check('the wake carries nothing but the fact of a wake (data = the one wake payload, not silent-only)',
+      JSON.stringify(wake.data) === JSON.stringify(CONTENTLESS_WAKE) && wake._contentAvailable === undefined);
     const wireBlob = JSON.stringify(wake);
     check('the wake leaks NO sender identity and NO message plaintext',
       !wireBlob.includes(ann.address) && !/vertrouwelijk|geheim|rekeningnummer|NL12|21:00|rood/.test(wireBlob));

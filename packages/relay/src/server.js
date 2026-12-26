@@ -160,7 +160,7 @@ import { MultiRecipientQueue }               from './MultiRecipientQueue.js';
 import { ForwardQueue }                       from './ForwardQueue.js';
 import { GroupAuthVerifier }                 from './GroupAuthVerifier.js';
 import { PushTokenRegistry }                 from './push/PushTokenRegistry.js';
-import { envelopeSuppressesWake }            from './push/wakePayload.js';
+import { envelopeSuppressesWake, CONTENTLESS_WAKE } from './push/wakePayload.js';
 import { mountBlobGate }                     from './blobGateMount.js';
 import { mountFeedForward, createFeedSeat }  from './feedForward.js';
 import { logHop }                            from './verbose.js';
@@ -739,9 +739,9 @@ export async function startRelay(opts = {}) {
     const now = Date.now();
     if (now - rec.lastPushedAt < pushThrottleMs) return;
     tokenRegistry.markPushed(address, now);
-    // Wake payload is intentionally minimal — the device fetches details on
-    // wake. Apps that want richer payloads can compose their own wake hint.
-    Promise.resolve(pushSender.send(rec.token, { wake: true, hint: 'message-pending' }, {
+    // The wake carries nothing but the fact of a wake (decision 2026-07-31): the
+    // device reconnects and pulls; nothing about what waits goes to the push provider.
+    Promise.resolve(pushSender.send(rec.token, { ...CONTENTLESS_WAKE }, {
       platform: rec.platform,
     }))
       .then((res) => {

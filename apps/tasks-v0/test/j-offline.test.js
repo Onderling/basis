@@ -24,7 +24,7 @@ import { describe, it, expect } from 'vitest';
 import { PartitionController } from './harness/partitionSim.js';
 import { createSealedInbox, MemorySealedInboxStore } from '../../companion-node/src/sealedInbox.js';
 import { seal, open, generateKeypair } from '@onderling/pod-client/sealing';
-import { ReliableExpoPushSender } from '@onderling/relay';
+import { ReliableExpoPushSender, CONTENTLESS_WAKE } from '@onderling/relay';
 
 const ANN = 'https://id.example/ann';
 const BOB = 'https://id.example/bob';
@@ -50,7 +50,7 @@ describe('J-offline — hold → wake → reconnect → drain → deliver (no lo
 
     const inbox = createSealedInbox({
       store:  new MemorySealedInboxStore(),
-      notify: async () => { await wakeSender.send('tok-bob', { wake: true, hint: 'message-pending' }, { platform: 'ios' }); },
+      notify: async () => { await wakeSender.send('tok-bob', { ...CONTENTLESS_WAKE }, { platform: 'ios' }); },
     });
 
     // The ladder decision, as the node makes it: if Bob's device is away, the
@@ -78,7 +78,7 @@ describe('J-offline — hold → wake → reconnect → drain → deliver (no lo
     const wake = fetchFn.bodies[0];
     expect(wake.mutableContent).toBe(true);                // alert-push + mutable-content:1 → NSE
     expect(wake._contentAvailable).toBeUndefined();        // NOT the unreliable silent path
-    expect(wake.data).toEqual({ wake: true, hint: 'message-pending' });   // contentless
+    expect(wake.data).toEqual({ wake: true });   // the fact of a wake, nothing else
 
     // ── SEALED at rest: the inbox holds only ciphertext — no plaintext leaks. ──
     const atRest = JSON.stringify(await inbox.store.snapshot());

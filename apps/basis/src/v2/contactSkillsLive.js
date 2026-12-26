@@ -30,6 +30,7 @@
  * through this module's `callSkill`; the circle bot's catalogue stays clean.
  */
 
+import { contactParts } from './contactId.js';
 import { contactSkillSources, makeRemoteCallSkill } from './contactSkills.js';
 
 /** PeerGraph events that can change which contacts expose which skills. */
@@ -191,7 +192,7 @@ export function createContactSkillRegistry({ peerGraph, sendTask, onChange, isCo
 
   /** One contact thread's sources — scope a DM thread's catalogue to just this. */
   function sourcesFor(contactId) {
-    return byContact.get(contactId)?.sources ?? [];
+    return byContact.get(contactParts(contactId).webid)?.sources ?? [];
   }
 
   /**
@@ -200,7 +201,7 @@ export function createContactSkillRegistry({ peerGraph, sendTask, onChange, isCo
    * the contact has no discovered skills (a plain conversational bot/peer).
    */
   function skillsFor(contactId) {
-    return (byContact.get(contactId)?.cards ?? []).map((c) => ({
+    return (byContact.get(contactParts(contactId).webid)?.cards ?? []).map((c) => ({
       id: c.id, description: c.description ?? '', tags: Array.isArray(c.tags) ? c.tags : [],
     }));
   }
@@ -212,7 +213,7 @@ export function createContactSkillRegistry({ peerGraph, sendTask, onChange, isCo
     }));
   }
 
-  function has(contactId) { return byContact.has(contactId); }
+  function has(contactId) { return byContact.has(contactParts(contactId).webid); }
 
   /** Subscribe + do the first scan. Idempotent enough for boot. */
   async function start() {

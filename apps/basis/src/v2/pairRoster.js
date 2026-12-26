@@ -28,6 +28,7 @@ import { buildCircleInviteUri, joinCircleFromInvite } from './circleInvite.js';
 import { decodeInvite, applyJoinRevealState } from '../core/wizards/joinGroupState.js';
 import { personaOfContact } from './contactPersona.js';
 import { bookRowsOf } from './contactsSource.js';
+import { contactIdOf, contactParts, contactRowNamed } from './contactId.js';
 import { rulesDocFromAnswer } from './circleRules.js';
 import { isKeylessContact, KEYLESS_REFUSAL } from '@onderling/item-types';
 
@@ -73,12 +74,17 @@ export function createPairRoster({
   if (typeof selfWebid !== 'string' || !selfWebid) throw new Error('pairRoster: selfWebid required');
   if (typeof callSkill !== 'function') throw new Error('pairRoster: callSkill required');
   const inFlight = new Map();   // circleId → the join in progress (a second invite while one runs joins nothing twice)
-  const personaOf = async (webid) => {
-    if (typeof personaFor === 'function') { try { return (await personaFor(webid)) ?? null; } catch { return null; } }
-    try {
-      const rows = bookRowsOf(await callSkill('pinboard', 'listContacts', {}));
-      return personaOfContact(rows.find((c) => c?.webid === webid));
-    } catch { return null; }
+  // A CONTACT is named by its id (`contactId.js`: the person, and whose contact they are); the person alone is the general
+  // persona's contact, or the only one there is
+  const rowOf = async (contactId) => {
+    try { return contactRowNamed(bookRowsOf(await callSkill('pinboard', 'listContacts', {})), contactId); } catch { return null; }
+  };
+  const personOf = (contactId) => contactParts(contactId).webid;
+  const personaOf = async (contactId) => {
+    const { persona } = contactParts(contactId);
+    if (persona) return persona;
+    if (typeof personaFor === 'function') { try { return (await personaFor(contactId)) ?? null; } catch { return null; } }
+    return personaOfContact(await rowOf(contactId));
   };
   /** My webid toward this contact: its persona's, when it is filed under one this device runs; else the default's. */
   const meFor = async (contactWebid) => {
@@ -128,19 +134,16 @@ export function createPairRoster({
    * hosting bot — a door-shaped webid, no key on the row) has no device to redeem an invite or hold the circle's key.
    */
   const keyless = async (webid) => {
-    let row = null;
-    try { row = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === webid) ?? null; } catch { row = null; }
-    return isKeylessContact(row ?? { webid });   // the book row decides; an id it does not hold, by its shape
+    return isKeylessContact((await rowOf(webid)) ?? { webid: personOf(webid) });   // the book row decides; an id it does not hold, by its shape
   };
   /** Our pair circle with this contact: a lookup (`findPairCircle`), never an id summed from the two of us. */
-  const ourPairCircle = async (contactWebid) => findPairCircle({ callSkill, contactWebid, self: await meFor(contactWebid) });
+  const ourPairCircle = async (contactWebid) => findPairCircle({ callSkill, contactWebid: personOf(contactWebid), self: await meFor(contactWebid) });
   /**
    * The level the contact row records (chosen at the add, or on the thread) is set for the pair circle's context once
    * the circle exists: before it does there is no id to set it on, so the row carries it until the founding or the join.
    */
   const levelOntoCircle = async (contactWebid, circleId) => {
-    let row = null;
-    try { row = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === contactWebid) ?? null; } catch { row = null; }
+    const row = await rowOf(contactWebid);
     if (!row?.revealPreset) return;
     const persona = await personaOf(contactWebid);
     try { await applyJoinRevealState({ state: { persona: persona ?? 'default', revealPreset: row.revealPreset }, callSkill, contextId: circleId }); } catch { /* the default disclosure is strict */ }
@@ -166,17 +169,18 @@ export function createPairRoster({
     const me = await meFor(contactWebid);
     const held = await ourPairCircle(contactWebid);
     if (held) return { circleId: held, created: false };
-    if (pairFounderOf(me, contactWebid) !== me) return { circleId: null, created: false, founder: contactWebid };
+    const webid = personOf(contactWebid);
+    if (pairFounderOf(me, webid) !== me) return { circleId: null, created: false, founder: webid };
     // the create mints the id from the facts of this creation (`pair-` before it), for the persona the contact is filed
     // under, bound to it before anything is said (its keys, its address, its "me"): only a circle that exists has an id
     const persona = me !== selfWebid ? await personaOf(contactWebid) : null;
     const { groupId: circleId } = await quickCreateCircle({
       callSkill, idPrefix: PAIR_CIRCLE_PREFIX, ...(persona ? { personaId: persona } : {}),
       ...(persona && typeof relayUrl === 'function' && relayUrl() ? { relayUrl: relayUrl() } : {}),
-      name: name ?? contactWebid.slice(0, 8),
+      name: name ?? webid.slice(0, 8),
       // the pair roster: hidden from Kringen, one place on its invite, no app in it — the roster is the point
       // …and whom it was founded for: until they join it holds only me, and its rules are how it is found again
-      rulesExtra: { pair: true, pairFor: contactWebid, apps: [] },
+      rulesExtra: { pair: true, pairFor: webid, apps: [] },
       inviteMaxRedemptions: 1,
     });
     // The founder becomes reachable in its own circle at once (register this device's address there, announce
@@ -185,9 +189,7 @@ export function createPairRoster({
     if (typeof onJoined === 'function') { try { await onJoined({ circleId }); } catch { /* the next boot registers */ } }
     // found again at once on their row when they are in the book (never ADDED to it: founding is no reason to keep
     // someone); its rules (`pairFor`) find it otherwise, across a restart too
-    let kept = false;
-    try { kept = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).some((c) => c?.webid === contactWebid); } catch { kept = false; }
-    if (kept) await recordOnContact(contactWebid, circleId);
+    if (await rowOf(contactWebid)) await recordOnContact(contactWebid, circleId);
     await levelOntoCircle(contactWebid, circleId);
     // …and says, on the new pair circle, what THIS contact's persona discloses (the lens). Best-effort: a release
     // that fails to land is pushed again by the next Mij save; the contact's row then names by the card meanwhile.
@@ -212,9 +214,9 @@ export function createPairRoster({
     /** The pair circle with this contact that this device holds (`findPairCircle`), or null: a lookup. Async. */
     pairCircleIdFor: async (contactWebid) => ourPairCircle(contactWebid),
     /** Where a message to this contact goes once the pair roster exists (see `pairRouteFor`). */
-    routeFor: async (contactWebid) => pairRouteFor({ callSkill, selfWebid: await meFor(contactWebid), contactWebid }),
+    routeFor: async (contactWebid) => pairRouteFor({ callSkill, selfWebid: await meFor(contactWebid), contactWebid: personOf(contactWebid) }),
     /** Every address the pair circle's roster knows (see `pairRosterAddressesFor`), or null when no pair circle is here. */
-    rosterAddressesFor: async (contactWebid) => pairRosterAddressesFor({ callSkill, selfWebid: await meFor(contactWebid), contactWebid }),
+    rosterAddressesFor: async (contactWebid) => pairRosterAddressesFor({ callSkill, selfWebid: await meFor(contactWebid), contactWebid: personOf(contactWebid) }),
     /**
      * What this side's next turn to `contactWebid` should carry: `{ pairInvite }` when this side founds and the
      * contact is not on the roster yet; `{ pairRequest: true }` when the other side founds and no roster exists here;
@@ -222,17 +224,17 @@ export function createPairRoster({
      * for a contact with no key, who cannot be in a circle.
      */
     async prepare(contactWebid, { name = null, waitForCreate = false } = {}) {
-      if (typeof contactWebid !== 'string' || !contactWebid || contactWebid === selfWebid) return null;
+      if (typeof contactWebid !== 'string' || !contactWebid || personOf(contactWebid) === selfWebid) return null;
       if (await keyless(contactWebid)) return { refused: KEYLESS_REFUSAL };
       const me = await meFor(contactWebid);
       const held = await ourPairCircle(contactWebid);
-      if (held && await memberOf(held, contactWebid)) return null;
+      if (held && await memberOf(held, personOf(contactWebid))) return null;
       // WHO CREATES and WHO INVITES are two questions (2026-09-24, L114). The founder rule decides who MAKES the pair
       // circle, so the two sides never make two. Once it exists, whoever holds it invites the one who is missing — the
       // contact who deleted you (left) and is written to again, even when they were the founder: without this, a
       // founder who left could never be brought back, because the side still in the circle waited for a founder.
       if (held) return inviteInto(held, me);
-      if (pairFounderOf(me, contactWebid) !== me) return { pairRequest: true };
+      if (pairFounderOf(me, personOf(contactWebid)) !== me) return { pairRequest: true };
       let circleId;
       try {
         ({ circleId } = await ensureCircle(contactWebid, { name }));
@@ -250,14 +252,15 @@ export function createPairRoster({
       return inviteInto(circleId, me);
     },
     /** The other side asked (their first turn, they do not found): make the roster, answer with the invite. */
-    async onRequest(fromAddr, { name = null } = {}) {
+    async onRequest(fromAddr, { name = null, persona = null } = {}) {   // `persona`: which of mine they wrote to
       const webid = await webidOf(fromAddr);
-      const me = await meFor(webid);
+      const contact = contactIdOf(webid, persona);
+      const me = await meFor(contact);
       if (webid === me || pairFounderOf(me, webid) !== me) return null;   // not mine to found — ignored
-      return this.prepare(webid, { name, waitForCreate: true });
+      return this.prepare(contact, { name, waitForCreate: true });
     },
     /** An invite arrived on a turn: join, if it is THE pair circle for these two and this side is not in it yet. */
-    async onInvite(fromAddr, inviteUri) {
+    async onInvite(fromAddr, inviteUri, { persona: asked = null } = {}) {   // `persona`: which of mine they wrote to
       let invite = null;
       try { const st = {}; decodeInvite(inviteUri, st); invite = st.invite ?? null; } catch { invite = null; }
       let webid = await webidOf(fromAddr);
@@ -272,23 +275,24 @@ export function createPairRoster({
         } catch { /* the address stands */ }
       }
       if (webid === selfWebid) return { joined: false, reason: 'not-our-pair' };
+      const contact = contactIdOf(webid, asked);
       // THE DOOR, by lookup: a pair circle (its id says so). Which id it has is the founder's to mint; that it is THE one
       // with this person is settled by what I already hold (below). WHO may hand me one is the channel's door
       // (`decideAtDoor` drops the invite of a sender it refuses), not the book: a first turn carries the card AND the
       // invite, and the card is not in the book yet when the invite is read.
       const expected = typeof invite?.groupId === 'string' ? invite.groupId : null;
       if (!expected || !isPairCircleId(expected)) { logger?.warn?.(`[pair-roster] refused an invite from ${String(fromAddr).slice(0, 12)}…: not a pair circle`); return { joined: false, reason: 'not-our-pair' }; }
-      if ((await myCircles()).has(expected)) { await recordOnContact(webid, expected); return { joined: false, reason: 'already-in', circleId: expected }; }
+      if ((await myCircles()).has(expected)) { await recordOnContact(contact, expected); return { joined: false, reason: 'already-in', circleId: expected }; }
       // WHO HOLDS A PAIR CIRCLE WITH A CONTACT JOINS NO OTHER WITH THEM: the one held stays theirs, and my next turn
       // invites them into it ("whoever holds it invites", `prepare`). Only my own delete of it ends that.
-      const held = await ourPairCircle(webid);
+      const held = await ourPairCircle(contact);
       if (held) { logger?.info?.(`[pair-roster] an invite into a second pair circle with ${String(webid).slice(0, 12)}…: joining none, the one held stays`); return { joined: false, reason: 'already-paired', circleId: held }; }
       // one join per CONTACT at a time: two invites at once (two circles) join the first; the second meets the rule above
-      if (inFlight.has(webid)) return inFlight.get(webid).then((r) => (r?.circleId === expected ? r : { joined: false, reason: 'already-paired', circleId: r?.circleId ?? null }));
+      if (inFlight.has(contact)) return inFlight.get(contact).then((r) => (r?.circleId === expected ? r : { joined: false, reason: 'already-paired', circleId: r?.circleId ?? null }));
       const run = (async () => {
         const { handle, own } = await handleFor();
-        const persona = await personaOf(webid);   // the lens: join AS the persona this contact sees
-        await levelOntoCircle(webid, expected);   // …at the level the row records for them, before the join says the release
+        const persona = await personaOf(contact);   // the lens: join AS the persona this contact sees
+        await levelOntoCircle(contact, expected);   // …at the level the row records for them, before the join says the release
         const r = await joinCircleFromInvite({
           inviteUri, callSkill, sendPeerRedeem, handle, profileHandle: own, persona,
           ...(typeof circleAddressFor === 'function' ? { circleAddressFor } : {}),
@@ -298,10 +302,10 @@ export function createPairRoster({
           ...(typeof onJoined === 'function' ? { onJoined } : {}),
         });
         if (r?.error) { logger?.warn?.(`[pair-roster] the join failed: ${r.error}`); return { joined: false, reason: r.error, circleId: expected }; }
-        await recordOnContact(webid, expected);
+        await recordOnContact(contact, expected);
         return { joined: true, circleId: expected };
-      })().finally(() => inFlight.delete(webid));
-      inFlight.set(webid, run);
+      })().finally(() => inFlight.delete(contact));
+      inFlight.set(contact, run);
       return run;
     },
     /** The admitting side (the redeem handler's seam): a member admitted into a pair circle is its co-admin. */
@@ -309,11 +313,17 @@ export function createPairRoster({
       if (!isPairCircleId(circleId) || typeof newMemberWebid !== 'string' || !newMemberWebid) return null;
       // the admitted member's pair circle with me is THIS one: the lookup the rest of the app uses (a second pair circle
       // with them, held beside the first, makes no co-admin)
-      if ((await ourPairCircle(newMemberWebid)) !== circleId) return null;
+      // (whichever of mine they are a contact of: the one whose pair circle this is)
+      let contact = null;
+      const theirs = bookRowsOf(await callSkill('pinboard', 'listContacts', {}).catch(() => null)).filter((c) => c?.webid === newMemberWebid);
+      for (const id of new Set([newMemberWebid, ...theirs.map((c) => contactIdOf(c.webid, c.persona))])) {
+        if ((await ourPairCircle(id)) === circleId) { contact = id; break; }
+      }
+      if (!contact) return null;
       let promoted = false;
       try { promoted = !!(await callSkill('pinboard', 'setMemberRole', { groupId: circleId, memberWebid: newMemberWebid, role: 'admin' }))?.ok; }
       catch (err) { logger?.warn?.(`[pair-roster] could not promote the co-member: ${err?.message ?? err}`); }
-      await recordOnContact(newMemberWebid, circleId);
+      await recordOnContact(contact, circleId);
       // …and tell the co-member where I answer, with my commitment — the fan reaches them now that they are on the row.
       if (typeof announceOwn === 'function') { try { await announceOwn(circleId); } catch { /* the next boot re-announces */ } }
       return { promoted };
@@ -415,9 +425,10 @@ export async function findPairCircle({ callSkill, contactWebid, self, mine = nul
   }
   const pairs = [...held].filter((c) => isPairCircleId(c)).sort();
   if (!pairs.length) return null;
-  let r = row;
-  if (r === undefined) {
-    try { r = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === contactWebid) ?? null; } catch { r = null; }
+  // their row, or rows (a person two personas know): the one recorded with THIS self is told by who is in its circle
+  let theirs = [row];
+  if (row === undefined) {
+    try { theirs = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).filter((c) => c?.webid === contactWebid); } catch { theirs = []; }
   }
   /** The rows of a held circle's roster; null when it cannot be read. */
   const rowsOn = async (circleId) => {
@@ -426,7 +437,9 @@ export async function findPairCircle({ callSkill, contactWebid, self, mine = nul
   const personsIn = (rows) => (rows ? new Set(rows.map((m) => m?.webid).filter((w) => typeof w === 'string' && w)) : null);
   const personsOn = async (circleId) => personsIn(await rowsOn(circleId));
   const onlyUs = (persons) => !!persons && [...persons].every((w) => w === self || w === contactWebid);
-  if (typeof r?.pairCircleId === 'string' && pairs.includes(r.pairCircleId) && onlyUs(await personsOn(r.pairCircleId))) return r.pairCircleId;
+  for (const r of theirs) {
+    if (typeof r?.pairCircleId === 'string' && pairs.includes(r.pairCircleId) && onlyUs(await personsOn(r.pairCircleId))) return r.pairCircleId;
+  }
   const alone = [];
   for (const circleId of pairs) {
     const rows = await rowsOn(circleId);

@@ -17,11 +17,12 @@
  *                                       with them instead of opening a second one
  * @param {string} a.itemId              the post
  * @param {string} a.body                the reply text
- * @returns {Promise<{ ok: boolean, toPubKey?: string|null, error?: string }>}
+ * @returns {Promise<{ ok: boolean, toPubKey?: string|null, contactId?: string, error?: string }>}
  */
+import { contactIdOf } from './contactId.js';
 import { contactIdFor } from '../core/handlers/threadedChat.js';
 
-export async function replyToPost({ callSkill, contactChannel = null, notePeer = null, identityOf = null, itemId, body } = {}) {
+export async function replyToPost({ callSkill, contactChannel = null, notePeer = null, identityOf = null, persona = null, itemId, body } = {}) {
   if (typeof callSkill !== 'function') throw new Error('replyToPost: callSkill required');
   let r;
   // a person's reply is a tap: it names its door, so the circle's capability set is asked at the waist (L1042)
@@ -39,10 +40,10 @@ export async function replyToPost({ callSkill, contactChannel = null, notePeer =
   if (toPubKey && typeof contactChannel?.persistOutbound === 'function') {
     try {
       await contactChannel.persistOutbound({
-        contactId: toPubKey, peerAddr: toPubKey, text: body, replyTo: itemId,
+        contactId: contactIdOf(toPubKey, persona), peerAddr: toPubKey, text: body, replyTo: itemId,
         messageId: r.itemId ? `post-reply-${r.itemId}` : undefined,
       });
     } catch { /* the reply is on the wire; a missing local copy is the lesser loss */ }
   }
-  return { ok: true, toPubKey };
+  return { ok: true, toPubKey, contactId: contactIdOf(toPubKey, persona) };
 }

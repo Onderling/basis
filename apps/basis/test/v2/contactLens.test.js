@@ -264,7 +264,7 @@ describe('the pair circle is the roster\'s own', () => {
     await addContactAs({ callSkill, payload: card(), persona: 'buurt', revealPreset: 'handle', pairCircleIdOf: (w) => `pair-of-${w}` });
     const d = calls.filter((c) => c.op === 'setProfileDisclosure');
     expect(d.length).toBeGreaterThan(0);
-    expect(d.every((c) => c.args.contextId === 'pair-of-them')).toBe(true);
+    expect(d.every((c) => c.args.contextId === 'pair-of-as:buurt:them'), 'asked for the contact of that persona').toBe(true);
     expect(calls.some((c) => c.op === 'whoAmI')).toBe(false);
   });
 });

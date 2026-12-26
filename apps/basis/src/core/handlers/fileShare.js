@@ -81,6 +81,7 @@ export function makeHandleFileShare({
       deliverToThread({
         contactId,
         fromAddr,
+        to: ctx?.to ?? null,   // the address of mine it came to: whose thread it is
         file: {
           id:      f.id,
           name:    f.name,

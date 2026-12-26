@@ -78,7 +78,7 @@ export const KEYLESS_CONTACT_EXAMPLE = Object.freeze({
  */
 export const CONTACT_FIELD_CLOCKS = Object.freeze([
   Object.freeze({ clock: 'hiddenAt',  fields: Object.freeze(['hidden']) }),
-  Object.freeze({ clock: 'personaAt', fields: Object.freeze(['persona', 'revealPreset']) }),
+  Object.freeze({ clock: 'personaAt', fields: Object.freeze(['persona', 'movedFrom', 'revealPreset']) }),
   Object.freeze({ clock: 'linkedAt',  fields: Object.freeze(['linkedRow', 'linkedRoot']) }),
   Object.freeze({ clock: 'deletedAt', fields: Object.freeze([]) }),
 ]);

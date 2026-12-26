@@ -315,7 +315,7 @@ describe('the channel carries it', () => {
     const got = [];
     const handler = ch.messageHandler((m) => got.push(m));
     await handler('anna', { subtype: sent[0].subtype, threadId: 'x', text: 'dag', messageId: 'm3', pairInvite: 'onderling-invite://Y' });
-    expect(pair.onInvite).toHaveBeenCalledWith('anna', 'onderling-invite://Y');
+    expect(pair.onInvite).toHaveBeenCalledWith('anna', 'onderling-invite://Y', { persona: null });
     expect(got.map((m) => m.text)).toEqual(['dag']);
     await handler('anna', { subtype: sent[0].subtype, threadId: 'x', text: 'dag2', messageId: 'm4', pairRequest: true });
     expect(pair.onRequest).toHaveBeenCalledWith('anna', expect.anything());
@@ -324,7 +324,7 @@ describe('the channel carries it', () => {
     const chO = createContactThreadChannel({ sendToPeer: async () => {}, pair, openFor, now: () => 1 });
     const got2 = [];
     await chO.messageHandler((m) => got2.push(m))('anna', { subtype: sent[0].subtype, threadId: 'x', text: '', messageId: 'm5', sealed: { to: { version: 1 }, sealed: JSON.stringify({ text: 'psst', pairInvite: 'onderling-invite://Z' }), nonce: 'n' } });
-    expect(pair.onInvite).toHaveBeenLastCalledWith('anna', 'onderling-invite://Z');
+    expect(pair.onInvite).toHaveBeenLastCalledWith('anna', 'onderling-invite://Z', { persona: null });
     expect(got2.map((m) => m.text)).toEqual(['psst']);
   });
 });

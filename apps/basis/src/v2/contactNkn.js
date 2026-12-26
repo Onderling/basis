@@ -7,6 +7,7 @@
  * One answer for both shells, read from the agent's one view (`household.getNknChoices`) and the contact's book row;
  * a flip goes through `household.setNknChoice`. Nothing here stores anything.
  */
+import { contactParts } from './contactId.js';
 import { NKN_PERIODS } from './nknSwitch.js';
 
 /** What the thread offers, in order: off, then the periods. */
@@ -31,7 +32,7 @@ export function isNknOnlyContact(row) {
 export function contactNknState({ row = null, contactId, view = null } = {}) {
   if (!view || view.known !== true || view.runsNkn === false) return null;
   if (!row || typeof row.nknAddr !== 'string' || !row.nknAddr) return null;   // their card names no NKN address: nothing to switch
-  const c = view.contacts?.[contactId] ?? null;
+  const c = view.contacts?.[contactParts(contactId).webid] ?? null;
   const on = c?.on === true;
   const ended = c?.ended === true;
   const choice = on ? c.period : 'off';
@@ -65,5 +66,5 @@ export function nknSettingsArgs({ scope, choice, persona = null }) {
 /** A choice picked in the thread or the question: the op's args. */
 export function contactNknArgs({ contactId, choice, persona = null }) {
   if (!CONTACT_NKN_CHOICES.includes(choice)) return null;
-  return { scope: 'contact', contactId, period: choice, ...(persona && persona !== 'default' ? { persona } : {}) };
+  return { scope: 'contact', contactId: contactParts(contactId).webid, period: choice, ...(persona && persona !== 'default' ? { persona } : {}) };
 }

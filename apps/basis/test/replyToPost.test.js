@@ -15,7 +15,7 @@ describe('replyToPost', () => {
     expect(contactChannel.persistOutbound).toHaveBeenCalledWith(expect.objectContaining({
       contactId: 'poster-A', peerAddr: 'poster-A', text: 'ik kan helpen', replyTo: 'post-1', messageId: 'post-reply-chat-item-9',
     }));
-    expect(r).toEqual({ ok: true, toPubKey: 'poster-A' });
+    expect(r).toEqual({ ok: true, toPubKey: 'poster-A', contactId: 'poster-A' });
   });
 
   it('makes the poster a contact row (the first-DM rule), and a graph failure hurts nothing', async () => {
@@ -27,7 +27,7 @@ describe('replyToPost', () => {
     const broken = vi.fn(() => { throw new Error('graph down'); });
     const contactChannel = { persistOutbound: vi.fn(async () => ({ itemId: 'x' })) };
     expect(await replyToPost({ callSkill, notePeer: broken, contactChannel, itemId: 'p', body: 'x' }))
-      .toEqual({ ok: true, toPubKey: 'poster-A' });
+      .toEqual({ ok: true, toPubKey: 'poster-A', contactId: 'poster-A' });
     expect(contactChannel.persistOutbound).toHaveBeenCalled();   // the turn still persists
   });
 
@@ -42,8 +42,8 @@ describe('replyToPost', () => {
   it('still reports the send when the local copy cannot be written or no channel is wired', async () => {
     const callSkill = vi.fn(async () => ({ ok: true, toPubKey: 'poster-A' }));
     const contactChannel = { persistOutbound: vi.fn(async () => { throw new Error('store down'); }) };
-    expect(await replyToPost({ callSkill, contactChannel, itemId: 'p', body: 'x' })).toEqual({ ok: true, toPubKey: 'poster-A' });
-    expect(await replyToPost({ callSkill, contactChannel: null, itemId: 'p', body: 'x' })).toEqual({ ok: true, toPubKey: 'poster-A' });
+    expect(await replyToPost({ callSkill, contactChannel, itemId: 'p', body: 'x' })).toEqual({ ok: true, toPubKey: 'poster-A', contactId: 'poster-A' });
+    expect(await replyToPost({ callSkill, contactChannel: null, itemId: 'p', body: 'x' })).toEqual({ ok: true, toPubKey: 'poster-A', contactId: 'poster-A' });
   });
 });
 
@@ -54,7 +54,7 @@ describe('replyToPost — the poster is a PERSON, not the address their post car
     const contactChannel = { persistOutbound: vi.fn(async () => ({ itemId: 'x' })) };
     const identityOf = (a) => (a === 'nkn-addr' ? 'peer-addr' : a);
     const r = await replyToPost({ callSkill, contactChannel, notePeer, identityOf, itemId: 'p1', body: 'ja' });
-    expect(r).toEqual({ ok: true, toPubKey: 'peer-addr' });
+    expect(r).toEqual({ ok: true, toPubKey: 'peer-addr', contactId: 'peer-addr' });
     expect(notePeer).toHaveBeenCalledWith('peer-addr');
     expect(contactChannel.persistOutbound).toHaveBeenCalledWith(expect.objectContaining({
       contactId: 'peer-addr', peerAddr: 'peer-addr',

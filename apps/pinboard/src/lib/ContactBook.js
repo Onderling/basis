@@ -22,6 +22,7 @@
 
 import { REVEAL_PRESETS } from '@onderling/agent-registry';
 import { isKnownRole } from '@onderling/core';
+import { movedFromMark } from './movedFromMark.js';
 import { isChannel, channelOfWebid } from '@onderling/item-types';
 
 const VALID_TRUST = new Set(['bekend', 'vertrouwd']);
@@ -29,7 +30,7 @@ const TYPE = 'contact';
 
 /** The fields a contact row keeps — named here or dropped (the MemberMap whitelist's lesson). */
 const FIELDS = Object.freeze([
-  'webid', 'handle', 'displayName', 'avatarUrl', 'persona', 'revealPreset', 'personaAt', 'deletedAt', 'stableId',
+  'webid', 'handle', 'displayName', 'avatarUrl', 'persona', 'revealPreset', 'personaAt', 'movedFrom', 'deletedAt', 'stableId',
   'pubKey', 'peerAddr', 'points', 'serves', 'bot', 'linkedRow', 'linkedRoot', 'linkedAt', 'personKey', 'pairCircleId',
   'channel', 'role', 'trustLevel', 'tags', 'shareLocation', 'allowAutomatching', 'hidden', 'hiddenAt', 'label',
   'externalIds', 'linkToken', 'nknAddr',
@@ -45,6 +46,7 @@ function normalise(r = {}) {
     persona:      r.persona ?? null,
     revealPreset: typeof r.revealPreset === 'string' ? r.revealPreset : null,
     personaAt:    Number.isFinite(r.personaAt) ? r.personaAt : null,
+    movedFrom:    typeof r.movedFrom === 'string' && r.movedFrom ? r.movedFrom : null,   // whose contact it was before `personaAt`, as a mark (`movedFromMark`)
     deletedAt:    Number.isFinite(r.deletedAt) ? r.deletedAt : null,
     stableId:     r.stableId ?? null,
     pubKey:       r.pubKey ?? null,
@@ -97,20 +99,31 @@ export function createContactBook({ store = null, selfFor = null } = {}) {
   const self = (persona) => (typeof selfFor === 'function' ? selfFor(persona) : { id: 'default', writer: 'me' });
   const idOf = (selfId, webid) => `${selfId}:${webid}`;
 
-  /** The row a webid is filed under here (a contact is filed under one self at a time), raw. */
-  async function rowOf(webid) {
+  const selfIdOf = (persona) => self(persona ?? null)?.id ?? null;
+  /**
+   * The row of a person, raw. A PERSON TWO PERSONAS KNOW IS TWO CONTACTS: `persona` names whose, and then only that
+   * self's row answers. Not named: the one row there is; of several the general persona's, and null when it has none
+   * (which of the others is meant is not for the book to guess).
+   */
+  async function rowOf(webid, persona = null) {
     const st = await getStore();
     const rows = ((await st.listByType?.(TYPE)) ?? []).filter((r) => r?.webid === webid);
-    if (rows.length <= 1) return rows[0] ?? null;
-    // two selves holding one person (a re-file whose delete has not landed yet): the newest filing is the one
-    return rows.sort((a, b) => (b.personaAt ?? 0) - (a.personaAt ?? 0))[0];
+    if (!persona && rows.length <= 1) return rows[0] ?? null;
+    const id = selfIdOf(persona);
+    return rows.find((r) => id && r.id === idOf(id, webid)) ?? null;
   }
-  const read = async (webid) => { const r = await rowOf(webid); return r ? normalise(r) : null; };
+  const read = async (webid, { persona = null } = {}) => { const r = await rowOf(webid, persona); return r ? normalise(r) : null; };
 
-  /** Write `fields` as the row of `webid`, under the self its persona names; a change of self is a re-file. */
-  async function write(webid, fields) {
+  /** Whether any self here has this person. */
+  const held = async (webid) => ((await (await getStore()).listByType?.(TYPE)) ?? []).some((r) => r?.webid === webid);
+
+  /** Write `fields` into the row of `webid` that `persona` has (not named: `rowOf`'s one). `refile`: the row goes to the
+   *  self `fields.persona` names. */
+  async function write(webid, fields, { persona = null, refile = false } = {}) {
     const st = await getStore();
-    const before = await rowOf(webid);
+    const before = await rowOf(webid, persona);
+    if (!before && !persona && (await held(webid))) throw new Error('contacts: persona needed, more than one has this contact');
+    if (refile && selfIdOf(fields.persona) !== selfIdOf(before?.persona) && (await rowOf(webid, fields.persona))) throw new Error('contacts: already a contact there');
     // a null clears the field: the row keeps no null (the type's fields are typed; an absent field is the cleared one,
     // which the field-clock merge carries as such)
     const next = Object.fromEntries(Object.entries({ ...(before ? pick(before) : {}), ...pick(fields), webid }).filter(([, v]) => v !== null));
@@ -139,7 +152,7 @@ export function createContactBook({ store = null, selfFor = null } = {}) {
    * Upsert a contact. A person admitted through a keyless door is ONE row, keyed by their door-shaped webid; a re-add
    * that does not name the door or the role keeps them.
    */
-  async function addContact(args) {
+  async function addContact(args, { self: asSelf = null } = {}) {   // `self`: whose contact, when the row is to name none (the general persona's)
     if (!args?.webid) throw new TypeError('addContact: webid required');
     if (args.channel !== undefined && args.channel !== null && !isChannel(args.channel)) {
       throw new TypeError(`addContact: unknown channel '${args.channel}'`);
@@ -149,13 +162,14 @@ export function createContactBook({ store = null, selfFor = null } = {}) {
     }
     const fields = { ...args };
     if (args.trustLevel !== undefined) fields.trustLevel = VALID_TRUST.has(args.trustLevel) ? args.trustLevel : null;
-    return write(args.webid, fields);
+    // a persona named: that self's own contact, beside another self's; not named: the one there is, updated
+    return write(args.webid, fields, { persona: args.persona ?? asSelf });
   }
 
-  async function setTrustLevel(webid, level) {
+  async function setTrustLevel(webid, level, { persona = null } = {}) {
     if (!VALID_TRUST.has(level) && level !== null) throw new TypeError(`setTrustLevel: invalid level '${level}'`);
-    if (!(await rowOf(webid))) throw new Error('setTrustLevel: contact not found');
-    return write(webid, { trustLevel: level });
+    if (!(await rowOf(webid, persona))) throw new Error('setTrustLevel: contact not found');
+    return write(webid, { trustLevel: level }, { persona });
   }
 
   /**
@@ -163,55 +177,50 @@ export function createContactBook({ store = null, selfFor = null } = {}) {
    * does not hold yet gets a placeholder row (`{ webid, pubKey: webid }`; a door-shaped webid names its door instead and
    * stays keyless). `hiddenAt` orders the marks between a person's devices (the field-clock merge, newest wins).
    */
-  async function setHidden(webid, hidden, hiddenAt = Date.now(), { deleted = false, deletedAt = null } = {}) {
+  async function setHidden(webid, hidden, hiddenAt = Date.now(), { deleted = false, deletedAt = null, persona = null } = {}) {
     if (!webid) throw new TypeError('setHidden: webid required');
     if (typeof hidden !== 'boolean') throw new TypeError('setHidden: hidden must be boolean');
     if (!Number.isFinite(hiddenAt)) throw new TypeError('setHidden: hiddenAt must be a time');
     const door = channelOfWebid(webid);
-    const placeholder = (await rowOf(webid)) ? {} : (door ? { channel: door } : { pubKey: webid });
+    const placeholder = (await rowOf(webid, persona)) ? {} : { ...(persona ? { persona } : {}), ...(door ? { channel: door } : { pubKey: webid }) };
     // a DELETE is a hide that also left the pair circle: `deletedAt` stays on the row after a return
     const del = Number.isFinite(deletedAt) ? { deletedAt } : (deleted === true && hidden ? { deletedAt: hiddenAt } : {});
-    return write(webid, { ...placeholder, hidden, hiddenAt, ...del });
+    return write(webid, { ...placeholder, hidden, hiddenAt, ...del }, { persona });
   }
 
   /**
    * Change what a contact sees of you: the persona their pair roster carries a release of, and the level it discloses
    * to them. A change of persona RE-FILES the contact under that persona's self (its row moves to that self's lane).
    */
-  async function setPersona(webid, persona, { revealPreset = null, personaAt = Date.now() } = {}) {
+  async function setPersona(webid, persona, { revealPreset = null, personaAt = Date.now(), from = null } = {}) {
     if (!webid) throw new TypeError('setPersona: webid required');
     if (typeof persona !== 'string' || !persona.trim()) throw new TypeError('setPersona: persona required');
     if (revealPreset !== null && !REVEAL_PRESETS.includes(revealPreset)) throw new TypeError(`setPersona: invalid level '${revealPreset}'`);
     if (!Number.isFinite(personaAt)) throw new TypeError('setPersona: personaAt must be a time');
-    if (!(await rowOf(webid))) throw new Error('setPersona: contact not found');
-    return write(webid, { persona: persona.trim(), ...(revealPreset ? { revealPreset } : {}), personaAt });
+    const row = await rowOf(webid, from);
+    if (!row) throw new Error('setPersona: contact not found');
+    const moved = selfIdOf(row.persona) !== selfIdOf(persona.trim()) ? { movedFrom: movedFromMark(row.persona, webid, personaAt) } : {};
+    return write(webid, { persona: persona.trim(), ...moved, ...(revealPreset ? { revealPreset } : {}), personaAt }, { persona: from, refile: true });
   }
 
-  async function setTags(webid, tags) {
+  async function setTags(webid, tags, { persona = null } = {}) {
     if (!Array.isArray(tags)) throw new TypeError('setTags: tags array required');
-    if (!(await rowOf(webid))) throw new Error('setTags: contact not found');
-    return write(webid, { tags: tags.map(String) });
+    if (!(await rowOf(webid, persona))) throw new Error('setTags: contact not found');
+    return write(webid, { tags: tags.map(String) }, { persona });
   }
 
   /** Set one of the per-contact boolean flags. */
-  async function setFlag(webid, flag, value) {
+  async function setFlag(webid, flag, value, { persona = null } = {}) {
     const allowed = new Set(['shareLocation', 'allowAutomatching']);
     if (!allowed.has(flag)) throw new TypeError(`setFlag: invalid flag '${flag}'`);
     if (typeof value !== 'boolean') throw new TypeError('setFlag: value must be boolean');
-    if (!(await rowOf(webid))) throw new Error('setFlag: contact not found');
-    return write(webid, { [flag]: value });
+    if (!(await rowOf(webid, persona))) throw new Error('setFlag: contact not found');
+    return write(webid, { [flag]: value }, { persona });
   }
 
-  /** Every contact this device holds, one per webid. */
+  /** Every contact this device holds: one per (self, person), `persona` naming whose. */
   async function listContacts() {
-    const st = await getStore();
-    const byWebid = new Map();
-    for (const r of (await st.listByType?.(TYPE)) ?? []) {
-      if (!r?.webid) continue;
-      const prev = byWebid.get(r.webid);
-      if (!prev || (r.personaAt ?? 0) > (prev.personaAt ?? 0)) byWebid.set(r.webid, r);
-    }
-    return [...byWebid.values()].map(normalise);
+    return ((await (await getStore()).listByType?.(TYPE)) ?? []).filter((r) => r?.webid).map(normalise);
   }
 
   async function listContactsByTag(tag) {
@@ -234,8 +243,8 @@ export function createContactBook({ store = null, selfFor = null } = {}) {
     setTags:       inTurn(setTags),
     setFlag:       inTurn(setFlag),
     /** The shared link's token left with the first turn to this contact: the row keeps it no longer. */
-    clearLinkToken: inTurn(async (webid) => ((await rowOf(webid))?.linkToken ? write(webid, { linkToken: null }) : read(webid))),
-    /** The contact a webid is, or null — the one read of a single row. */
+    clearLinkToken: inTurn(async (webid, { persona = null } = {}) => ((await rowOf(webid, persona))?.linkToken ? write(webid, { linkToken: null }, { persona }) : read(webid, { persona }))),
+    /** The contact a webid is (`{persona}`: that self's), or null — the one read of a single row. */
     get:           read,
     listContacts,
     listContactsByTag,

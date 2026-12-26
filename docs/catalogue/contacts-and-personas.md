@@ -11,6 +11,10 @@ catalogue's baseline and moves here as it is written up.
   circle the person is in, contacts in the book, and anyone the person wrote to first.
   Known is asked of the persona written to: a contact of another persona is a stranger to it, whatever that one wrote,
   and a delivery receipt is signed by the persona the contact is filed under (`personaWallContact.relay.test.js`).
+- A person two of your personas know is two contacts, each with its own row, thread and pair circle; hiding, deleting or
+  changing one leaves the other. The list says on each row which persona it is. A contact given to another persona takes
+  its thread along. One id names both, the person and whose contact (`apps/basis/src/v2/contactId.js`; the book keeps one
+  row per persona and person); held by `personaTwoContacts.relay.test.js`.
 - Accept a request: the held card becomes a contact (as a scanned card does) and the held messages move into the
   thread, in order. A circle member's request has no card: Accept makes them a contact by the name they have in the
   circle (Accept is the choice). A stranger's request without a card adds no one to the book. (The Contacten section that offers it is still being built.)

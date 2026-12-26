@@ -14,6 +14,7 @@
  * `senderLabelKey`), so a shell paints `label ?? t(labelKey)` and holds no naming logic of its own.
  */
 
+import { contactParts } from './contactId.js';
 import { validateHandle } from '@onderling-app/pinboard/lib/handle';
 
 /** The words for a person nobody has named: "Unknown" / "Onbekend". */
@@ -106,7 +107,7 @@ export function nameShown(row, t, { ids = [] } = {}) {
   if (row?.feedback === true) return t('circle.feedback.contact_name');   // the build's feedback contact (contactsSource.js)
   if (typeof row?.label === 'string' && row.label) return row.label;
   const rowIds = [row?.contactId, row?.peerAddr, row?.webid, row?.personKey, row?.pubKey, row?.id];
-  const l = personLabel({ displayName: row?.name ?? row?.displayName ?? null, handle: row?.handle ?? null, ids: [...ids, ...rowIds] });
+  const l = personLabel({ displayName: row?.name ?? row?.displayName ?? null, handle: row?.handle ?? null, ids: [...ids, ...rowIds].flatMap((id) => [id, contactParts(id).webid]) });
   return l.label ?? t(l.labelKey);
 }
 

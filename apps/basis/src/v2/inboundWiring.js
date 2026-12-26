@@ -98,6 +98,8 @@ export function buildInboundWiring({
   const sendPeer = (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts);
   // the PERSON behind an address (a code bound to one person, a thread keyed on the person, not the route it came by)
   const personOf = (addr) => agent?.identityOfAddress?.(addr) ?? addr;
+  // …as a contact of the persona a turn came to (`to`, an address of mine): the thread it lands in
+  const contactAt = async (id, to) => (await agent?.messageRequests?.contactIdAt?.(id, to)) ?? id;
   const lanes = buildCircleLanes({ ...laneOpts, agent, sendToPeer: sendPeer });
   // the contact door's known, for an entry that keeps nothing from anyone else; no channel = nobody is known. Asked
   // about the PERSON behind the address (someone I wrote to first is known by the thread's person id), as the file door is
@@ -161,8 +163,8 @@ export function buildInboundWiring({
     // a peer's file, and a reply to one of OUR noticeboard posts, land in THAT SENDER's contact thread
     ...(typeof deliverToContactThread === 'function' ? {
       ...(peerFiles ? { 'file-share': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleFileShare({
-        deliverToThread: ({ contactId, fromAddr, file, messageId, ts, sealed }) =>
-          deliverToContactThread({ contactId, fromAddr, text: '', file, messageId, ts, ...(sealed ? { sealed } : {}) }),
+        deliverToThread: async ({ contactId, fromAddr, to, file, messageId, ts, sealed }) =>
+          deliverToContactThread({ contactId: await contactAt(contactId, to), fromAddr, text: '', file, messageId, ts, ...(sealed ? { sealed } : {}) }),
         identityOf: personOf,
         // a file sealed to the person opens with my key for the version it names (the text turn's seal)
         openFor: (sealed, fromAddr) => agent?.contactSeal?.openFor?.(sealed, fromAddr) ?? null,
@@ -172,8 +174,8 @@ export function buildInboundWiring({
         publishEvent,
       })) } : {}),
       'chat-message': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
-        deliverToThread: ({ contactId, fromAddr, text, messageId, ts, replyTo }) =>
-          deliverToContactThread({ contactId, fromAddr, text, messageId, ts, replyTo }),
+        deliverToThread: async ({ contactId, fromAddr, to, text, messageId, ts, replyTo }) =>
+          deliverToContactThread({ contactId: await contactAt(contactId, to), fromAddr, text, messageId, ts, replyTo }),
         notePeer,
         identityOf: personOf,
         noteAnswer: (addr, requestId) => agent?.noteAnswer?.(addr, requestId),

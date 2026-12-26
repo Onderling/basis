@@ -18,6 +18,7 @@
 
 // Buffer polyfill (with base64url) — on-device signing runs in this browser bundle;
 // installed for side effects, must precede any code that signs a contribution. See the shim's header.
+import { contactParts, contactRowNamed } from '../../src/v2/contactId.js';
 import { buildShellSealedDataSource } from '../../src/v2/shellSealedDataSource.js';   // a shell's own store: sealed, never before the key
 import { storageName } from '../../src/v2/storageRegister.js';   // every storage name from the one register
 import { pinsOf, pinKey, paintablePins, openPin } from '../../src/v2/plusPins.js';
@@ -3480,11 +3481,11 @@ async function contactReturned(contactId) {
 }
 // A card that arrived with a message, already checked to name its sender: into the book through the one decoder
 // (a re-add merges over an existing row and leaves a hidden mark alone), then the row on screen gets its name.
-async function contactCardArrived({ contactId, card }) {
+async function contactCardArrived({ contactId, card, persona = null }) {
   // The persona is recorded EXPLICITLY even here, where nobody was asked: a card arriving with a message has
   // no moment to choose in. Writing `default` says "they see your default self", which is true and checkable;
   // leaving it absent would mean "not recorded" and push the question onto every later reader.
-  try { await rawCallSkill('pinboard', 'addContactFromQr', { payload: card, persona: DEFAULT_PERSONA }); } catch { return; }
+  try { await rawCallSkill('pinboard', 'addContactFromQr', { payload: card, persona: persona ?? DEFAULT_PERSONA }); } catch { return; }
   const thread = contactThreads.get(contactId);
   if (thread) {
     try { const row = (await loadAllContacts()).find((c) => c.contactId === contactId); if (row?.name && row.name !== contactId) thread.name = row.name; } catch { /* the next open names it */ }
@@ -3677,7 +3678,7 @@ async function adoptContactPoint(contact) {
 /** The thread header's "what they see": the row's lens, changed in place, the release said on the pair circle. */
 async function openContactLens(contactId, name) {
   let row = null;
-  try { row = ((await rawCallSkill('pinboard', 'listContacts', {}))?.contacts ?? []).find((c) => c?.webid === contactId) ?? null; } catch { row = null; }
+  try { row = contactRowNamed((await rawCallSkill('pinboard', 'listContacts', {}))?.contacts, contactId); } catch { row = null; }
   const pairCircleIdOf = circlePairRoster?.pairCircleIdFor;
   const model = await contactLensModel({ callSkill: rawCallSkill, row: row ?? { webid: contactId }, pairCircleIdOf });
   openLensForm({
@@ -3686,6 +3687,10 @@ async function openContactLens(contactId, name) {
       const r = await changeContactLens({ callSkill: rawCallSkill, contactId, ...choice, shareRelease: shareCircleRelease, pairCircleIdOf });
       const personaName = model.personas.find((p) => p.id === choice.persona)?.name ?? choice.persona;
       globalThis.alert?.(r?.error ? t('circle.contacts.lens.failed') : t('circle.contacts.lens.saved', { name: nameShown({ name }, t, { ids: [contactId] }), persona: personaName }));
+      if (r?.contactId && r.contactId !== contactId) {   // another persona's contact now: its thread, there, and nothing of it left here
+        contactThreads.delete(contactId);
+        showContactThread(r.contactId);
+      }
     },
   });
 }
@@ -3745,7 +3750,8 @@ async function addBotFromInput(input) {
 // a 1:1 DM thread with a contact-bot. The conversational turn goes over
 // the contact-thread channel (sa.peer → mdns/relay/nkn); the async reply lands
 // via `onContactReply` (registered in the peer router) and re-renders here.
-async function showContactThread(contactId, { draft = '' } = {}) {
+async function showContactThread(id, { draft = '' } = {}) {
+  const contactId = (await circleContactChannel?.contactFor?.(id)) ?? id;   // whose contact, when the opener named only the person
   hideTabBar();
 
   let row = null;
@@ -3757,7 +3763,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   // person you tapped rather than a second guess at who they are.
   const face = row?.face ?? null;
   const resolveFace = circlePictureResolver(row?.pairCircleId);
-  const peerAddr = row?.peerAddr ?? contactThreads.get(contactId)?.peerAddr ?? contactId;
+  const peerAddr = row?.peerAddr ?? contactThreads.get(contactId)?.peerAddr ?? contactParts(contactId).webid;
   if (!contactThreads.has(contactId)) contactThreads.set(contactId, { name, peerAddr, messages: [] });
   const thread = contactThreads.get(contactId);
   // a draft to start the composer with (the feedback door's prefill): it stays in the composer until the person sends
@@ -3799,13 +3805,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   // duplicated; a turn with no id (an older live push) is kept as it is.
   if (typeof circleContactChannel?.rehydrate === 'function') {
     try {
-      // BOTH keys: turns echo the contactId, but an unsolicited inbound (a peer-wire file, a first
-      // DM) persists under the sender's ADDRESS — for a saved pinboard contact those differ, and reading
-      // one key showed a thread that forgot its files.
-      const durable = await circleContactChannel.rehydrate(contactId);
-      const byAddr = (peerAddr && peerAddr !== contactId)
-        ? await circleContactChannel.rehydrate(peerAddr) : [];
-      const merged = [...durable, ...byAddr].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
+      const merged = await circleContactChannel.history(contactId, peerAddr);
       if (merged.length) {
         const seen = new Set(merged.map((m) => m.messageId).filter(Boolean));
         const notYetDurable = thread.messages.filter((m) => !m.messageId || !seen.has(m.messageId));
@@ -3850,7 +3850,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   const contactAttach = attachEntriesFor({ manifestsByOrigin: { basis: basisManifest }, scope: 'contact' });
   const onContactAttach = async (entry) => {
     let r = null;
-    try { r = await rawCallSkill(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr }); } catch (err) { r = { error: err?.message ?? String(err) }; }
+    try { r = await rawCallSkill(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr, contactId }); } catch (err) { r = { error: err?.message ?? String(err) }; }
     // the shared settle step: the sent file joins our side of the thread; a line only when the bubble cannot say it
     const { file, messageId, state, say } = await settleContactAttach(r, { channel: circleContactChannel, contactId, peerAddr, t });
     // the sent file's state goes on the same map every own bubble reads, so its chip paints as a typed turn's does
@@ -8798,10 +8798,10 @@ function showCircle(id, circle, policy) {
         const r = await replyToPost({
           callSkill: pinboardCall, contactChannel: circleContactChannel, itemId: post.id, body,
           notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() }),
-          identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr,
+          identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr, persona: profileIdOfCircle(id),
         });
         toldTap(r);
-        if (r.ok && r.toPubKey) openThreadWith = r.toPubKey;
+        if (r.ok && r.contactId) openThreadWith = r.contactId;
       } else if (action === 'cancel') {
         const done = await pinboardCall('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' });
         toldTap(done);
@@ -8817,7 +8817,7 @@ function showCircle(id, circle, policy) {
       } else if (action === 'askMatch' && match) {
         // the contact thread with the person who offers it: after a question was sent, or where none can be
         const choice = (post.matches ?? []).find((m) => m.webid === match);
-        const threadId = askMatchThreadId(choice, { identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
+        const threadId = askMatchThreadId(choice, { persona: profileIdOfCircle(id), identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
         if (threadId) {
           if (!contactThreads.has(threadId)) contactThreads.set(threadId, { name: choice.label, peerAddr: choice.address, messages: [] });
           await showContactThread(threadId);
@@ -9793,7 +9793,7 @@ async function showMemberPersona(id, member) {
       onSendAsk: (o, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: member.id, offering: o.text, text }),
       askStateOf: (o) => askStateIn(offeringAskStates, `${id}|card|${member.id}|${o.key}`),
       onOpenThread: () => {
-        const threadId = askMatchThreadId({ address: member.circleAddress }, { identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
+        const threadId = askMatchThreadId({ address: member.circleAddress }, { persona: profileIdOfCircle(id), identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
         if (threadId) showContactThread(threadId);
       },
     } : {}),

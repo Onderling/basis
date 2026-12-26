@@ -14,6 +14,7 @@
  * usually no circle to set the level for: the contact ROW records it (`revealPreset`), and the founding and the join
  * set it for the circle before its release is said (`pairRoster.js`). A pair circle that already exists gets it here.
  */
+import { contactIdOf, contactParts, contactRowNamed } from './contactId.js';
 import { decodeContactCard, contactCardFromLink, CONTACT_SCHEME } from './contactCardLink.js';
 
 /** The card a payload is: the payload itself, or the card a shared link carries. */
@@ -41,7 +42,7 @@ async function pairIdFor(contactWebid, { pairCircleIdOf = null, callSkill } = {}
   if (typeof pairCircleIdOf === 'function') { try { return (await pairCircleIdOf(contactWebid)) ?? null; } catch { return null; } }
   let self = null;
   try { self = (await callSkill('pinboard', 'whoAmI', {}))?.webid ?? null; } catch { self = null; }
-  return findPairCircle({ callSkill, contactWebid, self });
+  return findPairCircle({ callSkill, contactWebid: contactParts(contactWebid).webid, self });
 }
 
 /**
@@ -148,7 +149,7 @@ export async function addContactAs({ callSkill, payload: given, persona = DEFAUL
   const linkToken = tokenGiven ?? (opened?.ok ? opened.token ?? null : null);
   const card = decodeContactCard(payload);
   const chosen = typeof persona === 'string' && persona ? persona : DEFAULT_PERSONA;
-  const pairId = card ? await pairIdFor(card.webid, { pairCircleIdOf, callSkill }) : null;
+  const pairId = card ? await pairIdFor(contactIdOf(card.webid, chosen), { pairCircleIdOf, callSkill }) : null;
   if (pairId && revealPreset) {
     await applyJoinRevealState({ state: { persona: chosen, revealPreset }, callSkill, contextId: pairId }).catch(() => {});
   }
@@ -186,7 +187,7 @@ export async function contactLensModel({ callSkill, row, pairCircleIdOf = null }
   const webid = row?.webid ?? row?.contactId ?? null;
   const persona = personaOfContact(row) ?? DEFAULT_PERSONA;
   const personas = await loadPersonas({ callSkill }).catch(() => []);
-  const pairId = isKeylessContact(row ?? { webid }) ? null : await pairIdFor(webid, { pairCircleIdOf, callSkill });
+  const pairId = isKeylessContact(row ?? { webid }) ? null : await pairIdFor(contactIdOf(contactParts(webid).webid, contactParts(webid).persona ?? row?.persona), { pairCircleIdOf, callSkill });
   let revealPreset = REVEAL_PRESETS.includes(row?.revealPreset) ? row.revealPreset : null;
   if (!revealPreset && pairId) {
     try {
@@ -213,11 +214,12 @@ export async function changeContactLens({
   const chosen = typeof persona === 'string' && persona ? persona : DEFAULT_PERSONA;
   // A contact with no key sees no persona of yours: there is no pair circle to say a release on. Refused, nothing written.
   let held = null;
-  try { held = bookRowsOf(await callSkill('pinboard', 'listContacts', {})).find((c) => c?.webid === contactId) ?? null; } catch { held = null; }
-  if (isKeylessContact(held ?? { webid: contactId })) return { error: KEYLESS_REFUSAL, releaseShared: false };
-  const row = await callSkill('pinboard', 'setContactPersona', { webid: contactId, persona: chosen, ...(revealPreset ? { revealPreset } : {}) });
+  try { held = contactRowNamed(bookRowsOf(await callSkill('pinboard', 'listContacts', {})), contactId); } catch { held = null; }
+  if (isKeylessContact(held ?? { webid: contactParts(contactId).webid })) return { error: KEYLESS_REFUSAL, releaseShared: false };
+  const row = await callSkill('pinboard', 'setContactPersona', { webid: contactParts(contactId).webid, from: contactParts(contactId).persona ?? held?.persona ?? DEFAULT_PERSONA, persona: chosen, ...(revealPreset ? { revealPreset } : {}) });
   if (row?.error) return { error: row.error, releaseShared: false };
-  const pairId = await pairIdFor(contactId, { pairCircleIdOf, callSkill });
+  const now = contactIdOf(contactParts(contactId).webid, chosen);   // the contact it is from here on
+  const pairId = await pairIdFor(now, { pairCircleIdOf, callSkill });
   if (pairId && revealPreset) {
     await applyJoinRevealState({ state: { persona: chosen, revealPreset }, callSkill, contextId: pairId }).catch(() => {});
   }
@@ -232,7 +234,7 @@ export async function changeContactLens({
   if (pairId && exists && typeof shareRelease === 'function') {
     try { await shareRelease(pairId, chosen); releaseShared = true; } catch { releaseShared = false; }
   }
-  return { contact: row?.contact ?? null, releaseShared };
+  return { contact: row?.contact ?? null, contactId: now, releaseShared };
 }
 
 /**

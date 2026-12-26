@@ -7104,7 +7104,7 @@
       "doc": "Thread header of a direct message. No person key on record for this contact yet: messages are sealed to the device that holds their address, as before. Their next card, or a circle you share, brings the key."
     },
     "lookalike_hint": {
-      "text": "Two contacts use this name — this is the handle (or key) of this one.",
+      "text": "Two contacts look alike here. This tells which one it is: their handle, their key, or which persona of yours they know.",
       "doc": "contacten — tooltip on the handle/key painted beside a display name two or more contacts share."
     },
     "was_named": {

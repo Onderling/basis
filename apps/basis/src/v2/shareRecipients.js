@@ -15,6 +15,7 @@
  * defaults to the contact's stable id (`contactId`), which is the WebID for a pinboard ContactBook person.
  */
 
+import { contactParts } from './contactId.js';
 import { personLabel } from './personLabel.js';
 
 /** The published network key carried on a roster row, or null. Accepts either field name. */
@@ -90,7 +91,7 @@ export function pickableRecipients(contacts = []) {
     if (!recipientNetworkKey) continue;                       // no network key → not grantable → excluded
     // The ACP grant subject: the WebID when the contact is a pinboard ContactBook person (contactId === webid),
     // else the stable contact id (which, for a bare peer, IS the network key). Non-empty by construction.
-    const id = c.contactId ?? c.id ?? recipientNetworkKey;
+    const id = contactParts(c.contactId).webid ?? c.id ?? recipientNetworkKey;
     if (seen.has(id)) continue;
     seen.add(id);
     const row = {

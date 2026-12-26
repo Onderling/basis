@@ -17,6 +17,7 @@
  * `apps/basis/manifest.js`.
  */
 
+import { contactIdOf, contactParts } from '../v2/contactId.js';
 import { relayAddressRefusal } from '@onderling/core';
 import { storageName } from '../v2/storageRegister.js';   // every storage name from the one register
 import { feedbackTarget, feedbackDraft, feedbackScreenId } from '../v2/feedbackContact.js';
@@ -452,6 +453,9 @@ async function sendFile(args, {
   }
 
   // Resolve peer if it looks like a webid.
+  // `contactId` (a thread's own): whose contact they are, so the file leaves as that persona, as the words do
+  const contactId = contactIdOf(peerRaw, contactParts(args?.contactId).persona);
+  const self = (await agent.contactSelf?.(contactId)) ?? null;
   let peerAddr = peerRaw;
   if (peerRaw.startsWith('http') || peerRaw.startsWith('webid:')) {
     if (typeof lookupPeerAddrByWebid !== 'function') {
@@ -539,14 +543,14 @@ async function sendFile(args, {
     const envelope = await buildFileShareEnvelope({
       file: sentFile,
       peerAddr,
-      sealFor: agent?.contactSeal?.sealFor ?? null,
+      sealFor: agent?.contactSeal?.sealFor ? (a, content) => agent.contactSeal.sealFor(a, content, { contactId }) : null,
     });
     // Over the pair roster when one exists (their primary per-circle address, as my per-circle address); else as before.
     let route = null;
-    try { route = await agent.pairRouteFor?.(peerAddr); } catch { route = null; }
+    try { route = await agent.pairRouteFor?.(contactIdOf(peerAddr, contactParts(contactId).persona)); } catch { route = null; }
     const res = route?.to
       ? await agent.sendPeerMessage(route.to, envelope, { circleId: route.circleId })
-      : await agent.sendPeerMessage(peerAddr, envelope);
+      : (self?.sendAs ? await agent.sendPeerMessage(peerAddr, envelope, { sendAs: self.sendAs }) : await agent.sendPeerMessage(peerAddr, envelope));
     // Say what actually happened, not what was attempted. The façade's hold-forward answer
     // distinguishes delivered / held-for-later / given-up; reporting "sent" for all three is the
     // 2026-05-23 lesson repeating one layer up (sender-side OK, receiver never told otherwise).

@@ -3986,8 +3986,7 @@ could name another circle in its call and be answered. The screen said something
 that runs half-way is harder to read than one refused. *No circle ticked means every circle:* what the form never said;
 nothing used a connection yet, so nothing breaks.
 
-**Not closed:** the household bot's screens are held to a person's role, not to circles. A lazily started tasks circle
-can show the first circle's members until its own are known (not checked).
+**Not closed:** the household bot's screens are held to a person's role, not to circles.
 
 ## 2026-12-25 — The pod copy carries each circle's member list by default, sealed (Frits decided)
 

@@ -39,6 +39,36 @@ describe("a persona's send leaves on its own NKN client", () => {
     }
   }, 15_000);
 
+  it("a send to a contact's KEY leaves for the NKN address that persona knows, never for one only the device's graph knows", async () => {
+    const lib = fakeNkn();
+    const received = [];
+    const anna = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false });
+    const bram = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false, onPeerMessage: (m) => received.push(m) });
+    const pa = await AgentIdentity.generate(new VaultMemory());
+    const pb = await AgentIdentity.generate(new VaultMemory());
+    try {
+      anna.registerSelfIdentity(pa.pubKey, pa, { owner: pa.pubKey });
+      bram.registerSelfIdentity(pb.pubKey, pb, { owner: pb.pubKey });
+      await anna.peer.personas.add(pa, { seed: new Uint8Array(32).fill(5) });
+      const { address: bramAt } = await bram.peer.personas.add(pb, { seed: new Uint8Array(32).fill(7) });
+      // another self learned it: the device-wide answer has the address, this persona's own has none
+      let mine = {};
+      anna.attachPeerGraph({ addressesOf: async () => ({ nkn: bramAt }), addressesForSelf: async (id, self) => (id === pb.pubKey && self === pa.pubKey ? mine : {}) });
+      const quick = { ...FAST, firstSendTimeoutMs: 200, sendAs: pa.pubKey };
+      await anna.peer.sendTo(pb.pubKey, { subtype: 'note', text: 'not mine', msgId: 'k0' }, quick).catch(() => null);
+      expect(lib.made[0].sent.some((x) => x.to === bramAt), "it used another persona's address").toBe(false);
+      mine = { nkn: bramAt };
+      lib.made[0].sent.length = 0;
+      anna.registerPeerAddress?.(bramAt, pb.pubKey, { proven: true });
+      await anna.peer.sendTo(pb.pubKey, { subtype: 'note', text: 'by key', msgId: 'k1' }, { ...FAST, firstSendTimeoutMs: 2000, sendAs: pa.pubKey }).catch(() => null);
+      await new Promise((res) => setTimeout(res, 50));
+      expect([...new Set(lib.made[0].sent.map((x) => x.to))], 'where it went').toEqual([bramAt]);
+      expect(received.some((m) => m.payload?.text === 'by key'), 'it arrived').toBe(true);
+    } finally {
+      await anna.shutdown(); await bram.shutdown();
+    }
+  }, 15_000);
+
   // The persona and the person must not be told to be one: whoever reads what the persona's client sends, the contact it
   // writes to or the network, finds the persona's key there and never the device's own.
   it("nothing on the persona's client names the device's main key: the hello is the persona's, and the contact knows only that key", async () => {

@@ -147,4 +147,33 @@ describe('two people who swapped cards, NKN only', () => {
       expect(net.made.some((c) => c.sent.length > 0)).toBe(true);
     } finally { await teardown(ann, bo); }
   });
+
+  // a second persona's contact: the message leaves on that persona's own NKN client, to the address on the contact's card
+  it("a second persona's message to a contact lands over NKN alone, and nothing on the network names the person's main key", { timeout: 120_000 }, async () => {
+    const net = nknNetwork();
+    const on = await nknAlwaysOn().read();
+    const boot = async (label, persona = null) => {
+      const n = await bootRealAgentNode(label, { contactChannel: true, agentOpts: { ...deviceStorage(), nknChoices: { read: async () => ({ ...on }) } } });
+      if (persona) { n.personaId = (await n.agent.callSkill('agents', 'createProfile', { name: persona })).id; on[n.personaId] = on.default; }
+      await n.agent.connectPeerTransport({ nknLib: net, onPeerMessage: (env) => n._routerRef.fn?.(env) });
+      return n;
+    };
+    const ann = await boot('ann', 'Werk');
+    const bo = await boot('bo');
+    try {
+      const card = async (n, args = {}) => (await n.agent.callSkill('pinboard', 'getContactShareQr', args))?.payload;
+      const werkCard = await card(ann, { persona: ann.personaId });
+      const werk = decodeContactCard(werkCard).webid;
+      expect(werk).not.toBe(ann.pubKey);
+      expect((await ann.agent.callSkill('pinboard', 'addContactFromQr', { payload: await card(bo), persona: ann.personaId }))?.error ?? null).toBeNull();
+      await addCardOf(bo, null, { payload: werkCard });
+      expect(await until(() => net.made.length === 3, 10_000), 'the persona has an NKN client of its own').toBe(true);
+      const threadOf = async (n, id) => ((await n.contactThreadChannel.rehydrate?.(id)) ?? []).map((x) => x.text);
+      await ann.contactThreadChannel.sendTurn({ peerAddr: bo.pubKey, text: 'hoi Bo, van Werk', messageId: 'werk-1' }).sent;
+      expect(await until(async () => ((await threadOf(bo, werk)).includes('hoi Bo, van Werk') ? true : null), 10_000),
+        `not in Bo's thread; sends went to: ${net.made.flatMap((c) => c.sent.map((x) => x.to.slice(0, 10))).join(' ')}`).toBe(true);
+      const wire = net.made.flatMap((c) => c.sent.map((x) => Buffer.from(x.payload).toString()));
+      expect(wire.filter((x) => x.includes(ann.pubKey)).length, "messages that name Ann's main key").toBe(0);
+    } finally { await teardown(ann, bo); }
+  });
 });

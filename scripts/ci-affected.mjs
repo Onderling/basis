@@ -93,7 +93,7 @@ export const SUITES = Object.freeze([
   { label: 'companion-node', dir: 'apps/companion-node', args: '' },
   // every other package with tests (2026-12-26): seconds each, and until then nothing said when one broke
   ...[
-    'apps/archive', 'apps/folio-mobile', 'apps/import-bridge-v0', 'apps/mesh-demo', 'apps/presence-v0',
+    'apps/folio-mobile', 'apps/import-bridge-v0', 'apps/mesh-demo', 'apps/presence-v0',
     'apps/sdk-journeys', 'apps/sdk-smoke', 'packages/agent-provisioning', 'packages/agent-ui',
     'packages/app-scaffold', 'packages/blob-gateway', 'packages/calendar-emission', 'packages/chat-agent',
     'packages/chat-nav', 'packages/chat-p2p', 'packages/confidential-llm', 'packages/data-connectors',

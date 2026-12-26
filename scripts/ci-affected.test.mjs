@@ -141,7 +141,8 @@ describe('ci-affected', () => {
     const tested = ['apps', 'packages'].flatMap((top) => readdirSync(path.join(ROOT, top)).map((d) => `${top}/${d}`)).filter((dir) => {
       try { return !!JSON.parse(readFileSync(path.join(ROOT, dir, 'package.json'), 'utf8')).scripts?.test; } catch { return false; }
     });
-    expect(tested.filter((dir) => !inASuite.has(dir)), 'add it to SUITES (scripts/ci-affected.mjs)').toEqual([]);
+    // apps/archive: its tests need better-sqlite3's native part, which CI builds for the relay only
+    expect(tested.filter((dir) => !inASuite.has(dir)), 'add it to SUITES (scripts/ci-affected.mjs)').toEqual(['apps/archive']);
     expect(new Set(SUITES.map((s) => s.label)).size).toBe(SUITES.length);
   });
 

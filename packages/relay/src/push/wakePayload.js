@@ -20,16 +20,21 @@
  *     when a user-visible alert is present, so a placeholder alert is REQUIRED —
  *     it is still contentless (it names nobody and nothing).
  *
- * Both modes carry the SAME contentless `data` (`{wake, hint}`) — no sender,
- * circle, message, or count. The device fetches everything on wake.
+ * Both modes carry the SAME data, `{ wake: true }`, and nothing else — no sender,
+ * circle, message, count, nor even a content-free `hint`: a field saying a
+ * MESSAGE is waiting tells the push provider (Google, Apple) a person's
+ * communication pattern on every delivery (decision 2026-07-31, "A wake
+ * notification carries NOTHING but the fact of a wake"). The device opens its
+ * connection and looks either way; any richer local notification copy is
+ * derived after waking, from what the device holds.
  *
  * This module is pure + framework-free so the payload SHAPE is unit-testable
  * without a network (the substrate proof); the on-device NSE that consumes
  * `mutable-content` is the native follow-up (see the iOS reliable-wake runbook).
  */
 
-/** Contentless wake data — identical in both modes. No who/what, ever. */
-export const CONTENTLESS_WAKE = Object.freeze({ wake: true, hint: 'message-pending' });
+/** The wake data — identical in both modes: the fact of a wake, nothing else. Every wake sender spreads this. */
+export const CONTENTLESS_WAKE = Object.freeze({ wake: true });
 
 /**
  * The per-message wire flag that SUPPRESSES the offline push-wake. A message is
@@ -70,18 +75,20 @@ export const RELIABLE_WAKE_ALERT = Object.freeze({
 export const WAKE_MODES = Object.freeze({ silent: 'silent', reliable: 'reliable' });
 
 /**
- * Assert a `data` object is contentless (only the sanctioned wake keys). Throws
- * if a caller tries to smuggle sender/content into the wake — the sealed-only
- * discipline applies to the wake too. Returns the data unchanged on success.
+ * Assert a `data` object is exactly the wake (`{ wake: true }`). Throws on any
+ * other key — content, sender, or a content-free hint alike — and on a missing
+ * or non-true `wake`, so no sender can widen the wake. Returns the data
+ * unchanged on success; `null`/`undefined` yields a fresh copy of the wake.
  */
 export function assertContentlessWake(data) {
-  const allowed = new Set(['wake', 'hint']);
-  for (const k of Object.keys(data ?? {})) {
-    if (!allowed.has(k)) {
-      throw new Error(`wakePayload: wake data must be contentless — unexpected key ${JSON.stringify(k)}`);
+  if (data == null) return { ...CONTENTLESS_WAKE };
+  for (const k of Object.keys(data)) {
+    if (!Object.hasOwn(CONTENTLESS_WAKE, k)) {
+      throw new Error(`wakePayload: a wake carries nothing but the fact of a wake — unexpected key ${JSON.stringify(k)}`);
     }
   }
-  return data ?? { ...CONTENTLESS_WAKE };
+  if (data.wake !== true) throw new Error('wakePayload: a wake carries nothing but the fact of a wake — `wake` must be true');
+  return data;
 }
 
 /**
@@ -91,13 +98,13 @@ export function assertContentlessWake(data) {
  *
  * @param {object} args
  * @param {string} args.token             device push token
- * @param {object} [args.data]            contentless wake data (default CONTENTLESS_WAKE)
+ * @param {object} [args.data]            the wake data (default CONTENTLESS_WAKE; anything else throws)
  * @param {object} [args.opts]            { priority }
  * @param {'silent'|'reliable'} [args.mode='silent']
  * @returns {object} the Expo `send` body
  */
 export function buildExpoWakeBody({ token, data, opts = {}, mode = WAKE_MODES.silent } = {}) {
-  const wakeData = assertContentlessWake(data ?? { ...CONTENTLESS_WAKE });
+  const wakeData = assertContentlessWake(data);
   const body = {
     to:       token,
     data:     wakeData,

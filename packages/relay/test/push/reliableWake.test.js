@@ -28,7 +28,7 @@ const okJson = () => ({
 
 describe('reliable-wake payload — pure builder', () => {
   it('CONTENTLESS_WAKE names nobody and nothing', () => {
-    expect(CONTENTLESS_WAKE).toEqual({ wake: true, hint: 'message-pending' });
+    expect(CONTENTLESS_WAKE).toEqual({ wake: true });
   });
 
   it('reliable body = alert + mutable-content + contentless data (NOT silent)', () => {
@@ -38,7 +38,7 @@ describe('reliable-wake payload — pure builder', () => {
     expect(body.body).toBe(RELIABLE_WAKE_ALERT.body);
     expect(body._contentAvailable).toBeUndefined();         // NOT the silent path
     // Contentless: data carries only the wake keys — no sender/circle/content.
-    expect(Object.keys(body.data).sort()).toEqual(['hint', 'wake']);
+    expect(body.data).toEqual({ wake: true });
   });
 
   it('silent body = content-available (the v0 unreliable default)', () => {
@@ -48,8 +48,10 @@ describe('reliable-wake payload — pure builder', () => {
   });
 
   it('assertContentlessWake rejects smuggled sender/content', () => {
-    expect(() => assertContentlessWake({ wake: true, sender: 'ann' })).toThrow(/contentless/);
-    expect(() => assertContentlessWake({ wake: true, body: 'secret text' })).toThrow(/contentless/);
+    expect(() => assertContentlessWake({ wake: true, sender: 'ann' })).toThrow(/fact of a wake/);
+    expect(() => assertContentlessWake({ wake: true, body: 'secret text' })).toThrow(/fact of a wake/);
+    expect(() => assertContentlessWake({ wake: true, hint: 'message-pending' })).toThrow(/hint/);
+    expect(() => buildExpoWakeBody({ token: 'tok', data: { wake: true, hint: 'x' } })).toThrow(/hint/);
     expect(assertContentlessWake(CONTENTLESS_WAKE)).toBe(CONTENTLESS_WAKE);
   });
 });
@@ -67,7 +69,7 @@ describe('ReliableExpoPushSender — over the (mocked) Expo wire', () => {
     expect(body.title).toBe(RELIABLE_WAKE_ALERT.title);
     expect(body.body).toBe(RELIABLE_WAKE_ALERT.body);
     expect(body._contentAvailable).toBeUndefined();
-    expect(body.data).toEqual({ wake: true, hint: 'message-pending' });
+    expect(body.data).toEqual({ wake: true });
   });
 
   it('ExpoPushSender default stays SILENT (back-compat)', async () => {

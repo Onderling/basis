@@ -986,6 +986,11 @@ copy must derive it **after** waking, from what the device already holds — nev
 Timing remains the residual channel, and is addressed separately by throttling and digests rather than by
 the payload.
 
+**Status:** settled and built (2026-12-26). Every wake sends `CONTENTLESS_WAKE` = `{ wake: true }`
+(`packages/relay/src/push/wakePayload.js`): the relay's offline wake and the companion inbox's wake. The payload check
+refuses any other key; the fitness test `apps/basis/test/fitness/wakeCarriesNothing.test.js` pins the shape and that
+no sender writes a wake payload of its own. No receiver read the old `hint`.
+
 ---
 
 ## Pods are SELF-HOSTED (Community Solid Server), not a hosted provider (2026-07-31, Frits — ratified)

@@ -23,7 +23,7 @@
  * In BOTH modes the caller's `payload.title`/`payload.body` still override the
  * defaults (general-purpose sender), and arbitrary `data` passes through — the
  * CONTENTLESS discipline for the wake is the relay's/inbox's responsibility
- * (they send `{wake, hint}`; see `wakePayload.CONTENTLESS_WAKE`).
+ * (they send the one wake payload and nothing else; see `wakePayload.CONTENTLESS_WAKE`).
  *
  * Auth: optional `accessToken` for Expo's "enhanced security" mode
  * (https://docs.expo.dev/push-notifications/sending-notifications/#additional-security).

@@ -82,7 +82,7 @@ describe('companion-node M2 — sealed inbox: hold → wake → drain → delive
     // ── The reliable wake fired — CONTENTLESS, and BATCHED (one wake, not two).
     expect(wake.calls).toHaveLength(1);
     expect(wake.calls[0].token).toBe('tok-bob');
-    expect(wake.calls[0].payload).toEqual({ wake: true, hint: 'message-pending' });
+    expect(wake.calls[0].payload).toEqual({ wake: true });
     expect(wake.calls[0].opts).toMatchObject({ platform: 'ios' });
 
     // ── SEALED-ONLY at rest: the store holds only ciphertext — NO plaintext.

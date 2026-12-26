@@ -106,7 +106,7 @@ describe('relay — push wake (E2c)', () => {
 
     await waitFor(() => pushSender.calls.length >= 1, 500);
     expect(pushSender.calls[0].token).toBe('tok-alice');
-    expect(pushSender.calls[0].payload).toMatchObject({ wake: true, hint: 'message-pending' });
+    expect(pushSender.calls[0].payload).toEqual({ wake: true });   // the fact of a wake, nothing else
     expect(pushSender.calls[0].opts).toMatchObject({ platform: 'ios' });
     bob.close();
   });

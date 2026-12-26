@@ -30,6 +30,7 @@ import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../
 import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
 import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
 import { MATCH_MODES } from '@onderling/agent-registry';
+import { personaPanelState } from '../../../../basis/src/v2/personaView.js';   // loading · unavailable · the panel (web parity)
 import { setMayAsk } from '../../../../basis/src/v2/offeringAskList.js';   // "people may ask me" about a shown offering
 import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the labels stopped with "not for me" (this phone)   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
@@ -86,7 +87,8 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const [shareState, setShareState] = useState({});       // `${circleId}:${personaId}` → 'sharing' | the share's result
 
   const load = useCallback(async () => {
-    const m = await loadMijModel({ callSkill, personaId, circles });
+    // a load that throws is a failed one (`ok: false`), never a panel left on "Loading…"
+    const m = await loadMijModel({ callSkill, personaId, circles }).catch(() => ({ ok: false }));
     setModel(m);
     setStoppedLabels((await matchDeclines.read()).labels);
     // Resolve the general persona's current picture to a preview URI (owner self-opener).
@@ -186,8 +188,10 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
     return (p.whenField && w) ? { state, when: w } : state;
   };
 
-  if (!model || model.ok !== true) {
-    return <Text style={styles.empty}>{t('circle.mij.unavailable')}</Text>;
+  // no model yet = the first load still runs; a model that is not ok = the load failed (the shared decision)
+  const panel = personaPanelState(model);
+  if (panel.show !== 'panel') {
+    return <Text style={styles.empty}>{t(panel.key)}</Text>;
   }
 
   return (

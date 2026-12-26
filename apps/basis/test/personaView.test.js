@@ -330,6 +330,9 @@ describe('renderMij', () => {
   it('renders clean empty states (not-ok model, no circles)', () => {
     const bad = renderMij(document.createElement('div'), { model: buildMijViewModel({ personas: [] }), t });
     expect(bad.querySelector('.cc-mij__empty-note').textContent).toBe('circle.mij.unavailable');
+    // no model yet (the first load still runs) is not a failure: the loading word
+    const loading = renderMij(document.createElement('div'), { model: null, t });
+    expect(loading.querySelector('.cc-mij__empty-note').textContent).toBe('circle.loading');
     const noCircles = renderMij(document.createElement('div'), {
       model: buildMijViewModel({ personas: mijPersonas, circles: [] }), t,
     });

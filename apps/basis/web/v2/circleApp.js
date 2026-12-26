@@ -7822,10 +7822,11 @@ async function openAboutMePanel(personaId) {
     // The SHARED loader (src/v2/mijLoader.js) — same sequence as mobile by
     // construction; runs the phase-D roster-skills migration for the active
     // circle first (marker-guarded, free after the first time).
+    // a load that throws is a failed one (`ok: false`: the panel says so), never a panel left on "Loading…"
     const model = await loadMijModel({
       callSkill: rawCallSkill, personaId: id, circles: circlesCache,
       activeCircleId: getActiveCircle(),
-    });
+    }).catch(() => ({ ok: false }));
     // Profile picture (media persona attribute). The Mij editor edits the GENERAL
     // persona — the truth layer — so the picture is sealed to the OWNER'S OWN key
     // (the self-sealed source copy), never to a circle. The per-circle RE-SEAL on
@@ -7902,6 +7903,7 @@ async function openAboutMePanel(personaId) {
       onShareToCircle: (contextId, forPersonaId) => shareCircleRelease(contextId, forPersonaId),
     });
   };
+  renderMij(body, { model: null, t, lang: currentLang() });   // while the first load runs: the loading word
   await draw();
 }
 

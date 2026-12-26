@@ -23,6 +23,9 @@
 export const SEAMS = Object.freeze([
   // THE KEY PRODUCER KNOWS THE ADDRESSES THIS DEVICE LEFT: a retire that was cut off leaves the old address on the person's
   // row, still vouched for, and the audience round grants what the row shows. The box builds no key producer.
+  // THE PERSONA PANEL TELLS LOADING FROM FAILED: both panels ask the shared `personaPanelState` (no model yet → the loading
+  // word, a model not ok → "not available"). The box paints no persona panel.
+  { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
   { id: 'left-address-never-let-in', shells: ['web', 'mobile'], pattern: /leftKeys: \(\) =>/, why: 'without it a lost phone can get the circle\'s new key back after a retire that was cut off' },
   // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
   // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.

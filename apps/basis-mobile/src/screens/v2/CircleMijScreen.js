@@ -30,7 +30,7 @@ import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../
 import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
 import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
 import { MATCH_MODES } from '@onderling/agent-registry';
-import { mijPanelState } from '../../../../basis/src/v2/personaView.js';   // loading · unavailable · the panel (web parity)
+import { personaPanelState } from '../../../../basis/src/v2/personaView.js';   // loading · unavailable · the panel (web parity)
 import { setMayAsk } from '../../../../basis/src/v2/offeringAskList.js';   // "people may ask me" about a shown offering
 import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the labels stopped with "not for me" (this phone)   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
@@ -188,7 +188,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   };
 
   // no model yet = the first load still runs; a model that is not ok = the load failed (the shared decision)
-  const panel = mijPanelState(model);
+  const panel = personaPanelState(model);
   if (panel.show !== 'panel') {
     return <Text style={styles.empty}>{t(panel.key)}</Text>;
   }

@@ -381,7 +381,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
  * @param {object|null|undefined} model  buildMijViewModel's result, or nothing yet
  * @returns {{show: 'loading'|'unavailable'|'panel', key: string|null}}
  */
-export function mijPanelState(model) {
+export function personaPanelState(model) {
   if (model == null) return { show: 'loading', key: 'circle.loading' };
   if (model.ok !== true) return { show: 'unavailable', key: 'circle.mij.unavailable' };
   return { show: 'panel', key: null };

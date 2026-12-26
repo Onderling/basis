@@ -27,7 +27,7 @@ import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · no
 import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
-import { mijPanelState } from '../../src/v2/personaView.js';
+import { personaPanelState } from '../../src/v2/personaView.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -83,7 +83,7 @@ export function renderMij(container, {
   container.className = 'cc-mij';
 
   // no model yet = the first load still runs; a model that is not ok = the load failed (the shared decision)
-  const state = mijPanelState(model);
+  const state = personaPanelState(model);
   if (state.show !== 'panel') {
     container.appendChild(el('p', 'cc-mij__empty-note', tr(state.key)));
     return container;

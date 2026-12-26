@@ -6,11 +6,12 @@
  * entry. Each list keeps its own class names on the slots as hooks (`circle-tile__name`, `cc-contacts__name`) and
  * adds what only it has (a circle's proposals and pin, a contact's look-alike tell) after the shared parts.
  *
- * The header is the list's title, the name filter and the list's add buttons, in that place whatever the length of
- * the list. The filter hides rows in place (no repaint, so the field keeps its focus); a repaint of the list carries
+ * The header is the list's title, the name filter and the list's one "+ Add" button, in that place whatever the
+ * length of the list. The filter hides rows in place (no repaint, so the field keeps its focus); a repaint of the list carries
  * the typed text over (`carryFilter`).
  */
 import { nameMatches } from '../../src/v2/listRows.js';
+import { headerParts } from '../../src/v2/uiParts.js';
 
 /**
  * Draw a shared row into `el` (a button or an li the list made).
@@ -59,16 +60,17 @@ export function paintListRow(el, row, { hooks = {}, paintFace = null, unreadLabe
 }
 
 /**
- * The list's header: title, the name filter, the add buttons.
+ * The list's header: title, the name filter, and at most ONE button (the list's "+ Add", which opens its window): the
+ * shared header's rule (`headerParts`, src/v2/uiParts.js), a quiet button beside the title.
  * @param {object} opts
  * @param {string} opts.title
  * @param {string} [opts.titleClass]   the list's own hook on the heading
  * @param {string} [opts.filterHint]   the field's placeholder and label; absent = no field (an empty list)
  * @param {string} [opts.query]        the text carried over from the last paint
  * @param {(q: string) => void} opts.onQuery
- * @param {Array<{label: string, className?: string, role?: string, onClick: Function}>} [opts.actions]
+ * @param {{label: string, className?: string, onPress: Function}|null} [opts.button]
  */
-export function paintListHeader({ list, title, titleClass = '', filterHint, query = '', onQuery, actions = [] }) {
+export function paintListHeader({ list, title, titleClass = '', filterHint, query = '', onQuery, button = null }) {
   const head = document.createElement('div');
   head.className = 'cc-list-head';
   const top = document.createElement('div');
@@ -77,19 +79,14 @@ export function paintListHeader({ list, title, titleClass = '', filterHint, quer
   heading.className = `cc-list-head__title${titleClass ? ` ${titleClass}` : ''}`;
   heading.textContent = title;
   top.appendChild(heading);
-  if (actions.length) {
-    const acts = document.createElement('div');
-    acts.className = 'cc-list-head__acts';
-    for (const a of actions) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `cc-list-head__add${a.className ? ` ${a.className}` : ''}`;
-      if (a.role) b.dataset.role = a.role;
-      b.textContent = a.label;
-      b.addEventListener('click', () => a.onClick());
-      acts.appendChild(b);
-    }
-    top.appendChild(acts);
+  const parts = headerParts({ title, button: button ? { ...button, variant: 'quiet' } : null });
+  if (parts.button) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `cc-btn cc-btn--quiet cc-list-head__add${button.className ? ` ${button.className}` : ''}`;
+    b.textContent = parts.button.label;
+    b.addEventListener('click', () => parts.button.onPress());
+    top.appendChild(b);
   }
   head.appendChild(top);
   if (!filterHint) return head;   // nothing to find in an empty list: no field

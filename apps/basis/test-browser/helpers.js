@@ -6,7 +6,7 @@
  * consumers (mesh-and-dm, multi-device-journeys) were retired, the NKN-cross-tab/DM flows having no v2 surface.)
  *
  * v2 DOM conventions: circle composer `.circle-view__composer-input` / `.circle-view__composer-send`,
- * bubbles `.circle-view__bubble`, launcher `.circle-tile` / `.circle-launcher__new`, circles tab
+ * bubbles `.circle-view__bubble`, launcher `.circle-tile` / `.circle-launcher__add` (+ its window's `.cc-add__row--new`), circles tab
  * `[data-tab="circles"]`, chat toggle `.circle-view__view-toggle-btn`.
  */
 import { expect } from '@playwright/test';
@@ -47,13 +47,29 @@ export async function openOnboardingStrip(page) {
   if ((await strip.getAttribute('aria-expanded')) !== 'true') await strip.click();
 }
 
-export async function createCircleViaWizard(page, name, { handle = 'founder', kind = 'household' } = {}) {
-  // the app opens on Vandaag (the home) since 2026-10-15: the create button lives on the circles list
-  if (await page.locator('.circle-launcher__new').count() === 0) {
+/**
+ * A row of the Circles "+ Add" window (`new`: Make a circle, `join`: I have an invitation): in the empty list itself,
+ * else behind the header's one "+ Add". Opens the Circles tab first when the launcher is not showing. False when
+ * neither is there.
+ */
+export async function openCircleAdd(page, id) {
+  if (await page.locator('.circle-launcher__title').count() === 0) {
     await page.locator('[data-tab="circles"]').first().click();
-    await page.locator('.circle-launcher__new').waitFor({ timeout: 15_000 });
+    await page.locator('.circle-launcher__title').waitFor({ timeout: 15_000 }).catch(() => {});
   }
-  await page.locator('.circle-launcher__new').click();
+  const row = page.locator(`.cc-add__row--${id}`).first();
+  if (!(await row.isVisible().catch(() => false))) {
+    const add = page.locator('.circle-launcher__add').first();
+    if (!(await add.count())) return false;
+    await add.click();
+  }
+  await row.click();
+  return true;
+}
+
+export async function createCircleViaWizard(page, name, { handle = 'founder', kind = 'household' } = {}) {
+  // the app opens on Vandaag (the home) since 2026-10-15: "Make a circle" lives in the circles list's "+ Add" window
+  await openCircleAdd(page, 'new');
   await page.waitForTimeout(3500);
   const inputs = page.locator('.cc-wizard-input:visible');
   await inputs.nth(0).fill(name);

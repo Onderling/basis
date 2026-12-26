@@ -13,16 +13,19 @@ import { splitShownHidden } from '../../src/v2/contactsSource.js';
 import { contactRowView } from '../../src/v2/listRows.js';
 import { paintFace } from './faceView.js';
 import { paintListRow, paintListHeader, applyNameFilter, carryFilter } from './listRow.js';
+import { openAddWindow } from './addWindow.js';
 
-export function renderContactsRoster(container, { contacts = [], unread = {}, t, onOpen, onAdd, resolvePictureFor = null, onBlocked = null, requests = [], onAccept = null, onIgnore = null, onBlock = null, questions = [], onQuestion = null } = {}) {
+export function renderContactsRoster(container, { contacts = [], unread = {}, t, onOpen, addWindow = null, onAddRow = null, onAddText = null, resolvePictureFor = null, onBlocked = null, requests = [], onAccept = null, onIgnore = null, onBlock = null, questions = [], onQuestion = null } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'contactsRoster.js');
   const carried = carryFilter(container, 'contacts');
   container.innerHTML = '';
   container.className = 'cc-contacts';
 
-  // THE HEADER, the same as Circles' (one row, one header): the title, the name filter, the add button. ONE way in
-  // (Frits 2026-11-20): a person's card, an invite or a bot's address — the pasted text says which
+  // THE HEADER, the same as Circles' (one row, one header): the title, the name filter, the one "+ Add". ONE way in
+  // (Frits 2026-11-20): a person's card, an invite or a bot's address — the pasted text says which. "+ Add" opens the
+  // window the manifest declares (Frits's point a, 2026-12-23: a window, not the bar in the list): the field with one
+  // "Add", and "Show my own card"
   const noneText = (query) => tr('circle.contacts.filter_none', { query });
   container.appendChild(paintListHeader({ list: 'contacts',
     title: tr('circle.contacts.title'),
@@ -30,7 +33,9 @@ export function renderContactsRoster(container, { contacts = [], unread = {}, t,
     filterHint: contacts.length ? tr('circle.contacts.filter_hint') : null,
     query: carried.query,
     onQuery: (q) => applyNameFilter(container, q, { noneText }),
-    actions: typeof onAdd === 'function' ? [{ label: tr('circle.contacts.add'), className: 'cc-contacts__add', role: 'add', onClick: () => onAdd() }] : [],
+    button: addWindow && typeof onAddText === 'function'
+      ? { label: tr(addWindow.buttonKey), className: 'cc-contacts__add', onPress: () => openAddWindow(addWindow, { t: tr, onRow: onAddRow, onText: onAddText }) }
+      : null,
   }));
 
   // THE REQUESTS (first messages from people not chosen): at the top, only when there is one. Open ones first, each with

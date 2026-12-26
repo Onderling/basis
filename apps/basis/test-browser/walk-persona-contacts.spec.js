@@ -13,7 +13,7 @@
 import { test, expect } from '@playwright/test';
 import { bootPeer, teardown, gotoCircles, log, sendDirectMessage, waitForContactMessageDetailed } from './peerHarness.js';
 import { addByLink } from './contactsWalk.js';
-import { fillFounderHandle } from './helpers.js';
+import { fillFounderHandle, openCircleAdd } from './helpers.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
 test.skip(!R1, 'needs PEER_TEST_RELAY');
@@ -55,7 +55,7 @@ test('persona on create · opbergen · the add sheet · the lens on the thread �
     await gotoCircles(A.page);
     const idsOf = async () => ((await call(A.page, 'pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId ?? c?.id));
     const before = new Set(await idsOf());
-    await A.page.locator('.circle-launcher__new').click();
+    await openCircleAdd(A.page, 'new');   // Make a circle: in the empty list, else in the "+ Add" window
     // who founds it is asked under "Geavanceerd" (the short path is name → review); opened, every step is walked
     await A.page.locator('[data-role="advanced"] > summary').click();
     const picker = A.page.locator('[data-testid="create-founder-persona"]');

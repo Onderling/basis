@@ -6,7 +6,7 @@
  *   PEER_TEST_PORT=5273 npx playwright test --project=no-relay test-browser/create-asks-kind.spec.js
  */
 import { test, expect } from '@playwright/test';
-import { fillFounderHandle } from './helpers.js';
+import { fillFounderHandle, openCircleAdd } from './helpers.js';
 
 test('the first step asks the kind; the purpose is the kind\'s sentence, changeable; the review shows both', async ({ page }) => {
   test.setTimeout(120_000);
@@ -14,7 +14,7 @@ test('the first step asks the kind; the purpose is the kind\'s sentence, changea
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
   await page.goto('/');
   await page.locator('[data-tab="circles"]').first().click();
-  await page.locator('.circle-launcher__new').click();
+  await openCircleAdd(page, 'new');   // Make a circle: in the empty list, else in the "+ Add" window
   await page.locator('.cc-wizard-input:visible').first().waitFor({ timeout: 15_000 });
   await page.locator('.cc-wizard-input:visible').nth(0).fill('Straat Test');
   await fillFounderHandle(page, 'anna');

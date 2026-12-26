@@ -17,8 +17,12 @@ const profile = read('CircleProfileScreen.js');
 describe('Contacts and Me on the phone', () => {
   it('ONE add button: pasted or scanned, routed as the Contacts add field, handed to the host\'s painters', () => {
     expect(contacts).not.toMatch(/contacts-add-person/);
-    expect(contacts).toMatch(/routeScan\(input, \{ for: 'contacts-add' \}\)/);
-    expect(contacts).toMatch(/forKind="contacts-add"/);
+    // the window the manifest declares; its field is the router's Contacts add field (shared addFieldVerdict)
+    expect(contacts).toMatch(/addWindowFor\(basisManifest, 'contacts'\)/);
+    expect(contacts).toMatch(/<AddWindow decl=\{addWindow\}/);
+    expect(contacts).toMatch(/forKind=\{addWindow\?\.field\?\.for \?\? 'contacts-add'\}/);
+    expect(read('AddWindow.js')).toMatch(/addFieldVerdict\(text, f\.for\)/);
+    expect(contacts).not.toMatch(/globalThis\.prompt|contacts-add-input/);
     expect(launcher).toMatch(/onRouted=\{onScan\}/);
   });
   it('the row line is the shared one', () => {

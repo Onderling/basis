@@ -122,12 +122,12 @@ test('O17 — does something posted on the noticeboard reach the other device?',
   const peers = await bootPeers(browser, 2);
   const [A, B] = peers;
   try {
-    // `createCircle` needs the LAUNCHER. The earlier run timed out on `.circle-launcher__new` with no
+    // `createCircle` needs the LAUNCHER. The earlier run timed out on the new-circle button with no
     // explanation, because nothing checked we were there first — a harness that cannot say where it is
     // reports a product failure for its own navigation.
     await gotoCircles(A.page);
-    const onLauncher = await A.page.locator('.circle-launcher__new').count();
-    log('A is on the launcher', onLauncher ? 'PASS' : 'BLOCKED', `new-circle button: ${onLauncher}`);
+    const onLauncher = await A.page.locator('.circle-launcher__title').count();
+    log('A is on the launcher', onLauncher ? 'PASS' : 'BLOCKED', `launcher title: ${onLauncher}`);
     test.skip(!onLauncher, 'not on the launcher — the wizard is unreachable from here');
 
     const p = await pair(A, B, { name: 'Bord Kring', re: /bord.?kring/i });

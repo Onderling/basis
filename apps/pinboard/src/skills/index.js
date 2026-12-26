@@ -3010,12 +3010,17 @@ export function buildSkills({
         });
         const mine = Array.isArray(rows) ? rows.find((m) => (m?.webid ?? m?.id) === from) : null;
         const exit = folded?.lastExit?.[from] ?? null;
-        return Array.isArray(rows) || exit ? { exit, onRoster: !!mine, admin: !!mine && isCircleAdmin(mine.role) } : null;
+        return Array.isArray(rows) || exit
+          ? { exit, onRoster: !!mine, admin: !!mine && isCircleAdmin(mine.role), ...(Array.isArray(rows) ? { members: rows.length } : {}) }
+          : null;
       };
+      const memberCounts = {};
       for (const gid of [...ids]) {
         let says = null;
         try { says = await kept(gid, from, () => saysOf(gid)); } catch { says = null; }
-        const { exit = null, onRoster = false, admin = false } = says ?? {};
+        const { exit = null, onRoster = false, admin = false, members = null } = says ?? {};
+        // the roster read above also says how many are in it: the list row's "N members" (none where no roster folded)
+        if (Number.isInteger(members)) memberCounts[gid] = members;
         // A CIRCLE WITH NO RULES ROW HERE (the Fairphone's nameless circle, 2026-11-30: its rules row and code gone with no
         // delete anywhere) is said once per start, with counts and admin yes/no only, never a row's content: the next
         // one is caught with its data. Its name, its invite's rules and a rules change all hang on that row.
@@ -3032,6 +3037,8 @@ export function buildSkills({
         circles: [...ids],
         // Names alongside the ids, so a shell never has to show an identifier where a name belongs.
         names: Object.fromEntries([...ids].filter((g) => names.has(g)).map((g) => [g, names.get(g)])),
+        // …and how many members each has (the folded roster), so a shell's row can say "N members"
+        memberCounts: Object.fromEntries([...ids].filter((g) => g in memberCounts).map((g) => [g, memberCounts[g]])),
         // …the circles this device's person LEFT — what a sibling that slept through the leave is told on connect…
         left,
         // …and the ones an admin removed them from, with their names: shown read-only until the person closes them.

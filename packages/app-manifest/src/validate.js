@@ -397,6 +397,52 @@ export function validateManifest(manifest, opts = {}) {
     }
   }
 
+  // The lists' "+ Add" windows — `manifest.addWindows`: per list (`id`), the header button's words, the window's title,
+  // an optional field (the text a person pastes: its purpose for the scan router and its words) and rows that open
+  // something (the NavItem shape plus an optional quiet line, `subKey`). Declared once so both shells paint the same
+  // window. Forward-additive: absent → none.
+  if (manifest.addWindows !== undefined) {
+    if (!Array.isArray(manifest.addWindows)) {
+      errors.push({ path: '/addWindows', message: 'addWindows must be an array if present' });
+    } else {
+      const windowIds = new Set();
+      manifest.addWindows.forEach((w, i) => {
+        const at = `/addWindows/${i}`;
+        if (!w || typeof w !== 'object' || Array.isArray(w)) { errors.push({ path: at, message: 'an add window must be an object' }); return; }
+        if (typeof w.id !== 'string' || w.id === '' || windowIds.has(w.id)) {
+          errors.push({ path: `${at}/id`, message: 'an add window needs a unique non-empty id' });
+        } else windowIds.add(w.id);
+        for (const k of ['buttonKey', 'titleKey']) {
+          if (typeof w[k] !== 'string' || w[k] === '') errors.push({ path: `${at}/${k}`, message: `addWindows[].${k} must be a non-empty string` });
+        }
+        if (w.field !== undefined) {
+          const f = w.field;
+          if (!f || typeof f !== 'object' || Array.isArray(f)) {
+            errors.push({ path: `${at}/field`, message: 'addWindows[].field must be an object if present' });
+          } else {
+            for (const k of ['for', 'leadKey', 'hintKey', 'submitKey']) {
+              if (typeof f[k] !== 'string' || f[k] === '') errors.push({ path: `${at}/field/${k}`, message: `addWindows[].field.${k} must be a non-empty string` });
+            }
+            if (f.scanKey !== undefined && (typeof f.scanKey !== 'string' || f.scanKey === '')) {
+              errors.push({ path: `${at}/field/scanKey`, message: 'addWindows[].field.scanKey must be a non-empty string if present' });
+            }
+          }
+        }
+        if (!Array.isArray(w.rows)) {
+          errors.push({ path: `${at}/rows`, message: 'addWindows[].rows must be an array' });
+        } else {
+          const rowIds = new Set();
+          w.rows.forEach((r, j) => {
+            validateNavItem(r, `${at}/rows/${j}`, manifest, errors, rowIds, strict);
+            if (r?.subKey !== undefined && (typeof r.subKey !== 'string' || r.subKey === '')) {
+              errors.push({ path: `${at}/rows/${j}/subKey`, message: 'an add window row subKey must be a non-empty string if present' });
+            }
+          });
+        }
+      });
+    }
+  }
+
   // Nav-chrome (the "+") — `manifest.plus`: where the "+" sits in the tab bar (`place`), the round buttons it opens
   // into (`dial`, NavItems in order), and which of them sits on the "+"'s own spot (`middle`: a dial id, or null for
   // none). Declared once so moving the "+" is a data change both shells follow. Forward-additive: absent → no "+".

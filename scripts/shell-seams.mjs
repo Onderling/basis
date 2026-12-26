@@ -25,6 +25,11 @@ export const SEAMS = Object.freeze([
   // row, still vouched for, and the audience round grants what the row shows. The box builds no key producer.
   // THE PERSONA PANEL TELLS LOADING FROM FAILED: both panels ask the shared `personaPanelState` (no model yet → the loading
   // word, a model not ok → "not available"). The box paints no persona panel.
+  // THE LISTS' "+ ADD" WINDOWS ARE THE DECLARED ONES: Circles and Contacts each open the window `manifest.addWindows`
+  // declares, read through the shared `addWindowFor`; a shell that lists its own rows drifts from the other. The box
+  // paints no list.
+  { id: 'lists-add-window-declared', shells: ['web', 'mobile'], pattern: /addWindowFor\(basisManifest, 'contacts'\)/, why: 'without it the Contacts "+ Add" is a window (or a bar) of the shell\'s own, and the two shells offer different ways in' },
+  { id: 'circles-add-window-declared', shells: ['web', 'mobile'], pattern: /addWindowFor\(basisManifest, 'circles'\)/, why: 'without it the Circles "+ Add" holds rows of the shell\'s own, and "Make a circle" or "I have an invitation" goes missing on one shell' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
   { id: 'left-address-never-let-in', shells: ['web', 'mobile'], pattern: /leftKeys: \(\) =>/, why: 'without it a lost phone can get the circle\'s new key back after a retire that was cut off' },
   // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the

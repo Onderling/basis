@@ -10,7 +10,9 @@ import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useTheme } from './themeContext.js';
 import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
-import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import ThemedTextInput from './ThemedTextInput.js';
+import Btn from './Btn.js';
+import { headerParts } from '../../../../basis/src/v2/uiParts.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 export const LIST_FACE_SIZE = 40;
 
@@ -56,25 +58,19 @@ export function ListRow({ row, face = null, tint = null, unreadLabel = null, onP
 }
 
 /**
- * The list's header: the title and the add buttons on one line, the name filter under them (absent `filterHint`:
- * no field, an empty list has nothing to find).
+ * The list's header: the title and at most ONE button (the list's "+ Add", which opens its window) on one line, the
+ * shared header's rule (`headerParts`, src/v2/uiParts.js), a quiet button; the name filter under them (absent
+ * `filterHint`: no field, an empty list has nothing to find). Web twin: paintListHeader (web/v2/listRow.js).
  */
-export function ListHeader({ title, actions = [], filterHint = null, query = '', onQuery, filterTestID }) {
+export function ListHeader({ title, button = null, filterHint = null, query = '', onQuery, filterTestID }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const parts = headerParts({ title, button: button ? { ...button, variant: 'quiet' } : null });
   return (
     <View style={styles.head}>
       <View style={styles.headTop}>
-        <Text style={styles.title}>{title}</Text>
-        {actions.length ? (
-          <View style={styles.acts}>
-            {actions.map((a) => (
-              <Pressable key={a.testID} style={styles.add} onPress={a.onPress} accessibilityRole="button" testID={a.testID}>
-                <Text style={styles.addText}>{a.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
+        <Text style={styles.title} numberOfLines={1}>{title}</Text>
+        {parts.button ? <Btn variant="quiet" label={parts.button.label} onPress={parts.button.onPress} testID={button.testID} /> : null}
       </View>
       {filterHint ? (
         <ThemedTextInput
@@ -107,8 +103,5 @@ const makeStyles = (theme) => StyleSheet.create({
   head: { marginBottom: 12, gap: 10 },
   headTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingRight: PERSONA_BUTTON_SIDE_CLEARANCE },
   title: { fontFamily: theme.font.serif, fontSize: 22, fontWeight: '600', color: theme.color.ink, flexShrink: 1 },
-  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end', flexShrink: 1 },
-  add: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: theme.radius?.md ?? 8, borderWidth: 1, borderColor: theme.color.accent },
-  addText: { fontSize: 13, fontWeight: '600', color: theme.color.accent },
   filter: { fontSize: 14, paddingVertical: 9, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius?.md ?? 8, color: theme.color.ink, backgroundColor: theme.color.card },
 });

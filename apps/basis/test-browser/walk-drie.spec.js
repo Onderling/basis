@@ -69,7 +69,7 @@ test('de wandeling met drie — A maakt, B is de basis, C komt en gaat', async (
   // script starts, and say which one never painted rather than fail three steps later on an empty page.
   for (const p of all) {
     p.page.on('console', (m) => { const t = m.text(); if (/error|failed|refused/i.test(t)) console.log(`[${p.label} console!] ${t.slice(0, 200)}`); });
-    const launcher = () => p.page.locator('.circle-launcher__join').first().waitFor({ state: 'visible', timeout: 45_000 }).then(() => true).catch(() => false);
+    const launcher = () => p.page.locator('.circle-launcher__title').first().waitFor({ state: 'visible', timeout: 45_000 }).then(() => true).catch(() => false);
     let up = await launcher();
     if (!up) {
       // Seen on the real relay (2026-09-14): one of three pages loaded nothing at all — no console
@@ -95,8 +95,8 @@ test('de wandeling met drie — A maakt, B is de basis, C komt en gaat', async (
 
     // ── 2 · B wordt lid ───────────────────────────────────────────────────────────────────────
     await gotoCircles(B.page);
-    // A real relay makes the phone's boot longer; the launcher's join button is the sign it is there.
-    await B.page.locator('.circle-launcher__join').first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
+    // A real relay makes the phone's boot longer; the launcher's title is the sign it is there.
+    await B.page.locator('.circle-launcher__title').first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
     await snap(B.page, '2-launcher-B');
     const invite1 = await getInvite(A.page, '2-uitnodiging-A');
     expect(invite1, 'A kon geen uitnodiging tonen').toBeTruthy();
@@ -142,7 +142,7 @@ test('de wandeling met drie — A maakt, B is de basis, C komt en gaat', async (
 
     // ── 4 · C komt erbij — en de basis mag niet breken ────────────────────────────────────────
     await gotoCircles(C.page);
-    await C.page.locator('.circle-launcher__join').first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
+    await C.page.locator('.circle-launcher__title').first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
     // The same code first (it holds to the ceiling); a fresh one if it is refused.
     let joinC = await joinFromInvite(C.page, invite1, { handle: 'cee', tag: '4-word-lid-C' });
     if (!joinC.joined) {

@@ -6,7 +6,7 @@
  *   PEER_TEST_PORT=5273 npx playwright test --project=no-relay test-browser/create-every-axis.spec.js
  */
 import { test, expect } from '@playwright/test';
-import { fillFounderHandle } from './helpers.js';
+import { fillFounderHandle, openCircleAdd } from './helpers.js';
 
 test.setTimeout(180_000);
 
@@ -23,7 +23,7 @@ test("every axis the person changes is the policy the circle gets", async ({ pag
   await page.goto('/');
   await page.waitForFunction(() => typeof window.onderlingCall === 'function', null, { timeout: 60_000 });
   await page.locator('[data-tab="circles"]').first().click();
-  await page.locator('.circle-launcher__new').click();
+  await openCircleAdd(page, 'new');   // Make a circle: in the empty list, else in the "+ Add" window
   await page.locator('.cc-wizard-input:visible').first().waitFor({ timeout: 15_000 });
   await page.locator('.cc-wizard-input:visible').nth(0).fill(NAME);
   await fillFounderHandle(page, 'anna');

@@ -109,4 +109,14 @@ async function tapAlertButton(word, ms = 20_000) {
  */
 const adbSerial = () => process.env.ANDROID_SERIAL || process.env.DETOX_ADB_NAME || null;
 
-module.exports = { adbSerial, tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };
+/**
+ * A row of the Circles "+ Add" window (`new`: Make a circle, `join`: I have an invitation): in the empty list itself,
+ * else behind the header's one "+ Add" (testID launcher-add).
+ */
+async function tapCircleAdd(id, ms = 30_000) {
+  const row = by.id(`add-circles-${id}`);
+  if (!(await isVisible(row))) await tapSoon(by.id('launcher-add'), ms);
+  await tapSoon(row, ms);
+}
+
+module.exports = { tapCircleAdd, adbSerial, tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };

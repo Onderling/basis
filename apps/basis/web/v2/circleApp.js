@@ -210,6 +210,7 @@ import { sealBoardWrites } from '../../src/v2/sealedBoardCall.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel } from '../../src/v2/personaPanel.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '../../src/v2/plusDial.js';
+import { addWindowFor } from '../../src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
 import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
@@ -3278,6 +3279,15 @@ function runPlusTarget(button) {
   views[target?.to]?.();
 }
 
+/** A "+ Add" window row's declared target (manifest `addWindows`): an op through the waist, or the view this shell
+ *  paints for its nav name — the same views the Today card's doors and the "+" open. */
+function runAddRow(row) {
+  const target = row?.target;
+  if (target?.kind === 'op') { Promise.resolve(rawCallSkill('basis', target.opId, {})).catch(() => {}); return; }
+  const views = { createCircle: () => createCircle(), joinCircle: () => showJoinCircle(), shareContact: () => showShareMyContact() };
+  views[target?.to]?.();
+}
+
 // THE PERSONA BUTTON — top-right on every tab: the persona's picture or initials; a tap opens the person's own editor.
 // Loaded once (and again after the editor closes); every tab repaints the one element.
 let _personaButton = null;          // { name, initials, picture } from the shared loader
@@ -3428,11 +3438,11 @@ async function showContacts() {
     },
     // the people this device blocks (once a door on My data): at the foot of Contacten
     onBlocked: showBlocked,
-    // ONE add button: the pasted text goes through the one router as the Contacts add field (a card, an invite, a bot)
-    onAdd: () => {
-      const input = (globalThis.prompt?.(t('circle.contacts.add_prompt')) || '').trim();
-      if (input) takeScannedText(input, { for: 'contacts-add' });
-    },
+    // ONE "+ Add", its window declared in the manifest (`addWindows`): the pasted text goes through the one router as
+    // the Contacts add field (a card, an invite, a bot); "Show my own card" opens the share-my-card view
+    addWindow: addWindowFor(basisManifest, 'contacts'),
+    onAddRow: runAddRow,
+    onAddText: ({ text }) => takeScannedText(text, { for: addWindowFor(basisManifest, 'contacts')?.field?.for ?? null }),
   });
 }
 
@@ -4266,8 +4276,9 @@ function paintLauncher() {
     onStartOver:  () => openStartOverPage(),
     t,
     onOpenCircle: showDetail,
-    onNewCircle:  createCircle,
-    onJoinCircle: showJoinCircle,
+    // the one "+ Add" and its window (manifest `addWindows`): "Make a circle", "I have an invitation"
+    addWindow:    addWindowFor(basisManifest, 'circles'),
+    onAddRow:     runAddRow,
     onPin:        onPinCircle,
     onMute:       onMuteCircle,
     onSettings:   (id) => showSettings(id),

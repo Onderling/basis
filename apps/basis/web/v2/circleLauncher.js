@@ -13,6 +13,7 @@ import { splitBySight, SIGHT } from '../../src/v2/circleSight.js';
 import { bootFailureNotice, storedValueRefusedNotice } from '../../src/v2/bootFailure.js';
 import { circleRowView } from '../../src/v2/listRows.js';
 import { paintListRow, paintListHeader, applyNameFilter, carryFilter } from './listRow.js';
+import { openAddWindow, addRows } from './addWindow.js';
 
 // β.3 — fixed display order for circle-kind section headers; anything not in
 // this list is bucketed under 'other' (last).  Mirrors the values produced by
@@ -35,8 +36,10 @@ export function renderCircleLauncher(container, {
   pinnedMap = {},
   t,
   onOpenCircle,
-  onNewCircle,
-  onJoinCircle,   // OBJ-2 — join an existing circle from an invite (scan/paste)
+  // the list's "+ Add" window, as the manifest declares it (`addWindowFor(manifest, 'circles')`: "Make a circle", "I have
+  // an invitation"), and what a tap on one of its rows does (`onAddRow(row)`, the host runs the row's target)
+  addWindow = null,
+  onAddRow = null,
   // β.5 — per-tile context-menu callbacks.  When absent, right-click is
   // a no-op (so headless usage / tests that don't pass handlers still
   // behave).  Every handler is `(circleId) => void`.
@@ -74,23 +77,19 @@ export function renderCircleLauncher(container, {
   container.innerHTML = '';
   container.classList.add('circle-launcher');
 
-  // THE HEADER, the same as Contacts' (one row, one header): the title, the name filter, and "Make a circle" and
-  // "I have an invitation" in the same place whatever the number of circles (Frits 2026-11-27). Not while loading.
+  // THE HEADER, the same as Contacts' (one row, one header): the title, the name filter, and ONE "+ Add" that opens the
+  // window with "Make a circle" and "I have an invitation" (Frits's point b, 2026-12-23: the two stacked buttons sat
+  // awkwardly), in the same place whatever the number of circles. Not while loading.
   const anyRow = circles.length + removedCircles.length > 0;
   const noneText = (query) => tr('circle.launcher.filter_none', { query });
-  const actions = loading ? [] : [
-    { label: tr('circle.vandaag.onboarding_begin_create'), className: 'circle-launcher__new', role: 'new', onClick: () => { if (typeof onNewCircle === 'function') onNewCircle(); } },
-    ...(typeof onJoinCircle === 'function'
-      ? [{ label: tr('circle.vandaag.onboarding_begin_join'), className: 'circle-launcher__join', role: 'join', onClick: () => onJoinCircle() }]
-      : []),
-  ];
+  const canAdd = Boolean(addWindow) && typeof onAddRow === 'function';
   container.appendChild(paintListHeader({ list: 'circles',
     title: tr('circle.title'),
     titleClass: 'circle-launcher__title',
     filterHint: !loading && anyRow ? tr('circle.launcher.filter_hint') : null,
     query: carried.query,
     onQuery: (q) => applyNameFilter(container, q, { noneText }),
-    actions,
+    button: loading || !canAdd ? null : { label: tr(addWindow.buttonKey), className: 'circle-launcher__add', onPress: () => openAddWindow(addWindow, { t: tr, onRow: onAddRow }) },
   }));
 
   // β.1 — top-row Stream/Availability/Hop/Nearby/My-things buttons removed;
@@ -158,6 +157,13 @@ export function renderCircleLauncher(container, {
     empty.className = 'circle-launcher__empty';
     empty.textContent = tr('circle.empty');
     container.appendChild(empty);
+    // with no circle yet, the window's two choices stand in the empty list itself: a newcomer needs no extra tap
+    if (canAdd) {
+      const rows = document.createElement('div');
+      rows.className = 'circle-launcher__add-rows';
+      for (const row of addRows(addWindow, { t: tr, onRow: onAddRow })) rows.appendChild(row);
+      container.appendChild(rows);
+    }
   }
 
   // OPBERGEN — what is out of sight folds away below the list (shown · put away · not on this device, one fact).

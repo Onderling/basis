@@ -4407,4 +4407,4 @@ Amends 2026-07-14 (a persona inherits contacts and circle memberships), 2026-07-
 and pods"), 2026-10-31 (one address per persona per circle: an NKN member has one address in all its circles) and 2026-11-12 (one
 block list per device). Sharpens 2026-11-14.
 
-Limits for a person: unchanged until it is built
+Limits for a person: unchanged

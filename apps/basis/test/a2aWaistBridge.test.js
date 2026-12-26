@@ -50,35 +50,35 @@ describe('the A2A bridge — a peer invokes a declared op through the waist', ()
   it('refuses a token-less call: reaching the agent is not authority to act as it', async () => {
     const { owner, caller } = await ownerAndCaller();
     await expect(
-      owner.policyEngine.checkInbound({ peerPubKey: caller.pubKey, skillId: 'params.set-param' }),
+      owner.policyEngine.checkInbound({ peerPubKey: caller.pubKey, skillId: 'params.setAppearance' }),
       'a token-less caller reached a declared op',
     ).rejects.toMatchObject({ code: 'NO_TOKEN' });
   }, 120_000);
 
   it('admits a granted call AND the waist actually runs — the value changes', async () => {
     const { A, owner, caller } = await ownerAndCaller();
-    const token = await grantFor(A, caller, 'params.set-param');
+    const token = await grantFor(A, caller, 'params.setAppearance');
     await A.sa.trust?.setTier?.(owner.identity.pubKey, 'trusted');   // the token's issuer must be trusted
 
     await expect(owner.policyEngine.checkInbound({
-      peerPubKey: caller.pubKey, skillId: 'params.set-param', token,
+      peerPubKey: caller.pubKey, skillId: 'params.setAppearance', token,
     })).resolves.toMatchObject({ allowed: true });
 
     // Past the gate, the registered handler is the waist. THIS is the bridge: not that dispatch resolved,
     // but that the op did what it says.
-    const skill = owner.skills.get('params.set-param');
+    const skill = owner.skills.get('params.setAppearance');
     expect(skill, 'the declared op was never registered as a kernel skill').toBeTruthy();
-    await skill.handler({ parts: [DataPart({ key: 'display.theme', value: 'dark' })] });
+    await skill.handler({ parts: [DataPart({ mode: 'dark' })] });
     expect(A.getParamValue('display.theme'), 'the gate opened but the waist never ran').toBe('dark');
   }, 120_000);
 
   it('a token for ONE op does not admit another — scoping is the token’s job', async () => {
     const { A, owner, caller } = await ownerAndCaller();
-    const token = await grantFor(A, caller, 'params.set-param');
+    const token = await grantFor(A, caller, 'params.setAppearance');
     await A.sa.trust?.setTier?.(owner.identity.pubKey, 'trusted');
     await expect(
       owner.policyEngine.checkInbound({ peerPubKey: caller.pubKey, skillId: 'params.get-param', token }),
-      'a token minted for set-param admitted get-param',
+      'a token minted for setAppearance admitted get-param',
     ).rejects.toMatchObject({ code: 'INVALID_TOKEN' });
   }, 120_000);
 

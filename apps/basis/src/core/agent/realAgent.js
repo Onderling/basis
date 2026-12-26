@@ -146,6 +146,7 @@ import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
 import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast, decidesForOthers } from '../../v2/governanceAppWiring.js';
 import { contentCutOn } from '../../v2/retiredContentCut.js';
+import { heavyConnectionOps } from '../../v2/connectionCeiling.js';
 import { makeRulesUpdateEmitter } from '../../v2/rulesUpdateLane.js';
 // …and the circle POLICY, the same way: a signed statement on the governance lane, caught up by joiners.
 import { makePolicyUpdateEmitter, denyWinsMerge, POLICY_UPDATE_KIND } from '../../v2/policyUpdateLane.js';
@@ -10168,7 +10169,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         const grants = set ? (await set.ready, set.grants) : (await surfaceGrantsReady, surfaceGrants);
         return connectionCircleRefusal({ entry: grants.activeEntryOf(token?.id), manifest, op, args });
       };
-      const skills = renderA2A(opts.a2aManifests, { callSkill }, { refuseCall });
+      const skills = renderA2A(opts.a2aManifests, { callSkill }, { refuseCall, never: heavyConnectionOps(opts.a2aManifests) });
       for (const def of skills) chatAgent.skills.register(def.id, def.handler, def);
       console.info(`[a2a] ${skills.length} declared ops exposed to peers (token-gated)`);
     } catch (e) {

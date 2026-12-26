@@ -87,13 +87,13 @@ describe('grants lane over a real relay — paired on the phone, revoked for the
     const act = async (node, token) => {
       await trustForGrant(node.agent, V.pubKey);
       return actAsConnection(node.agent, {
-        callerPubKey: V.pubKey, opId: 'params.set-param',
-        args: { key: 'display.theme', value: 'dark' }, token: token?.toJSON?.() ?? token,
+        callerPubKey: V.pubKey, opId: 'params.setAppearance',
+        args: { mode: 'dark' }, token: token?.toJSON?.() ?? token,
       });
     };
 
     const grant = await P.agent.callSkill('household', 'grantSurface', {
-      viewPubKey: V.pubKey, ops: ['params.set-param'], label: 'hallway screen',
+      viewPubKey: V.pubKey, ops: ['params.setAppearance'], label: 'hallway screen',
     });
     expect(grant.ok).toBe(true);
 

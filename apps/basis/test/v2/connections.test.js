@@ -13,9 +13,10 @@ import {
 } from '../../src/v2/connections.js';
 
 const MANIFESTS = [
-  { appId: 'params', operations: [{ id: 'set-param', title: 'Instelling wijzigen' }, { id: 'get-param' }] },
+  // each act says what it writes: one that does not has no weight, and is not offered
+  { appId: 'params', operations: [{ id: 'setAppearance', title: 'Uiterlijk wijzigen', verb: 'update', writes: { scope: 'person', what: 'preference' } }, { id: 'get-param', verb: 'list' }] },
   { appId: 'household', operations: [
-    { id: 'addTask', title: 'Taak toevoegen' },
+    { id: 'addTask', title: 'Taak toevoegen', verb: 'add', writes: { scope: 'circle', what: 'content' } },
     { id: 'revealOwnerPhrase' }, { id: 'enrollDevice' }, { id: 'revokeDevice' },
     { id: 'grantSurface' }, { id: 'revokeSurface' }, { id: 'listSurfaceGrants' },
   ] },
@@ -24,7 +25,7 @@ const MANIFESTS = [
 describe('the DO menu is the manifest, minus what would break the boundary', () => {
   it('offers the manifests own ops', () => {
     const ids = connectionOpChoices({ manifests: MANIFESTS }).map((r) => r.id);
-    expect(ids).toContain('params.set-param');
+    expect(ids).toContain('params.setAppearance');
     expect(ids).toContain('household.addTask');
   });
 
@@ -42,7 +43,7 @@ describe('the DO menu is the manifest, minus what would break the boundary', () 
 
   it('carries the manifest label where there is one, and falls back to the op id', () => {
     const byId = new Map(connectionOpChoices({ manifests: MANIFESTS }).map((r) => [r.id, r]));
-    expect(byId.get('params.set-param').label).toBe('Instelling wijzigen');
+    expect(byId.get('params.setAppearance').label).toBe('Uiterlijk wijzigen');
     expect(byId.get('params.get-param').label).toBe('get-param');
   });
 });
@@ -61,20 +62,20 @@ describe('the SEE menu is the circles, plus device settings', () => {
 describe('compiling the two tick-lists', () => {
   it('turns picks into grantSurface args', () => {
     expect(compileConnectionGrant({
-      viewPubKey: 'V', ops: ['params.set-param'], sections: ['fam', DEVICE_SECTION], label: 'tablet',
+      viewPubKey: 'V', ops: ['params.setAppearance'], sections: ['fam', DEVICE_SECTION], label: 'tablet',
     })).toEqual({
-      viewPubKey: 'V', ops: ['params.set-param'],
+      viewPubKey: 'V', ops: ['params.setAppearance'],
       reads: { circles: ['fam'], device: true }, label: 'tablet',
     });
   });
 
   it('acting-only is a real shape: no sections → reads null, and NO lane is written', () => {
-    const args = compileConnectionGrant({ viewPubKey: 'V', ops: ['params.set-param'], sections: [] });
+    const args = compileConnectionGrant({ viewPubKey: 'V', ops: ['params.setAppearance'], sections: [] });
     expect(args.reads).toBe(null);
   });
 
   it('every circle ticked is all circles, on purpose (the ones ticked beside it say nothing more)', () => {
-    const args = compileConnectionGrant({ viewPubKey: 'V', ops: ['params.set-param'], sections: [ALL_CIRCLES_SECTION, 'fam'] });
+    const args = compileConnectionGrant({ viewPubKey: 'V', ops: ['params.setAppearance'], sections: [ALL_CIRCLES_SECTION, 'fam'] });
     expect(args.reads).toEqual({ circles: '*', device: false });
   });
 
@@ -91,7 +92,7 @@ describe('compiling the two tick-lists', () => {
 describe('the two columns a person actually reads', () => {
   it('names circles instead of showing ids, and counts the ops', () => {
     const [row] = connectionRows({
-      surfaces: [{ viewPubKey: 'VVVVVVVVVVVV', label: 'tablet', ops: ['params.set-param'], reads: { circles: ['fam'], device: false } }],
+      surfaces: [{ viewPubKey: 'VVVVVVVVVVVV', label: 'tablet', ops: ['params.setAppearance'], reads: { circles: ['fam'], device: false } }],
       circles: [{ id: 'fam', name: 'Thuis' }],
     });
     expect(row.sees.circles).toEqual(['Thuis']);

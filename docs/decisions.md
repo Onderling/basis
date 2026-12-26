@@ -4346,3 +4346,25 @@ reach it before the removal is named with the rest, and counts. When no earlier 
 stays until an admin's next. An item an admin's forged act had already changed or removed here is not put back.
 
 Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-26 — A connection does no heavy act, until there is a yes per act (a stopgap; Frits agreed to one 2026-12-25, the coordinator ruled the shape)
+
+**Status:** built with this entry. It goes when an act can ask its person first.
+
+**Context:** a connected screen acts for its person without them at hand. Of the 77 acts its form offered, 13 weigh 5 or 6: any
+setting, putting settings back from the pod, an invite (also as admin), pausing or archiving a circle, a task grant. None
+asked for a yes, on any shell.
+
+**Decision:** an act above weight 3 (`opWeight`), or one that states no weight, is no connection's. The form does not offer it, and
+the person's own device refuses it before a token is read, so a grant made earlier does not reach it either. One function
+answers both (`connectionCeiling.js`), from the weight and not from a list of names, so a new heavy act is out by itself.
+
+**Alternatives:** *a yes per act now:* the better end, and it needs a question on the person's device that no shell has yet.
+*A list of names:* the next heavy act is missed. *Off the form only:* another version of the app would still ask, and be answered.
+
+**Limits, named:** a connected screen changes no setting, only how the app looks. An older grant still lists the act it can no
+longer do. The household bot's screens are held to a person's role, not to this.
+
+Limits for a person: changed, What a connected screen may not do

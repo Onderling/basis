@@ -120,7 +120,7 @@ describe('journey 13 — what scope a grant actually has', () => {
       }
     };
 
-    await dev1.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.set-param'], label: 'tablet' });
+    await dev1.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.setAppearance'], label: 'tablet' });
     expect((await dev1.callSkill('household', 'listSurfaceGrants', {})).surfaces).toHaveLength(1);
     await carryLane(dev1, dev2);
     expect(
@@ -145,7 +145,7 @@ describe('journey 14 — the three layers agree', () => {
     const A = await createRealHouseholdAgent({ a2aManifests: CONNECTION_MANIFESTS, seedHousehold: false, settingsDataSource: memoryDataSource() });
     await A.surfaceGrantsReady();
 
-    const ops = ['params.set-param', 'params.get-param'];
+    const ops = ['params.setAppearance', 'params.get-param'];
     const granted = await A.callSkill('household', 'grantSurface', {
       viewPubKey: view.pubKey, ops, reads: { circles: ['fam'] }, label: 'tablet',
     });
@@ -170,11 +170,11 @@ describe('journey 16 — a grant that has expired', () => {
 
     // ~4ms of life. Expiry is a property of the TOKEN, so no registry state is involved.
     const granted = await A.callSkill('household', 'grantSurface', {
-      viewPubKey: view.pubKey, ops: ['params.set-param'], expiresInDays: 0.00000005,
+      viewPubKey: view.pubKey, ops: ['params.setAppearance'], expiresInDays: 0.00000005,
     });
     await new Promise((r) => setTimeout(r, 30));
     const res = await actor(A, view).act({
-      group: 'params', op: 'set-param', args: { key: 'display.theme', value: 'dark' }, token: granted.tokens[0],
+      group: 'params', op: 'setAppearance', args: { mode: 'dark' }, token: granted.tokens[0],
     });
     expect(res, 'an expired grant must stop working by itself').toEqual({ ok: false, code: 'bad-token' });
   }, 60_000);
@@ -199,10 +199,10 @@ describe('journey 17 — a device ceremony and a connection in one account', () 
     // A connection, paired and working.
     const view = await AgentIdentity.generate(new VaultMemory());
     const granted = await A.callSkill('household', 'grantSurface', {
-      viewPubKey: view.pubKey, ops: ['params.set-param'], label: 'tablet',
+      viewPubKey: view.pubKey, ops: ['params.setAppearance'], label: 'tablet',
     });
     expect((await actor(A, view).act({
-      group: 'params', op: 'set-param', args: { key: 'display.theme', value: 'dark' }, token: granted.tokens[0],
+      group: 'params', op: 'setAppearance', args: { mode: 'dark' }, token: granted.tokens[0],
     })).ok).toBe(true);
 
     // ACT ONE — a DEVICE revocation ceremony (the phrase-proven one, for some other device).
@@ -211,7 +211,7 @@ describe('journey 17 — a device ceremony and a connection in one account', () 
 
     // …and the connection is untouched. A device ceremony is not a connection ceremony.
     const stillActs = await actor(A, view).act({
-      group: 'params', op: 'set-param', args: { key: 'display.theme', value: 'light' }, token: granted.tokens[0],
+      group: 'params', op: 'setAppearance', args: { mode: 'light' }, token: granted.tokens[0],
     });
     expect(stillActs.ok, 'revoking a device silently broke the connection').toBe(true);
     expect(A.getParamValue('display.theme')).toBe('light');
@@ -226,7 +226,7 @@ describe('journey 17 — a device ceremony and a connection in one account', () 
     // distinguish them; losing that distinction on the wire is a gain, and what matters here is
     // unchanged: after unpairing, the connection cannot act.
     expect((await actor(A, view).act({
-      group: 'params', op: 'set-param', args: { key: 'display.theme', value: 'dark' }, token: granted.tokens[0],
+      group: 'params', op: 'setAppearance', args: { mode: 'dark' }, token: granted.tokens[0],
     }))).toEqual({ ok: false, code: 'bad-token' });
 
     expect((await A.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic, 'unpairing disturbed the owner root').toBe(phrase);

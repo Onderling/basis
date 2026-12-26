@@ -206,7 +206,7 @@ import { renderCircleProfile } from './circleProfile.js';
 import { renderProfileBasics } from './profileBasics.js';
 import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
-import { sealBoardWrites } from '../../src/v2/sealedBoardCall.js';
+import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel } from '../../src/v2/personaPanel.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '../../src/v2/plusDial.js';
@@ -2209,6 +2209,12 @@ function getCircleMediaComposition(circleId, policy) {
   }
   return circleMediaCompositions.get(circleId);
 }
+
+// what a board write is sealed with, and an arriving post opened with: this device's policies, keys and media
+const boardSeal = {
+  policyOf: (cid) => policyStore.get(cid), strategyFor: getCircleSealStrategy, t,
+  mediaFor: async (cid, p) => { const c = await getCircleMediaComposition(cid, p); return c?.mediaGateway ? { mediaGateway: c.mediaGateway, localActor: LOCAL_ACTOR, t } : null; },
+};
 
 // media P-live — compose the circle's sealed-media gateway. When a blob-gate edge is
 // CONFIGURED (VITE_CIRCLE_MEDIA_EDGE_URL) and this device has a signing identity, go
@@ -10842,10 +10848,7 @@ async function boot() {
       // basis's ops reach the waist from here on: the drawer's rows, and anything else that dispatches
       // `callSkill('basis', …)`, now land in the table below instead of the agent's bare default.
       // every write to a circle's board is sealed (or refused) here, whichever door it came through
-      rawCallSkill = withCalendarOutbound(sealBoardWrites(agent.callSkill, {
-        policyOf: (cid) => policyStore.get(cid), strategyFor: getCircleSealStrategy, t,
-        mediaFor: async (cid, p) => { const c = await getCircleMediaComposition(cid, p); return c?.mediaGateway ? { mediaGateway: c.mediaGateway, localActor: LOCAL_ACTOR, t } : null; },
-      }), {
+      rawCallSkill = withCalendarOutbound(sealBoardWrites(agent.callSkill, boardSeal), {
         sendPeer: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
         // transport-NEUTRAL: true if NKN OR relay is up (sendPeerMessage routes
         // over whichever; keying on peer.status alone wrongly skips on relay).
@@ -10979,6 +10982,7 @@ async function boot() {
         sharedWithMeStore,
         // a noticeboard post from another member lands through the items lane; the hook bridges it into pinboard's index
         noticeboardLanded: true,
+        openPost: boardPostOpener(boardSeal),   // a sealed post is matched, and named, by its words
         t,   // a match's notification is stored worded
         getMatchDeclines: () => matchDeclines.read(),   // a label I stopped does not notify
         addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away

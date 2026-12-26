@@ -203,6 +203,24 @@ describe('slice 3b — recipientKeys reach the seal; sealItem round-trips with u
     const opened = await unsealItem(sealed, (t) => (t.startsWith('S:') ? t.slice(2) : t));
     expect(opened).toEqual(item);
   });
+
+  it('words inside a list or a nested field are sealed too: labels, tags, a preview, the photo of a post', async () => {
+    const item = {
+      id: 'abc', type: 'request', text: 'ladder', dueAt: 5, done: false, none: null,
+      requiredSkills: ['ladder'], tags: ['ladder', 'tools'],
+      source: { from: 'ladder-anna', driverSignature: { text: 'ladder', tags: ['ladder'] }, attachments: [{ name: 'ladder.jpg', width: 3 }] },
+    };
+    const before = JSON.stringify(item);
+    const sealed = await sealItem(item, (t) => `S:${[...t].reverse().join('')}`);
+    expect(JSON.stringify(sealed), 'a word of the item is readable beside the sealed text').not.toMatch(/ladder|tools/);
+    expect(sealed).toMatchObject({ id: 'abc', type: 'request', dueAt: 5, done: false, none: null });
+    expect(JSON.stringify(item), 'the stored item is not changed').toBe(before);
+    expect(await unsealItem(sealed, (t) => (t.startsWith('S:') ? [...t.slice(2)].reverse().join('') : t))).toEqual(item);
+  });
+
+  it('a nested field sealed to somebody else still throws: nothing is half opened', async () => {
+    await expect(unsealItem({ id: 'a', tags: ['S:x'] }, (t) => { if (t.startsWith('S:')) throw new Error('not a recipient'); return t; })).rejects.toThrow('not a recipient');
+  });
 });
 
 describe('shareIntoAudience — memory path unchanged when no onShare', () => {

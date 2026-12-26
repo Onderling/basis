@@ -28,6 +28,7 @@ import { pinboardManifest } from '@onderling-app/pinboard/manifest';
 import { PINBOARD_OP_ALIAS } from './pinboardOpAliases.js';
 import { memberLabelFor } from './circleStream.js';
 import { SOMEONE_LABEL_KEY } from './personLabel.js';
+import { isSealed } from '@onderling/pod-client/sealing';
 import { SEALED_KEY_NOT_READY, sealWithNewest } from './keyEventStore.js';
 import { gateRefusalKey } from './circleActGate.js';
 import { RESTART_REQUIRED_CODE } from './restartRequired.js';
@@ -85,11 +86,35 @@ export function keepForCircle(item, circleId) {
   return hint === circleId;
 }
 
-/** Open a list item's sealed `text`/`label` for a current recipient. A non-sealed body
+const strings = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x);
+
+/** The write's word-made fields as one sealed string, taken off the args; args with none are returned as they are. */
+async function sealLabels(args, seal) {
+  const made = Object.fromEntries(SEALED_WITH_THE_WORDS.filter((k) => (Array.isArray(args[k]) ? args[k].length : args[k])).map((k) => [k, args[k]]));
+  if (!Object.keys(made).length) return args;
+  const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !SEALED_WITH_THE_WORDS.includes(k)));
+  return { ...rest, requiredSkills: [await seal(JSON.stringify(made))] };
+}
+
+/** An item's sealed labels put back where the matcher and the board read them; none when this device cannot open them. */
+function openLabels(it, strategy) {
+  if (!Array.isArray(it?.requiredSkills) || !it.requiredSkills.some(isSealed)) return it;
+  try {
+    const { requiredSkills = [], skillTags, tags, skill, categoryId, driverSignature } = JSON.parse(strategy.open(it.requiredSkills[0]));
+    const all = [...strings(skillTags), ...strings(tags), ...strings(skill)];
+    return {
+      ...it, requiredSkills: strings(requiredSkills),
+      source: { ...it.source, ...(all.length ? { skillTags: all } : {}), ...(categoryId ? { categoryId } : {}), ...(driverSignature ? { driverSignature } : {}) },
+    };
+  } catch { return { ...it, requiredSkills: [] }; }
+}
+
+/** Open a list item's sealed `text`/`label` and its labels for a current recipient. A non-sealed body
  *  passes straight through (envelope.open is a no-op on plaintext); a body we can't open
  *  (not a recipient / stale key) is left as-is rather than dropped. */
 export function openItemText(it, strategy) {
   if (!it || typeof it.text !== 'string' || !it.text) return it;
+  it = openLabels(it, strategy);
   try {
     const opened = strategy.open(it.text);
     return opened === it.text ? it : { ...it, text: opened, label: opened };
@@ -229,6 +254,11 @@ function returnedRefusalKey(result) {
   return scopedWriteFailureKey({ message: typeof result.error === 'string' ? result.error : code });
 }
 
+/** What a board write carries that is made from its words: labels, category, match signature. Readable beside a sealed text
+ *  they give the text away, so they are sealed with it: ONE sealed string, carried as the post's only required skill
+ *  (`sealLabels`), opened again by `openItemText`. An argument on no list fails sealedBoardCall.test.js. */
+export const SEALED_WITH_THE_WORDS = Object.freeze(['requiredSkills', 'skillTags', 'tags', 'skill', 'categoryId', 'driverSignature']);
+
 /** The mark a write carries once its words and pictures are sealed, so the shell's own call does not seal them again. A
  *  symbol: it travels with a copy of the args and never onto the wire. */
 const SEALED_WRITE = Symbol('sealed board write');
@@ -249,7 +279,7 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
       && (SCOPED_WRITE_OPS.has(opId) || SCOPED_LIST_OPS.has(opId)))
       ? await Promise.resolve().then(() => getSealStrategy(live)).catch(() => null) : null;
     if (SCOPED_WRITE_OPS.has(opId)) {
-      const scoped = { ...args };
+      let scoped = { ...args };
       if (scoped.groupId == null) scoped.groupId = circleId;   // don't clobber an explicit scope
       // Any scoped write's body is sealed at rest for a sealed circle — a post, an announcement, the next
       // kind — keyed on the ARG, not on the op's name (an announcement used to slip through unsealed).
@@ -261,7 +291,9 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
       if (strategy && typeof scoped.text === 'string' && scoped.text) {
         // a strategy kept from before a rotation refuses; the getter is asked once more and the text is sealed under
         // the newest version (sealWithNewest)
-        scoped.text = await sealWithNewest(strategy, scoped.text, () => getSealStrategy(live));
+        const seal = (words) => sealWithNewest(strategy, words, () => getSealStrategy(live));
+        scoped = await sealLabels(scoped, seal);
+        scoped.text = await seal(scoped.text);
         scoped[SEALED_WRITE] = true;
       }
       if (Array.isArray(scoped.attachments) && scoped.attachments.length) {

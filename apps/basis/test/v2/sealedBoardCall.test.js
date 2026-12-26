@@ -3,8 +3,8 @@
  * whichever door it came through; the board's own screen, which seals before it calls, is not sealed twice.
  */
 import { describe, it, expect } from 'vitest';
-import { sealBoardWrites } from '../../src/v2/sealedBoardCall.js';
-import { scopePinboardCallSkill, SCOPED_WRITE_OPS } from '../../src/v2/circlePinboardScope.js';
+import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
+import { scopePinboardCallSkill, SCOPED_WRITE_OPS, SEALED_WITH_THE_WORDS } from '../../src/v2/circlePinboardScope.js';
 
 const strategy = { seal: (s) => `fp1:${s}`, open: (s) => s.replace(/^fp1:/, '') };
 const POLICIES = { sealed: { storagePosture: 'p2' }, open: { storagePosture: 'p0' }, unread: { policyPending: true } };
@@ -84,6 +84,54 @@ describe('sealBoardWrites', () => {
     });
     await call('pinboard', 'listOpenRequests', { type: 'membership-redemption' });
     expect(asked).toBe(0);
+  });
+
+  // WHAT IS MADE FROM THE WORDS IS SEALED WITH THEM. Every argument a board write takes is on one of these two lists: a
+  // new one fails here until somebody says which it is.
+  const STAYS_READABLE = {
+    postRequest: { intent: 'ask, offer or lend: the person picks it', dueAt: 'a date the person picks' },
+    respondToItem: { itemId: 'an id', body: 'an answer, sent to the one who posted and not to the circle' },
+    cancelRequest: { requestId: 'an id' },
+    markReturned: { requestId: 'an id' },
+    assignLend: { itemId: 'an id', borrowerWebid: 'a member' },
+    postAnnouncement: { groupId: 'the circle' },
+  };
+
+  it('every argument of every board write is either sealed or named here as not taken from the words', async () => {
+    const { default: manifest } = await import('../../../pinboard/manifest.js').then((m) => ({ default: Object.values(m).find((x) => x?.operations) }));
+    for (const op of SCOPED_WRITE_OPS) {
+      const declared = (manifest.operations.find((o) => o.id === op)?.params ?? []).map((p) => p.name);
+      const loose = declared.filter((n) => n !== 'text' && !SEALED_WITH_THE_WORDS.includes(n) && !STAYS_READABLE[op]?.[n]);
+      expect(loose, `${op}: seal it (SEALED_WITH_THE_WORDS) or say why not`).toEqual([]);
+    }
+  });
+
+  it('the labels, the category and the signature made from the words leave sealed, and come back', async () => {
+    const { call, got } = shell();
+    const made = {
+      requiredSkills: ['ladder'], skillTags: ['ladder-tag'], tags: ['ladder-t'], skill: 'ladder-s', categoryId: 'ladder-cat',
+      driverSignature: { text: 'ladder', tags: ['ladder'] },
+    };
+    expect(Object.keys(made).sort(), 'every sealed field is tried here').toEqual([...SEALED_WITH_THE_WORDS].sort());
+    await call('pinboard', 'postRequest', { text: 'ladder', intent: 'ask', groupId: 'sealed', ...made });
+    const sent = got[0].args;
+    expect(sent.intent).toBe('ask');
+    const readable = JSON.stringify(sent, (k, v) => (typeof v === 'string' && v.startsWith('fp1:') ? 'SEALED' : v));
+    expect(readable, 'a word of the post is readable beside it').not.toContain('ladder');
+
+    const stored = { id: '1', text: sent.text, requiredSkills: sent.requiredSkills, groupId: 'sealed', source: { from: 'anna' } };
+    const read = sealBoardWrites(async () => ({ items: [stored] }), { policyOf: async () => POLICIES.sealed, strategyFor: async () => strategy });
+    const [item] = (await read('pinboard', 'listFeed', {})).items;
+    expect(item.text).toBe('ladder');
+    expect(item.requiredSkills).toEqual(['ladder']);
+    expect(item.source).toEqual({ from: 'anna', skillTags: ['ladder-tag', 'ladder-t', 'ladder-s'], categoryId: 'ladder-cat', driverSignature: made.driverSignature });
+  });
+
+  it('labels this device cannot open are no labels: the sealed form is never shown or matched as one', async () => {
+    const wrong = { seal: strategy.seal, open: () => { throw new Error('not a recipient'); } };
+    const read = sealBoardWrites(async () => ({ items: [{ id: '1', text: 'fp1:x', requiredSkills: ['fp1:y'], groupId: 'sealed' }] }), { policyOf: async () => POLICIES.sealed, strategyFor: async () => wrong });
+    const [item] = (await read('pinboard', 'listFeed', {})).items;
+    expect(item).toMatchObject({ text: 'fp1:x', requiredSkills: [] });
   });
 
   it('a failure that is not about the seal is passed on as it was', async () => {

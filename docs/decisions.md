@@ -4428,7 +4428,36 @@ admin's announcement were stored and carried in plain text in a circle that prom
 **Alternatives:** *Seal at each door:* rejected, a forgotten door is what happened. *Seal inside the agent:* the keys and the
 circle's policy are the shell's; moving them is a larger change.
 
-**Not covered:** posts stored in plain text before this stay so. The labels of a post are not sealed, and the board's form
-makes them from its words. An answer to a post (`body`) goes to its poster and is not sealed with the circle's key.
+**Not covered:** posts stored in plain text before this stay so. The labels made from a post's words: the next
+entry. An answer to a post (`body`) goes to its poster and is not sealed with the circle's key.
+
+**Limits for a person:** unchanged
+
+---
+
+## 2026-12-26 — What is made from a sealed text is sealed with it (the coordinator ruled it: labels opened only on a device that holds the circle's key)
+
+**Status:** built with this entry, web and phone.
+
+**Context:** a sealed post carried its own words beside it. The board's form makes labels from what is typed, all on by default,
+and they were stored and sent in plain text: "bord-woord tent" was sealed, with the labels `bord`, `woord`, `tent` next to it.
+
+**Decision:**
+- A board write's labels, tags, category and match signature are sealed with its text, as one sealed string, and opened where
+  the text is opened. Nothing derived from the words stays readable.
+- A post is opened as it arrives, before the driver match reads it. The match runs on the device that holds the key.
+- A copy shared to another circle or person has every string sealed, at any depth, except the item's own structural fields
+  (`SEAL_RESERVED_KEYS`). Before, only the top-level strings were.
+- Guard: every argument a board write takes is either sealed or named in the test with the reason it is not taken from the
+  words. A new argument fails until somebody says which it is.
+
+**What stays readable beside a sealed post:** who posted, when, in which circle, whether it is an ask, an offer or a loan, the
+date it is due, a photo's kind and size. In a shared copy also numbers, flags and the names of its fields.
+
+**Alternatives:** *No labels in a sealed circle:* rejected, matching would stop there. *A hash of each label:* rejected, a short
+word is found by trying words.
+
+**Not covered:** posts stored before this keep their readable labels. A post that arrives before the circle's key is on the
+device is not matched later. A device on an older version shows no labels on a new post.
 
 **Limits for a person:** unchanged

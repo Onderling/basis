@@ -47,6 +47,11 @@ test('the board, a typed post and the admin\'s announcement: none is stored in p
   const all = JSON.stringify(rows);
   for (const word of ['bord-woord', 'getypt-woord', 'beheer-woord']) expect.soft(all, `${word} is stored in plain text`).not.toContain(word);
 
+  // the labels made from the words are sealed with them, and are back for the matcher
+  const labels = await page.evaluate(async () => (await window.onderlingCall('pinboard', 'listOpenRequests', {})).items.flatMap((i) => i.requiredSkills ?? []));
+  expect.soft(labels).toContain('tent');
+  expect.soft(JSON.stringify(labels), 'a label is shown in its sealed form').not.toContain('fp1:');
+
   // and the people of the circle still read all three on the board
   const board = await page.evaluate(() => document.querySelector('.cc-noticeboard')?.innerText ?? '');
   for (const word of ['bord-woord', 'getypt-woord', 'beheer-woord']) expect.soft(board, `${word} is readable on the board`).toContain(word);

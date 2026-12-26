@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { tEn } from './support/bundleTranslator.js';   // the words are the locale's; these tests read the English ones
 import { createDriver } from '@onderling/agent-registry';
 import { makeHandleCirclePost } from '../src/core/handlers/circlePost.js';
+import { sealBoardWrites, boardPostOpener } from '../src/v2/sealedBoardCall.js';
 
 function harness({ drivers }) {
   const events = [];
@@ -29,6 +30,23 @@ describe('circle-post → driver match→notify (#5)', () => {
     expect(resonance.payload.topReason).toBe('you both name: sailing');
     expect(resonance.payload.postId).toBe('r1');
     expect(resonance.payload.message).toContain('sailing lessons');
+  });
+
+  it('a sealed post is opened on arrival: it meets my driver, and the notification says its words', async () => {
+    const events = [];
+    const strategy = { seal: (x) => `fp1:${x}`, open: (x) => x.replace(/^fp1:/, '') };
+    const shell = { policyOf: async () => ({ storagePosture: 'p2' }), strategyFor: async () => strategy };
+    let sent = null;
+    await sealBoardWrites(async (_a, _o, args) => { sent = args; return { ok: true }; }, shell)('pinboard', 'postRequest', { text: 'sailing lessons?', requiredSkills: ['sailing'], groupId: 'oost' });
+    const handler = makeHandleCirclePost({
+      t: tEn, callSkill: async () => ({ ok: true, drivers: SAILING }), publishEvent: (e) => events.push(e),
+      openPost: boardPostOpener(shell), logger: { info() {}, warn() {}, error() {} },
+    });
+    await handler('peer.addr', { groupId: 'oost', payload: { requestId: 'r9', text: sent.text, requiredSkills: sent.requiredSkills, from: 'anne' } });
+    const resonance = events.find((e) => e.payload?.driverMatch);
+    expect(resonance?.payload.topReason).toBe('you both name: sailing');
+    expect(resonance.payload.message).toContain('sailing lessons');
+    expect(JSON.stringify(events)).not.toContain('fp1:');
   });
 
   it('no resonance notification when the post does not match any driver', async () => {

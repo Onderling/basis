@@ -199,6 +199,7 @@ export function buildPhoneInboundWiring({
     notePeer: (addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
     sharedWithMeStore,
     noticeboardLanded: true,
+    openPost: bundle?.openBoardPost ?? null,   // a sealed post is matched, and named, by its words
     t,   // a match's notification is stored worded
     getMatchDeclines,   // this device's "not for me" list, read by the matcher
   });

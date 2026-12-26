@@ -53,7 +53,7 @@ import { buildHouseholdDataSource } from '../../../basis/src/household/persist.j
 // op fans its invite/RSVP envelopes out over the peer transport (web parity).
 import { withCalendarOutbound } from '../../../basis/src/core/handlers/calendarOutbound.js';
 import { createActState, wrapCallSkillWithActState } from '../../../basis/src/v2/actState.js';
-import { sealBoardWrites } from '../../../basis/src/v2/sealedBoardCall.js';
+import { sealBoardWrites, boardPostOpener } from '../../../basis/src/v2/sealedBoardCall.js';
 // OBJ-2 membership — shared joiner-side peer-redeem sender (correlated by the bundle's pending-map).
 import { makeSendGroupRedeemRequest, relayMayCome } from '../../../basis/src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle" sender (member → admin roster-property push).
@@ -1105,6 +1105,7 @@ export async function bootAgentBundle(opts = {}) {
     catalogue,
     manifestsByOrigin,
     callSkill,
+    openBoardPost: opts.boardSeal ? boardPostOpener(opts.boardSeal) : null,   // the inbound wiring's: a sealed post opened as it arrives
     /** The shared act state (pending · done · failed of the act the person just took) — App.js paints it. */
     actState,
     agent,

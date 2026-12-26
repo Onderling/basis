@@ -13018,7 +13018,7 @@
   },
   "qrCode": {
     "dense": {
-      "text": "Deze code is dicht: een camera kan hem missen. Stuur de link, toon de code groter, of zet het scherm feller.",
+      "text": "Deze code is erg fijn: een camera kan hem missen. Stuur de link, toon de code groter, of zet het scherm feller.",
       "doc": "Under any QR code whose version is above 15 (both shells, qrFit.js): the person showing it is told a camera may miss it, with the ways out."
     },
     "too_big": {

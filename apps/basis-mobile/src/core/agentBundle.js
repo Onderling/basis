@@ -988,6 +988,7 @@ export async function bootAgentBundle(opts = {}) {
     // the restore's hold as the producer asks it: whether the circle's key history is here, and told when it answers
     keyRail: agent.keyRail ?? null,
     restoreMayChain: agent.restoreMayChain ?? null,
+    askKeyLaneFirst: agent.askKeyLaneFirst ?? null,   // before this phone rotates a circle's key by itself (keyLaneAsk.js)
     onRestoreAnswer: (fn) => agent.onRestoreAnswer?.(fn),
     // The history sidecar (the replace ceremony's absorbed keys), read by the open path.
     historyKeyChainFor: (gid) => agent.historyKeyChainFor?.(gid) ?? null,

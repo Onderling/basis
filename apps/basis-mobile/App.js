@@ -85,7 +85,7 @@ import { circlePodWriterFor, openPodSessionDoor } from './src/core/phonePodSessi
 // One store per app; shared between ChatScreen (receiver) and
 // CircleLauncherScreen (editor pull + send-side clear).
 import { makeCircleRecipePendingStoreRN } from './src/core/circleRecipePendingStorageRN.js';
-import { setCircleMediaCallSkill } from './src/core/circleMedia.js';
+import { setCircleMediaCallSkill, boardSealFor } from './src/core/circleMedia.js';
 import { initCirclePods, circleControlAgentRouter, setCirclePodSession, setCircleKeyEventWiring, setCircleWriteGate, provisionCircleMedium, circleSendDataMove, circlePodWrite, getCirclePodFetch, getActiveRealPodRouting, getCirclePodWebId } from './src/core/circlePods.js';
 // γ-next.rules — per-circle pending-rules cache (AsyncStorage-backed).
 // Mirrors the recipe wire: ChatScreen writes via the receiver,
@@ -636,6 +636,7 @@ export default function App() {
           // …and the same skill dispatch carries a circle file's bytes to the members (circleMedia.js)
           setKeyEventWiring: (wiring) => { setCircleKeyEventWiring(wiring); setCircleMediaCallSkill(wiring?.callSkill ?? null); },
           setWriteGate: setCircleWriteGate,
+          boardSeal: boardSealFor(makeCirclePolicyStoreRN(AsyncStorage), t),   // a board write is sealed whichever door it came through
           // Extension mappings (feedback-extension) — load installed extensions from AsyncStorage at boot,
           // verify them against the base catalogue, and merge the accepted ones into the dispatch catalogue.
           mappingsStore:    asyncStorageMappingsStore(AsyncStorage),

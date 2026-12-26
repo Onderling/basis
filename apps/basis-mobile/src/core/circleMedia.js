@@ -52,6 +52,17 @@ export function circlePictureResolver(circleId, policy) {
   return circlePictureResolvers.get(circleId);
 }
 
+/** What the bundle's one agent call seals a board write with (`sealBoardWrites`): this phone's policies, keys and media. */
+export function boardSealFor(policyStore, t) {
+  return {
+    policyOf: (circleId) => policyStore.get(circleId), strategyFor: getCircleSealStrategy, t,
+    mediaFor: async (circleId, policy) => {
+      const comp = await getCircleMediaComposition(circleId, policy);
+      return comp?.mediaGateway ? { mediaGateway: comp.mediaGateway, localActor: getCircleActorWebId() || 'me', t } : null;
+    },
+  };
+}
+
 /** The circle's sealed-media composition (`{ mediaGateway, … }`), or null when the circle cannot seal. */
 export function getCircleMediaComposition(circleId, policy) {
   if (!circleId) return Promise.resolve(null);

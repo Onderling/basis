@@ -96,7 +96,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
   const { composePhonePodReadBack } = await import('../../src/core/phonePodReadBack.js');
   const { scopePinboardCallSkill } = await import('../../../basis/src/v2/circlePinboardScope.js');
   const { sealedAnswer } = await import('../../../basis/src/v2/circlePodProducer.js');
-  const { getCircleMediaComposition, setCircleMediaCallSkill, circleMediaBlobs } = await import('../../src/core/circleMedia.js');
+  const { getCircleMediaComposition, setCircleMediaCallSkill, circleMediaBlobs, boardSealFor } = await import('../../src/core/circleMedia.js');
   // imported in THIS phone's module graph (a later boot resets the registry; a lazy import would get the other phone's)
   const { feedHouseholdRoster } = await import('../../../basis/src/v2/householdRosterPairing.js');
   const { subscribeContactReplies } = await import('../../src/core/contactReplyInbox.js');
@@ -195,6 +195,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     // as App.js: the same skill dispatch carries a circle file's bytes to the members
     setKeyEventWiring: (wiring) => { pods.setCircleKeyEventWiring(wiring); setCircleMediaCallSkill(wiring?.callSkill ?? null); },
     setWriteGate: pods.setCircleWriteGate,
+    boardSeal: boardSealFor(policyStore, t),
     mappingsStore: asyncStorageMappingsStore(AsyncStorage),
     mappingsDeviceId: MAPPINGS_DEVICE,
     // a first launch: the demo seed runs, as on a fresh install

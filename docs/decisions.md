@@ -4124,8 +4124,8 @@ Limits for a person: unchanged
 
 ## 2026-12-25 — A line passed on from the "+" is one op, always a card, sent by the sends that exist (the coordinator ruled)
 
-**Status:** decided; built with this entry: the op and its card. "Next time without asking" came after it (the next entry). Not
-built: the reply as a quote (rules 2 and 5 of 2026-12-23 on the "+").
+**Status:** decided; built with this entry: the op and its card. "Next time without asking" came after it (the next entry). The
+reply as a quote came last (rules 2 and 5 of 2026-12-23 on the "+").
 
 **Context:** a message to a circle had a card whose yes sent it outside the waist, so the person's model and the "/" list could
 not reach it, and there was nothing for a person or a bot.
@@ -4217,5 +4217,29 @@ Limits for a person: changed, Remove a lost device
 leave with nobody having read it.
 
 **Not covered:** the same words, typed for one circle, are asked again once the person is in a second circle.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — The reply to a line passed on is a quote, read from its own thread and kept nowhere else
+
+**Status:** built, web and phone.
+
+**Context:** the "+" sends a line on and says so; what came back was only in the other thread. The rules of 2026-12-23 ask for a
+quote with a link, outside the "+" memory.
+
+**Decision:**
+- The "+" keeps with its own turn where the line went and when. The sheet reads the first line by somebody else that came in
+  there after it and shows it under that turn: where it is from, the words between quotes, a button to the thread.
+- Nothing is copied. The model's memory of the conversation is made of the "+"'s own turns, so the quote is not in it; a line
+  erased in its thread is gone from the "+" too.
+- A contact's line counts by when it arrived here. In a circle it is the first line by another member, which need not be an
+  answer, so the heading says "after your line".
+
+**Alternatives:** *the reply as a turn of the conversation:* the model would get other people's words on any route. *Every line
+that follows:* the "+" would become a second inbox.
+
+**Not covered:** a reply that comes in while the sheet stands open shows after the next turn or the next opening.
 
 Limits for a person: unchanged

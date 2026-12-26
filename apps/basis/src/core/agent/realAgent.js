@@ -10427,6 +10427,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         try { return firstMessagesOf(await agentsRegistryRef?.lookup?.(pid)); } catch { return 'request'; }
       },
       isKnown: (key) => (isKnownDirectRef.current ? isKnownDirectRef.current(key) : false),
+      // whether an address of mine a turn arrived on names a persona here yet, and hear when that may have changed
+      placesAddress: async (to) => !!(await personaOwningAny(to)),
+      onCircleChanged: (fn) => { circleChangedListeners.add(fn); return () => circleChangedListeners.delete(fn); },
       // A MEMBER OF ONE OF THIS PERSONA'S CIRCLES (the address the turn arrived on names the persona), seen on this
       // device's own roster, and the persona lets its circle members write first. Fails closed: no persona, no.
       isMember: async ({ contactId = null, fromAddr = null, to = null } = {}) => {

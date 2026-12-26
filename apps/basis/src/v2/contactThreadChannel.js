@@ -31,6 +31,7 @@ import { offeringFieldsOf, offeringFieldsOnWire } from './offeringAskTurn.js';
 import { createAddressedDeliver, chatTurnsFromItems } from '@onderling/item-store';
 import { cardNamesSender } from './contactCardLink.js';
 import { applyPresendFloor } from './presendFloor.js';
+import { createUnplacedTurns } from './unplacedTurns.js';
 
 /** Generic platform subtypes for a contact-thread turn / reply. */
 export const DEFAULT_CONTACT_SUBTYPES = { out: 'contact-msg', in: 'contact-reply' };
@@ -188,6 +189,10 @@ export function createContactThreadChannel({
     hold: (turn) => messageRequests.hold(turn),
     now,
   }));
+  // A turn on an address of mine that names no persona here yet (a circle this device does not know yet, as just after
+  // an enrolment) waits, as it came, and goes to this same door again when a circle changes here (unplacedTurns.js)
+  const unplaced = typeof messageRequests?.placesAddress === 'function' ? createUnplacedTurns({ placed: (to) => messageRequests.placesAddress(to) }) : null;
+  if (unplaced) messageRequests.onCircleChanged?.(() => { unplaced.retry().catch(() => {}); });
   /** The policy for first messages of the persona a turn was written to (`to`): 'open' or 'request' (the default). */
   const policyNow = async (to = null) => {
     if (typeof messageRequests?.policy !== 'function') return 'request';
@@ -742,6 +747,7 @@ export function createContactThreadChannel({
     return async function onContactInbound(fromAddr, payload, ctx = {}) {
       if (!payload || payload.subtype !== subtype) return;   // not ours
       if (typeof cb !== 'function') return;
+      if (unplaced && ctx?.judgedAgain !== true && await unplaced.keep(ctx?.to ?? null, () => onContactInbound(fromAddr, payload, { ...ctx, judgedAgain: true }))) return;
       let text = payload.text ?? '';
       let pairInvite = typeof payload.pairInvite === 'string' ? payload.pairInvite : null;
       let pairRequest = payload.pairRequest === true;

@@ -84,7 +84,7 @@ describe("a persona's grants ride its own lane", () => {
     // the phone pairs a view AS Werk
     const view = await AgentIdentity.generate(new VaultMemory());
     const before = relayLines.length;
-    const granted = await phone.agent.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.set-param'], label: 'werkscherm', persona: w });
+    const granted = await phone.agent.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.setAppearance'], label: 'werkscherm', persona: w });
     expect(granted?.ok, JSON.stringify(granted)).toBe(true);
     const onBox = async () => ((await box.agent.callSkill('household', 'listSurfaceGrants', {}))?.surfaces ?? []).find((s) => s.viewPubKey === view.pubKey) ?? null;
     let row = await until(onBox, { timeout: 15_000, step: 250 });

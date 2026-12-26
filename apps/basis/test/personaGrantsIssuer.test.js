@@ -29,7 +29,7 @@ describe('a persona issues its grants as itself', () => {
     await A.surfaceGrantsReady();
     w = (await A.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     const parsed = parsePairingOffer(encodePairingOffer({ viewPubKey: view.pubKey, nonce: 'n-werk', label: 'werkscherm' }));
-    const args = compileConnectionGrant({ viewPubKey: parsed.viewPubKey, ops: ['params.set-param'], sections: [], label: parsed.label });
+    const args = compileConnectionGrant({ viewPubKey: parsed.viewPubKey, ops: ['params.setAppearance'], sections: [], label: parsed.label });
     granted = await A.callSkill('household', 'grantSurface', { ...args, nonce: parsed.nonce, persona: w });
     accepted = inbox.length ? acceptConnectionGrant(inbox[0].payload, { nonce: 'n-werk', viewPubKey: view.pubKey }) : null;
   }, 120_000);
@@ -60,7 +60,7 @@ describe('a persona issues its grants as itself', () => {
   it('the door honours the token, and Mij lists the grant under Werk', async () => {
     await trustForGrant(A, view.pubKey);
     const res = await actAsConnection(A, {
-      callerPubKey: view.pubKey, opId: 'params.set-param', args: { key: 'display.theme', value: 'dark' }, addressedTo: accepted.issuer,
+      callerPubKey: view.pubKey, opId: 'params.setAppearance', args: { mode: 'dark' }, addressedTo: accepted.issuer,
       token: accepted.tokens[0]?.toJSON?.() ?? accepted.tokens[0],
     });
     expect(res.ok, `the Werk-paired view could not act: ${JSON.stringify(res)}`).toBe(true);
@@ -71,7 +71,7 @@ describe('a persona issues its grants as itself', () => {
   it('a revoke as Werk binds at the door', async () => {
     expect((await A.callSkill('household', 'revokeSurface', { viewPubKey: view.pubKey }))?.revoked).toBeTruthy();
     const res = await actAsConnection(A, {
-      callerPubKey: view.pubKey, opId: 'params.set-param', args: { key: 'display.theme', value: 'light' }, addressedTo: accepted.issuer,
+      callerPubKey: view.pubKey, opId: 'params.setAppearance', args: { mode: 'light' }, addressedTo: accepted.issuer,
       token: accepted.tokens[0]?.toJSON?.() ?? accepted.tokens[0],
     });
     expect(res.ok, 'the revoked grant still acted').toBe(false);
@@ -80,7 +80,7 @@ describe('a persona issues its grants as itself', () => {
 
   it('with two selves on the device, a grant that names none is refused', async () => {
     const other = await AgentIdentity.generate(new VaultMemory());
-    const r = await A.callSkill('household', 'grantSurface', { viewPubKey: other.pubKey, ops: ['params.set-param'] });
+    const r = await A.callSkill('household', 'grantSurface', { viewPubKey: other.pubKey, ops: ['params.setAppearance'] });
     expect({ ok: r?.ok, error: r?.error }).toEqual({ ok: false, error: 'self-required' });
   });
 });
@@ -97,7 +97,7 @@ describe('a device that boots holding a persona', () => {
     await first.surfaceGrantsReady();
     const w = (await first.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     const parsed = parsePairingOffer(encodePairingOffer({ viewPubKey: view.pubKey, nonce: 'n2', label: 'scherm' }));
-    const args = compileConnectionGrant({ viewPubKey: parsed.viewPubKey, ops: ['params.set-param'], sections: [], label: parsed.label });
+    const args = compileConnectionGrant({ viewPubKey: parsed.viewPubKey, ops: ['params.setAppearance'], sections: [], label: parsed.label });
     expect((await first.callSkill('household', 'grantSurface', { ...args, nonce: 'n2', persona: w }))?.ok).toBe(true);
     const accepted = acceptConnectionGrant(inbox[0], { nonce: 'n2', viewPubKey: view.pubKey });
     await first.dispose?.();
@@ -107,7 +107,7 @@ describe('a device that boots holding a persona', () => {
     expect(again.persona(w)?.chatId?.pubKey, 'Werk runs at boot').toBe(accepted.issuer);
     await trustForGrant(again, view.pubKey);
     const res = await actAsConnection(again, {
-      callerPubKey: view.pubKey, opId: 'params.set-param', args: { key: 'display.theme', value: 'dark' }, addressedTo: accepted.issuer,
+      callerPubKey: view.pubKey, opId: 'params.setAppearance', args: { mode: 'dark' }, addressedTo: accepted.issuer,
       token: accepted.tokens[0]?.toJSON?.() ?? accepted.tokens[0],
     });
     expect(res.ok, JSON.stringify(res)).toBe(true);

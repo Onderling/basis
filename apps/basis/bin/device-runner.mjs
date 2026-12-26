@@ -166,6 +166,7 @@ import { makeCircleGroupsIndex } from '../src/v2/circleMembrane.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../src/v2/rulesUpdateLane.js';
 import { makeCirclePolicyLane, membersOfViaSkill } from '../src/v2/policyUpdateLane.js';
 import { createCirclePolicyStore, localStoragePolicyIo } from '../src/v2/circlePolicyStore.js';
+import { sealBoardWrites } from '../src/v2/sealedBoardCall.js';
 import { makeGovernanceRail } from '../src/v2/governanceAppWiring.js';
 import { runPendingForget } from '../src/v2/enrolForgets.js';
 import { claimAtStart } from '../src/v2/primaryDevice.js';
@@ -463,7 +464,12 @@ try { deviceLog.setRetention(retentionFromDays(agent.getParamValue?.('retention.
 // exactly a toolbox's tool and its input leave, a toolbox that is not on is refused before the call, and every call is
 // recorded on this box (who, which toolbox, which tool, how it ended; never the words). `ctx` travels on.
 let toolboxesRef = null;
-const callSkill = wrapCallSkillWithEgressGate((app, op, args, ctx) => agent.callSkill(app, op, args, ctx), {
+// A BOARD WRITE INTO A SEALED CIRCLE IS REFUSED HERE: the box builds no circle key producer, so it cannot seal one, and
+// it is never stored in plain text (web and phone seal at this same place).
+const boardCall = sealBoardWrites((app, op, args, ctx) => agent.callSkill(app, op, args, ctx), {
+  policyOf: (cid) => createCirclePolicyStore(localStoragePolicyIo(stores.circlePolicyKv)).get(cid), t: (key) => t(key),
+});
+const callSkill = wrapCallSkillWithEgressGate(boardCall, {
   isExternalEgress: (app, op) => isExternalEgressOp(app, op),
   toolCall: {
     isOn: async (name) => Boolean(await toolboxesRef?.isOn?.(name)),

@@ -4346,3 +4346,89 @@ reach it before the removal is named with the rest, and counts. When no earlier 
 stays until an admin's next. An item an admin's forged act had already changed or removed here is not put back.
 
 Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-26 — A connection does no heavy act, until there is a yes per act (a stopgap; Frits agreed to one 2026-12-25, the coordinator ruled the shape)
+
+**Status:** built with this entry. It goes when an act can ask its person first.
+
+**Context:** a connected screen acts for its person without them at hand. Of the 77 acts its form offered, 13 weigh 5 or 6: any
+setting, putting settings back from the pod, an invite (also as admin), pausing or archiving a circle, a task grant. None
+asked for a yes, on any shell.
+
+**Decision:** an act above weight 3 (`opWeight`), or one that states no weight, is no connection's. The form does not offer it, and
+the person's own device refuses it before a token is read, so a grant made earlier does not reach it either. One function
+answers both (`connectionCeiling.js`), from the weight and not from a list of names, so a new heavy act is out by itself.
+
+**Alternatives:** *a yes per act now:* the better end, and it needs a question on the person's device that no shell has yet.
+*A list of names:* the next heavy act is missed. *Off the form only:* another version of the app would still ask, and be answered.
+
+**Limits, named:** a connected screen changes no setting, only how the app looks. An older grant still lists the act it can no
+longer do. The household bot's screens are held to a person's role, not to this.
+
+Limits for a person: changed, What a connected screen may not do
+
+---
+
+## 2026-12-26 — Personas on one device are walled from each other; they meet only as contacts (Frits decided)
+
+**Status:** decided. Not built yet: the device today shares one contact book, one alias map, one peer graph and one "known" set
+across personas, and signs with the owner key when a sender is not registered. Each crossing is fixed in its own change.
+
+**Context:** a persona's own NKN client greeted contacts with the device's main key, and a second persona could send to an
+NKN address only another persona had learned. An audit then found the same root in more places: an incoming message is matched
+to the first contact row for its address in a book that holds every persona's rows, so a contact of one persona who writes to
+another can get a reply signed as the first. 2026-11-14 already said "a new persona is the real separation"; the code did not
+keep it.
+
+**Decision:** on one device, every lookup, send and answer acts for exactly one persona. It uses only that persona's contacts,
+peer keys and addresses, circles, items, grants and "known" set. To a persona, another persona's contact is a stranger. Nothing
+sent or answered is signed by, or names, another persona or the owner key. The general persona is a persona like any other.
+Personas meet only through named gates, as two contacts exchanging cards.
+
+- **A contact two personas know is two contacts,** each with its own row and its own thread.
+- **A block is per persona.** The block screen offers "all my personas" as an explicit choice.
+- **Named exceptions:** (1) the person's own screens may list across personas, read only; that view never feeds a door, a wire
+  check or a model. (2) The owner root keeps custody: derivation, restore, the recovery file, own-device sync, one sealed device
+  log and one pod space. (3) A model turn sees several personas only when the person ticked them. (4) The NKN switch and the
+  history mirror are per persona; "all my personas" only by the person's choice. (5) Settings may still inherit from the general
+  persona.
+- **A circle may mix relay, pod and NKN members.** At admission the admin's device checks that each member has a route. An NKN
+  member is reached at the persona's NKN address.
+
+**Alternatives:** *one block for the whole person:* a contact could test whether two personas are one person by being blocked by
+one and probing the other. *One contact row with a thread per persona:* the shared row is where the wrong-name reply came from.
+*The general persona as "you", seeing the others:* anything it sends could carry what the others know.
+
+**Limits, named:** one IP address or one relay socket can still tie personas together.
+
+Amends 2026-07-14 (a persona inherits contacts and circle memberships), 2026-07-28 and 2026-12-03 ("larger circles stay on relays
+and pods"), 2026-10-31 (one address per persona per circle: an NKN member has one address in all its circles) and 2026-11-12 (one
+block list per device). Sharpens 2026-11-14.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A board write is sealed at the shell's one agent call, not in the board's screen (builds "never plain text" of 2026-11-14 for every door; the coordinator ruled the scope)
+
+**Status:** built with this entry, web and phone; the box refuses.
+
+**Context:** only the board's own screen sealed. A post typed in the conversation, one the assistant or the "+" placed, and an
+admin's announcement were stored and carried in plain text in a circle that promised sealing. Measured in the web app.
+
+**Decision:**
+- Each shell wraps its one call into the agent (`sealBoardWrites`). A board write is sealed by the circle it names, or refused
+  with the board's own sentence when the key is not there. A new door is covered without knowing of it.
+- What a person reads back through that call is opened. What a model may see of a list is still decided by its route
+  (2026-12-25).
+- The box builds no key producer, so it refuses a board write into a sealed circle.
+
+**Alternatives:** *Seal at each door:* rejected, a forgotten door is what happened. *Seal inside the agent:* the keys and the
+circle's policy are the shell's; moving them is a larger change.
+
+**Not covered:** posts stored in plain text before this stay so. The labels of a post are not sealed, and the board's form
+makes them from its words. An answer to a post (`body`) goes to its poster and is not sealed with the circle's key.
+
+**Limits for a person:** unchanged

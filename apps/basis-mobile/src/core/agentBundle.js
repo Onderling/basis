@@ -53,6 +53,7 @@ import { buildHouseholdDataSource } from '../../../basis/src/household/persist.j
 // op fans its invite/RSVP envelopes out over the peer transport (web parity).
 import { withCalendarOutbound } from '../../../basis/src/core/handlers/calendarOutbound.js';
 import { createActState, wrapCallSkillWithActState } from '../../../basis/src/v2/actState.js';
+import { sealBoardWrites } from '../../../basis/src/v2/sealedBoardCall.js';
 // OBJ-2 membership — shared joiner-side peer-redeem sender (correlated by the bundle's pending-map).
 import { makeSendGroupRedeemRequest, relayMayCome } from '../../../basis/src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle" sender (member → admin roster-property push).
@@ -951,7 +952,9 @@ export async function bootAgentBundle(opts = {}) {
   // waist is wrapped once here, so a screen invents no Save feedback of its own and a new act gets it for free. App.js
   // paints `actState.current` (ActStateBar) and notes the person's touches (`noteInteraction`). web ≡ mobile (circleApp).
   const actState = createActState();
-  const callSkill = wrapCallSkillWithActState(withCalendarOutbound(agent.callSkill, {
+  // …and every write to a circle's board is sealed (or refused) here, whichever door it came through (App.js hands the keys)
+  const boardCall = opts.boardSeal ? sealBoardWrites(agent.callSkill, opts.boardSeal) : agent.callSkill;
+  const callSkill = wrapCallSkillWithActState(withCalendarOutbound(boardCall, {
     sendPeer: (addr, payload) =>
       (typeof agent.sendPeerMessage === 'function'
         ? agent.sendPeerMessage(addr, payload)

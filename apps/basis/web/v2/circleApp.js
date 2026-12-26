@@ -206,6 +206,7 @@ import { renderCircleProfile } from './circleProfile.js';
 import { renderProfileBasics } from './profileBasics.js';
 import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
+import { sealBoardWrites } from '../../src/v2/sealedBoardCall.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel } from '../../src/v2/personaPanel.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '../../src/v2/plusDial.js';
@@ -10841,7 +10842,11 @@ async function boot() {
       agent.onRestartRequired?.(() => showRestartStop());
       // basis's ops reach the waist from here on: the drawer's rows, and anything else that dispatches
       // `callSkill('basis', …)`, now land in the table below instead of the agent's bare default.
-      rawCallSkill = withCalendarOutbound(agent.callSkill, {
+      // every write to a circle's board is sealed (or refused) here, whichever door it came through
+      rawCallSkill = withCalendarOutbound(sealBoardWrites(agent.callSkill, {
+        policyOf: (cid) => policyStore.get(cid), strategyFor: getCircleSealStrategy, t,
+        mediaFor: async (cid, p) => { const c = await getCircleMediaComposition(cid, p); return c?.mediaGateway ? { mediaGateway: c.mediaGateway, localActor: LOCAL_ACTOR, t } : null; },
+      }), {
         sendPeer: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
         // transport-NEUTRAL: true if NKN OR relay is up (sendPeerMessage routes
         // over whichever; keying on peer.status alone wrongly skips on relay).

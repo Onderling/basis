@@ -99,7 +99,7 @@ describe('the reading half over a REAL relay — the nudge crosses, the view re-
     };
 
     const grant = await A.agent.callSkill('household', 'grantSurface', {
-      viewPubKey: view.pubKey, ops: ['params.set-param'], reads: { circles: ['fam'] }, label: 'relay-editie',
+      viewPubKey: view.pubKey, ops: ['params.setAppearance'], reads: { circles: ['fam'] }, label: 'relay-editie',
     });
     expect(grant.ok).toBe(true);
     lane = grant.laneId;

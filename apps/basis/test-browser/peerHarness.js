@@ -26,7 +26,7 @@
  */
 
 import { assertDevServerIsFresh } from './devServerFreshness.js';
-import { createCircleViaWizard } from './helpers.js';
+import { createCircleViaWizard, openCircleAdd } from './helpers.js';
 
 import { test } from '@playwright/test';
 

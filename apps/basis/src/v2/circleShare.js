@@ -79,13 +79,13 @@ export function outOfCircleShareOffered(policy) {
 
 /**
  * The words for a share that failed, the SAME on every shell: a source circle that refused the share's own write
- * (`circle-refuses`) is told in the gate's words (`gateRefusalKey`); a person-share's other failures keep their
- * template; a circle share's known codes their own key.
+ * (`circle-refuses`) is told in the gate's words (`gateRefusalKey`); a seal that cannot be kept in its own sentence,
+ * to a circle or to a person; a person-share's other failures keep their template; a circle share's known codes their own key.
  * @param {{error?: string, code?: string}|null} reply @param {{toPerson?: boolean}} [o]
  */
 export function shareFailureKey(reply, { toPerson = false } = {}) {
   if (reply?.error === 'circle-refuses') return gateRefusalKey(reply.code);
-  return toPerson ? 'circle.share.to_person_failed' : shareErrorStatusKey(reply?.error);
+  return toPerson && reply?.error !== 'seal-unavailable' ? 'circle.share.to_person_failed' : shareErrorStatusKey(reply?.error);
 }
 
 export function shareErrorStatusKey(code) {
@@ -427,7 +427,8 @@ export async function shareContainerAcrossCircles({
  * group-key versions are re-wrapped to the recipient (grantMember's `extra` path). Copy mode is the current
  * content only — history N/A.
  *
- * Absent a canonical enforcement (memory path / no pod / not signed in) the notify path degrades to the plain
+ * A circle whose posture promises sealing (p2/p3) is refused `seal-unavailable` when there is no pod session, or
+ * nothing to seal the copy with. In any other circle, absent a canonical enforcement the notify path degrades to the plain
  * `shared-ref` write (no grant) and the silent path degrades to a plain copy — byte-for-byte the pre-policy
  * fallbacks. REVOKE reuses `revokeItemShare` unchanged (rotate + ACP-revoke denies any WebID).
  *
@@ -492,12 +493,16 @@ export async function shareItemToPublishedKey({
   const stores = makeCrossCircleStores(storeMap);
 
   const enforcement = typeof enforcementFor === 'function' ? await enforcementFor(fromCircleId) : null;
+  if (sealPromiseUnmet(policy, enforcement)) {          // the same promise as the two circle doors
+    return { ok: false, error: 'seal-unavailable', posture: policy.storagePosture };
+  }
 
   // SILENT — a privacy copy sealed to the recipient; no canonical ACP grant / shared-ref trace on the item.
   if (outOfCircle === 'silent') {
     return shareSilentCopyToPublishedKey({
       stores, fromCircleId, toCircleId, itemId, by, recipient, recipientNetworkKey,
       enforcement, sealCopy, sealingKeyFromNetworkKey, postureOf, sendSharedCopy, mayWriteInto,
+      storagePosture: policy.storagePosture,
     });
   }
 
@@ -510,6 +515,7 @@ export async function shareItemToPublishedKey({
     const copyResult = await shareSilentCopyToPublishedKey({
       stores, fromCircleId, toCircleId, itemId, by, recipient, recipientNetworkKey,
       enforcement, sealCopy, sealingKeyFromNetworkKey, postureOf, sendSharedCopy, mayWriteInto,
+      storagePosture: policy.storagePosture,
     });
     if (copyResult.ok) {
       await emitOutOfCircleNotice({
@@ -589,8 +595,8 @@ async function grantToPublishedKey({ stores, fromCircleId, toCircleId, itemId, b
  * sealing public key is derived from their published network key via the injected `sealingKeyFromNetworkKey`
  * (keeps this module pod-client-free). With a delivery `toCircleId` a `shared-ref` to the COPY is written there
  * (discovery via `listSharedResolved`); with none the copy is ACP-granted directly and the pointer is returned
- * for out-of-band relay. Missing the injected sealer/derivation/pod hook ⇒ degrade to a plain (unsealed) copy —
- * the memory fallback, mirroring `shareItemAcrossCircles`' copy branch.
+ * for out-of-band relay. Missing the injected sealer/derivation/pod hook ⇒ refused in a circle that promised
+ * sealing (`storagePosture`); elsewhere a plain (unsealed) copy — the memory fallback, mirroring `shareItemAcrossCircles`' copy branch.
  *
  * DELIVERY (Frits' call) — the sealed copy is ALSO pushed over the relay directly to the recipient's peer as a
  * typed `{ subtype:'shared-copy', sealed, itemMeta, from }` envelope, via the injected `sendSharedCopy` (the
@@ -602,7 +608,7 @@ async function grantToPublishedKey({ stores, fromCircleId, toCircleId, itemId, b
  */
 async function shareSilentCopyToPublishedKey({
   stores, fromCircleId, toCircleId, itemId, by, recipient, recipientNetworkKey,
-  enforcement, sealCopy, sealingKeyFromNetworkKey, postureOf, sendSharedCopy, mayWriteInto,
+  enforcement, sealCopy, sealingKeyFromNetworkKey, postureOf, sendSharedCopy, mayWriteInto, storagePosture,
 }) {
   const fromStore = stores.getStore(fromCircleId);
   const srcItem = await fromStore.get(itemId);
@@ -661,6 +667,9 @@ async function shareSilentCopyToPublishedKey({
     catch (cause) { return { ok: false, error: 'share-grant-failed', cause }; }
     return { ok: true, ref };
   }
+
+  // Nothing to seal with, in a circle that promised to: refuse, never a plain copy.
+  if (SEALING_POSTURES.has(storagePosture)) return { ok: false, error: 'seal-unavailable', posture: storagePosture };
 
   // Degraded memory path — still produce a SEPARATE object (a plain copy) so the op's shape holds; no grant.
   const { id: _id, ...srcNoId } = srcItem;

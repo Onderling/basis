@@ -26,6 +26,7 @@
  */
 import { NEVER_DELEGABLE, isDeviceOp } from '@onderling/app-manifest';
 import { opReach } from './connectionCircleHold.js';
+import { tooHeavyForConnection } from './connectionCeiling.js';
 
 /** Sections a person can grant, beyond their circles. Kept tiny on purpose — a section is a thing
  *  someone can picture, not an entry-kind taxonomy. */
@@ -64,6 +65,7 @@ export function connectionOpChoices({ manifests = [] } = {}) {
       if (typeof op !== 'string' || !op) continue;
       const id = `${app}.${op}`;
       if (withheld.has(id) || isDeviceOp(o)) continue;   // a device op is never a connection's (the group is the rule)
+      if (tooHeavyForConnection(m, o)) continue;   // the door refuses it too, by the same answer
       rows.push({
         id, app, op,
         label: o.title ?? o.label ?? op,

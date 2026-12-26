@@ -7,10 +7,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { affected, packageGraph, reach, outputLines, scriptsIndex, scriptReach, workflowJobs, SUITES } from './ci-affected.mjs';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // a small tree: qr is a leaf; core is under item-store; basis reaches item-store by package.json and pinboard by a
 // relative import in a TEST file; basis-mobile reaches basis by an undeclared import
@@ -124,6 +126,24 @@ describe('ci-affected', () => {
     const lines = outputLines(run(['package.json']));
     expect(JSON.parse(lines[0].slice('suites='.length)).filter((s) => s.local).map((s) => s.label)).toEqual(local);
     for (const s of SUITES) if (s.local) expect(s.own, `${s.label}: a local suite must be own, the folded job is never local`).toBe(true);
+  });
+
+  it('the op weights and the trust ceiling are in a suite: a change to one of their tests runs it', () => {
+    const real = packageGraph();
+    for (const [file, label] of [['packages/app-manifest/test/opWeight.test.js', 'app-manifest'], ['packages/agent-registry/test/plusCeiling.test.js', 'agent-registry']]) {
+      expect(readFileSync(path.join(ROOT, file), 'utf8'), file).toContain('expect(');
+      expect(affected([file], real, { podDirs: [] }).suites, file).toContain(label);
+    }
+  });
+
+  it('every package with tests is in a suite, and no two suites share a name', () => {
+    const inASuite = new Set(SUITES.map((s) => s.dir));
+    const tested = ['apps', 'packages'].flatMap((top) => readdirSync(path.join(ROOT, top)).map((d) => `${top}/${d}`)).filter((dir) => {
+      try { return !!JSON.parse(readFileSync(path.join(ROOT, dir, 'package.json'), 'utf8')).scripts?.test; } catch { return false; }
+    });
+    // apps/archive: its tests need better-sqlite3's native part, which CI builds for the relay only
+    expect(tested.filter((dir) => !inASuite.has(dir)), 'add it to SUITES (scripts/ci-affected.mjs)').toEqual(['apps/archive']);
+    expect(new Set(SUITES.map((s) => s.label)).size).toBe(SUITES.length);
   });
 
   it('on the real tree: core reaches nothing above it, and basis reaches core', () => {

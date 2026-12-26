@@ -63,6 +63,9 @@ export const SUITES = Object.freeze([
   // the type dictionary: absent from the matrix until 2026-09-03, which is how three container types shipped without
   // the `dec:` IRI every other canonical type carries
   { label: 'item-types', dir: 'packages/item-types', args: '' },
+  // how heavy an op is, what a peer may be handed, and the ceiling on trust passed on: a broken one passed CI until 2026-12-26
+  { label: 'app-manifest', dir: 'packages/app-manifest', args: '' },
+  { label: 'agent-registry', dir: 'packages/agent-registry', args: '' },
   { label: 'circles', dir: 'packages/circles', args: '' },
   { label: 'pod-client', dir: 'packages/pod-client', args: '' },
   { label: 'relay', dir: 'packages/relay', args: '' },
@@ -88,6 +91,21 @@ export const SUITES = Object.freeze([
   { label: 'agents', dir: 'apps/agents', args: '' },
   // the companion node: its gate and its stranger test (every skill refuses an unknown key)
   { label: 'companion-node', dir: 'apps/companion-node', args: '' },
+  // every other package with tests (2026-12-26): seconds each, and until then nothing said when one broke
+  ...[
+    'apps/folio-mobile', 'apps/import-bridge-v0', 'apps/mesh-demo', 'apps/presence-v0',
+    'apps/sdk-journeys', 'apps/sdk-smoke', 'packages/agent-provisioning', 'packages/agent-ui',
+    'packages/app-scaffold', 'packages/blob-gateway', 'packages/calendar-emission', 'packages/chat-agent',
+    'packages/chat-nav', 'packages/chat-p2p', 'packages/confidential-llm', 'packages/data-connectors',
+    'packages/identity-resolver', 'packages/interface-registry', 'packages/kring-host', 'packages/llm-client',
+    'packages/local-store', 'packages/logger', 'packages/manifest-host', 'packages/mcp-bridge', 'packages/notifier',
+    'packages/notify-envelope', 'packages/offering-match', 'packages/oidc-session', 'packages/oidc-session-rn',
+    'packages/online-cadence', 'packages/params', 'packages/pod-onboarding', 'packages/pod-routing',
+    'packages/pod-search', 'packages/protocol', 'packages/pseudo-pod', 'packages/recipe-loader',
+    'packages/redaction', 'packages/sdk', 'packages/secure-agent', 'packages/substrate-stack',
+    'packages/sync-engine', 'packages/sync-engine-rn', 'packages/transports', 'packages/vault',
+    'packages/versioning', 'packages/web-adapter', 'packages/webid-discovery',
+  ].map((dir) => ({ label: dir.split('/')[1], dir, args: '' })),
 ]);
 
 /** Changed paths that are read by people only: never a reason to run a suite. */

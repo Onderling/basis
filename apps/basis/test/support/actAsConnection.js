@@ -16,7 +16,7 @@ import { DataPart, tokenAgentKeyFor } from '@onderling/core';
  * @param {object} agent   the owner's handle from `createRealHouseholdAgent`
  * @param {object} a
  * @param {string} a.callerPubKey  the connection's identity (the token subject)
- * @param {string} a.opId          `app.opId`, e.g. 'params.set-param'
+ * @param {string} a.opId          `app.opId`, e.g. 'params.setAppearance'
  * @param {object} [a.args]
  * @param {object} [a.token]       the CapabilityToken JSON the grant handed over
  * @param {string} [a.addressedTo] the address the connection calls (a persona's, for a grant it issued) — the door

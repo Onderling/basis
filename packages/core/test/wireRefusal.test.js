@@ -11,6 +11,7 @@ import { VaultMemory } from '@onderling/vault';
 import { InternalBus, InternalTransport } from '../src/transport/InternalTransport.js';
 import { WIRE_VERSION, MIN_WIRE, WIRE_FIELD } from '../src/protocol/wire.js';
 import { mkEnvelope, P } from '../src/Envelope.js';
+import { claiming } from './support/claiming.js';
 
 const tick = (ms = 30) => new Promise((r) => { setTimeout(r, ms); });
 function agentOn(bus, identity, wire = {}) {
@@ -111,7 +112,7 @@ describe('the refusal between two agents', () => {
 
     // a throwaway key, an old wire, and the contact's address as the sender
     const throwaway = new SecurityLayer({ identity: await AgentIdentity.generate(new VaultMemory()), wire: 1 });
-    const forged = throwaway.encrypt(mkEnvelope(P.HI, contact.address, me.address, { pubKey: contact.address, ack: false }));
+    const forged = claiming(throwaway).encrypt(mkEnvelope(P.HI, contact.address, me.address, { pubKey: contact.address, ack: false }));
     me.transport._receive(forged);
     await tick();
 

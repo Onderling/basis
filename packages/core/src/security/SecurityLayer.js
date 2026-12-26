@@ -89,6 +89,8 @@ export const SEC = Object.freeze({
   DUPLICATE:              'DUPLICATE',
   UNKNOWN_RECIPIENT:      'UNKNOWN_RECIPIENT',
   UNKNOWN_SENDER:         'UNKNOWN_SENDER',
+  // Outbound: the envelope's `_from` names no identity of ours. Refused, never signed with the main key instead.
+  UNKNOWN_SPEAKER:        'UNKNOWN_SPEAKER',
   BAD_SIG:                'BAD_SIG',
   DECRYPT_FAILED:         'DECRYPT_FAILED',
   // Decision 1 — the envelope must SAY which key signed it, or there is nothing to verify against.
@@ -134,6 +136,8 @@ export class SecurityError extends Error {
 export class SecurityLayer {
   /** @type {import('../identity/AgentIdentity.js').AgentIdentity} */
   #identity;
+  /** Main keys replaced by `swapIdentity`: a transport still answering at one speaks as the current main identity. */
+  #formerKeys = new Set();
   /** @type {Map<string, string>} address → Ed25519 pubKey (base64url) */
   #peers = new Map();
   /** Addresses adopted as in-process peers (`adoptInProcessPeer`) — this process's own, never handed to siblings. */
@@ -280,6 +284,7 @@ export class SecurityLayer {
    * @param {import('../identity/AgentIdentity.js').AgentIdentity} newIdentity
    */
   swapIdentity(newIdentity) {
+    this.#formerKeys.add(this.#identity.pubKey);
     this.#identity = newIdentity;
     this.#peers.set(newIdentity.pubKey, newIdentity.pubKey);
   }
@@ -492,16 +497,22 @@ export class SecurityLayer {
    * Synchronous — all nacl operations are synchronous.
    *
    * @param   {object} envelope — plain envelope from Transport._send
+   * @param   {{address?: string|null, pubKey?: string|null}} [carrier] — the sending transport's own address and the key
+   *   it was opened for: a network address (NKN) is not a key, so only the transport can say whose it is
    * @returns {object}          — signed (+ optionally encrypted) envelope
-   * @throws  {SecurityError}   — UNKNOWN_RECIPIENT if peer not registered
+   * @throws  {SecurityError}   — UNKNOWN_RECIPIENT if peer not registered; UNKNOWN_SPEAKER if `_from` is no self of ours
    */
-  encrypt(envelope) {
+  encrypt(envelope, carrier = null) {
     const env = { ...envelope };
 
     // Decision 4 — WHICH of our identities is speaking. `_from` is stamped by the transport out of
     // the addresses it actually holds (`Transport.sendOneWay`/`sendHello` validate the claim), so
-    // this is a lookup among our own keys, never something a peer can steer. Unknown ⇒ canonical.
-    const sender = this.selfIdentityFor(env._from) ?? this.#identity;
+    // this is a lookup among our own keys, never something a peer can steer. Unknown ⇒ refused: the main
+    // key in place of a persona's would hand the peer the link between the two.
+    const sender = this.selfIdentityFor(env._from) ?? (this.#isMain(env._from, carrier) ? this.#identity : null);
+    if (!sender) {
+      throw new SecurityError(SEC.UNKNOWN_SPEAKER, `no identity of ours speaks from ${String(env._from).slice(0, 16)}…`);
+    }
 
     if (env._p === P.HI) {
       // HI: sign plaintext; no encryption.
@@ -760,6 +771,13 @@ export class SecurityLayer {
   }
 
   // ── Private helpers ────────────────────────────────────────────────────────
+
+  /** Is `address` the main identity's: its key (or one it replaced), or the own address of a transport opened for it. */
+  #isMain(address, carrier) {
+    const mainKey = (k) => k === this.#identity.pubKey || this.#formerKeys.has(k);
+    if (mainKey(address)) return true;
+    return !!address && address === carrier?.address && (carrier.pubKey == null || mainKey(carrier.pubKey));
+  }
 
   /**
    * Sign an envelope: stamp the signing credential, set _sig to null, sign canonical JSON, store

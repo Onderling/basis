@@ -27,6 +27,7 @@ import { SecurityLayer, SEC } from '../../src/security/SecurityLayer.js';
 import { AgentIdentity }      from '../../src/identity/AgentIdentity.js';
 import { VaultMemory }        from '@onderling/vault';
 import { mkEnvelope, P }      from '../../src/Envelope.js';
+import { claiming } from '../support/claiming.js';
 
 const mkId = () => AgentIdentity.generate(new VaultMemory());
 
@@ -104,7 +105,7 @@ describe('§7.9 — replay attack (dedup + replay window)', () => {
     // Bob holds for the address it claims. Same outcome, more accurate diagnosis: this was never a
     // forged signature, it was a genuine signature from the wrong person.
     const env = mkEnvelope(P.OW, aliceId.pubKey, bobId.pubKey, { x: 1 });
-    const enc = mallorySec.encrypt(env);   // signed by Mallory, _from = Alice
+    const enc = claiming(mallorySec).encrypt(env);   // signed by Mallory, _from = Alice
     let code = null;
     try { bobSec.decryptAndVerify(enc); } catch (e) { code = e.code; }
     expect([SEC.SENDER_NOT_BOUND, SEC.BAD_SIG, SEC.DECRYPT_FAILED]).toContain(code);

@@ -793,7 +793,7 @@ export class Transport extends Emitter {
   async _send(to, envelope, sendMeta = undefined) {
     this.#noteAppMessageId(to, envelope);   // before encryption — the payload is opaque after it
     const outgoing = this.#securityLayer
-      ? this.#securityLayer.encrypt(envelope)
+      ? this.#securityLayer.encrypt(envelope, { address: this.#address, pubKey: this.identity?.pubKey ?? null })
       : envelope;
     // Refuse before the wire, so the SENDER gets a clear error rather than a mysterious disconnect. The
     // check is after encryption on purpose: what matters is the size of what actually goes out.

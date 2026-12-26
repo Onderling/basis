@@ -387,6 +387,7 @@ import { createAppDeliveryMap } from '../../src/v2/deliveryState.js';
 import { circleChatMessageEvent } from '@onderling/kring-host/circleBroadcast';
 import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../src/v2/circleLine.js';
 import { sendContactLine } from '../../src/v2/passLine.js';
+import { circleReplyRows, contactReplyRows } from '../../src/v2/passedReply.js';
 import { makeKeyEventLogSink, recipientAddrsFromRoster, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 // "only you" vs "whole circle" — message scope (a data property; the badge renders it).
 import { scopeForReply } from '../../src/v2/messageScope.js';
@@ -5191,6 +5192,8 @@ function showVandaagPlus({ edit = null } = {}) {
         circles: plusCircles, contacts: () => loadAllContacts(), ownListsOf: () => ownLists(), runInCircle: (command, circleId, _asSelf, door) => runInCircle(command, circleId, door),
         // who can read the route: on a company's, sensitive text is asked about first (`askSend`)
         ownRoute: () => circleOwnRoute(),
+        // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation)
+        replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await circleContactChannel?.rehydrate?.(id)) },
         // help's last line: the route that answers (the header's own line), read when help is asked (last: it holds a brace)
         routeLine: () => plusRouteLine(circleOwnRoute(), { t }) });
     }
@@ -5215,13 +5218,22 @@ function showVandaagPlus({ edit = null } = {}) {
     else if (r?.actId) { actId = r.actId; values = { ...values, ...(r.values ?? {}) }; error = null; }
     else if (r?.done) { done = r.done; error = null; }
     else error = r?.error ?? t('circle.vandaag.plus_line_unread');
-    paint();
+    paint(); readReplies();
+  };
+  // the replies to lines passed on: read when the sheet opens, after each turn and for another self (phone twin: the sheet's effect)
+  let replies = [];
+  const readReplies = () => {
+    const self = conversationSelf(asSelf, selves.length);
+    if (editId || !self) return;
+    plusDoorNow().replies({ asSelf: self }).then((r) => { if (r.length || replies.length) { replies = r; paint(); } }).catch(() => {});
   };
   const paint = () => renderVandaagPlus(card, {
     lang: currentLang(),
     t, actId, values, line, error, selves, asSelf, editing: !!editId, shareTargets, circleCard, sendCard, done, opening,
     routeLine: plusRouteLine(circleOwnRoute(), { t }),
     turns: conversationSelf(asSelf, selves.length) ? plusDoorNow().turns({ asSelf: conversationSelf(asSelf, selves.length) }) : [],
+    replies,
+    onOpenReply: (q) => { leave(); if (q.kind === 'circle') showDetail(q.id); else showContactThread(q.id); },
     // under the line: on "/" the door's commands (the "/" list), else the lines it reads here (the shared door; phone twin)
     suggestFor: (typed) => plusDoorNow().suggest(typed, { pool: suggestionPool }),
     // forgetting the conversation is the door's own op (`assistant-forget`), as in a private Telegram chat
@@ -5244,7 +5256,7 @@ function showVandaagPlus({ edit = null } = {}) {
       if (r.kind === 'own') { actId = r.actId; error = null; paint(); return; }
       _pendingPinOpen = r; leave(); showDetail(r.circleId);
     },
-    onPickSelf: (id) => { asSelf = id; paint(); },
+    onPickSelf: (id) => { asSelf = id; replies = []; paint(); readReplies(); },
     onPick: (id) => {
       const picked = PLUS_ACTS.find((a) => a.id === id);
       // an act that makes nothing and asks nothing (feedback) runs at once: no empty form in between
@@ -5276,8 +5288,8 @@ function showVandaagPlus({ edit = null } = {}) {
       if (!card) return;
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card, how) ?? {});   // the yes by the door of the line, as the no is
-      paint();
+      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card, { ...how, to: circleId }) ?? {});   // the yes by the door of the line, as the no is
+      paint(); readReplies();
     },
     // the card's no: the line was not done, said in the conversation (as a closed form is)
     onCircleCancel: async () => { const card = circleCard; circleCard = null; error = null; await plusDoorNow().cardRefused({ asSelf }, card); paint(); },
@@ -5313,7 +5325,7 @@ function showVandaagPlus({ edit = null } = {}) {
     } : null,
     onClose: () => leave(),
   });
-  paint();
+  paint(); readReplies();
   refreshPins().catch(() => {});
 }
 

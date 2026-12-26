@@ -96,6 +96,13 @@ describe('the tick on the card', () => {
     expect(calls()).toEqual([{ self: 'p-1', op: 'setSentUnasked', args: { id: 'p-1', to: 'contact:k-bea', name: 'Bea', how: 'written' } }]);
   });
 
+  it('several selves in the turn: kept for each, or the next line would still be asked', async () => {
+    const { door, calls } = make();
+    const { card } = await door.read(`${SLASH} Bea: ik ben later`);
+    await door.exchange({ selves: ['p-1', 'p-2'] }, run, card, { remember: true });
+    expect(calls().map((c) => c.args.id)).toEqual(['p-1', 'p-2']);
+  });
+
   it('not ticked, not sent, or a card without the tick: nothing is kept', async () => {
     const { door, calls } = make();
     const { card } = await door.read(`${SLASH} Bea: ik ben later`);

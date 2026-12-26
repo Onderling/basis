@@ -250,7 +250,8 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
     },
     /** The engine's memory: what a thread remembers, and the last turns it reads. */
     memory: {
-      remember(threadId, who, text) {
+      /** `passed`: this turn sent the person's line somewhere (`{to, name, at}`), for the sheet to find the reply; the model never gets it. */
+      remember(threadId, who, text, { passed = null } = {}) {
         const words = String(text ?? '').trim();
         if (!threadId || !words || modeOf(threadId) === 'off') return;
         const ts = now();
@@ -259,7 +260,7 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
         eventLog.append({
           id: `bot-turn:${ts.toString(36)}:${seq}:${Math.random().toString(36).slice(2, 8)}`,
           type: ASSISTANT_TURN_KIND, app: 'basis', ts, actor: voice === 'you' ? threadId : 'bot',
-          payload: { kind: ASSISTANT_TURN_KIND, threadId, who: voice, text: words },
+          payload: { kind: ASSISTANT_TURN_KIND, threadId, who: voice, text: words, ...(passed ? { passed } : {}) },
         });
       },
       recent(threadId) {
@@ -283,7 +284,7 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
         for (const e of eventLog.query({})) {   // most recent first
           const p = e?.payload;
           if (e?.type !== ASSISTANT_TURN_KIND || p?.threadId !== threadId || typeof p.text !== 'string') continue;
-          out.push({ who: p.who, text: p.text, ts: e.ts });
+          out.push({ who: p.who, text: p.text, ts: e.ts, ...(p.passed ? { passed: p.passed } : {}) });
           if (out.length >= n) break;
         }
         return out.reverse();

@@ -175,8 +175,15 @@ test('"/stuur Cor: ik ben later" in the "+" is a card, its yes puts the line in 
   await expect(card).toHaveCount(0);
 
   await page.locator('.circle-vandaag-plus__close').first().click();
-  await page.locator('[data-tab="contacten"]').click();
-  await page.getByText('Cor', { exact: true }).first().click();
+  // Cor writes back: under the line it answers, as a quote with where it comes from, and a button to the thread
+  await page.evaluate((id) => window.onderlingContactChannel.persistInbound({ contactId: id, fromAddr: id, text: 'is goed, tot straks' }), cor);
+  await page.locator('.circle-vandaag__plus').dblclick();
+  const quote = page.locator('.circle-vandaag-plus__reply').first();
+  await expect(quote).toContainText('is goed, tot straks', { timeout: 15_000 });
+  await expect(quote).toContainText('Cor');
+  await quote.locator('.circle-vandaag-plus__reply-open').click();
+  await expect(page.locator('.circle-vandaag-plus__line'), 'the sheet is closed').toHaveCount(0);
+  await expect(page.getByText('is goed, tot straks').first(), 'and that thread is open').toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('ik ben later').first(), 'the line is in the thread').toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('neem brood mee').first(), 'and the one that went without asking').toBeVisible();
   await expect(page.getByText('niet versturen')).toHaveCount(0);

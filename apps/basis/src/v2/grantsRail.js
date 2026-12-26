@@ -7,10 +7,10 @@
  * the lane's trust base is not a circle roster but the owner's own device set. A statement binds
  * when its author key is provably one of the owner's devices:
  *
- *   • the PROFILE key itself (the chat identity every device of the profile derives from the same
- *     seed) — the floor, and the signing key of an unenrolled first device; or
- *   • an enrolled device's DELEGATION key, proven by the root-signed delegation record the
- *     statement carries: the record's pubKey is the author, the root signature verifies, and the
+ *   • never the PROFILE key itself (the chat identity every device of the profile derives from the
+ *     same seed): a revoked device keeps it, so it binds nothing here;
+ *   • a device's DELEGATION key (minted at enrolment, or by the first device at its first boot),
+ *     proven by the root-signed delegation record the statement carries: the record's pubKey is the author, the root signature verifies, and the
  *     signing root's fingerprint is THIS device's own root fingerprint (the "same person" tag both
  *     custody modes hold) — so a sibling verifies without the owner's (pod-synced, possibly
  *     absent) registry. The registry is consulted only for the deny-wins tombstone: a record
@@ -43,7 +43,7 @@ export const GRANTS_CATCHUP_SUBTYPES = Object.freeze({
  * The grants lane's key↔owner binding — the device-set trust base described above.
  *
  * @param {object} a
- * @param {string} a.selfPubKey  the profile's chat pubKey (the one ref this lane admits, and the floor key)
+ * @param {string} a.selfPubKey  the profile's chat pubKey (the one ref this lane admits; as an author it is refused)
  * @param {string|null} [a.authorityFingerprint]  the fingerprint of the persona's AUTHORITY that signs this person's
  *   delegation records (root custody derives it; delegation custody reads it off its own record's `by`) — never the
  *   owner root's, which stays on the device. Absent → carried records cannot bind (registry only).

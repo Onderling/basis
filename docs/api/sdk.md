@@ -206,6 +206,7 @@ These exports are re-exported verbatim from other `@onderling/*` packages; each 
 | `MEMBER_PROPS_FIELDS` | constant | [`core.md`](core.md#member_props_fields) |
 | `memberProofMessage` | function | [`core.md`](core.md#memberproofmessage) |
 | `memberProofVersion` | function | [`core.md`](core.md#memberproofversion) |
+| `membershipGrounds` | function | [`core.md`](core.md#membershipgrounds) |
 | `memberStatusFrom` | function | [`core.md`](core.md#memberstatusfrom) |
 | `MemoryAdapter` | class | [`core.md`](core.md#memoryadapter) |
 | `MemorySource` | class | [`core.md`](core.md#memorysource) |

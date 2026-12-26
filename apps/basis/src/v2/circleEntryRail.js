@@ -65,7 +65,7 @@ function forkTracker() {
   return { forkedKeys, keySiblings };
 }
 
-export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, crossLanes = [], signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
+export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, crossLanes = [], groundsOf = null, signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.appendSilentEntry !== 'function') {
     throw new Error('circleEntryRail: an eventLog with query + appendSilentEntry is required');
   }
@@ -178,7 +178,8 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = after ?? authorHead(bodies, identity.pubKey);
-    const deps = frontier(bodies).filter((h) => h !== parent);
+    // `groundsOf`: what an act of this lane rests on, named too, so its place does not hang on a statement in between arriving
+    const deps = [...frontier(bodies), ...(typeof groundsOf === 'function' ? groundsOf(bodies, { kind, subject, ref }) : [])].filter((h) => h !== parent);
     // …and the author's OWN heads on the circle's linked lanes (`crossLanes`), in the signed payload as `laneHeads`: what
     // this key signed there came before this statement, and only a link in the signed statement lets every device read
     // that order. A fork judge keeps a forked key's acts from before its fork by it (forkedKeyActs.js). Not in `deps`:

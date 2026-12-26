@@ -154,7 +154,7 @@ test('inside a circle, the seam reports the navigation a person actually has', a
     await A.page.waitForTimeout(600);
     const after = await A.page.evaluate(() => ({
       items: [...document.querySelectorAll('.circle-view__more-item')].map((e) => e.dataset.action),
-      menuOpen: !!document.querySelector('.circle-view__more-menu.is-open'),
+      menuOpen: !!document.querySelector('.circle-view__more-menu'),
     }));
     log('DOM vs seam', 'OBSERVED',
       `moreBtn=${dom.moreBtn} itemsBeforeClick=${dom.itemsBefore} afterClick=[${after.items.join(',')}] menuOpen=${after.menuOpen}`);

@@ -632,6 +632,10 @@
       "take_out": {
         "text": "Terugzetten",
         "doc": "Tile menu — back into the list (the same act, undone)."
+      },
+      "put_away_sub": {
+        "text": "Uit de lijst, nog steeds lid",
+        "doc": "Tile menu — the grey line under \"Put away\": the circle leaves the list, your place in it stays."
       }
     }
   },
@@ -1247,6 +1251,10 @@
     "provenance_llm": {
       "text": "· beantwoord met hulp van het taalmodel",
       "doc": "Bulletin restyle — transparantie-badge onder een bot-antwoord waarvoor het taalmodel is gebruikt. Alleen getoond als het bericht payload.provenance draagt."
+    },
+    "attach_title": {
+      "text": "Toevoegen aan {{name}}",
+      "doc": "The title of the composer's \"+\" window: what can be added here, named for the circle (or contact) it adds to."
     }
   },
   "advanced": {

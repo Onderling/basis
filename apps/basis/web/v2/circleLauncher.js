@@ -14,6 +14,8 @@ import { bootFailureNotice, storedValueRefusedNotice } from '../../src/v2/bootFa
 import { circleRowView } from '../../src/v2/listRows.js';
 import { paintListRow, paintListHeader, applyNameFilter, carryFilter } from './listRow.js';
 import { openAddWindow, addRows } from './addWindow.js';
+import { openMenu } from './uiParts.js';
+import { tileMenuRows } from '../../src/v2/menuWindows.js';
 
 // β.3 — fixed display order for circle-kind section headers; anything not in
 // this list is bucketed under 'other' (last).  Mirrors the values produced by
@@ -42,7 +44,8 @@ export function renderCircleLauncher(container, {
   onAddRow = null,
   // β.5 — per-tile context-menu callbacks.  When absent, right-click is
   // a no-op (so headless usage / tests that don't pass handlers still
-  // behave).  Every handler is `(circleId) => void`.
+  // behave).  Every handler is `(circleId) => void`; `onInvite` shows the circle's invitation.
+  onInvite,
   onPin,
   onMute,
   onSettings,
@@ -197,7 +200,7 @@ export function renderCircleLauncher(container, {
   const orderedKinds = [...KIND_ORDER, 'other'].filter((k) => groups.has(k));
   const showHeaders = orderedKinds.length > 1;
 
-  const tileHandlers = { onOpenCircle, onPin, onMute, onSettings, onLeave, onPutAway };
+  const tileHandlers = { onOpenCircle, onInvite, onPin, onMute, onSettings, onLeave, onPutAway };
 
   if (showHeaders) {
     for (const kind of orderedKinds) {
@@ -331,11 +334,11 @@ function renderTile(c, { previews, proposals, pinnedMap, mutedMap, sights = {}, 
     if (typeof handlers?.onOpenCircle === 'function') handlers.onOpenCircle(c.id, c);
   });
 
-  // β.5 — right-click opens the per-tile context menu (pin / mute /
-  // settings / leave).  Suppressed when no menu handlers are wired so
+  // β.5 — right-click opens the circle's long-press menu (invite / pin / mute /
+  // put away / settings / leave).  Suppressed when no menu handlers are wired so
   // legacy callers (and tests not exercising this path) keep the
   // native browser menu.
-  const hasMenuHandlers = ['onPin', 'onMute', 'onSettings', 'onLeave', 'onPutAway']
+  const hasMenuHandlers = ['onInvite', 'onPin', 'onMute', 'onSettings', 'onLeave', 'onPutAway']
     .some((k) => typeof handlers?.[k] === 'function');
   if (hasMenuHandlers) {
     tile.addEventListener('contextmenu', (e) => {
@@ -348,97 +351,34 @@ function renderTile(c, { previews, proposals, pinnedMap, mutedMap, sights = {}, 
 }
 
 /**
- * β.5 — open the per-tile context menu next to `tile`.  Dismisses any
- * previously-open menu first (only one menu open at a time, anywhere in
- * the launcher).  Outside-click and Escape close the menu.
+ * The circle's long-press menu (on web: a right-click on its tile): the shared window, titled with the circle's name,
+ * with the rows `tileMenuRows` says (Invite, Pin to top, Mute, Put away, Settings, Leave). A row whose act the host did
+ * not wire is left out: never offer what does not work.
  */
 function openTileMenu(tile, circle, { pinnedMap, mutedMap, sights = {}, tr, handlers }) {
-  // Remove any existing menu first (single-instance).
-  for (const old of document.querySelectorAll('.circle-launcher__tile-menu')) {
-    old.remove();
-  }
-
-  const menu = document.createElement('div');
-  menu.className = 'circle-launcher__tile-menu';
-  menu.setAttribute('role', 'menu');
-  menu.dataset.circleId = circle.id;
-  // Position next to the tile (absolute, container = body for simplicity).
-  // CSS handles the visual styling; we just stamp coords so the menu
-  // sits beside the tile rather than at (0,0).
-  const rect = tile.getBoundingClientRect();
-  const scrollX = (typeof window !== 'undefined' && window.scrollX) || 0;
-  const scrollY = (typeof window !== 'undefined' && window.scrollY) || 0;
-  menu.style.left = `${rect.right + scrollX - 4}px`;
-  menu.style.top  = `${rect.top + scrollY + 4}px`;
-
-  const close = () => {
-    menu.remove();
-    document.removeEventListener('click', onOutside, true);
-    document.removeEventListener('keydown', onKey, true);
+  const putAway = sights?.[circle.id]?.putAway === true;
+  const acts = {
+    invite: handlers.onInvite,
+    pin: handlers.onPin,
+    mute: handlers.onMute,
+    'put-away': typeof handlers.onPutAway === 'function' ? (id) => handlers.onPutAway(id, !putAway) : null,
+    settings: handlers.onSettings,
+    leave: handlers.onLeave,
   };
-  function onOutside(e) {
-    if (!menu.contains(e.target)) close();
-  }
-  function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
-  }
-
-  const isPinned = Boolean(pinnedMap?.[circle.id]);
-  const isMuted  = Boolean(mutedMap?.[circle.id]);
-
-  const items = [
-    {
-      action: 'pin',
-      label: tr(isPinned ? 'circle.tile.menu.unpin' : 'circle.tile.menu.pin'),
-      handler: handlers.onPin,
-    },
-    {
-      action: 'mute',
-      label: tr(isMuted ? 'circle.tile.menu.unmute' : 'circle.tile.menu.mute'),
-      handler: handlers.onMute,
-    },
-    {
-      action: 'settings',
-      label: tr('circle.tile.menu.settings'),
-      handler: handlers.onSettings,
-    },
-    // OPBERGEN: out of sight on every device (and it wakes nobody) — or back into the list. Not for a circle this
-    // device does not hold (that one is the kring opt-out, on My data).
-    ...((circle.sight === SIGHT.notHere || typeof handlers.onPutAway !== 'function') ? [] : [{
-      action: 'put-away',
-      label: tr(sights?.[circle.id]?.putAway === true ? 'circle.tile.menu.take_out' : 'circle.tile.menu.put_away'),
-      handler: (id) => handlers.onPutAway(id, sights?.[id]?.putAway !== true),
-    }]),
-    {
-      action: 'leave',
-      label: tr('circle.tile.menu.leave'),
-      handler: handlers.onLeave,
-    },
-  ];
-
-  for (const item of items) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'circle-launcher__tile-menu-item';
-    btn.dataset.action = item.action;
-    btn.setAttribute('role', 'menuitem');
-    btn.textContent = item.label;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      close();
-      if (typeof item.handler === 'function') item.handler(circle.id, circle);
-    });
-    menu.appendChild(btn);
-  }
-
-  document.body.appendChild(menu);
-  // Defer outside/Escape listeners by a tick so the contextmenu event
-  // that opened the menu doesn't immediately close it.
-  setTimeout(() => {
-    document.addEventListener('click', onOutside, true);
-    document.addEventListener('keydown', onKey, true);
-  }, 0);
+  const rows = tileMenuRows(circle, {
+    pinned: Boolean(pinnedMap?.[circle.id]), muted: Boolean(mutedMap?.[circle.id]), putAway, notHere: circle.sight === SIGHT.notHere,
+  }).filter((r) => typeof acts[r.id] === 'function').map((r) => ({
+    label: tr(r.labelKey), sub: r.subKey ? tr(r.subKey) : null, opens: r.opens, danger: r.danger,
+    className: 'circle-launcher__tile-menu-item', dataset: { action: r.id },
+    onPress: () => acts[r.id](circle.id, circle),
+  }));
+  openTile?.close();   // one at a time, anywhere in the list
+  const win = openMenu({ title: circle.name || circle.id, rows, className: 'circle-launcher__tile-menu', t: tr, onClose: () => { if (openTile === win) openTile = null; } });
+  win.sheet.dataset.circleId = circle.id;
+  openTile = win;
+  return win;
 }
+let openTile = null;
 
 /**
  * Is the circles list what the root shows right now? A repaint of the list (a line, a mark, a name that landed) goes

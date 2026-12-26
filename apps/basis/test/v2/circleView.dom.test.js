@@ -149,30 +149,25 @@ describe('renderCircleView · SP-13.2 chat-style circle view', () => {
     expect(el.querySelectorAll('.circle-view__bubble')).toHaveLength(0);
   });
 
-  it('an open ⋯ menu stays open over a repaint of its circle; a choice, another circle or leaving closes it', () => {
+  it('the ⋯ opens the shared window titled with the circle; a repaint under it leaves it open; a choice closes it', () => {
     const el = mount();
     const onSettings = vi.fn();
     const paint = (c = circle) => renderCircleView(el, { circle: c, rows, t, more: { settings: onSettings }, viewerIsAdmin: true });
-    const open = () => el.querySelector('.circle-view__more-menu').classList.contains('is-open');
+    const win = () => document.querySelector('.circle-view__more-menu');
     paint(); paint();
-    expect(open(), 'a repaint opens nothing').toBe(false);
+    expect(win(), 'a repaint opens nothing').toBeNull();
     el.querySelector('.circle-view__more').click();
+    expect(win().querySelector('.cc-window__title').textContent).toBe(circle.name);
     paint({ ...circle, memberCount: 88 });   // a member came in while the person was choosing
-    expect(open()).toBe(true);
-    el.querySelector('.circle-view__more-item[data-action="settings"]').click();
+    expect(win()).not.toBeNull();
+    const row = win().querySelector('.circle-view__more-item[data-action="settings"]');
+    expect(row.querySelector('.cc-row__mark').textContent, 'a row that opens a place ends in ›').toBe('›');
+    row.click();
     expect(onSettings).toHaveBeenCalledTimes(1);
-    paint();
-    expect(open(), 'chosen: closed').toBe(false);
-    el.querySelector('.circle-view__more').click();
-    paint({ id: 'g2', name: 'Paddepoel', memberCount: 3 });
-    expect(open(), 'another circle').toBe(false);
-    el.querySelector('.circle-view__more').click();
-    el.innerHTML = '';                       // the person left for another page, and comes back to the circle
-    paint({ id: 'g2', name: 'Paddepoel', memberCount: 3 });
-    expect(open(), 'left and came back').toBe(false);
+    expect(win(), 'chosen: closed').toBeNull();
   });
 
-  it('overflow menu hides until a `more` action is provided + toggles on click', () => {
+  it('overflow menu hides until a `more` action is provided; its ✕ closes it without a choice', () => {
     const el = mount();
     renderCircleView(el, { circle, rows, t });
     expect(el.querySelector('.circle-view__more')).toBeNull();
@@ -183,13 +178,11 @@ describe('renderCircleView · SP-13.2 chat-style circle view', () => {
     renderCircleView(el2, { circle, rows, t, more: { settings: onSettings }, viewerIsAdmin: true });
     const trigger = el2.querySelector('.circle-view__more');
     expect(trigger).not.toBeNull();
-    const menu = el2.querySelector('.circle-view__more-menu');
-    expect(menu.classList.contains('is-open')).toBe(false);
+    expect(document.querySelector('.circle-view__more-menu')).toBeNull();
     trigger.click();
-    expect(menu.classList.contains('is-open')).toBe(true);
-    menu.querySelector('[data-action=settings]').click();
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(menu.classList.contains('is-open')).toBe(false);
+    document.querySelector('.circle-view__more-menu .cc-window__close').click();
+    expect(document.querySelector('.circle-view__more-menu')).toBeNull();
+    expect(onSettings).not.toHaveBeenCalled();
   });
 
   it('fires onAction with action + row on a bubble action button click', () => {
@@ -826,33 +819,26 @@ describe('renderCircleView · §8 message report affordance', () => {
 
 /*
  * AN OPEN "+" MENU SURVIVES A RENDER of the same circle. The view repaints from an empty container whenever something
- * lands (a message, the circle's settings, its first load); the menu's open state lived only in the element, so the
- * repaint closed it under the person's finger. A browser walk caught it under load: the 📌 resolved, was detached, and
- * its replacement was hidden. Kept like the half-written text: the same circle only, never carried into another.
+ * lands (a message, the circle's settings, its first load); the menu used to live in the composer and a repaint closed
+ * it under the person's finger. It is now the shared window, on its own layer, so the repaint does not touch it.
  */
-describe('the "+" attach menu across a render', () => {
+describe('the "+" attach menu (the shared window)', () => {
   const attachMenu = [{ opId: 'embed-time', label: 'circle.attach.appointment' }];
   const props = (c) => ({ circle: c, rows: [], t, onSend: () => {}, attachMenu, onAttachCommand: () => {}, onPinEntry: () => {} });
-  const menuOf = (el) => el.querySelector('.circle-view__attach-menu');
+  const win = () => document.querySelector('.circle-view__attach-menu');
 
-  it('stays open when the same circle renders again, with its 📌 visible', () => {
+  it('opens "Add to <circle>", with "Pin to +" in words (no pin emoji), and stays open over a render', () => {
     const el = mount();
     renderCircleView(el, props(circle));
+    expect(win()).toBeNull();
     el.querySelector('.circle-view__attach').click();
-    expect(menuOf(el).hidden).toBe(false);
+    expect(win().querySelector('.cc-window__title').textContent).toBe('circle.view.attach_title');
     renderCircleView(el, props(circle));   // something landed
-    expect(menuOf(el).hidden).toBe(false);
-    expect(el.querySelector('.circle-view__attach').getAttribute('aria-expanded')).toBe('true');
-    expect(el.querySelector('.circle-view__attach-pin')).not.toBe(null);
-  });
-
-  it('a closed menu stays closed, and an open one is not carried into another circle', () => {
-    const el = mount();
-    renderCircleView(el, props(circle));
-    renderCircleView(el, props(circle));
-    expect(menuOf(el).hidden).toBe(true);
-    el.querySelector('.circle-view__attach').click();
-    renderCircleView(el, props({ ...circle, id: 'g2' }));
-    expect(menuOf(el).hidden).toBe(true);
+    expect(win()).not.toBeNull();
+    const pin = win().querySelector('.circle-view__attach-pin');
+    expect(pin.textContent).toBe('circle.vandaag.pin_to_plus');
+    expect(pin.classList.contains('cc-btn--ghost')).toBe(true);
+    expect(win().textContent).not.toContain('📌');
+    win().querySelector('.cc-window__close').click();
   });
 });

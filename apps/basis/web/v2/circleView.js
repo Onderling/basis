@@ -50,7 +50,7 @@ import { renderToDom } from '../../src/web/domAdapter.js';
 import { renderCircleScreen } from './circleScreen.js';
 import { renderCircleNoticeboard } from './circleNoticeboard.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
-import { buildAttachControl, attachMenuWasOpen } from './attachControl.js';
+import { buildAttachControl } from './attachControl.js';
 import { PICKABLE_MIMES } from '../../src/v2/attachmentEncoder.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { pickRowText } from '../../src/v2/rowText.js';
@@ -62,6 +62,8 @@ import { chunkBubble } from '../../src/v2/chunkBubble.js';
 // D / Surface 2 — the ⋯ overflow roster is PROJECTED from manifest.actions via
 // the shared selector (platform + feature gated), NOT a hardcoded MORE_ITEMS list.
 import { circleActions } from '../../src/v2/actionProjection.js';
+import { moreMenuRows } from '../../src/v2/menuWindows.js';
+import { openMenu } from './uiParts.js';
 import { basisManifest } from '../../src/index.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { paintFace } from './faceView.js';
@@ -222,15 +224,13 @@ export function renderCircleView(container, {
   const tr = translatorOr(t, 'circleView.js');
   // WHAT THE PERSON WAS TYPING SURVIVES A RENDER of the same circle (a message landing, its settings arriving): the
   // render below starts from an empty container, and a half-written message went with it. Kept: the text, and the
-  // focus and caret when the composer had them, and an open "+" menu (a repaint closed it under the person's finger).
+  // focus and caret when the composer had them (the "+" and "⋯" menus are windows on their own layer, untouched by it).
   // Never carried into ANOTHER circle; an edit's prefill wins.
   const kept = (() => {
     const was = container.querySelector?.('.circle-view__composer-input');
     if (!was || container.dataset.circleId !== String(circle?.id ?? '')) return null;
-    return { value: was.value, focused: document.activeElement === was, start: was.selectionStart, end: was.selectionEnd, menuOpen: attachMenuWasOpen(container, (s) => `circle-view__${s}`) };
+    return { value: was.value, focused: document.activeElement === was, start: was.selectionStart, end: was.selectionEnd };
   })();
-  // …and so does an open ⋯ menu: a change landing between its tap and the choice shut it
-  const moreWasOpen = container.dataset.circleId === String(circle?.id ?? '') && Boolean(container.querySelector?.('.circle-view__more-menu.is-open'));
   container.innerHTML = '';
   container.classList.add('circle-view');
   container.dataset.circleId = String(circle?.id ?? '');
@@ -284,9 +284,18 @@ export function renderCircleView(container, {
     moreBtn.className = 'circle-view__more';
     moreBtn.setAttribute('aria-label', tr('circle.view.more'));
     moreBtn.textContent = '⋯';
+    // the menu is the shared window, titled with the circle's name, a row per action (moreMenuRows): on its own layer,
+    // so a change landing between the tap and the choice repaints the view under it and leaves the window open
     moreBtn.addEventListener('click', () => {
-      const menu = container.querySelector('.circle-view__more-menu');
-      if (menu) menu.classList.toggle('is-open');
+      openMenu({
+        title: circle?.name || String(circle?.id ?? ''),
+        className: 'circle-view__more-menu',
+        t: tr,
+        rows: moreActions.map((a) => ({
+          label: a.label, opens: a.opens, disabled: a.disabled === true, reason: a.reason ?? null,
+          className: 'circle-view__more-item', dataset: { action: a.id }, onPress: a.run,
+        })),
+      });
     });
     header.appendChild(moreBtn);
   }
@@ -299,33 +308,6 @@ export function renderCircleView(container, {
     container.appendChild(meta);
   }
 
-  if (moreActions.length > 0) {
-    const menu = document.createElement('div');
-    menu.className = 'circle-view__more-menu';
-    if (moreWasOpen) menu.classList.add('is-open');
-    for (const a of moreActions) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'circle-view__more-item';
-      item.dataset.action = a.id;
-      item.textContent = a.label;
-      // greyed by the one fold: shown, and not runnable — the op exists here, this member may not do it
-      if (a.disabled) item.disabled = true;
-      if (a.reason) {
-        item.title = a.reason;
-        const why = document.createElement('small');
-        why.className = 'circle-view__more-reason';
-        why.textContent = a.reason;
-        item.append(document.createElement('br'), why);
-      }
-      item.addEventListener('click', () => {
-        menu.classList.remove('is-open');
-        if (!a.disabled) a.run();
-      });
-      menu.appendChild(item);
-    }
-    container.appendChild(menu);
-  }
 
   // body switches by active tab. CONVERSATION = the chat-style
   // bubble stream + day-dividers; all other tabs are placeholders for
@@ -515,7 +497,7 @@ export function renderCircleView(container, {
       // the circle's "+ → File" offers every type the one list stores (PDF, songs, voice notes, text), not pictures only
       fileAccept: [...PICKABLE_MIMES].join(','),
       cls: (s) => `circle-view__${s}`,
-      tr, menuLabelKey: 'circle.view.attach', open: kept?.menuOpen === true,
+      tr, menuLabelKey: 'circle.view.attach', title: tr('circle.view.attach_title', { name: circle?.name || String(circle?.id ?? '') }),
     });
     if (attachControl) form.appendChild(attachControl);
 
@@ -1386,14 +1368,14 @@ function formatDayLabel(ts, tr) {
 function collectMoreActions(more, tr, policy, availability = null, viewerIsAdmin = false) {
   if (!more || typeof more !== 'object') return [];
   const out = [];
-  for (const action of circleActions(basisManifest, { policy, platform: 'web', availability, isAdmin: viewerIsAdmin })) {
-    const fn = more[action.id];
+  for (const row of moreMenuRows(circleActions(basisManifest, { policy, platform: 'web', availability, isAdmin: viewerIsAdmin }))) {
+    const fn = more[row.id];
     if (typeof fn === 'function') {
       out.push({
-        id: action.id, label: tr(action.labelKey), run: fn,
-        ...(action.disabled ? { disabled: true } : {}),
-        // why it is greyed (an admin-only entry for a member) — said beside it, not left to a dead click
-        ...(action.reasonKey ? { reason: tr(action.reasonKey) } : {}),
+        id: row.id, label: tr(row.labelKey), run: fn, opens: row.opens,
+        ...(row.disabled ? { disabled: true } : {}),
+        // why it cannot be used yet (an admin-only entry while the roster is unknown) — said under it, not a dead click
+        ...(row.reasonKey ? { reason: tr(row.reasonKey) } : {}),
       });
     }
   }

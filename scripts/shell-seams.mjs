@@ -28,6 +28,12 @@ export const SEAMS = Object.freeze([
   // THE LISTS' "+ ADD" WINDOWS ARE THE DECLARED ONES: Circles and Contacts each open the window `manifest.addWindows`
   // declares, read through the shared `addWindowFor`; a shell that lists its own rows drifts from the other. The box
   // paints no list.
+  // A CIRCLE'S THREE MENUS ARE THE SHARED ROWS: the "⋯", the composer's "+" and the circle's long-press menu each paint
+  // the rows src/v2/menuWindows.js says, in the shared window; a shell that lists its own drifts (web's long-press
+  // menu had no Invite while the phone's had). The box paints no menu.
+  { id: 'circle-long-press-menu-shared-rows', shells: ['web', 'mobile'], pattern: /tileMenuRows\(/, why: 'without it a circle\'s long-press menu lists rows of the shell\'s own, and one shell misses Invite or Put away' },
+  { id: 'circle-more-menu-shared-rows', shells: ['web', 'mobile'], pattern: /moreMenuRows\(circleActions/, why: 'without it the "⋯" reads the projected actions its own way, and a greyed row loses the line that says why' },
+  { id: 'composer-plus-menu-shared-rows', shells: ['web', 'mobile'], pattern: /attachMenuRows\(/, why: 'without it the composer\'s "+" decides on its own which rows get "Pin to +"' },
   { id: 'lists-add-window-declared', shells: ['web', 'mobile'], pattern: /addWindowFor\(basisManifest, 'contacts'\)/, why: 'without it the Contacts "+ Add" is a window (or a bar) of the shell\'s own, and the two shells offer different ways in' },
   { id: 'circles-add-window-declared', shells: ['web', 'mobile'], pattern: /addWindowFor\(basisManifest, 'circles'\)/, why: 'without it the Circles "+ Add" holds rows of the shell\'s own, and "Make a circle" or "I have an invitation" goes missing on one shell' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
@@ -677,7 +683,7 @@ export const SEAMS = Object.freeze([
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */
 export const SHELLS = Object.freeze([
-  { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleMyData.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js'] },
+  { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleMyData.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js', 'apps/basis/web/v2/circleView.js', 'apps/basis/web/v2/attachControl.js'] },
   { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js', 'apps/basis-mobile/src/screens/v2/themeContext.js'] },
   { name: 'box',    files: ['apps/basis/bin/device-runner.mjs', 'apps/basis/src/telegram/runner.js'] },   // the runner is the box's Telegram door
   // THE NODE HARNESS composes the substrate too, and a seam it lacks makes a test measure the harness instead of the

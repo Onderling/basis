@@ -15,6 +15,9 @@
 import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
+import PartWindow from './PartWindow.js';
+import { MenuRow } from './Parts.js';
+import { moreMenuRows, tileMenuRows, attachMenuRows } from '../../../../basis/src/v2/menuWindows.js';
 import { GOVERNANCE_OPEN_ACTION } from '../../../../basis/src/v2/governanceNotices.js';
 import { pendingEnrollOffer } from '../../../../basis/src/v2/enrollOffer.js';
 import { pinsOf, pinKey, paintablePins, openPin } from '../../../../basis/src/v2/plusPins.js';
@@ -220,7 +223,7 @@ import { contactPointAdopter, cardPointTaker, useRelayQuestion, relayQuestion, r
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
 // shell we ship can reach it.
 import OpPageModal from './OpPageModal.js';
-import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryKey, attachEntryPinnable } from '../../../../basis/src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryPinnable } from '../../../../basis/src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
@@ -3382,81 +3385,28 @@ export default function CircleLauncherScreen({
             → review) — web parity (2026-07-26). It used to render a bare inline name row, so the wizard we
             built was reachable only through the onboarding handoff and every governance/rules/offerings
             choice silently defaulted. `quickCreateCircle` stays the PROGRAMMATIC create (help circle). */}
-        {/* β.5 — per-tile context menu, rendered as a transparent modal
-            so a tap outside the sheet dismisses it.  The four actions
-            mirror web: pin (toggle), mute (toggle), settings, leave. */}
-        <Modal
-          transparent
-          visible={!!menuCircle}
-          animationType="fade"
-          onRequestClose={closeTileMenu}
-        >
-          <Pressable
-            style={styles.tileMenuBackdrop}
-            onPress={closeTileMenu}
-            testID="circle-launcher-tile-menu-backdrop"
-          >
-            <View style={styles.tileMenuSheet} testID="circle-launcher-tile-menu">
-              {(() => {
-                if (!menuCircle) return null;
-                const cid = menuCircle.id;
-                const isPinned = !!pinnedMap[cid];
-                const isMuted  = !!mutedMap[cid];
-                const items = [
-                  {
-                    key: 'invite',
-                    label: t('circle.invite.menu'),
-                    onPress: () => { closeTileMenu(); openCircleInvite(cid); },
-                  },
-                  {
-                    key: 'pin',
-                    label: t(isPinned ? 'circle.tile.menu.unpin' : 'circle.tile.menu.pin'),
-                    onPress: () => { closeTileMenu(); onPinCircle(cid); },
-                  },
-                  {
-                    key: 'mute',
-                    label: t(isMuted ? 'circle.tile.menu.unmute' : 'circle.tile.menu.mute'),
-                    onPress: () => { closeTileMenu(); onMuteCircle(cid); },
-                  },
-                  {
-                    key: 'settings',
-                    label: t('circle.tile.menu.settings'),
-                    onPress: () => {
-                      closeTileMenu();
-                      setSelected(menuCircle);
-                      setView('settings');
-                    },
-                  },
-                  // OPBERGEN — out of sight on every device, or back; not for a circle this device does not hold
-                  ...(menuCircle.sight === SIGHT.notHere ? [] : [{
-                    key: 'put-away',
-                    label: t(sights?.[cid]?.putAway === true ? 'circle.tile.menu.take_out' : 'circle.tile.menu.put_away'),
-                    onPress: () => { closeTileMenu(); onPutAwayCircle(cid, sights?.[cid]?.putAway !== true); },
-                  }]),
-                  {
-                    key: 'leave',
-                    label: t('circle.tile.menu.leave'),
-                    onPress: () => {
-                      closeTileMenu();
-                      onLeaveCircle(cid, menuCircle);
-                    },
-                  },
-                ];
-                return items.map((it) => (
-                  <Pressable
-                    key={it.key}
-                    style={styles.tileMenuItem}
-                    onPress={it.onPress}
-                    accessibilityRole="button"
-                    testID={`circle-launcher-tile-menu-${it.key}`}
-                  >
-                    <Text style={styles.tileMenuItemText}>{it.label}</Text>
-                  </Pressable>
-                ));
-              })()}
-            </View>
-          </Pressable>
-        </Modal>
+        {/* The circle's long-press menu: the shared window, titled with the circle's name, with the rows
+            `tileMenuRows` says (Invite, Pin to top, Mute, Put away, Settings, Leave), the same rows as web's. */}
+        <PartWindow visible={!!menuCircle} title={menuCircle ? (menuCircle.name || menuCircle.id) : ''}
+          onClose={closeTileMenu} testID="circle-launcher-tile-menu">
+          {menuCircle ? (() => {
+            const cid = menuCircle.id;
+            const putAway = sights?.[cid]?.putAway === true;
+            const acts = {
+              invite: () => openCircleInvite(cid),
+              pin: () => onPinCircle(cid),
+              mute: () => onMuteCircle(cid),
+              'put-away': () => onPutAwayCircle(cid, !putAway),
+              settings: () => { setSelected(menuCircle); setView('settings'); },
+              leave: () => onLeaveCircle(cid, menuCircle),
+            };
+            return tileMenuRows(menuCircle, { pinned: !!pinnedMap[cid], muted: !!mutedMap[cid], putAway, notHere: menuCircle.sight === SIGHT.notHere })
+              .map((r) => (
+                <MenuRow key={r.id} label={t(r.labelKey)} sub={r.subKey ? t(r.subKey) : null} opens={r.opens} danger={r.danger}
+                  onPress={() => { closeTileMenu(); acts[r.id](); }} testID={`circle-launcher-tile-menu-${r.id}`} />
+              ));
+          })() : null}
+        </PartWindow>
       </View>
     </WithTabBar>
   );
@@ -5200,7 +5150,7 @@ function CircleDetail({
           accessibilityRole="button"
           accessibilityLabel={t('circle.view.more')}
           testID="circle-detail-more"
-          onPress={() => setMenuOpen((v) => !v)}
+          onPress={() => setMenuOpen(true)}
           style={styles.moreBtn}
         >
           <Text style={styles.moreBtnText}>⋯</Text>
@@ -5211,43 +5161,29 @@ function CircleDetail({
         <Text style={styles.tileMeta}>{t('circle.members', { count: circle.memberCount })}</Text>
       ) : null}
 
-      {menuOpen ? (
-        <View style={styles.moreMenu} testID="circle-detail-more-menu">
-          {/* D / Surface 2 — the ⋯ menu items are PROJECTED from manifest.actions
-              via the shared `circleActionsMobile` selector (platform + feature
-              gated), NOT a hand-written list.  `back` is rendered in the header
-              bar above (a nav affordance), so it's excluded here.  id → the
-              host-wired handler; each shell wires its own mechanism for a
-              destination (e.g. `contacts` → setScreenPanel here, openCircleScreenPanel
-              on web — the doorgeefluik model).  web ≡ mobile by construction. */}
-          {circleActionsMobile(basisManifest, { policy, availability: circleAvailability, isAdmin: mandateViewer.isAdmin })
-            .filter((action) => action.id !== 'back')
-            .map((action) => {
-              const handlers = {
-                invite: onInvite, settings: onSettings, lists: onLists,
-                contacts: () => setScreenPanel({ screen: 'contacts' }),   // filterable list-screen
-                override: onMine, viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
-                files: onFiles, rules: onRules, recipes: onRecipes, admin: onAdmin, share: onShare,
-                governance: onGovernance,
-              };
-              const on = handlers[action.id];
-              const token = { override: 'mine', viewAs: 'viewas' }[action.id] ?? action.id;
-              return (
-                <Pressable
-                  key={action.id}
-                  onPress={() => { setMenuOpen(false); if (!action.disabled) on?.(); }}
-                  disabled={action.disabled === true}   // greyed by the one fold: there, and not this member's to run
-                  style={[styles.moreItem, action.disabled ? { opacity: 0.45 } : null]}
-                  testID={`circle-detail-${token}`}
-                >
-                  <Text style={styles.moreItemText}>{t(action.labelKey)}</Text>
-                  {/* why it is greyed (an admin-only entry for a member) — said beside it, not left to a dead tap */}
-                  {action.reasonKey ? <Text style={styles.moreItemReason}>{t(action.reasonKey)}</Text> : null}
-                </Pressable>
-              );
-            })}
-        </View>
-      ) : null}
+      {/* The "⋯" menu: the shared window, titled with the circle's name, a row per projected action (`moreMenuRows`
+          over the shared `circleActionsMobile` selector, web ≡ mobile by construction), each opening its place; an
+          admin-only row waits grey with the sentence that says why while the roster is unknown. id → the host-wired
+          handler; each shell wires its own mechanism for a destination (e.g. `contacts` → setScreenPanel here). */}
+      <PartWindow visible={menuOpen} title={circle.name || circle.id} onClose={() => setMenuOpen(false)} testID="circle-detail-more-menu">
+        {menuOpen ? moreMenuRows(circleActionsMobile(basisManifest, { policy, availability: circleAvailability, isAdmin: mandateViewer.isAdmin }))
+          .map((row) => {
+            const handlers = {
+              invite: onInvite, settings: onSettings, lists: onLists,
+              contacts: () => setScreenPanel({ screen: 'contacts' }),   // filterable list-screen
+              override: onMine, viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
+              files: onFiles, rules: onRules, recipes: onRecipes, admin: onAdmin, share: onShare,
+              governance: onGovernance,
+            };
+            const on = handlers[row.id];
+            const token = { override: 'mine', viewAs: 'viewas' }[row.id] ?? row.id;
+            return (
+              <MenuRow key={row.id} label={t(row.labelKey)} opens={row.opens} disabled={row.disabled}
+                reason={row.reasonKey ? t(row.reasonKey) : null}
+                onPress={() => { setMenuOpen(false); on?.(); }} testID={`circle-detail-${token}`} />
+            );
+          }) : null}
+      </PartWindow>
 
       {/* Proof-of-Location row removed 2026-06-25 (parked — see REMAINING-WORK.md). */}
       {myListTasks.length > 0 ? (
@@ -5696,29 +5632,19 @@ function CircleDetail({
             offers nothing that works. */}
         {chatComposerVisible(activeTab) ? (<>
         {/* the composer is the conversation's — hidden under Leden and the other tabs */}
-        {attachOpen && attachEntries.length > 0 ? (
-          <View style={styles.attachMenu} testID="circle-attach-menu">
-            {attachEntries.map((e) => (
-              <View key={attachEntryKey(e)} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Pressable
-                  style={styles.attachItem}
-                  testID={`circle-attach-${e.opId}${e.args ? `-${Object.values(e.args).join('-')}` : ''}`}
-                  accessibilityRole="button"
-                  onPress={() => { setAttachOpen(false); runAttachEntry(e); }}
-                >
-                  <Text style={styles.attachItemText}>{t(e.label) === e.label ? e.label : t(e.label)}</Text>
-                </Pressable>
-                {/* "Pin to +": a bookmark in the person's "+" sheet — an address only, it never runs the op from there */}
-                {typeof onPinEntry === 'function' && attachEntryPinnable(e) ? (
-                  <Pressable onPress={() => { setAttachOpen(false); onPinEntry(e); }} accessibilityRole="button"
-                    accessibilityLabel={t('circle.vandaag.pin_to_plus')} testID={`circle-attach-pin-${e.opId}`} style={{ paddingHorizontal: 8 }}>
-                    <Text>📌</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ))}
-          </View>
-        ) : null}
+        {/* The composer's "+": the shared window "Add to <circle>", a row per entry (`attachMenuRows`), and behind
+            what can be kept in the person's own "+" the text button "Pin to +" (a bookmark: an address only, it never
+            runs the op from there). */}
+        <PartWindow visible={attachOpen && attachEntries.length > 0} title={t('circle.view.attach_title', { name: circle.name || circle.id })}
+          onClose={() => setAttachOpen(false)} testID="circle-attach-menu">
+          {attachOpen ? attachMenuRows(attachEntries, { canPin: typeof onPinEntry === 'function' }).map((r) => (
+            <MenuRow key={r.id} label={t(r.labelKey) === r.labelKey ? r.labelKey : t(r.labelKey)}
+              onPress={() => { setAttachOpen(false); runAttachEntry(r.entry); }}
+              testID={`circle-attach-${r.entry.opId}${r.entry.args ? `-${Object.values(r.entry.args).join('-')}` : ''}`}
+              pin={r.pin ? { label: t('circle.vandaag.pin_to_plus'), onPin: () => { setAttachOpen(false); onPinEntry(r.entry); } } : null}
+              pinTestID={`circle-attach-pin-${r.entry.opId}`} />
+          )) : null}
+        </PartWindow>
         {noRelay ? <Text style={styles.placeholder} testID="composer-no-point">{t('circle.composer.no_point')}</Text> : null}
         <View style={styles.composer} testID="circle-detail-composer">
           {attachEntries.length > 0 ? (
@@ -7330,10 +7256,6 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   // header overflow `⋯` trigger + collapsible menu.
   moreBtn:        { paddingHorizontal: 10, paddingVertical: 4 },
   moreBtnText:    { fontSize: 22, color: theme.color.inkSoft, lineHeight: 24 },
-  moreMenu:       { borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, backgroundColor: theme.color.card, padding: 4, marginTop: 4, marginBottom: 4 },
-  moreItem:       { paddingVertical: 9, paddingHorizontal: 12 },
-  moreItemText:   { fontSize: 13, color: theme.color.ink },
-  moreItemReason: { fontSize: 11, color: theme.color.inkSoft, marginTop: 2 },
   // The CONVERSATION stream: the message log straight on the screen, no frame around it (a frame took room before
   // any content; web parity with circle-view__chat-card). A 1:1 bot chat keeps its header strip on top.
   chatHead:  { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.color.line },
@@ -7367,9 +7289,6 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   // The "+" affordance and its menu — the composer's attach control (web parity: `circle-view__attach`).
   composerAttach:     { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: theme.color.inkSoft, alignItems: 'center', justifyContent: 'center' },
   composerAttachText: { fontSize: 22, lineHeight: 24, fontWeight: '600', color: theme.color.ink },
-  attachMenu:         { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingVertical: 4, marginBottom: 4 },
-  attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
-  attachItemText:     { fontSize: 14, color: theme.color.ink },
   // A card riding a message — the shared `cardSummary` reading, painted.
   bubbleCardThumb:    { borderRadius: theme.radius.md, marginBottom: 6 },
   bubbleCard:         { marginTop: 6, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 8, backgroundColor: theme.color.card },
@@ -7458,8 +7377,4 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   onYourListText:   { fontSize: 13, color: theme.color.ink },
   // β.5 — per-tile context menu (Modal-backed sheet).  Backdrop catches
   // outside-tap to dismiss; sheet hugs the bottom for thumb reach.
-  tileMenuBackdrop:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)', justifyContent: 'flex-end' },
-  tileMenuSheet:     { backgroundColor: theme.color.card, borderTopLeftRadius: 14, borderTopRightRadius: 14, padding: 8, paddingBottom: 20 },
-  tileMenuItem:      { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 8 },
-  tileMenuItemText:  { fontSize: 15, color: theme.color.ink },
 });

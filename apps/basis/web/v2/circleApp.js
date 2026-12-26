@@ -4285,6 +4285,7 @@ function paintLauncher() {
     // the one "+ Add" and its window (manifest `addWindows`): "Make a circle", "I have an invitation"
     addWindow:    addWindowFor(basisManifest, 'circles'),
     onAddRow:     runAddRow,
+    onInvite:     (id) => showCircleInvite(id),
     onPin:        onPinCircle,
     onMute:       onMuteCircle,
     onSettings:   (id) => showSettings(id),

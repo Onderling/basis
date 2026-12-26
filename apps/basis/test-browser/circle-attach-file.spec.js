@@ -18,7 +18,7 @@ test('the circle "+" offers the file entry, and a picked photo posts', async ({ 
   const plus = page.locator('.circle-view__attach').first();
   await expect(plus).toBeVisible({ timeout: 20_000 });
   const fileEntry = page.locator('.circle-view__attach-item[data-op-id="embed-file"]');
-  await expect.poll(async () => { if (!(await fileEntry.count())) { await plus.click(); await plus.click(); } return fileEntry.count(); },
+  await expect.poll(async () => { if (!(await fileEntry.count())) { await page.keyboard.press('Escape'); await plus.click(); } return fileEntry.count(); },
     { timeout: 20_000, message: 'the "+" offers the file entry' }).toBeGreaterThan(0);
 
   // a small PNG: the encoder's input
@@ -44,7 +44,7 @@ test('a picked PDF posts, says "PDF document", and opens as itself', async ({ pa
   const plus = page.locator('.circle-view__attach').first();
   await expect(plus).toBeVisible({ timeout: 20_000 });
   const fileEntry = page.locator('.circle-view__attach-item[data-op-id="embed-file"]');
-  await expect.poll(async () => { if (!(await fileEntry.count())) { await plus.click(); await plus.click(); } return fileEntry.count(); },
+  await expect.poll(async () => { if (!(await fileEntry.count())) { await page.keyboard.press('Escape'); await plus.click(); } return fileEntry.count(); },
     { timeout: 20_000, message: 'the "+" offers the file entry' }).toBeGreaterThan(0);
   if (await fileEntry.isHidden()) await plus.click();
   const chooser = page.waitForEvent('filechooser', { timeout: 15_000 });

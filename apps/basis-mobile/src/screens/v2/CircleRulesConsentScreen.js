@@ -11,7 +11,7 @@ import { useTheme } from './themeContext.js';
 import { RULES_FIELDS, normalizeRulesDoc, isRulesEmpty } from '@onderling-app/basis';
 import { t } from '../../core/localisation.js';
 
-export default function CircleRulesConsentScreen({ doc, onAgree, onDecline, onBack }) {
+export default function CircleRulesConsentScreen({ doc, onAgree, onDecline, onBack, backLabel = '' }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const d = normalizeRulesDoc(doc);
@@ -21,7 +21,7 @@ export default function CircleRulesConsentScreen({ doc, onAgree, onDecline, onBa
     <View style={styles.page} testID="circle-rules-consent">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-rules-consent-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.rules.consent_title')}</Text>

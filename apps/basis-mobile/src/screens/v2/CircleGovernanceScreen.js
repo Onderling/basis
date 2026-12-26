@@ -30,7 +30,7 @@ const trOr = (key, fallback, params) => { const v = t(key, params); return v ===
 // `governance`: the launcher's ONE binding (governanceOneBindingPerShell) — this screen decides with the same options as
 // every other screen on the phone (its own binding lacked the settings enactor, so approving a settings proposal here
 // closed it rejected).
-export default function CircleGovernanceScreen({ callSkill, governance, circleId, onBack, selfIn = null, onCircleChanged = null }) {
+export default function CircleGovernanceScreen({ callSkill, governance, circleId, onBack, backLabel = '', selfIn = null, onCircleChanged = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const insets = useSafeAreaInsets();   // clear the status bar: the back link sat under it and could not be tapped
@@ -128,7 +128,7 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={[styles.root, { paddingTop: theme.space.md + insets.top }]} testID="circle-governance">
       <Pressable onPress={onBack} accessibilityRole="button" style={styles.back} testID="circle-governance-back">
-        <Text style={styles.backText}>{t('circle.back')}</Text>
+        <Text style={styles.backText}>{backLabel}</Text>
       </Pressable>
       {errorKey ? <Text style={{ color: theme.color.danger, marginBottom: 8 }} accessibilityRole="alert" testID="circle-governance-error">{t(errorKey)}</Text> : null}
       {noticeKey ? <Text style={{ marginBottom: 8 }} accessibilityRole="text" testID="circle-governance-notice">{t(noticeKey)}</Text> : null}

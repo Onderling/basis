@@ -62,5 +62,14 @@ export async function bootAnnaTwoDevices({ setGroup = null, agentOpts = {}, node
     const res = await A2.agent.callSkill('pinboard', 'listGroupMembers', { groupId: group });
     return (res?.members ?? []).some((m) => m.webid === B.pubKey) ? true : null;
   }, { timeout: 20000, step: 100 }), 'the always-on device never received the roster seed').toBe(true);
+  // …and, enrolled by the offer, the circle is one of ITS circles only once the governance catch-up from the phone has
+  // brought the rules row (enrollOffer.js step 4). Until then its contact door finds no persona behind the circle
+  // address and holds a member's turn there as a stranger's request: the boot is not done before that row is here.
+  if (byOffer) {
+    expect(await until(async () => {
+      const mine = (await A2.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [];
+      return mine.some((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id)) === group) ? true : null;
+    }, { timeout: 20000, step: 100 }), 'the always-on device never listed the circle as its own').toBe(true);
+  }
   return { relay, A, B, A2, logs, phrase, close: async () => { await teardown(A, B, A2); await relay?.close?.(); } };
 }

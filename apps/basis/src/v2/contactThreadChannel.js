@@ -784,6 +784,7 @@ export function createContactThreadChannel({
         if (typeof content.linkToken === 'string' && content.linkToken) linkToken = content.linkToken;
         offering = subtype === subtypes.out ? offeringFieldsOnWire(content) : {};
       }
+      noteArrivedOn(fromAddr, payload.messageId, ctx?.to ?? null);
       // THE DOOR, before anything is kept: a sender the person did not choose is held as a request, and nothing below
       // runs for them (no card into the book, no pair roster, no thread turn, no receipt)
       if (messageRequests) {
@@ -819,7 +820,6 @@ export function createContactThreadChannel({
       if ((offering.offeringAsk || offering.offeringAnswer) && typeof offeringAsks?.arrived === 'function') {
         try { landed = (await offeringAsks.arrived({ ...offering, fromAddr, to: ctx?.to ?? null, text, sealed: !!payload.sealed, ts: payload.ts })) ?? {}; } catch { landed = {}; }
       }
-      noteArrivedOn(fromAddr, payload.messageId, ctx?.to ?? null);
       if (subtype === subtypes.out) noteHeardAsMessage(fromAddr, payload.messageId, { ...(admission ? { admission } : {}), ...(auth ? { auth } : {}) });
       cb({
         fromAddr,

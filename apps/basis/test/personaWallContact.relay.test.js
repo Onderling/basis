@@ -75,4 +75,21 @@ describe('two personas on one device, one contact', () => {
     await new Promise((r) => { setTimeout(r, 1500); });
     expect(cor.received.slice(before).filter((m) => m.payload?.messageId === 'w-4'), 'no receipt for it from anyone').toEqual([]);
   }, 60_000);
+
+  it('the general persona is behind the wall too: Cor writes to its address, and it is a request there', async () => {
+    const G = phone.pubKey;
+    await cor.agent.callSkill('pinboard', 'addContact', { webid: G, pubKey: G, displayName: 'Algemeen' });
+    await cor.contactThreadChannel.sendTurn({ peerAddr: G, threadId: G, text: 'hoi algemeen', messageId: 'w-5' }).sent;
+    const held = await until(async () => (await requests()).find((q) => q.turns?.some((x) => x.text === 'hoi algemeen')) ?? null, { timeout: 15_000, step: 200 }).catch(() => null);
+    expect(held, 'held at the general persona').toBeTruthy();
+    expect(((await phone.contactThreadChannel.rehydrate(cor.pubKey)) ?? []).map((t) => t.text)).not.toContain('hoi algemeen');
+  }, 60_000);
+
+  it('each address of mine asks its own persona; no address is the general one; an address that is not mine knows nobody', async () => {
+    const known = (to) => phone.agent.messageRequests.isKnown(cor.pubKey, to);
+    const kept = (to) => phone.agent.isKeptContact(cor.pubKey, to);
+    expect(A.personIdentity?.pubKey, 'A has a person address').toBeTruthy();
+    for (const to of [A.chatId.pubKey, A.personIdentity.pubKey]) expect([await known(to), await kept(to)], 'Cor is A\'s contact').toEqual([true, true]);
+    for (const to of [B.chatId.pubKey, B.personIdentity.pubKey, phone.pubKey, null, 'an-address-that-is-not-mine']) expect([await known(to), await kept(to)], `asked at ${to}`).toEqual([false, false]);
+  });
 });

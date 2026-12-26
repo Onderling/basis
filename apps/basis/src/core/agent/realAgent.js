@@ -2724,8 +2724,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return null;
   };
-  /** The persona an address of mine names, its person address too; null when it names none (nothing is narrowed then). */
-  const selfAddressed = async (to) => (await personaOwningAny(to)) ?? [...personas].find(([, rt]) => to && rt?.personIdentity?.pubKey === to)?.[0] ?? null;
+  /** WHICH PERSONA IS ASKED, for an address a turn arrived on: its owner (chat, person, device, NKN or circle address). No
+   *  address is the general persona; one that is not mine is nobody (`NO_SELF`: it knows no one). Never "all of them". */
+  const NO_SELF = 'no-self-of-mine';
+  const selfAddressed = async (to) => (!to ? primaryId : (personaOwning(sa.selfOwnerOf?.(to)) ?? (await personaOwningAny(to)) ?? NO_SELF));
   /** Filing what cannot be placed under the primary (a held request still has a self to live in). */
   const personaOfOwnAddress = async (addr) => (await personaOwningAny(addr)) ?? primaryId;
   const rosterSiblingRowsOfDefault = async () => (!personas.has('default') ? [] : siblingDevices({
@@ -10444,7 +10446,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // …to the persona written to (`to`)
       isKnown: async (key, to = null) => (isKnownDirectRef.current ? isKnownDirectRef.current(key, await selfAddressed(to)) : false),
       // the thread with this person is that persona's (their contact row is filed under it)
-      isThreadOf: async (contactId, to = null) => { const self = await selfAddressed(to); return !self || sameSelf((await contactSelf(contactId))?.personaId, self); },
+      isThreadOf: async (contactId, to = null) => { const self = await selfAddressed(to); return sameSelf((await contactSelf(contactId))?.personaId, self); },
       // whether an address of mine a turn arrived on names a persona here yet, and hear when that may have changed
       placesAddress: async (to) => !!(await personaOwningAny(to)),
       onCircleChanged: (fn) => { circleChangedListeners.add(fn); return () => circleChangedListeners.delete(fn); },

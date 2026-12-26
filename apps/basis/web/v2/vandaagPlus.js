@@ -6,6 +6,7 @@
  */
 import { PLUS_ACTS, plusLabel, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
 import { sendCardWords } from '../../src/v2/sentUnaskedRow.js';
+import { replyFor, replyQuoteWords } from '../../src/v2/passedReply.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf } from '../../src/v2/assistantTabs.js';
@@ -27,6 +28,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   pinned = [], onOpenPin, onUnpin, pinnedActIds = [], onTogglePin,
   // the kept conversation (`createPlusThread(...).turns()`: `{who, text}`, oldest first) and how to empty it
   turns = [], onForget,
+  // the replies to lines passed on, each a quote from its own thread (`passedReply.js`), and the way there
+  replies = [], onOpenReply,
   // what the "+" says as it opens (the door's `opening()`): `{intro: {lines, tryLabel, examples}}` the first time, `{news}`
   // once for the circles joined since, else nothing. A tap on an example puts it in the line; it does not send.
   opening = null,
@@ -130,6 +133,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
         li.className = `circle-vandaag-plus__turn circle-vandaag-plus__turn--${turn.who === 'you' ? 'you' : 'assistant'}`;
         li.textContent = turn.text;
         list.appendChild(li);
+        const q = replyFor(turn, replies);
+        if (q) list.appendChild(replyQuote(q, { tr, onOpenReply }));
       }
       sec['plus-thread'].appendChild(list);
       if (typeof onForget === 'function') {
@@ -402,3 +407,21 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   }
   return container;
 }
+/** Somebody else's words in the conversation, marked as theirs (shared words: replyQuoteWords; phone twin: VandaagPlusModal). */
+function replyQuote(q, { tr, onOpenReply }) {
+  const words = replyQuoteWords(q, { t: tr });
+  const li = document.createElement('li');
+  li.className = 'circle-vandaag-plus__reply';
+  const from = document.createElement('p');
+  from.textContent = words.from;
+  const said = document.createElement('blockquote');
+  said.textContent = words.text;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__reply-open';
+  open.textContent = words.open;
+  open.addEventListener('click', () => onOpenReply?.(q));
+  li.append(from, said, open);
+  return li;
+}
+

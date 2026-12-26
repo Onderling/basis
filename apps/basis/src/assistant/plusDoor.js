@@ -34,6 +34,7 @@ import { HELP_CIRCLE_ID } from '../v2/helpCircle.js';
 import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
 import { APPEARANCE_OP, appearanceWords } from '../v2/appearance.js';
 import { PASS_LINE_APP, PASS_LINE_OP, passCard, passPlaces, passRef, passedWords, passesUnasked, typedLine } from '../v2/passLine.js';
+import { passedReplies } from '../v2/passedReply.js';
 import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
 import { plusAnswerLine, plusThreadId, PLUS_TURNS_SHOWN } from '../v2/plusThread.js';
 import { interpretToCommand } from '../v2/interpretCommand.js';
@@ -258,6 +259,8 @@ export function createPlusDoor({
   // the line naming the model route that answers (the sheet's header, `plusRouteLine`), for help's last line; a string or
   // a getter; absent/null: no model is set
   routeLine = null,
+  // what others wrote in a place a line went to, as the shell can read it: `{circle: (id) => rows, contact: (id) => rows}` (`passedReply.js`)
+  replyRows = null,
   // how far the "+" goes for a self (0 off · 1 reads · 2 own things · 3 a circle's after a yes): by default read as that
   // self through the shell's own call (`agents.getPlusCeiling`, which answers 3 when nothing is said anywhere). A read
   // that FAILS (throws, `ok:false`, or no ceiling in the answer) closes the "+" for that turn; only a shell with no way
@@ -321,9 +324,10 @@ export function createPlusDoor({
     const typed = typedLine(card, door) && typeof readAs === 'function';
     const to = typed ? passesUnasked(card, door, await placesUnasked(set)) : null;
     if (!to) return { card: { ...card, door, ...(typed && card.to.length === 1 ? { mayRemember: true } : {}) } };   // one place: with a choice, the same words are asked again anyway
+    const at = Date.now();
     const r = await Promise.resolve().then(() => readAs(primary, door)(PASS_LINE_APP, PASS_LINE_OP, { text: card.message.text, to })).catch((err) => ({ ok: false, error: err?.message ?? String(err) }));
     const said = r?.ok === false ? null : passedWords(r, { t });
-    return said ? { done: said } : { error: t('circle.vandaag.plus_failed', { error: r?.error ?? '' }) };
+    return said ? { done: said, passed: { to, name: card.to[0].name ?? '', at } } : { error: t('circle.vandaag.plus_failed', { error: r?.error ?? '' }) };
   };
   const guardedLlm = llm ? { ...llm, invoke: (req) => (sendCheck ? sendCheck.around(llm) : llm).invoke(req) } : null;
   const guardedMemory = memory ? { ...memory, remember: (...a) => memory.remember(...a), recent: (...a) => (memory.recent(...a) ?? []).map((l) => (sendCheck ? sendCheck.conceal(l) : l)) } : null;
@@ -648,7 +652,7 @@ export function createPlusDoor({
         const said = plusAnswerLine({ error: r?.error ?? null, done: r?.done ?? null, circleCard: r?.card ?? null, ownActId: r?.actId ?? null, t });
         // only the model's reply is the assistant's words; a read, an act, a card, help or an error is the system speaking
         // (the household bot's rule, `aroundTurn`): the model then reads it as a result, never as something it said
-        if (said) memory.remember(thread, r?.model ? 'assistant' : 'system', said);
+        if (said) memory.remember(thread, r?.model ? 'assistant' : 'system', said, { passed: r?.passed ?? null });
       }
       return r;
     },
@@ -679,18 +683,25 @@ export function createPlusDoor({
      * A run with no new line (the pick on the which-circle card): what it answered is kept in THIS conversation's
      * thread, as a read's answer is. `run` returns `{error, done}`. A card for a setting of the conversation (`card`) is
      * run here: the setting is this door's, and no shell has a way to it.
+     * `to`: the place picked on a message's card, kept with the turn so the sheet can show the reply (`replies`).
      * `remember`: "next time without asking" was ticked on the card (only one with `mayRemember` offers it).
      */
-    async exchange(opts = {}, run, card = null, { remember = false } = {}) {
+    async exchange(opts = {}, run, card = null, { remember = false, to = null } = {}) {
+      const at = Date.now();
       const r = card?.setting ? { error: null, done: null, ...(await runDoorOp(card.setting, card.command?.args ?? {}, card.thread ?? undefined)) } : await run();
-      // ticked, and the line went out: what the person types for that place goes at once from now on, as the self the "+" writes as
+      // ticked, and the line went out: what the person types for that place goes at once from now on. For every self
+      // of the turn: a line goes at once only when the place is on the list of each (`placesUnasked`)
       if (remember && card?.mayRemember && !r?.error && typeof readAs === 'function') {
-        const self = setOf(opts).primary ?? 'default'; const [row] = card.to;
-        await Promise.resolve().then(() => readAs(self)('agents', 'setSentUnasked', { id: self, to: passRef(row), name: row.name ?? '', how: 'written' })).catch(() => null);
+        const [row] = card.to;
+        for (const id of setOf(opts).set) {
+          const self = id ?? 'default';
+          await Promise.resolve().then(() => readAs(self)('agents', 'setSentUnasked', { id: self, to: passRef(row), name: row.name ?? '', how: 'written' })).catch(() => null);
+        }
       }
       const thread = threadIdFor(setOf(opts).set);
       const said = plusAnswerLine({ error: r?.error ?? null, done: r?.done ?? null, t });
-      if (memory && thread && said) memory.remember(thread, 'system', said);
+      const row = card?.message && to && !r?.error ? card.to.find((x) => passRef(x) === to) : null;
+      if (memory && thread && said) memory.remember(thread, 'system', said, { passed: row ? { to, name: row.name ?? '', at } : null });
       return r;
     },
     /**
@@ -758,6 +769,8 @@ export function createPlusDoor({
     },
     catalogue: cat,
     threadIdFor,
+    /** The replies to lines passed on in the turns shown, each a quote from its own thread (`passedReply.js`); never kept here. */
+    replies(opts = {}) { return passedReplies(this.turns(opts), replyRows ?? {}); },
     /** The last turns of a conversation (one self's, or a set's), oldest first, for the sheet to show. */
     // the sheet's length (`PLUS_TURNS_SHOWN`), never the model's memory window (six turns) the threads default to
     turns: (opts = {}, n = PLUS_TURNS_SHOWN) => { const th = threadIdFor(setOf(opts).set); return th && threads?.memory?.turns ? threads.memory.turns(th, n) : []; },

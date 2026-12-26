@@ -38,6 +38,8 @@ assistant-thread build.
   device; the model is not given the contacts. The box has no "+" and gives the op no send.
   On a card for one place, for words the person typed, "next time without asking" puts that place on the persona's list
   (`_send.unasked`, `to`); from then on such a line goes at once and the answer says so. A line a model worded is always asked.
+  The first line back stands under it as a quote from that thread or circle, with a button there (`passedReply.js`); it is
+  read when the sheet is shown, never kept in the "+" conversation and never given to the model.
 - Be answered in the language of the line they wrote, whatever language the turns before were in.
 - Type "/" for the same acts the buttons and the model have; picking one opens the same form.
 - Hear why the model did not answer: their own model refused (their key or credit, with where the setting is), was too

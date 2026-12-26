@@ -497,6 +497,7 @@ export const SEAMS = Object.freeze([
   { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
   { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
   { id: 'plus-send-answer', pattern: /plusDoorNow\(\)\.answerSend\(/, shells: ['web', 'mobile'], why: 'the answer on that question goes back through the shared door, which covers only what the card showed' },
+  { id: 'plus-reply-quote', pattern: /replyRows: \{ circle: \(id\) => circleReplyRows\(/, shells: ['web', 'mobile'], why: 'the reply to a line passed on is shown as a quote read from its own thread, on both shells; the box has no "+" sheet' },
   { id: 'plus-sent-unasked-row', pattern: /p\.sentUnasked/, shells: ['web', 'mobile'], why: 'what a person ticked "do not ask again" for is listed and taken off, on both shells' },
   { id: 'plus-route-line', pattern: /plusRouteLine\(/, shells: ['web', 'mobile'], why: 'the "+" names the route that answers and whether it is confidential' },
   { id: 'plus-kept-thread', pattern: /createPlusDoor\(\{[^}]*threads:/, shells: ['web', 'mobile'], why: 'the "+" opens on the person\'s kept conversation; each read is one shared exchange that keeps the line and the answer' },

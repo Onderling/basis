@@ -8,6 +8,7 @@ import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './sup
 import { EventLog } from '../src/eventLog.js';
 import { sendContactLine } from '../src/v2/passLine.js';
 import { loadBookRows } from '../src/v2/contactsSource.js';
+import { contactReplyRows, passedReplies } from '../src/v2/passedReply.js';
 
 describe('a line passed on to a contact', () => {
   let relay; let ann; let cor;
@@ -36,6 +37,19 @@ describe('a line passed on to a contact', () => {
     expect((await texts(cor, ann.pubKey)).filter((x) => x === 'ik ben later')).toHaveLength(1);
     expect(await texts(cor, ann.pubKey)).not.toContain('te vroeg');
     expect(await texts(ann, cor.pubKey)).toContain('ik ben later');
+  }, 60_000);
+
+  it('what the other person writes back is found as the reply, by when it arrived', async () => {
+    const at = Date.now();
+    await ann.agent.callSkill('messages', 'passLine', { to: `contact:${cor.pubKey}`, text: 'neem ik brood mee?' });
+    const replies = () => passedReplies([{ passed: { to: `contact:${cor.pubKey}`, name: 'Cor', at } }], { contact: async (id) => contactReplyRows(await ann.contactThreadChannel.rehydrate(id)) });
+    expect(await replies()).toEqual([]);
+    cor.agent.passLineBy({ contact: async (contactId, text) => sendContactLine({ channel: cor.contactThreadChannel, rows: await loadBookRows(call(cor)), contactId, text }) });
+    expect(await cor.agent.callSkill('messages', 'passLine', { to: `contact:${ann.pubKey}`, text: 'ja graag' })).toMatchObject({ ok: true });
+    const got = await until(async () => { const r = await replies(); return r.length ? r : null; }, { timeout: 20_000, step: 250 });
+    expect(got).toMatchObject([{ name: 'Cor', text: 'ja graag' }]);
+    const [turn] = (await ann.contactThreadChannel.rehydrate(cor.pubKey)).filter((m) => m.text === 'ja graag');
+    expect(turn.receivedAt, 'the arrival is kept with the turn, so a clock that differs does not hide it').toBeGreaterThan(at);
   }, 60_000);
 
   it('a contact that asked for the filter never receives the number: it is out before the line leaves, and the answer says so', async () => {

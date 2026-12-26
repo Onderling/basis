@@ -15,6 +15,7 @@ import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf
 import { t, lang } from '../../core/localisation.js';
 import { PLUS_ACTS, plusLabel, actRunsAtOnce, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../../../basis/src/v2/vandaagPlus.js';
 import { sendCardWords } from '../../../../basis/src/v2/sentUnaskedRow.js';
+import { replyFor, replyQuoteWords } from '../../../../basis/src/v2/passedReply.js';
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';   // the card's cap in window pixels, the scroll may shrink to it
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -42,6 +43,8 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   // the kept conversation with the assistant (`createPlusThread(...).turns()`: `{who, text}`, oldest first) and how to
   // empty it — web twin: vandaagPlus.js `plus-thread`
   turns = [], onForget = null,
+  // the replies to lines passed on, each a quote from its own thread (`passedReply.js`), read again after a turn (`turnsTick`)
+  repliesFor = null, turnsTick = 0, onOpenReply = null,
   // what the "+" says as it opens (the shared door's `opening`), asked once per open: `openingFor(asSelf)` →
   // `{intro: {lines, tryLabel, examples}}` the first time, `{news}` once for circles joined since — web twin: `opening`
   openingFor = null,
@@ -99,10 +102,18 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   // the question before sending, while a turn waits for its answer (the door's `askSend`), and its box
   const [sendCard, setSendCard] = useState(null);
   const [sendRemember, setSendRemember] = useState(false);
+  const [replies, setReplies] = useState([]);
   const [cardRemember, setCardRemember] = useState(false);   // "next time without asking" on a message's card
   const [done, setDone] = useState(null);
   const [opening, setOpening] = useState(null);
   // asked once per open, for the conversation's self; an edit of an own row is no conversation opening
+  // the first line back to a line passed on (web twin: readReplies)
+  useEffect(() => {
+    let live = true;
+    setReplies([]);
+    if (visible && !edit?.act && turnsSelf && typeof repliesFor === 'function') Promise.resolve(repliesFor(turnsSelf)).then((r) => { if (live) setReplies(r ?? []); }).catch(() => {});
+    return () => { live = false; };
+  }, [visible, edit?.act, turnsSelf, turnsTick]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!visible || edit?.act || typeof openingFor !== 'function' || !turnsSelf) { if (!visible) setOpening(null); return; }
     let live = true;
@@ -227,10 +238,23 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
                   ))}
                 </View>
               ) : null}
-              {shownTurns.map((turn, i) => (
-                <Text key={`${turn.ts ?? i}-${i}`} testID={`vandaag-plus-turn-${turn.who === 'you' ? 'you' : 'assistant'}`}
-                  style={[styles.turn, turn.who === 'you' ? styles.turnYou : null]}>{turn.text}</Text>
-              ))}
+              {shownTurns.map((turn, i) => {
+                const q = replyFor(turn, replies);
+                const words = q ? replyQuoteWords(q, { t }) : null;
+                return (
+                  <React.Fragment key={`${turn.ts ?? i}-${i}`}>
+                    <Text testID={`vandaag-plus-turn-${turn.who === 'you' ? 'you' : 'assistant'}`}
+                      style={[styles.turn, turn.who === 'you' ? styles.turnYou : null]}>{turn.text}</Text>
+                    {words ? (
+                      <View testID="vandaag-plus-reply">
+                        <Text style={styles.label}>{words.from}</Text>
+                        <Text style={styles.turn}>{words.text}</Text>
+                        <Btn variant="ghost" style={styles.btnAt} onPress={() => onOpenReply?.(q)} testID="vandaag-plus-reply-open" label={words.open} />
+                      </View>
+                    ) : null}
+                  </React.Fragment>
+                );
+              })}
               {onForget ? <Btn variant="ghost" style={styles.btnAt} onPress={() => onForget(turnsSelf)} testID="vandaag-plus-forget" label={t('circle.vandaag.plus_forget')} /> : null}
             </View>
           ) : null),

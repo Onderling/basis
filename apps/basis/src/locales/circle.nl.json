@@ -1690,6 +1690,18 @@
       "text": "Volgende keer zonder vragen, als ik het zelf typ",
       "doc": "The \"+\" card for a message the person typed, to one place: a box; kept on the persona when the message went, taken off in Mij. A line a model worded never has it."
     },
+    "plus_reply_from": {
+      "text": "Uit je gesprek met {{name}}",
+      "doc": "The \"+\" conversation, under a line sent on to a person or a bot: above their first line back, which stands between quotes."
+    },
+    "plus_reply_circle": {
+      "text": "In {{name}}, na jouw bericht",
+      "doc": "The same, for a circle: the first line by another member after it, which need not be an answer."
+    },
+    "plus_reply_open": {
+      "text": "Openen",
+      "doc": "The same quote: the button to that thread or circle."
+    },
     "plus_message_ask_to": {
       "text": "“{{text}}” sturen?",
       "doc": "The \"+\" card for a message to a person or a bot: the message itself; who gets it is on each button. Nothing is sent before a button."

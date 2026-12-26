@@ -41,6 +41,8 @@ catalogue's baseline and moves here as it is written up.
   agent's one view of peer addresses, `realAgent.js`), and the agent binds it to the card's key, proven, at connect and
   after a card is taken (`addContactFromQr`, `acceptMessageRequest`), so a line from it is that contact's. A bind never
   moves an address already bound to another key.
+- A persona's own NKN client greets and answers with that persona's key only; with none registered nothing is sent
+  (`personaClientKey` in `createSecureAgent.js`, held by `personaNknSend.test.js`).
 - NKN is switched on by the person (decision 2026-12-03): per contact for an hour, a day, a week or always, for "my own
   devices" with the same periods, and for the persona itself always. The choices are this device's own, sealed
   (`nknSwitch.js`); one reader says whether NKN is on for a persona, and the persona's client follows it

@@ -4,7 +4,7 @@
  * relays (the router ranks relay above NKN: an NKN send cannot tell whether the address is on NKN), and never for a send
  * held to named relays.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { AgentIdentity } from '@onderling/core';
 import { createSecureAgent } from '../src/createSecureAgent.js';
@@ -36,6 +36,82 @@ describe("a persona's send leaves on its own NKN client", () => {
       expect(got.from).not.toBe(anna.identity.pubKey);
     } finally {
       await anna.shutdown(); await bram.shutdown();
+    }
+  }, 15_000);
+
+  // The persona and the person must not be told to be one: whoever reads what the persona's client sends, the contact it
+  // writes to or the network, finds the persona's key there and never the device's own.
+  it("nothing on the persona's client names the device's main key: the hello is the persona's, and the contact knows only that key", async () => {
+    const lib = fakeNkn();
+    const received = [];
+    const anna = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false });
+    const bram = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false, onPeerMessage: (m) => received.push(m) });
+    const pa = await AgentIdentity.generate(new VaultMemory());
+    const pb = await AgentIdentity.generate(new VaultMemory());
+    try {
+      anna.registerSelfIdentity(pa.pubKey, pa, { owner: pa.pubKey });
+      bram.registerSelfIdentity(pb.pubKey, pb, { owner: pb.pubKey });
+      const { address: annaAt } = await anna.peer.personas.add(pa, { seed: new Uint8Array(32).fill(5) });
+      const { address: bramAt } = await bram.peer.personas.add(pb, { seed: new Uint8Array(32).fill(7) });
+      await anna.peer.sendTo(bramAt, { subtype: 'note', text: 'as the persona', msgId: 'p1' }, { ...FAST, firstSendTimeoutMs: 2000, sendAs: pa.pubKey }).catch(() => null);
+      await new Promise((res) => setTimeout(res, 50));
+      const wire = lib.made.flatMap((c) => c.sent.map((x) => Buffer.from(x.payload ?? x.data ?? x[1] ?? '').toString()));
+      expect(wire.length, 'something was sent').toBeGreaterThan(0);
+      expect(wire.filter((t) => t.includes(anna.identity.pubKey)).length, "messages that name anna's main key").toBe(0);
+      expect(wire.filter((t) => t.includes(bram.identity.pubKey)).length, "messages that name bram's main key").toBe(0);
+      expect(bram.agent.security.getPeerKey(annaAt), 'the key the contact has for that address').toBe(pa.pubKey);
+      expect(received.some((m) => m.payload?.text === 'as the persona'), 'it arrived').toBe(true);
+    } finally {
+      await anna.shutdown(); await bram.shutdown();
+    }
+  }, 15_000);
+
+  it("a persona's client whose identity is not registered any more sends nothing at all", async () => {
+    const lib = fakeNkn();
+    const anna = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false });
+    const pa = await AgentIdentity.generate(new VaultMemory());
+    try {
+      anna.registerSelfIdentity(pa.pubKey, pa, { owner: pa.pubKey });
+      const { address } = await anna.peer.personas.add(pa, { seed: new Uint8Array(32).fill(5) });
+      anna.agent.security.removeSelfIdentity(address);
+      const r = await anna.peer.sendTo('nkn.somebody', { subtype: 'note', msgId: 'u1' }, { ...FAST, sendAs: pa.pubKey }).catch((e) => ({ error: e?.message }));
+      expect(r?.delivered).not.toBe(true);
+      expect(lib.made[0].sent.length).toBe(0);
+    } finally {
+      await anna.shutdown();
+    }
+  }, 15_000);
+
+  // THE GUESS. Somebody who knows a person's main key and a persona's NKN address greets the main key AT that address. An
+  // answer in the main key's name would confirm that the two are one.
+  it("a hello for the main key, or for an address nobody has, sent to the persona's client gets no answer that names the main key", async () => {
+    const lib = fakeNkn();
+    const warned = vi.spyOn(console, 'warn');
+    const at = {};   // where the stranger's network really brings a name
+    const strangerLib = { Client: function (o) { const c = new lib.Client(o); const send = c.send.bind(c); c.send = (to, x) => send(at[to] ?? to, x); return c; } };
+    const anna = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false });
+    const stranger = await createSecureAgent({ vault: new VaultMemory(), nknLib: strangerLib, warnOnInsecure: false });
+    const pa = await AgentIdentity.generate(new VaultMemory());
+    const nobody = await AgentIdentity.generate(new VaultMemory());
+    try {
+      anna.registerSelfIdentity(pa.pubKey, pa, { owner: pa.pubKey });
+      const { address: annaAt } = await anna.peer.personas.add(pa, { seed: new Uint8Array(32).fill(5) });
+      // …and the default persona's own NKN is open beside it: the answer must not leave there either
+      await anna.peer.connect({ nknLib: lib, nknSeed: new Uint8Array(32).fill(4), onPeerMessage: () => {} });
+      const annaClients = lib.made.slice(0, 2);
+      await stranger.peer.connect({ nknLib: strangerLib, nknSeed: new Uint8Array(32).fill(8), onPeerMessage: () => {} });
+      for (const name of [anna.identity.pubKey, nobody.pubKey]) {
+        at[name] = annaAt;
+        await stranger.peer.sendTo(name, { subtype: 'note', text: 'are you there' }, { ...FAST, firstSendTimeoutMs: 500 }).catch(() => null);
+      }
+      const reached = lib.made.filter((c) => !annaClients.includes(c)).flatMap((c) => c.sent).length;
+      expect(reached, 'the stranger did greet').toBeGreaterThan(0);
+      await new Promise((res) => setTimeout(res, 300));
+      const out = annaClients.flatMap((c) => c.sent).map((x) => Buffer.from(x.payload).toString());
+      expect(out.filter((t) => t.includes(anna.identity.pubKey)).length, "answers that name anna's main key").toBe(0);
+      expect(warned.mock.calls.filter((c) => String(c[0]).includes('refused to send as')).length, 'no answer in another name is even tried').toBe(0);
+    } finally {
+      warned.mockRestore(); await anna.shutdown(); await stranger.shutdown();
     }
   }, 15_000);
 

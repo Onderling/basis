@@ -1891,7 +1891,11 @@ export async function createSecureAgent(opts = {}) {
         // …or one that SAYS it is an answer (`payload.ack`, the core hello protocol's reply). Treating a
         // core ack as a fresh HI reciprocated it, the core acked that, and so on at round-trip cadence.
         const inboundIsReply = inboundIsHi && (!!env?._re || env?.payload?.ack === true);
-        const owePeerAnHi    = inboundIsHi ? !inboundIsReply : !reciprocatedPeers.has(env._from);
+        const owesHi         = inboundIsHi ? !inboundIsReply : !reciprocatedPeers.has(env._from);
+        // on a persona's own NKN client only what was sent to that persona is answered, as that persona: an answer in any
+        // other name, there or on another route, would tell the sender which person the persona is
+        const clientOf       = personaClientKey(tx);
+        const owePeerAnHi    = owesHi && (!clientOf || agent.security?.selfIdentityFor?.(env._to)?.pubKey === clientOf);
         if (owePeerAnHi) {
           if (typeof console !== 'undefined') {
             console.log('[secure-agent] sending reciprocal HI to ' + String(env._from).slice(0, 16) + '…');
@@ -2102,6 +2106,9 @@ export async function createSecureAgent(opts = {}) {
     if (typeof agent.security?.removeSelfIdentity !== 'function') return false;
     return agent.security.removeSelfIdentity(address);
   }
+
+  /** Whose client this is, when it is a persona's own (it carries no aliases, so it speaks as that persona alone); else null. */
+  const personaClientKey = (tx) => (tx?.supportsAliases !== true && tx?.identity?.pubKey && tx.identity.pubKey !== identity.pubKey ? tx.identity.pubKey : null);
 
   /**
    * A persona's OWN NKN client (decision 2026-12-03, "NKN per persona"): opened at the persona's seed, which the agent
@@ -3161,8 +3168,17 @@ export async function createSecureAgent(opts = {}) {
       throw Object.assign(new Error(`secure-agent: refused, NKN speaks only as its own persona, not as ${String(sendAs).slice(0, 16)}…`),
         { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
     }
-    const speakAs = (sendingIdentity && !aliasBlind) ? sendAs : null;
-    if (sendingIdentity && aliasBlind && typeof console !== 'undefined') {
+    // A PERSONA'S OWN NKN CLIENT speaks as that persona, from the client's own address (`addPersonaNkn` registers the two
+    // together): the canonical identity there would hand the device's main key to whoever the persona writes to.
+    // With no identity registered there the send fails: never the main key instead.
+    const clientOf = personaClientKey(tx);
+    const ownClient = clientOf ? (tx.address ?? null) : null;
+    if (clientOf && agent.security?.selfIdentityFor?.(ownClient)?.pubKey !== clientOf) {
+      throw Object.assign(new Error(`secure-agent: refused, "${sel.name}" has no identity of its own registered`),
+        { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
+    }
+    const speakAs = ownClient ?? ((sendingIdentity && !aliasBlind) ? sendAs : null);
+    if (sendingIdentity && aliasBlind && !ownClient && typeof console !== 'undefined') {
       console.info(`[secure-agent] "${sel.name}" cannot carry per-circle addresses — speaking as the canonical `
         + `identity for this send (the accepted address fallback), not as ${String(sendAs).slice(0, 16)}…`);
     }
@@ -3182,7 +3198,7 @@ export async function createSecureAgent(opts = {}) {
           // would make the peer file the wrong key under it and reject everything that follows.
           await tx.sendHello(
             wireAddr,
-            { pubKey: (speakAs ? sendingIdentity : identity).pubKey },
+            { pubKey: clientOf ?? (speakAs ? sendingIdentity : identity).pubKey },
             speakAs ? { from: speakAs } : {},
           );
           if (typeof console !== 'undefined') {

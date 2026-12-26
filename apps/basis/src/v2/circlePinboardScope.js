@@ -88,7 +88,7 @@ export function keepForCircle(item, circleId) {
 /** Open a list item's sealed `text`/`label` for a current recipient. A non-sealed body
  *  passes straight through (envelope.open is a no-op on plaintext); a body we can't open
  *  (not a recipient / stale key) is left as-is rather than dropped. */
-function openItemText(it, strategy) {
+export function openItemText(it, strategy) {
   if (!it || typeof it.text !== 'string' || !it.text) return it;
   try {
     const opened = strategy.open(it.text);
@@ -229,6 +229,11 @@ function returnedRefusalKey(result) {
   return scopedWriteFailureKey({ message: typeof result.error === 'string' ? result.error : code });
 }
 
+/** The mark a write carries once its words and pictures are sealed, so the shell's own call does not seal them again. A
+ *  symbol: it travels with a copy of the args and never onto the wire. */
+const SEALED_WRITE = Symbol('sealed board write');
+export const isSealedBoardWrite = (args) => args?.[SEALED_WRITE] === true;
+
 export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, getMedia, { sealed = null, policyNow = null } = {}) {
   if (typeof callSkill !== 'function' || !circleId) return callSkill;
   // `ctx` (which door the act came through) is passed on untouched: the outer waist reads it (the own record, L1042)
@@ -257,6 +262,7 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
         // a strategy kept from before a rotation refuses; the getter is asked once more and the text is sealed under
         // the newest version (sealWithNewest)
         scoped.text = await sealWithNewest(strategy, scoped.text, () => getSealStrategy(live));
+        scoped[SEALED_WRITE] = true;
       }
       if (Array.isArray(scoped.attachments) && scoped.attachments.length) {
         // Sealed-only: an image attachment must ride the sealed circle-media pointer.
@@ -267,6 +273,7 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
           if (att && typeof att === 'object') sealed.push(await sealPostAttachment(att, media));
         }
         scoped.attachments = sealed;
+        scoped[SEALED_WRITE] = true;
       }
       return pass(appOrigin, opId, scoped, ctx);
     }

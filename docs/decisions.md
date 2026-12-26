@@ -4408,3 +4408,27 @@ and pods"), 2026-10-31 (one address per persona per circle: an NKN member has on
 block list per device). Sharpens 2026-11-14.
 
 Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A board write is sealed at the shell's one agent call, not in the board's screen (builds "never plain text" of 2026-11-14 for every door; the coordinator ruled the scope)
+
+**Status:** built with this entry, web and phone; the box refuses.
+
+**Context:** only the board's own screen sealed. A post typed in the conversation, one the assistant or the "+" placed, and an
+admin's announcement were stored and carried in plain text in a circle that promised sealing. Measured in the web app.
+
+**Decision:**
+- Each shell wraps its one call into the agent (`sealBoardWrites`). A board write is sealed by the circle it names, or refused
+  with the board's own sentence when the key is not there. A new door is covered without knowing of it.
+- What a person reads back through that call is opened. What a model may see of a list is still decided by its route
+  (2026-12-25).
+- The box builds no key producer, so it refuses a board write into a sealed circle.
+
+**Alternatives:** *Seal at each door:* rejected, a forgotten door is what happened. *Seal inside the agent:* the keys and the
+circle's policy are the shell's; moving them is a larger change.
+
+**Not covered:** posts stored in plain text before this stay so. The labels of a post are not sealed, and the board's form
+makes them from its words. An answer to a post (`body`) goes to its poster and is not sealed with the circle's key.
+
+**Limits for a person:** unchanged

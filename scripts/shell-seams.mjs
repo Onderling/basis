@@ -152,6 +152,9 @@ export const SEAMS = Object.freeze([
   // enforcement in name only. The box is exempt. Its contact block bites already: both
   // contact-channel handlers run behind `blockedFirst(messageRequests.isBlocked)` in device-runner.mjs.
   { id: 'circle-membrane', pattern: /makeCircleMembraneOpts\(/, shells: ['web', 'mobile'], why: 'without it a silenced circle\'s messages still arrive: the toggle writes an override nothing on the receive path reads' },
+  // A BOARD WRITE IS SEALED AT THE SHELL'S ONE AGENT CALL, so no door (typed, the assistant, the "+", an announcement, the
+  // next one) can store plain text in a sealed circle. The box cannot seal, and refuses there.
+  { id: 'board-writes-sealed', pattern: /sealBoardWrites\(/, why: 'without it a post typed in a sealed circle, or an admin\'s announcement, is stored and carried in plain text' },
   { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   // THE INVITE'S NKN ADDRESS IS THE AGENT'S ANSWER: the invite sheet hands the agent's `inviteNkn` to the shared builder,
   // which asks it for the admin persona's address and, with no connection point, keeps that persona's NKN on until the

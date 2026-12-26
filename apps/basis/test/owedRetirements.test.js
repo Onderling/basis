@@ -16,9 +16,9 @@ function device({ epoch = 1, at = 'new' } = {}) {
     async start() {
       const o = createOwedRetirements({
         vault: d.vault, epochOf: () => d.epoch, nextEpochOf: () => d.next ?? null, circleAddressFor: () => d.at, mayRetire: async () => d.may, ownRowOf: async () => d.row,
-        sayRetirement: async (k) => {
+        sayRetirement: async (k, o) => {
           if (!d.says) return false;
-          d.said.push(k); d.order.push('retire');
+          d.said.push({ ...k, ...(o?.asKept ? { asKept: true } : {}) }); d.order.push('retire');
           if (d.lands !== false) d.row = { ...d.row, retiredAddresses: [...d.row.retiredAddresses, { address: k.address }] };
           return true;
         },
@@ -160,6 +160,14 @@ describe('what a cut-off re-key still owes', () => {
     d.online = true;
     await o.retireOwed(); await o.retireOwed();
     expect([d.resent, d.said, await d.stored()]).toEqual([['old'], [], {}]);
+  });
+
+  it('a retirement that was to go early and never went out: the start says it as the whole statement kept', async () => {
+    const d = device(); const statement = { body: { hash: 'h', author: 'old' } };
+    await (await d.start()).keep(P, { epoch: 1, left: [left({ early: true, statement })] });
+    await finish(await d.start());
+    expect(d.said).toMatchObject([{ address: 'old', asKept: true, statement }]);
+    expect(await d.stored()).toEqual({});
   });
 
   it('closed between an introduction and the write of its cut: the lane does not count, the members are told live first', async () => {

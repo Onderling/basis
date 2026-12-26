@@ -24,7 +24,8 @@
  */
 import { selfRefIn } from './selfRef.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
-import { addressBindsOnRow } from './membershipRail.js';
+import { addressBindsOnRow, addressRetiredOnRow } from './membershipRail.js';
+import { keepToJudgeAgain } from './keptToJudgeAgain.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { KEY_LANE } from './keyManifest.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
@@ -79,14 +80,16 @@ export async function selfMayEstablishKey({ callSkill, circleId, selfRef }) {
  *   `store` is the shell's key event store, `rail` the agent's key rail, `mayChain` its `restoreMayChain`; without the
  *   last (an agent without the hold): answered.
  */
-export function keyLaneOf({ circleId, store, rail = null, mayChain = null }) {
+export function keyLaneOf({ circleId, store, rail = null, mayChain = null, askFirst = null }) {
   return {
+    /** Before this device rotates by itself: the lane asked for a version it missed; true → judge again (keyLaneAsk.js). */
+    askFirst: async () => (typeof askFirst === 'function' ? (await askFirst(circleId)) === true : false),
     events: async () => { if (rail) await projectKeyEventsIntoStore({ rail, store, circleId }); return store.list(circleId) ?? []; },
     answered: async () => (typeof mayChain === 'function' ? (await mayChain(circleId, KEY_LANE)) === true : true),
-    /** Every rotation on the lane: the ADDRESS that signed it, and whom it went to. */
+    /** Every rotation on the lane: the ADDRESS that signed it, its version, and whom it went to. */
     rotations: async () => (rail ? (await rail.readVerifiedBodies(circleId)).bodies : [])
       .filter((b) => b.kind === 'key-rotate' && Array.isArray(b.payload?.event?.recipients))
-      .map((b) => ({ by: b.authorKey ?? null, recipients: b.payload.event.recipients })),
+      .map((b) => ({ by: b.authorKey ?? null, version: b.payload.event.version ?? null, recipients: b.payload.event.recipients })),
   };
 }
 
@@ -114,7 +117,6 @@ export function keyLaneLanded({ rail, store, router }) {
  *   the circle's `rotateKey` decision-class; absent → the ratified default `any-admin`.
  */
 const isLiveOn = (row, address) => !!row && (row.circleAddress === address || (Array.isArray(row.circleAddresses) && row.circleAddresses.includes(address)));
-const isRetiredOn = (row, address) => Array.isArray(row?.retiredAddresses) && row.retiredAddresses.some((x) => x?.address === address);
 const laneOf = (laneStatements, circleId) => {
   try { return typeof laneStatements === 'function' ? (laneStatements(circleId) ?? []) : []; } catch { return []; }
 };
@@ -155,7 +157,7 @@ export function liveVersionDescends(hash, statements, members) {
   return false;
 }
 
-export function keyBindingVerifier(callSkill, { rotateClassFor = null, laneStatements = null, onAwaitingDescendant = null } = {}) {
+export function keyBindingVerifier(callSkill, { rotateClassFor = null, laneStatements = null, onAwaitingDescendant = null, onUnknownAddress = null } = {}) {
   return async ({ author, ref, circleId, kind, payload, atSeq = null, hash = null }) => {
     try {
       // THE FULL READ — spine folded. This asked for the roster `spineless: true` (trail + display
@@ -178,7 +180,11 @@ export function keyBindingVerifier(callSkill, { rotateClassFor = null, laneState
       // must not vanish when the device that established it is revoked): by position (`addressBindsOnRow`), and on this
       // lane also when the live chain builds on them (below): the retirement can reach a device before those versions.
       const byPosition = addressBindsOnRow(row, author, atSeq);
-      if (!byPosition && !isRetiredOn(row, author)) return false;
+      if (!byPosition && !addressRetiredOnRow(row, author)) {
+        // a member of this circle, signed by an address this device does not hold for them: not known YET, perhaps
+        if (!isLiveOn(row, author)) { try { onUnknownAddress?.(circleId, hash); } catch { /* the refusal stands */ } }
+        return false;
+      }
       // The authority rule — receiver-enforced, so a sender cannot pick a weaker one.
       let authorised = false;
       if (kind === 'key-establish') {
@@ -203,10 +209,17 @@ export function keyBindingVerifier(callSkill, { rotateClassFor = null, laneState
   };
 }
 
-/** Build the key rail over the device log. Mirrors `makeMembershipRail`. */
-export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, rotateClassFor = null, mayChain = null } = {}) {
+/**
+ * Build the key rail over the device log. Mirrors `makeMembershipRail`. `onUnknownSigner(circleId)` hears that a statement
+ * arrived from a member at an address not on their row here, and was refused: a re-keyed member's rotation can arrive
+ * before the announcement of the address that signed it. Nothing of the statement is kept; the agent asks the circle
+ * again when its roster gains a key (catchUpAfterRefusal.js), or this device would read nothing sealed under it.
+ */
+export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, rotateClassFor = null, mayChain = null, onUnknownSigner = null } = {}) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
+  let keeper = null;
+  const unknownNow = new Set();   // `${circleId}|${hash}` from an address not on the member's row; only an ARRIVAL is told on
   const rail = makeCircleEntryRail({
     mayChain,
     eventLog,
@@ -217,46 +230,23 @@ export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, ver
     verifyBinding: verifyBinding ?? keyBindingVerifier(callSkill, {
       rotateClassFor,
       laneStatements: (circleId) => rail?.storedStatements(circleId) ?? [],
-      onAwaitingDescendant: (circleId, hash) => { if (typeof hash === 'string' && hash) awaitingNow.add(`${circleId}|${hash}`); },
+      onAwaitingDescendant: (circleId, hash) => { keeper?.awaiting(circleId, hash); },
+      onUnknownAddress: (circleId, hash) => { unknownNow.add(`${circleId}|${hash}`); },
     }),
   });
   if (!rail) return rail;
-  // A RETIRED ADDRESS'S VERSION REFUSED ONLY FOR WANT OF A LIVE DESCENDANT HERE is kept, in memory, and judged again each
-  // time a statement lands: its descendant can arrive after it (a chain of several old versions binds from its newest
-  // back, one per landing). Never stored until it binds, so nothing reads it before; lost with a restart, when the
-  // lane's catch-up brings it again. Bounded per circle: the oldest kept goes first.
-  const awaitingNow = new Set();                      // `${circleId}|${hash}` the verifier just reported
-  const kept = new Map();                             // circleId → Map(hash → statement)
-  const baseIngest = rail.ingest;
-  async function judgeKeptAgain(circleId) {
-    const here = kept.get(circleId);
-    for (let landed = true; landed && here?.size;) {
-      landed = false;
-      for (const [hash, statement] of [...here]) {
-        const r = await baseIngest(circleId, statement);
-        if (r?.ok) { here.delete(hash); landed = true; }
-      }
-    }
-  }
+  // A RETIRED ADDRESS'S VERSION REFUSED ONLY FOR WANT OF A LIVE DESCENDANT HERE is kept and judged again each time a
+  // statement lands: its descendant can arrive after it (a chain of several old versions binds from its newest back).
+  keeper = keepToJudgeAgain({ rail, max: KEY_KEPT_PER_CIRCLE });
+  const ingest = rail.ingest;
   rail.ingest = async (circleId, statement) => {
-    const hash = statement?.body?.hash;
-    const key = `${circleId}|${hash}`;
-    awaitingNow.delete(key);
-    const r = await baseIngest(circleId, statement);
-    if (!r?.ok) {
-      if (awaitingNow.delete(key)) {
-        const here = kept.get(circleId) ?? new Map();
-        here.set(hash, statement);
-        while (here.size > KEY_KEPT_PER_CIRCLE) here.delete(here.keys().next().value);
-        kept.set(circleId, here);
-      }
-      return r;
-    }
-    kept.get(circleId)?.delete(hash);
-    if (!r.existed) await judgeKeptAgain(circleId);
+    const key = `${circleId}|${statement?.body?.hash}`;
+    unknownNow.delete(key);
+    const r = await ingest(circleId, statement);
+    if (unknownNow.delete(key) && !r?.ok) { try { onUnknownSigner?.(circleId); } catch { /* the next catch-up remains */ } }
     return r;
   };
-  rail.keptAwaitingDescendant = (circleId) => [...(kept.get(circleId)?.keys() ?? [])];
+  rail.keptAwaitingDescendant = keeper.kept;
   return rail;
 }
 

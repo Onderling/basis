@@ -42,6 +42,12 @@ The words bring back who you are, but not the list of your circles. With only th
 yourself again with nothing to open. To get your circles back you also need one of these: your recovery file, your
 pod, or another device of yours that still works.
 
+What your pod holds of others: if you use a pod, it keeps a copy of your circles, and that copy includes each circle's
+member list, so a phone you restore from the pod can reach the others again. The copy is sealed: the pod's host cannot
+read it, but anyone who has your recovery words and your pod can. In this test version the member lists can only be
+turned off under Settings, Advanced, which shows with developer mode on; a restore from the pod then brings your
+circles back without anyone to reach.
+
 What you do: save a recovery file (in My data) and keep it apart from the paper. If you have one phone, this is the
 one that matters most.
 
@@ -64,6 +70,14 @@ goes through.
 A phone lost before the test version of 19 December 2026 kept one more key in each circle it was in, a key nobody can name.
 With it, it can read on in those circles, also after you removed it. A circle made after that version has no such key.
 
+If the lost device was the one that last signed for you, the device you are using first has to hear what it changed. The
+removal waits a short while for that. If it takes longer, the screen says the removal is not finished: until then your
+circles can still take the lost device for you. It finishes by itself, without your recovery words, once that has come in.
+
+If another device you keep, such as an always-on one, signs for you, it does its part of the removal at once. When it is off
+or cannot be reached at that moment, the removal goes on without it. If the app then closes before the end, your circles can
+take the lost device for you until you open the app again.
+
 If the app closes while you are removing a device, the removal can be half done. It finishes by itself, without your
 recovery words, the next time you open the app and another member can be reached. In a circle whose members had heard of it
 already, nobody takes the lost device for you any more, also when the device you were using never starts again. It can still
@@ -75,6 +89,10 @@ From the moment the first circle has heard, the device you are using has to fini
 again. It does that when you open the app. If it cannot read what it kept for that, you need your recovery words again on it.
 And if another device of yours was off during the removal and then changed something about who is in a circle, such as removing
 someone, before it heard of it, that change is undone. Look, and do it again if so.
+
+What you wrote before the removal stays yours, also for a member whose device was off at the time: they get it when they
+come back. In rare cases a message from just before it does not reach such a member, for example one that had failed and that
+you sent again. And what someone wrote with the lost device before the circle heard of the removal stays there under your name.
 
 What you do: remove a lost device as soon as you notice. Until then it reads what you read.
 
@@ -173,6 +191,42 @@ version does not wake a phone whose app is closed: messages come in when you ope
 What you do: open the app at least once a day while you test. When a message matters, look whether it says "Their app
 has it".
 
+## Who can put a question in your list
+
+Someone in one of your circles can write to you privately, unless you switched that off for that persona under Me.
+"People may ask me" on something you offer does not change who can write to you. It only decides where a question about
+that offering arrives: in your list of questions, with accept, answer and decline, instead of among your messages. It
+works only for an offering you show in that circle, and only for members of that circle. If you do not let circle members
+write to you first, a question waits among your message requests and does not come into your list.
+
+The person who asks is not told when their question did not reach your list. When you decline, you choose: they hear it, or
+nothing is sent. They see your answer, and with it your name in that circle. You do see it when someone asks about
+something you offer but do not show there. A question for someone whose phone is off waits at most a day, as a message does,
+and the asker does not see "Their app has it" for a question.
+
+A question goes only when it can be sealed to the person it is for. When that is not possible the app says so and sends
+nothing.
+
+There is no daily number for questions that come into your list. Each member has one open question per offering: a new one
+takes the place of the one before. "No daily number" means this: a member who may write to you first can put any number
+of questions before you through one offering people may ask about, also again right after you declined. Until you have
+written to someone, at most three of their messages a day reach you. A
+question that does not come into your list counts as a message. A message past the three is lost, and the app tells
+neither of you.
+
+Blocking someone stops their private messages and their questions on the device where you blocked them. If you also use
+a box or a second phone, block them there too in this test version.
+
+What you do: leave "People may ask me" off for anything you would rather be asked about in person. If a member keeps
+asking, block them, or ask the circle's admin.
+
+## What you share can be copied
+
+What you share in a circle, its members can copy and pass on. Basis cannot take it back. The app says this once, after
+the first message you send in a circle.
+
+What you do: share in a circle what you would tell its members in person.
+
 ## Files in a circle
 
 A picture or file you post in a circle, up to about 150 KB, is sent to every member's device once, sealed. A member
@@ -197,6 +251,20 @@ come over a link between two devices, and while quiet your device opens none and
 close at once; only your own other devices stay in touch. You cannot look around a room without being seen.
 
 What you do: to see who is here, choose what the room may see of you; they then see you too.
+
+## What a company's model reads
+
+If you set a model that a company runs, that company can read what your "+" sends it: your line, and the notes,
+appointments and lists of yours that go with it. Before something that looks like a bank account number, a citizen
+service number, a phone number or an e-mail address is sent, the "+" asks you. It knows what such a thing looks like,
+not what your text means: it does not notice "my diagnosis", a name or an address.
+
+In a circle's chat, what others wrote is not sent to such a model, nor are the circle's lists, notes and tasks. The
+assistant then knows less, says so, and you can send them for one question. The names of who wrote them are left out; a
+name inside a text is not. This is what this app does. Another member's app, or another member who sends them, is not
+stopped.
+
+What you do: do not type to a company's model what the company may not read, or set a model you run yourself.
 
 ## A test account may have to be made anew
 

@@ -35,6 +35,6 @@ describe('My data lists the launcher\'s circles', () => {
     expect(connectionCircles([{ id: 'a', name: 'Huis' }, { id: 'b', label: 'Straat' }, { groupId: 'c' }, { id: '' }, null, { name: 'x' }]))
       .toEqual([{ id: 'a', name: 'Huis' }, { id: 'b', name: 'Straat' }, { id: 'c', name: 'c' }]);
     expect(connectionCircles(undefined)).toEqual([]);
-    expect(connectionSectionChoices({ circles: [{ id: 'a', name: 'Huis' }] })[0]).toEqual({ id: 'a', kind: 'circle', label: 'Huis' });
+    expect(connectionSectionChoices({ circles: [{ id: 'a', name: 'Huis' }] })[1]).toEqual({ id: 'a', kind: 'circle', label: 'Huis' });
   });
 });

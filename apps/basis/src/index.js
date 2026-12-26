@@ -243,7 +243,8 @@ export {
 } from './v2/reciprocity.js';
 // skill-match source: rank circle members / agents / hop candidates
 // against a free-text question. Renderer is `buildOfferingMatches`.
-export { findOfferingMatches, tokenize as tokenizeOfferingQuery } from '@onderling/kring-host/findOfferingMatches';
+export { tokenize as tokenizeOfferingQuery } from '@onderling/kring-host/findOfferingMatches';
+export { findOfferingMatches, buildFindExtras, askFitsOffering } from './v2/offeringFit.js';
 // Nearby screen model: intersect local-network peers with my skills.
 export {
   buildNearbyModel,
@@ -406,6 +407,7 @@ export {
   EVENING_UNTIL_PARAM_KEY, normalizeLook, personColour, isEvening, lookAt, palette, lookChoiceModel, lookNow,
   lookSettingsFrom, headerColourSeed,
 } from './v2/looks.js';
+export { APPEARANCE_OP, THEME_PARAM_KEY } from './v2/appearance.js';
 // the start: the logo, then its line becomes the tab bar's edge (both shells paint it from this)
 export { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from './v2/startLine.js';
 export { buildMijViewModel } from './v2/personaView.js';

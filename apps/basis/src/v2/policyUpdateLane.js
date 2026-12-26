@@ -282,9 +282,16 @@ export function makeCirclePolicyLane({ emitter, headStore, readPolicy, writePoli
     knownRail = rail;
     provideKeptPolicyChanges(rail.deviceLog, (circleId) => apply(circleId));
   };
+  // ONE APPLY AT A TIME PER CIRCLE: every landed statement asks for one and nobody waits, so two could overlap and the
+  // one that read the lane first (before the switch-off landed) could note its older kept changes last, for good
+  const applying = new Map();   // circleId → the last apply asked for
   const apply = (circleId, rail) => {
     know(rail);
-    return applyPolicyUpdates({ rail: rail ?? knownRail, circleId, membersOf, adminsOf, readPolicy, headStore, writePolicy });
+    const run = (applying.get(circleId) ?? Promise.resolve()).catch(() => {})
+      .then(() => applyPolicyUpdates({ rail: rail ?? knownRail, circleId, membersOf, adminsOf, readPolicy, headStore, writePolicy }));
+    applying.set(circleId, run);
+    run.catch(() => {}).finally(() => { if (applying.get(circleId) === run) applying.delete(circleId); });
+    return run;
   };
   return {
     /**

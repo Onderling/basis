@@ -675,12 +675,15 @@ export async function removeMember({
     // are not symmetric either — a notice sent whose rotation then fails is recoverable and every
     // device already folds them as out; a rotation with nobody told is the state we were shipping.
     //
-    // Best-effort, and REPORTED: a removal must complete even when the notice cannot be delivered, but
-    // the caller is told which happened rather than being left to assume the good case.
+    // NOTHING SIGNED IS NO REMOVAL. The statement is what every member's roster folds; without one (a restored device
+    // whose history has not answered, no signer) they stay a member on every device, this one too. So the caller hears
+    // `not-signed`, as for a role, and the key is left alone: changed now, it would shut out somebody the circle still
+    // lists. A statement that was signed and did not reach them stands: every member folds it when it comes.
     // the decision rides the statement: the proposal that decided it and the settings version held (the receiver gate)
     const decided = { ...(typeof a.proposalId === 'string' && a.proposalId ? { proposalId: a.proposalId } : {}), ...(Number.isFinite(Number.parseInt(a.policyVersion, 10)) ? { policyVersion: Number.parseInt(a.policyVersion, 10) } : {}) };
     try { told = !!(await emitSpine?.({ kind: 'evict', circleId: _groupId, subject: memberWebid, ...(Object.keys(decided).length ? { payload: decided } : {}), actor: from })); }
     catch { told = false; }
+    if (!told && typeof emitSpine === 'function') return { error: 'not-signed' };
 
     // Now close it: rotate the key + drop them from the MemberMap, so the fan-out stops and what comes
     // next is unreadable to them. `force` — an admin removal overrides the ≥1-admin guard for a

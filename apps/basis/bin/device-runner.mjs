@@ -148,20 +148,18 @@ import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from 
 import { createPresenceRounds } from '../src/v2/presenceRounds.js';
 import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { makePeerRouter } from '../src/core/handlers/peerRouter.js';
-import { circleMediaDoors } from '../src/v2/circleMediaFan.js';
 import { createFileBlobStore, sealedBlobStore } from '../src/v2/attachmentBlobStore.js';
 import { installBoxSignatureEquation, installBoxSigning } from '../src/v2/signatureEquations.js';
-import { buildCircleLanes, pullCircleLanes } from '../src/v2/circleLanes.js';
+import { pullCircleLanes } from '../src/v2/circleLanes.js';
 import { runStartQueue, startQueueSiblings } from '../src/v2/startQueue.js';
 import { createNodeFsBackend } from '@onderling/pseudo-pod/node';
 import { createContactThreadChannel } from '../src/v2/contactThreadChannel.js';
 import { blockedFirst } from '../src/v2/directDoors.js';
 import { createContactDmStore } from '../src/v2/contactDmStore.js';
-import { makeHandleThreadedChat } from '../src/core/handlers/threadedChat.js';
-import { makeCircleGovernancePeerHandler } from '../src/v2/circleLogReceiver.js';
+import { buildInboundWiring, inboundRefusal } from '../src/v2/inboundWiring.js';
 import { shareDisclosureToCircle } from '../src/core/handlers/personaPropsUpdate.js';
-import { makeCircleAddressAnnouncePeerHandler, announceOwnCircleAddress, propagateCircleAddressesAfterJoin } from '../src/v2/circleAddressAnnounce.js';
-import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest, relayMayCome } from '../src/core/handlers/groupRedeem.js';
+import { announceOwnCircleAddress } from '../src/v2/circleAddressAnnounce.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../src/core/handlers/groupRedeem.js';
 import { createPairRoster } from '../src/v2/pairRoster.js';
 import { makeCircleReachable } from '../src/v2/householdRosterPairing.js';
 import { makeCircleGroupsIndex } from '../src/v2/circleMembrane.js';
@@ -661,6 +659,10 @@ if (relayUrl) {
     // On a function profile the membership question is the inbox's: a co-member counts only as the person it admitted.
     messageRequests: agent.messageRequests ? Object.freeze({ ...agent.messageRequests,
       isMember: (m) => (admittedCoMemberOf ? admittedCoMemberOf(m?.fromAddr).then((row) => row !== null) : agent.messageRequests.isMember?.(m) ?? false) }) : null,
+    // A question about what the person offers, or an answer to one they asked: judged behind that door, and the way out.
+    // Not on a function profile: its inbox decides who gets in after the channel, so a question would be on its list
+    // before the sender was let in; its words go to the assistant as any message's.
+    offeringAsks: (await agent.profileKind?.()) === 'function' ? null : (agent.offeringAsks ?? null),
     // what the door kept from the thread, counted in the walk log (the verdict only, never who)
     onDoor: ({ verdict }) => walkLog({ kind: 'message-request', verdict }),
     sendToPeer: (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload)),
@@ -728,8 +730,8 @@ if (relayUrl) {
       .then((r) => { if (r?.applied) walkLog({ kind: 'policy-applied', circleId: cid, version: r.version }); })
       .catch(() => {});
   };
-  const lanes = buildCircleLanes({
-    agent,
+  // the lane table's options; the table itself is built with the rest of the inbound table (`buildInboundWiring`, below)
+  const laneOptions = {
     govRail,
     eventLog: deviceLog,
     // The durable heads a member offline past the audit window still needs: the rules and the policy.
@@ -786,15 +788,15 @@ if (relayUrl) {
         walkLog({ kind: 'chat-refused', circleId, from: String(fromPeerAddr).slice(0, 12), reason, author: String(statement?.body?.author ?? statement?.author ?? '').slice(0, 8), roster, trail });
       },
     },
-  });
+  };
 
   // The thread is keyed by IDENTITY, as on both shells: a turn from a contact's person-key address or their
   // per-circle address lands in the same thread as one from their profile address — and the key this device
   // carries to its siblings is one they open too (2026-09-19: keyed by the wire address, the carried turn sat
   // on the maker's web app under a key its Contacten row never opened).
-  const landTurn = ({ fromAddr, text, buttons, messageId, replyTo, ts }) => {
+  const landTurn = ({ fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer }) => {
     const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
-    return contactChannel.persistInbound({ contactId, fromAddr, text, buttons, messageId, replyTo, ts })
+    return contactChannel.persistInbound({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer })
       ?.then((r) => { if (!r?.deduped) walkLog({ kind: 'contact-turn', from: String(fromAddr).slice(0, 12), text }); return r; })
       ?.catch(() => { /* durability is best-effort, as in the shells */ });
   };
@@ -900,43 +902,36 @@ if (relayUrl) {
   // box's store under the data dir, sealed at rest like the shells' copies, and a member who missed a file asks; the box
   // answers for the files it holds, member-only, one asker once per key per few minutes. It is the device that is on
   // while the poster is away.
-  const circleFileDoors = circleMediaDoors({ blobs: boxCircleFiles, agent, callSkill,
-    refusedAt: (subtype) => (why) => walkLog({ kind: 'circle-file-refused', subtype, why }) });
+  //
+  // THE INBOUND TABLE is the one web and mobile compose (src/v2/inboundWiring.js), so a check added there (the block
+  // list, who may write, the refusal log) holds here too. Beside it stand only this box's own doors, below.
+  const quiet = { info: () => {}, warn: console.warn, error: console.error, debug: () => {} };
+  const { handlers: inbound, lanes } = buildInboundWiring({
+    agent, callSkill, eventLog: deviceLog, logger: quiet,
+    lanes: laneOptions,
+    // a live governance statement — a vote, a proposal, a rules or policy update — verified at this device's rail
+    govRail, onGovChange: govChanged,
+    contactChannel, onContactReply: landTurn, onContactMessage: landMessage,
+    // a join request — for the box, a contact joining the pair circle it founded: admit, promote to co-admin (the pair
+    // roster's rule), return the box's proven per-circle address, hand the circle the newcomer's
+    pendingRedeems: pendingPeerRedeems,
+    onAdmitted: (a) => pairRoster?.onAdmitted?.(a),
+    publishEvent: (e) => walkLog({ kind: 'redeem', ...(e?.type ? { type: e.type } : {}), circleId: e?.circleId ?? e?.groupId ?? null }),
+    circleMedia: { blobs: boxCircleFiles },
+    refusedAt: (subtype) => (why) => { inboundRefusal(subtype)(why); walkLog({ kind: 'inbound-refused', subtype, why }); },
+    // a threaded answer to a post lands in that person's thread; on a function profile, whose door is open, the inbox's
+    // own admission decides first, as for a message (the stranger budgets). Nothing of a refused answer is kept.
+    deliverToContactThread: async ({ contactId, fromAddr, text, messageId, ts, replyTo }) => {
+      // an answer from a per-circle address the box can tie to a person its inbox admitted lands in THAT person's thread
+      const person = admittedCoMemberOf ? await admittedCoMemberOf(fromAddr) : null;
+      if (person) return landTurn({ fromAddr: person.id, text, messageId, ts, replyTo });
+      return admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo }));
+    },
+    peerFiles: false,
+  });
   const router = makePeerRouter({
     handlers: {
-      ...lanes.handlers,
-      'circle-media-bytes': circleFileDoors.bytes,
-      'circle-media-request': circleFileDoors.request,
-      // A live governance statement — a vote, a proposal, a rules or policy update — verified at this device's rail, as
-      // web and mobile register theirs (the catch-up alone would leave an online box behind until its next reconnect)
-      ...(govRail ? { 'circle-governance-broadcast': makeCircleGovernancePeerHandler({
-        eventLog: deviceLog, rail: govRail, onLanded: lanes.landedCarrier?.governance, onChange: govChanged,
-      }) } : {}),
-      [contactChannel.subtypes.in]:  blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), contactChannel.replyHandler(landTurn)),
-      [contactChannel.subtypes.out]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), contactChannel.messageHandler(landMessage)),
-      // A join request — for the box, a contact joining the pair circle it founded: admit, promote to co-admin
-      // (the pair roster's rule), return the box's proven per-circle address, hand the circle the newcomer's.
-      'group-redeem-request': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemRequest({
-        callSkill, sendPeer,
-        publishEvent: (e) => walkLog({ kind: 'redeem', ...(e?.type ? { type: e.type } : {}), circleId: e?.circleId ?? e?.groupId ?? null }),
-        onAdmitted: (a) => pairRoster?.onAdmitted?.(a),
-        // a code bound to one person is theirs from any of their addresses (the canonical chat key)
-        identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-        circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
-        sendAsFor: (gid) => agent.circleSelf?.(gid)?.sendAs ?? null,   // the reply speaks as the key the invite names
-        signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
-        propagateCircleAddresses: ({ circleId, newMemberWebid }) => propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
-        // the one answer to a proven request may leave on the person key (the send gate's invite exchange)
-        inviteExchange: agent.inviteExchange ?? null,
-        logger: { info: () => {}, warn: console.warn, error: console.error, debug: () => {} },
-      })),
-      'group-redeem-response': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemResponse({ pendingMap: pendingPeerRedeems })),
-      // A member — above all this owner's OTHER device — says where it answers in a circle. Without
-      // this the box never learns a sibling's address, its sibling set stays empty, and the fan above
-      // has nowhere to go: the one message this device exists to pass on would stop here.
-      'circle-address-announce': makeCircleAddressAnnouncePeerHandler({ agent, logger: { info: () => {}, warn: console.warn, error: console.error, debug: () => {} } }),
-      // A roster owner says a row changed; the values are re-read, never carried on this wire.
-      // A reply to one of this device's noticeboard posts lands in that replier's thread, as on both shells.
+      ...inbound,
       // A screen a person asked to connect (`/scherm`) sends its offer; the door, once up, grants it.
       [SCREEN_OFFER_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => screenOffer.handle?.(from, payload)),
       // a screen waiting for its grant says it is there: nothing to do — its message alone releases what was held for it
@@ -945,26 +940,12 @@ if (relayUrl) {
       [COMPANION_GRANT_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => companionGrantDoor.accept?.(from, payload)),
       // a linked person revoked one of their devices: the root's tombstone, which any party may deliver
       [IDENTITY_LINK_REVOKE_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => linkRevokeDoor.handle?.(payload)),
-      // a threaded answer to a post is a door into a contact thread too: the channel's door decides who is known (a
-      // person's box), and on a function profile, whose door is open, the inbox's own admission decides first, as for
-      // a message (the stranger budgets). Nothing of a refused answer is kept.
-      'chat-message': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
-        // an answer from a per-circle address the box can tie to a person its inbox admitted lands in THAT person's thread
-        deliverToThread: async ({ contactId, fromAddr, text, messageId, ts, replyTo }) => {
-          const person = admittedCoMemberOf ? await admittedCoMemberOf(fromAddr) : null;
-          if (person) return landTurn({ fromAddr: person.id, text, messageId, ts, replyTo });
-          return admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo }));
-        },
-        identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-        noteAnswer: (addr, requestId) => agent.noteAnswer?.(addr, requestId),
-        isKnownSender: (contactId, fromAddr, to) => contactChannel.knownSender(contactId, fromAddr, to),
-      })),
     },
     // TESTING ONLY (`ONDERLING_WALK_SHAPES=1`, an environment variable, off in every release config): the frame's key
     // NAMES, so an unrouted frame can be identified — never a value, an address, a key or a length
     defaultHandler: (from, payload) => walkLog({ kind: 'unrouted', from: String(from).slice(0, 12), subtype: payload?.subtype ?? null, type: payload?.type ?? null,
       ...(process.env.ONDERLING_WALK_SHAPES === '1' ? { keys: frameKeyNames(payload) } : {}) }),
-    logger: { info: () => {}, warn: console.warn, error: console.error, debug: () => {} },
+    logger: quiet,
   });
 
   await agent.connectPeerTransport({ relayUrl, onPeerMessage: (env) => router(env) });

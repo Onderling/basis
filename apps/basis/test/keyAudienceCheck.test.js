@@ -355,3 +355,68 @@ describe('the audience round: the word of the current person key', () => {
     expect(p.file.recipients).toEqual(['own']);
   });
 });
+
+describe('an address the person just left, seen before anything says so', () => {
+  // Ann presents `new`; `old` is with a lost device. The rows vouch for both: no hand-over, no retirement here yet.
+  const setup = ({ row = {}, rotations, events } = {}) => {
+    const granted = [];
+    const file = { version: 2, recipients: ['own', 'k-new'], history: [] };
+    const producer = {
+      ownsRoot: true, persist: async () => {}, sealingIdentity: { publicKey: async () => 'own' },
+      keyHolders: { of: () => null, note: async () => true, isBanned: () => false, ban: async () => {}, droppedIn: () => null },
+      keyLane: {
+        answered: async () => false,
+        events: async () => events ?? [{ version: 1, recipients: ['own', 'k-old', 'k-new'] }, { version: 2, recipients: ['own', 'k-new'] }],
+        rotations: async () => rotations ?? [{ by: 'new', version: 2, recipients: ['own', 'k-new'] }],
+      },
+      controlAgent: {
+        keyStore: { read: async () => file },
+        grantRecipient: async ({ publicKey, isMember }) => { if ((await isMember()) !== true) return { granted: false }; granted.push(publicKey); return { granted: true }; },
+        revokeRecipients: async () => ({ rotated: false, taken: [] }),
+      },
+    };
+    const rows = [{ webid: 'ann', circleAddress: 'new', circleAddresses: ['new', 'old'], vouchedAddresses: ['new', 'old'], ...row }];
+    const round = () => checkKeyAudience({ circleId: 'c', producer, storagePosture: 'p2', memberStatusOf: async () => 'in', rowsOf: async () => rows, keyOfAddress: (a) => `k-${a}`, log: quiet });
+    return { round, granted, producer };
+  };
+
+  it('is not given the key again: the person\'s present address rotated past it', async () => {
+    const { round, granted } = setup();
+    await round();
+    expect(granted).toEqual([]);
+  });
+
+  it('a second device added after that rotation is let in: no version before it had that key', async () => {
+    const { round, granted } = setup({ events: [{ version: 1, recipients: ['own', 'k-new'] }, { version: 2, recipients: ['own', 'k-new'] }] });
+    await round();
+    expect(granted).toEqual(['k-old']);
+  });
+
+  it('left out by somebody else\'s rotation, or by an address that is not the present one: let in, as before', async () => {
+    for (const by of ['bea', 'old', 'older']) {
+      const { round, granted } = setup({ rotations: [{ by, version: 2, recipients: ['own', 'k-new'] }] });
+      await round();
+      expect(granted, by).toEqual(['k-old']);
+    }
+  });
+
+  it('the skip ends with a hand-over that names either address: a lost device cannot keep a good one out for longer', async () => {
+    // the hand-over from somewhere else to the present address is on the row: `old` was not what was left
+    const { round, granted } = setup({ row: { movedAddresses: [{ from: 'first', to: 'new' }] } });
+    await round();
+    expect(granted).toEqual(['k-old']);
+    // an earlier move that names neither does not end it
+    const before = setup({ row: { movedAddresses: [{ from: 'first', to: 'second' }] } });
+    await before.round();
+    expect(before.granted).toEqual([]);
+  });
+
+  it('a rotation that lands between the look and the write counts', async () => {
+    const { round, granted, producer } = setup();
+    let asked = 0;
+    producer.keyLane.rotations = async () => { asked += 1; return asked > 1 ? [{ by: 'new', version: 2, recipients: ['own', 'k-new'] }] : []; };
+    await round();
+    expect(asked).toBe(2);
+    expect(granted).toEqual([]);
+  });
+});

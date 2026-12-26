@@ -13,16 +13,22 @@
  *
  * Pure render — the host (`circleApp.js`) owns the op calls:
  *   onSetProperty(key, value)                        → setProfileProperty (default profile)
- *   onSaveDriver(section, {text, tags})                 → the shared saveDriver (setProfileDriver / removeProfileDriver)
+ *   onSaveDriver(section, {text, tags, labels, categoryId})                 → the shared saveDriver (setProfileDriver / removeProfileDriver)
  *   onRemoveDriver(key)                                 → the shared removeDriver (removeProfileDriver)
  *   onCreatePersona(name, { takeOfferings })         → createProfile (newPersonaArgs)
  *   onToggleDisclosure(circleId, key, on, personaId) → setProfileDisclosure
+ *   onSetMatchMode(circleId, key, mode, personaId)     → the shared setMatchMode ("use for matching": off · quiet · notify)
+ *   onSetMayAsk(circleId, key, on, personaId)         → the shared setMayAsk ("people may ask me" about a shown offering)
  *   onShareToCircle(circleId, personaId)             → push the release to the roster
  */
 
 import { driverSections, interestTagsAfter } from '../../src/v2/driversSection.js';
+import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · notify, in the order the control shows them
+import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { sentUnaskedLine } from '../../src/v2/sentUnaskedRow.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
+import { personaPanelState } from '../../src/v2/personaView.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -59,6 +65,10 @@ export function renderMij(container, {
   onSetPersonaProperty,
   onPersonaWrite,
   onToggleDisclosure,
+  onSetMatchMode,
+  onSetMayAsk,
+  stoppedLabels = [],      // the labels the person stopped matching on, on this device (matchDeclines)
+  onResumeLabel,           // (label) → match on it again
   onShareToCircle,
   onSetPicture,
   resolvePicture,
@@ -73,14 +83,16 @@ export function renderMij(container, {
   container.innerHTML = '';
   container.className = 'cc-mij';
 
-  if (!model || model.ok !== true) {
-    container.appendChild(el('p', 'cc-mij__empty-note', tr('circle.mij.unavailable')));
+  // no model yet = the first load still runs; a model that is not ok = the load failed (the shared decision)
+  const state = personaPanelState(model);
+  if (state.show !== 'panel') {
+    container.appendChild(el('p', 'cc-mij__empty-note', tr(state.key)));
     return container;
   }
 
   container.appendChild(renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang }));
   container.appendChild(renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }));
-  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarryMedia }));
+  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, onSetMayAsk, stoppedLabels, onResumeLabel, onShareToCircle, canCarryMedia }));
   return container;
 }
 
@@ -251,16 +263,36 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       const tags = el('input', 'cc-mij__input');
       tags.type = 'text';
       tags.placeholder = tr('circle.mij.offering_tags_ph');
+      // the proposed labels as chips (the shared `labelChips`): on until tapped; what is left on is saved
+      let off = [];
+      const proposed = () => labelChips({ text: text.value, kind: ds.kind, off });
+      const labels = el('div', 'cc-mij__labels');
+      const paintLabels = () => {
+        const { chips, costKey } = proposed();
+        labels.replaceChildren();
+        if (chips.length) labels.appendChild(el('span', 'cc-mij__labels-title', tr('circle.labels.title')));
+        for (const c of chips) {
+          const chip = el('button', `cc-btn cc-btn--quiet cc-mij__label${c.on ? '' : ' cc-mij__label--off'}`, c.label);
+          chip.type = 'button';
+          chip.setAttribute('aria-pressed', String(c.on));
+          chip.setAttribute('aria-label', tr(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label }));
+          chip.addEventListener('click', () => { off = toggleLabel(off, c.label); paintLabels(); });
+          labels.appendChild(chip);
+        }
+        if (costKey) labels.appendChild(el('span', 'cc-mij__labels-cost', tr(costKey)));
+      };
+      text.addEventListener('input', paintLabels);
       const save = el('button', 'cc-btn cc-btn--primary', tr('circle.mij.offering_save'));
       save.type = 'button';
       save.addEventListener('click', () => {
         if (!text.value.trim() && !tags.value.trim()) return;   // nothing to match on
-        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim() });
+        const { labels: accepted, categoryId } = proposed();
+        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim(), labels: accepted, categoryId });
       });
       const cancel = el('button', 'cc-btn cc-btn--ghost', tr('circle.mij.offering_cancel'));
       cancel.type = 'button';
       cancel.addEventListener('click', () => form.remove());
-      form.append(text, tags, save, cancel);
+      form.append(text, tags, labels, save, cancel);
       add.after(form);
       text.focus();
     });
@@ -341,6 +373,22 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
       box.appendChild(el('span', 'cc-mij__hint', tr(row.hintKey)));
       card.appendChild(box);
     }
+    // what goes out without asking (sentUnaskedRow.js): one line per kind of value and per place, each taken off by a tap
+    if (p.sentUnasked) {
+      const row = p.sentUnasked;
+      const box = el('div', 'cc-mij__first-contact cc-mij__sent-unasked');
+      box.appendChild(el('span', 'cc-mij__entry-key', tr(row.labelKey)));
+      for (const e of row.entries) {
+        box.appendChild(el('span', 'cc-mij__hint', sentUnaskedLine(e, { t: tr })));
+        const b = el('button', 'cc-mij__choice', tr(row.removeKey));
+        b.type = 'button';
+        b.dataset.testid = `mij-sent-unasked-${p.id}-${e.kind}`;
+        if (typeof onPersonaWrite === 'function') b.addEventListener('click', () => onPersonaWrite(e.remove));
+        else b.disabled = true;
+        box.appendChild(b);
+      }
+      card.appendChild(box);
+    }
     grid.appendChild(card);
   }
 
@@ -386,7 +434,7 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
 }
 
 // ── 3 · PER CIRCLE — wie ziet wat ────────────────────────────────────────────
-function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarryMedia = null }) {
+function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, onSetMayAsk = null, stoppedLabels = [], onResumeLabel = null, onShareToCircle, canCarryMedia = null }) {
   const sec = section(tr, 'circle.mij.circles_eyebrow', 'circle.mij.circles_tagline');
   const circles = model.circles || [];
   if (!circles.length) {
@@ -536,5 +584,82 @@ function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarr
   wrap.appendChild(table);
   panel.appendChild(wrap);
   sec.appendChild(panel);
+
+  // "USE FOR MATCHING", a line per driver per circle (the model's `matching` rows): off · quiet · notify. It is about
+  // what THIS phone compares with what is posted there, whether or not the circle sees the driver.
+  for (const c of circles) {
+    if (!c.matching?.length) continue;
+    const box = el('div', 'cc-mij__panel cc-mij__matching');
+    box.dataset.circleId = c.circleId;
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.matching_title', { circle: c.name })));
+    box.appendChild(el('p', 'cc-mij__matching-note', tr('circle.mij.matching_note')));
+    for (const m of c.matching) {
+      const row = el('div', 'cc-mij__matching-row');
+      row.dataset.key = m.key;
+      row.appendChild(el('span', 'cc-mij__matching-what', m.text));
+      const modes = el('span', 'cc-mij__matching-modes');
+      modes.setAttribute('role', 'group');
+      modes.setAttribute('aria-label', tr('circle.mij.matching_for', { what: m.text }));
+      for (const mode of MATCH_MODES) {
+        const btn = el('button', `cc-mij__matching-mode${mode === m.mode ? ' is-active' : ''}`, tr(`circle.mij.match_mode.${mode}`));
+        btn.type = 'button';
+        btn.dataset.mode = mode;
+        btn.setAttribute('aria-pressed', String(mode === m.mode));
+        if (typeof onSetMatchMode === 'function') btn.addEventListener('click', () => onSetMatchMode(c.circleId, m.key, mode, m.personaId));
+        else btn.disabled = true;
+        modes.appendChild(btn);
+      }
+      row.appendChild(modes);
+      // nobody chose: the value shown is the usual one for this kind of driver, and it says so
+      if (!m.chosen) row.appendChild(el('span', 'cc-mij__matching-usual', tr('circle.mij.matching_usual')));
+      box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
+
+  // "PEOPLE MAY ASK ME", a line per offering this circle sees (the model's `asking` rows): on or off. It decides where a
+  // question about it lands, not who may write.
+  for (const c of circles) {
+    if (!c.asking?.length) continue;
+    const box = el('div', 'cc-mij__panel cc-mij__matching cc-mij__asking');
+    box.dataset.circleId = c.circleId;
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.asking_title', { circle: c.name })));
+    box.appendChild(el('p', 'cc-mij__matching-note', tr('circle.mij.asking_note')));
+    for (const a of c.asking) {
+      const row = el('div', 'cc-mij__matching-row');
+      row.dataset.key = a.key;
+      row.appendChild(el('span', 'cc-mij__matching-what', a.text));
+      const group = el('span', 'cc-mij__matching-modes');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', tr('circle.mij.asking_for', { what: a.text }));
+      for (const on of [false, true]) {
+        const btn = el('button', `cc-mij__matching-mode${on === a.on ? ' is-active' : ''}`, tr(`circle.mij.may_ask.${on ? 'yes' : 'no'}`));
+        btn.type = 'button';
+        btn.dataset.on = String(on);
+        btn.setAttribute('aria-pressed', String(on === a.on));
+        if (typeof onSetMayAsk === 'function') btn.addEventListener('click', () => onSetMayAsk(c.circleId, a.key, on, a.personaId));
+        else btn.disabled = true;
+        group.appendChild(btn);
+      }
+      row.appendChild(group);
+      box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
+
+  // the labels the person stopped matching on ("not for me" under a match), with the way back; this device only
+  if (stoppedLabels.length) {
+    const box = el('div', 'cc-mij__panel cc-mij__matching cc-mij__stopped');
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.match.stopped_title')));
+    for (const label of stoppedLabels) {
+      const btn = el('button', 'cc-mij__matching-mode', tr('circle.match.stopped_resume', { label }));
+      btn.type = 'button';
+      btn.dataset.label = label;
+      if (typeof onResumeLabel === 'function') btn.addEventListener('click', () => onResumeLabel(label));
+      else btn.disabled = true;
+      box.appendChild(btn);
+    }
+    sec.appendChild(box);
+  }
   return sec;
 }

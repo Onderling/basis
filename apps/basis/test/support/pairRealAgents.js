@@ -259,7 +259,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // circleAddress roster rows, so the DEFAULT binding here resolves through the live in-process node
   // registry: it asks the claimed member's OWN agent for its circle key and compares — the same fact a
   // roster row attests, established through the test process's omniscience instead of the announce flow.
-  // A test probing binding FAILURE overrides with `verifyChatBinding`.
+  // A test probing binding FAILURE overrides with `verifyChatBinding`; `'production'` leaves the rail its own.
   const rosterBinding = rosterBindingVerifier(callSkill);
   const chatRail = makeChatRail({
     // the restore's hold, as the agent's own lane asks it: a restored node signs no line until its history answered
@@ -268,7 +268,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     circleIdentityFor: agent.circleIdentityFor,
     myRef: agent.identity.chat.pubKey,
     callSkill,
-    verifyBinding: verifyChatBinding ?? (async (q) => {
+    verifyBinding: verifyChatBinding === 'production' ? null : verifyChatBinding ?? (async (q) => {
       const { author, ref, circleId } = q ?? {};
       // MEMBERSHIP FIRST, from the circle's own record — the same question production's verifier
       // asks. A binding is two facts: this key belongs to this ref, AND this ref belongs to this
@@ -378,6 +378,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
         openFor: agent.contactSeal?.openFor ?? null,
         authFor: agent.linkedTurnAuth ?? null,          // a turn to a linked bot carries this device's statement, as the shells compose it
         messageRequests: agent.messageRequests ?? null,   // a stranger's first message is a request, as the shells compose it
+        offeringAsks: agent.offeringAsks ?? null,   // a question about what I offer is judged behind the door, as the shells compose it
         localActor: pubKey,
         fanToOwnDevices: agent.contactTurnFan,
         // the pair roster (L105), composed as both shells do. A walk of the CARD-ONLY path (the chain pull after a
@@ -386,11 +387,11 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       })
     : null;
   /** A turn that arrived DIRECTLY (a contact's DM or a bot's reply): store it, which also fans it. */
-  const landContactTurn = ({ fromAddr, text, messageId, replyTo, ts, buttons }) => {
+  const landContactTurn = ({ fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer }) => {
     // the thread is keyed by IDENTITY (the shells' `identityOf`): a turn over the pair roster arrives from the
     // contact's per-circle address there, and must land in the same thread as one from their profile address
     const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
-    contactThreadChannel?.persistInbound({ contactId, fromAddr, text, messageId, replyTo, ts, buttons })
+    contactThreadChannel?.persistInbound({ contactId, fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer })
       ?.catch?.(() => { /* durability is best-effort here, as in the shells */ });
   };
 

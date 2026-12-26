@@ -162,8 +162,12 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   from the lane's catch-up, so it never ends with a retired address and no live one. The fold admits the address only
   on a verified link proof and only for the author's own row; a retired address never comes back through it. The
   device also keeps hearing at an address it moved off while it holds the key, so the member's catch-up request
-  reaches it there. Still by announcement only: a join's address, a second device's address, and the next address
-  of a re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up). Lives in
+  reaches it there. Still by announcement only: a join's address and a second device's address. While another device that
+  is kept signs for the circle, the re-key hands it the introduction and the retirement (`introducedByThePoint.js`); is that
+  device away, the next address goes by announcement only. A device that takes the signing over from the
+  removed one first catches up, for a bounded time (`caughtUpBeforeRekey.js`); past it the re-key goes on, the screen says
+  the removal is not finished, and at the catch-up the address is said again from the one left, then the old one is
+  retired, in the same session (`rekeyCutOffSecondDevice.relay.test.js`). Lives in
   `apps/pinboard/src/lib/deriveRoster.js`, `apps/basis/src/v2/circleSenderAuthorization.js` and realAgent
   (`rekeyPersona`). Proof: `apps/basis/test/revokeTwoRekeysWhileAway.test.js`,
   `apps/pinboard/test/deriveRosterAddressStatement.test.js`.
@@ -182,8 +186,12 @@ person's, and whether the device's lock lets the words be shown, are decided onc
 
 ## Key versions an address signed before its retirement
 
-- A retired address binds on most lanes by position only: what landed on a device before the retirement did. The key
-  lane adds one rule: a version a retired address signed also binds when a version signed by a live address builds on
+- A retired address binds what landed on a device before the retirement did. On chat, items, rules and votes it also binds
+  what the address provably signed before it stopped, whatever arrived first: the retirement's last membership statement
+  names its last statement on each of those lanes, and its own chain leads back from there. A line that comes before that
+  proof is kept in memory and judged again. Lives in `apps/basis/src/v2/retiredContentCut.js`, `keptToJudgeAgain.js` and
+  `linesOfTheAddressLeft.js`; proven by `test/oldAddressActsReachTheOneAway.test.js` and `test/v2/retiredContentCut.test.js`.
+  The key lane adds one rule of its own: a version a retired address signed also binds when a version signed by a live address builds on
   it (through its parents). So a member whose catch-up brings the retirement before the key lane, and a device that
   hears its own rotations late, still hold every key the circle sealed with. A version the old address signs after its
   retirement has nothing live built on it, so it never binds, and it does not make the old chain a fork. One refused

@@ -23,6 +23,9 @@
 export const SEAMS = Object.freeze([
   // THE KEY PRODUCER KNOWS THE ADDRESSES THIS DEVICE LEFT: a retire that was cut off leaves the old address on the person's
   // row, still vouched for, and the audience round grants what the row shows. The box builds no key producer.
+  // THE PERSONA PANEL TELLS LOADING FROM FAILED: both panels ask the shared `personaPanelState` (no model yet → the loading
+  // word, a model not ok → "not available"). The box paints no persona panel.
+  { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
   { id: 'left-address-never-let-in', shells: ['web', 'mobile'], pattern: /leftKeys: \(\) =>/, why: 'without it a lost phone can get the circle\'s new key back after a retire that was cut off' },
   // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
   // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.
@@ -47,6 +50,9 @@ export const SEAMS = Object.freeze([
   // THE LOOK AND THE PERSON'S COLOUR: both painting shells resolve the look (Cool · Neutral · Warm, one step warmer in
   // the evening) and the accent from the header avatar's self through the one shared decision; the box paints nothing
   { id: 'look-and-own-colour', shells: ['web', 'mobile'], pattern: /headerColourSeed\(/, why: 'without it a shell paints the standard look in the text colour, whatever the person chose, and its accent is nobody\'s' },
+  // HOW THE APP LOOKS IS SET BY ANY DOOR (a control, a command, the "+"): the agent tells the shell, which paints it as
+  // the register holds it. The box has no screen of its own, so it has no look and offers no op for one.
+  { id: 'look-follows-any-door', shells: ['web', 'mobile'], pattern: /onAppearanceChanged/, why: 'without it a look set from the "+" or a command is stored but not seen until the app opens again' },
   // THE START: the logo's line becomes the tab bar's edge (src/v2/startLine.js); each shell lands it when its bar is
   // first painted. The box paints nothing.
   { id: 'start-line-lands-on-the-bar', shells: ['web', 'mobile'], pattern: /landStartLine\(/, why: 'without it the start\'s logo waits out its whole wait over the first screen, and the line never becomes the bar\'s edge' },
@@ -203,6 +209,10 @@ export const SEAMS = Object.freeze([
   // WHAT WAS BUILT FROM A CIRCLE'S POLICY GOES WHEN ITS POD OR POSTURE CHANGES: a shell that keeps a producer, a seal
   // strategy or a media composition per circle subscribes to the policy store's change. The box builds none of them.
   { id: 'policy-change-drops-producer', pattern: /onPolicyPostureChange\(/, shells: ['web', 'mobile'], why: 'a producer built on half a policy (a pod still at its default) outlives the real one, and a shared-pod member never finds the circle\'s pod' },
+  // A CONNECTION'S ACTS FOLLOW THE CIRCLES TICKED: the pairing form greys an act the circles ticked leave off, with its
+  // reason (`connectionOpOff`), and grants only the acts left on (`connectionGrantableOps`), as the person's own device
+  // refuses them at its door (`connectionCircleHold.js`). The box has no pairing form.
+  { id: 'connection-acts-follow-circles', pattern: /connectionGrantableOps\(/, shells: ['web', 'mobile'], why: 'without it the form offers an act the door refuses, and a person ticks Family believing the program can do nothing in their other circles while the form says nothing of the hold' },
   { id: 'connection-self-choice', pattern: /connectionSelfChoice\(/, shells: ['web', 'mobile'], why: 'without it a device holding two selves cannot pair a screen at all (the grant is refused self-required) or pairs it as the wrong self' },
   // A NEW MEMBER IS NAMED AS THEIR FIRST LINE LANDS: a sender the roster cannot place yet (one this device admitted, a
   // first line ahead of the membership) makes the shell read the roster once more; the box paints no bubbles
@@ -217,6 +227,7 @@ export const SEAMS = Object.freeze([
   { id: 'pod-read-back', pattern: /createPodReadBack\(/, shells: ['web', 'mobile'], why: 'a device whose one read-back at start found the pod out of reach read none of its pod circles\' messages until the next start' },
   { id: 'producer-waits-for-key-pair', pattern: /createProducerKeyWait\(/, shells: ['web', 'mobile'], why: 'a producer built before the agent opened the circle key with a random key nobody wrapped to, and kept it for the page\'s life: the member could not read the shared pod' },
   { id: 'producer-asks-key-lane', pattern: /keyLaneOf\(/, shells: ['web', 'mobile'], why: 'an owner restored on a new phone without a pod made a second first key, and a removed member went on reading what the others wrote' },
+  { id: 'lane-asked-before-rotating', pattern: /askFirst: _\w+\?\.askKeyLaneFirst/, shells: ['web', 'mobile'], why: 'a device that missed a key version makes a second key of that version, and whoever lacks the one that is used reads nothing until their next pull' },
   { id: 'round-at-landed-key', pattern: /keyLaneLanded\(/, shells: ['web', 'mobile'], why: 'a key that came late, which a removed member holds, stayed in use until the key owner\'s next start' },
   { id: 'producer-built-at-restore-answer', pattern: /followRestoreAnswers\(/, shells: ['web', 'mobile'], why: 'a producer that waits for the circle\'s key history would not be built until the circle is opened again' },
   { id: 'roster-reread-for-unplaced-sender', pattern: /sendersToPlace\(/, shells: ['web', 'mobile'], why: 'without it a member who has just joined shows as "Onbekend lid" on their first line until the circle is reopened' },
@@ -357,8 +368,8 @@ export const SEAMS = Object.freeze([
   { id: 'retention-window', pattern: /setRetention(?:\?\.)?\(retentionFromDays\(/, why: 'the windowed log classes (plumbing, the bot\'s turns, the trail\'s detail) age out on the window the register holds, on every device' },
   // THE INBOUND TABLE is built once (src/v2/inboundWiring.js): every check a direct message meets (the block list, who
   // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
-  // check added there (the web did until 2026-12-04). The box has a router of its own, with its own entries.
-  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, shells: ['web', 'mobile'], why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one painting shell and not the other' },
+  // check added there (the web did until 2026-12-04, the box until 2026-12-25). The box adds only its own doors beside it.
+  { id: 'inbound-wiring', pattern: /buildInboundWiring\(/, why: 'a check added to the inbound table (who may write a calendar event, a shared copy, a recipe) reaches one shell and not the others' },
   // A CIRCLE FILE'S BYTES reach the members through the fan bucket each painting shell hands its circle media composition
   // (src/v2/circleMediaFan.js); the members keep them through the door the inbound wiring builds over the same store. A
   // shell that kept the session bucket would post pointers whose bytes never leave it. The box posts no file and paints
@@ -366,9 +377,9 @@ export const SEAMS = Object.freeze([
   { id: 'circle-files-fan', pattern: /createFanMediaBucket\(/, shells: ['web', 'mobile'], why: "a file posted in a circle shows its thumbnail to the members and never opens for them: the bytes stayed on the poster's device" },
   // A CIRCLE'S FILES ARE KEPT, AND A MEMBER WHO MISSED ONE IS ANSWERED, by every shell (circleMediaDoors in
   // src/v2/circleMediaFan.js): web and mobile hand the shared inbound wiring their circle files (`circleMedia: { blobs }`;
-  // the wiring adds the doors only then, circleMediaFan.test.js), the box calls the doors in its own router. The box is
+  // the wiring adds the doors only then, circleMediaFan.test.js), the box hands the same wiring its own store. The box is
   // the device that is on while the poster is away (Frits 2026-12-23), so it holds for those away.
-  { id: 'circle-files-keep', pattern: /circleMediaDoors\(|circleMedia: (?:\{ blobs: circleMediaBlobs \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  { id: 'circle-files-keep', pattern: /circleMedia: (?:\{ blobs: (?:circleMediaBlobs|boxCircleFiles) \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
   // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
   // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
   // saying it fetches while nothing is asked. The box paints no files.
@@ -389,7 +400,7 @@ export const SEAMS = Object.freeze([
   { id: 'circle-policy-lane',        pattern: /makeCirclePolicyLane\(/,         why: 'the circle policy as a signed admin statement on the governance lane — one composition, a shell injects its stores' },
   { id: 'circle-policy-lane-folds',  pattern: /circlePolicyLane\??\.apply\(/,     why: 'the policy is applied where governance changes land — a shell that never folds it keeps the default posture' },
   { id: 'circle-policy-lane-serves', pattern: /circlePolicyLane\??\.preserved\(/, why: 'the winning statement is served at catch-up after the audit window — a later joiner converges from any peer' },
-  { id: 'assistant-reply-line',  pattern: /assistantReplyText\(/,               why: 'the line a door speaks when the assistant did not act or was cut short ("en verder?") — one answer for every door' },
+  { id: 'assistant-reply-line',  pattern: /(assistantReplyText|circleAssistantReply)\(/,               why: 'the line a door speaks when the assistant did not act or was cut short ("en verder?") — one answer for every door' },
   // The assistant takes a thread's lines one turn at a time. A line the door answers itself (its pending ask, a
   // confirmation, a command) is claimed in that lane, so a line typed while the turn that asks is running answers it.
   { id: 'assistant-lane-claims-the-ask', pattern: /\bclaim:\s/,              why: 'an answer typed during the turn that asks is the answer — not a new request, not a chat line for the circle' },
@@ -419,6 +430,7 @@ export const SEAMS = Object.freeze([
   // door; its threaded answer asks the channel (and, on a function profile, the inbox's admission) since 2026-12-04.
   { id: 'contact-doors-ask-known', pattern: /isKnownSender:\s*\(contactId, fromAddr, to\)|buildInboundWiring\(/, shells: ['web', 'box'], why: 'a file or a threaded turn from someone the person did not choose is not kept, on every painting shell' },
   { id: 'contact-channel-requests', pattern: /messageRequests:\s*agent\.messageRequests/, why: 'a stranger\'s first message is held as a request, never a contact, on every shell' },
+  { id: 'contact-channel-offering-asks', pattern: /offeringAsks:.*agent\.offeringAsks/, why: 'a question about what the person offers never reaches their list on one shell, and their answer never leaves it' },
   { id: 'contact-channel-on-card',   pattern: /onCard:/,                          why: 'a card that arrives with a message (naming its sender) goes into the book; the book carry names them on every device' },
   { id: 'pair-roster',           pattern: /createPairRoster\(/,                 why: 'the hidden two-member circle every written-to contact gets; DMs ride it (L105)' },
   { id: 'pair-roster-lens',      pattern: /shareRelease:/,                      why: 'the founder says on a new pair circle what THIS contact\'s persona discloses — which persona a contact sees you as (the lens, persona step 3)' },
@@ -482,6 +494,15 @@ export const SEAMS = Object.freeze([
   // THE "+" SAYS WHICH ROUTE ANSWERS (`plusRouteLine` over `ownRouteOf`): the line at the top of the conversation,
   // confidential only when the route guard accepts a confidential preset. A shell that words it itself, or leaves it
   // out, says something else about where the person's words go. The box's door has its own route line.
+  // A CIRCLE'S CHAT FOLLOWS THE ROUTE: the shell names the route its model answers by (`circleRoutesOf`), and the engine keeps
+  // other people's words here where somebody outside can read it. A shell that names none sends them. The box's
+  // Telegram door has one route, a confidential one checked on the box, and no circle chat of its own.
+  { id: 'circle-chat-route', pattern: /createAssistantEngine\(\{[\s\S]{0,1600}?\broute: \(\) =>[\s\S]{0,200}?\bembedRoute: \(\) =>/, shells: ['web', 'mobile'], why: 'a circle\'s items and other people\'s messages do not go to a company\'s model unless the person sends them for one question' },
+  { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
+  { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
+  { id: 'plus-send-answer', pattern: /plusDoorNow\(\)\.answerSend\(/, shells: ['web', 'mobile'], why: 'the answer on that question goes back through the shared door, which covers only what the card showed' },
+  { id: 'plus-reply-quote', pattern: /replyRows: \{ circle: \(id\) => circleReplyRows\(/, shells: ['web', 'mobile'], why: 'the reply to a line passed on is shown as a quote read from its own thread, on both shells; the box has no "+" sheet' },
+  { id: 'plus-sent-unasked-row', pattern: /p\.sentUnasked/, shells: ['web', 'mobile'], why: 'what a person ticked "do not ask again" for is listed and taken off, on both shells' },
   { id: 'plus-route-line', pattern: /plusRouteLine\(/, shells: ['web', 'mobile'], why: 'the "+" names the route that answers and whether it is confidential' },
   { id: 'plus-kept-thread', pattern: /createPlusDoor\(\{[^}]*threads:/, shells: ['web', 'mobile'], why: 'the "+" opens on the person\'s kept conversation; each read is one shared exchange that keeps the line and the answer' },
   // A FORM THE "+" OPENED IS SETTLED IN THE CONVERSATION (`settled` on the door): saved, or closed without saving (a
@@ -633,17 +654,20 @@ export const SEAMS = Object.freeze([
   // a post the scoped write refused (the circle's key not on the device yet, right after a join) keeps the words in
   // the field; a shell that empties the field before the call loses what the person typed.
   { id: 'post-keeps-words', pattern: /sendKeepingWords\(/, shells: ['web', 'mobile'], why: 'a refused post must leave the person\'s words in the field; a shell that clears before the post lands loses them' },
-  // a message to the circle from the "+" ("stuur een bericht naar de kring: …"): the card's yes is the one send of a circle
-  // line, the composer's own two steps; no op (a chat line is the circle's log). The box has no "+".
+  // a message to the circle from the "+" ("stuur een bericht naar de kring: …"): the card's yes is the `passLine` op, and the
+  // shell gives the agent the two sends it may use: a circle line's (the composer's own two steps) and a contact turn's.
+  // The box has no "+", so nobody there can press the card: it gives none, and the op answers that it has no way to send.
   { id: 'circle-line-append', pattern: /appendCircleLine\(/, shells: ['web', 'mobile'], why: 'a typed line of the person is appended the way the "+" message is (one entry shape); a shell that builds it inline drifts from the send' },
   { id: 'circle-line-fan', pattern: /fanCircleLine\(/, shells: ['web', 'mobile'], why: 'a line shared with the circle fans as its signed statement through the one fan of a circle line; a shell that fans a second way drifts' },
+  { id: 'plus-line-passed-on', pattern: /passLineBy\?\.\(\{/, shells: ['web', 'mobile'], why: 'the "+" card for a message runs an op whose sends the shell gives; a shell that gives none shows the card and sends nothing' },
+  { id: 'plus-line-to-a-contact', pattern: /sendContactLine\(/, shells: ['web', 'mobile'], why: 'a line to a person or a bot goes by the address and the filter their thread uses; a shell that sends it another way can skip the filter' },
   { id: 'plus-message-one-send', pattern: /sendCircleLine\(/, shells: ['web', 'mobile'], why: 'a message from the "+" must go the way a typed line goes (appended as the person, its signed statement fanned); a shell without it shows the card and sends nothing, or sends a second way' },
 ]);
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */
 export const SHELLS = Object.freeze([
-  { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js'] },
-  { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js'] },
+  { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleMyData.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js'] },
+  { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js', 'apps/basis-mobile/src/screens/v2/themeContext.js'] },
   { name: 'box',    files: ['apps/basis/bin/device-runner.mjs', 'apps/basis/src/telegram/runner.js'] },   // the runner is the box's Telegram door
   // THE NODE HARNESS composes the substrate too, and a seam it lacks makes a test measure the harness instead of the
   // product (a sibling that never took up its circle read as a minute-long product delay). OPT-IN: it is held only to

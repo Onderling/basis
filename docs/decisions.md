@@ -306,7 +306,8 @@ half; this decision fixes the vocabulary and the bridge's shape for when it land
 
 ## 2026-07-18 — The skill/offering rename is executed; the requestable bridge is live
 
-**Status:** settled and shipped (`packages/agent-registry`, `packages/identity-resolver`,
+**Status:** the rename is settled and shipped; the bridge is replaced (2026-12-23, "A question about an offering is a
+typed private turn") (`packages/agent-registry`, `packages/identity-resolver`,
 `packages/offering-match`, `apps/basis`, `apps/pinboard`).
 
 **Context:** the 2026-07-17 decision fixed the *vocabulary* (skill = the invocable/A2A capability; a
@@ -383,7 +384,8 @@ cap-tokens through the same substrate); `ADMIN_ROLE_BUNDLE` ships as the built-i
 
 ## 2026-07-18 — A property carries three independent disclosure axes: disclosed / matchable / requestable
 
-**Status:** settled and shipped (`packages/agent-registry` — `disclosure.js`, `resource.js`).
+**Status:** settled; what `requestable` does is amended (2026-12-23, "A question about an offering is a typed private
+turn"); shipped (`packages/agent-registry` — `disclosure.js`, `resource.js`).
 
 **Context:** "what I share" had been a single knob. But three genuinely different questions hang off one
 property: may its *value* be shown, may it participate in on-device *matching* without being shown, and
@@ -2435,7 +2437,8 @@ rule skipped the whole restore after a single setting changed before the pod doo
 
 **What it closes and what it does not:** this is the fix for a pod-restored founder who is no longer admin. The
 registry snapshot stays the quick start only: it is NOT widened. Its member-list switch (`pod.carriesMemberLists`)
-stays OFF and is to be REMOVED, with the snapshot's roster part, after the alpha: the log carries membership. A phone
+stays OFF and is to be REMOVED, with the snapshot's roster part, after the alpha: the log carries membership.
+*(Reversed for the member list on 2026-12-25, Frits decided: the switch stays and is ON by default; see that entry.)* A phone
 lost while offline loses what it did offline: the mirror can only write when the pod can be reached (said, not fixed).
 
 **Alternatives:** *carry each circle's own rows in the snapshot always*: a second carrier of membership beside the log,
@@ -2675,9 +2678,8 @@ attacker stalls a retirement by withholding a message. *The announcement rides t
 not lane statements and carry no chain.
 
 **Open:** a join's address and a second device's address still enter by announcement and the join's payload only.
-A re-key run on a device that does not sign for the circle at that moment (not the point, or not caught up) says the
-next address by announcement only: the retirement's cut is taken from that device's own lane, and a statement handed
-to the point or queued would land after it.
+A re-key run on a device that does not sign for the circle at that moment: settled on 2026-12-25, "A removal waits until this
+device has caught up" and "A removal while another device signs".
 
 ## 2026-12-07 — A proposal's close counts from an admin or its own proposer; a close this device folded from an admin stays counted (Fable ruled, on Opus's read)
 
@@ -3638,6 +3640,280 @@ Limits for a person: changed, Quiet on Nearby
 
 ---
 
+## 2026-12-23 — The person's own "+" and a circle's chat send other people's words to a model by the ROUTE; acting in a circle is by card (amends 2026-11-17)
+
+**Status:** settled (Frits, 2026-12-23, after a discussion on a clickable sketch); not built yet.
+
+**Context:** 2026-11-17 let the own "+" send the person's own things only, never a circle's rows, because setting your
+own route is your agreement about YOUR data and a circle's rows are other members' words too. Frits wants the "+" to be
+the one place to start anything, safely, with risks that can be explained. Two questions were mixed in that sentence:
+what the "+" may DO in a circle, and what a model may READ.
+
+**Decision:**
+1. **Doing.** The model may propose an act in a circle; it is shown as a card the person approves, except as rules 2
+   and 4 say. Proposing sends the person's line and the names of the acts, not the circle's rows, so this needs no
+   consent beyond 2026-11-17. The four levels per persona (off · look things up · own things · things in my circles
+   when I approve them) stay as they are, for now.
+2. **Without asking.** A card carries a box "next time, send to this one without asking". It is a yes for ONE target
+   (this bot, this circle), kept on the persona, listed and removed in the persona's settings; the "+" is never offered
+   the act that changes it. For a target with other people in it, the yes covers only a line the person typed
+   themselves: when a model wrote or changed the words, the card shows them. For a bot that is the person's alone it
+   also covers a line a model worded.
+3. **Reading.** Other people's words (a circle's rows, a reply from a circle or a bot that carries them) go to a model
+   only on a route nobody outside can read: a model on the person's own machine, or a confidential route this app has
+   checked itself. On a company's route they are not sent; the "+" says why and offers to send them for this one
+   question, with the senders' names left out. A confidential route the app has NOT checked counts as a company's
+   route.
+   *Amended 2026-12-23: except as rule 4 says, see "The circle says how its members' assistants behave in it".*
+4. **A circle whose members are all the person or bots of theirs** has no other person's words in it: there the "+"
+   reads and acts without a card, on any route. It is judged every turn; a bot that brings in messages from outside
+   (a chat service) does carry other people's words.
+   *Replaced 2026-12-23, see "The circle says how its members' assistants behave in it".*
+5. **A reply is a quote.** What a bot or a circle answers is shown in the "+" as a quote from that thread, with a link,
+   and is not kept in the "+" conversation's memory.
+6. **The person's own things** still go as written (2026-11-17). Before text that has the form of a bank account
+   number, a citizen number, a phone number (Dutch mobile or landline, or international with + or 00) or an e-mail
+   address goes to a company's route, the "+" asks, once per kind if the person says so. It knows the form of such a thing, not its meaning.
+7. **A circle's own chat follows rule 3**, the same rule in the same place. Until now it sent the circle's items to
+   whichever model the circle's policy names (the circle's own machine, a company's, or each member's own), with no
+   look at who can read that route.
+
+**Alternatives / why:** a new level per persona for "acts at once" — the levels measure how heavy an act is, and a
+stored level 3 would have changed meaning under people. A filter on names instead of a rule by route — it only
+strips sender fields, names inside a text stay, and it protects nothing where the text is read anyway. A consent
+card on every question — rejected in 2026-11-17 for the same reason as then. Persona types (a "work" persona that is
+stricter by default) — the risk of a work persona is its route, which the route line already says.
+
+**Consequences:** rule 7 changes a shipped behaviour. The page on what a person's account can and cannot do gains a
+heading on what a model the person set reads. The name hiding on "send this once" covers sender fields only, and the
+words must not promise more. Nothing is built by this entry, so the line below says unchanged; each PR that builds
+rule 3, 4 or 7 writes that heading on the page and a line here that names it.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — A match always states its reason, and two seekers do not meet
+
+**Status:** settled (Frits, 2026-12-23). Rule 1 has been in the code since the matcher was written
+(`packages/agent-registry/src/driverMatch.js`); it was never recorded here. Where a judge gives no sentence the code
+says a fixed "a semantic match", which is not the judging model's own sentence. Rules 2 to 5 are not built yet.
+
+**Context:** a person's phone compares what arrives (a post on a circle's board, an ask from someone nearby) with that
+person's own offerings and interests, including ones they show nobody. Nothing is sent to anyone for it; a
+model reads it only as rule 5 says.
+
+**Decision:**
+1. Every match is shown with the reason it was made: the shared label, or the judging model's own sentence. A score is
+   never a reason.
+2. What meets what follows the two sides of a thing: an ask meets an offering; an offer meets something the person is
+   looking for; a post on a hobby or an interest meets the people who share it. Two people looking for the same thing
+   do not meet.
+3. A match on the category alone is weaker than one on a label: it is worded differently and never notifies.
+4. The person steers it per offering or interest, per circle: off, quietly, or with a notification; and every match
+   can be dismissed, for this post or for that label. All of it stays on the person's own device.
+5. A model may judge a match only when the persona has said yes to that, as today, and only on a route nobody outside
+   can read (rule 3 of the entry above: the person's own machine, or a confidential route this app has checked itself):
+   the post is another person's words. There is no "send this once" for a match.
+   *Amended 2026-12-23, see "A company's model may judge a match when the person chooses it".*
+
+**Alternatives / why:** matching on labels alone, as built — a person looking for a hammer was matched with another
+person looking for one. A count for the asker ("3 people match") — in a small circle a count is a name.
+
+**Consequences:** the matcher reads a post's intent and a driver's kind. Labels come from one shared word table
+(Dutch and English onto one label); hobbies and interests have labels and no category.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — "Use for matching" is a three-way choice with a key of its own; its default is read on the owner's device only (amends 2026-07-18)
+
+**Status:** settled in the design Frits agreed (2026-12-23: off, quietly, notify me; a new offering notifies, hobbies
+and interests are quiet); built with this entry. The wording of this entry is the builder's and waits for Frits's reading.
+
+**Context:** 2026-07-18 gave a property three independent boolean axes: disclosed, matchable, requestable. Nothing on
+the owner's own device read `matchable`: the phone compared every driver with every post and notified on every match.
+Frits wants to steer that per driver per circle in three steps, and a boolean cannot hold three values (the setter and
+the reader both coerce it).
+
+**Decision:**
+1. The choice is one of `off`, `quiet`, `notify`, kept under a key of its own (`matchMode`) beside the three axes, per
+   driver per circle. Setting it moves `matchable` with it: `off` is false, `quiet` and `notify` are true. The three
+   axes of 2026-07-18 stay three booleans and stay independent of each other.
+2. `off`: the owner's phone does not compare that driver with what arrives in that circle. `quiet`: a match shows as a
+   line under the post and never notifies. `notify`: it also notifies the owner. Nothing is sent for any of the three.
+3. Where the owner chose nothing, the value is the default of the driver's kind: what a person offers or looks for
+   notifies, a hobby, an interest or a motivation is quiet. Outside any circle (an ask from someone nearby) the default
+   holds too.
+4. That default is read by ONE function, on the owner's own device (`onDeviceMatchMode`). It is never part of
+   `isMatchable`: that predicate decides what may be handed to another device for matching (`releasedForMatching`), and
+   a default there would hand over every driver its owner never chose for.
+
+**Alternatives / why:** a third value in `matchable` itself — every reader of the boolean would have to change, and the
+entry of 2026-07-18 says booleans. Writing the default into every existing driver's record — it changes what people
+have stored without their doing, and a later change of the default could not tell a choice from a leftover. Putting
+the default in `isMatchable` — see rule 4.
+
+**Consequences:** a hobby, an interest or a motivation that matched and notified until now is quiet until its owner
+says otherwise. A match's notification can be switched off per driver per circle. The profile screen gains a line per
+driver per circle. The box sends no match notification at all today (it composes no handler for a post that lands);
+this entry does not change that.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — A company's model may judge a match when the person chooses it (amends rule 5 of "A match always states its reason")
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 5 of that entry let a model judge a match only on a route nobody outside can read, with no way past it.
+Frits: a company's route may judge a match too, and that is up to the person in the end, because the app cannot enforce
+it. A circle's own settings, for where its words may be read and for "no model" (a circle's default), still count, until
+the person goes past each on purpose.
+
+**Decision:** rule 5 becomes:
+
+> 5. A model judges a match only when the persona has said yes to that, as today. By default it judges only on a
+>    route nobody outside can read. The person may widen that to any route, per persona, after a warning that names
+>    what is then sent to a company: the other person's post and the person's own offering or interest, a hidden one
+>    included. A post from a circle whose words stay on closed routes (rule 4) is then still not sent, unless the
+>    person widens that too, per circle, with the circle's setting named in the warning. A post from a circle set to
+>    "no model" is not judged at all, on any route, unless the person overrides that, per circle, after a warning that
+>    names that setting; it is the same yes as for their own "+". Each yes is kept on the
+>    persona, listed and removable there, holds until the person switches it off, and is never offered to the "+".
+>    A nearby ask from a stranger has no circle: the persona's widening alone decides. There is no "send this once"
+>    for a match.
+
+**"Rule 4" in that text** is the circle's setting "Where this circle's words may be read", whose default is: only on a
+route nobody outside can read. It is in the new rule 4, in the entry below, not in the rule 4 the "+" entry began with.
+Until the setting is built, every circle counts as one whose words stay on closed routes.
+
+**Not enforced:** the judging happens on the member's own device, where nobody else sees it. A changed app can send a
+circle's post to any model. So the circle's settings are norms here, not locks, and the app must not present them as one.
+
+**Alternatives / why:** closed routes only, as rule 5 said: stricter on paper, but it binds only people who keep this app
+as it is. The persona's yes alone, for every circle: it would pass over what a circle chose without the person noticing.
+An offer per match, as the "+" has for one question: a match is judged when a post arrives, with nobody there to ask.
+
+**Consequences:** three standing choices, each with its own warning: any route (per persona), past a circle's closed routes,
+and past a circle's "no model" (both per circle). The last lifts "no model" only, not the route. The author of a post is
+not told that a member's model at a company may read it. Nothing is built by this entry, so the line below says
+unchanged; the PR that builds it changes the limits page and says so.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — The circle says how its members' assistants behave in it (replaces rule 4 of the "+" entry, amends its rule 3)
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 4 of the "+" entry let the "+" read and act without a card, on any route, in a circle whose members are
+all the person or bots of theirs. Frits asked whether that is too strict: he wants to steer things from his assistant in a
+circle of housemates with home automation, a public game circle, and a work circle of people and agents. In none of
+those is "everyone here is me" true, and whose bot a bot is cannot be proven. What matters is what the circle agreed.
+
+**Decision:** rule 4 becomes:
+
+> 4. **The circle says how its members' assistants behave in it**, in two settings changed as any setting of the
+>    circle is. "An assistant asks first" (default: yes): when a circle switches it off, a member may let their "+"
+>    do the circle's ordinary acts without a card, also in words a model chose; a role, a removal, the rules and a
+>    key are a card everywhere. "Where this circle's words may be read" (default: only on a route nobody outside can
+>    read): when a circle widens it, rule 3's offer is not asked there. Both are what this app does by default. They
+>    are not locks: a member who runs another app, or who copies the words out, is not stopped, and the app says so
+>    where the settings are shown.
+
+And rule 3 gains "except as rule 4 says". Rule 7 stands: a circle's own chat follows rule 3, and so reads the same setting.
+
+**Settled with it (Frits, 2026-12-23):**
+- One admin may widen either setting for everyone, where the circle lets any admin change its settings (the default).
+- A circle's "no model" is its default, and by default it holds for a member's own "+" and for the match judge too. A
+  member may override it, per circle, after a warning that names the circle's setting (Frits, 2026-12-24). It is one yes
+  for both: for their own "+", and for judging that circle's posts (rule 5, the entry above). The yes is kept as
+  rule 5's widening is: on the persona, listed and removable there, never offered to the "+". It lifts "no model" only:
+  on which route the words may then go is still rules 3 and 4. The circle's own chat stays without a model.
+- Someone about to join is told, by the app and not by the circle, when either setting is wider than its default.
+
+**What ends:** the automatic case. A circle of only the person and their bots starts with both defaults like any other;
+its one admin widens both in one save. Nothing of the old rule 4 was built, so no circle changes.
+
+**Not enforced:** nobody can see whether a member's app showed a card, whether it kept to a circle's "no model", or where
+it sent the words it may read. What does bind is who may change the settings, and every act the circle puts to a vote. The line at joining repeats what the
+inviter's device said. On a company's route the senders' names are replaced; a name inside a text stays.
+
+**Alternatives / why:** ownership as the test, as rule 4 had it: it needs proof that a bot is "mine", and it helps none of
+the three circles. Making every member agree to each act before it runs: the game and the light switch would stop working,
+and it still could not see how an act was made. The person alone decides: other members' words are not theirs alone.
+
+**Consequences:** which acts are "ordinary" is said per act, in the act's own declaration, with no as the default; how heavy
+an act is does not say whom it touches. In a circle that widens the second setting, what a member writes may be read at
+a company by another member's model. Nothing is built by this entry, so the line below says unchanged; the PR that builds
+the second setting changes the limits page and says so.
+
+Limits for a person: unchanged
+
+## 2026-12-23 — A question about an offering is a typed private turn, kept on the person's own devices (amends two entries of 2026-07-18)
+
+**Status:** settled (Frits, 2026-12-23, after a second opinion that compared seven ways); built with this entry.
+
+**Context:** two entries of 2026-07-18 describe the requestable bridge: an op `requestOffering` on the host agent that
+mints a `request` task the owner accepts, adapts or refuses. As built it was a local demo: no other person's device could
+reach it, and it did not check who asked. Making it real by minting into a circle's store would show every member of
+that circle who asked whom, because a circle's store syncs to all of them.
+
+**Decision:**
+1. The op `requestOffering` is gone.
+2. A question about an offering mints no task. It is a field on an ordinary private turn (`offeringAsk` on
+   `contact-msg`; the answer is `offeringAnswer`), so it passes the contact door as any private turn does, and it is
+   kept as one row on the person's own devices. Accept, answer and decline are state on that row. It travels SEALED or not
+   at all: where no seal can be made for that member the asker is told it cannot go privately now and nothing leaves, and
+   one that arrives unsealed is not listed. The same holds for an answer. There is no option to allow it.
+3. In the alpha `requestable` is honoured only where `disclosed` is on, for the same offering in the same circle. The
+   axes stay three in the data. An offering shown as a category only has no text a member can name, so it cannot be
+   asked about: a question that names it ends as unknown.
+4. `requestable` decides where a member's question LANDS: in the person's list, or among their messages. It gives nobody
+   the right to write, and takes it from nobody; that is the door's. In the alpha no bot asks on someone's behalf.
+5. A question goes to the member's address in the circle it names, never over the route two contacts share: that route
+   names the persona, not the circle the offering is shown in.
+6. A question that does not reach the list (another circle, not a member of it, an offering that is unknown, not shown or
+   not askable) is not dropped: its words are a plain message with a remark only the owner sees, and one code goes to
+   the refusal log. Nothing different is sent back, and no question gets a delivery receipt, kept or not, so the asker
+   cannot tell a hidden offering from none. The owner does see that someone named an offering they do not show.
+   A persona that does not let circle members write first holds the turn as a message request, with its words only: it
+   never reaches the list, and accepting the request later gives a plain message.
+7. The person who declines decides whether it is said: "Decline and say so" sends one turn, "Decline quietly" sends
+   nothing, and a question can simply be left. An answer is taken only for a question this person asked, from the address
+   it went to.
+8. There is no daily number for questions. A question the list takes does not count against the door's budget for
+   someone the person never wrote to; there is one open question per member per offering, and a second one updates the
+   first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
+   ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
+   and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
+   offering shown as a category only has no Ask button.
+
+**Alternatives / why:** the task in the circle's store: see the context. A message kind of its own: it would need its own
+door, and the contact door already decides who may write. A plain message with nothing typed: simplest, and what every
+failed question falls back to, but then there is no row, so no list, no accept a later step can build on, and nothing for
+the switch to decide. Telling the asker why a question failed: it would let any
+member find out what someone offers and does not show. Asking about something that is not shown, the 2026-07-18 entry's
+own example (a drill): it needs a way to say that something can be asked for without saying what, which nobody designed.
+Publishing the setting on the roster row, so that Ask could open the conversation where it is off: a new field every
+member reads, stale after a change, for something the owner's own phone already settles.
+
+**Later direction:** a task may follow an accept, never precede it. Once the owner accepts, the two may make a task of it,
+with accept, counter and decline; that keeps the 2026-07-18 idea that a request to a person is a task, at the point where
+the person has said yes. Not built.
+
+**Consequences:** a device on an older version shows a question's words as a plain message. The door's daily budget for
+someone the person never wrote to holds for messages, and not for questions the list takes. A function profile (a bot) keeps no such list: the words
+reach its assistant as any message's. `requestableBridge.js` is deleted from
+`packages/item-store`: only tests reached it.
+
+Limits for a person: changed, Who can put a question in your list
+
 ## 2026-12-24 — A re-key says both facts before it moves: the next address, and that the old one is retired (the coordinator ruled, after two second opinions)
 
 **Status:** decided; built with this entry.
@@ -3655,6 +3931,14 @@ kept before the move, finished at the next start. What stayed open is the device
 - Its cut is the introduction. The reveal kept beforehand is replaced in the write that follows each introduction, so no two
   cuts for one address leave the device. An introduction that went by the live announcement only has no place in the chain:
   that circle's retirement waits until after the move, as before.
+- The whole statement is signed then, by the address being left, and kept with the reveal (added 2026-12-25). An app closed
+  before it was said sends that very statement at a later start. Signed only at that start, it was a first statement on the
+  next address's chain, beside one of the person's other device that had moved on: a fork, and a role that device had given
+  was undone. The re-key that runs on still signs one of its own right after its move: by that first statement a restored
+  device sees that a lost one had been at the address too.
+- From the first introduction until this device has moved, the person's own acts in those circles wait, and are then signed by
+  the next address (added 2026-12-25). Signed in between by the old one, past its introduction, no member took them: a role
+  given in that moment never counted. So one statement of the old address follows its introduction, the retirement.
 - The next root is kept sealed from before the first introduction, as `next` in the one circle-root slot. The start makes the
   move with it when the own row shows that address, and gives it up when the row shows it retired or left.
 - The lane's introduction carries the person key's word, so another admin's device may grant the next address the key without
@@ -3672,3 +3956,337 @@ the person open to the device they were removing.
 
 **Not closed:** a circle with no other admin's device, while the person's own is off: the lost device cannot speak there, and
 reads on under the old key until the key changes.
+
+## 2026-12-25 — A connection is held to the circles ticked for it, at the person's own device
+
+**Status:** decided (the coordinator ruled the shape, from the designer's view); built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the pairing form shows the person's circles to tick beside the acts. The ticked circles only chose what the
+view's mirror lane carries: the act tokens named no circle, so a program allowed to list the open items for one circle
+could name another circle in its call and be answered. The screen said something the app did not do.
+
+**Decision:**
+1. The circles ticked bind the acts. The person's own device checks every call a connection makes, reads included, at
+   its A2A door, against the circles in the grant the call's token belongs to (the active entry on the grants lane, so
+   a grant made earlier is held too). A refused call is refused before the op runs.
+2. A one-circle act must name a ticked circle as `circleId`; a call naming another circle, none, or the circle only as
+   `groupId` is refused (`circle-not-held`).
+3. Every read says what it ranges over: `reads: { scope: 'circle' | 'circles' | 'person' | 'device' }`, the read's twin
+   of `writes.scope`. A read across circles is refused unless every circle is ticked (`across-circles`), never filtered
+   to the ticked ones afterwards. A read that declares nothing counts as across circles; a guard holds that every read
+   on the pairing form declares one. Acts on the person's own things and on this device need no circle.
+4. "Every circle" is a tick of its own (`reads.circles: '*'`), made on purpose. With no circle ticked a connection
+   reaches no circle: only the person's own things and this device.
+5. The form greys an act the circles ticked leave off, with one line of reason, and grants only the acts left on.
+
+**Alternatives:** *filter the answers to the ticked circles:* the larger version; it belongs with the lanes, and an act
+that runs half-way is harder to read than one refused. *No circle ticked means every circle:* what the form never said;
+nothing used a connection yet, so nothing breaks.
+
+**Not closed:** the household bot's screens are held to a person's role, not to circles.
+
+## 2026-12-25 — The pod copy carries each circle's member list by default, sealed (Frits decided)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, The words alone do not bring back your circles
+
+**Context:** the pod copy of the registry carried each circle's rules rows (its name) and, only when the person turned
+it on, the member list. Off was the default (2026-11-30: the history mirror was to carry membership). On a phone walk a
+circle came back from the pod named, with nobody to reach: the restore had no member to announce itself to, and the
+mirror is not there when the pod was attached late or the history was never written.
+
+**Decision:** `pod.carriesMemberLists` is on by default. The member list rides in the one sealed body of the pod copy, as
+the recovery file carries it. A restore from the pod makes the same bootstrap offer a restore from the file makes: each
+circle's other members are told this device's new address and asked for every lane, and a circle the person is alone in
+still has its connection point taken up. The switch is on the Advanced screen (developer mode only, for now).
+
+**The price:** the person's pod now holds, sealed, who else is in each of their circles. The host sees one sealed body and
+cannot read or count it; whoever has the person's recovery words can.
+
+**Alternatives:** *keep it off and rely on the history mirror* (2026-11-30): a restore with nobody to reach whenever the
+mirror is missing. *Carry it unsealed:* never; the pod host would read other people's names.
+
+**Not closed:** a persona's circles come back through the file only; the pod path makes the offer for the general self.
+
+Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `bootstrapRestoredFromPod` (the offer
+after a pod pull in a restore's start), `recoveryBootstrap.js` (one offer for the file and the pod). Proven by
+`test/restoreFromPodReachesMembers.relay.test.js`.
+
+---
+
+## 2026-12-25 — The "+" asks before text with the form of a number or an address goes to a company's model (builds rule 6 of 2026-12-23)
+
+**Status:** built, web and phone; the question and its answers settled by Frits (2026-12-23), the details below by the
+builder and open to review.
+
+**Decision:**
+- The check stands around the model call, on the device, so it judges all one call carries: the line, the person's own
+  things looked up for it, a read handed back. It asks on every route a company can read, and on a route it cannot tell.
+- "Do not ask again" keeps the ANSWER, not only the kind: a kind ticked with "without it" is left out from then on. The
+  list stands on the persona (`_send.unasked`), is written by its own op only, and is the one list for whatever is later
+  sent without asking.
+- An answer covers the values the card showed. Earlier turns are not asked about again: their values go as placeholders.
+
+**Alternatives:** *always leave the values out, without a question:* a person who asks about a number would get an answer
+about a placeholder and not know why. *Ask about earlier turns too:* one number would bring the card back on every turn.
+
+**Not covered:** the box's Telegram assistant does not ask; it has no such card.
+
+Limits for a person: changed, What a company's model reads
+
+---
+
+## 2026-12-25 — A circle's chat keeps other people's words off a route somebody outside can read (builds rules 3 and 7 of 2026-12-23 for the circle's chat)
+
+**Status:** built, web and phone; the rule is Frits's (2026-12-23), the details below are the builder's and open to review.
+
+**Decision:**
+- One rule for both doors, `routeAsksFirst`: a model on the person's own machine, or a confidential route this app checked
+  itself, gets what it got before. Every other route, an unknown one too, does not. This changes what the app did: until
+  now a circle's chat sent the circle's items to whichever model was set.
+- What stays: the items looked up for a line, what others said, the assistant's own earlier answers (they hold the
+  circle's lists), and a list the model asks to see before it acts. That list is shown to the person instead. The line the
+  person typed and their own earlier messages go.
+- The chat says so, with the offer to send them for this one question, when the assistant did not act and something had
+  stayed. Not when it acted, and not when it showed a list: then there is nothing to miss.
+- "Send it for this one question" asks the same line again with those words. The senders' names are not in them: a looked-up
+  item is its kind and its text, another person's message goes without its sender, and a read that is not a list is not
+  handed back. A name inside a text stays.
+- Search by meaning would give its model every item of the circle, so on such a route search is by words, also after
+  "send once".
+- An address set in the build and not by the person counts as local only when it is on this machine.
+
+**Alternatives:** *Ask before every line:* rejected on 2026-11-17 for the "+", for the same reason. *Refuse the line:* a
+request such as "add milk" needs nobody's words and would stop working. *Say it on every answer:* it would stand under
+every "added" too.
+
+**Not covered:** the circle's own setting that widens this is not built, so every circle has the default. The "+" does not
+read a circle's items yet; when it does, it takes the same rule. Nobody can see what another member's app sends.
+
+Limits for a person: changed, What a company's model reads
+
+---
+
+## 2026-12-25 — What an address said before a re-key binds on the content lanes by its own chain, whatever arrived first (the coordinator ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** on the content lanes (chat, items, rules and votes) a retired address bound only what had landed on a device before
+its retirement did. A member who was away hears the retirement first and the lines after it, from another member. Walked with
+three real agents: the line was refused at every try, one member had it and the other never got it.
+
+**Decision:**
+- No new field. A retirement names the address's last membership statement (`upTo`), and a membership statement names, signed,
+  its author's last statements on the other lanes (`laneHeads`). Chat joins those. A content lane binds what the retired address
+  signed up to those statements, back along its own chain (`retiredContentCut.js`).
+- `laneHeads` names every last statement of the author, not one: a second device of the person at the same address has its own.
+- The position rule stays beside it. What a member already has does not disappear.
+- A line that arrives before its proof is kept in memory and judged again when the line its author signed after it lands: the
+  key lane's rule, now one shared helper (`keptToJudgeAgain.js`). At most 500 per lane and circle.
+- What the person signs on these lanes while the re-key moves their address waits for the move, as their membership acts do.
+  It is asked in the check every rail already makes before it signs, so a rail a shell builds itself waits too.
+
+**Alternatives:** *the chain instead of the position rule:* it would also refuse a line forged with the lost device's key that
+reached a member before the retirement did, but it takes away lines a member already has, wherever the chain has a gap.
+*A field of its own on the retirement:* the same facts signed twice.
+
+**Not closed:** that forged line still stands. A retirement whose last membership statement was signed before the newest lines
+(an introduction that went out by the live announcement only) does not name them, and they bind by position alone. A gap in
+the chain, such as a line sent again under the same id or one past its keeping time, ends the proof there.
+
+---
+
+## 2026-12-25 — A preference the person sees change runs at once from the "+", with the way back (the coordinator ruled)
+
+**Status:** decided; built with `setAppearance`.
+
+**Context:** nothing the "+" proposes runs without a yes. For how the app looks, a card asking "shall I make it dark?" asks
+about something the person sees a moment later and can judge better then.
+
+**Decision:** an own preference (weight 2, kind `preference`) whose effect is on the screen at once runs without a card, and
+the answer's button puts back what stood there, through the same op. Only that: an own item is still a form or a card, and
+what decides who reaches what stays on its settings screen.
+How the "+" itself talks (its memory of the conversation, the language it answers in) is not such a look: the memory is what it
+keeps of the person. The person's own command changes it at once; a model's pick is a card that says what would change.
+
+**Alternatives:** *a card as for every write:* one tap more for something undone in one tap. *No undo, "say it again":* the
+person would have to remember what stood there.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — A line passed on from the "+" is one op, always a card, sent by the sends that exist (the coordinator ruled)
+
+**Status:** decided; built with this entry: the op and its card. "Next time without asking" came after it (its own entry below). The
+reply as a quote came last (rules 2 and 5 of 2026-12-23 on the "+").
+
+**Context:** a message to a circle had a card whose yes sent it outside the waist, so the person's model and the "/" list could
+not reach it, and there was nothing for a person or a bot.
+
+**Decision:**
+- `passLine` takes the words and a place (a circle, or a contact, who may be a bot). It replaces the old card's own way out.
+- It holds no send. A shell gives the agent its two: a circle line's and a contact turn's, with the contact's address and filter.
+- Who the line comes from is decided there: the person's self in that circle, or the persona that contact knows. The persona
+  chosen in the "+" does not change it.
+- It weighs as a circle's content (3), so a persona kept to its own things has none of it. A connection from outside never gets it.
+- Every line is a card, also to a bot: whose bot a bot is cannot be shown, and a model may have worded the line.
+
+**Alternatives:** *an op per kind of place:* three names for one act. *A send of its own:* a second way out that could miss
+the filter or the signature.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — A removal waits until this device has caught up, and finishes by itself when that comes late
+
+**Status:** built, web and phone.
+
+**Context:** when the removed device was the one that signed for the person, the device in hand takes the signing over and
+signs nothing until it has caught up. The re-key did not wait for that. It moved, and the person key that proves the new
+address was not said yet, so members refused the person at the new address and went on admitting the old one, which the
+removed device holds. It was not repaired while the app stayed open.
+
+**Decision:**
+- The re-key waits for the catch-up before it says anything, at most 15 seconds (`ceremony.rekeyCatchUpWaitMs`).
+- Past that it goes on. At the catch-up the address is said again from the address left, and only then is that one
+  retired, in the same session. Until then nothing owed is said in that circle.
+- The screen says the removal is not finished, in place of "every circle refuses its keys".
+
+**Alternatives:** *Wait without a bound:* with nobody online a removal would never end. *Retire at once and introduce
+later:* the members would hold no address of the person at all.
+
+**Not covered:** a device that is kept and signs for the person: the next entry.
+
+Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-25 — A removal while another device signs: that device says the next address, and retires the old one
+
+**Status:** built, web, phone and the always-on device.
+
+**Context:** spine statements come only from the point, and an always-on device is the point when there is one (2026-10-31).
+A removal run on the phone then said its next address by announcement only, and could not retire the old one before it
+moved: an app closed right after the move left the removed device's address standing until the next start.
+
+**Decision:**
+- The phone does not take the signing over from a device that is kept. It hands the introduction of the next address to it
+  and waits for the answer, at most 8 seconds (`ceremony.introducedByPointWaitMs`); a device that cannot be reached is not
+  waited for.
+- The answer names the signed statement. There the old address stops: the phone signs the retirement with that cut, while the
+  recovery words are in hand, and hands it over too, before it moves.
+- An introduction is good for that short time only. Signed later it would stand past the cut, so nobody signs it then.
+- Between that statement and its own move, the signing device keeps the person's other acts in that circle waiting, as the
+  phone does.
+
+**Alternatives:** *The phone takes the signing over for the removal:* against 2026-10-31, and the two devices could fork the
+chain. *The signing device runs the whole re-key:* it would need the recovery words.
+
+**Not covered:** the signing device is away or silent. The removal goes on as before, with the announcement only, so an app
+closed before its end finishes it at the next start. The validity time is read on two clocks: a signing device whose clock is
+ahead refuses the introduction, with the same result; one whose clock is behind can still sign an introduction that came late,
+and that statement then stands past the old address's end.
+
+Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-25 — "Next time without asking" for a line passed on: a place on the one list, and only for typed words
+
+**Status:** built, web and phone.
+
+**Context:** every line the "+" passes on is a card. The rules of 2026-12-23 give the person a "next time without asking".
+
+**Decision:**
+- The place goes on the persona's list `_send.unasked`, beside the kinds of value, by the same op (`setSentUnasked`, `to`). One
+  list, one row on the persona's card in Mij, each place taken off by a tap.
+- A line goes at once only when it came by a command or a fixed phrase, the words stand in it as they were typed, and it means one
+  place that is on the list of every self the turn reads for. A line a model worded is a card, also for that place.
+- The box to tick stands only on a card with one place. With a choice the same words would be asked again.
+- It is kept once the line went out, and the answer to every later line says to whom it went.
+
+**Alternatives:** *a list of its own for places:* two lists behind one promise. *Also for a model's lines:* a wrong line would
+leave with nobody having read it.
+
+**Not covered:** the same words, typed for one circle, are asked again once the person is in a second circle.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — The reply to a line passed on is a quote, read from its own thread and kept nowhere else
+
+**Status:** built, web and phone.
+
+**Context:** the "+" sends a line on and says so; what came back was only in the other thread. The rules of 2026-12-23 ask for a
+quote with a link, outside the "+" memory.
+
+**Decision:**
+- The "+" keeps with its own turn where the line went and when. The sheet reads the first line by somebody else that came in
+  there after it and shows it under that turn: where it is from, the words between quotes, a button to the thread.
+- Nothing is copied. The model's memory of the conversation is made of the "+"'s own turns, so the quote is not in it; a line
+  erased in its thread is gone from the "+" too.
+- A contact's line counts by when it arrived here. In a circle it is the first line by another member, which need not be an
+  answer, so the heading says "after your line".
+
+**Alternatives:** *the reply as a turn of the conversation:* the model would get other people's words on any route. *Every line
+that follows:* the "+" would become a second inbox.
+
+**Not covered:** a reply that comes in while the sheet stands open shows after the next turn or the next opening.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — An address its own person just rotated past is not given the key again, before anything says it was left (the coordinator ruled)
+
+**Status:** built, in the shared round every shell runs.
+
+**Context:** a removal cut off by a closing app rotates the circle's key past the lost device at the next start, before the
+hand-over and the retirement have reached the members. Another member's device then saw the old address on the row, vouched
+for, without the key, and granted it: the lost device got the new version and could open what was sealed under it until the
+next rotation.
+
+**Decision:**
+- The round does not grant a key that stood in a version before and that a rotation by the row's present address left out.
+- It is skipped, not banned, and only until a hand-over that names either address is on the row; from then on the existing
+  rules decide.
+- An address added after that rotation was in no version before it, so it is let in as before.
+
+**Alternatives:** *a ban at once:* a lost device that is the present address could put a good one out for good. *Only after the
+hand-over:* that is the gap itself.
+
+**Not covered:** in the same window a lost device that is the present address can keep a good device waiting for the key. A
+wait can be made up; a key that was handed out cannot be taken back.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A device asks a circle's key lane before it changes the key by itself (the coordinator ruled)
+
+**Status:** built, in the shared round; web and phone hand it the ask.
+
+**Context:** a member's device that missed a key version, and then took the same lost device out by itself, made a second key
+of that version. Both are true and every device seals with the same one of the two; whoever lacks that one could not read
+what was sealed under it until their next pull of the lanes.
+
+**Decision:**
+- Before the round takes anyone out, or rotates past a late key, it asks the key lane once (own devices first, then the
+  members) and judges the whole round again with what came. The ask is the one that existed; nothing new is sent.
+- The wait ends at the first statement that lands, or after 2.5 seconds: a member with nothing newer stays silent.
+- A circle asked within the last minute is not asked again before a rotation, or a round that cannot write would never stop.
+- After a new version of its own a device asks once more, without waiting.
+- A person who removes a member or a device does not wait for the ask: that change is always needed. The ask after it covers it.
+
+**Alternatives:** *only after the rotation:* the second key is made each time and has to be carried by everybody. *Keep refused
+statements:* a store an outsider could fill.
+
+Limits for a person: unchanged

@@ -10,6 +10,8 @@
  */
 import { selfRefIn } from './selfRef.js';
 import { inAuthorChainUpTo, earliestCut } from './authorChainCut.js';
+import { contentCutOn } from './retiredContentCut.js';
+import { CHAT_LANE } from './chatManifest.js';
 import { verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
 import { creationBindsItself } from './creationProof.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
@@ -48,7 +50,7 @@ export const MEMBERSHIP_CATCHUP_SUBTYPES = Object.freeze({
  * anything that arrives after — including a backdated statement, whose writer-stamped time is never
  * consulted — is refused. A retirement whose position is unknown retires everything (deny-favouring).
  */
-export function addressBindsOnRow(row, author, atSeq = null, { hash = null, chainOf = null } = {}) {
+export function addressBindsOnRow(row, author, atSeq = null, { hash = null, chainOf = null, beforeCut = null } = {}) {
   if (!row || typeof author !== 'string' || !author) return false;
   if (row.circleAddress === author) return true;
   if (Array.isArray(row.circleAddresses) && row.circleAddresses.includes(author)) return true;
@@ -60,23 +62,33 @@ export function addressBindsOnRow(row, author, atSeq = null, { hash = null, chai
     // `upTo` — the same on every device, in any arrival order; nothing after it. Local arrival order cannot be that cut
     // there (a fresh device may hear the retirement first), nor causal depth (the signer picks its own parents).
     if (typeof r.upTo === 'string' && r.upTo && typeof chainOf === 'function') return typeof hash === 'string' && inAuthorChainUpTo(chainOf, author, r.upTo, hash);
-    // a CONTENT lane (chat, items, grants) has no `upTo` in its own chains: the POSITION rule — what landed here
-    // before the retirement did still binds. Weaker than the spine's cut (a forged line backdated into the window before
-    // the retirement reached this device binds); a per-lane cut is the later fix. Erasing the person's history is worse.
+    // a CONTENT lane (chat, items, rules and votes) binds what the address provably signed before it stopped
+    // (`beforeCut`, retiredContentCut.js: a member who was away hears the retirement first), and by the POSITION rule what
+    // landed here before the retirement did. The second is weaker (a forged line backdated into the window before the
+    // retirement reached this device binds), and stays: erasing lines a member already has is worse.
+    if (typeof r.upTo === 'string' && r.upTo && typeof hash === 'string' && typeof beforeCut === 'function' && beforeCut(author, r.upTo, hash)) return true;
     // The KEY lane adds a rule of its own on top (keyRail.js `liveVersionDescends`): a retired address's version also
     // binds when a version bound by a live address descends from it.
     return Number.isFinite(atSeq) && Number.isFinite(r.atSeq) && atSeq < r.atSeq;
   });
 }
 
+/** Is this address on the row as one its person left? */
+export const addressRetiredOnRow = (row, address) => Array.isArray(row?.retiredAddresses) && row.retiredAddresses.some((x) => x?.address === address);
 
-export function rosterBindingVerifier(callSkill) {
+/**
+ * The content lanes' binding. `eventLog`: the device log, to read where a retired address stopped (without it only the
+ * position rule is left). `onAwaitingCut(circleId, hash)`: refused, but its address was a member's until it stopped at a
+ * named statement, so a later arrival can still prove it.
+ */
+export function rosterBindingVerifier(callSkill, { eventLog = null, onAwaitingCut = null } = {}) {
+  const cut = eventLog ? contentCutOn(eventLog) : null;
   // NO re-entrancy breaker, BY CONSTRUCTION (2026-08-21): this verifier reads the roster
   // SPINELESS (trail + display only), so verifying a statement never re-enters the statement
   // fold — there is no recursion left to break. The old per-circle inFlight breaker could not
   // tell recursion from CONCURRENT SIBLING reads and refused valid statements nondeterministically
   // (roster stamps oscillated per read on a seeded device — the bug that forced this design).
-  return async ({ author, ref, circleId, atSeq = null }) => {
+  return async ({ author, ref, circleId, atSeq = null, hash = null }) => {
     try {
       // The DERIVED roster (`listGroupMembers`) is the projection that carries the address facts:
       // `webid` + the primary `circleAddress` + the proven `circleAddresses` SET (each entry
@@ -108,8 +120,11 @@ export function rosterBindingVerifier(callSkill) {
       // SET-AWARE (add-a-device): a statement signed at ANY of the member's proven addresses
       // binds to the member; checking the primary alone would refuse every second device's
       // statements on every rail.
-      return (Array.isArray(r?.members) ? r.members : []).some((m) =>
-        m && (m.webid ?? m.addr ?? m.ref) === ref && addressBindsOnRow(m, author, atSeq));
+      const rows = (Array.isArray(r?.members) ? r.members : []).filter((m) => m && (m.webid ?? m.addr ?? m.ref) === ref);
+      const beforeCut = cut ? (...a) => cut(circleId, ...a) : null;
+      if (rows.some((m) => addressBindsOnRow(m, author, atSeq, { hash, beforeCut }))) return true;
+      if (cut && typeof hash === 'string' && rows.some((m) => addressRetiredOnRow(m, author))) onAwaitingCut?.(circleId, hash);
+      return false;
     } catch { return false; }
   };
 }
@@ -263,10 +278,10 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     storedFor: (circleId) => { try { return railRef.current?.storedStatements?.(circleId) ?? []; } catch { return []; } },
   };
   const rail = makeCircleEntryRail({
-    // a statement here also names its author's own heads on the governance and items lanes: their rules and settings
-    // changes and their moderation came before it, readably on every device (a forked key's earlier acts stand by that
-    // order, forkedKeyActs.js)
-    crossLanes: [GOVERNANCE_LANE, ITEMS_LANE],
+    // a statement here also names its author's own heads on the governance, items and chat lanes: their rules and settings
+    // changes, their moderation and their lines came before it, readably on every device (a forked key's earlier acts
+    // stand by that order, forkedKeyActs.js; a retired address's lines too, retiredContentCut.js)
+    crossLanes: [GOVERNANCE_LANE, ITEMS_LANE, CHAT_LANE],
     mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
@@ -312,12 +327,15 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
  * The self-leave guard lives here (author==subject in REF space — a leave for anyone else is a dead
  * statement the fold discards; never persist one). Joins/evicts are authority-checked at the fold.
  */
-export function makeMembershipEmitter({ rail, myRef, fan = null }) {
+export function makeMembershipEmitter({ rail, myRef, fan = null, beforeSigning = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (!rail) return null;
-  return async function emitSpine({ kind, circleId, subject, payload, actor, signer } = {}) {
+  // `statement`: one this person signed before (`rail.sign`): written and said as it is
+  return async function emitSpine({ kind, circleId, subject, payload, actor, signer, statement = null } = {}) {
     if (kind === 'leave' && subject !== refIn(circleId)) return null;
-    const res = await rail.append(circleId, { kind, subject, payload, actor, signer });
+    // a re-key moving this person's address there: an act of theirs waits for it (actsWaitForMove.js)
+    if (typeof beforeSigning === 'function' && !statement) await beforeSigning(circleId, kind);
+    const res = await rail.append(circleId, { kind, subject, payload, actor, signer, ...(statement ? { statement } : {}) });
     if (!res) return null;
     if (typeof fan === 'function') {
       // Fire-and-forget, EXCEPT for an eviction. A slow fan must never block a local write, which is

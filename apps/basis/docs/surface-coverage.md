@@ -46,7 +46,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `screen-move-block` | move | · | · | ✅ | · | · | · | · | · |  |
 |  | `screen-set-block-config` | update | · | · | ✅ | · | · | · | · | · |  |
 |  | `screen-undo` | undo | · | · | ✅ | · | · | · | · | · |  |
-| **tasks** | `addTask` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | add, todo, new task, voeg, zet, maak taak, nieuwe taak |
+| **tasks** | `addTask` | add | · | ✅ | ✅ | ✅ | ✅ | ✅ | · | generated | add, add task, add a task, todo, new task, voeg, voeg taak, voeg een taak, zet, maak taak, maak een taak, nieuwe taak |
 |  | `claimTask` | claim | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | claim, i'll take, i'll do, pak, neem, ik pak, ik doe, ik neem |
 |  | `confirmClaim` | confirm | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | confirm, bevestig, keur, keur goed, ken toe |
 |  | `completeTask` | complete | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | generated | done with, done, complete, completed, finished, klaar met, klaar, voltooid, gedaan |
@@ -160,6 +160,8 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `setContactHidden` | submit | · | ✅ | ✅ | · | · | ✅ | ✅ | generated |  |
 |  | `listMessageRequests` | list | read | ✅ | ✅ | · | · | · | · | · |  |
 |  | `ignoreMessageRequest` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
+|  | `listOfferingAsks` | list | read | ✅ | ✅ | · | · | · | · | · |  |
+|  | `decideOfferingAsk` | submit | · | ✅ | ✅ | · | · | · | · | · |  |
 |  | `listSharedCards` | list | read | ✅ | ✅ | · | · | · | · | · |  |
 |  | `withdrawSharedCard` | remove | · | ✅ | ✅ | · | · | · | · | · |  |
 |  | `setContactPersona` | submit | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
@@ -274,6 +276,8 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `getProfileProperties` | get | read | ✅ | · | · | · | · | · | · |  |
 |  | `setPlusCeiling` | update | · | · | · | · | · | · | · | · |  |
 |  | `getPlusCeiling` | read-plus-ceiling | read | · | · | · | · | · | · | · |  |
+|  | `setSentUnasked` | update | · | · | · | · | · | · | · | · |  |
+|  | `getSentUnasked` | read-sent-unasked | read | · | · | · | · | · | · | · |  |
 |  | `setProfileDriver` | update | · | ✅ | · | · | · | · | · | · |  |
 |  | `removeProfileDriver` | remove | · | ✅ | · | · | · | · | · | · |  |
 |  | `getProfileDrivers` | get | read | ✅ | · | · | · | · | · | · |  |
@@ -295,9 +299,11 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 | **params** | `set-param` | set-param | · | · | · | · | · | · | · | · |  |
 |  | `get-param` | get-param | read | · | · | · | · | · | · | · |  |
 |  | `list-user-params` | list-user-params | read | · | · | · | · | · | · | · |  |
+|  | `setAppearance` | set-appearance | · | ✅ | ✅ | · | · | · | · | · |  |
 |  | `restore-probe` | restore-probe | · | · | · | · | · | · | · | · |  |
 |  | `restore-merge` | restore-merge | · | · | · | · | · | · | · | · |  |
 |  | `restore-resolve-mismatch` | restore-resolve-mismatch | · | · | · | · | · | · | · | · |  |
+| **messages** | `passLine` | pass-line | · | ✅ | ✅ | · | · | · | · | · |  |
 | **assistant** | `assistant-memory` | set-memory | · | ✅ | ✅ | · | · | · | · | · |  |
 |  | `assistant-forget` | forget-conversation | · | · | ✅ | · | · | · | · | · |  |
 |  | `weekOverview` | week-overview | read | ✅ | ✅ | · | · | · | · | · |  |
@@ -352,7 +358,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 347 ops | | 119 | 227 | 189 | 29 | 10 | 146 | 70 | 7 hand-built | |
+| **totals** | 353 ops | | 121 | 231 | 193 | 29 | 10 | 146 | 70 | 7 hand-built | |
 
 ### Flows
 
@@ -371,10 +377,10 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 
 _An op that changes something, has a slash command, and no control: none generated, none declared hand-built (`control: { handBuilt }`), no declared reason for having none (`control: { none }`). Reads are not listed._
 
-**53**: basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-personas, basis:screen-set-circles, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:setMyAvailability, tasks:setAvailabilityOptIn, tasks:pauseCircle, tasks:unpauseCircle, household:resumePersona, household:confirmAloneInCircles, household:setNknChoice, pinboard:leaveGroup, pinboard:setHolidayMode, pinboard:setContactTrust, pinboard:ignoreMessageRequest, pinboard:withdrawSharedCard, lists:makeChore, lists:entryReminders, lists:restoreList, lists:restoreEntry, lists:editEntry, agents:setAgentSkillExposure, assistant:assistant-memory, assistant:assistant-forget, assistant:assistant-reminders, assistant:cancelReminder, assistant:assistant-quiet, assistant:assistant-overview, assistant:assistant-language, assistant:assistant-apps, assistant:assistant-role, assistant:assistant-cohort, assistant:assistant-invite, assistant:assistant-rotate, assistant:assistant-circle, assistant:assistant-toolbox, assistant:assistant-revoke, assistant:assistant-view, assistant:assistant-agenda-link, assistant:assistant-screen, assistant:assistant-screen-paste, assistant:assistant-screen-confirm, assistant:assistant-link, assistant:assistant-link-confirm, assistant:assistant-inapp, assistant:assistant-unlink, assistant:assistant-screen-approve, assistant:assistant-screens, assistant:assistant-export
+**56**: basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-personas, basis:screen-set-circles, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:setMyAvailability, tasks:setAvailabilityOptIn, tasks:pauseCircle, tasks:unpauseCircle, household:resumePersona, household:confirmAloneInCircles, household:setNknChoice, pinboard:leaveGroup, pinboard:setHolidayMode, pinboard:setContactTrust, pinboard:ignoreMessageRequest, pinboard:decideOfferingAsk, pinboard:withdrawSharedCard, lists:makeChore, lists:entryReminders, lists:restoreList, lists:restoreEntry, lists:editEntry, agents:setAgentSkillExposure, params:setAppearance, messages:passLine, assistant:assistant-memory, assistant:assistant-forget, assistant:assistant-reminders, assistant:cancelReminder, assistant:assistant-quiet, assistant:assistant-overview, assistant:assistant-language, assistant:assistant-apps, assistant:assistant-role, assistant:assistant-cohort, assistant:assistant-invite, assistant:assistant-rotate, assistant:assistant-circle, assistant:assistant-toolbox, assistant:assistant-revoke, assistant:assistant-view, assistant:assistant-agenda-link, assistant:assistant-screen, assistant:assistant-screen-paste, assistant:assistant-screen-confirm, assistant:assistant-link, assistant:assistant-link-confirm, assistant:assistant-inapp, assistant:assistant-unlink, assistant:assistant-screen-approve, assistant:assistant-screens, assistant:assistant-export
 
 ## Gaps for the gate/LLM + inline-menu work
 
-- **missing gate** (318/347): basis:help, basis:help-with, basis:embed, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay, basis:transport-mode, basis:transports, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block …
-- **missing inline** (277/347): basis:help, basis:help-with, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay, basis:transport-mode, basis:transports, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config …
-- **missing chat** (120/347): basis:signin, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:revokeTask, tasks:listClaimConflicts, tasks:listMyMasteredTasks, tasks:clearInboxItem, tasks:clearInbox, tasks:getDagTree, household:revokeDevice, household:pairCirclePeer, household:stashEnrollOffer, household:bindCirclePersona, household:claimCompanion, household:companionGrantChoices, household:grantCompanion, household:companionGrantList, household:revokeCompanionGrant, household:listRecoveryCircles, household:exportRecoveryFile, household:listReceivablePersonas, household:removePersonaHere, household:ownSpineOutbox, household:setNearbyLevel, household:listPersonasHere, household:pausePersona, household:resumePersona, household:markRead …
+- **missing gate** (324/353): basis:help, basis:help-with, basis:embed, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay, basis:transport-mode, basis:transports, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block …
+- **missing inline** (283/353): basis:help, basis:help-with, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay, basis:transport-mode, basis:transports, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config …
+- **missing chat** (122/353): basis:signin, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:revokeTask, tasks:listClaimConflicts, tasks:listMyMasteredTasks, tasks:clearInboxItem, tasks:clearInbox, tasks:getDagTree, household:revokeDevice, household:pairCirclePeer, household:stashEnrollOffer, household:bindCirclePersona, household:claimCompanion, household:companionGrantChoices, household:grantCompanion, household:companionGrantList, household:revokeCompanionGrant, household:listRecoveryCircles, household:exportRecoveryFile, household:listReceivablePersonas, household:removePersonaHere, household:ownSpineOutbox, household:setNearbyLevel, household:listPersonasHere, household:pausePersona, household:resumePersona, household:markRead …

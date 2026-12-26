@@ -19,8 +19,8 @@ describe('circle gate (manifest-derived) — deterministic routing', () => {
 
   it('add keeps a multi-word item with no qualifier', async () => {
     expect((await route('add buy fresh milk')).command).toEqual({ opId: 'addItem', args: { text: 'buy fresh milk' } });
-    // saying "task" keeps it a task
-    expect((await route('add task call the plumber')).command).toEqual({ opId: 'addTask', args: { text: 'task call the plumber' } });
+    // saying "task" keeps it a task, and the word is the phrase's, not the task's ("add task" before "add")
+    expect((await route('add task call the plumber')).command).toEqual({ opId: 'addTask', args: { text: 'call the plumber' } });
   });
 
   it('TYPED list: "add X to the shopping/repair list" → addItem({type}), not addTask', async () => {

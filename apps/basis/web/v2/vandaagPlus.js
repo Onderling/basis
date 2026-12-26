@@ -4,7 +4,9 @@
  * own row, Remove (and, for an act that shares, the contacts to share it with). Painted from the shared model (`PLUS_ACTS`); what a save, a read or a removal does is the host's.
  * Pure render.
  */
-import { PLUS_ACTS, plusLabel, plusCardWords, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
+import { PLUS_ACTS, plusLabel, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
+import { sendCardWords } from '../../src/v2/sentUnaskedRow.js';
+import { replyFor, replyQuoteWords } from '../../src/v2/passedReply.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf } from '../../src/v2/assistantTabs.js';
@@ -17,6 +19,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   // the line reads to an act more than one circle holds: the card (`{line, to: [{circleId, name}]}`) — a pick runs it in
   // that circle (`onCircleRun(circleId)`), Cancel drops it (`onCircleCancel`); `done`: the line an act that ran says
   circleCard = null, onCircleRun, onCircleCancel, done = null,
+  // the question before sensitive text goes to a company's model (the door's `askSend`), and its answer
+  sendCard = null, onSendAnswer,
   // the own acts in the order to offer them (most used first: `orderedPlusActs`); absent, the declared order
   acts = PLUS_ACTS,
   // Vastgezet: the pins to paint (`paintablePins`, each with its `label` and `key`); a tap → `onOpenPin(pin)`, × →
@@ -24,6 +28,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   pinned = [], onOpenPin, onUnpin, pinnedActIds = [], onTogglePin,
   // the kept conversation (`createPlusThread(...).turns()`: `{who, text}`, oldest first) and how to empty it
   turns = [], onForget,
+  // the replies to lines passed on, each a quote from its own thread (`passedReply.js`), and the way there
+  replies = [], onOpenReply,
   // what the "+" says as it opens (the door's `opening()`): `{intro: {lines, tryLabel, examples}}` the first time, `{news}`
   // once for the circles joined since, else nothing. A tap on an example puts it in the line; it does not send.
   opening = null,
@@ -127,6 +133,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
         li.className = `circle-vandaag-plus__turn circle-vandaag-plus__turn--${turn.who === 'you' ? 'you' : 'assistant'}`;
         li.textContent = turn.text;
         list.appendChild(li);
+        const q = replyFor(turn, replies);
+        if (q) list.appendChild(replyQuote(q, { tr, onOpenReply }));
       }
       sec['plus-thread'].appendChild(list);
       if (typeof onForget === 'function') {
@@ -317,21 +325,57 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     const words = plusCardWords(circleCard, { t: tr });
     q.textContent = words.question;
     box.appendChild(q);
+    // "next time without asking", where the card offers it (shared words; phone twin: the same box)
+    const again = words.remember ? document.createElement('input') : null;
+    if (again) again.type = 'checkbox';   // sets: op:setSentUnasked — with the button pressed, for its place
     for (const r of circleCard.to) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__card-in';
-      b.dataset.circleId = r.circleId;
+      b.dataset.circleId = r.circleId ?? r.contactId;
       b.textContent = words.labelFor(r);
-      b.addEventListener('click', () => onCircleRun?.(r.circleId));
+      b.addEventListener('click', () => onCircleRun?.(r.ref ?? r.circleId, { remember: again?.checked === true }));
       box.appendChild(b);
     }
     const no = document.createElement('button');
     no.type = 'button';
     no.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__card-no';
-    no.textContent = tr('circle.confirm.cancel');
+    no.textContent = plusCardNoLabel(circleCard, { t: tr });
     no.addEventListener('click', () => onCircleCancel?.());
     box.appendChild(no);
+    if (again) {
+      const label = document.createElement('label');
+      again.className = 'circle-vandaag-plus__card-remember';
+      label.append(again, ` ${words.remember}`);
+      box.appendChild(label);
+    }
+    container.appendChild(box);
+  }
+  // the question before sending (shared words: sendCardWords; phone twin: VandaagPlusModal)
+  if (sendCard) {
+    const words = sendCardWords(sendCard, { t: tr });
+    const box = document.createElement('div');
+    box.className = 'circle-vandaag-plus__card circle-vandaag-plus__send';
+    for (const text of [words.question, ...words.found, words.limit]) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      box.appendChild(p);
+    }
+    const again = document.createElement('label');
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';   // sets: op:setSentUnasked — with the answer pressed, for the kinds on the card
+    tick.className = 'circle-vandaag-plus__send-remember';
+    again.append(tick, ` ${words.remember}`);
+    for (const a of words.answers) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__send-answer';
+      b.dataset.how = a.how;
+      b.textContent = a.label;
+      b.addEventListener('click', () => onSendAnswer?.({ how: a.how, remember: tick.checked }));
+      box.appendChild(b);
+    }
+    box.appendChild(again);
     container.appendChild(box);
   }
   // an answer or error the thread already holds is not said twice (shared rule: plusAnswerLineShown)
@@ -363,3 +407,21 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   }
   return container;
 }
+/** Somebody else's words in the conversation, marked as theirs (shared words: replyQuoteWords; phone twin: VandaagPlusModal). */
+function replyQuote(q, { tr, onOpenReply }) {
+  const words = replyQuoteWords(q, { t: tr });
+  const li = document.createElement('li');
+  li.className = 'circle-vandaag-plus__reply';
+  const from = document.createElement('p');
+  from.textContent = words.from;
+  const said = document.createElement('blockquote');
+  said.textContent = words.text;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__reply-open';
+  open.textContent = words.open;
+  open.addEventListener('click', () => onOpenReply?.(q));
+  li.append(from, said, open);
+  return li;
+}
+

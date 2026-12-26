@@ -16,10 +16,11 @@ import { renderCoverage, coverageGaps, formatCoverageMarkdown, opsWithoutControl
 // The circle catalogue set — read from the ONE list both shells compose (`src/v2/manifestSources.js`), plus
 // params (the register's meta-ops + the restore-settings flow; flows ride the snapshot too), plus the door's own ops. The device-log
 // lane manifests declare appends, not surfaces, so they have no row here.
-import { catalogueManifests, DOOR_MANIFESTS } from '../src/v2/manifestSources.js';
-import { paramsManifest } from '../src/v2/paramsManifest.js';
+import { catalogueManifests, DOOR_MANIFESTS, PLUMBING_MANIFESTS } from '../src/v2/manifestSources.js';
 
-const sources = [...catalogueManifests(), paramsManifest, ...DOOR_MANIFESTS].map((m) => ({ ...m, appId: m.appId ?? m.app }));
+// the plumbing manifests with acts of a person (a lane's entries have no verb)
+const acting = PLUMBING_MANIFESTS.filter((m) => m.operations.some((op) => op.verb));
+const sources = [...catalogueManifests(), ...acting, ...DOOR_MANIFESTS].map((m) => ({ ...m, appId: m.appId ?? m.app }));
 
 const cov = renderCoverage(sources);
 

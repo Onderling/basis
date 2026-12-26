@@ -23,6 +23,19 @@ describe('renderContactThread', () => {
     expect(msgs[1].classList.contains('cc-cthread__msg--bot')).toBe(true);
   });
 
+  it('a question about an offering says so above its words; its remark can be put away, one about lost text cannot', () => {
+    const onDismissNote = vi.fn();
+    const asked = { origin: 'bot', text: 'Kan het?', messageId: 'm1', offeringAsk: { circleId: 'k', offering: 'fietsen maken', id: 'q' } };
+    const failed = { origin: 'bot', text: 'En dit?', messageId: 'm2', held: 'ask-off' };
+    const el = renderContactThread(document.createElement('div'), { name: 'Bea', t, onDismissNote, messages: [asked, failed, { origin: 'bot', text: 'x', messageId: 'm3', held: 'cut' }] });
+    expect([...el.querySelectorAll('.cc-cthread__offering-ref')].map((n) => n.textContent)).toEqual(['circle.contacts.questions.turn.asks:{"offering":"fietsen maken"}']);
+    expect([...el.querySelectorAll('.cc-cthread__held')].map((n) => n.firstChild.textContent)).toEqual(['circle.contacts.held.ask_off', 'circle.contacts.held.cut']);
+    const away = el.querySelectorAll('.cc-cthread__held-dismiss');
+    expect(away).toHaveLength(1);
+    away[0].click();
+    expect(onDismissNote).toHaveBeenCalledWith(failed);
+  });
+
   it('submitting the composer fires onSend with the trimmed text + clears the input', () => {
     const onSend = vi.fn();
     const el = renderContactThread(document.createElement('div'), { name: 'Bot', t, onSend });

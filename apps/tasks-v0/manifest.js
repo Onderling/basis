@@ -247,7 +247,7 @@ export const tasksManifest = {
      * /embed against tasks ops surfaces a real task-card.
      */
     {
-      id:        'getTaskSnapshot', visibility: 'authenticated',
+      reads: { scope: 'circle' }, id:        'getTaskSnapshot', visibility: 'authenticated',
       verb:      'get',   // one task, by id — not a list (the list atom of a task is listOpen)
       appliesTo: { type: 'task' },
       params: [
@@ -407,7 +407,7 @@ export const tasksManifest = {
       },
     },
     {
-      id:        'listOpen', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'listOpen', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'task' },
       params: [
@@ -434,7 +434,7 @@ export const tasksManifest = {
       },
     },
     {
-      id:        'listMine', visibility: 'authenticated',
+      reads: { scope: 'circle' }, id:        'listMine', visibility: 'authenticated',
       verb:      'list',
       appliesTo: { type: 'task' },
       // `who`: someone else's open tasks, by the name the person uses for them (resolved through the people the
@@ -463,7 +463,7 @@ export const tasksManifest = {
       },
     },
     {
-      id:        'listClaimable', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'listClaimable', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'task' },
       params: [
@@ -483,7 +483,7 @@ export const tasksManifest = {
      * the already-declared task atoms (`list` / `reassign`).
      */
     {
-      id:        'listClaimConflicts', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'listClaimConflicts', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'task' },
       params:    [],
@@ -515,7 +515,7 @@ export const tasksManifest = {
      * `src/skills/workspace.js` (registered via buildWorkspaceSkills).
      */
     {
-      id:        'listAwaitingApproval', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'listAwaitingApproval', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'task' },
       params:    [],
@@ -535,7 +535,7 @@ export const tasksManifest = {
      * hint mirrors the JSDoc on workspace.js's defineSkill body.
      */
     {
-      id:        'listMyMasteredTasks', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'listMyMasteredTasks', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'task' },
       params:    [],
@@ -545,7 +545,7 @@ export const tasksManifest = {
     {
       // The pending-claims approvals list — data source for the `pending-claims` view. Rows carry
       // `status:'pending-confirmation'`, so the confirmClaim button surfaces on each (its appliesTo).
-      id:        'listMyPendingClaims', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'listMyPendingClaims', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'task' },
       params:    [],
@@ -580,7 +580,7 @@ export const tasksManifest = {
      *                                 belongs ON the section).
      */
     {
-      id:        'listMyInbox', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circles' }, id:        'listMyInbox', visibility: 'authenticated', group: 'data',
       verb:      'list',
       appliesTo: { type: 'inbox-item' },
       params: [
@@ -731,7 +731,7 @@ export const tasksManifest = {
      * `dag` view (no per-item buttons in V0 — itemActions[] is empty).
      */
     {
-      id:        'getDagTree', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:        'getDagTree', visibility: 'authenticated', group: 'data',
       verb:      'tree',
       appliesTo: { type: 'task' },
       params: [
@@ -863,7 +863,7 @@ export const tasksManifest = {
      * (a product-semantic alias, not drift).
      */
     {
-      id:    'myInbox', visibility: 'authenticated', group: 'overview', verb: 'list',
+      reads: { scope: 'circles' }, id:    'myInbox', visibility: 'authenticated', group: 'overview', verb: 'list',
       params: [],
       surfaces: {
         slash: { command: '/inbox' },
@@ -875,7 +875,7 @@ export const tasksManifest = {
      * tasks-v0's per-member availability hints.
      */
     {
-      id:    'getMyAvailability', visibility: 'authenticated', group: 'overview', verb: 'list',
+      reads: { scope: 'circle' }, id:    'getMyAvailability', visibility: 'authenticated', group: 'overview', verb: 'list',
       params: [
         { name: 'week', kind: 'string', required: false },
       ],
@@ -913,7 +913,7 @@ export const tasksManifest = {
      * buttons dispatch all three args.
      */
     {
-      id:    'suggestSchedule', visibility: 'authenticated', group: 'data', verb: 'list',
+      reads: { scope: 'circle' }, id:    'suggestSchedule', visibility: 'authenticated', group: 'data', verb: 'list',
       appliesTo: { type: 'schedule-slot' },
       params: [
         { name: 'lookahead-days', kind: 'number', required: false },
@@ -941,7 +941,7 @@ export const tasksManifest = {
      * per-circle counters (open / overdue / mine / awaitingApproval).
      */
     {
-      id:    'getMyCircles', visibility: 'authenticated', group: 'data', verb: 'list',
+      reads: { scope: 'circles' }, id:    'getMyCircles', visibility: 'authenticated', group: 'data', verb: 'list',
       appliesTo: { type: 'circle' },
       params: [],
       surfaces: {
@@ -959,7 +959,7 @@ export const tasksManifest = {
      * getMyCircles).
      */
     {
-      id:    'listMyTasksAcrossCircles', visibility: 'authenticated', group: 'overview', verb: 'list',
+      reads: { scope: 'circles' }, id:    'listMyTasksAcrossCircles', visibility: 'authenticated', group: 'overview', verb: 'list',
       appliesTo: { type: 'task' },
       params: [],
       surfaces: {
@@ -973,7 +973,7 @@ export const tasksManifest = {
      * from opts.tasksCircleConfig.circleId by realAgent.
      */
     {
-      id:    'getCircleConfig', visibility: 'authenticated', group: 'admin', verb: 'list',
+      reads: { scope: 'circle' }, id:    'getCircleConfig', visibility: 'authenticated', group: 'admin', verb: 'list',
       params: [],
       surfaces: {
         slash: { command: '/circle-info' },
@@ -985,7 +985,7 @@ export const tasksManifest = {
      * member.  Derived from getCircleConfig (realAgent unpacks members[]).
      */
     {
-      id:    'listCircleMembers', visibility: 'authenticated', group: 'data', verb: 'list',
+      reads: { scope: 'circle' }, id:    'listCircleMembers', visibility: 'authenticated', group: 'data', verb: 'list',
       appliesTo: { type: 'member' },
       params: [],
       surfaces: {

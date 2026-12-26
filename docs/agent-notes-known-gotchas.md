@@ -870,6 +870,13 @@ Each one produced an APK that did not carry the code it was built to test.
   (`app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle`) with the previous build's. Identical
   bundles from two different commits mean the build did not see the change. The release bundle is Hermes bytecode:
   search it with `LC_ALL=C grep -a`.
+- **`npm run detox:build:e2e` after a plain release build ships the OLD bundle**: its difference is only environment
+  (`ONDERLING_E2E_BUILD`, `EXPO_PUBLIC_SEEDED_CONTACT_CARD`), which Gradle does not track, so
+  `createBundleReleaseJsAndAssets` is "up-to-date" and the APK carries a bundle without the maker's card (the feedback
+  door then says "This version of the app has no feedback contact"). The script now deletes
+  `app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle` and
+  `app/build/intermediates/assets/release/mergeReleaseAssets/index.android.bundle` before it builds; a build run any
+  other way must do the same. Check the card is in: `LC_ALL=C grep -a -c <a piece of the card> <bundle>`. (2026-12-25)
 - **The release build hangs on "Waiting for Watchman `watch-project`"** when the shell runs niced (an agent's shell here
   runs at nice 5): watchman refuses to start below nice 0 ("running at a lower than normal priority … refusing to
   start") and Metro waits forever. Build with watchman off `PATH` (it lives in `/home/linuxbrew/.linuxbrew/bin`):

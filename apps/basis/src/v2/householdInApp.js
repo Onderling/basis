@@ -63,13 +63,15 @@ export function createHouseholdInApp({ callSkill, circleId, selfWebid, name, rel
   async function evict(personKey) {
     if (typeof personKey !== 'string' || !personKey) return { removed: 0 };
     const r = await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }).catch(() => null);
+    if (!Array.isArray(r?.members)) return { removed: 0, left: 1 };   // not read: nobody can say they are out
     const theirs = (r?.members ?? []).map((m) => m?.webid).filter((w) => typeof w === 'string' && w && w !== selfWebid && (w === personKey || identityOf(w) === personKey));
-    let removed = 0; let keyKept = false;
+    let removed = 0; let left = 0; let keyKept = false;
     for (const memberWebid of theirs) {
       const out = await callSkill('pinboard', 'removeMember', { groupId: circleId, memberWebid, policy: 'graceful' }).catch(() => null);
-      if (out && !out.error && out.ok !== false) { removed += 1; keyKept ||= out.keyChange === 'not-changed'; }
+      if (out && !out.error && out.ok !== false) { removed += 1; keyKept ||= out.keyChange === 'not-changed'; } else left += 1;
     }
-    return { removed, ...(keyKept ? { keyKept } : {}) };   // out, but the circle's key did not change
+    // `left`: still in the circle, the removal was not signed (a restored box whose history has not answered)
+    return { removed, ...(left ? { left } : {}), ...(keyKept ? { keyKept } : {}) };   // out, but the circle's key did not change
   }
 
   return { ensureCircle, inviteFor, evict };

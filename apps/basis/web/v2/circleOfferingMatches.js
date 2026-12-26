@@ -8,13 +8,15 @@
  * happy-dom; mirrors circleStream's list renderer.
  *
  * Two places paint it: a page of its own (with `onBack`), and inline under the asker's own ask on the noticeboard
- * (with `onAsk` / `onSkip` — one pair of buttons per match; no back, no empty state, since the ask hides an empty list).
+ * (with `onAsk` / `onSkip`, and `onSendAsk` + `askStateOf` where a question can be sent: then Ask asks, and `onAsk` opens
+ * the conversation afterwards — one pair of buttons per match; no back, no empty state, since the ask hides an empty list).
  */
 import { buildOfferingMatches } from '@onderling/kring-host/circleOfferings';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { renderOfferingAsk } from './offeringAskForm.js';
 
 export function renderOfferingMatches(container, {
-  matches = [], t, onBack, onAsk, onSkip,
+  matches = [], t, onBack, onAsk, onSkip, onSendAsk = null, askStateOf = null,
 } = {}) {
   const tr = translatorOr(t, 'circleOfferingMatches.js');
   container.innerHTML = '';
@@ -35,6 +37,7 @@ export function renderOfferingMatches(container, {
   container.appendChild(head);
 
   const rows = buildOfferingMatches({ matches });
+  const awayIds = new Set(matches.filter((m) => m?.away).map((m) => m.id));
 
   if (!rows.length) {
     const empty = document.createElement('div');
@@ -78,7 +81,12 @@ export function renderOfferingMatches(container, {
       b.addEventListener('click', () => fn(row));
       el.appendChild(b);
     };
-    if (typeof onAsk === 'function') act('cc-btn--primary circle-offering-matches__ask', 'circle.offerings.match_ask', onAsk);
+    if (typeof onSendAsk === 'function' && row.offering) {
+      const ask = document.createElement('div');
+      ask.className = 'cc-ask';
+      el.appendChild(renderOfferingAsk(ask, { tr, state: askStateOf(row), away: awayIds.has(row.id), askClass: 'circle-offering-matches__ask',
+        onSend: (text) => onSendAsk(row, text), onOpen: typeof onAsk === 'function' ? () => onAsk(row) : null }));
+    } else if (typeof onAsk === 'function') act('cc-btn--primary circle-offering-matches__ask', 'circle.offerings.match_ask', onAsk);
     if (typeof onSkip === 'function') act('cc-btn--quiet circle-offering-matches__skip', 'circle.offerings.match_skip', onSkip);
 
     list.appendChild(el);

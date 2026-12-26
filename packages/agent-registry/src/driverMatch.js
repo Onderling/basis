@@ -12,15 +12,46 @@
 // Pure deterministic core + an optional async judge-aware wrapper. web ≡ mobile.
 
 import { consentedJudge } from './modelConsent.js';
-import { normalizeTags, driversFromProperties, isDriverValue } from './drivers.js';
+import { normalizeTags, driversFromProperties, isDriverValue, normalizeDriverKind } from './drivers.js';
+import { labelsOf, labelWordsOf } from './offeringWords.js';
 
 /**
  * A "driver signature" is what an item carries for matching: `{ text, tags[] }` (#5 puts it on
- * questions/tasks). Normalises to the same tag space as a driver so overlap is stable.
+ * questions/tasks). Its `tags` are its LABELS (`labelsOf`): the accepted ones plus the word table's labels found in
+ * the text, in the same tag space as a driver's so overlap is stable. A plain word of the text is never a label.
  * @param {{text?:string, tags?:string[]}} sig
  */
-export function deriveSignature({ text = '', tags = [] } = {}) {
-  return { text: String(text ?? '').trim(), tags: normalizeTags(tags) };
+export function deriveSignature({ text = '', tags = [], side } = {}) {
+  const words = String(text ?? '').trim();
+  return { text: words, tags: normalizeTags(labelsOf({ text: words, tags: normalizeTags(tags) })), ...(MATCH_SIDES.includes(side) ? { side } : {}) };
+}
+
+/**
+ * The side a post is on: it `seeks` something (an ask), it `offers` something (an offer, something to lend), or it is
+ * on a `topic` and does neither. A signature that states no side (a profile's matchable surface) is on none.
+ */
+export const MATCH_SIDES = Object.freeze(['seeks', 'offers', 'topic']);
+
+/** The side a driver of mine is on, by its kind: what I offer, what I look for, or what I care about. */
+export function driverSide(kind) {
+  const k = normalizeDriverKind(kind);
+  if (k === 'offering') return 'offers';
+  if (k === 'desire' || k === 'goal') return 'seeks';
+  return 'topic';
+}
+
+/**
+ * WHICH THINGS MEET. Opposite sides meet (an ask meets my offering; an offer meets what I look for); a post on a topic
+ * meets what I care about, whatever its side; two seekers never meet, nor two offerers. A signature with no side stated
+ * meets every kind.
+ * @param {string|undefined} side  the signature's side (`MATCH_SIDES`), or none
+ * @param {string} kind            the driver's kind
+ */
+export function mayMeet(side, kind) {
+  if (!MATCH_SIDES.includes(side)) return true;
+  const mine = driverSide(kind);
+  if (mine === 'topic') return true;
+  return (side === 'seeks' && mine === 'offers') || (side === 'offers' && mine === 'seeks');
 }
 
 /**
@@ -29,12 +60,13 @@ export function deriveSignature({ text = '', tags = [] } = {}) {
  * (so a plain tagged post still matches). Returns a normalised `{text, tags}`.
  *
  * @param {{driverSignature?:object, text?:string, title?:string, tags?:string[]}} item
+ * @param {{side?: string}} [o]  the side the post is on (`MATCH_SIDES`), as its caller reads it from the post's intent
  */
-export function itemSignature(item) {
+export function itemSignature(item, { side } = {}) {
   // Broadcast payloads carry these at the top level; a STORED item nests them under `source`. Accept both.
   const src = (item?.source && typeof item.source === 'object') ? item.source : {};
   const sig = item?.driverSignature ?? src.driverSignature;
-  if (sig && typeof sig === 'object' && !Array.isArray(sig)) return deriveSignature(sig);
+  if (sig && typeof sig === 'object' && !Array.isArray(sig)) return deriveSignature({ side, ...sig });
   // Fall back to the author's EXISTING tags — `tags`, or a post's `skillTags` / `requiredSkills`
   // (which already ride the broadcast) — so a normally-tagged post is matchable with no new field.
   const tags = [
@@ -47,17 +79,23 @@ export function itemSignature(item) {
   // the taxonomy category is one more tag, the same on the driver side (`categoryTag`): a post that only names its
   // category still meets an offering of that category — one matcher, no second rule
   const cat = typeof item?.categoryId === 'string' && item.categoryId ? item.categoryId : (typeof src.categoryId === 'string' ? src.categoryId : null);
-  return deriveSignature({ text: item?.text ?? item?.title ?? '', tags: cat ? [...tags, categoryTag(cat)] : tags });
+  return deriveSignature({ text: item?.text ?? item?.title ?? '', tags: cat ? [...tags, categoryTag(cat)] : tags, side });
 }
 
 /** The tag a taxonomy category is on both sides of a match (item and driver). */
+const CATEGORY_TAG = 'category-';
 export function categoryTag(categoryId) {
-  return `category-${categoryId}`;
+  return `${CATEGORY_TAG}${categoryId}`;
 }
 
-/** A driver's tags as the matcher reads them: its own, plus its category's tag when it has one. */
+/** A driver's labels, each with the word its owner wrote for it (`labelWordsOf`). */
+function driverLabelWords(driver) {
+  return labelWordsOf({ text: typeof driver?.text === 'string' ? driver.text : '', tags: normalizeTags(driver?.tags) });
+}
+
+/** A driver's tags as the matcher reads them: its labels (`labelsOf`), plus its category's tag when it has one. */
 function driverTags(driver) {
-  const own = Array.isArray(driver?.tags) ? driver.tags : [];
+  const own = [...driverLabelWords(driver).keys()];
   return typeof driver?.categoryId === 'string' && driver.categoryId ? [...own, categoryTag(driver.categoryId)] : own;
 }
 
@@ -70,14 +108,15 @@ function driverTags(driver) {
  * @param {object} a
  * @param {Record<string, any>} a.properties   the profile's full property map
  * @param {object} a.item                       the incoming item (carries a driverSignature or text/tags)
+ * @param {string} [a.side]                      the side the item is on (`MATCH_SIDES`): an ask, an offer, a topic
  * @param {Function} [a.judge]                   optional injected LLM judge
  * @param {number} [a.minShared=1]
  * @returns {Promise<Array<object>>}
  */
-export function matchProfileDrivers({ properties, item, judge, modelConsent = false, minShared = 1 } = {}) {
+export function matchProfileDrivers({ properties, item, side, judge, modelConsent = false, minShared = 1 } = {}) {
   return matchDriversSemantic({
     drivers: driversFromProperties(properties),
-    signature: itemSignature(item),
+    signature: itemSignature(item, { side }),
     judge,
     modelConsent,
     minShared,
@@ -152,6 +191,9 @@ export function matchProfilesMatchable({ properties, candidateMatchable, judge, 
 //    reaches this (the matcher's) device, safe today only via de-identification / anon circles. The
 //    neither-side-exposed upgrade is TEE matching (drivers-#6), deferred.
 
+/** A match on a label before one on the category alone; among equals the higher score first. */
+const byStrength = (x, y) => (x.weak ? 1 : 0) - (y.weak ? 1 : 0) || y.score - x.score;
+
 /** The tags two tag-lists share (normalised inputs assumed), first-seen order of `a`. */
 export function sharedTags(a = [], b = []) {
   const set = new Set(b);
@@ -169,24 +211,30 @@ export function jaccard(a = [], b = []) {
 }
 
 /**
- * Deterministic score of ONE driver against a signature. Returns a match ONLY when they share at
- * least `minShared` tags (the explainable signal); otherwise null. `score` (Jaccard) is for ranking.
+ * THE ONE COMPARISON: does this signature fit this driver, and why. Every caller that asks "do these two meet" asks
+ * here. Null when the two may not meet by their sides (`mayMeet`) or share nothing. A shared LABEL is the reason
+ * (`{kind:'tags'}`); the category alone is a weaker match (`weak`, `{kind:'category'}`): it is worded differently and
+ * never notifies. `score` (Jaccard) only ranks.
  *
- * @param {{kind:string, text:string, tags:string[]}} driver
- * @param {{text:string, tags:string[]}} signature
+ * @param {{text?:string, tags?:string[], side?:string}} signature
+ * @param {{kind:string, text:string, tags:string[], categoryId?:string}} driver
  * @param {{minShared?:number}} [opts]
- * @returns {{kind:string, score:number, sharedTags:string[], reason:{kind:'tags',tags:string[]}}|null}
+ * @returns {{kind:string, score:number, sharedTags:string[], reason:object, weak?:true}|null}
  */
-export function scoreDriver(driver, signature, { minShared = 1 } = {}) {
+export function fits(signature, driver, { minShared = 1 } = {}) {
+  const kind = driver?.kind ?? 'driver';
+  if (!mayMeet(signature?.side, kind)) return null;
   const tags = normalizeTags(driverTags(driver));
-  const shared = sharedTags(tags, signature?.tags ?? []);
-  if (shared.length < minShared) return null;
-  return {
-    kind: driver?.kind ?? 'driver',
-    score: jaccard(tags, signature?.tags ?? []),
-    sharedTags: shared,
-    reason: { kind: 'tags', tags: shared },
-  };
+  // a signature handed in raw (not through `deriveSignature`) is read by the same rule: labels, never plain words
+  const theirs = normalizeTags(labelsOf({ text: typeof signature?.text === 'string' ? signature.text : '', tags: normalizeTags(signature?.tags) }));
+  const shared = sharedTags(tags, theirs);
+  // the reason names the label in the driver's own word (`fiets`), not the table's (`bicycle`)
+  const words = driverLabelWords(driver);
+  const labels = shared.filter((t) => !t.startsWith(CATEGORY_TAG)).map((t) => words.get(t) ?? t);
+  if (labels.length >= minShared) return { kind, score: jaccard(tags, theirs), sharedTags: labels, reason: { kind: 'tags', tags: labels } };
+  const category = shared.find((t) => t.startsWith(CATEGORY_TAG));
+  if (category) return { kind, score: 0, sharedTags: [], weak: true, reason: { kind: 'category', categoryId: category.slice(CATEGORY_TAG.length) } };
+  return null;
 }
 
 /**
@@ -207,10 +255,10 @@ export function matchDrivers({ drivers, signature, minShared = 1 } = {}) {
     : Object.entries(drivers ?? {});
   const out = [];
   for (const [key, driver] of entries) {
-    const m = scoreDriver(driver, sig, { minShared });
+    const m = fits(sig, driver, { minShared });
     if (m) out.push({ key: Array.isArray(drivers) ? null : key, ...m });
   }
-  out.sort((x, y) => y.score - x.score);
+  out.sort(byStrength);
   return out;
 }
 
@@ -246,19 +294,12 @@ export async function matchDriversSemantic({ drivers, signature, judge: offered,
   const judgeCandidates = [];
   for (const [key, driver] of entries) {
     const outKey = isArray ? null : key;
-    const tags = normalizeTags(driverTags(driver));
-    const shared = sharedTags(tags, sig.tags);
-    if (shared.length >= minShared) {
-      tagMatches.push({
-        key: outKey, kind: driver?.kind ?? 'driver',
-        score: jaccard(tags, sig.tags),
-        sharedTags: shared, reason: { kind: 'tags', tags: shared },
-      });
-    } else {
-      judgeCandidates.push([outKey, driver]);   // no tag overlap → only a judge can explain a match
-    }
+    const m = fits(sig, driver, { minShared });
+    if (m) tagMatches.push({ key: outKey, ...m });
+    // nothing shared: only a judge can explain a match, and only for a pair that may meet at all
+    else if (mayMeet(sig.side, driver?.kind ?? 'driver')) judgeCandidates.push([outKey, driver]);
   }
-  tagMatches.sort((x, y) => y.score - x.score);
+  tagMatches.sort(byStrength);
   if (typeof judge !== 'function') return tagMatches;
 
   const semantic = [];
@@ -271,7 +312,8 @@ export async function matchDriversSemantic({ drivers, signature, judge: offered,
         key: outKey, kind: driver?.kind ?? 'driver',
         score: 0,                              // no tag overlap → ranked below every tag match
         sharedTags: [],
-        reason: { kind: 'llm', text: String(verdict.reason ?? '').trim() || 'a semantic match' },
+        // the judge's OWN sentence, or none: a made-up one is not its reason (the app says a model gave none)
+        reason: { kind: 'llm', text: String(verdict.reason ?? '').trim() },
       });
     }
   }

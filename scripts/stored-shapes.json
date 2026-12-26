@@ -48,6 +48,7 @@
     "lastTab": {"v":"none","value":"string"},
     "mappings": {"v":"none","value":"json"},
     "mappingsWeb": {"v":"none","value":"json"},
+    "matchDeclines": {"v":"none","value":"json"},
     "mnemonicAck": {"v":"none","value":"flag"},
     "nativeCalendarIds": {"v":"none","value":"json"},
     "nearbyAllows": {"v":"none","value":"json"},

@@ -328,7 +328,7 @@ async function buildCirclePod(circleId, policy) {
       // (asked only with the agent's wiring bound, which a sealed circle's producer waits for; a stub boot without it is
       // the single-device composition, as before)
       mayEstablish: _keyEventWiring?.callSkill ? () => selfMayEstablishKey({ callSkill: _keyEventWiring.callSkill, circleId, selfRef: _keyEventWiring?.circleSelfRef?.(circleId) ?? null }) : null,
-      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _keyEventWiring?.keyRail ?? null, mayChain: _keyEventWiring?.restoreMayChain ?? null }),
+      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _keyEventWiring?.keyRail ?? null, mayChain: _keyEventWiring?.restoreMayChain ?? null, askFirst: _keyEventWiring?.askKeyLaneFirst ?? null }),
       // G11 — no-pod key distribution: rotations fan as log key-events (web parity, see makeCircleKeyEventLog).
       keyEventLog: makeCircleKeyEventLog(circleId),
     });

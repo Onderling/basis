@@ -20,18 +20,18 @@ Recorded gaps are allowlisted in `scripts/api-doc-gaps.json`; new undocumented e
 
 | Package | Reference | Public exports | Documented | Coverage | Recorded gaps |
 | --- | --- | ---: | ---: | ---: | --- |
-| `@onderling/sdk` | [sdk.md](sdk.md) | 506 | 506 | 100% | — |
-| `@onderling/core` | [core.md](core.md) | 380 | 380 | 100% | — |
+| `@onderling/sdk` | [sdk.md](sdk.md) | 510 | 510 | 100% | — |
+| `@onderling/core` | [core.md](core.md) | 384 | 384 | 100% | — |
 | `@onderling/transports` | [transports.md](transports.md) | 34 | 34 | 100% | — |
 | `@onderling/vault` | [vault.md](vault.md) | 28 | 28 | 100% | — |
 | `@onderling/pod-client` | [pod-client.md](pod-client.md) | 121 | 121 | 100% | — |
 | `@onderling/redaction` | [redaction.md](redaction.md) | 9 | 9 | 100% | — |
 | `@onderling/pseudo-pod` | [pseudo-pod.md](pseudo-pod.md) | 9 | 9 | 100% | — |
-| `@onderling/item-types` | [item-types.md](item-types.md) | 45 | 45 | 100% | — |
-| `@onderling/item-store` | [item-store.md](item-store.md) | 143 | 143 | 100% | — |
-| `@onderling/app-manifest` | [app-manifest.md](app-manifest.md) | 89 | 89 | 100% | — |
+| `@onderling/item-types` | [item-types.md](item-types.md) | 46 | 46 | 100% | — |
+| `@onderling/item-store` | [item-store.md](item-store.md) | 139 | 139 | 100% | — |
+| `@onderling/app-manifest` | [app-manifest.md](app-manifest.md) | 90 | 90 | 100% | — |
 | `@onderling/app-scaffold` | [app-scaffold.md](app-scaffold.md) | 4 | 4 | 100% | — |
 | `@onderling/attribute-charter` | [attribute-charter.md](attribute-charter.md) | 20 | 20 | 100% | — |
 | `@onderling/logger` | [logger.md](logger.md) | 9 | 9 | 100% | — |
 | `@onderling/oidc-session` | [oidc-session.md](oidc-session.md) | 10 | 10 | 100% | — |
-| `@onderling/agent-registry` | [agent-registry.md](agent-registry.md) | 187 | 187 | 100% | — |
+| `@onderling/agent-registry` | [agent-registry.md](agent-registry.md) | 205 | 205 | 100% | — |

@@ -87,18 +87,27 @@ export function makeHandleGroupRedeemRequest({
   if (typeof callSkill !== 'function') throw new Error('makeHandleGroupRedeemRequest: callSkill required');
   if (typeof sendPeer  !== 'function') throw new Error('makeHandleGroupRedeemRequest: sendPeer required');
 
-  return async function handleGroupRedeemRequest(fromAddr, payload) {
+  return async function handleGroupRedeemRequest(fromAddr, payload, { signer = null, via = null } = {}) {
     const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, memberProof, personaProperties, rulesAccepted, joinPair, profileKind, podWebId } = payload ?? {};
     if (!requestId || !groupId || !code) {
       logger.warn?.('[peer] group-redeem-request missing fields', { requestId: !!requestId, groupId: !!groupId, code: !!code });
       return;
     }
+    // WHO JOINS. On a relay the address is the joiner's member key. On NKN it is only where they are: the joiner is the key
+    // that signed this envelope, never a lookup by address, and the join pair must be signed by that same key (the writer
+    // checks it). Everything below names the joiner; only the answer goes to the address.
+    const overNkn = via === 'nkn';
+    if (overNkn && !signer) {
+      logger.warn?.('[group-redeem] a request over NKN without a proven key: refused');
+      return;
+    }
+    const joiner = overNkn ? signer : fromAddr;
     let reply;
     try {
       const result = await callSkill('pinboard', 'verifyMembershipCodeForPeer', {
         groupId, code,
-        requesterWebid: fromAddr,
-        requesterKey: (typeof identityOf === 'function' ? identityOf(fromAddr) : null) || fromAddr,
+        requesterWebid: joiner,
+        requesterKey: (!overNkn && typeof identityOf === 'function' ? identityOf(fromAddr) : null) || joiner,
         ...(shareCard   ? { shareCard: true } : {}),
         ...(peerDisplay ? { peerDisplay }     : {}),
         // Identity 5B/C — the JOINER's per-circle address + its cross-circle link PROOF,
@@ -166,7 +175,7 @@ export function makeHandleGroupRedeemRequest({
     }
     try {
       // the one reply on the person key: the answer when the request proved its code, else the refusal (the request was
-      // well-formed: garbage is turned away above and earns nothing)
+      // well-formed: garbage is turned away above and earns nothing). By the ADDRESS: it is what the send gate is asked about
       try {
         if (reply.ok) inviteExchange?.answerProvenRequest?.(fromAddr);
         else inviteExchange?.refuseParsedRequest?.(fromAddr);
@@ -199,7 +208,7 @@ export function makeHandleGroupRedeemRequest({
         app: 'pinboard', type: 'notification',
         payload: {
           message: reply.ok
-            ? `📥 ${String(fromAddr).slice(0, 16)}… joined ${groupId} (peer-confirmed)`
+            ? `📥 ${String(joiner).slice(0, 16)}… joined ${groupId} (peer-confirmed)`
             : `⚠ rejected join attempt for ${groupId}: ${reply.error}`,
         },
       });
@@ -208,11 +217,11 @@ export function makeHandleGroupRedeemRequest({
         // else can address yet. Fire-and-forget for the same reason the intros are: the joiner's
         // membership is already real, and a failed propagation must not turn into a failed join.
         // It only means someone keeps being reached the old way until the next announce.
-        propagateCircleAddresses({ circleId: groupId, newMemberWebid: fromAddr })
+        propagateCircleAddresses({ circleId: groupId, newMemberWebid: joiner })
           .catch((err) => logger.warn?.('[circle-address] post-join propagation failed', err));
       }
       if (reply.ok && typeof onAdmitted === 'function') {
-        Promise.resolve(onAdmitted({ circleId: groupId, newMemberWebid: fromAddr }))
+        Promise.resolve(onAdmitted({ circleId: groupId, newMemberWebid: joiner }))
           .catch((err) => logger.warn?.('[pair-roster] post-admit step failed', err?.message ?? err));
       }
     } catch (err) {
@@ -326,6 +335,7 @@ export function makeSendGroupRedeemRequest({
     // relay is what the join dial (which now comes BESIDE the primary, not instead of it) was for.
     relayUrl,
     podBacked = false,   // the invite says the circle keeps its data in a pod
+    nknAddr = null,      // where the invite says the admin is on NKN
   }) {
     if (!peerUp()) {
       throw new Error('Peer transport not connected. Try /peer-connect first.');
@@ -419,8 +429,12 @@ export function makeSendGroupRedeemRequest({
       // A redeem leaves AS the self that joins, or not at all: only over a route that carries that address. A route
       // that cannot (NKN: its sender is its own native address) would make the admin admit an address of this device
       // that nobody can reach, and its answer would go nowhere. No such route now → not sent, tried again below.
+      // Nobody joins a circle that cannot reach them. For a joiner who asks over NKN the pod is what reaches them
+      // afterwards, so the invite's NKN address is used when the circle has one; members on a relay may be in it too.
+      // An invite that names a relay is still asked over that relay (`points` below), so there the address does nothing yet.
+      const overNkn = typeof nknAddr === 'string' && !!nknAddr && podBacked === true;
       const points = typeof relayUrl === 'string' && relayUrl ? { points: [relayUrl] } : {};
-      const sendOpts = { guarantee: 'now', scope: { ...points, requireAliasCapable: true }, ...as };
+      const sendOpts = { guarantee: 'now', scope: { ...points, requireAliasCapable: true }, ...as, ...(asPersona && overNkn ? { nknAddr } : {}) };
       // one try: true when the request left; false when it did not leave (tried again within the wait), and
       // `noOwnRoute` says whether that was for want of a route carrying this self's address; a thrown failure other
       // than "no route" throws, as a send failure always did

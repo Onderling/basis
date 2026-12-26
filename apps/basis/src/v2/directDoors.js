@@ -36,7 +36,10 @@ export function blockedFirst(isBlocked, handler) {
   return async function directDoor(from, payload, ctx = {}) {
     if (typeof isBlocked === 'function') {
       let blocked = false;
-      try { blocked = (await isBlocked(from)) === true; } catch { blocked = false; }
+      // the address, and the key that signed: on NKN the address does not say who the sender is
+      for (const who of new Set([from, ctx?.signer].filter(Boolean))) {
+        try { blocked = blocked || (await isBlocked(who)) === true; } catch { /* the next name is still asked */ }
+      }
       if (blocked) return REFUSED;
     }
     return handler(from, payload, ctx);

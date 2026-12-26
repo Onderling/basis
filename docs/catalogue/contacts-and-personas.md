@@ -45,6 +45,10 @@ catalogue's baseline and moves here as it is written up.
   (`personaClientKey` in `createSecureAgent.js`, held by `personaNknSend.test.js`), and sends to the
   NKN address of a contact filed under that persona, never one only another persona knows (`peerAddressView.js`,
   `peerAddressView.test.js`, `nknContactByCard.test.js`).
+- A second persona joins a circle with a pod over NKN alone (`makeSendGroupRedeemRequest`; an invite that names a relay is asked over it);
+  the admin takes the key that signed the request as the joiner's name (`makeHandleGroupRedeemRequest`), and the NKN
+  address stays off the roster. Held by `nknJoin.test.js`, on a simulated network and without a working pod. A block
+  holds for the key that signed too, whatever address someone writes from (`directDoors.js`).
 - NKN is switched on by the person (decision 2026-12-03): per contact for an hour, a day, a week or always, for "my own
   devices" with the same periods, and for the persona itself always. The choices are this device's own, sealed
   (`nknSwitch.js`); one reader says whether NKN is on for a persona, and the persona's client follows it

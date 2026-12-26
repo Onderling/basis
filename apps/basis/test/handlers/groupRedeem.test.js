@@ -102,6 +102,60 @@ const validRequest = (overrides = {}) => ({
   ...overrides,
 });
 
+describe('who a request over NKN is from: the key that signed it, never the address', () => {
+  const REQUEST = { requestId: 'r1', groupId: 'c', code: 'ABC' };
+  const host = () => {
+    const seen = { asked: [], sent: [], named: [] };
+    const handle = makeHandleGroupRedeemRequest({
+      callSkill: async (_app, op, args) => { if (op === 'verifyMembershipCodeForPeer') seen.asked.push(args); return { ok: true, codeId: 'k' }; },
+      sendPeer: async (addr) => { seen.sent.push(addr); return { delivered: true }; },
+      identityOf: (addr) => `linked-${addr}`,
+      onAdmitted: (a) => { seen.named.push(a.newMemberWebid); },
+      propagateCircleAddresses: async (a) => { seen.named.push(a.newMemberWebid); },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    return { seen, handle };
+  };
+
+  it('the joiner is the signer in every step, and only the answer goes to the address', async () => {
+    const { seen, handle } = host();
+    await handle('nkn-address', REQUEST, { signer: 'member-key', via: 'nkn' });
+    expect(seen.asked[0]).toMatchObject({ requesterWebid: 'member-key', requesterKey: 'member-key' });
+    expect(seen.named).toEqual(['member-key', 'member-key']);
+    expect(seen.sent).toEqual(['nkn-address']);
+  });
+
+  it('without a proven key it is not looked at', async () => {
+    const { seen, handle } = host();
+    await handle('nkn-address', REQUEST, { via: 'nkn' });
+    expect(seen).toEqual({ asked: [], sent: [], named: [] });
+  });
+
+  it('over a relay the address stays the name', async () => {
+    const { seen, handle } = host();
+    await handle('member-key', REQUEST, { signer: 'member-key', via: 'relay' });
+    expect(seen.asked[0]).toMatchObject({ requesterWebid: 'member-key', requesterKey: 'linked-member-key' });
+    expect(seen.named).toEqual(['member-key', 'member-key']);
+  });
+});
+
+describe('a persona asks over NKN only for a circle that can reach it afterwards: one with a pod', () => {
+  it.each([
+    ['a pod', { podBacked: true }, 'nkn-admin'],
+    ['no pod', {}, undefined],
+    ['a pod, with members on a relay too', { podBacked: true, relayUrl: 'wss://relay.test' }, 'nkn-admin'],
+  ])('%s', async (_what, invite, at) => {
+    const pendingMap = new Map(); const opts = [];
+    const send = makeSendGroupRedeemRequest({
+      circleSelfFor: () => ({ sendAs: 'persona-key' }), pendingMap, timeoutMs: 1000,
+      sendPeer: async (_addr, payload, o) => { opts.push(o); queueMicrotask(() => pendingMap.get(payload.requestId)?.resolve({ ok: true })); return { delivered: true }; },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC', nknAddr: 'nkn-admin', ...invite });
+    expect(opts[0].nknAddr).toBe(at);
+  });
+});
+
 describe('makeHandleGroupRedeemRequest', () => {
   it('throws when deps missing', () => {
     expect(() => makeHandleGroupRedeemRequest({})).toThrow(/callSkill required/);

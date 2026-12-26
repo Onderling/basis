@@ -346,12 +346,12 @@ export async function verifyMembershipCodeForPeer({
   // names apart with a small number), so the redeem refuses no name.
   // Signing pubKey for the peer path — the joiner's authenticated identity
   // is `requesterWebid`, which the admin-side basis handler
-  // (`makeHandleGroupRedeemRequest`) sets from the AUTHENTICATED NKN
-  // `fromAddr` of the group-redeem-request envelope, NOT from a
-  // joiner-supplied claim.  A malicious joiner controls the request body
-  // (code/shareCard/…) but not `fromAddr`, so they cannot bind another
-  // member's key.  In this architecture webid == the secure-mesh signing
-  // address, so the joiner's signing pubKey IS `requesterWebid`.
+  // (`makeHandleGroupRedeemRequest`) takes from the request's envelope, NOT
+  // from a joiner-supplied claim: on a relay the sender's address, which is
+  // their key; on NKN the key that signed the envelope (an NKN address is
+  // only where someone is). A malicious joiner controls the request body
+  // (code/shareCard/…) but neither of these, so they cannot bind another
+  // member's key, and the joiner's signing pubKey IS `requesterWebid`.
   // Declared OUTSIDE the handle-claim section below, which it outlives (roster upsert reads it).
   const peerSigningPubKey = a.requesterWebid;
 

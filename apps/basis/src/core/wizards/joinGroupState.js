@@ -1287,6 +1287,8 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
           ...(typeof inv.relayUrl === 'string' && inv.relayUrl ? { relayUrl: inv.relayUrl } : {}),
           // a pod-backed circle: the sender adds this device's pod WebID for the admin's read grant
           ...(inv.podBacked === true ? { podBacked: true } : {}),
+          // where the admin is on NKN: a persona may ask there to join a circle its pod will reach it through
+          ...(typeof inv.adminNknAddr === 'string' && inv.adminNknAddr ? { nknAddr: inv.adminNknAddr } : {}),
           shareCard:   !!state.shareAddress,
           peerDisplay: state.handle,
           ...personaArg,

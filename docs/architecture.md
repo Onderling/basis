@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-25** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-26** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -1128,6 +1128,13 @@ still signed by the circle key and roster-verified on landing. Accepting also re
 the old terms: those holds wait on *us*, not on the peer, so no presence signal would ever release them.
 Same vocabulary as every other fallback in the product — no new concept, and the cost is stated where it
 is incurred.
+
+**The one exception is the join request itself.** A second persona may ask to join over NKN when the
+circle keeps its data in a pod: after the join the pod reaches it, not NKN. The rule is that a circle reaches each member
+over some route, so members on a relay and members on NKN may share one. An invite that names a relay is still asked
+over that relay only. The request is
+between two people, so no per-circle address speaks. The admin names the joiner by the key that signed the request's
+envelope, never by the NKN address, which says only where someone is; the join pair must be signed by that same key.
 
 **A different address is not enough on its own: a circle also signs with its own key.** A member holds a
 **per-circle identity** derived from the profile seed (`circleIdentity`), and it is that key — not the

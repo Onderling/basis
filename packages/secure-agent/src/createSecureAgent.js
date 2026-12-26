@@ -61,7 +61,7 @@ import {
   PARAM_SCOPE,
   PARAM_KIND,
 } from '@onderling/core';
-import { isBackgroundSend, relayAddressRefusal } from '@onderling/core';
+import { isBackgroundSend, relayAddressRefusal, resolveSenderKey, carriedSenderCredential } from '@onderling/core';
 import {
   NknTransport,
   RelayTransport,
@@ -1603,7 +1603,7 @@ export async function createSecureAgent(opts = {}) {
     // a transfer given up on is a receive-boundary drop like any other: said once per reason and sender, counted
     onDrop: (reason, env) => noteDrop(reason, env),
     onPayload: (whole, env) => {
-      handToApp(env._from, whole, env._ts ?? Date.now(), env._to).catch(() => { /* handToApp says its own failures */ });
+      handToApp(env._from, whole, env._ts ?? Date.now(), env._to, provenOf(env)).catch(() => { /* handToApp says its own failures */ });
     },
   });
 
@@ -1657,7 +1657,12 @@ export async function createSecureAgent(opts = {}) {
   }
   // `to`: the address this frame arrived on (one of this agent's own): it names WHICH self the message is for, the
   // same address the handshake answers from. Handed on beside the sender so the app need not guess the self.
-  async function handToApp(from, payload, ts, to = null) {
+  // `signer`: the key that signed this very envelope (the security layer checked the signature and that this key is the one
+  // held for the address); `via`: the kind of transport that delivered it. On a relay the address is a key of the sender;
+  // on NKN it is only where they are, and who they are is the signer.
+  const arrivedBy = new WeakMap();   // envelope → the transport that delivered it
+  const provenOf = (env) => ({ signer: resolveSenderKey(carriedSenderCredential(env)), via: arrivedBy.has(env) ? kindOf(arrivedBy.get(env)) : null });
+  async function handToApp(from, payload, ts, to = null, { signer = null, via = null } = {}) {
     if (typeof onPeerMessageFn !== 'function') return;
     const key = seenInbound ? inboundMessageKey(from, payload) : null;
     if (key) {
@@ -1680,7 +1685,7 @@ export async function createSecureAgent(opts = {}) {
     try {
       let verdict;
       try {
-        verdict = await onPeerMessageFn({ from, payload, ts, ...(typeof to === 'string' && to ? { to } : {}) });
+        verdict = await onPeerMessageFn({ from, payload, ts, ...(typeof to === 'string' && to ? { to } : {}), ...(signer ? { signer } : {}), ...(via ? { via } : {}) });
       } catch (err) {
         if (typeof console !== 'undefined') console.error('[secure-agent] onPeerMessage threw', err);
         return;
@@ -1808,6 +1813,7 @@ export async function createSecureAgent(opts = {}) {
       try { if (agent.takeWireFrame?.(env)) return; } catch { /* never breaks the receive path */ }
       // the socket a peer last spoke to us on is where they are: the relay sweep tries it first (`relaySweep`)
       if (typeof env?._from === 'string' && env._from) noteHeardOn(env._from, tx);
+      if (env && typeof env === 'object') arrivedBy.set(env, tx);
       // 2026-05-27 (DM cross-device debug) — log every inbound
       // envelope so we can see HI / chat-message deliveries on the
       // other phone's Metro log.  Top-level type + subtype identify
@@ -1994,7 +2000,7 @@ export async function createSecureAgent(opts = {}) {
       // A greeting is this channel's own handshake — answered above and told as `peer` — never a message for the app:
       // handed on, its payload (no subtype, no type) reached every router as a frame it could not route.
       // Handed on now; awaited at the end, so the presence flush below never waits on an app handler.
-      const handed = env?._p !== 'HI' ? handToApp(env._from, env.payload, env._ts ?? Date.now(), env._to) : null;
+      const handed = env?._p !== 'HI' ? handToApp(env._from, env.payload, env._ts ?? Date.now(), env._to, provenOf(env)) : null;
       // Delivery guarantee — PRESENCE-FLUSH. Any inbound envelope from a peer
       // (their reconnect HI, or any message) proves they are reachable now, so
       // flush anything we were holding for them. Fire-and-forget: re-hold on a
@@ -2629,7 +2635,7 @@ export async function createSecureAgent(opts = {}) {
   /** A transport's KIND for a record a person may read: never its name when the name carries a url. */
   function kindOf(transport, name = null) {
     if (transport && transport === relayTransport) return 'relay';
-    if (transport && transport === peerTransport) return 'nkn';
+    if (transport && (transport === peerTransport || [...personaNkn.values()].some((e) => e.tx === transport))) return 'nkn';
     const n = name ?? [...extraTransports.entries()].find(([, t]) => t === transport)?.[0] ?? null;
     if (typeof n !== 'string' || !n) return 'other';
     if (n.startsWith('nkn@')) return 'nkn';                    // a persona's own NKN client (sendAsPersona)
@@ -2971,8 +2977,9 @@ export async function createSecureAgent(opts = {}) {
     // there), it is the one socket that holds it.
     const nkn = personaNkn.get(owner);
     if (nkn && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) {
-      // NKN reaches the peer at its own NKN address, never at its key: the one THIS persona knows
-      sockets.push([`nkn@${owner}`, { tx: nkn.tx, at: await addressForSelf(addr, 'nkn', owner) }]);
+      // NKN reaches the peer at its own NKN address, never at its key: the one the
+      // caller names (`nknAddr`, from the invite this persona answers), else the one THIS persona knows
+      sockets.push([`nkn@${owner}`, { tx: nkn.tx, at: opts?.nknAddr ?? await addressForSelf(addr, 'nkn', owner) }]);
     }
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
     await markOwnEcho(personaNkn.get(owner)?.tx?.address ?? null, addr, payload);

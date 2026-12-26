@@ -64,6 +64,8 @@ describe("a persona's send leaves on its own NKN client", () => {
       await new Promise((res) => setTimeout(res, 50));
       expect([...new Set(lib.made[0].sent.map((x) => x.to))], 'where it went').toEqual([bramAt]);
       expect(received.some((m) => m.payload?.text === 'by key'), 'it arrived').toBe(true);
+      const got = received.find((m) => m.payload?.text === 'by key');
+      expect({ signer: got.signer, via: got.via }, 'who signed it, and how it came').toEqual({ signer: pa.pubKey, via: 'nkn' });
     } finally {
       await anna.shutdown(); await bram.shutdown();
     }
